@@ -64,6 +64,10 @@ export class Player {
     });
   }
 
+  get isActive() {
+    return this.active;
+  }
+
   /** Turns all player input on or off. */
   setActive(active: boolean) {
     this.active = active;

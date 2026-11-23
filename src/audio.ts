@@ -19,6 +19,8 @@ export class GameAudio {
   readonly ctx = new AudioContext();
   readonly master = this.ctx.createGain();
   readonly output = this.ctx.createGain();
+  /** Small-speaker tone for the walkie-talkie, which the player carries, so it has no direction. */
+  private walkie = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
   /** How a sound made at a point reaches the player. */
   tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
@@ -33,6 +35,7 @@ export class GameAudio {
     const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.2 });
     this.output.gain.value = 0.75;
     this.master.connect(limiter).connect(this.output).connect(this.ctx.destination);
+    this.walkie.connect(this.master);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     this.startAmbience();
@@ -109,29 +112,59 @@ export class GameAudio {
 
     return {
       setOn: (on: boolean) => volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03),
-      /** Garbled speech: a buzz through a vowel-like filter that keeps jumping. Returns how long it lasts. */
+      /** Returns how long it lasts. */
       voice: () => {
-        const t = this.ctx.currentTime;
         const duration = 1.5 + Math.random() * 1.5;
-        const buzz = this.ctx.createOscillator();
-        buzz.type = "sawtooth";
-        const vowel = this.ctx.createBiquadFilter();
-        vowel.type = "bandpass";
-        vowel.Q.value = 5;
-        const level = this.ctx.createGain();
-        level.gain.setValueAtTime(0, t);
-        for (let s = 0; s < duration - 0.15; s += 0.12 + Math.random() * 0.15) {
-          buzz.frequency.setValueAtTime(75 + Math.random() * 35, t + s);
-          vowel.frequency.setTargetAtTime(350 + Math.random() * 1400, t + s, 0.03);
-          level.gain.setTargetAtTime(Math.random() < 0.2 ? 0 : 1.08, t + s, 0.02);
-        }
-        level.gain.setTargetAtTime(0, t + duration - 0.15, 0.03);
-        buzz.connect(vowel).connect(level).connect(out);
-        buzz.start(t);
-        buzz.stop(t + duration);
+        this.babble(out, duration);
         return duration;
       },
     };
+  }
+
+  /** Walkie-talkie key click. */
+  squelch() {
+    this.burst(this.walkie, 0.06, 3000, 0.3);
+  }
+
+  /** An open channel while dispatch talks: soft, wavering static with no voice. Interference, 0..1, makes it break up. */
+  dispatchNoise(duration: number, interference: number) {
+    const t = this.ctx.currentTime;
+    const hiss = this.ctx.createBufferSource();
+    hiss.buffer = this.noise;
+    hiss.loop = true;
+    const soften = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1700 });
+    const level = this.ctx.createGain();
+    const loud = 0.055 * (1 + 0.8 * interference);
+    level.gain.setValueAtTime(0, t);
+    for (let s = 0; s < duration - 0.15; s += 0.1 + Math.random() * 0.2) {
+      const dropout = Math.random() < interference * 0.35;
+      level.gain.setTargetAtTime(dropout ? 0.01 : loud * (0.75 + Math.random() * 0.25), t + s, 0.04);
+    }
+    level.gain.setTargetAtTime(0, t + duration - 0.15, 0.04);
+    hiss.connect(soften).connect(level).connect(this.walkie);
+    hiss.start(t, Math.random());
+    hiss.stop(t + duration);
+  }
+
+  /** The ghost's garbled speech: a buzz through a vowel-like filter that keeps jumping. */
+  private babble(out: AudioNode, duration: number) {
+    const t = this.ctx.currentTime;
+    const buzz = this.ctx.createOscillator();
+    buzz.type = "sawtooth";
+    const vowel = this.ctx.createBiquadFilter();
+    vowel.type = "bandpass";
+    vowel.Q.value = 5;
+    const level = this.ctx.createGain();
+    level.gain.setValueAtTime(0, t);
+    for (let s = 0; s < duration - 0.15; s += 0.12 + Math.random() * 0.15) {
+      buzz.frequency.setValueAtTime(75 + Math.random() * 35, t + s);
+      vowel.frequency.setTargetAtTime(350 + Math.random() * 1400, t + s, 0.03);
+      level.gain.setTargetAtTime(Math.random() < 0.2 ? 0 : 1.08, t + s, 0.02);
+    }
+    level.gain.setTargetAtTime(0, t + duration - 0.15, 0.03);
+    buzz.connect(vowel).connect(level).connect(out);
+    buzz.start(t);
+    buzz.stop(t + duration);
   }
 
   /** `strength` 0..1. */

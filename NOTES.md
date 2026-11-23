@@ -45,9 +45,14 @@ Later:
 
 Reinforces that the player is a police officer, which few if any ghost-hunting games do. The radio is used as police would use it, not to talk to other players.
 
-- The player reports back to a superior (AI), such as a dispatcher, sergeant or watch commander
-- Simple two-way comms: the player gives short reports, and the superior replies or gives short instructions
-- To decide: who the superior is, how the player picks what to say, and whether lines are voiced, text or both
+First version built: a dispatcher, menu choices on T, and text over quiet channel static, with no voice yet. Reports come from the witness notes. The dispatcher gives orders based on the state of the house, checks in if the player goes quiet, and grows uneasy as odd reports add up. The ghost hears the player talk, and jams the signal when close.
+
+Later:
+
+- Voice acting
+- More lines and kinds of orders
+- Consequences for ignoring orders or lying about all clear
+- The ghost imitating the dispatcher
 
 ### Peeking and shadows
 

@@ -10,6 +10,7 @@ import { buildHouse, lightEverywhere } from "./house";
 import { Notebook, showReport } from "./notebook";
 import { Player } from "./player";
 import { buildProps } from "./props";
+import { Walkie } from "./walkie";
 import { World } from "./world";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -39,6 +40,7 @@ world.heart = new Heart(world);
 const figure = buildFigure(scene);
 for (const mesh of figure.meshes) lightEverywhere(world.rooms, mesh);
 const ghost = new Ghost(world, figure.root);
+const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 
 const shadows = new ShadowGenerator(1024, player.flashlight);
@@ -67,6 +69,7 @@ function simulate(dt: number) {
   ghost.update(dt);
   world.heart.update(dt);
   notebook.update();
+  walkie.update(dt);
   debug.update();
 }
 
@@ -85,7 +88,8 @@ document.addEventListener("pointerlockchange", () => setPlaying(document.pointer
 world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
     audio.thud(world.frontDoor.mesh.position);
-    notebook.addOnceOver("The front door wouldn't open", { after: 0.6 });
+    const event = { text: "The front door wouldn't open", kind: "exit" as const, room: "hallway" as const };
+    notebook.addOnceOver(event, { after: 0.6 });
     world.heart.frighten(0.4);
     return;
   }
@@ -93,7 +97,7 @@ world.frontDoor.onUse = () => {
   notebook.flush();
   document.exitPointerLock();
   setPlaying(false);
-  showReport(document.getElementById("report")!, notebook, ghost, clock.time);
+  showReport(document.getElementById("report")!, notebook, walkie, ghost, clock.time);
 };
 
 scene.onBeforeRenderObservable.add(() => {
@@ -114,4 +118,4 @@ engine.runRenderLoop(() => scene.render());
 window.addEventListener("resize", () => engine.resize());
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, audio, world, ghost, figure, simulate });
+if (import.meta.env.DEV) Object.assign(window, { scene, audio, world, ghost, walkie, figure, simulate });

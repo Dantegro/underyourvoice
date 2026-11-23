@@ -262,21 +262,22 @@ export class Ghost {
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown);
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
-    const noticed = this.witness(action.run(this));
+    const noticed = this.witness(action.name, action.run(this));
     // Things the player missed barely count toward how much they've been through.
     this.pressure += action.cost * (noticed ? 1 : 0.4);
     if (noticed) this.world.heart.frighten(action.cost);
   }
 
   /** Writes the omen down if the player saw or heard it. */
-  private witness(omen: Omen | null) {
-    if (!omen) return false;
+  private witness(kind: ActionName, omen: Omen | null) {
+    // Appearing is written down by updateManifestation, if the player sees it.
+    if (!omen || kind === "appear") return false;
     const { player, notebook } = this.world;
     const lit = this.world.roomAt(omen.at).lit || player.isLighting(omen.at);
     let note: string | undefined;
     if (omen.seen && lit && player.canSee(omen.at)) note = omen.seen;
     else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard;
-    if (note) notebook.addOnceOver(note, omen.ending);
+    if (note) notebook.addOnceOver({ text: note, kind, room: this.room.name }, omen.ending);
     return note !== undefined;
   }
 
@@ -289,8 +290,9 @@ export class Ghost {
     if (visible) {
       if (this.seenFor === 0) {
         audio.sting();
-        const note = `Saw a figure in the ${this.room.name}`;
-        this.world.notebook.addOnceOver(note, { done: () => !this.manifested, after: 1 });
+        const room = this.room.name;
+        const sighting = { text: `Saw a figure in the ${room}`, kind: "figure" as const, room };
+        this.world.notebook.addOnceOver(sighting, { done: () => !this.manifested, after: 1 });
         this.world.heart.frighten(1);
         this.pressure += 0.5;
       }
