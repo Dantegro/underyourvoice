@@ -47,7 +47,7 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.isMoving ? 0 : 1),
     run: (g) => {
       g.walkTo(g.pickDestination(), true);
-      return { at: g.head, heard: "Heard footsteps that weren't mine" };
+      return { at: g.head, heard: "Heard footsteps that weren't mine", ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
     },
   },
   {
@@ -60,7 +60,7 @@ export const ACTIONS: Action[] = [
       const count = Math.floor(between(2, 5));
       const gap = between(0.25, 0.8);
       for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => g.world.audio.knock(at));
-      return { at, heard: "Heard knocking" };
+      return { at, heard: "Heard knocking", ending: { after: (count - 1) * gap + 0.4 } };
     },
   },
   {
@@ -77,18 +77,19 @@ export const ACTIONS: Action[] = [
       if (!door) return null;
       const name = door.rooms[1].name;
       const at = door.center;
+      const ending = { done: () => !door.isMoving, after: 0.4 };
       if (!door.isOpen) {
         door.open();
-        return { at, seen: `Saw the ${name} door open by itself`, heard: "Heard a door creak open" };
+        return { at, seen: `Saw the ${name} door open by itself`, heard: "Heard a door creak open", ending };
       }
       const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation;
       if (Math.random() > nastiness) {
         door.close();
-        return { at, seen: `Saw the ${name} door close by itself`, heard: "Heard a door creak shut" };
+        return { at, seen: `Saw the ${name} door close by itself`, heard: "Heard a door creak shut", ending };
       }
       door.slam();
       if (door.rooms.includes(g.world.player.room) && Math.random() < g.temperament.aggression) door.holdShut(between(3, 7));
-      return { at, seen: `Saw the ${name} door slam`, heard: "Heard a door slam" };
+      return { at, seen: `Saw the ${name} door slam`, heard: "Heard a door slam", ending };
     },
   },
   {
@@ -104,7 +105,7 @@ export const ACTIONS: Action[] = [
         room.setLit(true);
         room.flicker.start(0.6);
         world.audio.click(room.light.position);
-        return { at, seen: `The ${room.name} light came on by itself` };
+        return { at, seen: `The ${room.name} light came on by itself`, ending: { after: 0.8 } };
       }
       room.flicker.start(1.5);
       if (Math.random() < 0.6) {
@@ -113,7 +114,7 @@ export const ACTIONS: Action[] = [
           world.audio.click(room.light.position);
         });
       }
-      return { at, seen: `The ${room.name} light flickered` };
+      return { at, seen: `The ${room.name} light flickered`, ending: { after: 1.8 } };
     },
   },
   {
@@ -126,10 +127,15 @@ export const ACTIONS: Action[] = [
       if (radio.on && Math.random() < 0.3) radio.setOn(false);
       else {
         if (!radio.on) radio.setOn(true);
-        radio.voice();
-        return { at: radio.mesh.position, heard: "Heard a voice on the radio" };
+        const duration = radio.voice();
+        return { at: radio.mesh.position, heard: "Heard a voice on the radio", ending: { after: duration + 0.2 } };
       }
-      return { at: radio.mesh.position, seen: "Saw the radio switch itself off", heard: "Heard the radio cut out" };
+      return {
+        at: radio.mesh.position,
+        seen: "Saw the radio switch itself off",
+        heard: "Heard the radio cut out",
+        ending: { after: 0.5 },
+      };
     },
   },
   {
@@ -151,7 +157,12 @@ export const ACTIONS: Action[] = [
       const velocity = direction.scale(between(1.5, 3 + 3 * g.agitation));
       velocity.y = between(1, 2.5);
       item.launch(velocity, false);
-      return { at: item.mesh.position, seen: `Saw the ${item.mesh.name} fly across the ${g.room.name}`, heard: "Heard something fall" };
+      return {
+        at: item.mesh.position,
+        seen: `Saw the ${item.mesh.name} fly across the ${g.room.name}`,
+        heard: "Heard something fall",
+        ending: { done: () => item.isResting || item.held, after: 0.3 },
+      };
     },
   },
   {
@@ -161,8 +172,14 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.world.player.flashlightOn && g.playerDistance < 4.5 ? 0.5 + g.agitation : 0),
     run: (g) => {
       const blackout = Math.random() < g.agitation ? between(2, 5) : 0;
-      g.world.player.flicker.start(between(0.6, 1.4), blackout);
-      return { at: g.world.player.position, heard: blackout > 0 ? "My flashlight died" : "My flashlight flickered" };
+      const stutter = between(0.6, 1.4);
+      g.world.player.flicker.start(stutter, blackout);
+      return {
+        at: g.world.player.position,
+        heard: blackout > 0 ? "My flashlight died" : "My flashlight flickered",
+        // A blackout is noted once it's fully dark, not after the light has come back.
+        ending: { after: stutter + 0.3 },
+      };
     },
   },
   {

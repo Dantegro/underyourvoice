@@ -71,7 +71,7 @@ export class Radio implements Interactable {
   }
 
   voice() {
-    this.sound.voice();
+    return this.sound.voice();
   }
 }
 

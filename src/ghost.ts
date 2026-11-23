@@ -1,6 +1,7 @@
 import { Vector3, type TransformNode } from "@babylonjs/core";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import type { Room } from "./house";
+import type { Ending } from "./notebook";
 import type { World } from "./world";
 
 /** Something the ghost did, and what the player would write down if they noticed. Leave out `heard` if it's silent. */
@@ -8,6 +9,7 @@ export interface Omen {
   at: Vector3;
   seen?: string;
   heard?: string;
+  ending: Ending;
 }
 
 export interface Temperament {
@@ -115,6 +117,10 @@ export class Ghost {
   get boldness() {
     const dark = this.room.lit ? 0.4 : 1;
     return this.world.player.flashlightOn ? dark : dark * 1.4;
+  }
+
+  get isWalkingAloud() {
+    return this.audible && this.isMoving;
   }
 
   get isMoving() {
@@ -270,7 +276,7 @@ export class Ghost {
     let note: string | undefined;
     if (omen.seen && lit && player.canSee(omen.at)) note = omen.seen;
     else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard;
-    if (note) notebook.add(note);
+    if (note) notebook.addOnceOver(note, omen.ending);
     return note !== undefined;
   }
 
@@ -283,7 +289,8 @@ export class Ghost {
     if (visible) {
       if (this.seenFor === 0) {
         audio.sting();
-        this.world.notebook.add(`Saw a figure in the ${this.room.name}`);
+        const note = `Saw a figure in the ${this.room.name}`;
+        this.world.notebook.addOnceOver(note, { done: () => !this.manifested, after: 1 });
         this.world.heart.frighten(1);
         this.pressure += 0.5;
       }

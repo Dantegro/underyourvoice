@@ -88,6 +88,11 @@ export class GameAudio {
     this.burst(this.at(at), 0.03, 4000, 0.4);
   }
 
+  /** A switch that does nothing: duller and softer than click. */
+  deadClick(at: Vector3) {
+    this.burst(this.at(at), 0.05, 900, 0.3);
+  }
+
   /** Looping static at a fixed spot, silent until switched on. */
   createRadio(at: Vector3) {
     const out = this.at(at, Infinity);
@@ -104,7 +109,7 @@ export class GameAudio {
 
     return {
       setOn: (on: boolean) => volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03),
-      /** Garbled speech: a buzz through a vowel-like filter that keeps jumping. */
+      /** Garbled speech: a buzz through a vowel-like filter that keeps jumping. Returns how long it lasts. */
       voice: () => {
         const t = this.ctx.currentTime;
         const duration = 1.5 + Math.random() * 1.5;
@@ -124,6 +129,7 @@ export class GameAudio {
         buzz.connect(vowel).connect(level).connect(out);
         buzz.start(t);
         buzz.stop(t + duration);
+        return duration;
       },
     };
   }
@@ -197,7 +203,7 @@ export class GameAudio {
       const osc = this.ctx.createOscillator();
       osc.frequency.value = freq;
       const g = this.ctx.createGain();
-      g.gain.value = 0.0195;
+      g.gain.value = 0.0176;
       osc.connect(g).connect(this.master);
       osc.start();
     }
@@ -215,7 +221,7 @@ export class GameAudio {
     depth.gain.value = 150;
     drift.connect(depth).connect(filter.frequency);
     const g = this.ctx.createGain();
-    g.gain.value = 0.048;
+    g.gain.value = 0.0432;
     wind.connect(filter).connect(g).connect(this.master);
     wind.start();
     drift.start();

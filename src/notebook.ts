@@ -3,16 +3,44 @@ import type { Ghost } from "./ghost";
 
 const SHOW_FOR = 3;
 
+/** When something has finished happening: once `done`, plus `after` seconds. */
+export interface Ending {
+  done?: () => boolean;
+  after?: number;
+}
+
 /** What the officer has personally seen and heard. New entries show briefly on screen. */
 export class Notebook {
   readonly entries: { time: number; text: string }[] = [];
+  private pending: { text: string; ending: Ending; doneAt?: number }[] = [];
 
   constructor(
     private clock: Clock,
     private element: HTMLElement,
   ) {}
 
-  add(text: string) {
+  /** Writes it down once it's over, so the note never gives away what's about to happen. */
+  addOnceOver(text: string, ending: Ending) {
+    this.pending.push({ text, ending });
+  }
+
+  update() {
+    const now = this.clock.time;
+    this.pending = this.pending.filter((p) => {
+      if (p.doneAt === undefined && (p.ending.done?.() ?? true)) p.doneAt = now;
+      if (p.doneAt === undefined || now < p.doneAt + (p.ending.after ?? 0)) return true;
+      this.add(p.text);
+      return false;
+    });
+  }
+
+  /** Writes down everything still going on, for when the visit ends in the middle of it. */
+  flush() {
+    for (const { text } of this.pending) this.add(text);
+    this.pending = [];
+  }
+
+  private add(text: string) {
     const entry = { time: this.clock.time, text };
     this.entries.push(entry);
     this.element.textContent = text;

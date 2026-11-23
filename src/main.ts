@@ -66,6 +66,7 @@ function simulate(dt: number) {
   for (const item of world.items) item.update(dt);
   ghost.update(dt);
   world.heart.update(dt);
+  notebook.update();
   debug.update();
 }
 
@@ -84,11 +85,12 @@ document.addEventListener("pointerlockchange", () => setPlaying(document.pointer
 world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
     audio.thud(world.frontDoor.mesh.position);
-    notebook.add("The front door wouldn't open");
+    notebook.addOnceOver("The front door wouldn't open", { after: 0.6 });
     world.heart.frighten(0.4);
     return;
   }
   ended = true;
+  notebook.flush();
   document.exitPointerLock();
   setPlaying(false);
   showReport(document.getElementById("report")!, notebook, ghost, clock.time);
