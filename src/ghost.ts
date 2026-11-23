@@ -54,6 +54,10 @@ export const TEMPERAMENTS: Temperament[] = [
 ];
 
 const GRACE = 20;
+/** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
+const PILE_UP_CHANCE = 0.15;
+const MIN_PAUSE = 2;
+const MAX_PAUSE = 5;
 const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
 const STEP_LENGTH = 0.7;
@@ -243,7 +247,7 @@ export class Ghost {
 
   private decide() {
     const now = this.world.clock.time;
-    const interval = 7 - 4.5 * this.agitation;
+    const interval = 9 - 4.5 * this.agitation;
     this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / this.temperament.activity;
     if (this.quiet) return;
 
@@ -255,7 +259,10 @@ export class Ghost {
     const idle = 2.5 * (1 - 0.6 * this.agitation);
     this.lastScores = ACTIONS.map((a, i) => ({ name: a.name, score: scores[i] }));
     const choice = weighted<Action | null>([...ACTIONS, null], [...scores, idle]);
-    if (choice) this.perform(choice);
+    if (!choice) return;
+    this.perform(choice);
+    if (Math.random() < PILE_UP_CHANCE) this.nextDecision = now + 1 + Math.random() * 2.5;
+    else this.nextDecision += MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE);
   }
 
   private perform(action: Action) {
