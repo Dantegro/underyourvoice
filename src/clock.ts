@@ -1,0 +1,49 @@
+/** Game time in seconds. Delays run on this rather than setTimeout so the ghost can be simulated faster than real time. */
+export class Clock {
+  time = 0;
+  private pending: { at: number; run: () => void }[] = [];
+
+  after(seconds: number, run: () => void) {
+    this.pending.push({ at: this.time + seconds, run });
+  }
+
+  update(dt: number) {
+    this.time += dt;
+    const due = this.pending.filter((p) => p.at <= this.time);
+    this.pending = this.pending.filter((p) => p.at > this.time);
+    for (const p of due.sort((a, b) => a.at - b.at)) p.run();
+  }
+}
+
+/** Brightness multiplier for a lamp that can stutter and cut out. */
+export class Flicker {
+  level = 1;
+  private run = 0;
+
+  constructor(
+    private clock: Clock,
+    private onChange: () => void,
+  ) {}
+
+  /** Stutters for `seconds`, stays dark for `blackout` seconds, then recovers. Replaces any flicker in progress. */
+  start(seconds: number, blackout = 0) {
+    const id = ++this.run;
+    const end = this.clock.time + seconds;
+    const step = () => {
+      if (id !== this.run) return;
+      if (this.clock.time < end) {
+        this.set(Math.random() < 0.5 ? 0 : 0.2 + Math.random() * 0.5);
+        this.clock.after(0.04 + Math.random() * 0.1, step);
+        return;
+      }
+      this.set(0);
+      this.clock.after(blackout, () => id === this.run && this.set(1));
+    };
+    step();
+  }
+
+  private set(level: number) {
+    this.level = level;
+    this.onChange();
+  }
+}

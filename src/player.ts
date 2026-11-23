@@ -1,0 +1,164 @@
+import { Color3, KeyboardEventTypes, Ray, SpotLight, UniversalCamera, Vector3, type AbstractMesh } from "@babylonjs/core";
+import { Flicker } from "./clock";
+import type { Item } from "./props";
+import type { Interactable, World } from "./world";
+
+const REACH = 2;
+const STRIDE = 0.8;
+const WALK_SPEED = 0.35;
+const SPRINT_SPEED = 0.62;
+const FLASHLIGHT_INTENSITY = 2.2;
+
+export class Player {
+  readonly camera: UniversalCamera;
+  readonly flashlight: SpotLight;
+  readonly flicker: Flicker;
+  flashlightOn = true;
+  private sprinting = false;
+  private held: Item | null = null;
+  private aimedAt: Interactable | undefined;
+  private lastStep: Vector3;
+  private byMesh: Map<AbstractMesh, Interactable>;
+
+  constructor(
+    private world: World,
+    private prompt: HTMLElement,
+  ) {
+    const { scene } = world;
+    // The collision ellipsoid hangs below the camera, so 2 * ellipsoid.y is eye height.
+    const camera = new UniversalCamera("player", new Vector3(0, 1.75, 1), scene);
+    camera.ellipsoid = new Vector3(0.3, 0.85, 0.3);
+    camera.checkCollisions = true;
+    camera.applyGravity = true;
+    camera.minZ = 0.05;
+    camera.speed = WALK_SPEED;
+    camera.inertia = 0.5;
+    camera.angularSensibility = 1000;
+    camera.keysUp = [87]; // W
+    camera.keysLeft = [65]; // A
+    camera.keysDown = [83]; // S
+    camera.keysRight = [68]; // D
+    camera.attachControl(true);
+    this.camera = camera;
+    this.lastStep = camera.position.clone();
+
+    const flashlight = new SpotLight("flashlight", new Vector3(0.2, -0.2, 0), new Vector3(0, 0, 1), 1.1, 25, scene);
+    flashlight.parent = camera;
+    flashlight.diffuse = new Color3(1, 0.93, 0.78);
+    flashlight.range = 14;
+    flashlight.shadowMinZ = 0.1;
+    flashlight.shadowMaxZ = 14;
+    this.flashlight = flashlight;
+    this.flicker = new Flicker(world.clock, () => this.applyFlashlight());
+    this.applyFlashlight();
+
+    this.byMesh = new Map(world.interactables.map((i) => [i.mesh, i]));
+
+    scene.onKeyboardObservable.add(({ type, event }) => {
+      const down = type === KeyboardEventTypes.KEYDOWN;
+      if (event.code === "ShiftLeft") this.sprinting = down;
+      if (!down || event.repeat) return;
+      if (event.code === "KeyF") this.toggleFlashlight();
+      if (event.code === "KeyE") this.use();
+    });
+    // Otherwise a Shift released outside the window leaves the player sprinting.
+    window.addEventListener("blur", () => (this.sprinting = false));
+  }
+
+  get position() {
+    return this.camera.globalPosition;
+  }
+
+  get forward() {
+    return this.camera.getForwardRay().direction;
+  }
+
+  get room() {
+    return this.world.roomAt(this.position);
+  }
+
+  isFacing(point: Vector3, minDot: number) {
+    return Vector3.Dot(this.forward, point.subtract(this.position).normalize()) > minDot;
+  }
+
+  /** No wall, door or furniture between the player's eyes and the point. */
+  hasLineOfSight(point: Vector3) {
+    const toPoint = point.subtract(this.position);
+    const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), toPoint.length());
+    return !this.world.scene.pickWithRay(ray, (m) => m.checkCollisions)?.hit;
+  }
+
+  canSee(point: Vector3) {
+    return this.isFacing(point, 0.75) && this.hasLineOfSight(point);
+  }
+
+  /** The point is in the flashlight's beam. */
+  isLighting(point: Vector3) {
+    return this.flashlightOn && this.flicker.level > 0 && this.isFacing(point, 0.88) && this.hasLineOfSight(point);
+  }
+
+  take(item: Item) {
+    this.held = item;
+    item.pickUp();
+  }
+
+  throwHeld() {
+    this.releaseHeld(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+  }
+
+  update(dt: number) {
+    const { scene, audio } = this.world;
+    this.camera.speed = this.sprinting ? SPRINT_SPEED : WALK_SPEED;
+    audio.updateListener(this.camera);
+
+    const hit = scene.pickWithRay(this.camera.getForwardRay(REACH))?.pickedMesh;
+    this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
+    const label = this.held ? "Drop   [Click] Throw" : this.aimedAt?.label();
+    this.prompt.hidden = !label;
+    if (label) this.prompt.textContent = `[E] ${label}`;
+
+    if (this.held) {
+      const target = this.holdPoint();
+      const follow = 1 - Math.exp(-15 * dt);
+      Vector3.LerpToRef(this.held.mesh.position, target, follow, this.held.mesh.position);
+    }
+
+    if (Vector3.Distance(this.camera.position, this.lastStep) > STRIDE) {
+      this.lastStep.copyFrom(this.camera.position);
+      audio.footstep();
+      this.world.makeNoise(this.position, this.sprinting ? 0.5 : 0.05);
+    }
+  }
+
+  private use() {
+    if (this.held) this.releaseHeld(Vector3.Zero());
+    else this.aimedAt?.interact(this.sprinting);
+  }
+
+  private releaseHeld(velocity: Vector3) {
+    if (!this.held) return;
+    this.held.mesh.position.copyFrom(this.holdPoint());
+    this.held.launch(velocity, true);
+    this.held = null;
+  }
+
+  /** In front of the player, pulled back so it never ends up inside a wall. */
+  private holdPoint() {
+    const ray = this.camera.getForwardRay(0.95);
+    const hit = this.world.scene.pickWithRay(ray, (m) => m.checkCollisions);
+    const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
+    const point = this.position.add(ray.direction.scale(distance));
+    point.y -= 0.15;
+    return point;
+  }
+
+  private toggleFlashlight() {
+    this.flashlightOn = !this.flashlightOn;
+    this.world.audio.click(this.position);
+    this.applyFlashlight();
+  }
+
+  private applyFlashlight() {
+    this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT_INTENSITY * this.flicker.level : 0;
+  }
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ghost</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; }
+      #hint {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        color: #aaa; font: 18px/1.8 monospace; text-align: center; pointer-events: none;
+      }
+      #prompt {
+        position: fixed; left: 0; right: 0; bottom: 30%; text-align: center;
+        color: #aaa; font: 18px monospace; pointer-events: none;
+      }
+      #debug {
+        position: fixed; left: 12px; top: 12px; margin: 0;
+        color: #7f7; font: 13px/1.4 monospace; pointer-events: none;
+      }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hint"><p>Click to play<br />WASD move, Shift run, mouse look<br />F flashlight, E use or pick up, click to throw<br />Headphones recommended</p></div>
+    <div id="prompt" hidden>[E]</div>
+    <pre id="debug" hidden></pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

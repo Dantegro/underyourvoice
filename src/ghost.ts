@@ -1,0 +1,297 @@
+import { Vector3, type TransformNode } from "@babylonjs/core";
+import { ACTIONS, type Action, type ActionName } from "./ghostActions";
+import type { Room } from "./house";
+import type { World } from "./world";
+
+export interface Temperament {
+  name: "shy" | "playful" | "hostile";
+  /** Metres per second. */
+  speed: number;
+  /** How often it acts; 1 is average. */
+  activity: number;
+  /** How drawn it is to the player: below 1 avoids them, above 1 seeks them out. */
+  approach: number;
+  /** 0..1: how nasty its actions are, and how fast it gets worked up. */
+  aggression: number;
+  /** Preferences between actions; anything unlisted is 1. */
+  likes: Partial<Record<ActionName, number>>;
+}
+
+export const TEMPERAMENTS: Temperament[] = [
+  {
+    name: "shy",
+    speed: 0.9,
+    activity: 0.8,
+    approach: 0.3,
+    aggression: 0.15,
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6 },
+  },
+  {
+    name: "playful",
+    speed: 1.1,
+    activity: 1.2,
+    approach: 2,
+    aggression: 0.35,
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, appear: 0.8 },
+  },
+  {
+    name: "hostile",
+    speed: 1.4,
+    activity: 1,
+    approach: 2.5,
+    aggression: 0.9,
+    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, appear: 1.5, knock: 0.7 },
+  },
+];
+
+const GRACE = 20;
+const QUIET_BELOW = 0.2;
+const PRESSURE_DECAY = 1 / 40;
+const STEP_LENGTH = 0.7;
+
+/**
+ * A ghost that lives in the house. It always has a real position and only acts on things near it.
+ * `agitation` is how worked up it is. `pressure` is how much the player has been through lately: when it fills up,
+ * the ghost goes quiet until it drains, so there are lulls between bursts of activity.
+ */
+export class Ghost {
+  readonly position = new Vector3();
+  readonly favorite: Room;
+  agitation = 0;
+  pressure = 0;
+  quiet = false;
+  manifested = false;
+  /** Debug overlay data. */
+  readonly history: string[] = [];
+  lastScores: { name: string; score: number }[] = [];
+
+  private started = 0;
+  private path: Vector3[] = [];
+  private audible = false;
+  private stepped = 0;
+  private dwell = 5;
+  private nextDecision = 0;
+  private readyAt = new Map<ActionName, number>();
+  private seenFor = 0;
+  private manifestAge = 0;
+
+  constructor(
+    readonly world: World,
+    private figure: TransformNode,
+    readonly temperament: Temperament = TEMPERAMENTS[Math.floor(Math.random() * TEMPERAMENTS.length)],
+  ) {
+    const choices = world.rooms.filter((r) => r.name !== "hallway");
+    this.favorite = choices[Math.floor(Math.random() * choices.length)];
+    this.position.copyFrom(this.favorite.randomPoint());
+    this.started = world.clock.time;
+    this.nextDecision = this.started + GRACE;
+    world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
+  }
+
+  get room() {
+    return this.world.roomAt(this.position);
+  }
+
+  get playerDistance() {
+    const p = this.world.player.position;
+    return Math.hypot(p.x - this.position.x, p.z - this.position.z);
+  }
+
+  get playerInRoom() {
+    return this.world.player.room === this.room;
+  }
+
+  /** Darkness emboldens it; a lit room holds it back. */
+  get boldness() {
+    const dark = this.room.lit ? 0.4 : 1;
+    return this.world.player.flashlightOn ? dark : dark * 1.4;
+  }
+
+  get isMoving() {
+    return this.path.length > 0;
+  }
+
+  /** Head height at its position. */
+  get head() {
+    return new Vector3(this.position.x, 1.6, this.position.z);
+  }
+
+  update(dt: number) {
+    this.updateMood(dt);
+    if (this.manifested) {
+      this.updateManifestation(dt);
+      return;
+    }
+    this.move(dt);
+    if (this.world.clock.time >= this.nextDecision) this.decide();
+  }
+
+  walkTo(room: Room, audible = false) {
+    this.path = this.route(room);
+    this.audible = audible;
+    this.stepped = 0;
+  }
+
+  pickDestination() {
+    const weights = this.world.rooms.map((room) => {
+      if (room === this.room) return 0;
+      let w = room === this.favorite ? 3 : 1;
+      if (room.lit) w *= 0.5;
+      if (room === this.world.player.room) w *= this.temperament.approach * (0.5 + this.agitation);
+      return w;
+    });
+    return weighted(this.world.rooms, weights) ?? this.favorite;
+  }
+
+  manifest() {
+    this.manifested = true;
+    this.seenFor = 0;
+    this.manifestAge = 0;
+    this.path = [];
+    this.figure.position.copyFrom(this.position);
+    this.facePlayer();
+    this.figure.setEnabled(true);
+  }
+
+  private updateMood(dt: number) {
+    const { aggression } = this.temperament;
+    let change = -0.006;
+    if (this.world.player.room === this.favorite) change = 0.008 + 0.01 * aggression;
+    else if (this.playerInRoom) change = 0.006 * aggression;
+    // It never fully settles: the longer the visit, the higher the floor.
+    const floor = Math.min(0.4, (this.world.clock.time - this.started) / 600);
+    this.agitation = Math.min(1, Math.max(floor, this.agitation + change * dt));
+
+    this.pressure = Math.max(0, this.pressure - PRESSURE_DECAY * dt);
+    if (this.pressure >= 1) this.quiet = true;
+    else if (this.pressure < QUIET_BELOW) this.quiet = false;
+  }
+
+  private hear(at: Vector3, loudness: number) {
+    const distance = Vector3.Distance(at, this.position);
+    const heard = loudness / (1 + distance / 5);
+    if (heard < 0.1) return;
+    this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
+    if (this.manifested || Math.random() > heard * 1.5) return;
+    const room = this.world.roomAt(at);
+    if (this.temperament.approach >= 1) this.walkTo(room);
+    else if (room === this.room) this.walkTo(this.pickDestination());
+  }
+
+  private move(dt: number) {
+    // A shy ghost won't stay in the beam.
+    if (!this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
+      this.walkTo(this.pickDestination());
+    }
+
+    if (!this.isMoving) {
+      this.dwell -= dt;
+      if (this.dwell <= 0) this.walkTo(this.pickDestination());
+      return;
+    }
+
+    let left = this.temperament.speed * (1 + this.agitation * 0.5) * dt;
+    while (left > 0 && this.path.length > 0) {
+      const toNext = this.path[0].subtract(this.position);
+      const distance = toNext.length();
+      if (distance > left) {
+        this.position.addInPlace(toNext.scale(left / distance));
+        this.stepped += left;
+        break;
+      }
+      this.position.copyFrom(this.path[0]);
+      this.path.shift();
+      this.stepped += distance;
+      left -= distance;
+    }
+    if (this.stepped >= STEP_LENGTH) {
+      this.stepped = 0;
+      if (this.audible) this.world.audio.ghostStep(this.position);
+    }
+    if (!this.isMoving) {
+      this.audible = false;
+      this.dwell = (8 + Math.random() * 12) / (1 + this.agitation);
+    }
+  }
+
+  private decide() {
+    const now = this.world.clock.time;
+    const interval = 7 - 4.5 * this.agitation;
+    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / this.temperament.activity;
+    if (this.quiet) return;
+
+    const scores = ACTIONS.map((action) => {
+      if (now < (this.readyAt.get(action.name) ?? 0)) return 0;
+      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * this.boldness;
+    });
+    // Sometimes it just waits, less so when agitated.
+    const idle = 2.5 * (1 - 0.6 * this.agitation);
+    this.lastScores = ACTIONS.map((a, i) => ({ name: a.name, score: scores[i] }));
+    const choice = weighted<Action | null>([...ACTIONS, null], [...scores, idle]);
+    if (choice) this.perform(choice);
+  }
+
+  private perform(action: Action) {
+    this.readyAt.set(action.name, this.world.clock.time + action.cooldown);
+    // Things far away barely count toward how much the player has been through.
+    this.pressure += action.cost * (this.playerDistance < 9 ? 1 : 0.4);
+    this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
+    this.history.length = Math.min(this.history.length, 6);
+    action.run(this);
+  }
+
+  private updateManifestation(dt: number) {
+    const { player, audio } = this.world;
+    this.manifestAge += dt;
+    this.facePlayer();
+
+    const visible = player.canSee(this.head) && (this.room.lit || player.isLighting(this.head));
+    if (visible) {
+      if (this.seenFor === 0) audio.sting();
+      this.seenFor += dt;
+    }
+    const patience = 0.6 + 0.8 * this.temperament.aggression;
+    if (this.seenFor > patience || this.manifestAge > 12 || this.playerDistance < 1.6) this.vanish();
+  }
+
+  private vanish() {
+    if (this.seenFor > 0) this.world.player.flicker.start(0.5, 0.3);
+    this.manifested = false;
+    this.figure.setEnabled(false);
+    this.agitation = Math.max(0, this.agitation - 0.35);
+    this.walkTo(this.pickDestination());
+  }
+
+  private facePlayer() {
+    const p = this.world.player.position;
+    this.figure.rotation.y = Math.atan2(p.x - this.position.x, p.z - this.position.z);
+  }
+
+  /** Waypoints through doorways to a random spot in the room. */
+  private route(target: Room) {
+    const { links } = this.world.house;
+    const cameFrom = new Map<Room, { room: Room; via: Vector3 } | null>([[this.room, null]]);
+    const queue = [this.room];
+    for (let room = queue.shift(); room && room !== target; room = queue.shift()) {
+      for (const link of links) {
+        if (!link.rooms.includes(room)) continue;
+        const next = link.rooms[0] === room ? link.rooms[1] : link.rooms[0];
+        if (cameFrom.has(next)) continue;
+        cameFrom.set(next, { room, via: link.point });
+        queue.push(next);
+      }
+    }
+    const path = [target.randomPoint()];
+    for (let step = cameFrom.get(target); step; step = cameFrom.get(step.room)) path.unshift(step.via);
+    return path;
+  }
+}
+
+function weighted<T>(options: T[], weights: number[]): T | null {
+  let pick = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < options.length; i++) {
+    pick -= weights[i];
+    if (weights[i] > 0 && pick <= 0) return options[i];
+  }
+  return null;
+}
