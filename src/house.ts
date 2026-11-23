@@ -36,9 +36,8 @@ export class Room {
     this.applyLight();
   }
 
-  contains(p: Vector3) {
-    // Room edges meet in the middle of their shared wall, so doorways belong to one side or the other.
-    const m = THICK / 2;
+  /** By default room edges meet in the middle of their shared wall, so doorways belong to one side or the other. */
+  contains(p: Vector3, m = THICK / 2) {
     return p.x >= this.minX - m && p.x < this.maxX + m && p.z >= this.minZ - m && p.z < this.maxZ + m;
   }
 

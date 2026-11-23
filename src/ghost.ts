@@ -3,6 +3,13 @@ import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import type { Room } from "./house";
 import type { World } from "./world";
 
+/** Something the ghost did, and what the player would write down if they noticed. Leave out `heard` if it's silent. */
+export interface Omen {
+  at: Vector3;
+  seen?: string;
+  heard?: string;
+}
+
 export interface Temperament {
   name: "shy" | "playful" | "hostile";
   /** Metres per second. */
@@ -48,6 +55,7 @@ const GRACE = 20;
 const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
 const STEP_LENGTH = 0.7;
+const MAX_REFUSALS = 2;
 
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
@@ -74,6 +82,8 @@ export class Ghost {
   private readyAt = new Map<ActionName, number>();
   private seenFor = 0;
   private manifestAge = 0;
+  private refusals = 0;
+  private holdingExitUntil = 0;
 
   constructor(
     readonly world: World,
@@ -141,6 +151,17 @@ export class Ghost {
       return w;
     });
     return weighted(this.world.rooms, weights) ?? this.favorite;
+  }
+
+  /** An angry enough ghost holds the front door shut for a while when the player tries to leave. */
+  refusesExit() {
+    const now = this.world.clock.time;
+    if (now < this.holdingExitUntil) return true;
+    if (this.refusals >= MAX_REFUSALS || Math.random() > this.temperament.aggression * this.agitation) return false;
+    this.refusals++;
+    this.holdingExitUntil = now + 6 + Math.random() * 6;
+    if (!this.manifested) this.walkTo(this.world.house.rooms.hallway, true);
+    return true;
   }
 
   manifest() {
@@ -233,11 +254,23 @@ export class Ghost {
 
   private perform(action: Action) {
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown);
-    // Things far away barely count toward how much the player has been through.
-    this.pressure += action.cost * (this.playerDistance < 9 ? 1 : 0.4);
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
-    action.run(this);
+    const noticed = this.witness(action.run(this));
+    // Things the player missed barely count toward how much they've been through.
+    this.pressure += action.cost * (noticed ? 1 : 0.4);
+  }
+
+  /** Writes the omen down if the player saw or heard it. */
+  private witness(omen: Omen | null) {
+    if (!omen) return false;
+    const { player, notebook } = this.world;
+    const lit = this.world.roomAt(omen.at).lit || player.isLighting(omen.at);
+    let note: string | undefined;
+    if (omen.seen && lit && player.canSee(omen.at)) note = omen.seen;
+    else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard;
+    if (note) notebook.add(note);
+    return note !== undefined;
   }
 
   private updateManifestation(dt: number) {
@@ -247,7 +280,11 @@ export class Ghost {
 
     const visible = player.canSee(this.head) && (this.room.lit || player.isLighting(this.head));
     if (visible) {
-      if (this.seenFor === 0) audio.sting();
+      if (this.seenFor === 0) {
+        audio.sting();
+        this.world.notebook.add(`Saw a figure in the ${this.room.name}`);
+        this.pressure += 0.5;
+      }
       this.seenFor += dt;
     }
     const patience = 0.6 + 0.8 * this.temperament.aggression;

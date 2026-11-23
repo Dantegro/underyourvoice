@@ -75,6 +75,28 @@ export class Radio implements Interactable {
   }
 }
 
+/** The way out. Deciding to use it is what ends a visit. */
+export class FrontDoor implements Interactable {
+  readonly mesh: Mesh;
+  onUse = () => {};
+
+  constructor(world: World) {
+    this.mesh = MeshBuilder.CreateBox("front-door", { width: 1, height: 2.1, depth: 0.06 }, world.scene);
+    this.mesh.position.set(0, 1.05, 0.03);
+    paint(world, this.mesh, "#3a2a20");
+    this.mesh.checkCollisions = true;
+    world.house.rooms.hallway.light.includedOnlyMeshes.push(this.mesh);
+  }
+
+  label() {
+    return "Leave the house";
+  }
+
+  interact() {
+    this.onUse();
+  }
+}
+
 const GRAVITY = 9.8;
 const BOUNCE = 0.35;
 const MAX_STEP = 1 / 30;
@@ -172,10 +194,10 @@ export class Item implements Interactable {
     }
   }
 
-  /** Walls, furniture and shut doors. All are axis-aligned boxes. */
+  /** Walls, furniture and doors. All are axis-aligned boxes, or near enough for an open door. */
   private solids() {
-    return [...this.world.house.meshes, ...this.world.doors.map((d) => d.mesh)]
-      .filter((m) => m.checkCollisions)
+    // A swinging door's box is far bigger than the door, so only count doors at rest.
+    return [...this.world.house.meshes, ...this.world.doors.filter((d) => !d.isMoving).map((d) => d.mesh)]
       .map((m) => m.getBoundingInfo().boundingBox);
   }
 
@@ -212,6 +234,7 @@ export function buildProps(world: World) {
   addSwitch(rooms["living room"], 1.22, 3.25);
   addSwitch(rooms.kitchen, 1.22, 8.75);
 
+  world.frontDoor = new FrontDoor(world);
   world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
 
   const box = (name: string, width: number, height: number, depth: number) =>

@@ -14,6 +14,7 @@ export class Player {
   readonly flashlight: SpotLight;
   readonly flicker: Flicker;
   flashlightOn = true;
+  private active = false;
   private sprinting = false;
   private held: Item | null = null;
   private aimedAt: Interactable | undefined;
@@ -38,7 +39,6 @@ export class Player {
     camera.keysLeft = [65]; // A
     camera.keysDown = [83]; // S
     camera.keysRight = [68]; // D
-    camera.attachControl(true);
     this.camera = camera;
     this.lastStep = camera.position.clone();
 
@@ -55,14 +55,21 @@ export class Player {
     this.byMesh = new Map(world.interactables.map((i) => [i.mesh, i]));
 
     scene.onKeyboardObservable.add(({ type, event }) => {
+      if (!this.active) return;
       const down = type === KeyboardEventTypes.KEYDOWN;
       if (event.code === "ShiftLeft") this.sprinting = down;
       if (!down || event.repeat) return;
       if (event.code === "KeyF") this.toggleFlashlight();
       if (event.code === "KeyE") this.use();
     });
-    // Otherwise a Shift released outside the window leaves the player sprinting.
-    window.addEventListener("blur", () => (this.sprinting = false));
+  }
+
+  /** Turns all player input on or off. */
+  setActive(active: boolean) {
+    this.active = active;
+    this.sprinting = false;
+    if (active) this.camera.attachControl(true);
+    else this.camera.detachControl();
   }
 
   get position() {
@@ -104,6 +111,11 @@ export class Player {
 
   throwHeld() {
     this.releaseHeld(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+  }
+
+  /** Shoves the player sideways, still stopping at walls. */
+  push(by: Vector3) {
+    this.camera.cameraDirection.addInPlace(by);
   }
 
   update(dt: number) {

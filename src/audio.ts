@@ -6,6 +6,10 @@ export class GameAudio {
   readonly ctx = new AudioContext();
   readonly master = this.ctx.createGain();
   readonly output = this.ctx.createGain();
+  /** How much the house blocks a sound made at a point: 0 is the same room, 1 is about one shut door. */
+  soundLoss: (at: Vector3) => number = () => 0;
+  /** Long-running sounds, whose muffling has to follow the player around. */
+  private continuous: { at: Vector3; muffle: (loss: number) => void }[] = [];
   private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
 
   constructor() {
@@ -23,12 +27,18 @@ export class GameAudio {
     return this.ctx.resume();
   }
 
+  /** Freezes every sound in place until resume. */
+  suspend() {
+    return this.ctx.suspend();
+  }
+
   updateListener(camera: Camera) {
     const p = camera.globalPosition;
     const f = camera.getForwardRay().direction;
     // Deprecated, but Firefox has no AudioListener.positionX.
     this.ctx.listener.setPosition(p.x, p.y, -p.z);
     this.ctx.listener.setOrientation(f.x, f.y, -f.z, 0, 1, 0);
+    for (const { at, muffle } of this.continuous) muffle(this.soundLoss(at));
   }
 
   footstep() {
@@ -54,7 +64,8 @@ export class GameAudio {
 
   /** Looping static at a fixed spot, silent until switched on. */
   createRadio(at: Vector3) {
-    const out = this.at(at);
+    const { input: out, muffle } = this.spatial(at);
+    this.continuous.push({ at, muffle });
     const hiss = this.ctx.createBufferSource();
     hiss.buffer = this.noise;
     hiss.loop = true;
@@ -90,6 +101,21 @@ export class GameAudio {
         buzz.stop(t + duration);
       },
     };
+  }
+
+  /** `strength` 0..1. */
+  heartbeat(strength: number) {
+    this.drop(this.master, 85, 45, 0.16, 0.5 * strength);
+    const second = this.ctx.currentTime + 0.22;
+    const osc = this.ctx.createOscillator();
+    osc.frequency.value = 60;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, second);
+    g.gain.linearRampToValueAtTime(0.35 * strength, second + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, second + 0.16);
+    osc.connect(g).connect(this.master);
+    osc.start(second);
+    osc.stop(second + 0.16);
   }
 
   thud(at: Vector3) {
@@ -170,7 +196,16 @@ export class GameAudio {
     drift.start();
   }
 
+  /** Destination for a short sound at a point, muffled by whatever is in between when it starts. */
   private at(p: Vector3) {
+    const { input, muffle } = this.spatial(p);
+    muffle(this.soundLoss(p));
+    return input;
+  }
+
+  private spatial(p: Vector3) {
+    const filter = this.ctx.createBiquadFilter();
+    const volume = this.ctx.createGain();
     const panner = new PannerNode(this.ctx, {
       panningModel: "HRTF",
       refDistance: 2,
@@ -178,8 +213,22 @@ export class GameAudio {
       positionY: p.y,
       positionZ: -p.z,
     });
-    panner.connect(this.master);
-    return panner;
+    filter.connect(volume).connect(panner).connect(this.master);
+
+    let first = true;
+    const muffle = (loss: number) => {
+      const cutoff = 300 + 19700 * Math.exp(-4 * loss);
+      const gain = Math.exp(-0.45 * loss);
+      if (first) {
+        filter.frequency.value = cutoff;
+        volume.gain.value = gain;
+        first = false;
+        return;
+      }
+      filter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.1);
+      volume.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.1);
+    };
+    return { input: filter, muffle };
   }
 
   /** Gain that rises over `attack` seconds, then decays to silence by `duration`. */

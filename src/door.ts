@@ -5,6 +5,10 @@ import type { Interactable, World } from "./world";
 const OPEN_ANGLE = 1.75;
 const SWING_SPEED = 1.6;
 const SLAM_SPEED = 14;
+const MAX_STEP = 0.05;
+/** Player radius plus half the door's thickness, with a little slack. */
+const CLEARANCE = 0.345;
+const PUSH_SPEED = 1.2;
 
 export class Door implements Interactable {
   readonly mesh;
@@ -17,7 +21,7 @@ export class Door implements Interactable {
 
   constructor(
     private world: World,
-    private spec: DoorSpec,
+    readonly spec: DoorSpec,
   ) {
     const { scene } = world;
     this.rooms = spec.rooms;
@@ -58,7 +62,9 @@ export class Door implements Interactable {
     } else if (!this.isOpen) {
       this.open();
       this.world.makeNoise(this.center, 0.3);
-    } else if (hard ? this.slam() : this.close()) {
+    } else {
+      if (hard) this.slam();
+      else this.close();
       this.world.makeNoise(this.center, hard ? 1 : 0.2);
     }
   }
@@ -69,46 +75,50 @@ export class Door implements Interactable {
   }
 
   close() {
-    if (this.playerInTheWay()) return false;
     this.swing(0, SWING_SPEED);
     this.world.audio.creak(this.center);
-    return true;
   }
 
   slam() {
-    if (this.playerInTheWay()) return false;
     this.swing(0, SLAM_SPEED);
-    return true;
   }
 
   holdShut(seconds: number) {
     this.heldUntil = this.world.clock.time + seconds;
   }
 
-  playerInTheWay() {
-    const p = this.world.player.position;
-    const along = (p.x - this.spec.x) * this.spec.side;
-    return along > -0.5 && along < 1.4 && p.z > this.spec.z - 0.5 && p.z < this.spec.z + 1.4;
-  }
-
   update(dt: number) {
     if (!this.isMoving) return;
-    // A closing door waits for the player rather than shutting on them.
-    if (!this.isOpen && this.playerInTheWay()) return;
+    // Small steps, so a slam can't jump past the player.
+    for (let left = this.speed * dt; left > 0 && this.isMoving; left -= MAX_STEP) {
+      const angle = this.hinge.rotation.y;
+      const step = Math.min(left, MAX_STEP);
+      const toGo = this.target - angle;
+      const next = Math.abs(toGo) <= step ? this.target : angle + Math.sign(toGo) * step;
 
-    const angle = this.hinge.rotation.y;
-    const step = this.speed * dt;
-    const left = this.target - angle;
-    this.hinge.rotation.y = Math.abs(left) <= step ? this.target : angle + Math.sign(left) * step;
-
-    // Only solid when shut, so a moving door can't trap the player.
-    const shut = this.hinge.rotation.y === 0;
-    this.mesh.checkCollisions = shut;
+      // The door is always solid, so instead of swinging into the player it nudges them along and waits.
+      const gap = this.playerGap(next);
+      if (gap.length() < CLEARANCE && gap.length() < this.playerGap(angle).length()) {
+        this.world.player.push(gap.normalize().scale(PUSH_SPEED * dt));
+        break;
+      }
+      this.hinge.rotation.y = next;
+    }
+    this.hinge.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
-    if (shut) {
+    if (!this.isOpen && !this.isMoving) {
       if (this.speed === SLAM_SPEED) this.world.audio.slam(this.center);
       else this.world.audio.thud(this.center);
     }
+  }
+
+  /** Horizontal vector from the nearest point of the door, at the given angle, to the player. */
+  private playerGap(angle: number) {
+    const p = this.world.player.position;
+    const x = p.x - this.spec.x;
+    const z = p.z - this.spec.z;
+    const along = Math.min(1, Math.max(0, x * Math.sin(angle) + z * Math.cos(angle)));
+    return new Vector3(x - along * Math.sin(angle), 0, z - along * Math.cos(angle));
   }
 
   private swing(target: number, speed: number) {
