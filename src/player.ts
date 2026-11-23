@@ -15,7 +15,7 @@ export class Player {
   readonly flicker: Flicker;
   flashlightOn = true;
   private active = false;
-  private sprinting = false;
+  sprinting = false;
   private held: Item | null = null;
   private aimedAt: Interactable | undefined;
   private lastStep: Vector3;

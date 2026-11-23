@@ -1,0 +1,96 @@
+import { Vector3 } from "@babylonjs/core";
+import type { World } from "./world";
+
+const RESTING_BPM = 60;
+const PEAK_BPM = 92;
+
+/** Fright has to build to this before the heart pounds, then it's heard until it settles. */
+const POUNDS_ABOVE = 0.6;
+const SETTLES_BELOW = 0.12;
+const MAX_FRIGHT = 1.2;
+/** Seconds for a full fright to wear off. Standing still calms the player fastest; running keeps it going. */
+const CALM_STILL = 22;
+const CALM_WALKING = 32;
+const CALM_RUNNING = 90;
+
+/** Being out of breath alone never gets past this share of a full fright. */
+const EXERTION_SHARE = 0.3;
+/** Seconds of running before it tells, and before it's at its worst. */
+const WINDED_AFTER = 5.5;
+const EXHAUSTED_AFTER = 12;
+const RECOVER_STILL = 14;
+const RECOVER_WALKING = 22;
+
+/** Metres per second. Below this they're standing still, whatever keys are held. */
+const MOVING = 0.5;
+
+/** The officer's pulse, driven by what they witness and how hard they've been running. */
+export class Heart {
+  private fright = 0;
+  private pounding = false;
+  private exertion = 0;
+  private runFor = 0;
+  private speed = 0;
+  private last: Vector3;
+  private nextBeat = 0;
+
+  constructor(private world: World) {
+    this.last = world.player.position.clone();
+  }
+
+  /** 0..1, where 1 is a full fright. */
+  get intensity() {
+    const fear = this.pounding ? Math.min(1, this.fright) : 0;
+    // Being winded only shows once they stop.
+    const winded = this.isRunning ? 0 : this.exertion * EXERTION_SHARE;
+    return Math.max(fear, winded);
+  }
+
+  get bpm() {
+    return RESTING_BPM + (PEAK_BPM - RESTING_BPM) * this.intensity;
+  }
+
+  private get isRunning() {
+    return this.world.player.sprinting && this.speed > MOVING;
+  }
+
+  frighten(amount: number) {
+    this.fright = Math.min(MAX_FRIGHT, this.fright + amount);
+  }
+
+  update(dt: number) {
+    this.updateSpeed(dt);
+    const still = this.speed < MOVING;
+
+    const calm = this.isRunning ? CALM_RUNNING : still ? CALM_STILL : CALM_WALKING;
+    this.fright = Math.max(0, this.fright - dt / calm);
+    if (this.fright >= POUNDS_ABOVE) this.pounding = true;
+    else if (this.fright < SETTLES_BELOW) this.pounding = false;
+
+    if (this.isRunning) {
+      this.runFor = Math.min(EXHAUSTED_AFTER, this.runFor + dt);
+      if (this.runFor > WINDED_AFTER) {
+        const tired = (this.runFor - WINDED_AFTER) / (EXHAUSTED_AFTER - WINDED_AFTER);
+        this.exertion = Math.max(this.exertion, 0.5 + 0.5 * tired);
+      }
+    } else {
+      // Winds down rather than resetting, so a brief stop doesn't count as a rest.
+      this.runFor = Math.max(0, this.runFor - dt);
+      this.exertion = Math.max(0, this.exertion - dt / (still ? RECOVER_STILL : RECOVER_WALKING));
+    }
+
+    const { clock, audio } = this.world;
+    if (this.intensity > 0.02 && clock.time >= this.nextBeat) {
+      audio.heartbeat(this.intensity);
+      this.nextBeat = clock.time + 60 / this.bpm;
+    }
+  }
+
+  private updateSpeed(dt: number) {
+    const p = this.world.player.position;
+    const moved = Math.hypot(p.x - this.last.x, p.z - this.last.z) / dt;
+    this.last.copyFrom(p);
+    // Smoothed, so turning around or brushing a wall doesn't read as stopping.
+    this.speed += (moved - this.speed) * (1 - Math.exp(-4 * dt));
+  }
+}

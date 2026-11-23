@@ -1,4 +1,17 @@
-import type { Camera, Vector3 } from "@babylonjs/core";
+import { Vector3, type Camera } from "@babylonjs/core";
+import type { SoundPath } from "./acoustics";
+
+/** Seconds a short sound keeps being tracked; longer than any of them lasts. */
+const SHORT_SOUND = 3;
+/** Extra left/right difference on top of HRTF, which barely separates low sounds on speakers. */
+const EXTRA_PAN = 0.5;
+
+interface Voice {
+  at: Vector3;
+  expires: number;
+  apply(path: SoundPath, pan: number, smoothing: number): void;
+  end(): void;
+}
 
 // All sounds are synthesized, so there are no audio files to load.
 // Web Audio is right-handed and Babylon left-handed: z is negated at this boundary.
@@ -6,16 +19,19 @@ export class GameAudio {
   readonly ctx = new AudioContext();
   readonly master = this.ctx.createGain();
   readonly output = this.ctx.createGain();
-  /** How much the house blocks a sound made at a point: 0 is the same room, 1 is about one shut door. */
-  soundLoss: (at: Vector3) => number = () => 0;
-  /** Long-running sounds, whose muffling has to follow the player around. */
-  private continuous: { at: Vector3; muffle: (loss: number) => void }[] = [];
+  /** How a sound made at a point reaches the player. */
+  tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
+  /** Everything playing at a place, updated every frame as the player moves and doors open. */
+  private voices = new Set<Voice>();
+  private ear = new Vector3();
+  private right = new Vector3(1, 0, 0);
   private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
 
   constructor() {
-    // Limiter keeps loud scares from clipping. The output gain offsets its built-in makeup gain.
-    const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -6, knee: 0, ratio: 20, attack: 0.001, release: 0.2 });
-    this.output.gain.value = 0.65;
+    // A safety net for several loud sounds at once. Single sounds must stay below it, or near and far sound the same.
+    // The output gain offsets its built-in makeup gain.
+    const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.2 });
+    this.output.gain.value = 0.75;
     this.master.connect(limiter).connect(this.output).connect(this.ctx.destination);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -35,10 +51,20 @@ export class GameAudio {
   updateListener(camera: Camera) {
     const p = camera.globalPosition;
     const f = camera.getForwardRay().direction;
+    this.ear.copyFrom(p);
+    Vector3.CrossToRef(Vector3.UpReadOnly, f, this.right);
+    this.right.normalize();
     // Deprecated, but Firefox has no AudioListener.positionX.
     this.ctx.listener.setPosition(p.x, p.y, -p.z);
     this.ctx.listener.setOrientation(f.x, f.y, -f.z, 0, 1, 0);
-    for (const { at, muffle } of this.continuous) muffle(this.soundLoss(at));
+    for (const voice of this.voices) {
+      if (this.ctx.currentTime > voice.expires) {
+        voice.end();
+        this.voices.delete(voice);
+      } else {
+        this.place(voice, 0.06);
+      }
+    }
   }
 
   footstep() {
@@ -48,24 +74,23 @@ export class GameAudio {
   /** Slower and heavier than the player's. */
   ghostStep(at: Vector3) {
     const out = this.at(at);
-    this.burst(out, 0.18, 140 + Math.random() * 40, 3);
-    this.drop(out, 90, 45, 0.15, 0.5);
+    this.burst(out, 0.18, 200 + Math.random() * 60, 2.6);
+    this.drop(out, 90, 45, 0.15, 0.4);
   }
 
   impact(at: Vector3, strength: number) {
     const out = this.at(at);
-    this.burst(out, 0.08, 2500, 1.2 * strength);
-    this.drop(out, 420, 180, 0.12, 0.5 * strength);
+    this.burst(out, 0.08, 2500, 0.55 * strength);
+    this.drop(out, 420, 180, 0.12, 0.25 * strength);
   }
 
   click(at: Vector3) {
-    this.burst(this.at(at), 0.03, 4000, 0.8);
+    this.burst(this.at(at), 0.03, 4000, 0.4);
   }
 
   /** Looping static at a fixed spot, silent until switched on. */
   createRadio(at: Vector3) {
-    const { input: out, muffle } = this.spatial(at);
-    this.continuous.push({ at, muffle });
+    const out = this.at(at, Infinity);
     const hiss = this.ctx.createBufferSource();
     hiss.buffer = this.noise;
     hiss.loop = true;
@@ -78,7 +103,7 @@ export class GameAudio {
     hiss.start();
 
     return {
-      setOn: (on: boolean) => volume.gain.setTargetAtTime(on ? 0.18 : 0, this.ctx.currentTime, 0.03),
+      setOn: (on: boolean) => volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03),
       /** Garbled speech: a buzz through a vowel-like filter that keeps jumping. */
       voice: () => {
         const t = this.ctx.currentTime;
@@ -93,7 +118,7 @@ export class GameAudio {
         for (let s = 0; s < duration - 0.15; s += 0.12 + Math.random() * 0.15) {
           buzz.frequency.setValueAtTime(75 + Math.random() * 35, t + s);
           vowel.frequency.setTargetAtTime(350 + Math.random() * 1400, t + s, 0.03);
-          level.gain.setTargetAtTime(Math.random() < 0.2 ? 0 : 1.2, t + s, 0.02);
+          level.gain.setTargetAtTime(Math.random() < 0.2 ? 0 : 1.08, t + s, 0.02);
         }
         level.gain.setTargetAtTime(0, t + duration - 0.15, 0.03);
         buzz.connect(vowel).connect(level).connect(out);
@@ -124,14 +149,14 @@ export class GameAudio {
 
   knock(at: Vector3) {
     const out = this.at(at);
-    this.burst(out, 0.12, 500, 1.4);
-    this.drop(out, 160, 70, 0.15, 0.6);
+    this.burst(out, 0.12, 500, 1);
+    this.drop(out, 160, 70, 0.15, 0.4);
   }
 
   slam(at: Vector3) {
     const out = this.at(at);
-    this.burst(out, 0.5, 1800, 2.5);
-    this.drop(out, 140, 35, 0.6, 1.5);
+    this.burst(out, 0.5, 1800, 0.95);
+    this.drop(out, 140, 35, 0.6, 0.5);
   }
 
   creak(at: Vector3) {
@@ -144,7 +169,7 @@ export class GameAudio {
     filter.type = "bandpass";
     filter.frequency.value = 900;
     filter.Q.value = 6;
-    osc.connect(filter).connect(this.fade(2, 1.1, 0.1)).connect(this.at(at));
+    osc.connect(filter).connect(this.fade(1.6, 1.1, 0.1)).connect(this.at(at));
     osc.start(t);
     osc.stop(t + 1.1);
   }
@@ -172,7 +197,7 @@ export class GameAudio {
       const osc = this.ctx.createOscillator();
       osc.frequency.value = freq;
       const g = this.ctx.createGain();
-      g.gain.value = 0.025;
+      g.gain.value = 0.0195;
       osc.connect(g).connect(this.master);
       osc.start();
     }
@@ -190,45 +215,48 @@ export class GameAudio {
     depth.gain.value = 150;
     drift.connect(depth).connect(filter.frequency);
     const g = this.ctx.createGain();
-    g.gain.value = 0.06;
+    g.gain.value = 0.048;
     wind.connect(filter).connect(g).connect(this.master);
     wind.start();
     drift.start();
   }
 
-  /** Destination for a short sound at a point, muffled by whatever is in between when it starts. */
-  private at(p: Vector3) {
-    const { input, muffle } = this.spatial(p);
-    muffle(this.soundLoss(p));
-    return input;
-  }
-
-  private spatial(p: Vector3) {
+  /** Destination for a sound made at a point in the house. */
+  private at(p: Vector3, lifetime = SHORT_SOUND) {
     const filter = this.ctx.createBiquadFilter();
     const volume = this.ctx.createGain();
-    const panner = new PannerNode(this.ctx, {
-      panningModel: "HRTF",
-      refDistance: 2,
-      positionX: p.x,
-      positionY: p.y,
-      positionZ: -p.z,
-    });
-    filter.connect(volume).connect(panner).connect(this.master);
+    const panner = new PannerNode(this.ctx, { panningModel: "HRTF", refDistance: 1, rolloffFactor: 0.8 });
+    const stereo = this.ctx.createStereoPanner();
+    filter.connect(volume).connect(panner).connect(stereo).connect(this.master);
 
-    let first = true;
-    const muffle = (loss: number) => {
-      const cutoff = 300 + 19700 * Math.exp(-4 * loss);
-      const gain = Math.exp(-0.45 * loss);
-      if (first) {
-        filter.frequency.value = cutoff;
-        volume.gain.value = gain;
-        first = false;
-        return;
-      }
-      filter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.1);
-      volume.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.1);
+    const set = (param: AudioParam, value: number, smoothing: number) => {
+      // Moves play out over several frames, since jumps would click.
+      if (smoothing > 0) param.setTargetAtTime(value, this.ctx.currentTime, smoothing);
+      else param.value = value;
     };
-    return { input: filter, muffle };
+    const voice: Voice = {
+      at: p.clone(),
+      expires: this.ctx.currentTime + lifetime,
+      apply: ({ from, loss }, pan, smoothing) => {
+        set(filter.frequency, 300 + 19700 * Math.exp(-4 * loss), smoothing);
+        set(volume.gain, Math.exp(-0.45 * loss), smoothing);
+        set(panner.positionX, from.x, smoothing);
+        set(panner.positionY, from.y, smoothing);
+        set(panner.positionZ, -from.z, smoothing);
+        set(stereo.pan, pan, smoothing);
+      },
+      end: () => stereo.disconnect(),
+    };
+    this.place(voice, 0);
+    this.voices.add(voice);
+    return filter;
+  }
+
+  private place(voice: Voice, smoothing: number) {
+    const path = this.tracePath(voice.at);
+    const toSound = path.from.subtract(this.ear);
+    const pan = toSound.lengthSquared() > 0.01 ? Vector3.Dot(toSound.normalize(), this.right) * EXTRA_PAN : 0;
+    voice.apply(path, pan, smoothing);
   }
 
   /** Gain that rises over `attack` seconds, then decays to silence by `duration`. */

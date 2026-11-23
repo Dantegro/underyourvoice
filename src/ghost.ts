@@ -259,6 +259,7 @@ export class Ghost {
     const noticed = this.witness(action.run(this));
     // Things the player missed barely count toward how much they've been through.
     this.pressure += action.cost * (noticed ? 1 : 0.4);
+    if (noticed) this.world.heart.frighten(action.cost);
   }
 
   /** Writes the omen down if the player saw or heard it. */
@@ -283,6 +284,7 @@ export class Ghost {
       if (this.seenFor === 0) {
         audio.sting();
         this.world.notebook.add(`Saw a figure in the ${this.room.name}`);
+        this.world.heart.frighten(1);
         this.pressure += 0.5;
       }
       this.seenFor += dt;

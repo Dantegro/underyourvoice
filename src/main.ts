@@ -5,6 +5,7 @@ import { DebugOverlay } from "./debug";
 import { Door } from "./door";
 import { buildFigure } from "./figure";
 import { Ghost } from "./ghost";
+import { Heart } from "./heart";
 import { buildHouse, lightEverywhere } from "./house";
 import { Notebook, showReport } from "./notebook";
 import { Player } from "./player";
@@ -33,6 +34,7 @@ world.doors = house.doors.map((spec) => new Door(world, spec));
 buildProps(world);
 const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
+world.heart = new Heart(world);
 
 const figure = buildFigure(scene);
 for (const mesh of figure.meshes) lightEverywhere(world.rooms, mesh);
@@ -57,22 +59,13 @@ lens.imageProcessing.vignetteEnabled = true;
 lens.imageProcessing.vignetteWeight = 1.5;
 lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
 
-// The officer's pulse follows how much has been going on.
-let nextBeat = 0;
-function updateHeartbeat() {
-  const fear = Math.min(1, ghost.pressure);
-  if (fear < 0.6 || clock.time < nextBeat) return;
-  audio.heartbeat(fear);
-  nextBeat = clock.time + 1.2 - 0.55 * fear;
-}
-
 function simulate(dt: number) {
   clock.update(dt);
   player.update(dt);
   for (const door of world.doors) door.update(dt);
   for (const item of world.items) item.update(dt);
   ghost.update(dt);
-  updateHeartbeat();
+  world.heart.update(dt);
   debug.update();
 }
 
@@ -92,6 +85,7 @@ world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
     audio.thud(world.frontDoor.mesh.position);
     notebook.add("The front door wouldn't open");
+    world.heart.frighten(0.4);
     return;
   }
   ended = true;
