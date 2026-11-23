@@ -10,6 +10,8 @@
         position: fixed; inset: 0; display: grid; place-items: center;
         color: #aaa; font: 18px/1.8 monospace; text-align: center; pointer-events: none;
       }
+      #hint label { pointer-events: auto; cursor: pointer; }
+      #hint input { vertical-align: middle; width: 160px; }
       #prompt {
         position: fixed; left: 0; right: 0; bottom: 30%; text-align: center;
         color: #aaa; font: 18px monospace; pointer-events: none;
@@ -54,7 +56,7 @@
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="hint"><p>Click to play<br />WASD move, Shift run, mouse look<br />F flashlight, E use or pick up, click to throw<br />T walkie-talkie, number keys to talk<br />Headphones recommended</p></div>
+    <div id="hint"><p>Click to play<br />WASD move, Shift run, mouse look<br />F flashlight, E use or pick up, click to throw<br />T walkie-talkie, number keys to talk<br />Headphones recommended<br /><br /><label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /></label></p></div>
     <div id="prompt" hidden>[E]</div>
     <pre id="debug" hidden></pre>
     <p id="note"></p>

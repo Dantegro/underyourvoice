@@ -15,6 +15,7 @@ import { World } from "./world";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const hint = document.getElementById("hint")!;
+const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 
 const engine = new Engine(canvas, true);
 const scene = new Scene(engine);
@@ -85,6 +86,39 @@ function setPlaying(value: boolean) {
 setPlaying(false);
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
 
+// Chrome on Windows sometimes reports one huge bogus movement while the mouse is captured, which would whip the view
+// around. Drops the first move after capture, and big moves far faster than the ones before them. Never more than two
+// in a row, so a real flick isn't lost. Speeds are pixels per ms, so catching up after a slow frame doesn't look fast.
+let firstMove = true;
+let lastMoveAt = 0;
+let usualSpeed = 0;
+let dropped = 0;
+document.addEventListener("pointerlockchange", () => {
+  firstMove = true;
+  usualSpeed = 0;
+  dropped = 0;
+});
+window.addEventListener(
+  "pointermove",
+  (e) => {
+    if (document.pointerLockElement !== canvas) return;
+    const size = Math.hypot(e.movementX, e.movementY);
+    const speed = size / Math.min(100, Math.max(8, e.timeStamp - lastMoveAt));
+    lastMoveAt = e.timeStamp;
+    const spike = size > 150 && speed > Math.max(8, usualSpeed * 8) && dropped < 2;
+    // A move that also reports a button change has to get through.
+    if (e.button === -1 && (firstMove || spike)) {
+      if (!firstMove) dropped++;
+      firstMove = false;
+      e.stopImmediatePropagation();
+      return;
+    }
+    dropped = 0;
+    usualSpeed += (speed - usualSpeed) / 2;
+  },
+  true,
+);
+
 world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
     audio.thud(world.frontDoor.mesh.position);
@@ -108,10 +142,29 @@ scene.onBeforeRenderObservable.add(() => {
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
 if (noLock) window.addEventListener("keydown", (e) => e.code === "Escape" && setPlaying(false));
 
+// Mouse sensitivity, remembered between visits. 1 is the default speed.
+sensitivity.value = localStorage.getItem("sensitivity") ?? "1";
+const applySensitivity = () => (player.camera.angularSensibility = 1000 / (Number(sensitivity.value) || 1));
+applySensitivity();
+sensitivity.addEventListener("input", () => {
+  applySensitivity();
+  localStorage.setItem("sensitivity", sensitivity.value);
+});
+
+/** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
+async function captureMouse() {
+  try {
+    await canvas.requestPointerLock({ unadjustedMovement: true });
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotSupportedError")) throw error;
+    await canvas.requestPointerLock();
+  }
+}
+
 canvas.addEventListener("pointerdown", () => {
   if (playing) player.throwHeld();
   else if (noLock) setPlaying(true);
-  else canvas.requestPointerLock();
+  else void captureMouse();
 });
 
 engine.runRenderLoop(() => scene.render());
