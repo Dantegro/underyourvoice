@@ -166,7 +166,8 @@ export class Player {
 
   private toggleFlashlight() {
     this.flashlightOn = !this.flashlightOn;
-    this.world.audio.click(this.position);
+    if (this.flicker.level > 0) this.world.audio.click(this.position);
+    else this.world.audio.deadClick(this.position);
     this.applyFlashlight();
   }
 
