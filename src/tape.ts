@@ -285,10 +285,12 @@ export class Tape {
   private answer({ room }: Call) {
     const { audio, clock } = this.world;
     const wasLit = room.lit;
+    const since = clock.time;
     room.setLit(true);
     room.flicker.start(1.2);
     audio.click(room.light.position);
     clock.after(ANSWERS_FOR, () => {
+      if (this.world.hasSwitched(room, since)) return;
       if (wasLit) return room.flicker.start(0.8);
       room.setLit(false);
       audio.click(room.light.position);

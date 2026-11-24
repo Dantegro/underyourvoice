@@ -68,7 +68,7 @@ Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
 
 How far the house has got hold of the player, so that a visit builds instead of carrying on the same. Four stages: it could all be explained, it has noticed them, it's working against them, it has them. Never shown, and a stage once reached is never lost.
 
-- **Moved by what they do, not by the clock**: what they notice, being where it happened, a frightened heart near it, keeping it from what it wants, doing as it says in dispatch's voice, catching its calls, taking back their own words, and what earlier visits left standing. All three calls caught is all of it. Giving it what it wants halves the first few, and what they do themselves counts in full.
+- **Moved by what they do, not by the clock**: what they notice, being where it happened, a frightened heart near it, keeping it from what it wants, doing as it says in dispatch's voice, catching its calls, taking back their own words, being found when it looks for them, and what earlier visits left standing. All three calls caught is all of it. Giving it what it wants halves the first few, and what they do themselves counts in full.
 - **Each stage** changes what it's drawn to (`byStage` on the action). Ordinary things get rarer as it goes on, and it only shows itself whole, speaks as dispatch or breaks in from the second. From the second, too, it may take one more step after they stop walking (`echo`). The colour drains and the dark closes in, too slowly to see.
 - **Dispatch's doubt**: from the third stage they may want to hear a heart before they listen in, check the file or look up a room. The player has to stand still, be calm, and not have the ghost near, or there are two. What a frightened player needs is never kept from them: company, power, help with the door.
 - **The last**: the lamps go, and the wind and rain. Then the house beats like a heart, from the room where it happened, in every lamp, and every door eases open. It's the player's own heart, so fear makes it faster and brighter. With the ghost in their room it's the ghost's, and wrong, in the same ways as on the tape. So what they learned from the tape tells them when they aren't alone. It stops while a tape is playing, so that the two aren't mixed up.
@@ -101,6 +101,20 @@ Something the player does the same way every time, it turns against them. It's t
 - Not kept between visits.
 
 Where: `src/habits.ts`, `lasts` on an omen.
+
+## When it looks for them
+
+It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most three times a visit, it loses them and goes to find them (`search`). It's the danger that comes of a moment, and the reason light isn't always a comfort.
+
+- **How it's known**: it goes quiet outside, the lamps stutter, and steps go from room to room, opening doors and stopping to breathe. Never announced, and the note comes afterwards.
+- **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and only dispatch's file says which. So where light calms them, it may also show them.
+- **What they can do**: put the light out, stand still and be calm. Leave before it comes in. Or throw something, and it goes to look at that.
+- **Dispatch can't help without giving them away**: the speaker is a noise like any other.
+- **Found**: the light goes, steps come, and as it stutters back it's right in front of them, arms out, with red eyes. It learns a lot of their heart. Warned players get the countdown, and with sightings at 0 it's only a breath at their ear.
+- **Not found**: it settles down, as it does after finding them.
+- The rest of the time, too, it's likelier to come where they're giving themselves away like that, and less likely where they aren't.
+
+Where: `src/search.ts`. How often, and how hard it is to hide, needs tuning by playing.
 
 ## The log
 
@@ -168,6 +182,7 @@ Done:
 - Seven of each, never the same one twice running, at a slightly different pitch and strength. Every door and window has a voice of its own all visit.
 - Boots and bare feet differ by floor. Things thrown sound like what they're made of.
 - Each room answers with its own echo (`ECHOES`), and there's none outside.
+- Indoors, what's outside is heard through the wall. It used to come in by the nearest doorway.
 - All at the loudness they were before, within about 3 dB, because the ranges at which things are noticed go by it.
 - Crickets outside, which stop once the house is working against the player.
 
@@ -197,6 +212,12 @@ Looking up a room never says whether the ghost keeps to it, or rules the room ou
 While dispatch listens, the player faintly hears what the mic picks up: the ghost's steps or breathing, from where it really is. Like dispatch's answer, it only says how close, and the player's own moving covers it. Rarely, an agitated ghost close by speaks on the walkie-talkie itself, likelier while dispatch is listening. It never talks over a call.
 
 While dispatch is listening in or staying on the line, they react to sounds the ghost really makes, breaking off mid-sentence if they're talking. Only what the player could hear too, and a little less of it, since it comes through the mic. They say what it might be and never where. Nothing is staged for it, so most listens pass without one. Other calls can't be interrupted, so an answer is never lost and calls out of the blue still give nothing away. Dispatch's words appear as they're spoken, because a line already read can't be cut off.
+
+They're parked outside the fence: always there, never seen. The inside of the car brightens as they talk and goes dark while they're away from it. It doesn't brighten for the ghost, which nobody says, so a player at a front window can tell. The headlights come on when they think the player is leaving, and when something else leaves as the player, the car drives off with it. All its lights go when the house takes hold.
+
+They really do go: after "I've got another call", or now and then out of the blue, they're away from the radio for a minute, and the menu says so. Calling anyway gets static, or the ghost, which speaks as them likelier then. What it calls in meanwhile they come back to as a message from the player. Never with the player frightened or the door held: they come back within seconds. Being asked something doesn't hide company or help with the door either.
+
+How fast they talk goes by how they are: without hurry at first, quicker and less even the more they've been told, quickest with the player frightened, slow to soothe them on the line, and careful once the house has them. The ghost says everything at the one speed.
 
 Dispatch remembers what the player told them: the same kind of thing again, two things that may add up, a figure already described, being held in before. Their wording grows uneasy bit by bit, the more they've been told. All of it comes from what was said to them, never from what the ghost really did. When they call out of the blue stays random, but they may ask after the last thing they were told.
 
@@ -232,13 +253,14 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
   - **Solid, and all of it**: dark right through and down to the floor. Half transparent, or ending at the coat's hem, it wasn't frightening. Instead of the nightgown it's smaller, and stands on the washers. In the covered chair it sits, and the chair stays.
   - **Some only stare**, about two in five: eyes open on them from the start, head already round, and it never moves at all.
   - **It looks, at the end**, if it doesn't stare: only its head, only as far as a neck goes, and its eyes open as it does. Then it's gone. Now and then it checks before that, a little way and back, and stops dead if they turn to it. Rarely, anyone passing the coats or the nightgown close by gets an arm held out.
-  - It's there for about two seconds with light on it, the first one or so quite still, long enough to wonder. Then the light fails and the thing is back. It stays several seconds after the light returns, so that they can find it.
+  - It's there for about two seconds with light on it, the first one or so quite still, long enough to wonder. Then the light fails and the thing is back. It stays several seconds after the light returns, so that they can find it. The coat's times are all a quarter shorter: it was there a little too long.
+- **In a mirror** (`mirror`): someone stands behind the player, and is only there in the glass. It really is where it's seen to stand, so its reflection is right from wherever they look, and now and then they hear it breathe as they turn around. Its eyes open once it's been seen, and it comes a little nearer. A second or two, with light on the glass, from the first stage of the hold. Covered mirrors are only ever that. No sting, so it isn't warned of.
 - **At the far end of the dark** (`loom`): standing in a corner, at the end of a hall or against a wall, with no lamp on in that room and the flashlight off or out. The one time it stands in the open in the player's own room, since all there is of it is an outline and eyes. No sting, and never warned of. Looked at, it's gone in one or two seconds, and within seven anyway. A step nearer or any light, and it's gone at once, so that light is a way out. From the first stage of the hold.
 - **From the yard** too, before they go in and while the log is played at the end. About a third of visits have one before they go in. Nothing outside is ever noted, and dispatch can't be told.
 - **Never two at once**: once there's nothing of it left to see, its shadow included, it's 5 to 10 seconds before there can be again, now and then 2 to 5, and never under two. One right on top of another felt wrong. That made it a little too rare, so it's now a tenth likelier to show itself (`SEEN_MORE`).
-- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
+- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open, and the one in a mirror, are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
 
-Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/shade.ts` and `Ghost.planAppearance`.
+Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/mirror.ts`, `src/shade.ts` and `Ghost.planAppearance`.
 
 Later: the light under a shut door, blocked by feet.
 

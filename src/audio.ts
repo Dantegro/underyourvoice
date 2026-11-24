@@ -86,12 +86,14 @@ export class GameAudio {
   private walkie = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
   /** How a sound made at a point reaches the player. */
   tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
-  /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. */
-  onLoud: (at: Vector3, loudness: number, seconds: number) => void = () => {};
+  /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. Returns how to end one early. */
+  onLoud: (at: Vector3, loudness: number, seconds: number) => void | (() => void) = () => {};
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
   private voices = new Set<Voice>();
   /** What's always there: the hum, the wind and the rain. */
   private bed = this.ctx.createGain();
+  /** The same without the music, which never follows the ghost. */
+  private outside = this.ctx.createGain();
   private weather!: { rain: GainNode; rainTone: BiquadFilterNode; roof: GainNode; wind: GainNode };
   /** What's underfoot somewhere, and how the room there answers. Null outside. */
   floorAt: (at: Vector3) => Floor = () => "planks";
@@ -116,6 +118,7 @@ export class GameAudio {
     this.master.connect(limiter).connect(this.output).connect(this.ctx.destination);
     this.walkie.connect(this.master);
     this.bed.connect(this.master);
+    this.outside.connect(this.bed);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     samples.setRate(this.ctx.sampleRate);
@@ -267,6 +270,7 @@ export class GameAudio {
     const { input: out, voice: heard } = this.voiceAt(at, Infinity);
     let on = false;
     let talksUntil = 0;
+    let endTalk: void | (() => void);
     heard.silent = () => !on && this.ctx.currentTime > talksUntil;
     const hiss = this.ctx.createBufferSource();
     hiss.buffer = this.noise;
@@ -276,22 +280,26 @@ export class GameAudio {
     filter.frequency.value = 1800;
     const volume = this.ctx.createGain();
     volume.gain.value = 0;
-    hiss.connect(filter).connect(volume).connect(out);
+    // Whatever comes out of it stops when it's switched off.
+    const speaker = this.ctx.createGain();
+    hiss.connect(filter).connect(volume).connect(speaker).connect(out);
     hiss.start();
 
     return {
       setOn: (now: boolean) => {
         if (!on && now) this.place(heard, 0);
         if (on && !now) talksUntil = Math.max(talksUntil, this.ctx.currentTime + 0.3); // as it fades
+        if (!now) endTalk?.();
         on = now;
         volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03);
+        speaker.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.03);
       },
       /** Returns how long it lasts. */
       voice: () => {
         const duration = 1.5 + Math.random() * 1.5;
         talksUntil = this.ctx.currentTime + duration + 0.2;
-        this.babble(out, duration);
-        this.onLoud(at, 1, duration);
+        this.babble(speaker, duration);
+        endTalk = this.onLoud(at, 1, duration);
         return duration;
       },
     };
@@ -591,6 +599,46 @@ export class GameAudio {
     };
   }
 
+  /** A car starting, and idling there. It can be followed as it drives off. */
+  startEngine(at: Vector3) {
+    const t = this.ctx.currentTime;
+    const { input, voice } = this.voiceAt(at, Infinity);
+    const low = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 170, Q: 1.1 });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    // The starter, and then it catches.
+    const cranks = 0.9;
+    for (let s = 0; s < cranks; s += 0.11) {
+      level.gain.setTargetAtTime(0.22, t + s, 0.012);
+      level.gain.setTargetAtTime(0.07, t + s + 0.06, 0.012);
+    }
+    level.gain.setTargetAtTime(0.75, t + cranks, 0.05);
+    level.gain.setTargetAtTime(0.34, t + cranks + 0.35, 0.3);
+    const parts = [1, 1.5, 2.02].map((ratio) => {
+      const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: 26 * ratio });
+      osc.frequency.setTargetAtTime(46 * ratio, t + cranks, 0.05);
+      osc.frequency.setTargetAtTime(29 * ratio, t + cranks + 0.35, 0.25);
+      osc.connect(low);
+      osc.start(t);
+      return { osc, ratio };
+    });
+    low.connect(level).connect(input);
+    return {
+      /** `rev` 0..1. */
+      follow: (to: Vector3, rev: number) => {
+        voice.at.copyFrom(to);
+        for (const { osc, ratio } of parts) osc.frequency.setTargetAtTime((29 + 34 * rev) * ratio, this.ctx.currentTime, 0.2);
+        low.frequency.setTargetAtTime(170 + 260 * rev, this.ctx.currentTime, 0.2);
+      },
+      stop: () => {
+        const now = this.ctx.currentTime;
+        level.gain.cancelScheduledValues(now);
+        level.gain.setTargetAtTime(0, now, 0.3);
+        for (const { osc } of parts) osc.stop(now + 2);
+        voice.expires = now + 2;
+      },
+    };
+  }
+
   /** Never the same chord, and it goes up as often as down. */
   sting(volume = 1) {
     const t = this.ctx.currentTime;
@@ -660,7 +708,7 @@ export class GameAudio {
     source.loop = true;
     const tone = new BiquadFilterNode(this.ctx, { type, frequency, Q });
     const level = new GainNode(this.ctx, { gain: 0 });
-    source.connect(tone).connect(level).connect(this.bed);
+    source.connect(tone).connect(level).connect(this.outside);
     source.start(0, Math.random());
     return { tone, level };
   }
@@ -684,7 +732,7 @@ export class GameAudio {
     const rain = this.loop("lowpass", 3000, 0.4);
     const roof = this.loop("bandpass", 950, 0.8);
     this.weather = { rain: rain.level, rainTone: rain.tone, roof: roof.level, wind: g };
-    wind.connect(filter).connect(g).connect(this.bed);
+    wind.connect(filter).connect(g).connect(this.outside);
     wind.start();
     drift.start();
   }
@@ -695,7 +743,7 @@ export class GameAudio {
     buffer.copyToChannel(data, 0);
     const source = new AudioBufferSourceNode(this.ctx, { buffer, loop: true });
     const level = new GainNode(this.ctx, { gain: 0 });
-    source.connect(level).connect(this.bed);
+    source.connect(level).connect(this.outside);
     source.start();
     return level;
   }
@@ -703,8 +751,16 @@ export class GameAudio {
   /** Everything that's always there stops, and comes back little by little. */
   hush(seconds: number) {
     const t = this.ctx.currentTime;
+    this.bed.gain.cancelScheduledValues(t);
     this.bed.gain.setTargetAtTime(0, t, 0.12);
     this.bed.gain.setTargetAtTime(1, t + seconds, 2);
+  }
+
+  /** Only what's outside, for as long as it's kept up, and not all the way. */
+  hold(quiet: boolean) {
+    const t = this.ctx.currentTime;
+    this.outside.gain.cancelScheduledValues(t);
+    this.outside.gain.setTargetAtTime(quiet ? 0.06 : 1, t, quiet ? 1.2 : 3);
   }
 
   /** One thump of the house's heart. `strength` 0..1. */

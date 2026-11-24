@@ -21,10 +21,10 @@ const BY_THE_DOOR = 3;
 /** Seconds it makes a difference what they last said to dispatch. */
 const REMEMBERS = 90;
 
-/** The player is looking right at where it is, whether or not there's anything to see. */
-export function isFaced({ world, head, playerDistance }: Ghost) {
+/** The player is looking right at where it is, or was, whether or not there's anything to see. */
+export function isFaced({ world, head }: Ghost, at = head) {
   const { player } = world;
-  return playerDistance < FACED_WITHIN && player.isFacing(head, 0.9) && player.hasLineOfSight(head);
+  return Math.hypot(player.position.x - at.x, player.position.z - at.z) < FACED_WITHIN && player.isFacing(at, 0.9) && player.hasLineOfSight(at);
 }
 
 export function isByFrontDoor({ world }: Ghost) {

@@ -10,7 +10,7 @@ const TRIM = "#8c897c";
 const BARK = "#2a251f";
 
 /** Just past where the player can walk, so the fence is why they can't go further. */
-const FENCE = { minX: -18.15, maxX: 15.15, minZ: -8.65, maxZ: 18.65 };
+export const FENCE = { minX: -18.15, maxX: 15.15, minZ: -8.65, maxZ: 18.65 };
 
 /** The outside of the house, and what stands close to it. */
 export function buildExterior(k: Kit) {

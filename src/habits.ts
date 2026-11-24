@@ -56,7 +56,7 @@ export class Habits {
   private visits = new Map<Room, number>();
   private spots: Spot[] = [];
   /** How they last left each door themselves. */
-  private leftAs = new Map<Door, { open: boolean }>();
+  private leftAs = new Map<Door, { open: boolean; time: number }>();
   private passed: { door: Door; time: number } | null = null;
   private room: Room | null = null;
   private since = 0;
@@ -104,7 +104,8 @@ export class Habits {
   used(thing: Interactable) {
     const { doors, switches, windows } = this.world;
     const door = doors.find((d) => d === thing);
-    if (door) this.leftAs.set(door, { open: door.isOpen });
+    // Trying the handle of one that's held shut changes nothing.
+    if (door && !door.isHeld) this.leftAs.set(door, { open: door.isOpen, time: this.world.clock.time });
     const lamp = switches.find((s) => s === thing);
     if (lamp?.room.lit && this.isNoticed) this.lit.set(lamp.room, (this.lit.get(lamp.room) ?? 0) + 1);
     const window = windows.find((w) => w === thing);
@@ -221,11 +222,13 @@ export class Habits {
     if (!now && !away && clock.time - time < DECIDES_WITHIN) return;
     this.passed = null;
     if (!this.isNoticed) return;
-    if (door.isOpen) this.left++;
-    else if (player.hasUsed(door, time)) this.shut++;
+    const own = this.leftAs.get(door);
+    const used = own && own.time >= time ? own : null;
+    if (used ? used.open : door.isOpen) this.left++;
+    else if (used) this.shut++;
     else return;
     // Left open counts as theirs even if somebody else opened it.
-    this.leftAs.set(door, { open: door.isOpen });
+    if (!used) this.leftAs.set(door, { open: true, time: clock.time });
   }
 
   private stand(room: Room, dt: number) {

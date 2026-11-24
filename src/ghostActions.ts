@@ -13,7 +13,7 @@ import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
 
 /** Only done by one that wants something in particular. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
@@ -57,7 +57,7 @@ const between = (min: number, max: number) => min + Math.random() * (max - min);
 
 export function nearestDoor(g: Ghost) {
   return g.world.doors
-    .filter((d) => d.rooms.includes(g.room) && !d.isMoving)
+    .filter((d) => d.rooms.includes(g.room) && !d.isMoving && !d.isHeld)
     .map((door) => ({ door, distance: Math.hypot(door.center.x - g.position.x, door.center.z - g.position.z) }))
     .filter(({ distance }) => distance < 3.5)
     .sort((a, b) => a.distance - b.distance)[0]?.door;
@@ -92,14 +92,14 @@ function viewInto(g: Ghost, room: Room) {
   return new Vector3(inside(nearest.point.x, room.minX, room.maxX), 1.4, inside(nearest.point.z, room.minZ, room.maxZ));
 }
 
-const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.roomAt(i.mesh.position) === g.room);
+const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room);
 
 /** Things with faces near it that the player can't see just now, as ways to turn them. */
 function turnable({ world, room }: Ghost) {
   const { movers, player, items } = world;
   const options: ((to: Vector3) => void)[] = [];
   const doll = items.find((i) => i.mesh.name === "doll");
-  if (doll?.isResting && world.roomAt(doll.mesh.position) === room && !player.canSee(doll.mesh.position)) options.push((to) => doll.face(to));
+  if (doll?.isResting && movers.rocker.swing === 0 && world.isIndoors(doll.mesh.position) && world.roomAt(doll.mesh.position) === room && !player.canSee(doll.mesh.position)) options.push((to) => doll.face(to));
   if (world.windows.some((w) => w.spec.room === room) && !player.canSee(movers.scarecrow.head)) options.push((to) => movers.scarecrow.face(to));
   return options;
 }
@@ -189,7 +189,7 @@ function undoable(g: Ghost) {
   const { doors, habits, player } = g.world;
   const isNear = (at: Vector3, to: Vector3, within: number) => Math.hypot(at.x - to.x, at.z - to.z) < within;
   return doors.find(
-    (d) => d.rooms.includes(g.room) && isNear(d.center, g.position, 3.5) && habits.isAsTheyLeaveIt(d) && !isNear(d.center, player.position, BEHIND_BACK) && !player.canSee(d.center),
+    (d) => d.rooms.includes(g.room) && !d.isHeld && isNear(d.center, g.position, 3.5) && habits.isAsTheyLeaveIt(d) && !isNear(d.center, player.position, BEHIND_BACK) && !d.outline.some((p) => player.canSee(p)),
   );
 }
 
@@ -220,12 +220,18 @@ function revive({ world }: Ghost, room: Room, isTried: () => boolean) {
   clock.after(1, check);
 }
 
-/** Bare feet just behind where they stood, turned the way they were, or with their back to something, facing them. */
-function leaveFeetAt({ world }: Ghost, { room, at, heading }: Spot) {
+/** Where its feet would be: just behind where they stood, or with their back to something, in front. */
+function feetBy({ room, at, heading }: Spot) {
   const ahead = (d: number) => new Vector3(at.x + Math.sin(heading) * d, 0.018, at.z + Math.cos(heading) * d);
   const isBehind = room.isClear(ahead(-0.6), 0.2);
   const spot = ahead(isBehind ? -0.6 : 0.6);
-  if (!room.isClear(spot, 0.2)) return null;
+  return room.isClear(spot, 0.2) ? { at: spot, isBehind } : null;
+}
+
+type Feet = NonNullable<ReturnType<typeof feetBy>>;
+
+/** Bare feet, turned the way they were, or facing them. */
+function leaveFeet({ world }: Ghost, { room, heading }: Spot, { at: spot, isBehind }: Feet) {
   const facing = isBehind ? heading : heading + Math.PI;
   const kit = world.house.kits.get(room)!;
   for (const side of [0.1, -0.1]) {
@@ -233,13 +239,16 @@ function leaveFeetAt({ world }: Ghost, { room, at, heading }: Spot) {
     kit.place(p, facing, () => kit.flat("mark", MARK.foot, [0, 0, 0], side < 0 ? -0.17 : 0.17, 0.34));
   }
   kit.build([room]);
-  return { at: spot, isBehind };
 }
 
 /** Where it could do that: somewhere in its room, with the player out of it and unable to see. */
 function standable(g: Ghost) {
   const spot = g.playerInRoom ? null : g.world.habits.spotIn(g.room);
-  return spot && !g.world.player.canSee(spot.at) ? spot : null;
+  if (!spot) return null;
+  const feet = feetBy(spot);
+  // No room for it there, so it's done with the place.
+  if (!feet) spot.taken = true;
+  return feet && !g.world.player.canSee(feet.at) ? { spot, feet } : null;
 }
 
 /** The window it last opened behind a drawn curtain, and until when it leaves that as it is. */
@@ -255,7 +264,7 @@ function unwatchedWindows(g: Ghost) {
   if (g.playerInRoom) return [];
   const { windows, player } = g.world;
   const isNear = (at: Vector3) => Math.hypot(at.x - g.position.x, at.z - g.position.z) < 3.5;
-  return windows.filter((w) => w.spec.room === g.room && !w.isMoving && !w.curtain.isMoving && isNear(w.center) && !player.canSee(w.curtain.center));
+  return windows.filter((w) => w.spec.room === g.room && !w.isMoving && !w.curtain.isMoving && isNear(w.center) && !w.curtain.outline.some((p) => player.canSee(p)));
 }
 
 /** One whose curtain they drew, as they do. */
@@ -292,6 +301,9 @@ function mimicable(g: Ghost) {
   const likeness = (i: Item) => (i === lastThrow.item ? 2 : i.material === lastThrow.item.material ? 1 : 0);
   return items.sort((a, b) => likeness(b) - likeness(a))[0] ?? null;
 }
+
+const MAX_SEARCHES = 3;
+let searches = 0;
 
 const MAX_STANDS = 3;
 let stands = 0;
@@ -408,8 +420,10 @@ export const ACTIONS: Action[] = [
         return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), sight: 2, jolt: 0.1, ending: { after: 0.8 } };
       }
       room.flicker.start(1.5);
+      const since = world.clock.time;
       if (Math.random() < 0.6) {
         world.clock.after(1.5, () => {
+          if (world.hasSwitched(room, since)) return;
           room.setLit(false);
           world.audio.click(room.light.position);
         });
@@ -506,7 +520,8 @@ export const ACTIONS: Action[] = [
       const { walkie, player, clock } = g.world;
       if (g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
       if (clock.time - (player.enteredAt ?? Infinity) < FIRST_LURE || !g.world.isIndoors(player.position)) return 0;
-      return 0.6 + g.agitation;
+      // With nobody there to say it wasn't them.
+      return (0.6 + g.agitation) * (walkie.isAway ? 2.5 : 1);
     },
     run: (g) => {
       const options = Lure.options(g);
@@ -514,6 +529,31 @@ export const ACTIONS: Action[] = [
       g.lures++;
       g.world.walkie.impersonate(g.lure.line);
       return null;
+    },
+  },
+  {
+    // It doesn't know where they are, and goes to see. What it goes by is theirs to find out.
+    name: "search",
+    byStage: { 0: 0, 1: 0.6, 2: 1, 3: 1 },
+    cost: 0.4,
+    cooldown: 210,
+    score: (g) => {
+      const { walkie, player, notebook } = g.world;
+      if (searches >= MAX_SEARCHES || g.agitation < 0.4 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
+      if (walkie.isBusy || walkie.isTaping || notebook.isWriting) return 0;
+      return 0.6 + 1.8 * g.agitation;
+    },
+    run: (g) => {
+      searches++;
+      g.startSearch();
+      const heard = note(
+        g,
+        "search",
+        "search",
+        ["Something was going from room to room. Looking", "It went through the house, opening doors", "Footsteps, and they'd stop, and go on. It was looking for me"],
+        ["It was looking for me again", "It came through the house again, room by room"],
+      );
+      return { at: g.position, heard, sound: 1.5, sounding: () => g.isStepping, enough: 3, ending: { done: () => !g.search, after: 0.8 } };
     },
   },
   {
@@ -897,11 +937,11 @@ export const ACTIONS: Action[] = [
     cooldown: 100,
     score: (g) => (stands < MAX_STANDS && standable(g) ? 1.4 : 0),
     run: (g) => {
-      const spot = standable(g);
-      if (!spot) return null;
+      const place = standable(g);
+      if (!place) return null;
+      const { spot, feet } = place;
       spot.taken = true;
-      const feet = leaveFeetAt(g, spot);
-      if (!feet) return null;
+      leaveFeet(g, spot, feet);
       stands++;
       const { clock } = g.world;
       const since = clock.time;
@@ -1003,8 +1043,9 @@ export const ACTIONS: Action[] = [
       const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
       room.flicker.surge(FLARES_FOR, FLARE);
       world.audio.surge(room.light.position, FLARES_FOR);
+      const since = world.clock.time;
       world.clock.after(FLARES_FOR, () => {
-        if (!room.lit) return;
+        if (!room.lit || world.hasSwitched(room, since)) return;
         room.setLit(false);
         world.audio.click(room.light.position);
       });
@@ -1090,7 +1131,7 @@ export const ACTIONS: Action[] = [
       const count = Math.floor(between(4, 8));
       let done = false;
       const tap = (left: number) => {
-        if (isFaced(g)) g.agitation = Math.max(0, g.agitation - GIVEN);
+        if (isFaced(g, at)) g.agitation = Math.max(0, g.agitation - GIVEN);
         else if (left === 0) g.agitation = Math.min(1, g.agitation + IGNORED);
         else {
           for (const beat of [0, 0.16]) world.clock.after(beat, () => world.audio.knock(at));
@@ -1134,7 +1175,9 @@ export const ACTIONS: Action[] = [
     cost: 0.35,
     cooldown: 80,
     score: (g) => {
-      const { frontDoor, house } = g.world;
+      const { frontDoor, heart, hold, house } = g.world;
+      // Calm, they can walk out.
+      if (hold.stage === 3 && !heart.isScared) return 0;
       if (!g.canHoldExit || !isByFrontDoor(g) || g.world.player.room !== house.rooms.hallway) return 0;
       if (!g.world.isIndoors(g.world.player.position) || frontDoor.isOpen || frontDoor.isMoving) return 0;
       const isThere = g.playerInRoom || house.links.some((l) => l.rooms.includes(g.room) && l.rooms.includes(house.rooms.hallway));
@@ -1277,6 +1320,21 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // Behind them, and only in the mirror.
+    name: "mirror",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.35,
+    cooldown: 110,
+    score: (g) => g.planMirror()?.worth ?? 0,
+    run: (g) => {
+      g.reflect(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
     // Past the outside of a window it opened, as they walk up to shut it.
     name: "pass",
     byStage: NOTICING,
@@ -1295,13 +1353,14 @@ export const ACTIONS: Action[] = [
     name: "cross",
     byStage: BOLD,
     visible: true,
+    opportune: true,
     cost: 0.5,
     cooldown: 80,
     score: (g) => {
       const plan = g.agitation < 0.2 ? null : g.planCrossing();
       if (!plan) return 0;
       // Over in a moment, so only worth it with someone looking that way.
-      return g.world.player.canSee(plan.middle) ? 7 : 0;
+      return g.world.player.canSee(plan.middle) ? 0.5 : 0;
     },
     run: (g) => {
       g.cross(); // noted if and when the player sees it

@@ -1,5 +1,6 @@
 import type { GameAudio } from "./audio";
 import type { Statement } from "./statement";
+import { read, write } from "./storage";
 import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
 
 /** The opening has been seen since the browser was opened. */
@@ -64,14 +65,14 @@ export class Menu {
       queueMicrotask(show);
     }
 
-    if (sessionStorage.getItem(OPENED)) this.root.classList.add("opened", "quick");
+    if (read(OPENED, "sessionStorage")) this.root.classList.add("opened", "quick");
     // Browsers keep sound back until something is pressed.
     const hear = (e: Event) => {
       if (!this.isTitle) return;
       void hooks.audio.resume();
       if (!this.isReady || this.root.classList.contains("opened")) return;
       e.preventDefault();
-      sessionStorage.setItem(OPENED, "true");
+      write(OPENED, "true", "sessionStorage");
       this.root.classList.add("opened");
       this.begin(2.2);
     };
@@ -92,6 +93,11 @@ export class Menu {
 
   get isShowing() {
     return !this.root.hidden;
+  }
+
+  /** They've pressed something, so there may be sound. */
+  get hasOpened() {
+    return this.root.classList.contains("opened");
   }
 
   show() {

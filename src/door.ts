@@ -80,6 +80,20 @@ export class Door implements Interactable {
     return this.hinge.rotation.y !== this.target;
   }
 
+  /** It's being held shut, and only rattles. */
+  get isHeld() {
+    return this.world.clock.time < this.heldUntil;
+  }
+
+  /** Where some of it shows, or of the way it swings, if any does. */
+  get outline() {
+    const { x, z, shutAngle, turn } = this.spec;
+    const end = (angle: number) => new Vector3(x + Math.sin(angle), this.center.y, z + Math.cos(angle));
+    // A little in from the frame, which would hide them.
+    const jambs = [new Vector3(x, this.center.y, z), end(shutAngle)].map((p) => Vector3.Lerp(this.center, p, 0.7));
+    return [this.center, ...jambs, end(shutAngle + OPEN_ANGLE * turn)];
+  }
+
   label(): string {
     return this.isOpen || (this.isMoving && this.canSlam) ? "Close" : "Open";
   }
@@ -87,7 +101,7 @@ export class Door implements Interactable {
   /** Running while closing a door slams it, even one already swinging shut. */
   interact() {
     const hard = this.canSlam;
-    if (this.world.clock.time < this.heldUntil) {
+    if (this.isHeld) {
       this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
     } else if (!this.isOpen && !(this.isMoving && hard)) {
@@ -188,6 +202,8 @@ export class Door implements Interactable {
   }
 
   private swing(target: number, speed: number) {
+    // Opened by whoever was holding it.
+    if (target !== this.spec.shutAngle) this.heldUntil = 0;
     this.target = target;
     this.speed = speed;
     this.isSilent = false;

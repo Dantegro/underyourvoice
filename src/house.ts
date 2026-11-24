@@ -140,7 +140,7 @@ export class Room {
     this.swingTime += dt;
     this.swingTo *= Math.exp(-dt / SWAY_SETTLES);
     this.swing += (this.swingTo - this.swing) * (1 - Math.exp(-dt * SWAY_STARTS));
-    if (this.swingTo < 0.004) this.swing = this.swingTo = 0;
+    if (this.swingTo < 0.015) this.swing = this.swingTo = 0;
     const lean = this.swing * Math.sin(this.swingTime * SWAY_SPEED);
     const [x, z] = [Math.sin(lean) * Math.cos(this.swingAlong), Math.sin(lean) * Math.sin(this.swingAlong)];
     this.hook.rotation.set(-z, 0, x);

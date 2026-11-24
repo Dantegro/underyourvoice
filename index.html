@@ -80,7 +80,7 @@
       #menu.opened.ready #gate { opacity: 0; visibility: hidden; pointer-events: none; }
       #menu.opened #gate p { opacity: 0; animation: none; transition: opacity 0.4s; }
       #menu.quick #gate p { visibility: hidden; }
-      #menu.title :is(h1, #trace, #below, #choices, #file) { animation: rise 1.6s both paused; }
+      #menu.title :where(h1, #trace, #below, #choices, #file) { animation: rise 1.6s both paused; }
       #menu.title.opened.ready :is(h1, #trace, #below, #choices, #file) { animation-play-state: running; }
       #menu.title h1 { animation-delay: 2.4s; }
       #menu.title :is(#trace, #below) { animation-delay: 1.6s; animation-name: rise-in-place; }
@@ -96,7 +96,7 @@
       @keyframes lift { from, 25% { opacity: 1; } }
       @media (max-width: 1020px) { #menu:not([data-panel=""]) .front { visibility: hidden; } #menu .panel { right: 50%; transform: translate(50%, -50%); } }
       @media (max-height: 640px) { #file { display: none; } #menu h1 .voice, #below { font-size: 72px; } }
-      @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } }
+      @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } #cue { animation: none; } }
       #prompt {
         position: fixed; left: 0; right: 0; bottom: 30%; text-align: center;
         color: #aaa; font: 18px monospace; pointer-events: none;
@@ -126,7 +126,7 @@
       /* Only lift the message when the walkie panel would sit under it. */
       @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { bottom: 290px; } }
       /* Hide what's on screen in play while the menu is up. */
-      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #walkie) { visibility: hidden; }
+      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie) { visibility: hidden; }
       #room {
         position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
         color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; pointer-events: none;

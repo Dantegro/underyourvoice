@@ -5,7 +5,9 @@ import type { ActionName, Signature } from "./ghostActions";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
 import type { Happening } from "./past";
+import type { Sense } from "./search";
 import type { Statement } from "./statement";
+import { recall, remember } from "./storage";
 import { sentence } from "./tape";
 import { OPEN_QUESTIONS } from "./testimony";
 import { vary } from "./vary";
@@ -36,11 +38,11 @@ const COMPARE_WITHIN = 180;
 const COMPARE_CHANCE = 0.6;
 
 const OPENINGS = [
-  "neighbors say there's noise in that house and nobody's answering. Take a look around. I'm here if you need me.",
+  "neighbors say there's noise in that house and nobody's answering. Take a look around. I'm in the car if you need me.",
   "got a noise complaint for that address. Nobody's supposed to be living there. Have a look, and call me if you need me.",
-  "third call tonight about that house. Caller hung up each time. See what's going on. I'll be on this channel.",
+  "third call tonight about that house. Caller hung up each time. See what's going on. I'll be out front, on this channel.",
   "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
-  "a neighbor heard screaming, then nothing. Probably kids. Check it out, and I'll be right here.",
+  "a neighbor heard screaming, then nothing. Probably kids. Check it out, and I'll be right here in the car.",
   "we had a call from inside that house. That line was disconnected years ago. Go and see who's in there.",
 ];
 
@@ -86,13 +88,13 @@ const BEFORE = {
   ],
 };
 /** The same, when the 12 before was the player. All of it is what they really left behind. */
-function beforeYou({ standing, out }: Statement) {
+function beforeYou({ standing, out, wasTaken }: Statement) {
   const { at, from, text } = pick([...standing]);
   const count = standing.length === 1 ? "one line on it nobody" : `${standing.length} lines on it nobody`;
   return {
     who: ["There was a 12 here before you. Same call sign. Same voice, near enough.", "You're not the first 12 through that door. You move about the place just like the last one."],
     calls: [`${at}, from the ${from}, they told me: "${sentence(text)}" I said copy.`, `One of theirs was "${sentence(text)}" ${at}, from the ${from}. I wrote it down and thought nothing of it.`],
-    end: [`They came out at ${out}. I saw them out, and they signed. Then the radio keyed up, inside, and I answered it.`, `${out}, they walked out of there and put their name to all of it. And something knocked on the door behind them.`],
+    end: wasTaken ? [`They signed off at ${out}. I saw them out, and drove them home. They never said a word. I don't know who I drove.`, `${out}, somebody walked out of there and got in my car. I said good night to it. They were still inside.`] : [`They came out at ${out}. I saw them out, and they signed. Then the radio keyed up, inside, and I answered it.`, `${out}, they walked out of there and put their name to all of it. And something knocked on the door behind them.`],
     tape: [`I played their statement back, after. There's ${count} alive said. That's why I listen for a heart.`, `I went back over the statement. There's ${count} with a heart could have made. I signed off on it. Now I listen.`],
   };
 }
@@ -197,6 +199,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   exit: "the front door",
   call: "your radio keying itself",
   lure: "it getting that close",
+  search: "it looking for you",
 };
 
 const TOLD_TWICE = (what: string) => [
@@ -249,11 +252,12 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   stand: ["Which way are they facing? ...Copy.", "Copy. Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
   bare: ["Copy. Anything on the other side of it? ...Don't answer that.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
   mimic: ["You threw first? ...Copy. Stop throwing things.", "Copy. Then it's watching your hands.", "Don't start a game with it, officer."],
+  search: ["Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Copy. Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
   lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
   call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
-    "Copy. You're the only unit on scene.",
-    "Copy. There's nobody else on that call, officer.",
+    "Copy. It's you in there and me out here. That's everybody.",
+    "Copy. I've had my eyes on that door, officer. Nobody's followed you in.",
     "Footsteps. Copy. Don't follow them.",
     "Copy. Were they coming or going? No, never mind.",
     "How heavy? ...All right. Keep your light up.",
@@ -395,6 +399,8 @@ const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
+  search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
+  mirror: ["They took all the mirrors down once. It says they were back up by the weekend.", "One caller wouldn't use the bathroom. Said it was crowded, in the mirror."],
   lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
   call: ["The last officer we sent there denied half his own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
@@ -446,6 +452,13 @@ const WANT_CLUES: Record<Happening, string[]> = {
   left: ["It's always worse when they go for the door, it says here.", "One tenant used to sit still with it, evenings. Said it was company."],
 };
 
+/** What it goes by when it's looking for somebody. */
+const SENSE_CLUES: Record<Sense, string[]> = {
+  light: ["One tenant lit the place up like a church. It found them every time. Then the bulb went, and it walked right past.", "There's a line here. If it comes looking, put your light out."],
+  sound: ["Somebody here hid with every light on. Says it came in, and stood there, and left. They hadn't moved a finger.", "There's a line here. If it comes looking, don't take a step."],
+  heart: ["One caller said it walked past her husband, with the light on, and came straight to her. She was the one who was frightened.", "There's a line here. If it comes looking, don't be afraid. Underlined. As if you could help it."],
+};
+
 /** Only roughly where, so that the house still has to be walked to find out. */
 const AREA_CLUES = (area: string) => [
   `Every report's about ${area}.`,
@@ -454,7 +467,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -485,7 +498,7 @@ const SIGHTING_CHANCE = 0.5;
 
 /** After the player has seen it clearly. Hints at its temperament. */
 const DESCRIBED: Record<Ghost["temperament"]["name"], string[]> = {
-  shy: ["Did it leave when you looked? ...They all say that.", "It didn't come at you. Maybe it wanted you gone, that's all.", "Sounds like you scared it. I know how that sounds."],
+  shy: ["Did it leave when you looked? ...They all say that.", "It went, didn't it? Maybe it wanted you gone, that's all.", "Sounds like you scared it. I know how that sounds."],
   playful: ["Was it waiting for you to look? ...That's what the kid said.", "Sounds like it wanted to be seen.", "Don't smile at it. I don't know why that's in here."],
   hostile: ["That matches the last officer's statement. He quit.", "If you see it again, don't stand and look. Move.", "Then it's seen you too. Keep the exit behind you."],
 };
@@ -511,7 +524,8 @@ const COMPANY = [
   "Nice and slow.",
   "You're doing fine.",
   "I've got all night.",
-  "I'm not going anywhere.",
+  "I'm looking at the front door. I'll be looking at it till you come out.",
+  "It's dark out here too, if it helps.",
   "Coffee's terrible tonight, if you were wondering.",
   "Quiet night everywhere else. Just you and me.",
   "Keep one hand on the wall. Helps, in the dark.",
@@ -529,6 +543,7 @@ const SAME = ["Same as before.", "It hasn't gone anywhere.", "Still there."];
 /** Said at once when something sounds in the house while the mic is open. Only what it might be, and never where. */
 const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   footsteps: ["Wait. Was that you walking?", "Stop. Are you moving? Somebody is.", "Hold on. Those aren't your steps, are they?"],
+  search: ["That's somebody walking. Don't talk to me. Don't move.", "Wait. It's going room to room. Put your light out.", "Stop. Stand still. It's looking for you."],
   knock: ["What was that? Was that knocking?", "Hang on. Is somebody knocking?", "Did you just knock on something?"],
   door: ["What was that? A door?", "Wait. Was that a door?", "Hold on. Tell me that was you at the door."],
   radio: ["Hold on. Have you got a radio in there?", "What was that? A radio?", "That's not this channel. Is there a radio near you?"],
@@ -574,12 +589,14 @@ export class Dispatch {
   ) {
     const { temperament, favorite } = ghost;
     const likes = Object.entries(temperament.likes) as [keyof typeof HABIT_CLUES, number][];
-    const habit = likes.sort((a, b) => b[1] - a[1])[0][0];
+    // What it likes more than most do, and likelier what it likes best.
+    const habit = pick(likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)));
     this.clues = [
       vary("clue area", AREA_CLUES(this.areaOf(favorite))),
       vary(`clue ${temperament.name}`, TEMPERAMENT_CLUES[temperament.name]),
       vary(`clue ${habit}`, HABIT_CLUES[habit]),
       vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
+      vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
     ];
     this.clues.sort(() => Math.random() - 0.5);
     // Who lived there comes up first, and what happened somewhere after.
@@ -619,8 +636,8 @@ export class Dispatch {
     const { standing, isClean } = this.world.statement;
     if (standing.length > 0) return vary("mic check standing", MIC_CHECKS_STANDING);
     if (isClean) return vary("mic check clean", MIC_CHECKS_CLEAN);
-    if (localStorage.getItem(MIC_CHECKED)) return vary("mic check again", MIC_CHECKS_AGAIN);
-    localStorage.setItem(MIC_CHECKED, "true");
+    if (recall<string[]>(MIC_CHECKED, []).length > 0) return vary("mic check again", MIC_CHECKS_AGAIN);
+    remember(MIC_CHECKED, ["true"]);
     return vary("mic check", MIC_CHECKS);
   }
 
@@ -701,8 +718,12 @@ export class Dispatch {
 
   /** Likelier the more they've been told, so their tone shifts bit by bit. */
   private isUneasy() {
-    const worry = this.reports.reduce((sum, r) => sum + (ALARMING.has(r.kind) ? 2 : 1), 0);
-    return Math.random() < worry / UNEASY_AFTER;
+    return Math.random() < this.worry;
+  }
+
+  /** 0..1, how much they've been told. */
+  private get worry() {
+    return Math.min(1, this.reports.reduce((sum, r) => sum + (ALARMING.has(r.kind) ? 2 : 1), 0) / UNEASY_AFTER);
   }
 
   reactToNothing() {
@@ -717,6 +738,29 @@ export class Dispatch {
     return vary("looking into", ["I'll see what else is on file.", "Let me dig through the old reports.", "Give me a minute, I'll pull the file again."]);
   }
 
+  /** How slowly they talk: without hurry at first, faster the more they've been told, and carefully once it has the player. */
+  get pace() {
+    const { heart, hold } = this.world;
+    if (heart.isScared) return 0.88;
+    return hold.stage === 3 ? 1.15 : 1.08 - 0.16 * this.worry;
+  }
+
+  /** 0..1, how unevenly it comes out. */
+  get unease() {
+    return 0.7 * this.worry + (this.world.heart.isScared ? 0.3 : 0);
+  }
+
+  calledAway() {
+    return vary("called away", ["There's somebody by the car. Give me a minute.", "I've got to step away from the radio. One minute. Anything you hear before that isn't me.", "I've got another call coming in. Back in a minute.", "Hold on. Somebody's just knocked on my window. Back in a minute."]);
+  }
+
+  /** They've had to come straight back, or the ghost has left them something in the player's voice. */
+  back(isNeeded: boolean, hasMessage: boolean) {
+    if (isNeeded) return vary("back needed", ["I'm here. I'm back. What is it?", "I'm on. I'm here. Talk to me."]);
+    if (hasMessage) return vary("back message", ["I'm back. Got your message, 12. It's on the log.", "Back on. I heard what you left me. I've put it down.", "Sorry about that. You sounded better, on that message."]);
+    return vary("back", ["I'm back. There was nobody there. Anything?", "Back in the car. You still with me?", "Sorry about that. I'm here again.", "Back. If anybody called you, it wasn't me."]);
+  }
+
   company() {
     const { heart, player } = this.world;
     if (heart.isScared && heart.light < DARK && Math.random() < DARK_CHANCE) {
@@ -724,7 +768,7 @@ export class Dispatch {
     }
     if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here.", "Slow it down. If I can hear it, so can anything close."]);
     if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("company held", ["Make for the door. Walk. Don't let your heart run.", "If it goes out of step, you leave that room.", "It only holds on to people who are frightened. So don't be. I know."]);
-    if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
+    if (!player.flashlightOn && heart.light < DARK) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
     if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
       return vary("company uneasy", ["I keep going over what you told me.", "I've got your log up here. It's getting long.", "If you walked out now, I'd back you up."]);
     }
@@ -733,12 +777,12 @@ export class Dispatch {
 
   companyStart() {
     if (this.world.heart.isScared) return vary("company start scared", ["I'm here. I can hear you. Breathe.", "Okay. I've got you. Just listen to my voice."]);
-    return vary("company start", ["I'm right here. Take your time.", "You got it. I'm not going anywhere.", "Sure. Talk, or don't. I'm here."]);
+    return vary("company start", ["I'm right here. Take your time.", "You got it. I'm listening.", "Sure. Talk, or don't. I'm here."]);
   }
 
   companyEnd() {
     if (this.world.heart.isScared) return vary("company end scared", ["I have to take this. Keep breathing, and call me.", "I don't want to, but I've got to go. Call me right back."]);
-    return vary("company end", ["I've got another call. Shout if you need me.", "I have to take this one. Call if you need me.", "Got to go for a minute. You're all right."]);
+    return vary("company end", ["I've got another call. Give me a minute.", "I have to take this one. I won't be long.", "Got to go for a minute. You're all right."]);
   }
 
   quiet() {
@@ -816,7 +860,10 @@ export class Dispatch {
 
   /** The player says it wasn't them. */
   itWasYou() {
-    return vary("it was you", ["It was you. Your voice, your call sign. Are you all right?", "I've got it on tape, officer. Ask me for your log and I'll play it.", "You keyed up and you talked. It's on your log, if you want to hear it.", "Then who did I just talk to? ...It was you.", "I can't hear a heart under a live call. On the tape I could. Ask me for your log."]);
+    const said = ["It was you. Your voice, your call sign. Are you all right?", "Then who did I just talk to? ...It was you."];
+    const playable = ["I've got it on tape, officer. Ask me for your log and I'll play it.", "You keyed up and you talked. It's on your log, if you want to hear it.", "I can't hear a heart under a live call. On the tape I could. Ask me for your log."];
+    // Once they've stopped listening they won't play it.
+    return vary("it was you", this.world.log.isClosed ? said : [...said, ...playable]);
   }
 
   /** The player asks whether that last call was them. */
@@ -917,7 +964,6 @@ export class Dispatch {
     return again ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
   }
 
-  /** They'd rather be sure. */
   /** What the ghost says to be let go, in the player's voice. */
   signingOff() {
     return vary("signing off", ["Dispatch, 12. House is clear. I'm coming out.", "12 to dispatch. Nobody here. I'm done, I'm walking out.", "That's every room, dispatch. Empty. I'm coming home."]);
@@ -939,9 +985,10 @@ export class Dispatch {
     return vary("restored", ["Then who's that in the hall? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay off the hall a minute."]);
   }
 
+  /** They'd rather be sure. */
   challenge(again: boolean) {
     if (again) return vary("challenge again", CHALLENGES_AGAIN);
-    return this.world.testimony.calls.length > 0 ? vary("challenge called", CHALLENGES_CALLED) : vary("challenge", CHALLENGES);
+    return this.world.log.caught.length > 0 ? vary("challenge called", CHALLENGES_CALLED) : vary("challenge", CHALLENGES);
   }
 
   itsYou(bpm: number) {

@@ -16,11 +16,17 @@ const BARE = [
   [-9.9, -5, 4.1, 10.7],
   [-1.7, 1.7, -2.3, 0],
   [-0.75, 0.75, -10, -2],
+  [-30, 30, -13, -9.1],
 ];
+/** The road past the gate, where the car is (`car.ts`). */
+const ROAD = { z: -10.9, halfWidth: 1.9 };
 const isBare = (x: number, z: number) => BARE.some(([x1, x2, z1, z2]) => x > x1 && x < x2 && z > z1 && z < z2);
 
 /** What stands in the yard, out of reach of the moon's shadows. */
 export function buildYard(k: Kit) {
+  for (let x = -40; x < 40; x += 2.5) {
+    for (const z of [-0.85, 0.85]) k.box("matte", [x, GROUND, ROAD.z + z - rand(0.38, 0.48)], [x + 2.5, GROUND + 0.012, ROAD.z + z + rand(0.38, 0.48)], "#26241f");
+  }
   // A few graves with a rail around them. Whoever they were, the names have worn off.
   for (const [x, z, height] of [[9.4, 4.2, 0.75], [10.6, 4.1, 0.95], [11.9, 4.3, 0.6], [9.9, 6.3, 0.5], [11.5, 6.4, 0.8]]) {
     const color = shade(STONE, rand(0.75, 1.1));
@@ -124,7 +130,12 @@ export function buildShutters(k: Kit, windows: WindowSpec[]) {
         aim += rand(-0.5, 0.5);
         const [p2, y2] = [Math.min(hi, Math.max(lo, p + Math.sin(aim) * 0.13)), y + Math.cos(aim) * 0.13];
         k.rod("matte", at(p, y), at(p2, Math.min(2.85, y2)), width, "#1d1a14", width * 0.95, 4);
-        if (Math.random() < 0.7) k.ball("cloth", at(Math.min(hi, Math.max(lo, p2 + rand(-0.06, 0.06))), y2 + rand(-0.05, 0.05), 0.04), [along === "x" ? rand(0.06, 0.13) : 0.02, rand(0.06, 0.12), along === "x" ? 0.02 : rand(0.06, 0.13)], pick(["#1c2417", "#242a1a", "#2d281a"]));
+        // Flat, since there are hundreds of them.
+        if (Math.random() < 0.7) {
+          const [w, h] = [rand(0.03, 0.065), rand(0.03, 0.06)];
+          const leaf: [number, number][] = [[0, h], [-w, h * 0.3], [-w * 0.6, -h * 0.7], [0, -h], [w * 0.6, -h * 0.7], [w, h * 0.3]];
+          k.place(at(Math.min(hi, Math.max(lo, p2 + rand(-0.06, 0.06))), y2 + rand(-0.05, 0.05), 0.04), (along === "x" ? 0 : Math.PI / 2) + rand(-0.5, 0.5), () => k.polygon("cloth", leaf, pick(["#1c2417", "#242a1a", "#2d281a"])), rand(-0.5, 0.5), rand(-0.6, 0.6));
+        }
         if (Math.random() < 0.13 && width > 0.01) grow(p2, y2, aim + rand(-1, 1), left * 0.6, width * 0.7);
         aim *= 0.85;
         [p, y] = [p2, y2];
@@ -157,8 +168,11 @@ export function buildPlants(scene: Scene, center: Vector3) {
     const angle = (i / 150) * Math.PI * 2 + rand(-0.03, 0.03);
     const distance = 12.5 + Math.pow(Math.random(), 0.8) * 22;
     const [x, z] = [center.x + Math.sin(angle) * (distance + 9), center.z + Math.cos(angle) * (distance + 5)];
-    if (Math.random() < (distance < 18 ? 0.45 : 0.15)) plant(pick(dead), x, z, rand(0.9, 1.5));
-    else plant(pick(firs), x, z, rand(0.8, 1.9));
+    const isDead = Math.random() < (distance < 18 ? 0.45 : 0.15);
+    const size = isDead ? rand(0.9, 1.5) : rand(0.8, 1.9);
+    // Firs spread low, and the car has to get by.
+    if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
+    plant(pick(isDead ? dead : firs), x, z, size);
   }
   for (const [mesh, places] of stands) {
     mesh.material = bark;
@@ -249,7 +263,7 @@ function bare(scene: Scene) {
       const j = (i + 1) % sides;
       indices.push(first + i, first + sides + i, first + j, first + j, first + sides + i, first + sides + j);
     }
-    if (width < 0.014) return;
+    if (width < 0.022) return;
     for (let i = 0; i < (width > 0.09 ? 3 : 2); i++) {
       const bent = aim.add(new Vector3(rand(-0.8, 0.8), rand(-0.35, 0.6), rand(-0.8, 0.8))).normalize();
       limb(to, bent, length * rand(0.6, 0.85), width * 0.62);

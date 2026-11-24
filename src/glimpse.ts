@@ -49,7 +49,7 @@ interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass";
+  kind: "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "mirror" | "caught";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;
@@ -194,6 +194,7 @@ export class Crossing implements Glimpse {
   private length: number;
   private direction: Vector3;
   private speed = CROSSING_SPEED[0] + Math.random() * (CROSSING_SPEED[1] - CROSSING_SPEED[0]);
+  private isLookingBack = false;
   private halting = Math.random() < HALTS_CHANCE ? HALTS_FOR : 0;
 
   constructor(
@@ -230,9 +231,15 @@ export class Crossing implements Glimpse {
       if (this.halting <= 0) this.speed = CROSSING_GONE;
       const { figure, world } = this;
       figure.face(world.player.position.subtract(figure.root.position));
-      figure.pose(0, this.halting > 0 ? HALT_CRANE : 0);
-      if (this.halting <= 0) figure.face(this.direction);
+      figure.pose(0, HALT_CRANE);
+      this.isLookingBack = true;
       return true;
+    }
+    // It may have been left looking back.
+    if (this.isLookingBack) {
+      this.isLookingBack = false;
+      this.figure.face(this.direction);
+      this.figure.pose();
     }
     this.gone += this.speed * (1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
     this.figure.root.position.copyFrom(this.plan.from.add(this.direction.scale(Math.min(this.gone, this.length))));

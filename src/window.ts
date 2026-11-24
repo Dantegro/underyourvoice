@@ -170,6 +170,8 @@ export class HouseWindow implements Interactable {
 export class Curtain implements Interactable {
   readonly mesh: Mesh;
   readonly center: Vector3;
+  /** Its middle and both its ends. */
+  readonly outline: Vector3[];
   /** Something's keeping the draft off it. */
   isStilled = false;
   private target: number;
@@ -187,6 +189,8 @@ export class Curtain implements Interactable {
     // Ends just above the sill, clear of any furniture under the window.
     const height = spec.top - spec.sill + 0.15;
     this.center = new Vector3(spec.x + spec.inward.x * 0.2, (spec.sill + spec.top) / 2, spec.z + spec.inward.z * 0.2);
+    const along = new Vector3(spec.inward.z, 0, -spec.inward.x).scaleInPlace(width * 0.45);
+    this.outline = [this.center, this.center.add(along), this.center.subtract(along)];
 
     // Pleats, hung from the top corner so it can be squashed sideways and swung.
     const pleats = Math.round(width / 0.16);

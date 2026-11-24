@@ -1,6 +1,7 @@
 import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { Acoustics } from "./acoustics";
 import type { GameAudio, Space } from "./audio";
+import type { Car } from "./car";
 import type { Claim } from "./claim";
 import type { Clock } from "./clock";
 import type { Door } from "./door";
@@ -11,6 +12,7 @@ import type { Hold } from "./hold";
 import { DECOR, type House, type Room, type RoomName } from "./house";
 import type { Log } from "./log";
 import type { Movers } from "./movers";
+import type { Mirrors } from "./mirror";
 import type { Notebook } from "./notebook";
 import type { Past } from "./past";
 import type { Pictures } from "./pictures";
@@ -80,8 +82,10 @@ export class World {
   walkie!: Walkie;
   weather!: Weather;
   movers!: Movers;
+  car!: Car;
   pictures!: Pictures;
   guises!: Guises;
+  mirrors!: Mirrors;
   /** The player wants to be told before the ghost shows itself. */
   warnsOfScares = false;
   /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. Above 1 it's also ready again that much sooner. */
@@ -110,7 +114,9 @@ export class World {
     const acoustics = new Acoustics(this);
     audio.onLoud = (at, loudness, seconds) => {
       const now = clock.time;
-      this.loud.push({ at: at.clone(), loudness, began: now, until: now + seconds });
+      const sound = { at: at.clone(), loudness, began: now, until: now + seconds };
+      this.loud.push(sound);
+      return () => void (sound.until = Math.min(sound.until, clock.time));
     };
     audio.floorAt = (at) => this.floorAt(at);
     audio.spaceAt = (at) => (this.isIndoors(at) ? SPACES[this.roomAt(at).name] : null);
@@ -177,6 +183,12 @@ export class World {
     const { distance, loss } = this.audio.tracePath(at);
     const muffled = thin ? THIN_LOSS * Math.max(0, loss - THIN_FROM) : 0;
     return Math.exp(-0.45 * loss - muffled) * Math.min(1, 2 / distance);
+  }
+
+  /** The player has used a room's switch since then, so it's as they want it. */
+  hasSwitched(room: Room, since: number) {
+    const lamp = this.switches.find((s) => s.room === room);
+    return lamp !== undefined && this.player.hasUsed(lamp, since);
   }
 
   makeNoise(at: Vector3, loudness: number) {

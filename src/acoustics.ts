@@ -31,6 +31,15 @@ interface Route {
 
 const cost = (r: { length: number; loss: number }) => r.length + r.loss * LOSS_AS_METRES;
 
+/** Whether a mesh could be in the way of a line. Most of the house isn't anywhere near it, and picking it all is slow. */
+export function between(from: Vector3, to: Vector3) {
+  const [low, high] = [Vector3.Minimize(from, to), Vector3.Maximize(from, to)];
+  return (m: AbstractMesh) => {
+    const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
+    return min.x <= high.x && max.x >= low.x && min.y <= high.y && max.y >= low.y && min.z <= high.z && max.z >= low.z;
+  };
+}
+
 export class Acoustics {
   constructor(private world: World) {}
 
@@ -39,7 +48,7 @@ export class Acoustics {
     const ear = this.world.player.position;
     const direct = { length: Vector3.Distance(ear, source), loss: this.directLoss(ear, source) };
     // Doorways only join rooms, so nothing reaches outdoors through one.
-    const route = direct.loss > 0 && this.world.isIndoors(ear) ? this.bestRoute(ear, source) : null;
+    const route = direct.loss > 0 && this.world.isIndoors(ear) && this.world.isIndoors(source) ? this.bestRoute(ear, source) : null;
     if (!route || cost(direct) <= cost(route)) {
       return { from: source.clone(), distance: direct.length, loss: Math.min(MAX_LOSS, direct.loss) };
     }
@@ -57,7 +66,8 @@ export class Acoustics {
     if (reach <= 0) return 0;
     const shutDoors = new Set<AbstractMesh>([...this.world.doors, this.world.frontDoor].filter((d) => !d.isOpen && !d.isMoving).map((d) => d.mesh));
     const ray = new Ray(ear.clone(), toSource.normalize(), reach);
-    const hits = this.world.scene.multiPickWithRay(ray, (m) => m.name === "wall" || shutDoors.has(m)) ?? [];
+    const isNear = between(ear, source);
+    const hits = this.world.scene.multiPickWithRay(ray, (m) => (m.name === "wall" || shutDoors.has(m)) && isNear(m)) ?? [];
     return hits.reduce((sum, h) => sum + (h.pickedMesh!.name === "wall" ? WALL_LOSS : SHUT_DOOR_LOSS), 0);
   }
 

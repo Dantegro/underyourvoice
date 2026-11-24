@@ -5,6 +5,9 @@ import { Kit } from "./kit";
 import type { Item } from "./props";
 import type { World } from "./world";
 
+/** Swinging less than this can't be seen, and every move of it draws its shadows again. */
+const STILL = 0.008;
+
 const OAK = "#57402c";
 const DARK = "#3a281c";
 
@@ -53,9 +56,9 @@ export class Rocker {
 
   push(strength: number) {
     const swing = this.kind.widest * strength;
-    if (swing <= this.swing) return;
+    if (swing <= this.swing || swing < STILL) return;
     // From where it hangs, so that it doesn't jump.
-    if (!this.isMoving) {
+    if (this.swing === 0) {
       this.phase = 0;
       this.pickUpRider();
     }
@@ -64,7 +67,7 @@ export class Rocker {
 
   update(dt: number) {
     this.swing *= Math.exp(-dt / this.kind.settles);
-    if (this.swing < 0.002) this.swing = 0;
+    if (this.swing < STILL) this.swing = 0;
     this.phase += (dt * Math.PI * 2) / this.kind.seconds;
     const s = Math.sin(this.phase);
     // Left alone when it's still: setting the same value again still counts as moving, and gets its shadows redrawn.
@@ -167,7 +170,7 @@ export class Movers {
     }, (at, strength) => audio.rock(at, 0.6 * strength), -2.1, () => []);
 
     this.scarecrow = new Scarecrow(scene, kit(), new Vector3(8.6, -0.15, -5.4));
-    house.addSolid("scarecrow", [8.35, -0.15, -5.65], [8.85, 1.7, -5.15]);
+    house.addSolid("scarecrow", [8.35, -0.15, -5.65], [8.85, 1.2, -5.15]); // short of its head, or it could never be seen
   }
 
   get meshes() {

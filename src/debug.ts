@@ -28,9 +28,9 @@ export class DebugOverlay {
     if (this.element.hidden) return;
     const g = this.ghost;
     this.marker.position.set(g.position.x, 1.2, g.position.z);
-    const state = g.manifested ? "VISIBLE" : g.quiet ? "quiet" : g.isMoving ? "walking" : "lurking";
+    const state = g.manifested ? "VISIBLE" : g.search ? "SEARCHING" : g.quiet ? "quiet" : g.isMoving ? "walking" : "lurking";
     this.element.textContent = [
-      `${g.temperament.name}, favorite: ${g.favorite.name}`,
+      `${g.temperament.name}, favorite: ${g.favorite.name}, goes by ${g.sense}`,
       `ghost: ${g.room.name}, ${g.playerDistance.toFixed(1)}m, ${state}`,
       `you:   ${this.world.player.room.name}`,
       `agitation ${bar(g.agitation)}`,

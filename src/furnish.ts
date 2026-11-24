@@ -312,8 +312,9 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       k.box("shiny", [-0.25, 0.895, 0.1], [0.45, 0.905, 0.52], "#85857e");
       k.box("matte", [-0.2, 0.9, 0.14], [0.4, 0.907, 0.48], "#191a18");
       k.flat("mark", MARK.stain, [0.1, 0.909, 0.3], 0.5, 0.3);
-      k.rod("shiny", [0.1, 0.9, 0.08], [0.1, 1.15, 0.08], 0.03, METAL);
-      k.rod("shiny", [0.1, 1.15, 0.08], [0.1, 1.12, 0.26], 0.025, METAL);
+      // Clear of the curtain.
+      k.rod("shiny", [0.1, 0.9, 0.125], [0.1, 1.15, 0.125], 0.03, METAL);
+      k.rod("shiny", [0.1, 1.15, 0.125], [0.1, 1.12, 0.305], 0.025, METAL);
       // Dishes nobody washed.
       for (let i = 0; i < 5; i++) k.cylinder("shiny", [0.65, 0.9 + i * 0.016, 0.3 + rand(-0.02, 0.02)], 0.012, 0.16, WHITE, 0.23);
       k.cylinder("shiny", [0.86, 0.9, 0.35], 0.1, 0.07, "#8a8676", 0.08);

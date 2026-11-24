@@ -39,6 +39,7 @@ export class Readback {
     const lines = log.takeRest();
     if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all. Come home.`, () => this.end());
     if (log.isClosed) return this.say(`${CALL_SIGN}, I see you out. You've taken back enough of it tonight. I'm filing the rest as it stands.`, () => this.close());
+    if (lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing left on your log to play.`, () => this.close());
     const tape = new Tape(this.world, this.walkie, log, lines, { panel: "Dispatch is playing your log\n\nT  That's not right", done: () => this.close() });
     this.tape = tape;
     this.walkie.takeKeys({ object: () => tape.object() });
@@ -85,6 +86,7 @@ export class Readback {
     log.sync();
     statement.signAsThem(this.world);
     const call = () => {
+      this.world.car.driveOff();
       this.walkie.officerSays(vary("left behind", ["Dispatch. That's not me. I'm still in here.", "Dispatch? I'm still inside. Dispatch?", "Don't close it. Please. I'm still in here."]), () => {
         audio.dispatchNoise(NO_ANSWER, 0.9);
         clock.after(NO_ANSWER, dark);

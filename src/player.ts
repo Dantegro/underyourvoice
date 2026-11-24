@@ -1,4 +1,5 @@
 import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
+import { between } from "./acoustics";
 import { Flicker } from "./clock";
 import { BARRIER } from "./house";
 import type { Item } from "./props";
@@ -79,6 +80,7 @@ export class Player {
     camera.keysDown = [83]; // S
     camera.keysRight = [68]; // D
     this.camera = camera;
+    this.walkLevel();
     this.lastStep = camera.position.clone();
 
     const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.5, 1.5, scene);
@@ -109,6 +111,22 @@ export class Player {
       if (event.code === "KeyF") this.toggleFlashlight();
       if (event.code === "KeyE") this.use();
     });
+  }
+
+  /** Babylon walks along the view, so looking up or down would slow them. They walk along the ground instead. */
+  private walkLevel() {
+    const { camera } = this;
+    const { keyboard } = camera.inputs.attached;
+    const walk = keyboard.checkInputs!.bind(keyboard);
+    keyboard.checkInputs = () => {
+      const going = camera.cameraDirection;
+      const before = going.clone();
+      walk();
+      const step = Vector3.TransformNormal(going.subtract(before), camera.getViewMatrix());
+      const [sin, cos] = [Math.sin(camera.rotation.y), Math.cos(camera.rotation.y)];
+      going.copyFrom(before).addInPlaceFromFloats(step.x * cos + step.z * sin, 0, step.z * cos - step.x * sin);
+    };
+    camera.inputs.rebuildInputCheck();
   }
 
   get isActive() {
@@ -149,7 +167,8 @@ export class Player {
     const toPoint = point.subtract(this.position);
     // Stops short, so a shut door doesn't hide itself. Walls are thicker than that.
     const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
-    const hit = this.world.scene.pickWithRay(ray, blocksSight);
+    const isNear = between(ray.origin, point);
+    const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
     return hit?.pickedMesh ? { mesh: hit.pickedMesh, gap: toPoint.length() - hit.distance } : null;
   }
 
@@ -253,7 +272,7 @@ export class Player {
   /** In front of the player, pulled back so it never ends up inside a wall. */
   private holdPoint() {
     const ray = this.camera.getForwardRay(0.95);
-    const hit = this.world.scene.pickWithRay(ray, blocksSight);
+    const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) || m.name === "window");
     const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
     const point = this.position.add(ray.direction.scale(distance));
     point.y -= 0.15;

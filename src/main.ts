@@ -1,5 +1,6 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3 } from "./babylon";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
 import { GameAudio } from "./audio";
+import { Car } from "./car";
 import { Claim } from "./claim";
 import { Clock } from "./clock";
 import { DebugOverlay } from "./debug";
@@ -18,6 +19,7 @@ import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { Lens, type Look } from "./lens";
 import { Log } from "./log";
 import { Menu } from "./menu";
+import { Mirrors } from "./mirror";
 import { Movers } from "./movers";
 import { Notebook } from "./notebook";
 import { buildOutside } from "./outside";
@@ -30,6 +32,7 @@ import { ScareWarning } from "./scareWarning";
 import { Pictures } from "./pictures";
 import { leaveSigns } from "./signs";
 import { Statement } from "./statement";
+import { read, write } from "./storage";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { vary } from "./vary";
@@ -61,7 +64,7 @@ const audio = new GameAudio();
 const house = buildHouse(scene, clock);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
-aggressive.checked = world.aggressive = localStorage.getItem("aggressive") === "true";
+aggressive.checked = world.aggressive = read("aggressive") === "true";
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 buildProps(world);
@@ -85,6 +88,7 @@ const signs = leaveSigns(world, ghost);
 buildAdditions(house);
 world.pictures = new Pictures(world, ghost);
 world.guises = new Guises(world);
+world.mirrors = new Mirrors(world);
 const movers = new Movers(world);
 world.movers = movers;
 const roomNames = new RoomNames(world, document.getElementById("room")!);
@@ -100,13 +104,14 @@ world.weather = weather;
 const handset = new Handset(scene, player.camera);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
+world.car = new Car(world);
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
 buildDust(scene, world, () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity }));
 
 // Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
 // It has to come before the rest of the lens, so it's only put on or left off at the start.
-const hasCorners = localStorage.getItem("corners") !== "false";
+const hasCorners = read("corners") !== "false";
 if (hasCorners) {
   const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
   corners.radius = 0.9;
@@ -193,6 +198,7 @@ function simulate(dt: number) {
   notebook.update();
   world.testimony.update();
   walkie.update(dt);
+  world.car.update(dt);
   readback?.update();
   roomNames.update();
   scareWarning.update();
@@ -206,10 +212,10 @@ function updateDetails() {
   details.hidden = !reveal.checked;
   if (reveal.checked) details.textContent = describeVisit(world, ghost, walkie.dispatch, signs);
 }
-reveal.checked = localStorage.getItem("reveal") === "true";
+reveal.checked = read("reveal") === "true";
 reveal.addEventListener("change", () => {
   updateDetails();
-  localStorage.setItem("reveal", String(reveal.checked));
+  write("reveal", String(reveal.checked));
 });
 function setPlaying(value: boolean) {
   if (value && menu.isTitle) goIn();
@@ -337,7 +343,7 @@ world.frontDoor.onLeft = () => {
 world.claim.onTaken = () => closeVisit(true);
 
 scene.onBeforeRenderObservable.add(() => {
-  if (playing) simulate(Math.min(0.25, engine.getDeltaTime() / 1000));
+  if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
 });
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters);
@@ -346,36 +352,36 @@ castLampShadows(scene, world.rooms, casters);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
-if (noLock) window.addEventListener("keydown", (e) => e.code === "Escape" && setPlaying(false));
+if (noLock) window.addEventListener("keydown", (e) => e.code === "Escape" && playing && setPlaying(false));
 
 // Mouse sensitivity, remembered between visits. 1 is the default speed.
-sensitivity.value = localStorage.getItem("sensitivity") ?? "1";
+sensitivity.value = read("sensitivity") ?? "1";
 const applySensitivity = () => (player.camera.angularSensibility = 500 / (Number(sensitivity.value) || 1));
 applySensitivity();
 sensitivity.addEventListener("input", () => {
   applySensitivity();
-  localStorage.setItem("sensitivity", sensitivity.value);
+  write("sensitivity", sensitivity.value);
 });
 
 const visibility = document.getElementById("visibility") as HTMLInputElement;
-visibility.value = localStorage.getItem("visibility") ?? "1";
+visibility.value = read("visibility") ?? "1";
 const applyVisibility = () => (world.visibility = Number(visibility.value));
 applyVisibility();
 visibility.addEventListener("input", () => {
   applyVisibility();
-  localStorage.setItem("visibility", visibility.value);
+  write("visibility", visibility.value);
 });
 
-warnScares.checked = localStorage.getItem("warnScares") === "true";
+warnScares.checked = read("warnScares") === "true";
 world.warnsOfScares = warnScares.checked;
 warnScares.addEventListener("change", () => {
   world.warnsOfScares = warnScares.checked;
-  localStorage.setItem("warnScares", String(warnScares.checked));
+  write("warnScares", String(warnScares.checked));
 });
 
 // The visit is made up as the page loads. At the title nothing is lost by making up another.
 aggressive.addEventListener("change", () => {
-  localStorage.setItem("aggressive", String(aggressive.checked));
+  write("aggressive", String(aggressive.checked));
   if (menu.isTitle) location.reload();
 });
 
@@ -413,13 +419,18 @@ let drawUntil = performance.now() + STILL_DRAWS;
 const redraw = () => (drawUntil = performance.now() + STILL_DRAWS);
 for (const event of ["input", "resize", "pointerlockchange"]) window.addEventListener(event, redraw, true);
 document.addEventListener("visibilitychange", redraw);
+document.addEventListener("visibilitychange", () => {
+  if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
+});
 let shadersReady = false;
 engine.runRenderLoop(() => {
   if (ended) return;
   shadersReady ||= scene.isReady();
   if (menu.isTitle) {
     // Not the scene as a whole: the handset's screen is only ready once it has been drawn, which is in play.
-    if (!menu.isReady && scene.meshes.every((m) => !m.isEnabled() || m.isReady(true))) menu.ready();
+    // What the ghost shows of itself is there for less time than its shaders take to compile.
+    const isLoaded = (m: AbstractMesh) => m.isReady(true);
+    if (!menu.isReady && scene.meshes.every((m) => !m.isEnabled() || isLoaded(m)) && [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes].every(isLoaded)) menu.ready();
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
   }
   if (playing || menu.isTitle || !shadersReady || performance.now() < drawUntil) scene.render();
@@ -433,7 +444,7 @@ window.addEventListener("resize", () => {
 function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElement) => void) {
   const input = document.getElementById(id) as HTMLInputElement | HTMLSelectElement;
   const checkbox = input instanceof HTMLInputElement && input.type === "checkbox" ? input : null;
-  const stored = localStorage.getItem(id);
+  const stored = read(id);
   if (stored !== null) {
     if (checkbox) checkbox.checked = stored === "true";
     else input.value = stored;
@@ -441,7 +452,7 @@ function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElemen
   apply(input);
   input.addEventListener("input", () => {
     apply(input);
-    localStorage.setItem(id, String(checkbox ? checkbox.checked : input.value));
+    write(id, String(checkbox ? checkbox.checked : input.value));
   });
 }
 const look = document.getElementById("look") as HTMLSelectElement;

@@ -47,7 +47,11 @@ export class ViewMotion {
     const fear = this.world.heart.intensity;
     lens.pulse = fear;
     const size = this.amount;
-    if (size === 0) return;
+    if (size === 0) {
+      // Babylon only straightens this when the roll changes, and it no longer does.
+      camera.upVector.set(0, 1, 0);
+      return;
+    }
 
     const step = (this.walked / STRIDE) * Math.PI;
     const run = Math.min(1.5, this.pace / FULL_SPEED);

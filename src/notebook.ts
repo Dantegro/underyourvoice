@@ -16,7 +16,7 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass"> | "figure" | "glimpse" | "exit" | "hold";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "mirror"> | "figure" | "glimpse" | "exit" | "hold";
 
 interface Event {
   text: string;
@@ -83,7 +83,8 @@ export class Notebook {
 
   /** Writes down everything still going on, for when the visit ends in the middle of it. */
   flush() {
-    for (const { event } of this.pending) this.add(event);
+    // Out before dispatch had signed them off, they never were.
+    for (const { event, ending } of this.pending) if (event.kind !== "sign off" || (ending.done?.() ?? true)) this.add(event);
     this.pending = [];
   }
 

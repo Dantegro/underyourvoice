@@ -17,6 +17,7 @@ export function describeVisit(world: World, ghost: Ghost, dispatch: Dispatch, si
     `Passes for you: ${percent(world.claim.level)}`,
     `Nature: aggression ${percent(temperament.aggression)}, activity ${temperament.activity}, drawn to you ${temperament.approach}`,
     `Wants: ${ghost.want.what}`,
+    `Looks for you by: ${ghost.sense}`,
     `Knows of you: ${world.habits.summary}`,
     `Likes: ${likes.map(([name, weight]) => `${name} ${weight}`).join(", ")}`,
     "",

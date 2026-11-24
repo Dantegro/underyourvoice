@@ -45,7 +45,7 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   const kitchen = kits.get(rooms.kitchen)!;
   for (const [x, z, drop] of [[1.75, 8.35, 0.62], [2.05, 8.75, 0.5], [1.65, 9.05, 0.7]]) hook(kitchen, x, z, drop);
   // Flies, where there was something.
-  for (let i = 0; i < 40; i++) kitchen.ball("matte", [6.1 + rand(-0.25, 0.2), 0.903, 7.2 + rand(-1, 1)], [0.007, 0.004, 0.005], "#0a0908");
+  for (let i = 0; i < 40; i++) kitchen.place([6.1 + rand(-0.25, 0.2), 0.901, 7.2 + rand(-1, 1)], rand(0, 3), () => kitchen.box("matte", [-0.0035, 0, -0.0025], [0.0035, 0.004, 0.0025], "#0a0908"));
 
   // Over the side of the tub, and long.
   const bath = kits.get(rooms.bathroom)!;

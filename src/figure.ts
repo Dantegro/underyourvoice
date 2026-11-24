@@ -149,7 +149,7 @@ Effect.ShadersStore.figureFragmentShader = `
     // Across and up the front of its head, in metres. Far off they're kept big enough to be seen at all.
     vec2 p = vec2((vUv.x - 0.75) * 0.66, vUv.y);
     float least = 0.0014 * distance(eye, vPosition);
-    float blink = 1.0 - 0.96 * step(0.965, fract(time * 0.23 + eyeShape.x * 40.0));
+    float blink = 1.0 - 0.96 * alive * step(0.965, fract(time * 0.23 + eyeShape.x * 40.0));
     vec2 open = vec2(1.0, eyeShape.w * blink * (1.0 - 0.55 * gaze));
     float eyes = eyeAt(p, vec2(eyeShape.y, eyeShape.x + eyeShape.z), max(eyeSize.x, least) * open)
       + eyeAt(p, vec2(-eyeShape.y, eyeShape.x - eyeShape.z), max(eyeSize.y, least) * open);
@@ -198,11 +198,13 @@ export class Figure {
     this.rollEyes();
     this.mat.setVector2("tail", new Vector2(...FROM_GROUND));
     this.mat.onBindObservable.add(() => {
-      this.mat.setFloat("time", clock.time);
-      this.mat.setFloat("gaze", this.gaze);
-      this.mat.setFloat("firm", this.firm);
-      this.mat.setFloat("alive", this.isStill ? 0 : 1);
-      this.mat.setVector3("eye", scene.activeCamera!.globalPosition);
+      // Straight to the shader, since by now the material's own values for this frame have already gone.
+      const effect = this.mat.getEffect()!;
+      effect.setFloat("time", clock.time);
+      effect.setFloat("gaze", this.gaze);
+      effect.setFloat("firm", this.firm);
+      effect.setFloat("alive", this.isStill ? 0 : 1);
+      effect.setVector3("eye", scene.activeCamera!.globalPosition);
     });
 
     scene.onBeforeRenderObservable.add(() => {
@@ -299,7 +301,7 @@ export class Figure {
     this.rollEyes();
   }
 
-  /** White unless it's told otherwise while it shows. */
+  /** White unless it's told otherwise, until it hides. */
   set redEyes(red: boolean) {
     this.eyes = red ? RED : WHITE;
     this.lightEyes();
@@ -323,7 +325,7 @@ export class Figure {
     this.mat.setVector4("eyeShape", new Vector4(roll(EYES_UP), apart, roll([-EYES_UNEVEN, EYES_UNEVEN]), roll([0.7, 1.5])));
     this.mat.setVector2("eyeSize", new Vector2(size * roll([1 - EYE_ODD, 1 + EYE_ODD]), size));
     this.brightness = roll(EYES_BRIGHT);
-    this.redEyes = false;
+    this.lightEyes();
   }
 
   /** Its body, leaving its fingers where they are. */
@@ -337,6 +339,7 @@ export class Figure {
     this.pose();
     this.reach(0, 0);
     this.stature = 1;
+    this.redEyes = false;
   }
 
   /** 1 is as solid as it gets. */

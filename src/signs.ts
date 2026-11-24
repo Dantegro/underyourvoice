@@ -180,7 +180,8 @@ const SIGNS: Sign[] = [
     fits: { hostile: 3 },
     leave: (s, room) => {
       const size = rand(0.6, 0.9);
-      return s.onWall(room, size, size, rand(1.2, 1.6), (k) => k.picture("mark", MARK.scratches, [0, 1.4, 0.004], size, size, rand(-0.4, 0.4)));
+      const y = rand(1.2, 1.6);
+      return s.onWall(room, size, size, y, (k) => k.picture("mark", MARK.scratches, [0, y, 0.004], size, size, rand(-0.4, 0.4)));
     },
   },
   {
@@ -259,8 +260,10 @@ const SIGNS: Sign[] = [
   {
     name: "drawing in an odd place",
     fits: { playful: 3 },
-    leave: (s, room) =>
-      s.onWall(room, 0.4, 0.4, rand(1.1, 1.25), (k) => k.picture("art", pick(ART.drawings), [0, 1.18, 0.004], 0.3, 0.3, rand(-0.15, 0.15))),
+    leave: (s, room) => {
+      const y = rand(1.1, 1.25);
+      return s.onWall(room, 0.4, 0.4, y, (k) => k.picture("art", pick(ART.drawings), [0, y, 0.004], 0.3, 0.3, rand(-0.15, 0.15)));
+    },
   },
   {
     name: "cups in a ring",
@@ -328,7 +331,10 @@ const SIGNS: Sign[] = [
   {
     name: "handprint",
     fits: {},
-    leave: (s, room) => s.onWall(room, 0.3, 0.35, rand(1.1, 1.5), (k) => k.picture("mark", pick([MARK.hand, MARK.smear]), [0, 1.3, 0.004], 0.22, 0.28, rand(-0.5, 0.5))),
+    leave: (s, room) => {
+      const y = rand(1.1, 1.5);
+      return s.onWall(room, 0.3, 0.35, y, (k) => k.picture("mark", pick([MARK.hand, MARK.smear]), [0, y, 0.004], 0.22, 0.28, rand(-0.5, 0.5)));
+    },
   },
   {
     name: "mold",

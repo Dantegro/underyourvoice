@@ -9,6 +9,8 @@ import type { Room, RoomName } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
 import type { Lure } from "./lure";
+import { Reflection, type ReflectionPlan } from "./mirror";
+import { Caught, drawToThem, Search, SENSES } from "./search";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
 import { vary } from "./vary";
@@ -68,7 +70,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
   },
   {
     name: "playful",
@@ -76,7 +78,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, shadow: 1.4, rock: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4 },
   },
   {
     name: "hostile",
@@ -84,7 +86,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1,
     approach: 2.5,
     aggression: 0.9,
-    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7, scratch: 1.3, sway: 1.4, print: 1.4, deaden: 1.5, guise: 1.4 },
+    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7, scratch: 1.3, sway: 1.4, print: 1.4, deaden: 1.5, guise: 1.4, search: 1.5 },
   },
 ];
 
@@ -118,6 +120,8 @@ const AGGRESSIVE_FLOOR = 0.6;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
 const WARNING = 3;
 const WARNING_HOLDS = 4;
+/** How often it answers when they call and dispatch isn't there. */
+const ANSWERS = 0.6;
 /** Before it tries again if the chance never came. */
 const WARNED_FOR_NOTHING = 20;
 /** How loud the sting is for them. */
@@ -203,6 +207,7 @@ const SEEN_MORE = 1.1;
 export class Ghost {
   readonly position = new Vector3();
   readonly favorite: Room;
+  readonly sense = SENSES[Math.floor(Math.random() * SENSES.length)];
   agitation = 0;
   /** How far it's been kept from what it wants lately, -1 to 1. */
   longing = 0;
@@ -212,6 +217,8 @@ export class Ghost {
   /** What it's waiting for the player to do, having told them to as dispatch. */
   lure: Lure | null = null;
   lures = 0;
+  /** It's going through the house for them. */
+  search: Search | null = null;
   /** The last thing it did that the player wasn't there for and missed, as they'd have noted it. */
   missed: { note: () => string; room: Room; time: number } | null = null;
   /** It's walking out as the player, and does nothing else. */
@@ -264,6 +271,7 @@ export class Ghost {
   private loomPlan: LoomPlan | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
+  private mirrorPlan: ReflectionPlan | null = null;
   private nextLook = 0;
   readonly shade: Shade;
   private shadeNoted = false;
@@ -322,9 +330,9 @@ export class Ghost {
     return this.audible && this.isMoving;
   }
 
-  /** Any of it can be seen, or is about to be. */
+  /** Any of it can be seen, or is about to be, or it's out looking for them. */
   get isShowing() {
-    return this.manifested || this.glimpse !== null || this.pending !== null;
+    return this.manifested || this.glimpse !== null || this.pending !== null || this.search !== null;
   }
 
   get isMoving() {
@@ -370,6 +378,12 @@ export class Ghost {
       this.nextDecision = Math.max(this.nextDecision, clock.time + MIN_PAUSE);
       return;
     }
+    if (this.search) {
+      this.dwell = Math.max(this.dwell, 1);
+      this.nextDecision = Math.max(this.nextDecision, clock.time + MAX_PAUSE);
+      if (!this.search.update(dt)) this.search = null;
+      return;
+    }
     if (this.lure) {
       // It does nothing else meanwhile, and goes nowhere else.
       this.dwell = Math.max(this.dwell, 1);
@@ -386,6 +400,8 @@ export class Ghost {
     this.settled = true;
     this.pending = null;
     this.lure = null;
+    this.search?.stopNow();
+    this.search = null;
     this.unnoticed = [];
     if (this.glimpse) this.figure.hide();
     this.glimpse?.stop?.();
@@ -397,7 +413,17 @@ export class Ghost {
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
   get scareIn() {
     if (this.manifested || this.glimpse instanceof Behind) return 0;
+    if (this.search?.scareIn != null) return this.search.scareIn;
     return this.pending ? Math.max(0, this.pending.at - this.world.clock.time) : null;
+  }
+
+  /** Seconds of it that a warned player gets. */
+  get warning() {
+    return WARNING;
+  }
+
+  private get stingVolume() {
+    return this.world.warnsOfScares ? WARNED_VOLUME : 1;
   }
 
   walkTo(room: Room, audible = false) {
@@ -444,6 +470,14 @@ export class Ghost {
     });
   }
 
+  /** They've called, and dispatch isn't there. It may be. */
+  answerForDispatch() {
+    const action = this.actions.find((a) => a.name === "lure");
+    if (!action || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0 || Math.random() > ANSWERS) return false;
+    this.perform(action);
+    return true;
+  }
+
   /** They did as they were told. */
   lured(text: string) {
     this.world.hold.add("obeyed");
@@ -471,6 +505,7 @@ export class Ghost {
       if (room.lit) w *= 0.5;
       w *= this.want.draws?.(this, room) ?? 1;
       w *= this.world.habits.draw(room);
+      if (room === this.world.player.room) w *= drawToThem(this);
       if (links.some((l) => l.rooms.includes(room) && l.rooms.includes(this.world.player.room))) w *= NEXT_DOOR;
       // Enough to bring even a shy one in, despite the player.
       const { approach } = this.temperament;
@@ -490,7 +525,7 @@ export class Ghost {
     const lets = hold.stage === 3 ? !heart.isScared : Math.random() > this.temperament.aggression * this.agitation;
     if (lets) return false;
     this.holdExit();
-    if (!this.manifested && !this.goingOut) this.walkTo(this.world.house.rooms.hallway, true);
+    if (!this.isShowing && !this.goingOut) this.walkTo(this.world.house.rooms.hallway, true);
     return true;
   }
 
@@ -630,7 +665,7 @@ export class Ghost {
   standBehind() {
     if (!this.behindPlan) return;
     this.goTo(this.behindPlan.window);
-    this.startGlimpse(new Behind(this.world, this.figure, this.behindPlan, this.world.warnsOfScares ? WARNED_VOLUME : 1));
+    this.startGlimpse(new Behind(this.world, this.figure, this.behindPlan, this.stingVolume));
   }
 
   planPass() {
@@ -641,6 +676,26 @@ export class Ghost {
     if (!this.passPlan) return;
     this.goTo(this.passPlan.window);
     this.startGlimpse(new Pass(this.world, this.figure, this.passPlan));
+  }
+
+  planMirror() {
+    return (this.mirrorPlan = this.world.mirrors.plan(this.position));
+  }
+
+  reflect() {
+    if (!this.mirrorPlan) return;
+    this.position.copyFrom(this.mirrorPlan.at);
+    this.startGlimpse(new Reflection(this.world, this.mirrorPlan));
+  }
+
+  /** It has found them, and is right in front of them. */
+  catch(at: Vector3) {
+    this.position.copyFrom(at);
+    this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume));
+  }
+
+  startSearch() {
+    this.search = new Search(this.world, this);
   }
 
   /** Just inside, since anywhere outside counts as the hallway. */
@@ -700,7 +755,26 @@ export class Ghost {
     // Outside there's nothing written. They're on their own with it.
     if (!this.world.isIndoors(this.world.player.position)) return this.world.heart.frighten(OUTSIDE_FRIGHT);
     const { name } = glimpse.room;
-    if (glimpse instanceof Emerge) {
+    if (glimpse instanceof Caught) {
+      const { player } = this.world;
+      const text = vary("note caught", [
+        "It found me. It was right there, with its arms out",
+        `It found me in the ${name}. I could have touched it`,
+        "It was looking for me. It's stopped looking",
+        ...(player.flashlightOn || glimpse.room.lit ? ["The light came back, and it was in front of me"] : []),
+      ]);
+      // It frightened them as they saw it.
+      this.noteSight(text, "figure", Infinity, 0);
+      this.pressure += 0.5;
+    } else if (glimpse instanceof Reflection) {
+      const text = vary("note mirror", [
+        "Someone was behind me, in the mirror",
+        `There was somebody in the ${name} mirror. Nobody in the room`,
+        "Saw it in the mirror, over my shoulder. I turned around",
+        "The mirror had two of us in it",
+      ]);
+      this.noteSight(text, "figure", 3, 0.8);
+    } else if (glimpse instanceof Emerge) {
       const { kind, way } = glimpse.plan;
       const upsideDown = ["A head at the window. It was the wrong way up", `Something hung down outside the ${name} window, and looked in`, "Saw something at the top of the window. Upside down"];
       const atWindow = [`Something looked in at the ${name} window`, `There was something at the edge of the ${name} window`, `Fingers on the ${name} window. Then they weren't`];
@@ -780,9 +854,12 @@ export class Ghost {
     shade.update(dt);
   }
 
-  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in", weight: number, fright: number, done?: () => boolean, moving = false) {
-    this.world.notebook.addOnceOver({ text, kind, room: this.room.name, weight, moving }, { done, after: 0.6 });
+  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search", weight: number, fright: number, done?: () => boolean, moving = false) {
+    // Seeing somebody is always written.
+    const event = { text, kind, room: this.room.name, weight: kind === "figure" ? Infinity : weight, moving };
+    this.world.notebook.addOnceOver(event, { done, after: 0.6 });
     this.world.heart.frighten(fright);
+    if (kind !== "lure") this.world.hold.add("noticed");
     this.pressure += fright / 2;
   }
 
@@ -844,7 +921,8 @@ export class Ghost {
     const heard = loudness / (1 + distance / 5);
     if (heard < 0.1) return;
     this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
-    if (this.manifested || this.lure || this.goingOut || Math.random() > heard * 1.5) return;
+    if (this.search) return this.search.hear(at, heard);
+    if (this.isShowing || this.lure || this.goingOut || Math.random() > heard * 1.5) return;
     const room = this.world.roomAt(at);
     if (this.temperament.approach >= 1) this.walkTo(room);
     else if (room === this.room) this.walkTo(this.pickDestination());
@@ -853,7 +931,8 @@ export class Ghost {
   private move(dt: number) {
     this.isStepping = false;
     // A shy ghost won't stay in the beam.
-    if (!this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
+    const isBusy = this.goingOut || this.lure || this.search;
+    if (!isBusy && !this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
       this.walkTo(this.pickDestination());
     }
 
@@ -964,7 +1043,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "behind" || kind === "pass" || kind === "mirror" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;
@@ -1025,7 +1104,7 @@ export class Ghost {
     } else if (visible) {
       // With its back turned it's only a shape standing there, until it turns.
       if (this.seenFor === 0) {
-        if (!this.backTurned) audio.sting(this.world.warnsOfScares ? WARNED_VOLUME : 1);
+        if (!this.backTurned) audio.sting(this.stingVolume);
         const room = this.room.name;
         const where = watching ? `outside the ${room} window` : `in the ${room}`;
         const text = vary("note figure", [
@@ -1050,7 +1129,7 @@ export class Ghost {
       this.seenFor = 0.01;
       this.shownFor = SHOWS_AT_MOST / 3;
       this.facePlayer();
-      audio.sting(this.world.warnsOfScares ? WARNED_VOLUME : 1);
+      audio.sting(this.stingVolume);
     }
     const distance = Vector3.Distance(player.position, target);
     const sooner = SOONER + (1 - SOONER) * Math.min(1, distance / SOONER_WITHIN);

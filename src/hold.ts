@@ -13,6 +13,8 @@ const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
   noticed: 0.012,
   shown: 0.04,
+  /** Being found when it went looking for them. */
+  found: 0.03,
   /** Doing as they were told in dispatch's voice. */
   obeyed: 0.12,
   /** Finding a call of its own out, and taking back one of theirs. */
@@ -92,7 +94,7 @@ export class Hold {
     const { stage } = this;
     if (stage === 3 || this.world.aggressive || this.level < REACHED_AT[stage + 1]) return;
     if (stage < 2) this.stage = (stage + 1) as Stage;
-    else if (!this.world.claim.isOpen && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing) this.takeHold();
+    else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing) this.takeHold();
   }
 
   /** The lamps go, and the sounds outside. Then a heart, from where it happened, and every door opens a hand's width. */

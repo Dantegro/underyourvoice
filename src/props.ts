@@ -1,5 +1,6 @@
-import { Color3, Matrix, MeshBuilder, Quaternion, StandardMaterial, Vector3, type BoundingBox, type Mesh } from "./babylon";
+import { BoundingBox, Color3, Matrix, MeshBuilder, Quaternion, StandardMaterial, Vector3, type Mesh } from "./babylon";
 import { Door } from "./door";
+import { FENCE } from "./exterior";
 import { lightIn, type Room } from "./house";
 import { Kit, type Finish } from "./kit";
 import type { Material } from "./samples";
@@ -124,7 +125,11 @@ export class FrontDoor extends Door {
   override interact() {
     if (this.isOpen || this.left) return;
     if (this.playerIsIndoors) this.onUse();
-    else if (this.unlocked) super.interact();
+    else if (this.unlocked) {
+      // Never slammed from out here: they're asking to go in.
+      this.open();
+      this.world.makeNoise(this.center, 0.3);
+    }
   }
 
   /** Opens for the player to leave. Going back in instead just shuts it again. */
@@ -150,13 +155,13 @@ export class FrontDoor extends Door {
     }
     super.update(dt);
     if (!this.seeingOut) return;
-    // They can still change their mind until it has shut.
-    if (this.isOpen || this.playerIsIndoors) this.seeingOut = false;
-    else if (!this.isMoving) {
-      this.seeingOut = false;
-      this.left = true;
-      this.onLeft();
-    }
+    // They can still change their mind until it has shut, or open it again.
+    if (this.isOpen) this.seeingOut = false;
+    if (!this.seeingOut || this.isMoving) return;
+    this.seeingOut = false;
+    if (this.playerIsIndoors) return;
+    this.left = true;
+    this.onLeft();
   }
 
   private get playerIsIndoors() {
@@ -169,6 +174,10 @@ const WAITS_FOR_THEM = 8;
 const GRAVITY = 9.8;
 const BOUNCE = 0.35;
 const MAX_STEP = 1 / 30;
+/** The ground outside. */
+const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
+/** Anything that comes to rest above this is on the roof. */
+const OUT_OF_REACH = 2.6;
 const AXES = ["x", "y", "z"] as const;
 
 /** What each sounds like it's made of. */
@@ -301,7 +310,20 @@ export class Item implements Interactable {
   }
 
   private updateLighting() {
-    lightIn(this.world.roomAt(this.mesh.position), this.world.rooms, this.mesh);
+    lightIn(this.room, this.world.rooms, this.mesh);
+  }
+
+  /** Null outdoors. */
+  private get room() {
+    const { position } = this.mesh;
+    return this.world.isIndoors(position) ? this.world.roomAt(position) : null;
+  }
+
+  /** Come to rest where the player can't go, or fallen out of the world. */
+  private get isLost() {
+    const { x, y, z } = this.mesh.position;
+    if (y < -1) return true;
+    return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ);
   }
 
   private step(dt: number) {
@@ -319,10 +341,11 @@ export class Item implements Interactable {
       for (const axis of AXES) {
         const step = (v[axis] * dt) / steps;
         mesh.position[axis] += step;
-        const hit = solids.find((box) => this.overlaps(box));
-        if (!hit) continue;
+        const hits = solids.filter((box) => this.overlaps(box));
+        if (hits.length === 0) continue;
         const gap = this.radius + 0.001;
-        mesh.position[axis] = step > 0 ? hit.minimumWorld[axis] - gap : hit.maximumWorld[axis] + gap;
+        // Clear of all of them: short of one, it may still be inside another.
+        mesh.position[axis] = step > 0 ? Math.min(...hits.map((h) => h.minimumWorld[axis])) - gap : Math.max(...hits.map((h) => h.maximumWorld[axis])) + gap;
         impact = Math.max(impact, Math.abs(v[axis]));
         if (axis === "y" && step < 0) onGround = true;
         v[axis] *= -BOUNCE;
@@ -338,7 +361,7 @@ export class Item implements Interactable {
 
     if (impact > 1) {
       this.spin.scaleInPlace(0.6).addInPlaceFromFloats((Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3);
-      if (impact > 3) this.world.roomAt(mesh.position).sway(0.025 * impact);
+      if (impact > 3) this.room?.sway(0.025 * impact);
       this.world.audio.impact(mesh.position, Math.min(1, impact / 6), this.material);
       if (this.thrownByPlayer) this.world.makeNoise(mesh.position, Math.min(0.8, impact / 6));
     }
@@ -346,9 +369,10 @@ export class Item implements Interactable {
       this.resting = true;
       if (this.mesh.name !== "ball") this.lieDown();
     }
-    if (mesh.position.y < -1) {
+    if (this.isLost) {
       mesh.position.copyFrom(this.home);
       this.turned.copyFromFloats(0, 0, 0, 1);
+      this.lying = null;
       v.setAll(0);
       this.spin.setAll(0);
       this.resting = true;
@@ -360,9 +384,8 @@ export class Item implements Interactable {
   private solids() {
     // A swinging door's box is far bigger than the door, so only count doors at rest.
     const doors = [...this.world.doors, this.world.frontDoor].filter((d) => !d.isMoving);
-    return [...this.world.house.solids, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map(
-      (m) => m.getBoundingInfo().boundingBox,
-    );
+    const boxes = [...this.world.house.solids, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map((m) => m.getBoundingInfo().boundingBox);
+    return [...boxes, LAWN];
   }
 
   private overlaps(box: BoundingBox) {

@@ -25,3 +25,6 @@ make it so that another variation of the ghost intentions is just be left alone 
 
 
 make it so that some ghosts are more sensitive to light and can tell where u are if u have flashlight on or room has lights turend on , your visiblity becomes more clear if u are in a light room, to give more pleayers reasons to sometimes not use light so then they can see all jumpscares
+
+
+add animation of ghost peaking on top of the closet

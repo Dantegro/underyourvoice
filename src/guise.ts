@@ -26,10 +26,12 @@ interface Pose {
   stands?: number;
   /** It sits in the thing, which stays where it is. */
   sits?: boolean;
+  /** How long it stays, against the usual. */
+  stay?: number;
 }
 
 const POSES: Record<Likeness["kind"], Pose> = {
-  coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true },
+  coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true, stay: 0.75 },
   gown: { above: 0.2, crane: 0.75, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
   covered: { above: 0.02, crane: 0.25, turns: 0.5, fixed: false, pale: true, reaches: false },
   chair: { above: 0.66, crane: 0.4, turns: 0.5, fixed: true, pale: true, reaches: false, sits: true },
@@ -198,10 +200,11 @@ export class Guise implements Glimpse {
   /** How far round its head is, if it stares. */
   private readonly turned: number;
   private readonly glancesAfter = Math.random() < GLANCE_CHANCE ? between(GLANCES_AFTER) : Infinity;
-  private readonly lingers = between(LINGERS);
+  private readonly lingers: number;
   private readonly canReach = Math.random() < REACHES_CHANCE;
-  private readonly caught = between(CAUGHT);
-  private readonly stays = between(STAYS);
+  private readonly caught: number;
+  private readonly staredAt: number;
+  private readonly stays: number;
 
   constructor(
     private world: World,
@@ -210,6 +213,11 @@ export class Guise implements Glimpse {
   ) {
     const { pose, room, at, lift } = thing;
     this.room = room;
+    const { stay = 1 } = pose;
+    this.lingers = between(LINGERS) * stay;
+    this.caught = between(CAUGHT) * stay;
+    this.staredAt = STARED_AT * stay;
+    this.stays = between(STAYS) * stay;
     this.home = pose.fixed ? Math.atan2(thing.facing.x, thing.facing.z) : this.towardPlayer;
     this.crane = pose.crane * (Math.random() < 0.5 ? 1 : -1);
     figure.root.position.set(at.x, lift, at.z);
@@ -257,7 +265,7 @@ export class Guise implements Glimpse {
     }
     const isEnding =
       this.lit > this.caught - LOOKS_LIT - LOOKS_ON ||
-      this.stared > STARED_AT - LOOKS_FOR - LOOKS_ON ||
+      this.stared > this.staredAt - LOOKS_FOR - LOOKS_ON ||
       this.age > this.stays - LOOKS_FOR - LOOKS_ON ||
       distance < LOOKS_WITHIN;
     if (isEnding && !this.stares) this.look = Math.min(1, this.look + dt / (this.lit > 0 ? LOOKS_LIT : LOOKS_FOR));
@@ -268,7 +276,7 @@ export class Guise implements Glimpse {
 
     this.leaving ||=
       this.lit > this.caught ||
-      this.stared > STARED_AT ||
+      this.stared > this.staredAt ||
       this.age > this.stays ||
       this.sinceLight > this.lingers ||
       room.lit ||

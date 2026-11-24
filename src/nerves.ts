@@ -132,10 +132,12 @@ function aside(text: string, level: number, aloud: boolean) {
 
 const pausesIn = (text: string) => (text.match(/\.\.\.|—/g) ?? []).length;
 
+/** However much there is to say. */
+const LONGEST = 8.5;
 /** Seconds it takes to say over the radio. */
-export const speakingTime = (text: string) => Math.min(6, Math.max(1.2, text.length * 0.055));
+export const speakingTime = (text: string) => Math.min(LONGEST, Math.max(1.2, text.length * 0.055));
 /** Seconds it takes when frightened. */
-const shakenTime = (text: string, level: number) => Math.min(6 + 2 * level, Math.max(1.2, text.length * 0.055) + 0.3 * level * pausesIn(text));
+const shakenTime = (text: string, level: number) => Math.min(LONGEST + 2 * level, Math.max(1.2, text.length * 0.055) + 0.3 * level * pausesIn(text));
 /** Seconds for a note to come out. A calm one is there at once. */
 const notingTime = (text: string, level: number) => (level <= STEADY ? 0 : Math.min(2.4, (0.1 * text.split(" ").length + 0.3 * pausesIn(text)) * level));
 
@@ -174,6 +176,11 @@ export class Delivery {
   static aloud(line: string, level: number) {
     const text = falter(line, level, true);
     return new Delivery(text, shakenTime(text, level), level, Math.random() * 0.8 * Math.max(0, level - STEADY));
+  }
+
+  /** Said by somebody else, just as it's written. `unevenly` is 0..1. */
+  static spoken(line: string, seconds: number, unevenly: number) {
+    return new Delivery(line, seconds, unevenly, 0);
   }
 
   static noted(line: string, level: number) {

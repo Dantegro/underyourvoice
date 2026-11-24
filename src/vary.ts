@@ -1,6 +1,8 @@
+import { recall, remember } from "./storage";
+
 const STORED = "wordings";
 /** Kept between visits, so that a new one doesn't start on the same lines. */
-const bags = new Map<string, { left: number[]; last: number }>(JSON.parse(localStorage.getItem(STORED) ?? "[]"));
+const bags = new Map(recall<[string, { left: number[]; last: number }][]>(STORED, []));
 
 /**
  * One of several ways to say something. Goes through all of them before repeating any, and never says the same one twice
@@ -16,6 +18,6 @@ export function vary<T>(key: string, options: T[]) {
   }
   const [index] = bag.left.splice(Math.floor(Math.random() * bag.left.length), 1);
   bag.last = index;
-  localStorage.setItem(STORED, JSON.stringify([...bags]));
+  remember(STORED, [...bags]);
   return options[index];
 }

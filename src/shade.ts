@@ -30,7 +30,7 @@ interface Run {
 
 /** A shadow on a lit wall with nothing there to cast it. Drawn, rather than cast by a lamp. */
 export class Shade {
-  private mesh: Mesh;
+  readonly mesh: Mesh;
   private run: Run | null = null;
   private age = 0;
   private gone = 0;
