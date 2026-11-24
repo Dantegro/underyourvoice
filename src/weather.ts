@@ -122,7 +122,7 @@ Effect.ShadersStore.rainVertexShader = `
     }
     vAlpha *= step(uv2.y, rain);
     // Nothing falls through the roof or the porch, or into the ground.
-    bool dry = under(p.xz, vec4(-5.65, 7.15, -0.65, 10.85)) || under(p.xz, vec4(-10.05, -5.0, 3.95, 10.85)) || under(p.xz, vec4(-1.6, 1.6, -2.05, 0.0));
+    bool dry = under(p.xz, vec4(-5.65, 7.15, -0.65, 15.45)) || under(p.xz, vec4(-10.05, -5.0, 3.95, 15.45)) || under(p.xz, vec4(-1.6, 1.6, -2.05, 0.0));
     if (dry || p.y < -0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     else gl_Position = viewProjection * vec4(p + corner, 1.0);
   }`;

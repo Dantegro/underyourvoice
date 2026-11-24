@@ -13,7 +13,7 @@ import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -129,6 +129,9 @@ const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
 const ENOUGH_HEARD = 3;
+
+/** How often it's the bell for no room that rings. */
+const UPSTAIRS_RINGS = 0.22;
 
 /** How far off it has to be, so that its own nearness doesn't jam what they need to hear. */
 const SIGNS_OFF_FROM = 4.5;
@@ -784,6 +787,36 @@ export const ACTIONS: Action[] = [
         jolt: 0.1,
         sounding: () => it.isMoving,
         ending: { done: () => it.swing < 0.06, after: 0.5 },
+      };
+    },
+  },
+  {
+    // For the room it's in. The board's in the passage, so whoever gets there in time knows where that was.
+    name: "ring",
+    byStage: NOTICING,
+    cost: 0.25,
+    cooldown: 75,
+    score: (g) => {
+      const { player, house, movers } = g.world;
+      if (g.room === house.rooms.passage || movers.bells.isSwinging(g.room) || !g.world.isIndoors(player.position)) return 0;
+      return g.playerInRoom ? 0.25 : 0.9 + 0.4 * g.agitation;
+    },
+    run: (g) => {
+      const { bells } = g.world.movers;
+      // Now and then, once it has hold of them, the one that isn't for any room.
+      const room = g.world.hold.stage > 1 && Math.random() < UPSTAIRS_RINGS ? null : g.room;
+      bells.ring(room);
+      const seen = room
+        ? note(g, "ring", "bell seen", [`The bell for the ${room.name} was ringing. By itself`, `Saw a bell swinging in the passage. The ${room.name} one`, `Somebody rang from the ${room.name}`])
+        : note(g, "ring", "bell nowhere", ["The bell with its name scratched out was ringing", "A bell rang that isn't for any room", "Somebody rang from a room that isn't there"]);
+      return {
+        at: bells.at(room),
+        seen,
+        heard: note(g, "ring", "bell heard", ["A bell rang. Somewhere in the house", "Heard a small bell, like for a servant", "Somebody rang for someone"], ["That bell again", "It rang again"]),
+        sound: 1.1,
+        jolt: 0.25,
+        sounding: () => bells.isSwinging(room),
+        ending: { done: () => !bells.isSwinging(room), after: 0.5 },
       };
     },
   },

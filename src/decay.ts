@@ -9,12 +9,23 @@ const HEIGHT = 2.7;
 const DOOR_TOP = 2.22;
 const DARK = "#2a1d14";
 const BONE = "#8d8672";
+/** The back of each room's wallpaper, where it has any. */
+const PAPERS: Partial<Record<RoomName, string>> = {
+  hallway: "#6f6c58",
+  "back hall": "#57534a",
+  passage: "#565344",
+  "living room": "#74604a",
+  "dining room": "#5c3a34",
+  bedroom: "#7c6e68",
+  "spare room": "#616a6b",
+  "sewing room": "#6a6956",
+};
 
 /** What years of nobody have done to every room. It's the house's, and says nothing about the ghost. Nothing here is in the way. */
 export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   for (const room of Object.values(rooms)) {
     const k = kits.get(room)!;
-    if (["hallway", "back hall", "living room", "bedroom"].includes(room.name)) peel(k, room, 7, { hallway: "#6f6c58", "back hall": "#57534a", "living room": "#74604a", bedroom: "#7c6e68" }[room.name as string]!);
+    if (room.name in PAPERS) peel(k, room, 7, PAPERS[room.name]!);
     for (let i = 0; i < 3; i++) k.place([rand(room.minX + 0.6, room.maxX - 0.6), HEIGHT - 0.003 - i * 0.0006, rand(room.minZ + 0.6, room.maxZ - 0.6)], 0, () => k.picture("mark", pick([MARK.crack, MARK.mold, MARK.ring]), [0, 0, 0], 1.1, 1.1), Math.PI / 2);
   }
 
@@ -22,7 +33,9 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   hole(kits.get(rooms["living room"])!, 5.5, 4.0, 0.5);
   hole(kits.get(rooms.study)!, -2.0, 1.3, 0.45);
   hole(kits.get(rooms.bedroom)!, -6.1, 9.3, 0.5);
-  hole(kits.get(rooms["utility room"])!, -0.3, 7.7, 0.28);
+  hole(kits.get(rooms["utility room"])!, 2, 11.5, 0.28);
+  hole(kits.get(rooms["spare room"])!, -2.1, 14, 0.4);
+  hole(kits.get(rooms["dining room"])!, 3.9, 11, 0.34);
 
   // Leaves blown in under the front door.
   const hall = kits.get(rooms.hallway)!;
@@ -43,7 +56,7 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   for (const [x, tall] of [[-7.5, 0.26], [-7.33, 0.2], [-7.05, 0.23]]) bedroom.place([x, 0.9, 9.86], Math.PI + rand(0.2, 0.5), () => doll(bedroom, tall));
 
   const kitchen = kits.get(rooms.kitchen)!;
-  for (const [x, z, drop] of [[1.75, 8.35, 0.62], [2.05, 8.75, 0.5], [1.65, 9.05, 0.7]]) hook(kitchen, x, z, drop);
+  for (const [x, z, drop] of [[2.65, 8.6, 0.62], [3.05, 8.85, 0.5], [2.75, 9.25, 0.7]]) hook(kitchen, x, z, drop);
   // Flies, where there was something.
   for (let i = 0; i < 40; i++) kitchen.place([6.1 + rand(-0.25, 0.2), 0.901, 7.2 + rand(-1, 1)], rand(0, 3), () => kitchen.box("matte", [-0.0035, 0, -0.0025], [0.0035, 0.004, 0.0025], "#0a0908"));
 
@@ -61,7 +74,7 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
 
   const utility = kits.get(rooms["utility room"])!;
   for (let i = 0; i < 4; i++) {
-    let from: Vec = [-0.35 + i * 0.07, HEIGHT, 7.7 + rand(-0.1, 0.1)];
+    let from: Vec = [1.9 + i * 0.07, HEIGHT, 11.5 + rand(-0.1, 0.1)];
     for (let y = HEIGHT - 0.15; y > 2.0 + i * 0.1; y -= 0.15) {
       const to: Vec = [from[0] + rand(-0.04, 0.04), y, from[2] + rand(-0.04, 0.04)];
       utility.rod("shiny", from, to, 0.009, pick(["#1a1a1c", "#3a1512", "#22262b"]), 0.009, 4);
@@ -71,8 +84,11 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
 
   const living = kits.get(rooms["living room"])!;
   candles(living, [3.95, 0.45, 2.55]);
-  // Pulled out of the sofa.
-  for (let i = 0; i < 9; i++) living.ball("cloth", [5.75 + rand(-0.12, 0.12), 0.44 + rand(0, 0.04), 1.85 + rand(-0.16, 0.16)], [rand(0.06, 0.13), rand(0.04, 0.07), rand(0.06, 0.13)], "#85806f");
+  // The sofa's been slit, and the horsehair is coming out.
+  for (let i = 0; i < 46; i++) {
+    const [x, z, a] = [5.75 + rand(-0.14, 0.14), 1.85 + rand(-0.2, 0.2), rand(0, 6.3)];
+    living.rod("cloth", [x, 0.43, z], [x + Math.sin(a) * 0.07, 0.44 + rand(0, 0.05), z + Math.cos(a) * 0.07], 0.007, pick(["#3a3024", "#4a3f30", "#2a231a"]), 0.003, 4);
+  }
 }
 
 /** Strips of wallpaper come away from the top, and curling. Above the doors and most of the furniture. */
@@ -153,14 +169,38 @@ function stag(k: Kit) {
   }, 0.25);
 }
 
-function doll(k: Kit, tall: number) {
-  k.cylinder("cloth", [0, 0, 0], tall * 0.6, tall * 0.55, pick(["#2d3340", "#40302f", "#3a3a2c"]), tall * 0.18);
-  k.ball("matte", [0, tall * 0.76, 0], [tall * 0.32, tall * 0.38, tall * 0.32], "#a39786");
-  k.ball("cloth", [0, tall * 0.84, -tall * 0.05], [tall * 0.37, tall * 0.34, tall * 0.34], pick(["#17110c", "#2d2013", "#4a3b24"]));
-  for (const x of [-1, 1]) {
-    k.ball("shiny", [x * tall * 0.07, tall * 0.78, tall * 0.148], [tall * 0.07, tall * 0.07, tall * 0.03], "#030303");
-    k.rod("matte", [x * tall * 0.1, tall * 0.55, 0], [x * tall * 0.3, tall * 0.28, tall * 0.1], tall * 0.08, "#a39786", tall * 0.06, 6);
+/** China head, stuffed body. The hair's coming out, and one of them may have lost an eye. */
+export function doll(k: Kit, u: number, dress = pick(["#2d3340", "#40302f", "#3a3a2c", "#4a4438"])) {
+  const china = "#a89c8a";
+  k.drape([[u * 0.6, u * 0.07, u * 0.055, 0], [u * 0.52, u * 0.12, u * 0.085, 0.001], [u * 0.36, u * 0.1, u * 0.085, 0.002], [u * 0.16, u * 0.2, u * 0.17, u * 0.02], [0.002, u * 0.27, u * 0.23, u * 0.03]], dress, 9);
+  k.drape([[u * 0.61, u * 0.055, u * 0.05, 0], [u * 0.57, u * 0.1, u * 0.08, u * 0.012]], "#8d8676", 13);
+  for (const side of [-1, 1]) {
+    k.rod("cloth", [side * u * 0.1, u * 0.55, 0], [side * u * 0.2, u * 0.36, u * 0.05], u * 0.085, dress, u * 0.07, 8);
+    k.rod("matte", [side * u * 0.2, u * 0.37, u * 0.05], [side * u * 0.19, u * 0.24, u * 0.13], u * 0.05, china, u * 0.04, 8);
+    k.ball("matte", [side * u * 0.19, u * 0.22, u * 0.14], u * 0.06, china);
   }
+  k.place([0, u * 0.61, 0], 0, () => {
+    k.cylinder("matte", [0, -0.01, 0], u * 0.07, u * 0.075, china);
+    k.ball("matte", [0, u * 0.17, 0], [u * 0.235, u * 0.275, u * 0.25], china);
+    k.ball("matte", [0, u * 0.095, u * 0.06], [u * 0.13, u * 0.11, u * 0.12], china);
+    for (const side of [-1, 1]) {
+      k.ball("matte", [side * u * 0.052, u * 0.175, u * 0.098], [u * 0.066, u * 0.05, u * 0.04], "#231913");
+      if (side > 0 || Math.random() < 0.5) k.ball("shiny", [side * u * 0.052, u * 0.175, u * 0.106], [u * 0.042, u * 0.036, u * 0.034], "#0a0808");
+      k.ball("matte", [side * u * 0.075, u * 0.12, u * 0.085], [u * 0.05, u * 0.035, u * 0.03], "#8a6a5c");
+    }
+    k.ball("matte", [0, u * 0.145, u * 0.122], [u * 0.026, u * 0.04, u * 0.03], china);
+    k.ball("matte", [0, u * 0.09, u * 0.117], [u * 0.045, u * 0.018, u * 0.015], "#4a2420");
+    // A crack across the face.
+    k.rod("matte", [-u * 0.05, u * 0.26, u * 0.07], [-u * 0.015, u * 0.2, u * 0.114], u * 0.007, "#1a1410", u * 0.005, 4);
+    k.rod("matte", [-u * 0.015, u * 0.2, u * 0.114], [-u * 0.06, u * 0.13, u * 0.1], u * 0.006, "#1a1410", u * 0.003, 4);
+    const hair = pick(["#17110c", "#2d2013", "#4a3b24"]);
+    for (let i = 0; i < 40; i++) {
+      const a = rand(0.75, 5.5);
+      const [sx, sz] = [Math.sin(a) * u * 0.115, Math.cos(a) * u * 0.12];
+      k.rod("cloth", [sx * 0.45, u * 0.3, sz * 0.45], [sx * 1.1, u * rand(0.17, 0.23), sz * 1.1], u * 0.035, hair, u * 0.025, 5);
+      if (Math.random() < 0.7) k.rod("cloth", [sx * 1.1, u * 0.2, sz * 1.1], [sx * 1.25 + rand(-0.01, 0.01), u * rand(-0.08, 0.08), sz * 1.2], u * 0.028, hair, u * 0.012, 5);
+    }
+  }, rand(-0.1, 0.15), rand(-0.3, 0.3));
 }
 
 /** A chain with a hook on the end. */

@@ -16,15 +16,23 @@ const DARK = "#3a281c";
 /** Puts what's left of the past in the house: who lived there, what happened and where, and something written about it. */
 export function leaveTraces(world: World, past: Past) {
   const s = new Scene(world);
-  HOMES[past.household](s);
-  EVENTS[past.happening](s, past.place);
-  hangCalendar(s, past);
+  // The two it happened to left as much behind as each other, and neither where they did by rule.
+  const events = [past, past.other].sort(() => Math.random() - 0.5);
+  shoes(s, events.flatMap((e) => SHOES[e.household]));
+  (["bedroom", "spare room"] as const).forEach((where, i) => HOMES[events[i].household](s, where));
+  ON_FRIDGE[pick(events).household](s);
+  for (const { happening, place, household } of events) {
+    EVENTS[happening](s, place);
+    LEFT_THERE[household](s, place);
+  }
+  hangCalendar(s, past.stopped);
+  hangPlan(s, past);
 
-  // Never where it happened, so that they don't point to it.
-  const elsewhere = world.rooms.filter((r) => r !== past.place).sort(() => Math.random() - 0.5);
+  // Never where either happened, so that they don't point to it.
+  const elsewhere = world.rooms.filter((r) => r !== past.place && r !== past.other.place).sort(() => Math.random() - 0.5);
   const hang = (draw: (c: CanvasRenderingContext2D) => void) => elsewhere.some((room, i) => pinUp(s, room, draw) && elsewhere.splice(i, 1));
-  hang((c) => drawCutting(c, past));
-  hang((c) => drawPage(c, past));
+  for (const cutting of past.cuttings) hang((c) => drawCutting(c, cutting));
+  for (const page of past.pages) hang((c) => drawPage(c, page));
 }
 
 // ---- Written things ----
@@ -66,18 +74,18 @@ function paper(c: CanvasRenderingContext2D, color: string) {
   }
 }
 
-function drawCutting(c: CanvasRenderingContext2D, past: Past) {
+function drawCutting(c: CanvasRenderingContext2D, { year, headline }: Past["cuttings"][number]) {
   paper(c, "#b5ab92");
   c.fillStyle = "#1c1814";
   c.textAlign = "center";
   c.font = "italic 28px Georgia, serif";
-  c.fillText(String(past.year), SHEET.width / 2, 48);
+  c.fillText(String(year), SHEET.width / 2, 48);
   c.fillRect(30, 62, SHEET.width - 60, 3);
   c.font = "bold 52px Georgia, serif";
   // Headlines wrap to the width.
   let line = "";
   let y = 122;
-  for (const word of [...past.headline.split(" "), ""]) {
+  for (const word of [...headline.split(" "), ""]) {
     const longer = line ? `${line} ${word}` : word;
     if (word && c.measureText(longer).width < SHEET.width - 60) {
       line = longer;
@@ -93,14 +101,14 @@ function drawCutting(c: CanvasRenderingContext2D, past: Past) {
   for (const x of [40, 272]) for (let row = y - 20 + (x < 100 ? 200 : 0); row < SHEET.height - 30; row += 20) c.fillRect(x, row, rand(150, 200), 8);
 }
 
-function drawPage(c: CanvasRenderingContext2D, past: Past) {
+function drawPage(c: CanvasRenderingContext2D, page: string[]) {
   paper(c, "#b8b09c");
   c.fillStyle = "rgba(70,90,110,0.4)";
   for (let y = 80; y < SHEET.height; y += 56) c.fillRect(0, y, SHEET.width, 2);
   c.fillStyle = "#1d2230";
   c.textAlign = "left";
   c.font = "italic 38px 'Segoe Script', 'Brush Script MT', cursive";
-  past.page.forEach((line, i) => {
+  page.forEach((line, i) => {
     c.save();
     c.translate(36, 128 + i * 56);
     c.rotate(rand(-0.012, 0.012));
@@ -109,8 +117,8 @@ function drawPage(c: CanvasRenderingContext2D, past: Past) {
   });
 }
 
-/** Over the one in the kitchen, stopped at the year it happened. */
-function hangCalendar(s: Scene, past: Past) {
+/** In the kitchen, stopped when one of the three households was gone. */
+function hangCalendar(s: Scene, year: number) {
   const room = s.world.house.rooms.kitchen;
   const k = s.kit(room);
   const month = pick(["JANUARY", "MARCH", "MAY", "JULY", "AUGUST", "OCTOBER", "DECEMBER"]);
@@ -123,7 +131,7 @@ function hangCalendar(s: Scene, past: Past) {
       c.fillStyle = "#c9c0a8";
       c.textAlign = "center";
       c.font = "bold 54px Georgia, serif";
-      c.fillText(`${month} ${past.year}`, SHEET.width / 2, 84, SHEET.width - 40);
+      c.fillText(`${month} ${year}`, SHEET.width / 2, 84, SHEET.width - 40);
       c.font = "30px Georgia, serif";
       for (let day = 0; day < 31; day++) {
         const x = 56 + (day % 7) * 67;
@@ -142,7 +150,51 @@ function hangCalendar(s: Scene, past: Past) {
   );
 }
 
+/** How often the plan leaves out the room it happened in, rather than the other. */
+const LEFT_OUT = 1 / 2;
+
+/** The builder's drawing of the house, in the study. One room isn't on it: one of the two that something happened in. */
+function hangPlan(s: Scene, past: Past) {
+  const { rooms } = s.world.house;
+  const { study } = rooms;
+  const missing = Math.random() < LEFT_OUT ? past.place : past.other.place;
+  const k = s.kit(study);
+  k.place([-4.2, 1.5, study.minZ], 0, () => {
+    for (const x of [-0.3, 0.27]) k.box("wood", [x, -0.37, 0], [x + 0.03, 0.37, 0.02], DARK);
+    for (const y of [-0.37, 0.34]) k.box("wood", [-0.3, y, 0], [0.3, y + 0.03, 0.02], DARK);
+    addSheet(s, study, k, 0.54, 0.68, (c) => {
+      paper(c, "#8f9088");
+      const scale = 28;
+      // Looking down, with the front door at the bottom.
+      const [left, bottom] = [SHEET.width / 2 + 1.45 * scale, 500];
+      c.strokeStyle = c.fillStyle = "#1f2a3a";
+      c.textAlign = "center";
+      for (const room of s.world.rooms) {
+        if (room === missing) continue;
+        const [x, y] = [left + room.minX * scale, bottom - room.maxZ * scale];
+        const [w, h] = [(room.maxX - room.minX) * scale, (room.maxZ - room.minZ) * scale];
+        c.lineWidth = 4;
+        c.strokeRect(x, y, w, h);
+        c.font = "italic 14px Georgia, serif";
+        room.name.split(" ").forEach((word, i, words) => c.fillText(word, x + w / 2, y + h / 2 + 5 + (i - (words.length - 1) / 2) * 16, w - 6));
+      }
+      c.lineWidth = 2;
+      const { passage } = rooms;
+      for (let i = 0; i < 9; i++) c.strokeRect(left + passage.maxX * scale - 26, bottom - 9 * scale - i * 9 - 9, 26, 9);
+      c.font = "italic 13px Georgia, serif";
+      c.fillText("up", left + passage.maxX * scale - 13, bottom - 12.3 * scale);
+      c.font = "bold 24px Georgia, serif";
+      c.fillText("GROUND FLOOR", SHEET.width / 2, 562);
+      c.font = "italic 17px Georgia, serif";
+      c.fillText("as built, 1907. Upper floor not surveyed.", SHEET.width / 2, 590);
+      c.fillText("The bells are to be wired before the walls are closed.", SHEET.width / 2, 614, SHEET.width - 40);
+    }, 0.006);
+  });
+}
+
 // ---- Who lived there ----
+
+type Corner = "bedroom" | "spare room";
 
 /** Along the hall under the coats. Sizes are 1 for a grown-up's. */
 function shoes(s: Scene, pairs: [size: number, color: string][]) {
@@ -157,13 +209,22 @@ function shoes(s: Scene, pairs: [size: number, color: string][]) {
   });
 }
 
-/** The corner of the bedroom past the bed. Everything put there takes up the same space. */
-function bedroomCorner(s: Scene, name: string, height: number, draw: (k: Kit) => void) {
-  const k = s.kit(s.world.house.rooms.bedroom);
-  k.place([-8.75, 0, 9.65], 0, () => {
+/** Past the bed in the bedroom, or between the trunk and the door in the spare room. Everything put there takes up the same space. */
+function corner(s: Scene, where: Corner, name: string, height: number, draw: (k: Kit) => void) {
+  const room = s.world.house.rooms[where];
+  const k = s.kit(room);
+  k.place(where === "bedroom" ? [-8.75, 0, 9.65] : [-4.62, 0, 12.42], where === "bedroom" ? 0 : Math.PI / 2, () => {
     k.solid(name, [-0.55, 0, -0.35], [0.55, height, 0.35]);
     draw(k);
   });
+}
+
+/** On the wall over that. */
+function overCorner(s: Scene, where: Corner, draw: (k: Kit) => void) {
+  const room = s.world.house.rooms[where];
+  const k = s.kit(room);
+  if (where === "bedroom") k.place([-8.8, 0, room.maxZ], Math.PI, () => draw(k));
+  else k.place([room.minX, 0, 12.42], Math.PI / 2, () => draw(k));
 }
 
 function onFridge(s: Scene, draw: (k: Kit) => void) {
@@ -172,8 +233,9 @@ function onFridge(s: Scene, draw: (k: Kit) => void) {
   k.place([kitchen.maxX - 0.694, 0, 9.45], -Math.PI / 2, () => draw(k));
 }
 
-/** On the shelf of the nightstand, beside the music box. */
-function nightstand(s: Scene, draw: (k: Kit) => void) {
+/** On the nightstand, beside the music box, for whoever had the bedroom. */
+function nightstand(s: Scene, where: Corner, draw: (k: Kit) => void) {
+  if (where !== "bedroom") return;
   const { bedroom } = s.world.house.rooms;
   const k = s.kit(bedroom);
   k.place([bedroom.minX, 0.55, 8.65], Math.PI / 2, () => draw(k));
@@ -184,67 +246,115 @@ const pills = (k: Kit, x: number, y: number, z: number) => {
   k.cylinder("shiny", [x, y + 0.07, z], 0.018, 0.038, WHITE);
 };
 
-const HOMES: Record<Household, (s: Scene) => void> = {
-  family: (s) => {
-    shoes(s, [[1, "#1d1714"], [0.9, "#33251b"], [0.55, "#4a2620"]]);
+/** Along the hall: size and colour of each pair. */
+const SHOES: Record<Household, [number, string][]> = {
+  family: [[1, "#1d1714"], [0.9, "#33251b"], [0.55, "#4a2620"]],
+  elderly: [[1, "#5a4a3a"], [0.9, "#6b5a56"]],
+  lodger: [[1.05, "#17130f"]],
+  nurse: [[0.9, "#8f8b7e"], [0.95, "#3a322c"]],
+};
+
+const HOMES: Record<Household, (s: Scene, where: Corner) => void> = {
+  family: (s, where) => {
     const drawings = [...ART.drawings].sort(() => Math.random() - 0.5);
-    onFridge(s, (k) => {
-      k.picture("art", drawings[0], [-0.1, 1.5, 0], 0.26, 0.22, 0.06);
-      k.picture("art", drawings[1], [0.02, 0.98, 0], 0.24, 0.24, -0.1);
+    overCorner(s, where, (k) => {
+      k.picture("art", drawings[0], [-0.3, 1.75, 0.004], 0.34, 0.34, 0.07);
+      k.picture("art", drawings[1], [0.2, 1.65, 0.005], 0.3, 0.3, -0.1);
     });
-    const { bedroom } = s.world.house.rooms;
-    const k = s.kit(bedroom);
-    k.place([-8.8, 0, bedroom.maxZ], Math.PI, () => {
-      k.picture("art", drawings[2], [-0.3, 1.75, 0.004], 0.34, 0.34, 0.07);
-      k.picture("art", drawings[3], [0.2, 1.65, 0.005], 0.3, 0.3, -0.1);
-    });
-    bedroomCorner(s, "crib", 0.95, crib);
+    corner(s, where, "crib", 0.95, crib);
   },
-  elderly: (s) => {
-    shoes(s, [[1, "#5a4a3a"], [0.9, "#6b5a56"]]);
-    bedroomCorner(s, "wheelchair", 0.92, wheelchair);
-    nightstand(s, (k) => {
+  elderly: (s, where) => {
+    corner(s, where, "wheelchair", 0.92, wheelchair);
+    nightstand(s, where, (k) => {
       for (const x of [-0.2, -0.15, 0.2]) pills(k, x, 0, rand(0.1, 0.16));
       // Teeth in a glass.
       k.cylinder("shiny", [0.16, 0, 0.32], 0.09, 0.06, "#8f9a98", 0.07);
       k.box("shiny", [0.14, 0.09, 0.305], [0.18, 0.1, 0.335], "#b5aa96");
     });
-    onFridge(s, (k) => k.picture("art", ART.typed, [0, 1.5, 0], 0.18, 0.24, 0.05));
     const hall = s.kit(s.world.house.rooms.hallway);
     hall.rod("wood", [0.76, 0.1, 0.32], [0.72, 0.9, 0.2], 0.025, DARK);
     hall.rod("wood", [0.72, 0.9, 0.2], [0.74, 0.93, 0.12], 0.03, DARK);
   },
-  lodger: (s) => {
-    shoes(s, [[1.05, "#17130f"]]);
-    bedroomCorner(s, "cases", 0.75, (k) => {
+  lodger: (s, where) => {
+    corner(s, where, "cases", 0.75, (k) => {
       suitcase(k, 0, 0, 0, 0.95, 0.28, "#4a3220");
       suitcase(k, 0.04, 0.28, 0.02, 0.8, 0.24, "#33302a");
       suitcase(k, -0.06, 0.52, -0.02, 0.6, 0.2, "#5a4026");
     });
-    const k = s.kit(s.world.house.rooms.bedroom);
-    for (let i = 0; i < 6; i++) {
-      const at = [rand(-8.6, -7.9), rand(8.95, 9.2)];
-      k.cylinder("shiny", [at[0], 0, at[1]], 0.16, 0.07, "#3c4a2c");
-      k.cylinder("shiny", [at[0], 0.16, at[1]], 0.09, 0.05, "#3c4a2c", 0.025);
-    }
-    nightstand(s, (k) => k.flat("art", ART.typed, [-0.12, 0.004, 0.36], 0.14, 0.18, 0.3));
-    onFridge(s, (k) => k.picture("art", pick(ART.papers), [0, 1.5, 0], 0.2, 0.26, -0.05));
+    bottles(s.kit(s.world.house.rooms[where]), 6, where === "bedroom" ? [-8.25, 9.08] : [-3.9, 12.75], 0.2);
+    nightstand(s, where, (k) => k.flat("art", ART.typed, [-0.12, 0.004, 0.36], 0.14, 0.18, 0.3));
   },
-  nurse: (s) => {
-    shoes(s, [[0.9, "#8f8b7e"], [0.95, "#3a322c"]]);
-    bedroomCorner(s, "trolley", 0.85, trolley);
-    nightstand(s, (k) => {
+  nurse: (s, where) => {
+    corner(s, where, "trolley", 0.85, trolley);
+    nightstand(s, where, (k) => {
       for (const x of [-0.2, -0.16, -0.11, 0.19]) pills(k, x, 0, rand(0.1, 0.2));
     });
     // Charts of something, kept daily.
-    const { bedroom } = s.world.house.rooms;
-    const k = s.kit(bedroom);
-    k.place([-8.8, 0, bedroom.maxZ], Math.PI, () => {
+    overCorner(s, where, (k) => {
       for (const x of [-0.3, 0, 0.3]) k.picture("art", ART.typed, [x, 1.7, 0.004], 0.2, 0.28, rand(-0.05, 0.05));
     });
-    onFridge(s, (k) => k.picture("art", ART.typed, [0, 1.5, 0], 0.2, 0.26, 0.03));
   },
 };
+
+const ON_FRIDGE: Record<Household, (s: Scene) => void> = {
+  family: (s) => onFridge(s, (k) => {
+    k.picture("art", ART.drawings[2], [-0.1, 1.5, 0], 0.26, 0.22, 0.06);
+    k.picture("art", ART.drawings[1], [0.02, 0.98, 0], 0.24, 0.24, -0.1);
+  }),
+  elderly: (s) => onFridge(s, (k) => k.picture("art", ART.typed, [0, 1.5, 0], 0.18, 0.24, 0.05)),
+  lodger: (s) => onFridge(s, (k) => k.picture("art", pick(ART.papers), [0, 1.5, 0], 0.2, 0.26, -0.05)),
+  nurse: (s) => onFridge(s, (k) => k.picture("art", ART.typed, [0, 1.5, 0], 0.2, 0.26, 0.03)),
+};
+
+/** Something of theirs, in the room it happened in. It's all there is to say whose room that was. */
+const LEFT_THERE: Record<Household, (s: Scene, room: Room) => void> = {
+  // One small shoe, and blocks.
+  family: (s, room) => {
+    s.onFloor(room, 0.25, (k, p) => {
+      k.place([p.x, 0.02, p.z], rand(0, 6), () => {
+        k.box("shiny", [-0.026, 0, -0.072], [0.026, 0.034, 0.072], "#4a2620");
+        k.box("shiny", [-0.024, 0.03, -0.066], [0.024, 0.068, 0], "#4a2620");
+      });
+      for (let i = 0; i < 4; i++) k.place([p.x + rand(-0.24, 0.24), 0.018, p.z + rand(-0.24, 0.24)], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a"])));
+    });
+  },
+  // Glasses, trodden on, and a stick.
+  elderly: (s, room) => {
+    s.onFloor(room, 0.45, (k, p) => {
+      k.rod("wood", [p.x - 0.4, 0.03, p.z + 0.1], [p.x + 0.38, 0.03, p.z - 0.05], 0.026, DARK);
+      k.rod("wood", [p.x + 0.38, 0.03, p.z - 0.05], [p.x + 0.44, 0.03, p.z + 0.06], 0.03, DARK);
+      for (const side of [-1, 1]) {
+        k.rod("shiny", [p.x + side * 0.032, 0.024, p.z + 0.25], [p.x + side * 0.032, 0.028, p.z + 0.25], 0.044, "#8d9492", 0.044, 14);
+        k.rod("shiny", [p.x + side * 0.055, 0.026, p.z + 0.25], [p.x + side * 0.05, 0.024, p.z + 0.37], 0.004, "#17171a", 0.004, 4);
+      }
+      k.rod("shiny", [p.x - 0.012, 0.028, p.z + 0.25], [p.x + 0.012, 0.028, p.z + 0.25], 0.004, "#17171a", 0.004, 4);
+    });
+  },
+  // A razor and strop, a hat, and what was drunk.
+  lodger: (s, room) => {
+    s.onFloor(room, 0.35, (k, p) => {
+      bottles(k, 3, [p.x, p.z], 0.16);
+      k.ball("cloth", [p.x + 0.2, 0.06, p.z - 0.2], [0.3, 0.04, 0.3], "#1c1a18");
+      k.ball("cloth", [p.x + 0.2, 0.09, p.z - 0.2], [0.18, 0.13, 0.2], "#211e1b");
+    });
+  },
+  // Pills, all over the floor, and the dish they came in.
+  nurse: (s, room) => {
+    s.onFloor(room, 0.3, (k, p) => {
+      k.ball("shiny", [p.x, 0.03, p.z], [0.22, 0.04, 0.12], "#8f918c");
+      for (let i = 0; i < 22; i++) k.ball("matte", [p.x + rand(-0.3, 0.3), 0.02, p.z + rand(-0.3, 0.3)], [0.014, 0.008, 0.014], pick(["#b5ab96", "#9a5a4a", "#8a8676"]));
+      k.place([p.x + 0.14, 0.032, p.z + 0.16], rand(0, 6), () => k.rod("shiny", [-0.04, 0, 0], [0.04, 0, 0], 0.035, "#7a4a22"));
+    });
+  },
+};
+
+function bottles(k: Kit, count: number, [x, z]: [number, number], spread: number) {
+  for (let i = 0; i < count; i++) {
+    const [bx, bz] = [x + rand(-spread, spread), z + rand(-spread * 0.6, spread * 0.6)];
+    k.cylinder("shiny", [bx, 0.012, bz], 0.16, 0.07, "#3c4a2c");
+    k.cylinder("shiny", [bx, 0.172, bz], 0.09, 0.05, "#3c4a2c", 0.025);
+  }
+}
 
 /** With the covers still in it and a bar gone. */
 function crib(k: Kit) {
@@ -369,14 +479,14 @@ const footprints = (s: Scene, room: Room) =>
 
 const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
   fire: (s, room) => {
-    for (let i = 0; i < 6; i++) {
+    for (let i = rand(2, 4.9) | 0; i > 0; i--) {
       const size = rand(0.6, 1.1);
       const y = rand(1.6, 1.8);
       s.onWall(room, size, size, y, (k) => {
         for (let layer = 0; layer < 2; layer++) k.picture("mark", MARK.soot, [rand(-0.05, 0.05), y, 0.004 + layer * 0.001], size, size, rand(-0.3, 0.3));
       });
     }
-    for (let i = 0; i < 3; i++) overhead(s, room, MARK.soot, rand(1.4, 2));
+    for (let i = rand(1, 2.9) | 0; i > 0; i--) overhead(s, room, MARK.soot, rand(1.4, 2));
     s.onFloor(room, 0.4, (k, found) => {
       const p = keepIn(room, found, 1.4);
       k.flat("mark", MARK.soot, [p.x, 0.018, p.z], 1.4, 1.4, rand(0, 6));
@@ -391,16 +501,16 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
   },
   drowned: (s, room) => {
     // Down from the ceiling, just below its moulding.
-    for (let i = 0; i < 4; i++) {
+    for (let i = rand(1, 3.9) | 0; i > 0; i--) {
       const size = rand(0.8, 1.2);
       wallMark(s, room, MARK.drips, size, 2.61 - size / 2);
     }
     for (let i = 0; i < 2; i++) overhead(s, room, MARK.ring, rand(1, 1.5));
-    for (let i = 0; i < 3; i++) floorMark(s, room, MARK.puddle, rand(0.8, 1.2), 0.25);
-    footprints(s, room);
+    for (let i = rand(1, 3.9) | 0; i > 0; i--) floorMark(s, room, MARK.puddle, rand(0.8, 1.2), 0.25);
+    if (Math.random() < 0.5) footprints(s, room);
     // Some of it got out of the room.
-    const next = s.world.house.links.find((l) => l.rooms.includes(room))!.rooms.find((r) => r !== room)!;
-    footprints(s, next);
+    const ways = s.world.house.links.filter((l) => l.rooms.includes(room));
+    footprints(s, pick(ways).rooms.find((r) => r !== room)!);
   },
   "shut away": (s, room) => {
     for (const door of s.world.doors.filter((d) => d.rooms.includes(room))) {
@@ -418,8 +528,8 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
         }
       });
     }
-    for (let i = 0; i < 4; i++) wallMark(s, room, MARK.tally, rand(0.4, 0.6), rand(0.5, 1.3));
-    wallMark(s, room, MARK.scratches, 0.6, 1.1);
+    for (let i = rand(1, 3.9) | 0; i > 0; i--) wallMark(s, room, MARK.tally, rand(0.4, 0.6), rand(0.5, 1.3));
+    if (Math.random() < 0.5) wallMark(s, room, MARK.scratches, 0.6, 1.1);
     s.onFloor(room, 0.45, (k, p) => {
       // Bedding on the floor, and a plate.
       for (let i = 0; i < 3; i++) rumpled(k, p.x + rand(-0.25, 0.25), p.z, 0.6, "#57504a");
@@ -443,7 +553,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     }, (p) => [0.45, 0.8].every((legs) => room.isClear(p.add(new Vector3(0, 0, -legs)), 0.25)));
     footprints(s, room);
     // All along the wall, getting higher.
-    for (const y of [0.6, 1.2, 1.7, 2.2]) wallMark(s, room, y > 1.5 ? MARK.smear : MARK.hand, 0.26, y, rand(-0.4, 0.4));
+    for (const y of [0.6, 1.2, 1.7, 2.2]) if (Math.random() < 0.6) wallMark(s, room, y > 1.5 ? MARK.smear : MARK.hand, 0.26, y, rand(-0.4, 0.4));
     overhead(s, room, MARK.smear, 0.3);
     wallMark(s, room, MARK.crack, 1, 1.6);
   },
@@ -453,7 +563,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
       k.flat("mark", MARK.drag, [p.x + 0.5, 0.0205, p.z], 1.3, 0.7, rand(-0.3, 0.3));
     }, (p) => p.x + 1.15 < room.maxX);
     floorMark(s, room, MARK.stain, 0.5);
-    for (let i = 0; i < 3; i++) wallMark(s, room, MARK.smear, 0.3, rand(0.9, 1.5), rand(-0.6, 0.6));
+    for (let i = rand(1, 2.9) | 0; i > 0; i--) wallMark(s, room, MARK.smear, 0.3, rand(0.9, 1.5), rand(-0.6, 0.6));
     wallMark(s, room, MARK.stain, 0.6, 1.2);
     for (let i = 0; i < 2; i++) {
       s.onWall(room, 0.4, 0.4, 1.4, (k) => {

@@ -171,6 +171,7 @@ export class FrontDoor extends Door {
 
 /** Seconds the front door stays open for someone who's still on their way to it. */
 const WAITS_FOR_THEM = 8;
+const DARK_WOOD = "#2a1d14";
 const GRAVITY = 9.8;
 const BOUNCE = 0.35;
 const MAX_STEP = 1 / 30;
@@ -185,6 +186,9 @@ const MADE_OF: Record<string, Material> = {
   can: "metal",
   "paint tin": "metal",
   candlestick: "metal",
+  "thimble tin": "metal",
+  goblet: "metal",
+  bell: "metal",
   kettle: "metal",
   bottle: "glass",
   jar: "glass",
@@ -417,12 +421,16 @@ export function buildProps(world: World) {
     world.switches.push(new LightSwitch(world, room, new Vector3(x, 1.2, z)));
   addSwitch(rooms.hallway, -0.98, 1.1);
   addSwitch(rooms["back hall"], -1.5, 5.22);
+  addSwitch(rooms.passage, -0.98, 7.45);
   addSwitch(rooms.study, -1.22, 2.75);
   addSwitch(rooms["living room"], 1.22, 3.25);
   addSwitch(rooms.kitchen, 1.22, 6.85);
-  addSwitch(rooms["utility room"], 0.98, 9.25);
+  addSwitch(rooms["utility room"], 1.22, 12.2);
+  addSwitch(rooms["dining room"], 5.6, 10.42);
   addSwitch(rooms.bathroom, -1.4, 7.22);
   addSwitch(rooms.bedroom, -5.22, 6.85);
+  addSwitch(rooms["spare room"], -1.22, 13.65);
+  addSwitch(rooms["sewing room"], -5.22, 10.75);
 
   world.frontDoor = new FrontDoor(world);
   world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
@@ -477,10 +485,23 @@ export function buildProps(world: World) {
     k.ball(f, [0.022, 0.02, 0], [0.008, 0.06, 0.045], "#8f8270");
     k.ball(f, [0.022, -0.055, 0], [0.008, 0.08, 0.09], "#3a342c");
   });
-  add("paint tin", "shiny", 0, 0.85, 9.8, 0.09, (k, f) => {
+  add("paint tin", "shiny", 2.3, 0.85, 14.4, 0.09, (k, f) => {
     k.cylinder(f, [0, -0.09, 0], 0.18, 0.16, "#6f7378");
     k.cylinder(f, [0, -0.06, 0], 0.11, 0.163, "#7a6a4a");
     k.cylinder(f, [0, 0.08, 0], 0.012, 0.17, "#8a8c8c");
+  });
+  add("thimble tin", "shiny", -7.75, 0.82, 12.55, 0.05, (k, f) => {
+    k.cylinder(f, [0, -0.05, 0], 0.08, 0.11, "#5a2a2c", 0.11, 16);
+    k.cylinder(f, [0, 0.03, 0], 0.02, 0.115, "#7a6a4a", 0.115, 16);
+  });
+  add("goblet", "shiny", 4.72, 0.765, 13.1, 0.08, (k, f) => {
+    k.cylinder(f, [0, -0.08, 0], 0.012, 0.07, "#7a7466");
+    k.cylinder(f, [0, -0.07, 0], 0.07, 0.016, "#7a7466");
+    k.cylinder(f, [0, 0, 0], 0.08, 0.04, "#7a7466", 0.075);
+  });
+  add("bell", "shiny", -4.5, 0.65, 11, 0.06, (k, f) => {
+    k.cylinder(f, [0, -0.06, 0], 0.07, 0.11, "#6f5c33", 0.06, 16);
+    k.cylinder(f, [0, 0.01, 0], 0.06, 0.02, DARK_WOOD);
   });
   add("candlestick", "shiny", -2.8, 0.72, 5.36, 0.12, (k, f) => {
     k.cylinder(f, [0, -0.12, 0], 0.02, 0.1, "#6f5c33", 0.08);

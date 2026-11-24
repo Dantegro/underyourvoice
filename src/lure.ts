@@ -1,6 +1,6 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
-import type { Room } from "./house";
+import { PASSAGES, type Room } from "./house";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -50,11 +50,11 @@ export class Lure {
 
   /** What would work on them here and now. */
   static options({ world, room }: Ghost): Ask[] {
-    const { player, house } = world;
+    const { player } = world;
     if (player.hiding) return ["out"];
     const options: Ask[] = ["still"];
     if (player.flashlightOn && !player.room.lit) options.push("light");
-    if (room !== player.room && room !== house.rooms.hallway && room !== house.rooms["back hall"]) options.push("come");
+    if (room !== player.room && !PASSAGES.includes(room.name)) options.push("come");
     return options;
   }
 

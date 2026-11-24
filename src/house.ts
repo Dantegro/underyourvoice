@@ -40,12 +40,19 @@ const OUTSIDE_TRIM = "#8c897c";
 export type RoomName =
   | "hallway"
   | "back hall"
+  | "passage"
   | "study"
   | "living room"
   | "kitchen"
+  | "dining room"
   | "utility room"
   | "bathroom"
-  | "bedroom";
+  | "bedroom"
+  | "spare room"
+  | "sewing room";
+
+/** Ways from one room to another, where nobody would stay. */
+export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage"];
 
 export class Room {
   lit = false;
@@ -234,27 +241,37 @@ type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete";
 export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: string; floor: FloorStyle; wainscot?: string }> = {
   hallway: { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks", wainscot: "#46331f" },
   "back hall": { walls: "damask", color: "#5f584e", trim: "#33251b", floor: "dark planks" },
+  passage: { walls: "stripes", color: "#5d5b4b", trim: "#2e2219", floor: "dark planks", wainscot: "#38291b" },
   study: { walls: "paint", color: "#5f6a56", trim: "#35261b", floor: "dark planks", wainscot: "#3d2c1f" },
   "living room": { walls: "damask", color: "#85684f", trim: "#4a3828", floor: "planks" },
   kitchen: { walls: "paint", color: "#938a66", trim: "#7d7863", floor: "lino" },
+  "dining room": { walls: "damask", color: "#6b3f38", trim: "#2f2018", floor: "dark planks", wainscot: "#35241a" },
   "utility room": { walls: "plaster", color: "#7d7a72", trim: "#57534b", floor: "concrete" },
   bathroom: { walls: "tile", color: "#858877", trim: "#6f7068", floor: "tiles" },
   bedroom: { walls: "floral", color: "#8c7c76", trim: "#6e6659", floor: "planks" },
+  "spare room": { walls: "floral", color: "#6b7678", trim: "#57544b", floor: "planks" },
+  "sewing room": { walls: "damask", color: "#767560", trim: "#4b4234", floor: "planks" },
 };
 
 /**
+ * The outline is also in `weather.ts`, to keep the rain out, and in `yard.ts` and `exterior.ts`.
+ *
  * Units are metres. Seen from above, with +z up and +x right; "d" is a door:
  *
- *     +---------+----------+---------+----------+
- *     |         | bathroom | utility |          |
- *     |         d          |         d          |
- *     | bedroom +-------d--+---------+ kitchen  |
- *     |         d back hall          d          |
- *     +---------+----------+         +---    ---+
- *               |          |         |          |
- *               |  study   | hallway d  living  |
- *               |          d         |   room   |
- *               +----------+--front--+----------+
+ *     +---------+----------+---------+-------+----------+
+ *     |         |          |         |       |          |
+ *     | sewing  d  spare   d      utility    |  dining  |
+ *     |  room   |   room   |         | room  |   room   |
+ *     +-------d-+----------+ passage +--d----+---d------+
+ *     |         | bathroom |         |                  |
+ *     |         d          |         |                  |
+ *     | bedroom +-------d--+--     --+     kitchen      |
+ *     |         d back hall          d                  |
+ *     +---------+----------+         +-------    -------+
+ *               |          |         |                  |
+ *               |  study   | hallway d   living room    |
+ *               |          d         |                  |
+ *               +----------+--front--+------------------+
  */
 export function buildHouse(scene: Scene, clock: Clock): House {
   const material = (name: string, color: string) => {
@@ -284,22 +301,30 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const finishes = buildFinishes(scene);
 
   const hall = new Room(scene, clock, "hallway", -1, 1, 0, 7);
+  const passage = new Room(scene, clock, "passage", -1, 1, 7.2, 14.8);
   const back = new Room(scene, clock, "back hall", -5, -1.2, 5.2, 7);
   const study = new Room(scene, clock, "study", -5, -1.2, 0, 5);
   const living = new Room(scene, clock, "living room", 1.2, 6.5, 0, 5);
   const kitchen = new Room(scene, clock, "kitchen", 1.2, 6.5, 5.2, 10.2);
-  const utility = new Room(scene, clock, "utility room", -1, 1, 7.2, 10.2);
+  const dining = new Room(scene, clock, "dining room", 3, 6.5, 10.4, 14.8);
+  const utility = new Room(scene, clock, "utility room", 1.2, 2.8, 10.4, 14.8);
   const bath = new Room(scene, clock, "bathroom", -5, -1.2, 7.2, 10.2);
   const bed = new Room(scene, clock, "bedroom", -9.4, -5.2, 4.6, 10.2);
+  const spare = new Room(scene, clock, "spare room", -5, -1.2, 10.4, 14.8);
+  const sewing = new Room(scene, clock, "sewing room", -9.4, -5.2, 10.4, 14.8);
   const rooms = {
     hallway: hall,
     "back hall": back,
+    passage,
     study,
     "living room": living,
     kitchen,
+    "dining room": dining,
     "utility room": utility,
     bathroom: bath,
     bedroom: bed,
+    "spare room": spare,
+    "sewing room": sewing,
   };
 
   const meshes: Mesh[] = [];
@@ -449,21 +474,29 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   divider("z", -1.2, 0, 5.1, [hall, study], { from: 1.5, to: 2.5, door: { name: "study door", turn: -1 } });
   divider("z", -1.2, 5.1, 7.1, [hall, back], { from: 5.4, to: 6.8 });
-  divider("z", -1.2, 7.1, 10.2, [bath, utility]);
+  divider("z", -1.2, 7.1, 10.3, [bath, passage]);
+  divider("z", -1.2, 10.3, 14.8, [spare, passage], { from: 12.4, to: 13.4, door: { name: "spare room door", turn: -1 } });
   divider("z", 1, 0, 5.1, [hall, living], { from: 2, to: 3, door: { name: "living room door", turn: 1 } });
   divider("z", 1, 5.1, 7.1, [hall, kitchen], { from: 5.6, to: 6.6, door: { name: "kitchen door", turn: 1 } });
-  divider("z", 1, 7.1, 10.2, [kitchen, utility], { from: 8, to: 9, door: { name: "utility room door", turn: 1 } });
+  divider("z", 1, 7.1, 10.3, [kitchen, passage]);
+  divider("z", 1, 10.3, 14.8, [utility, passage], { from: 12.55, to: 13.55 });
+  divider("z", 2.8, 10.4, 14.8, [utility, dining]);
   divider("z", -5.2, 4.4, 5.1, [study, bed]);
   divider("z", -5.2, 5.1, 7.1, [back, bed], { from: 5.6, to: 6.6, door: { name: "bedroom door", turn: -1 } });
-  divider("z", -5.2, 7.1, 10.2, [bath, bed], {
+  divider("z", -5.2, 7.1, 10.3, [bath, bed], {
     from: 8,
     to: 9,
     door: { name: "door between the bedroom and bathroom", turn: -1 },
   });
+  divider("z", -5.2, 10.3, 14.8, [spare, sewing], { from: 13.2, to: 14.2, door: { name: "door between the spare room and sewing room", turn: -1 } });
   divider("x", 5, -5, -1.2, [study, back]);
   divider("x", 5, 1.2, 6.5, [living, kitchen], { from: 3.3, to: 4.5 });
   divider("x", 7, -5, -1.2, [back, bath], { from: -2.6, to: -1.6, door: { name: "bathroom door", turn: -1 } });
-  divider("x", 7, -1, 1, [hall, utility]);
+  divider("x", 7, -1, 1, [hall, passage], { from: -0.7, to: 0.7 });
+  divider("x", 10.2, -5, -1.2, [bath, spare]);
+  divider("x", 10.2, -9.4, -5.2, [bed, sewing], { from: -6.4, to: -5.4, door: { name: "sewing room door", turn: -1 } });
+  divider("x", 10.2, 1.2, 2.9, [kitchen, utility], { from: 1.6, to: 2.6, door: { name: "utility room door", turn: 1 } });
+  divider("x", 10.2, 2.9, 6.5, [kitchen, dining], { from: 4.3, to: 5.3, door: { name: "dining room door", turn: -1 } });
 
   const windows: WindowSpec[] = [];
   /** Outside wall of one room, with at most one window. `at` is its low face, as for dividers. */
@@ -499,12 +532,15 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, OUTSIDE_TRIM);
   outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
   outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
-  outer("z", 6.5, 5.1, 10.4, kitchen, { from: 6.4, to: 7.8 });
-  outer("x", 10.2, 1.1, 6.5, kitchen, { from: 3, to: 4.2 });
-  outer("x", 10.2, -1.1, 1.1, utility);
-  outer("x", 10.2, -5.1, -1.1, bath, { from: -2.3, to: -1.6, sill: 1.4 });
-  outer("x", 10.2, -9.6, -5.1, bed);
-  outer("z", -9.6, 4.4, 10.2, bed, { from: 4.95, to: 6.15 });
+  outer("z", 6.5, 5.1, 10.3, kitchen, { from: 6.4, to: 7.8 });
+  outer("z", 6.5, 10.3, 15, dining, { from: 11.9, to: 13.3 });
+  outer("x", 14.8, 2.9, 6.5, dining, { from: 4.1, to: 5.4 });
+  outer("x", 14.8, 1.1, 2.9, utility);
+  outer("x", 14.8, -1.1, 1.1, passage, { from: -0.8, to: 0.1 });
+  outer("x", 14.8, -5.1, -1.1, spare, { from: -3.7, to: -2.5 });
+  outer("x", 14.8, -9.6, -5.1, sewing, { from: -8.2, to: -7 });
+  outer("z", -9.6, 10.3, 14.8, sewing, { from: 11.6, to: 12.9 });
+  outer("z", -9.6, 4.4, 10.3, bed, { from: 4.95, to: 6.15 });
   outer("x", 4.4, -9.4, -5.2, bed, { from: -6.7, to: -5.7 });
   outer("z", -5.2, 0, 4.4, study, { from: 1.1, to: 2.3 });
 

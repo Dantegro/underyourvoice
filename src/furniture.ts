@@ -150,17 +150,31 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
       return [-w - 0.02 + across * (width + 0.04), side ? 0.3 + rand(0, 0.04) : height + 0.02 + rand(0, 0.05) + (r === 0 ? 0.06 : 0), z + rand(-0.02, 0.02)];
     }),
   );
-  k.surface("cloth", rows, blanket);
+  k.surface("cloth", rows.map((row) => row.reverse()), blanket);
   for (const x of [-w / 2, w / 2]) k.ball("cloth", [x, height + 0.05, 0.28], [width * 0.4, 0.15, 0.36], "#9c9580");
 }
 
 /** Sheet over an armchair. Nothing says what's under it. */
 export function coveredChair(k: Kit, width: number, depth: number, sheet: string) {
   k.solid("armchair", [-width / 2, 0, -depth / 2], [width / 2, 0.8, depth / 2]);
-  const w = width / 2;
+  const [w, d] = [width / 2, depth / 2];
   k.likeness("chair", 0.8, (k) => {
-    k.place([0, 0, -depth * 0.25], 0, () => k.drape([[0.8, 0.01, 0.01, 0], [0.79, w * 0.7, 0.06, 0.004], [0.72, w * 0.85, 0.1, 0.008], [0.5, w * 0.88, 0.13, 0.012], [0.02, w * 0.92, 0.15, 0.03]], sheet));
-    k.drape([[0.57, 0.01, 0.01, 0], [0.56, w * 0.72, depth * 0.34, 0.006], [0.48, w * 0.84, depth * 0.42, 0.012], [0.28, w * 0.88, depth * 0.44, 0.018], [0.02, w * 0.93, depth * 0.47, 0.03]], sheet);
+    // Down over the back, across the seat and the arms, and to the floor in front: height, how far forward, how wide.
+    const profile = [[0.03, -d - 0.02, 1.04], [0.42, -d, 1], [0.76, -d + 0.03, 0.94], [0.8, -d + 0.1, 0.9], [0.77, -d + 0.2, 0.9], [0.58, -d + 0.25, 0.92], [0.47, -d + 0.32, 0.95], [0.44, 0, 0.98], [0.45, d - 0.12, 1], [0.41, d - 0.02, 1.01], [0.24, d + 0.02, 1.03], [0.03, d + 0.05, 1.06]];
+    const across = 25;
+    const shift = rand(0, 7);
+    const rows = profile.map(([y, z, wide]) =>
+      Array.from({ length: across }, (_, i): [number, number, number] => {
+        const t = (i / (across - 1)) * 2 - 1;
+        const side = Math.abs(t);
+        // Up over the arm, and hanging down outside it.
+        const arm = y > 0.4 && y < 0.6 && side > 0.5 && side < 0.86 ? 0.13 : 0;
+        const hang = side > 0.82 ? ((side - 0.82) / 0.18) * Math.max(0, y - 0.03) : 0;
+        const fold = 0.012 * Math.sin(t * 21 + shift) * (y < 0.4 || side > 0.82 ? 1.6 : 0.5);
+        return [Math.sign(t) * Math.min(1, side / 0.78) * w * wide + fold, Math.max(0.02, y + arm - hang), z + fold];
+      }),
+    );
+    k.surface("cloth", rows.map((row) => row.reverse()), sheet);
   });
 }
 
@@ -213,8 +227,17 @@ export function scratchedOut(k: Kit, { width, height }: { width: number; height:
 export function coat(k: Kit, x: number, top: number, length: number, color: string) {
   k.rod("shiny", [x, top + 0.04, 0], [x, top + 0.04, 0.09], 0.025, BRASS);
   k.place([x, 0, 0.11], rand(-0.1, 0.1), () => k.likeness("coat", top, (k) => {
-    k.drape([[top + 0.05, 0.02, 0.02, 0], [top, 0.06, 0.05, 0], [top - 0.08, 0.19, 0.075, 0.004], [top - length * 0.5, 0.18, 0.08, 0.012], [top - length, 0.21, 0.09, 0.02]], color, 7);
-    for (const side of [-1, 1]) k.rod("cloth", [side * 0.19, top - 0.12, 0.02], [side * 0.23, top - 0.68, 0.04], 0.12, shade(color, 0.9), 0.09);
+    const hem = top - length;
+    k.drape([[top + 0.02, 0.035, 0.03, 0], [top - 0.02, 0.075, 0.05, 0.002], [top - 0.055, 0.15, 0.06, 0.002], [top - 0.1, 0.188, 0.07, 0.003], [top - 0.2, 0.192, 0.078, 0.006], [top - length * 0.5, 0.165, 0.08, 0.012], [hem + 0.1, 0.2, 0.09, 0.02], [hem, 0.205, 0.092, 0.024]], color, 7);
+    // Collar, the edge it's fastened by, and buttons.
+    k.place([0, top - 0.03, 0.045], 0, () => k.polygon("cloth", [[-0.07, 0.07], [0.07, 0.07], [0.115, -0.05], [0.02, -0.2], [-0.02, -0.2], [-0.115, -0.05]], shade(color, 1.25)), 0.22);
+    k.box("cloth", [-0.006, hem + 0.02, 0.084], [0.006, top - 0.24, 0.098], shade(color, 0.45));
+    for (let i = 0; i < 4; i++) k.ball("shiny", [0.032, top - 0.32 - i * 0.12, 0.093], [0.022, 0.022, 0.01], shade(color, 0.5));
+    for (const side of [-1, 1]) {
+      k.rod("cloth", [side * 0.165, top - 0.1, 0], [side * 0.222, top - 0.4, 0.025], 0.11, shade(color, 0.9), 0.1, 12);
+      k.rod("cloth", [side * 0.222, top - 0.39, 0.025], [side * 0.215, top - 0.66, 0.05], 0.102, shade(color, 0.9), 0.086, 12);
+      k.box("cloth", [side * 0.12 - 0.05, top - length * 0.58, 0.07], [side * 0.12 + 0.05, top - length * 0.58 + 0.02, 0.1], shade(color, 0.7));
+    }
   }));
 }
 

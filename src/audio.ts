@@ -52,6 +52,7 @@ const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; volume: nu
   deadSwitch: { make: samples.deadSwitch, volume: 0.09 },
   drip: { make: samples.drip, volume: 0.4 },
   rock: { make: samples.rock, volume: 0.17 },
+  servantBell: { make: samples.servantBell, volume: 0.6 },
   bulbDies: { make: samples.bulbDies, volume: 0.42 },
   key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
   ...each("impact", MATERIALS, samples.impact, (m) => ({ metal: 0.83, glass: 0.62, paper: 0.47, rubber: 0.32, cloth: 0.42, wood: 0.49 })[m]),
@@ -559,6 +560,10 @@ export class GameAudio {
   }
 
   /** A drop landing in water. */
+  servantBell(at: Vector3) {
+    this.play("servantBell", this.at(at), { strength: 0.8 + 0.2 * Math.random() });
+  }
+
   drip(at: Vector3) {
     this.play("drip", this.at(at), { strength: 0.7 + 0.5 * Math.random() });
   }

@@ -23,7 +23,7 @@ const ADDS = {
   /** Letting it hear all of a frightened heart. */
   heart: 0.35,
   /** A second in the room where it happened, and a second of it being kept entirely from what it wants. */
-  place: 0.0015,
+  place: 0.0022,
   denied: 0.0013,
   /** Each line earlier visits left standing. */
   standing: 0.035,

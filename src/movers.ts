@@ -1,4 +1,5 @@
 import { Matrix, Mesh, Quaternion, Scene, TransformNode, Vector3 } from "./babylon";
+import { Bells } from "./bells";
 import { chair } from "./furniture";
 import type { Room } from "./house";
 import { Kit } from "./kit";
@@ -142,11 +143,12 @@ export class Scarecrow {
   }
 }
 
-/** The rocking chair, the swing in the yard, and what stands at the end of it. */
+/** The rocking chair, the bells, the swing in the yard, and what stands at the end of it. */
 export class Movers {
   readonly rocker: Rocker;
   readonly swing: Rocker;
   readonly scarecrow: Scarecrow;
+  readonly bells: Bells;
 
   constructor(private world: World) {
     const { scene, house, audio } = world;
@@ -162,6 +164,8 @@ export class Movers {
       k.box("cloth", [-0.19, 0.47, -0.17], [0.19, 0.5, 0.19], "#4c3f44");
     }, (at, strength) => audio.rock(at, strength), 0.6, () => world.items);
 
+    this.bells = new Bells(world);
+
     // Hung from the bough of the dead tree.
     const hung = new Vector3(-6.625, 2.62, -2.46);
     this.swing = new Rocker(scene, "swing", null, hung, 0.42, { seconds: 2.9, settles: 14, widest: 0.5 }, kit(), (k) => {
@@ -174,7 +178,7 @@ export class Movers {
   }
 
   get meshes() {
-    return [...this.rocker.meshes, ...this.swing.meshes];
+    return [...this.rocker.meshes, ...this.swing.meshes, ...this.bells.meshes];
   }
 
   update(dt: number) {
@@ -183,6 +187,7 @@ export class Movers {
     this.swing.push(0.35 * wind * wind);
     this.rocker.update(dt);
     this.swing.update(dt);
+    this.bells.update(dt);
     for (const room of this.world.rooms) room.updateSway(dt);
   }
 }

@@ -125,6 +125,40 @@ function crack(c: Ctx, x: number, y: number, angle: number, length: number, widt
   c.stroke();
 }
 
+/** One motif of an old woven paper: an urn of leaves inside a frame of stems, around the origin. */
+function damask(c: Ctx, w: number, h: number, dark: string, light: string) {
+  const leaf = (x: number, y: number, angle: number, length: number, width: number, color: string) => {
+    c.save();
+    c.translate(x * w, y * h);
+    c.rotate(angle);
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(width * w, -length * h * 0.45, 0, -length * h);
+    c.quadraticCurveTo(-width * w, -length * h * 0.45, 0, 0);
+    c.fill();
+    c.restore();
+  };
+  c.strokeStyle = dark;
+  c.lineWidth = Math.max(1.5, w * 0.022);
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(0, h * 0.62);
+    c.bezierCurveTo(side * w * 0.52, h * 0.4, side * w * 0.5, -h * 0.34, 0, -h * 0.62);
+    c.stroke();
+    for (const [y, x] of [[0.34, 0.31], [0, 0.39], [-0.34, 0.31]]) {
+      leaf(side * x, y, side * 0.7, 0.17, 0.07, dark);
+      leaf(side * x, y, side * 2.3, 0.13, 0.055, dark);
+    }
+    leaf(0, 0.2, side * 1.15, 0.32, 0.1, dark);
+    leaf(0, 0.12, side * 0.62, 0.36, 0.09, dark);
+    leaf(0, 0.26, side * 1.95, 0.2, 0.08, dark);
+  }
+  leaf(0, 0.14, 0, 0.5, 0.13, dark);
+  leaf(0, 0.06, 0, 0.3, 0.06, light);
+  leaf(0, 0.3, Math.PI, 0.18, 0.08, dark);
+}
+
 export type WallStyle = "stripes" | "damask" | "floral" | "paint" | "plaster" | "tile";
 
 /** Covers 3 m along the wall and its whole height, so damp can rise from the floor and run down from the ceiling. */
@@ -142,27 +176,14 @@ export function drawWall(style: WallStyle, base: string): Draw {
       }
     }
     if (style === "damask" || style === "floral") {
-      const [cols, rows] = style === "damask" ? [10, 9] : [12, 12];
+      const [cols, rows] = style === "damask" ? [9, 6] : [12, 12];
       const size = w / cols;
       for (let row = -1; row <= rows; row++) {
         for (let col = -1; col <= cols; col++) {
           c.save();
           c.translate((col + 0.5 + (row % 2 ? 0.5 : 0)) * size, (row + 0.5) * (h / rows));
           if (style === "damask") {
-            c.fillStyle = shade(base, 0.76);
-            for (const side of [-1, 1]) {
-              for (const [reach, rise] of [[0.4, 0.15], [0.3, -0.3], [0.18, 0.45]]) {
-                c.beginPath();
-                c.moveTo(0, size * 0.2);
-                c.quadraticCurveTo(side * reach * size, size * 0.1, side * reach * size * 0.8, rise * size);
-                c.quadraticCurveTo(side * reach * size * 0.2, rise * size * 0.4, 0, -size * 0.1);
-                c.fill();
-              }
-            }
-            c.fillStyle = shade(base, 1.12);
-            c.beginPath();
-            c.ellipse(0, 0, size * 0.05, size * 0.14, 0, 0, 7);
-            c.fill();
+            damask(c, size, h / rows, shade(base, 0.8), shade(base, 1.08));
           } else {
             const petal = pick([shade(base, 0.72), "#7a5a56", "#66604c"]);
             for (let i = 0; i < 5; i++) {
@@ -325,7 +346,7 @@ export function drawSiding(base: string): Draw {
         c.fill();
       }
     }
-    for (let i = 0; i < 10; i++) blotch(c, w, rand(0, w), h, rand(60, 200), rand(30, 160), "20,26,14", rand(0.2, 0.5));
+    for (let i = 0; i < 12; i++) blotch(c, w, rand(0, w), rand(0.2, 0.8) * h, rand(60, 200), rand(30, 130), "30,32,26", rand(0.06, 0.16));
     speckle(c, w, h, 4000, 0.16);
   };
 }
@@ -420,6 +441,119 @@ export const ART = {
   empties: [22, 23, 24, 25, 26, 27],
 };
 
+/** Those who sat for the portraits. One's was spoiled by damp. */
+const SITTERS = [
+  { kind: "man", skin: "#8d7a62", hair: "#1d1712", clothes: "#14120f" },
+  { kind: "woman", skin: "#97866f", hair: "#241a12", clothes: "#1b1620" },
+  { kind: "old", skin: "#8a7a68", hair: "#6a665c", clothes: "#17130f" },
+  { kind: "widow", skin: "#8f8474", hair: "#141210", clothes: "#0d0c0c" },
+  { kind: "spoiled", skin: "#8d7a62", hair: "#2a2118", clothes: "#1a140f" },
+  { kind: "child", skin: "#9a8a74", hair: "#3a2a1a", clothes: "#2a2320" },
+] as const;
+
+/** One of them, lit from the left. */
+function sitter(c: Ctx, size: number, n: number) {
+  const { kind, skin, hair, clothes } = SITTERS[n];
+  const at = (x: number, y: number, rx: number, ry: number, rgb: string, strength: number) => blotch(c, size * 4, x * size, y * size, rx * size, ry * size, rgb, strength);
+  const shape = (points: [number, number][], color: string) => {
+    c.fillStyle = color;
+    c.beginPath();
+    points.forEach(([x, y], i) => {
+      if (i === 0) return c.moveTo(x * size, y * size);
+      const [px, py] = points[i - 1];
+      c.quadraticCurveTo(px * size, py * size, ((px + x) / 2) * size, ((py + y) / 2) * size);
+    });
+    c.closePath();
+    c.fill();
+  };
+  const oval = (x: number, y: number, rx: number, ry: number, color: string) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.ellipse(x * size, y * size, rx * size, ry * size, 0, 0, 7);
+    c.fill();
+  };
+  const isChild = kind === "child";
+  const isMan = kind === "man" || kind === "old" || kind === "spoiled";
+  const scale = isChild ? 0.86 : 1;
+  const [x0, y0] = [0.5 + rand(-0.012, 0.012), isChild ? 0.53 : 0.45];
+  /** Around the middle of the face. */
+  const X = (x: number) => x0 + x * scale;
+  const Y = (y: number) => y0 + y * scale;
+
+  const wide = kind === "woman" || isChild ? 0.3 : 0.37;
+  shape([[X(-0.08), Y(0.2)], [X(-0.2), Y(0.28)], [X(-wide), Y(0.36)], [X(-wide - 0.06), 1.1], [X(wide + 0.06), 1.1], [X(wide + 0.02), Y(0.4)], [X(0.22), Y(0.29)], [X(0.08), Y(0.2)], [X(-0.08), Y(0.2)]], clothes);
+  at(X(-0.2), Y(0.46), 0.14, 0.2, "150,130,100", 0.16);
+  at(X(0.25), Y(0.5), 0.2, 0.3, "0,0,0", 0.5);
+  if (kind === "woman" || kind === "widow") oval(X(0), Y(0.04), 0.168 * scale, 0.2 * scale, hair);
+  oval(X(0), Y(0.18), 0.062 * scale, 0.12 * scale, shade(skin, 0.5));
+
+  // Head, then its planes.
+  shape([[X(0), Y(-0.21)], [X(-0.11), Y(-0.19)], [X(-0.135), Y(-0.06)], [X(-0.125), Y(0.06)], [X(-0.085), Y(0.155)], [X(0), Y(0.205)], [X(0.085), Y(0.155)], [X(0.125), Y(0.06)], [X(0.135), Y(-0.06)], [X(0.11), Y(-0.19)], [X(0), Y(-0.21)]], skin);
+  at(X(0.1), Y(0.02), 0.11, 0.24, "14,9,6", 0.75);
+  at(X(-0.055), Y(-0.1), 0.06, 0.06, "236,216,178", 0.3);
+  at(X(-0.07), Y(0.06), 0.045, 0.05, "226,196,156", 0.24);
+  at(X(0), Y(0.2), 0.11, 0.05, "12,8,5", 0.6);
+  for (const side of [-1, 1]) {
+    // Sunk, with hardly an eye in it.
+    at(X(side * 0.052), Y(-0.012), 0.048, 0.04, "12,8,6", 0.85);
+    at(X(side * 0.052), Y(-0.008), 0.034, 0.026, "8,5,4", 0.6);
+    oval(X(side * 0.052), Y(-0.006), 0.021 * scale, 0.0105 * scale, shade(skin, side < 0 ? 0.62 : 0.36));
+    oval(X(side * 0.051), Y(-0.006), 0.0105 * scale, 0.0105 * scale, "#070504");
+    at(X(side * 0.055), Y(-0.048), 0.045, 0.014, "16,11,7", 0.7);
+    at(X(side * 0.075), Y(0.085), 0.03, 0.06, "16,10,7", isChild ? 0.15 : 0.4);
+  }
+  oval(X(-0.0485), Y(-0.0095), 0.0024, 0.0024, "#8d8676");
+  at(X(0.018), Y(0.035), 0.02, 0.065, "14,9,6", 0.5);
+  at(X(-0.008), Y(0.03), 0.009, 0.05, "230,206,166", 0.3);
+  at(X(0.004), Y(0.074), 0.032, 0.014, "14,8,6", 0.6);
+  c.strokeStyle = "rgba(34,16,12,0.85)";
+  c.lineWidth = 0.008 * size * scale;
+  c.beginPath();
+  c.moveTo(X(-0.047) * size, Y(0.122) * size);
+  c.quadraticCurveTo(X(0) * size, Y(0.112) * size, X(0.047) * size, Y(isChild ? 0.114 : 0.128) * size);
+  c.stroke();
+  at(X(0), Y(0.136), 0.034, 0.013, "20,10,8", 0.5);
+
+  const lock = (x1: number, y1: number, x2: number, y2: number) => {
+    c.strokeStyle = shade(hair, rand(0.55, 1.5));
+    c.lineWidth = rand(0.8, 2.2);
+    c.beginPath();
+    c.moveTo(X(x1) * size, Y(y1) * size);
+    c.quadraticCurveTo(X((x1 + x2) / 2 + 0.02 * Math.sign(x2)) * size, Y(Math.min(y1, y2) - 0.01) * size, X(x2) * size, Y(y2) * size);
+    c.stroke();
+  };
+  const top = kind === "old" ? -0.17 : -0.2;
+  for (let i = 0; i < 90; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const t = Math.random();
+    // Gone thin on top.
+    if (kind === "old" && t < 0.45) continue;
+    lock(side * rand(0, 0.05), top + rand(-0.03, 0.02), side * (0.09 + 0.055 * t), top + 0.04 + 0.2 * t);
+  }
+  if (kind === "woman") oval(X(0.01), Y(-0.235), 0.075, 0.05, hair);
+  if (isMan) {
+    // A beard, from the jaw down, and a moustache. The mouth's left clear.
+    for (let i = 0; i < 150; i++) {
+      const x = rand(-0.11, 0.11);
+      const jaw = 0.175 - 5 * x * x;
+      lock(x, jaw - 0.02, x * 0.72, jaw + rand(0.03, kind === "old" ? 0.13 : 0.08));
+    }
+    for (let i = 0; i < 24; i++) lock(rand(-0.01, 0.01), 0.1, (i % 2 ? 1 : -1) * rand(0.03, 0.06), rand(0.108, 0.13));
+    shape([[X(-0.06), Y(0.22)], [X(-0.11), Y(0.27)], [X(-0.02), Y(0.36)], [X(0), Y(0.28)], [X(0.02), Y(0.36)], [X(0.11), Y(0.27)], [X(0.06), Y(0.22)], [X(-0.06), Y(0.22)]], "#7a7464");
+    at(X(0.06), Y(0.28), 0.08, 0.08, "0,0,0", 0.6);
+  } else if (kind === "widow") {
+    // A veil, put back. There's no hair to see, and not much face.
+    for (const side of [-1, 1]) {
+      shape([[X(0), Y(-0.28)], [X(side * 0.2), Y(-0.22)], [X(side * 0.23), Y(0.1)], [X(side * 0.3), Y(0.4)], [X(side * 0.12), Y(0.3)], [X(side * 0.135), Y(0)], [X(side * 0.1), Y(-0.17)], [X(0), Y(-0.2)], [X(0), Y(-0.28)]], "#0b0a0a");
+      at(X(side * 0.052), Y(-0.005), 0.05, 0.044, "3,2,2", 0.95);
+    }
+  } else {
+    for (let i = 0; i < 9; i++) oval(X(-0.08 + i * 0.02), Y(0.235 + 0.018 * Math.sin((i / 8) * Math.PI)), 0.013, 0.017, shade("#7d7665", rand(0.7, 1.1)));
+  }
+  // The damp took the face.
+  if (kind === "spoiled") for (let i = 0; i < 16; i++) at(rand(0.4, 0.6), rand(0.3, 0.6), rand(0.04, 0.16), rand(0.06, 0.2), "58,48,38", 0.55);
+}
+
 export function drawArt(c: Ctx, w: number, h: number) {
   const size = w / ART_GRID.columns;
   const cell = (index: number, draw: () => void) => {
@@ -457,32 +591,23 @@ export function drawArt(c: Ctx, w: number, h: number) {
     const ground = pick(["#241d15", "#1d211a", "#2a1c18"]);
     const back = () => {
       fill(ground);
-      blotch(c, size * 4, size / 2, size * 0.45, size * 0.5, size * 0.5, "110,90,60", 0.35);
+      blotch(c, size * 4, size * 0.36, size * 0.36, size * 0.55, size * 0.55, "112,92,62", 0.4);
+      for (let i = 0; i < 120; i++) blotch(c, size * 4, rand(0, size), rand(0, size), rand(6, 34), rand(3, 14), pick(["0,0,0", "120,100,70"]), rand(0.02, 0.08));
+    };
+    // Varnish gone brown, and cracked all over.
+    const varnish = () => {
+      blotch(c, size * 4, size / 2, size / 2, size * 0.75, size * 0.75, "60,40,12", 0.14);
+      for (let i = 0; i < 26; i++) crack(c, rand(0, size), rand(0, size), rand(0, 6.3), rand(14, 60), 0.5, `rgba(${pick(["10,8,5", "150,130,95"])},${rand(0.12, 0.3)})`);
+      age();
     };
     cell(ART.empties[n], () => {
       back();
-      age();
+      varnish();
     });
     cell(index, () => {
       back();
-      const skin = pick(["#a3927a", "#97897a", "#8f8270"]);
-      const clothes = pick(["#15130f", "#1c1a22", "#2a1f16"]);
-      oval(0.5, 1.02, 0.4, 0.36, clothes);
-      oval(0.5, 0.72, 0.08, 0.14, shade(skin, 0.7));
-      oval(0.5, 0.45, 0.17, 0.24, shade(skin, 0.45)); // hair
-      oval(0.5, 0.48, 0.135, 0.195, skin);
-      line([[0.38, 0.86], [0.5, 0.97], [0.62, 0.86]], "#8d8672", 5);
-      oval(0.5, 0.31, 0.15, 0.08, shade(skin, 0.4));
-      // Eyes too dark to read.
-      for (const x of [0.445, 0.555]) {
-        oval(x, 0.46, 0.034, 0.026, shade(skin, 0.45));
-        oval(x, 0.462, 0.016, 0.016, "#0b0907");
-      }
-      line([[0.5, 0.48], [0.488, 0.55], [0.505, 0.56]], shade(skin, 0.6), 2);
-      line([[0.45, 0.6], [0.5, 0.606], [0.55, 0.598]], "#3d2620", 3);
-      if (n === 3) for (const x of [0.445, 0.555]) oval(x, 0.46, 0.04, 0.034, "#050404");
-      if (n === 4) for (let i = 0; i < 10; i++) blotch(c, size * 4, size * rand(0.42, 0.58), size * rand(0.35, 0.6), 40, 50, "70,60,48", 0.7);
-      age();
+      sitter(c, size, n);
+      varnish();
     });
   });
   ART.landscapes.forEach((index) =>
@@ -615,7 +740,7 @@ export function drawArt(c: Ctx, w: number, h: number) {
 
 /** Marks with see-through backgrounds. */
 export const MARK_GRID = { columns: 4, rows: 5 };
-export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16 };
+export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16, thread: 17 };
 
 export function drawMarks(c: Ctx, w: number, h: number) {
   const size = w / MARK_GRID.columns;
@@ -675,14 +800,27 @@ export function drawMarks(c: Ctx, w: number, h: number) {
     }
   });
   cell(MARK.ring, () => {
+    // Tide lines, where a leak spread, dried, and spread again. Never round.
     for (let i = 0; i < 4; i++) {
-      c.strokeStyle = `rgba(58,38,16,${rand(0.3, 0.6)})`;
-      c.lineWidth = rand(0.01, 0.03);
+      const [cx, cy, reach, turn] = [0.5 + rand(-0.09, 0.09), 0.5 + rand(-0.09, 0.09), 0.14 + i * 0.065, rand(0, 6)];
+      const lobes = [rand(0.1, 0.26), rand(0.06, 0.18), rand(0.03, 0.09)];
       c.beginPath();
-      c.ellipse(0.5 + rand(-0.04, 0.04), 0.5 + rand(-0.04, 0.04), 0.2 + i * 0.06, 0.17 + i * 0.065, rand(0, 3), 0, 7);
-      c.stroke();
+      for (let n = 0; n < 60; n++) {
+        const a = (n / 60) * Math.PI * 2;
+        const r = reach * (1 + lobes[0] * Math.sin(a * 2 + turn) + lobes[1] * Math.sin(a * 3 + turn * 2) + lobes[2] * Math.sin(a * 7 + turn * 3));
+        if (n) c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+        else c.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      c.closePath();
+      c.fillStyle = `rgba(64,42,18,${rand(0.08, 0.16)})`;
+      c.fill();
+      for (const [width, strength] of [[0.028, 0.1], [0.013, 0.18], [0.005, 0.3]]) {
+        c.strokeStyle = `rgba(52,33,13,${strength})`;
+        c.lineWidth = width;
+        c.stroke();
+      }
     }
-    soft(0.5, 0.5, 0.45, 0.45, "60,40,18", 0.5);
+    soft(0.5, 0.5, 0.3, 0.3, "60,40,18", 0.3);
   });
   cell(MARK.stain, () => {
     for (let i = 0; i < 16; i++) soft(rand(0.3, 0.7), rand(0.3, 0.7), rand(0.08, 0.3), rand(0.08, 0.3), "26,9,6", rand(0.3, 0.6));
@@ -704,7 +842,9 @@ export function drawMarks(c: Ctx, w: number, h: number) {
   });
   cell(MARK.crack, () => {
     c.scale(1 / size, 1 / size);
-    for (let i = 0; i < 2; i++) crack(c, size * rand(0.2, 0.8), 0, 1.5, size * 1.1, 3, "rgba(8,6,5,0.85)");
+    // From the middle out, so that it's never cut off in a straight line.
+    const [x, y, along] = [size * rand(0.45, 0.55), size * rand(0.45, 0.55), rand(0, 6)];
+    for (const [turn, reach] of [[0, 0.4], [Math.PI, 0.4], [1.8, 0.25]]) crack(c, x, y, along + turn, size * reach, 2.6, "rgba(8,6,5,0.8)");
   });
   cell(MARK.soot, () => {
     // Widest at the bottom, where it burned, and thinning as it climbs.
@@ -752,6 +892,10 @@ export function drawMarks(c: Ctx, w: number, h: number) {
       soft(x, y, r * 0.8, r * 0.7, "8,14,18", 0.6);
     }
     for (let i = 0; i < 4; i++) soft(rand(0.4, 0.6), rand(0.4, 0.6), rand(0.05, 0.12), 0.02, "150,170,180", 0.35);
+  });
+  cell(MARK.thread, () => {
+    c.fillStyle = "#4a1414";
+    c.fillRect(0, 0, 1, 1);
   });
   cell(MARK.drag, () => {
     for (let i = 0; i < 26; i++) {

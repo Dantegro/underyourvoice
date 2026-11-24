@@ -1,6 +1,6 @@
 import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "./babylon";
 import type { Room } from "./house";
-import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, embossLightly, MARK_GRID } from "./textures";
+import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, embossLightly, MARK, MARK_GRID } from "./textures";
 
 export type Vec = [number, number, number];
 export type Finish = "wood" | "matte" | "cloth" | "shiny" | "art" | "mirror" | "mark" | "brick" | "shingle" | "wall" | "siding";
@@ -64,7 +64,7 @@ export interface Picture {
 
 /** Something shaped enough like a person for the ghost to take its place. It stands or hangs over its origin, facing local +z. */
 export interface Likeness {
-  kind: "coat" | "gown" | "covered" | "chair";
+  kind: "coat" | "gown" | "covered" | "chair" | "form";
   /** How high it is. */
   top: number;
   at: Matrix;
@@ -207,12 +207,21 @@ export class Kit {
     this.place(from, Math.atan2(along.x, along.z), () => this.cylinder(finish, [0, 0, 0], length, diameter, color, end, sides), Math.atan2(flat, along.y));
   }
 
+  /** Too thin for a rod: what it stood out against would be darkened around it, as if by something far thicker. */
+  thread(from: Vec, to: Vec, width: number) {
+    const along = Vector3.FromArray(to).subtract(Vector3.FromArray(from));
+    const length = along.length();
+    this.place(from, Math.atan2(along.x, along.z), () => {
+      for (const turn of [0, Math.PI / 2]) this.place([0, 0, 0], turn, () => this.picture("mark", MARK.thread, [0, length / 2, 0], width, length));
+    }, Math.atan2(Math.hypot(along.x, along.z), along.y));
+  }
+
   ball(finish: Finish, center: Vec, size: Vec | number, color: string) {
     const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
     this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: Math.max(x, y, z) > 0.25 ? 12 : 6 }), center, color);
   }
 
-  /** Surface through rows of points. Use a finish that shows both sides. */
+  /** Surface through rows of points. Use a finish that shows both sides. Its front is up if the points run toward -x and the rows toward +z; the back takes shadows badly. */
   surface(finish: Finish, rows: Vec[][], color: string) {
     const data = new VertexData();
     const across = rows[0].length;

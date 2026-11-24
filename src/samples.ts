@@ -520,6 +520,23 @@ export function drip() {
   return level(out);
 }
 
+/** A small bell on a spring, jerked by its wire. The spring keeps it going for a while. */
+export function servantBell() {
+  const by = blank(2.2);
+  const pitch = rand(1350, 1750);
+  let when = 0.01;
+  let force = 1;
+  for (let i = 0; i < 15 && when < 1.7; i++) {
+    blow(by, when, 0.0006, force * rand(0.75, 1));
+    when += rand(0.085, 0.105) * (1 + i * 0.035);
+    force *= 0.78;
+  }
+  const out = ring(by, [1, 2.02, 2.74, 3.76, 5.1, 6.6].map((ratio, i): Mode => [pitch * about(ratio, 0.012), 1.5 / (1 + 0.55 * i), 1 / (1 + 0.8 * i)]));
+  // The wire dragging in the wall first.
+  add(out, noise(0.12, 900, 3400, fadeOut(1.2)), 0, 0.1);
+  return level(out);
+}
+
 /** A runner of a chair, or a rope, taking a weight. */
 export function rock() {
   const by = blank(0.5);

@@ -3,11 +3,11 @@ import { drawGrass, drawTexture, emboss } from "./textures";
 import { buildPlants } from "./yard";
 
 /** Roughly the middle of the house. */
-const CENTER = new Vector3(-1.5, 0, 5);
+const CENTER = new Vector3(-1.5, 0, 7);
 
 /** How far from the middle the player can walk, short of the trees. */
 const YARD_X = 17;
-const YARD_Z = 14;
+const YARD_Z = 16;
 
 /** The yard and night sky. Returns the moonlight. */
 export function buildOutside(scene: Scene) {

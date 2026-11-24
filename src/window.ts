@@ -207,7 +207,8 @@ export class Curtain implements Interactable {
     this.mesh.position.set(-width / 2, (spec.top - spec.sill) / 2 + 0.12, 0.17);
     this.mesh.receiveShadows = true;
     const cloth = new StandardMaterial("curtain", world.scene);
-    cloth.diffuseColor = Color3.FromHexString("#5c5148");
+    cloth.diffuseColor = Color3.FromHexString("#6b5d50");
+    cloth.diffuseTexture = world.house.finishes.cloth.diffuseTexture;
     cloth.specularColor = Color3.Black();
     this.mesh.material = cloth;
     spec.room.light.includedOnlyMeshes.push(this.mesh);

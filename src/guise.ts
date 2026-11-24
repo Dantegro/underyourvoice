@@ -35,6 +35,7 @@ const POSES: Record<Likeness["kind"], Pose> = {
   gown: { above: 0.2, crane: 0.75, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
   covered: { above: 0.02, crane: 0.25, turns: 0.5, fixed: false, pale: true, reaches: false },
   chair: { above: 0.66, crane: 0.4, turns: 0.5, fixed: true, pale: true, reaches: false, sits: true },
+  form: { above: 0.2, crane: 0.35, turns: 0.6, fixed: true, pale: false, reaches: true },
 };
 
 /** How near they can be when it takes a thing's place, and how far off it's worth it. */

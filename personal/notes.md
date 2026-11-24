@@ -31,3 +31,6 @@ add animation of ghost peaking on top of the closet
 
 
 MAKE EVEYRHTIGN APEPAR MORE LIKE ON YOUR 2ND MONITOR - night light filter (more red / green ish) by 25%, and increase the grain by 10%
+
+
+make the model of the ghost for when ghost is in the corner of your eyes white / walking through corridor quickly,

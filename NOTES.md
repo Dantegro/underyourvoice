@@ -36,13 +36,39 @@ Because they mean something, these marks aren't part of the fixed decoration. Ne
 
 During the visit the ghost leaves more of them (`print`): hands and scratches, only in rooms the player isn't in, and never noted.
 
+## The house
+
+Twelve rooms, joined in two loops, so that it can always come from either way. From the front door there's one line of sight, past the stairs, to a window at the far end.
+
+- **It doesn't add up**, and nobody says why. From the yard there are two floors. Inside there's one, and a stair that goes up into boards. Seen from the hall it's only a wall: what it is shows from beyond it, looking back.
+- **Upstairs** (`upstairs.ts`): the window over the front door. Not quite every other visit there's a light in it from the yard, with somebody at the glass, out once it's been looked at for a moment or they're under it. It comes on behind their back. Seen again on the way out, always if a call was left standing. Never noted, and it isn't the ghost. With sightings at 0 there's only the light.
+- **Bells** (`bells.ts`, `ring`): a board in the passage, one for each room and one with its name scratched out. The ghost rings the one for the room it's in, so whoever gets there while it still swings knows where it was. In the last two stages it may be the one for no room. From the first stage of the hold.
+- **The plan** in the study is short of a room: one of the two that something happened in, as often the one that's over.
+- **In the file** there's one more entry about the house. About the same house every visit, whatever happened in it.
+- Furniture is meant to be mistaken for people, or to have been left by them: the forms, the sheets, the chairs facing the wall, the doll at the head of the table.
+
+Where: `src/house.ts`, `src/furnish.ts`, `src/fittings.ts`, `src/exterior.ts`.
+
 ## What happened in the house
 
 Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. There's no sequence to it, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
 
-The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. The player's own do only if they've watched it go there. Only the traces and the ghost's own calls show it. The final report tells it all only if every call was caught.
+**Two things happened, and one is over.** It used to be one, and a headline, a page or a glance into a room gave it away. Now three households had the house, one after another, and something happened to two of them, in different rooms. Both left as much behind, so nothing that's found says which of them is still there. Everything written is worded so that it could be about several things:
 
-What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`.
+| Found | Says |
+| --- | --- |
+| dispatch's file | who the three were and when each was gone, and both things that happened. Not which was whose |
+| two cuttings | a year each, which is a household, and a headline that fits several things |
+| two pages | what it was like, for several things. A third is about the house |
+| the calendar | the year any of the three was gone |
+| in each of the two rooms | what happened there, not all of it every time, and one thing of whoever it happened to |
+| bedroom and spare room, shoes, fridge | who the two were, not in which order |
+
+**What tells them apart is that it's still going on.** Where it happened, there's more of it each time they come back (`Seep`): while nobody's looking, at most six times in a visit, hurried by the hold. The other room stays as it was. What it wants, its calls, its vigil and the house's heart say so too. None of it is needed, and nothing asks.
+
+The room it happened in is the ghost's favorite one time in two, and otherwise one close by. When it isn't, the other thing happened there half the time, so a busy room isn't proof of either. Dispatch's file and the written notes never say where; they're never hung in either room. The player's own do only if they've watched it go there. Only the traces and the ghost's own calls show it. The final report tells it all, and that the other is over, only if every call was caught.
+
+What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`, and what grows in `src/seep.ts`.
 
 ### What it wants
 
@@ -269,7 +295,7 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
   - **Curtain drawn** (`behind`): it steps up on the other side as they come to it, and waits up to 12 seconds. All there is to notice is that the curtain stops blowing. Pulled aside, it's right there, quite still, its face in the gap with no glass over it, for half a second to a second and a half. Then the lights fail and it's gone. The one at a window with a sting, besides standing further off, so it's warned of as it steps up.
   - **Curtain open** (`pass`): it walks past just outside, from out of sight to out of sight, as if on its way somewhere. A third of the time its head stays turned to them. No sting.
   - Both are more solid than elsewhere, and low enough for the head to show in the gap: against the trees, or thinned by being looked at, there was nothing to see.
-- **In place of something** (`guise`): a coat in the hallway, the nightgown, the sheet in the bedroom, the covered chair in the study. They were already mistaken for it, so now and then one of them is. Only with the flashlight off or failing and no lamp on in that room, and it's only put back in the dark or out of sight. From the first stage of the hold, so that they learn the things first.
+- **In place of something** (`guise`): a coat in the hallway, the nightgown, a sheet with something tall under it, a dressmaker's form, the covered chair in the study. They were already mistaken for it, so now and then one of them is. Only with the flashlight off or failing and no lamp on in that room, and it's only put back in the dark or out of sight. From the first stage of the hold, so that they learn the things first.
   - **As still as the thing was**: it doesn't breathe, sway, turn or come apart, with its head bowed and its eyes shut. All that's wrong is that it's too dark, too solid and too much like somebody, so they can't be sure. It used to turn to them and stir, which gave it away.
   - **Solid, and all of it**: dark right through and down to the floor. Half transparent, or ending at the coat's hem, it wasn't frightening. Instead of the nightgown it's smaller, and stands on the washers. In the covered chair it sits, and the chair stays.
   - **Some only stare**, about two in five: eyes open on them from the start, head already round, and it never moves at all.
@@ -361,4 +387,5 @@ Seed the randomness, take the seed from the URL, and show it in the incident rep
 - A reason to be there, and something to do beyond exploring
 - Danger: the hold and the ghost leaving as the player. How often that comes off needs tuning by playing
 - Real art in place of the grey boxes
+- Something for the house's upper floor, beyond a light in it
 - Saving

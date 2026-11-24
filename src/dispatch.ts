@@ -31,8 +31,9 @@ const NEARBY = 5.5;
 const FAINT = 9;
 const CANT_TELL_CHANCE = 0.12;
 const HELD_HEAR_CHANCE = 0.5;
-/** Rooms starting beyond this are at the back of the house. */
-const HALFWAY_BACK = 4;
+/** Rooms starting beyond these are in the middle of the house, and at the back of it. */
+const FRONT_TO = 4;
+const MIDDLE_TO = 10;
 /** Seconds dispatch remembers what they last heard, to compare. */
 const COMPARE_WITHIN = 180;
 const COMPARE_CHANCE = 0.6;
@@ -191,6 +192,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   window: "the windows",
   curtain: "the curtains",
   rock: "that chair",
+  ring: "the bells",
   creep: "doors easing open",
   whisper: "whispering",
   scratch: "that scratching",
@@ -345,6 +347,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   hold: ["In the walls. And it goes when yours goes? ...Come out of there. Slowly.", "I've been hearing it on your mic. I thought it was you. Listen to it. If it goes wrong, it's in the room.", "Whose does it sound like? ...Then you'll know when it isn't."],
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
   rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
+  ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Copy. Don't go because you're called."],
   creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "Copy. How far is it open? ...Keep an eye on that."],
   whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Copy. Was it talking to you?"],
   scratch: ["Copy. From which side?", "They've had pest control out there. Twice.", "Copy. Keep away from that wall."],
@@ -427,6 +430,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
   watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
   rock: ["Caller said somebody sits up with them at night. They could hear the chair.", "They took a rocking chair out of there three times. It's on the inventory again."],
+  ring: ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
   creep: ["Nobody ever sees the doors open. They're just open.", "One note says: check which doors you shut. Then check again."],
   whisper: ["Somebody in here says it knows your name. It says it quietly.", "Half of these mention whispering. None of them say what."],
   scratch: ["They opened the walls up for rats. No rats.", "Complaint about scratching. Dated the week after they laid poison."],
@@ -462,6 +466,15 @@ const SENSE_CLUES: Record<Sense, string[]> = {
   heart: ["One caller said it walked past her husband, with the light on, and came straight to her. She was the one who was frightened.", "There's a line here. If it comes looking, don't be afraid. Underlined. As if you could help it."],
 };
 
+/** About the house and not who's in it. It doesn't add up, and nobody says why. */
+const HOUSE_CLUES = [
+  "County has it down as two floors. You'll only find the one. Nobody's filed for taking stairs out.",
+  "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
+  "Man who built it lived in it alone and had bells put in every room. Then one more bell.",
+  "Power company reads that meter as occupied. All night, every night. Upstairs.",
+  "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
+];
+
 /** Only roughly where, so that the house still has to be walked to find out. */
 const AREA_CLUES = (area: string) => [
   `Every report's about ${area}.`,
@@ -470,7 +483,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -554,6 +567,7 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   mimic: ["Did you throw something? ...Twice?", "What was that? Another one?", "Wait. Something else just fell."],
   window: ["What was that? A window?", "Wait. Are you at a window?", "Hold on. Was that a window? Was that you?"],
   scratch: ["What's that? Is that scratching?", "Hold on. Something's scraping."],
+  ring: ["Was that a bell?", "Hold on. Did something ring?", "What was that? A telephone? A bell?"],
   whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],
   beckon: ["What's that tapping?", "Hold on. Is that you, tapping?"],
   fall: ["What was that? Did you fall?", "Wait. Somebody went down. Was that you?"],
@@ -600,6 +614,7 @@ export class Dispatch {
       vary(`clue ${habit}`, HABIT_CLUES[habit]),
       vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
       vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
+      vary("clue house", HOUSE_CLUES),
     ];
     this.clues.sort(() => Math.random() - 0.5);
     // Who lived there comes up first, and what happened somewhere after.
@@ -974,7 +989,7 @@ export class Dispatch {
   /** A part of the house with the room in it, as seen coming in the front door. */
   private areaOf(room: Room) {
     const x = (room.minX + room.maxX) / 2;
-    const areas = [room.minZ < HALFWAY_BACK ? "the front of the house" : "the back of the house"];
+    const areas = [room.minZ < FRONT_TO ? "the front of the house" : room.minZ < MIDDLE_TO ? "the middle of the house" : "the back of the house"];
     if (x < -1) areas.push("the left side of the house");
     if (x > 1) areas.push("the right side of the house");
     return pick(areas);

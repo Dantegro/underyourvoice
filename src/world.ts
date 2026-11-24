@@ -20,6 +20,7 @@ import type { Pictures } from "./pictures";
 import type { Player } from "./player";
 import type { Floor } from "./samples";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import type { Seep } from "./seep";
 import type { Statement } from "./statement";
 import type { Testimony } from "./testimony";
 import type { Walkie } from "./walkie";
@@ -48,12 +49,16 @@ const PORCH = { halfWidth: 1.3, from: -2 };
 const SPACES: Record<RoomName, Space> = {
   hallway: "hall",
   "back hall": "hall",
+  passage: "hall",
   study: "soft",
   "living room": "soft",
   bedroom: "soft",
   kitchen: "hard",
   "utility room": "hard",
   bathroom: "tiled",
+  "dining room": "soft",
+  "spare room": "soft",
+  "sewing room": "soft",
 };
 
 /** Something the player can use with E. */
@@ -78,6 +83,7 @@ export class World {
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
+  seep!: Seep;
   statement!: Statement;
   testimony!: Testimony;
   log!: Log;

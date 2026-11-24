@@ -1,31 +1,46 @@
 import type { Ghost } from "./ghost";
-import type { Room } from "./house";
+import { PASSAGES, type Room } from "./house";
 import { vary } from "./vary";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+const between = (min: number, max: number) => Math.round(min + Math.random() * (max - min));
+const shuffled = <T>(options: T[]) => [...options].sort(() => Math.random() - 0.5);
 
 /** How often it happened in the ghost's favorite room. Otherwise it was somewhere close by, so finding where isn't proof. */
-const SAME_PLACE = 2 / 3;
-const YEARS = { from: 1961, to: 1996 };
-/** Suits a temperament this well when it isn't listed. */
+const SAME_PLACE = 1 / 2;
+/** How often the other thing happened there, when this didn't. */
+const OTHER_THERE = 1 / 2;
+/** How often something fits a temperament it isn't listed for. */
 const UNLIKELY = 1;
+/** When the first of them were gone, and how long after each other. */
+const FIRST_GONE = [1958, 1966];
+const YEARS_LATER = [7, 12];
 
 export type Household = "family" | "elderly" | "lodger" | "nurse";
 export type Happening = "fire" | "drowned" | "shut away" | "vanished" | "killed" | "left";
 
-/** What once happened in the house. Made up anew each visit, and only ever found out in pieces. */
-export interface Past {
+/** Something that once happened in the house, to whoever had it then. */
+export interface Event {
   household: Household;
   happening: Happening;
   place: Room;
   year: number;
-  /** On file. Neither says where. */
+}
+
+/**
+ * What once happened in the house. Made up anew each visit, and only ever found out in pieces. It happened to one of three
+ * households, and something else happened to another. That's over, but it left as much behind.
+ */
+export interface Past extends Event {
+  other: Event;
+  /** On file. Neither says where, or which of them it was. */
   lived: string;
   happened: string;
-  /** On a newspaper cutting. */
-  headline: string;
-  /** On a page somebody left behind. */
-  page: string[];
+  /** On newspaper cuttings, and on pages somebody left behind. */
+  cuttings: { year: number; headline: string }[];
+  pages: string[][];
+  /** The year on the calendar. */
+  stopped: number;
   /** For the report. */
   truth: string;
 }
@@ -34,140 +49,159 @@ interface Home {
   /** Who lived there, after "it was". */
   people: string;
   victim: string;
-  lived: (year: string) => string[];
+  /** As it's put on file. */
+  listed: string;
 }
 
 const HOMES: Record<Household, Home> = {
-  family: {
-    people: "a couple and their child",
-    victim: "the child",
-    lived: (year) => [`A family had that place in ${year}. One kid.`, `There was a family there around ${year}. The kid never finished the school year.`],
-  },
-  elderly: {
-    people: "an old couple",
-    victim: "the old man",
-    lived: (year) => [`Old couple had it, back in ${year}. Forty years in the one house.`, `In ${year} it was an old man and his wife. Kept to themselves.`],
-  },
-  lodger: {
-    people: "a landlord and one lodger",
-    victim: "the lodger",
-    lived: (year) => [`It took in a lodger, around ${year}. Nobody here wrote down a name.`, `Somebody was renting a room there in ${year}. Paid in cash.`],
-  },
-  nurse: {
-    people: "a patient and a live-in nurse",
-    victim: "the patient",
-    lived: (year) => [`Somebody was being looked after there in ${year}. Live-in nurse.`, `A nurse called it in, back in ${year}. She lived there with a patient.`],
-  },
+  family: { people: "a couple and their child", victim: "the child", listed: "a family with one kid" },
+  elderly: { people: "an old couple", victim: "the old man", listed: "an old couple" },
+  lodger: { people: "a landlord and one lodger", victim: "the lodger", listed: "a landlord and a lodger" },
+  nurse: { people: "a patient and a live-in nurse", victim: "the patient", listed: "somebody sick, and a live-in nurse" },
 };
 
 interface Account {
   /** How well it explains each temperament. */
   suits: Partial<Record<Ghost["temperament"]["name"], number>>;
-  happened: (victim: string) => string[];
-  headlines: string[];
-  pages: string[][];
+  /** As it's put on file, to whomever it happened. */
+  filed: string[];
   truth: (victim: string, place: string) => string;
 }
 
 const ACCOUNTS: Record<Happening, Account> = {
   fire: {
     suits: { hostile: 2, playful: 1.2 },
-    happened: (v) => [`There's a fire report. Small fire, out on its own. ${cap(v)} didn't get out.`, `Fire department was there once. Burned hot and only in one spot. They lost ${v}.`],
-    headlines: ["ONE DEAD IN FIRE NO ONE SAW", "FIRE CLAIMS ONE, HOUSE STILL STANDS"],
-    pages: [
-      ["It was cold again this", "morning where it burned.", "We scrubbed and scrubbed.", "The black comes back."],
-      ["I keep smelling smoke.", "He says there isn't any.", "", "I touched the wall.", "It was warm."],
-    ],
+    filed: ["a fire that put itself out", "somebody burned, and nothing else was"],
     truth: (v, place) => `${cap(v)} died in a fire in the ${place}.`,
   },
   drowned: {
     suits: { playful: 2, shy: 1.5 },
-    happened: (v) => [`Coroner says ${v} drowned. The water to the house was off.`, `There's a drowning on file. ${cap(v)} was found in a dry room.`],
-    headlines: ["DROWNED IN A DRY ROOM, SAYS CORONER", "CORONER BAFFLED BY DROWNING"],
-    pages: [
-      ["Wet feet on the floor", "again. I dried them.", "", "I turned around and", "there were more."],
-      ["The plumber found nothing.", "He would not stay to", "be paid.", "", "I can hear it dripping."],
-    ],
+    filed: ["a drowning, with the water off", "somebody drowned, in a dry room"],
     truth: (v, place) => `${cap(v)} drowned in the ${place}. There was no water in it.`,
   },
   "shut away": {
     suits: { shy: 2.5, hostile: 1.3 },
-    happened: (v) => [`They found ${v} locked in. It had been going on a long time.`, `Says here ${v} was kept shut in. The bolts were on the outside.`],
-    headlines: ["KEPT LOCKED IN FOR YEARS", "NEIGHBORS NEVER KNEW ANYONE WAS THERE"],
-    pages: [
-      ["It is better with the", "door shut.", "It is better for everyone.", "", "The scratching will stop."],
-      ["Do not open it.", "Do not answer.", "Put the plate down and", "go back down the hall."],
-    ],
+    filed: ["somebody kept locked in, a long time", "bolts, on the outside of a door"],
     truth: (v, place) => `${cap(v)} was shut in the ${place}, and left there.`,
   },
   vanished: {
     suits: { playful: 1.8, shy: 1.5 },
-    happened: (v) => [`${cap(v)} went missing. Every door was locked from the inside.`, `It's still open as a missing person. ${cap(v)} never left the house, as far as anyone can tell.`],
-    headlines: ["STILL NO TRACE", "SEARCH CALLED OFF, HOUSE 'EMPTY'"],
-    pages: [
-      ["One minute talking to me", "and then not.", "", "I was only gone as long", "as it takes to boil water."],
-      ["They looked everywhere.", "I told them to look again.", "", "I can still hear", "somebody moving about."],
-    ],
+    filed: ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
     truth: (v, place) => `${cap(v)} went into the ${place} and was never seen again.`,
   },
   killed: {
     suits: { hostile: 2.5 },
-    happened: (v) => [`${cap(v)} was killed in there. Nobody was ever charged.`, `It's a homicide file. ${cap(v)}. There was a struggle.`],
-    headlines: ["DEATH 'WAS NO ACCIDENT'", "NO ARREST IN HOUSE KILLING"],
-    pages: [
-      ["He has a temper but he is", "always sorry after.", "", "I have hidden the key."],
-      ["If anything happens to me", "it was not a fall.", "", "Show this to somebody."],
-    ],
+    filed: ["a killing, nobody charged", "a fall, that somebody's crossed out"],
     truth: (v, place) => `${cap(v)} was killed in the ${place}.`,
   },
   left: {
     suits: { shy: 1.2, playful: 1.2, hostile: 1.2 },
-    happened: () => ["They left in the night. All of them. Never came back for their things.", "Walked out overnight, it says. Supper was still on the table."],
-    headlines: ["GONE BY MORNING", "SUPPER STILL ON THE TABLE"],
-    pages: [
-      ["Pack only what we need.", "Do not tell it.", "", "We go when it is quiet."],
-      ["It knows our names now.", "It says them in the order", "we go to bed.", "", "We are not staying."],
-    ],
+    filed: ["a household that walked out overnight", "supper left on the table, and everybody gone"],
     truth: (_, place) => `Something in the ${place} drove them out in one night.`,
   },
 };
 
-const HALLS = new Set<Room["name"]>(["hallway", "back hall"]);
+const DEATHS: Happening[] = ["fire", "drowned", "killed", "shut away"];
+const ANY = Object.keys(ACCOUNTS) as Happening[];
+
+/** None of these says which of several things it was, or where, so that they've to be put together with what's in the rooms. */
+const HEADLINES: { fits: Happening[]; text: string }[] = [
+  { fits: ANY, text: "NEIGHBORS HEARD NOTHING ALL NIGHT" },
+  { fits: ANY, text: "ONE FEWER AT THE LANE HOUSE" },
+  { fits: ANY, text: "POLICE SATISFIED. STREET IS NOT" },
+  { fits: DEATHS, text: "NO CAUSE GIVEN IN LANE DEATH" },
+  { fits: ["fire", "drowned"], text: "CORONER: 'I CANNOT ACCOUNT FOR IT'" },
+  { fits: ["fire", "killed", "drowned"], text: "ONE ROOM SEALED, REST 'FIT TO LIVE IN'" },
+  { fits: ["shut away", "vanished", "left"], text: "LIGHTS SEEN. DOOR NEVER ANSWERED" },
+  { fits: ["shut away", "vanished"], text: "'WE THOUGHT THERE WERE ONLY TWO OF THEM'" },
+  { fits: ["vanished", "left"], text: "HOUSE SEARCHED AGAIN. TABLE STILL LAID" },
+  { fits: ["killed", "vanished", "left"], text: "NOTHING TAKEN, NOTHING PACKED" },
+];
+
+const PAGES: { fits: Happening[]; lines: string[] }[] = [
+  { fits: ["fire", "drowned", "killed"], lines: ["We scrubbed and scrubbed.", "It is back by morning,", "in the same shape.", "", "I have put the rug over it."] },
+  { fits: ["fire", "killed", "shut away"], lines: ["If anybody asks,", "we were all asleep.", "", "We were all asleep.", "We were all asleep."] },
+  { fits: ["fire", "drowned", "vanished"], lines: ["One minute talking to me", "and then not.", "", "I was only gone as long", "as it takes to boil water."] },
+  { fits: ["drowned", "vanished", "left"], lines: ["I turned around and", "there were more of them.", "", "I do not turn around now."] },
+  { fits: ["shut away", "left", "killed"], lines: ["It is better with the", "door shut.", "", "It is better for everyone.", "It will stop."] },
+  { fits: ["shut away", "left", "vanished"], lines: ["Put the plate down.", "Do not look up.", "Come back down the hall.", "", "Count us."] },
+  { fits: ["vanished", "left", "fire"], lines: ["I can still hear", "somebody moving about.", "", "He says it is the house.", "He does not look up."] },
+  { fits: ["killed", "drowned", "shut away"], lines: ["He is always sorry after.", "", "I have hidden the key", "where even I", "will not think of it."] },
+  { fits: ANY, lines: ["The doctor would not stay.", "The priest would not stay.", "The man for the bells", "would not be paid.", "", "We cannot sell it."] },
+];
+
+/** About the house itself, whoever had it. */
+const HOUSE_PAGES = [
+  ["I have counted the rooms", "from outside, and then", "from in here.", "", "It is not the same."],
+  ["There is nobody to ring it.", "The wire goes up", "and through the ceiling", "and they say there is", "nothing over us."],
+  ["They took the stairs out", "of the deeds. They did", "not take them out of", "the house.", "", "It uses them."],
+  ["Every one of us has slept", "in every room by now.", "", "It likes us better", "in some than in others."],
+];
 
 /** Chosen to suit the ghost: what it's like follows from this, as far as the player can tell. */
 export function rollPast(ghost: Ghost): Past {
-  const names = Object.keys(ACCOUNTS) as Happening[];
-  const weights = names.map((n) => ACCOUNTS[n].suits[ghost.temperament.name] ?? UNLIKELY);
+  const { world, temperament, favorite } = ghost;
+  const weights = ANY.map((n) => ACCOUNTS[n].suits[temperament.name] ?? UNLIKELY);
   let left = Math.random() * weights.reduce((a, b) => a + b, 0);
-  const rolled = names[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
+  const rolled = ANY[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
   // The one that wants to be looked at.
-  const happening = ghost.world.aggressive ? "vanished" : rolled;
-  const household = pick(Object.keys(HOMES) as Household[]);
+  const happening = world.aggressive ? "vanished" : rolled;
 
-  const place = Math.random() < SAME_PLACE ? ghost.favorite : pick(closeTo(ghost));
-  const year = Math.round(YEARS.from + Math.random() * (YEARS.to - YEARS.from));
-  const home = HOMES[household];
+  // Three households, one after the other. Nothing at all happened to one of them.
+  let gone = between(FIRST_GONE[0], FIRST_GONE[1]);
+  const homes = shuffled(Object.keys(HOMES) as Household[]).slice(0, 3).map((household, i) => ({ household, year: (gone += i ? between(YEARS_LATER[0], YEARS_LATER[1]) : 0) }));
+  const [mine, theirs] = shuffled(homes);
+
+  const close = closeTo(ghost);
+  const place = Math.random() < SAME_PLACE ? favorite : pick(close);
+  const elsewhere = close.filter((r) => r !== place);
+  const otherPlace = place !== favorite && Math.random() < OTHER_THERE ? favorite : pick(elsewhere.length > 0 ? elsewhere : world.rooms.filter((r) => r !== place && !PASSAGES.includes(r.name)));
+  const other: Event = { ...theirs, happening: pick(ANY.filter((h) => h !== happening)), place: otherPlace };
+
   const account = ACCOUNTS[happening];
+  const events = shuffled([{ ...mine, happening }, other]);
   return {
-    household,
+    ...mine,
     happening,
     place,
-    year,
-    lived: vary("file lived", home.lived(`'${year % 100}`)),
-    happened: vary(`file ${happening}`, account.happened(home.victim)),
-    headline: vary(`headline ${happening}`, account.headlines),
-    page: vary(`page ${happening}`, account.pages),
-    truth: `In ${year} it was ${home.people}. ${account.truth(home.victim, place.name)}`,
+    other,
+    lived: vary("file lived", LIVED(homes.map(({ household, year }) => [HOMES[household].listed, `'${year % 100}`]))),
+    happened: vary("file happened", HAPPENED(events.map((e) => vary(`filed ${e.happening}`, ACCOUNTS[e.happening].filed)))),
+    cuttings: distinct(events, HEADLINES, (h) => h.text, "headline").map((headline, i) => ({ year: events[i].year, headline })),
+    pages: [...distinct(events, PAGES, (p) => p.lines, "page"), vary("page house", HOUSE_PAGES)],
+    stopped: pick(homes).year,
+    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened there in ${other.year} happened to somebody else, and it's over.`,
   };
 }
+
+/** One for each event, of those that could be about it, and not the same one. */
+function distinct<T extends { fits: Happening[] }, U>(events: { happening: Happening }[], from: T[], get: (option: T) => U, key: string) {
+  const used = new Set<T>();
+  return events.map(({ happening }) => {
+    const option = vary(`${key} ${happening}`, from.filter((o) => o.fits.includes(happening)));
+    const chosen = used.has(option) ? pick(from.filter((o) => o.fits.includes(happening) && !used.has(o))) : option;
+    used.add(chosen);
+    return get(chosen);
+  });
+}
+
+const LIVED = ([a, b, c]: string[][]) => [
+  `Three lots had that place. ${cap(a[0])}, until ${a[1]}. ${cap(b[0])}, until ${b[1]}. Then ${c[0]}. Last of them gone by ${c[1]}.`,
+  `County has ${a[0]} in there to ${a[1]}, ${b[0]} to ${b[1]}, and ${c[0]} to ${c[1]}. Nobody since.`,
+];
+const HAPPENED = ([a, b]: string[]) => [
+  `There's two reports on that house, years apart. One's ${a}. The other's ${b}. Somebody's torn the dates off.`,
+  `Two things on file. ${cap(a)}. And ${b}. It doesn't say which of them's still in there. ...It wouldn't, would it.`,
+  `It's down for ${a}, and for ${b}. Different years, different people. Don't ask me which is yours.`,
+];
 
 /** Other rooms next to its favorite, or across a hall from it. */
 function closeTo(ghost: Ghost) {
   const { house } = ghost.world;
   const beside = (room: Room) => house.links.filter((l) => l.rooms.includes(room)).map((l) => (l.rooms[0] === room ? l.rooms[1] : l.rooms[0]));
   const near = beside(ghost.favorite);
-  const across = near.filter((r) => HALLS.has(r.name)).flatMap(beside);
-  return [...new Set([...near, ...across])].filter((r) => r !== ghost.favorite && !HALLS.has(r.name));
+  const across = near.filter((r) => PASSAGES.includes(r.name)).flatMap(beside);
+  return [...new Set([...near, ...across])].filter((r) => r !== ghost.favorite && !PASSAGES.includes(r.name));
 }
 
 const cap = (text: string) => text[0].toUpperCase() + text.slice(1);

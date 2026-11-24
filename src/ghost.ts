@@ -7,7 +7,7 @@ import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type 
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, type Guises } from "./guise";
 import type { HideSpot } from "./hide";
-import type { Room, RoomName } from "./house";
+import { PASSAGES, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
 import type { Lure } from "./lure";
@@ -73,7 +73,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
   },
   {
     name: "playful",
@@ -81,7 +81,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4 },
   },
   {
     name: "hostile",
@@ -151,6 +151,8 @@ const SURE_GLIMPSE = 0.25;
 const SURE_SHADE = 0.4;
 /** How much it favors rooms next to the player's, where it can show itself in part. */
 const NEXT_DOOR = 2;
+/** And to any of the rest, since it's a large house and it's easily too far off to be noticed. */
+const FAR_OFF = 0.55;
 /** How near an opening it has to be to use it. */
 const OPENING_REACH = 5;
 /** How often it stands with its back turned, and how long the player can look before it turns or goes. */
@@ -191,7 +193,6 @@ const TOO_NEAR_WINDOW = 1.4;
 /** How high off the floor it stands outside a window. */
 const AT_WINDOW = 0.22;
 /** Rooms long enough for it to stand at the far end of with the player in them. */
-const PASSAGES: RoomName[] = ["hallway", "back hall"];
 /** Seconds of a steady look before the lights near it start to fail, and of darkness as it goes. */
 const STEADY_LOOK = 0.16;
 const GONE_DARK = 0.45;
@@ -293,7 +294,7 @@ export class Ghost {
     private figure: Figure,
     readonly temperament: Temperament = rollTemperament(world),
   ) {
-    const choices = world.rooms.filter((r) => r.name !== "hallway" && r.name !== "back hall");
+    const choices = world.rooms.filter((r) => !PASSAGES.includes(r.name));
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
     this.shade = new Shade(world);
@@ -529,7 +530,9 @@ export class Ghost {
       w *= this.want.draws?.(this, room) ?? 1;
       w *= this.world.habits.draw(room);
       if (room === this.world.player.room) w *= drawToThem(this);
-      if (links.some((l) => l.rooms.includes(room) && l.rooms.includes(this.world.player.room))) w *= NEXT_DOOR;
+      const isBeside = links.some((l) => l.rooms.includes(room) && l.rooms.includes(this.world.player.room));
+      if (isBeside) w *= NEXT_DOOR;
+      else if (room !== this.favorite && room !== this.world.player.room) w *= FAR_OFF;
       // Enough to bring even a shy one in, despite the player.
       const { approach } = this.temperament;
       if (room === this.world.player.room) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
@@ -885,6 +888,7 @@ export class Ghost {
         coat: ["One of the coats in the hallway had a head", "There was somebody hanging with the coats", "One of the coats looked at me"],
         gown: ["Someone was in the nightgown. They weren't touching the floor", "There was somebody hanging from the line", "The nightgown had a head"],
         covered: ["Someone stood where the sheet was", "There was no sheet. Somebody was standing there", "What was under the sheet wasn't under it"],
+        form: ["One of the dressmaker's forms had a head", "There was one too many of those forms", "The dress had somebody in it"],
         chair: ["Somebody was sitting in the covered chair", "There was someone in the armchair. No sheet", "The chair had somebody in it"],
       };
       const { kind } = glimpse.thing.likeness;

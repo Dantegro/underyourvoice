@@ -2,7 +2,7 @@ import { Vector3 } from "./babylon";
 import type { Door } from "./door";
 import type { Ghost } from "./ghost";
 import type { HideSpot } from "./hide";
-import type { Room, RoomName } from "./house";
+import { PASSAGES, type Room } from "./house";
 import type { Item } from "./props";
 import type { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
@@ -33,7 +33,6 @@ const MANY_LAMPS = 3;
 const VISIT = 3;
 const KEEPS_RETURNING = 3;
 /** Passed through on the way to anywhere. */
-const PASSAGES: RoomName[] = ["hallway", "back hall"];
 /** Seconds of standing that make a spot theirs, and how near to it counts as the same one. */
 const STOOD = 8;
 const SAME_SPOT = 1;
