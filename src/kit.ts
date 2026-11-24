@@ -6,6 +6,63 @@ export type Vec = [number, number, number];
 export type Finish = "wood" | "matte" | "cloth" | "shiny" | "art" | "mirror" | "mark" | "brick" | "shingle" | "wall" | "siding";
 export type Finishes = Record<Exclude<Finish, "wall" | "siding">, StandardMaterial>;
 
+/** How far in an edge is cut: sharp ones catch no light, which is what makes a box look like a box. Cushions are softer. */
+const BEVEL = 0.006;
+const SOFT_BEVEL = 0.045;
+
+/**
+ * A box with its edges taken off. It has no more corners than a plain one: each face is drawn a little small, and what's in
+ * between takes its shading from both sides, so it looks rounded.
+ */
+export function bevelled(width: number, height: number, depth: number, bevel: number) {
+  const data = VertexData.CreateBox({ width, height, depth });
+  const positions = data.positions as number[];
+  const normals = data.normals as number[];
+  const indices = data.indices as number[];
+  const cut = Math.min(bevel, 0.3 * Math.min(width, height, depth));
+  if (cut < 0.0024) return data; // too fine to see
+  for (let i = 0; i < positions.length; i++) if (Math.abs(normals[i]) < 0.5) positions[i] -= Math.sign(positions[i]) * cut;
+  edges ??= joinFaces(positions, normals, indices);
+  data.indices = [...indices, ...edges];
+  return data;
+}
+
+/** What's between the faces of a box, which is the same for every box. */
+let edges: number[] | undefined;
+function joinFaces(positions: number[], normals: number[], indices: number[]) {
+  const joined: number[] = [];
+  const at = (v: number) => Vector3.FromArray(positions, v * 3);
+  const normal = (v: number) => Vector3.FromArray(normals, v * 3);
+  const corner = (v: number) => [0, 1, 2].map((axis) => Math.sign(positions[v * 3 + axis]));
+  const sides = Array.from({ length: 24 }, (_, v) => corner(v));
+  const isFront = (a: number, b: number, c: number, out: Vector3) => Vector3.Dot(Vector3.Cross(at(b).subtract(at(a)), at(c).subtract(at(a))), out) * front > 0;
+  let front = 1;
+  front = isFront(indices[0], indices[1], indices[2], normal(indices[0])) ? 1 : -1;
+  const face = (a: number, b: number, c: number) => {
+    const out = normal(a).add(normal(b)).addInPlace(normal(c));
+    joined.push(...(isFront(a, b, c, out) ? [a, b, c] : [a, c, b]));
+  };
+  const same = (a: number, b: number) => sides[a].every((s, axis) => s === sides[b][axis]);
+  for (let v = 0; v < 24; v++) {
+    const [, b, c] = sides.map((_, i) => i).filter((i) => same(i, v));
+    if (v < b && v < c) face(v, b, c);
+  }
+  // Between each two faces that meet: two corners of one, and the same two of the other.
+  for (let f = 0; f < 6; f++) {
+    for (let g = f + 1; g < 6; g++) {
+      if (Math.abs(Vector3.Dot(normal(f * 4), normal(g * 4))) > 0.5) continue;
+      const pairs = [0, 1, 2, 3].flatMap((i) => [0, 1, 2, 3].map((j) => [f * 4 + i, g * 4 + j])).filter(([i, j]) => same(i, j));
+      const [[a, c], [b, d]] = pairs;
+      face(a, b, c);
+      face(b, d, c);
+    }
+  }
+  return joined;
+}
+
+/** How many sides something round needs, not to show them. */
+const roundness = (diameter: number) => (diameter > 0.3 ? 30 : diameter > 0.12 ? 22 : diameter > 0.05 ? 16 : diameter > 0.02 ? 10 : 7);
+
 /** Materials shared by every room. Shapes bring their own colours. */
 export function buildFinishes(scene: Scene): Finishes {
   const make = (name: string, texture: Texture, shine = 0, relief = 0) => {
@@ -28,7 +85,7 @@ export function buildFinishes(scene: Scene): Finishes {
   mark.twoSidedLighting = true;
   mark.zOffset = -2;
   return {
-    wood: make("wood", drawTexture(scene, "grain", 512, 512, drawGrain), 0.025, 1.5),
+    wood: make("wood", drawTexture(scene, "grain", 1024, 1024, drawGrain), 0.025, 1.5),
     matte: make("matte", wear, 0, 0.9),
     cloth,
     shiny: make("shiny", wear, 0.35),
@@ -62,6 +119,25 @@ export interface Picture {
   upsideDown?: boolean;
 }
 
+/** Something that slides out or swings open, around its own origin: a drawer toward +z, a door about y, a flap about x. */
+export interface OpenableSpec {
+  kind: "drawer" | "door" | "flap";
+  /** As in "Open drawer". */
+  name: string;
+  /** How far, in metres or radians. */
+  by: number;
+  /** How far open it starts, 0..1. */
+  ajar?: number;
+  /** What to aim at. It has to reach out past anything solid it's set in. */
+  from: Vec;
+  to: Vec;
+  /** There's a light in it: how wide and high, and where. */
+  lit?: [number, number, number, number, number];
+  at: Matrix;
+  /** Its shapes. They're built by `Openable`. */
+  own: Kit;
+}
+
 /** Something shaped enough like a person for the ghost to take its place. It stands or hangs over its origin, facing local +z. */
 export interface Likeness {
   kind: "coat" | "gown" | "covered" | "chair" | "form";
@@ -86,6 +162,7 @@ export class Kit {
   readonly shapes: { min: Vec; max: Vec }[] = [];
   readonly pictures: Picture[] = [];
   readonly likenesses: Likeness[] = [];
+  readonly openables: OpenableSpec[] = [];
 
   constructor(
     private scene: Scene,
@@ -136,6 +213,14 @@ export class Kit {
     this.likenesses.push({ kind, top, at: this.base, own });
   }
 
+  /** Draws something at the origin that opens from there. */
+  opens(spec: Omit<OpenableSpec, "at" | "own">, draw: (own: Kit) => void) {
+    const own = new Kit(this.scene, this.finishes);
+    draw(own);
+    for (const { min, max } of own.shapes) this.shapes.push(this.around(min, max));
+    this.openables.push({ ...spec, at: this.base, own });
+  }
+
   /** The box around the shape, so always square to the world even when placed at an angle. */
   solid(name: string, from: Vec, to: Vec) {
     const { min, max } = this.around(from, to);
@@ -162,7 +247,7 @@ export class Kit {
 
   box(finish: Finish, from: Vec, to: Vec, color: string) {
     const size = to.map((v, i) => v - from[i]);
-    const data = VertexData.CreateBox({ width: size[0], height: size[1], depth: size[2] });
+    const data = bevelled(size[0], size[1], size[2], finish === "cloth" ? SOFT_BEVEL : BEVEL);
     const positions = data.positions as number[];
     const normals = data.normals as number[];
     const uvs: number[] = [];
@@ -193,13 +278,13 @@ export class Kit {
   }
 
   /** Upright, standing on `bottom`. */
-  cylinder(finish: Finish, bottom: Vec, height: number, diameter: number, color: string, top = diameter, sides = 12) {
+  cylinder(finish: Finish, bottom: Vec, height: number, diameter: number, color: string, top = diameter, sides = roundness(Math.max(diameter, top))) {
     const data = VertexData.CreateCylinder({ height, diameterBottom: diameter, diameterTop: top, tessellation: sides });
     this.add(finish, data, [bottom[0], bottom[1] + height / 2, bottom[2]], color);
   }
 
   /** Cylinder between two points. */
-  rod(finish: Finish, from: Vec, to: Vec, diameter: number, color: string, end = diameter, sides = 8) {
+  rod(finish: Finish, from: Vec, to: Vec, diameter: number, color: string, end = diameter, sides = roundness(Math.max(diameter, end))) {
     const a = Vector3.FromArray(from);
     const along = Vector3.FromArray(to).subtract(a);
     const length = along.length();
@@ -218,7 +303,7 @@ export class Kit {
 
   ball(finish: Finish, center: Vec, size: Vec | number, color: string) {
     const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
-    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: Math.max(x, y, z) > 0.25 ? 12 : 6 }), center, color);
+    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: Math.max(x, y, z) > 0.25 ? 16 : Math.max(x, y, z) > 0.08 ? 10 : 6 }), center, color);
   }
 
   /** Surface through rows of points. Use a finish that shows both sides. Its front is up if the points run toward -x and the rows toward +z; the back takes shadows badly. */

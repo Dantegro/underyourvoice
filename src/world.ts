@@ -15,6 +15,7 @@ import type { Log } from "./log";
 import type { Movers } from "./movers";
 import type { Mirrors } from "./mirror";
 import type { Notebook } from "./notebook";
+import type { Openable, Piano, Tap } from "./openables";
 import type { Past } from "./past";
 import type { Pictures } from "./pictures";
 import type { Player } from "./player";
@@ -36,6 +37,7 @@ const DIN_FADES = 1.2;
 const LOUD_FADES = 0.4;
 const RADIO_DIN = 0.5;
 const DRAFT_DIN = 0.5;
+const WATER_DIN = 0.35;
 /** How much more than other sounds a thin one loses to whatever muffles it, past an open doorway or two. */
 const THIN_LOSS = 2.5;
 const THIN_FROM = 0.5;
@@ -80,6 +82,9 @@ export class World {
   switches: LightSwitch[] = [];
   items: Item[] = [];
   hides: HideSpot[] = [];
+  openables: Openable[] = [];
+  taps: Tap[] = [];
+  piano!: Piano;
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
@@ -134,7 +139,7 @@ export class World {
 
   get interactables(): Interactable[] {
     const windows = this.windows.flatMap((w) => [w, w.curtain]);
-    return [...this.doors, ...windows, ...this.switches, ...this.items, ...this.hides, this.radio, this.frontDoor];
+    return [...this.doors, ...windows, ...this.switches, ...this.items, ...this.openables, ...this.taps, this.piano, ...this.hides, this.radio, this.frontDoor];
   }
 
   roomAt(p: Vector3) {
@@ -177,6 +182,7 @@ export class World {
       .filter((s) => s.began < now)
       .map((s) => ({ at: s.at, level: s.loudness * this.carries(s.at) * Math.exp(-Math.max(0, now - s.until) / LOUD_FADES) }));
     for (const w of this.windows) if (w.isOpen) sounds.push({ at: w.center, level: DRAFT_DIN * this.carries(w.center) });
+    for (const t of this.taps) if (t.isRunning) sounds.push({ at: t.at, level: WATER_DIN * this.carries(t.at) });
     if (this.radio.on) sounds.push({ at: this.radio.mesh.position, level: RADIO_DIN * this.carries(this.radio.mesh.position, true) });
     return sounds;
   }

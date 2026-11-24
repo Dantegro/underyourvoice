@@ -406,12 +406,45 @@ export function drawBricks(c: Ctx, w: number, h: number) {
 export function drawGrain(c: Ctx, w: number, h: number) {
   c.fillStyle = "#e2e2e2";
   c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 500; i++) {
-    c.fillStyle = `rgba(${pick(["0,0,0", "0,0,0", "255,255,255"])},${rand(0.03, 0.2)})`;
-    c.fillRect(rand(-200, w), rand(0, h), rand(60, 400), rand(1, 3));
+  /** Along the board, and again on either side so that it tiles. */
+  const along = (x: number, y: number, length: number, sway: number) => {
+    for (const dx of [-w, 0]) {
+      c.beginPath();
+      c.moveTo(x + dx, y);
+      c.bezierCurveTo(x + dx + length * 0.3, y + sway, x + dx + length * 0.7, y - sway, x + dx + length, y);
+      c.stroke();
+    }
+  };
+  // Rings, where the saw ran through them.
+  for (let i = 0; i < 7; i++) {
+    const [x, y] = [rand(0, w), rand(0, h)];
+    for (let r = 0; r < 9; r++) {
+      c.strokeStyle = `rgba(0,0,0,${rand(0.04, 0.13)})`;
+      c.lineWidth = rand(1, 3.5);
+      for (const dx of [-w, 0, w]) {
+        c.beginPath();
+        c.ellipse(x + dx, y, 60 + r * rand(24, 34), 5 + r * rand(3.4, 5), rand(-0.02, 0.02), 0, 7);
+        c.stroke();
+      }
+    }
   }
-  for (let i = 0; i < 10; i++) blotch(c, w, rand(0, w), rand(0, h), rand(20, 90), rand(8, 40), "0,0,0", rand(0.08, 0.3));
-  speckle(c, w, h, 1500, 0.2);
+  for (let i = 0; i < 1700; i++) {
+    c.strokeStyle = `rgba(${pick(["0,0,0", "0,0,0", "255,255,255"])},${rand(0.02, 0.14)})`;
+    c.lineWidth = rand(0.6, 3);
+    along(rand(0, w), rand(0, h), rand(w * 0.08, w * 0.7), rand(-5, 5));
+  }
+  // Knots.
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = [rand(0, w), rand(40, h - 40)];
+    for (let r = 5; r > 0; r--) blotch(c, w, x, y, r * rand(5, 8), r * rand(3, 4.5), "0,0,0", 0.16);
+  }
+  for (let i = 0; i < 10; i++) blotch(c, w, rand(0, w), rand(0, h), rand(40, 180), rand(16, 80), "0,0,0", rand(0.08, 0.3));
+  // Pores.
+  for (let i = 0; i < 5200; i++) {
+    c.fillStyle = `rgba(0,0,0,${rand(0.08, 0.3)})`;
+    c.fillRect(rand(0, w), rand(0, h), rand(3, 16), rand(0.6, 1.3));
+  }
+  speckle(c, w, h, 3000, 0.16);
 }
 
 /** Mottled wear, tinted the same way. */

@@ -15,6 +15,8 @@ const SKIES: Record<Sky, { odds: number; cloud: number; fog: number; rain: numbe
 const MOONLIGHT = 1.4;
 const MOON = new Color3(0.6, 0.72, 1);
 const BOUNCED = new Color3(1, 0.88, 0.7);
+/** What a lamp's light does after it has landed: some of it goes on to the ceiling and into corners. */
+const LAMP_BOUNCE = 0.05;
 const BOLT = new Color3(0.85, 0.9, 1);
 /** Seconds between bolts at a storm's height. */
 const BOLTS = { min: 9, max: 38 };
@@ -150,6 +152,7 @@ export class Weather {
   private strikes: { at: number; power: number }[] = [];
   private nextBolt = 0;
   private time = 0;
+  private lampBounce = 0;
   private swell = Math.random() * 100;
   private sky: ShaderMaterial;
   private drops: ShaderMaterial;
@@ -227,9 +230,13 @@ export class Weather {
     const bolt = Math.min(1, this.flash);
     this.moon.intensity = MOONLIGHT * (1 - 0.72 * sky.cloud) + 2.4 * this.flash;
     Color3.LerpToRef(MOON, BOLT, bolt, this.moon.diffuse);
-    this.ambient.intensity = 0.04 + 0.09 * bolt + player.bounce;
-    Color3.LerpToRef(Color3.White(), BOUNCED, player.bounce / (player.bounce + 0.04), this.ambient.diffuse);
-    this.ambient.groundColor.copyFrom(this.ambient.diffuse);
+    const lamp = this.world.isIndoors(player.position) ? LAMP_BOUNCE * player.room.shining : 0;
+    this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
+    const bounced = player.bounce + this.lampBounce;
+    this.ambient.intensity = 0.04 + 0.09 * bolt + bounced;
+    Color3.LerpToRef(Color3.White(), BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
+    // Most of a lamp's light comes back up off the floor.
+    this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
     this.moonMaterial.emissiveColor.copyFrom(new Color3(0.62, 0.66, 0.72).scale(Math.max(0, 1 - 1.15 * sky.cloud)));
 
     const haze = 0.35 + (1.3 * Math.max(0, sky.fog - 0.011)) / 0.04;

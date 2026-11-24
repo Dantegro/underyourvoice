@@ -1,13 +1,17 @@
 import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { between } from "./acoustics";
 import { Flicker } from "./clock";
+import { Door } from "./door";
 import { Hiding, type HideSpot } from "./hide";
 import { BARRIER } from "./house";
-import type { Item } from "./props";
+import { FrontDoor, type Item } from "./props";
 import { drawBeam, drawTexture } from "./textures";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
+/** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
+const EASES_AFTER = 0.2;
+const EASES_WITHIN = 2.4;
 const STRIDE = 1.05;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
@@ -49,6 +53,8 @@ export class Player {
   /** Where they're hidden, if they are. */
   hiding: Hiding | null = null;
   private held: Item | null = null;
+  /** The door they have by the handle, since when, and whether they've begun to ease it. */
+  private grip: { door: Door; since: number; easing: boolean } | null = null;
   private aimedAt: Interactable | undefined;
   private lastStep: Vector3;
   /** Height of what the view is standing on. Null until the first update. */
@@ -57,6 +63,9 @@ export class Player {
   private used = new Map<Interactable, number>();
   /** How much of the picture the lens leaves at the middle of the sides and the top. */
   visible = new Vector2(1, 1);
+  /** Metres a second, along the ground. */
+  readonly pace = new Vector3();
+  private wasAt: Vector3 | null = null;
   /** Light coming back off what the flashlight is on. */
   bounce = 0;
   private handYaw = 0;
@@ -114,9 +123,10 @@ export class Player {
       const down = type === KeyboardEventTypes.KEYDOWN;
       if (event.code === "ShiftLeft") this.sprinting = down;
       if (event.code === "Space" && !down) this.hiding?.letGo();
+      if (event.code === "KeyE" && !down) this.letGoOfDoor();
       if (!down || event.repeat) return;
       if (event.code === "KeyF") this.toggleFlashlight();
-      if (event.code === "KeyE") this.use();
+      if (event.code === "KeyE") this.takeHold();
       if (event.code === "Space") this.hiding?.holdBreath();
     });
   }
@@ -146,6 +156,8 @@ export class Player {
     this.active = active;
     this.sprinting = false;
     this.hiding?.letGo();
+    if (this.grip?.easing) this.letGoOfDoor();
+    this.grip = null;
     if (active) this.camera.attachControl(true);
     else this.camera.detachControl();
   }
@@ -203,8 +215,30 @@ export class Player {
   }
 
   throwHeld() {
-    if (this.held) this.world.habits.threw(this.held);
-    this.releaseHeld(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+    if (!this.held) return;
+    this.world.habits.threw(this.held);
+    this.held.mesh.position.copyFrom(this.holdPoint());
+    this.held.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+    this.held = null;
+  }
+
+  /** On a surface they're looking at, or else let go of. */
+  private putDown() {
+    if (!this.held) return;
+    const on = this.surfaceAimedAt();
+    if (on) this.held.setDown(on, this.camera.rotation.y);
+    else {
+      // It lags behind the hand, and may be in a wall.
+      this.held.mesh.position.copyFrom(this.holdPoint());
+      this.held.letGo(null);
+    }
+    this.held = null;
+  }
+
+  private surfaceAimedAt() {
+    const hit = this.world.scene.pickWithRay(this.camera.getForwardRay(REACH), (m) => m.isPickable && blocksSight(m));
+    const normal = hit?.hit ? hit.getNormal(true) : null;
+    return normal && normal.y > 0.7 ? hit!.pickedPoint : null;
   }
 
   /** Shoves the player sideways, still stopping at walls. */
@@ -223,14 +257,21 @@ export class Player {
       this.followGround(dt);
     }
     this.updateBounce(dt);
+    const at = this.camera.position;
+    this.pace.copyFrom(at).subtractInPlace(this.wasAt ?? at).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
+    // Put somewhere else, and not walked there.
+    if (this.pace.length() > 8) this.pace.setAll(0);
+    this.wasAt = at.clone();
     audio.updateListener(this.camera);
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
 
     const hit = scene.pickWithRay(this.camera.getForwardRay(REACH))?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
-    const label = this.held ? "Drop   [Click] Throw" : this.aimedAt?.label();
-    const prompt = this.hiding ? this.hiding.prompt : label && `[E] ${label}`;
+    if (this.grip) this.easeDoor(this.grip);
+    const label = this.held ? `${this.surfaceAimedAt() ? "Put down" : "Drop"}   [Click] Throw` : this.aimedAt?.label();
+    const isEasable = !this.held && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
+    const prompt = this.hiding ? this.hiding.prompt : label && `[E] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
     this.prompt.hidden = !prompt;
     if (prompt) this.prompt.textContent = prompt;
 
@@ -239,8 +280,7 @@ export class Player {
       const { x, y } = this.world.heart.tremor(5);
       const { y: yaw } = this.camera.rotation;
       target.addInPlaceFromFloats(Math.cos(yaw) * x * CARRIED_TREMBLES, y * CARRIED_TREMBLES, -Math.sin(yaw) * x * CARRIED_TREMBLES);
-      const follow = 1 - Math.exp(-15 * dt);
-      Vector3.LerpToRef(this.held.mesh.position, target, follow, this.held.mesh.position);
+      this.held.carry(target, yaw, dt);
     }
 
     if (this.hiding) this.lastStep.copyFrom(this.camera.position);
@@ -269,9 +309,39 @@ export class Player {
     this.hiding ??= new Hiding(this.world, spot, this.camera);
   }
 
+  private canEase(thing: Interactable): thing is Door {
+    return thing instanceof Door && !(thing instanceof FrontDoor) && !thing.isHeld;
+  }
+
+  /** A door may only be wanted open a little, so it waits to see how long the key is held. */
+  private takeHold() {
+    if (!this.hiding && !this.held && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
+    else this.use();
+  }
+
+  private easeDoor(grip: NonNullable<Player["grip"]>) {
+    const { door } = grip;
+    if (this.hiding || door.playerDistance > EASES_WITHIN || door.isHeld) return this.letGoOfDoor();
+    if (!grip.easing && this.world.clock.time - grip.since > EASES_AFTER) {
+      grip.easing = true;
+      door.startPeek();
+    }
+    if (grip.easing) door.peek();
+  }
+
+  private letGoOfDoor() {
+    const { grip } = this;
+    this.grip = null;
+    if (!grip) return;
+    if (grip.easing) grip.door.stopPeek();
+    else grip.door.interact();
+    this.used.set(grip.door, this.world.clock.time);
+    this.world.habits.used(grip.door);
+  }
+
   private use() {
     if (this.hiding) this.hiding.leave();
-    else if (this.held) this.releaseHeld(Vector3.Zero());
+    else if (this.held) this.putDown();
     else if (this.aimedAt) {
       this.used.set(this.aimedAt, this.world.clock.time);
       this.aimedAt.interact();
@@ -282,13 +352,6 @@ export class Player {
   /** They've used it themselves since then. */
   hasUsed(thing: Interactable, since: number) {
     return (this.used.get(thing) ?? -Infinity) >= since;
-  }
-
-  private releaseHeld(velocity: Vector3) {
-    if (!this.held) return;
-    this.held.mesh.position.copyFrom(this.holdPoint());
-    this.held.launch(velocity, true);
-    this.held = null;
   }
 
   /** In front of the player, pulled back so it never ends up inside a wall. */

@@ -61,7 +61,7 @@ export const WANTS: Record<Happening, Want> = {
       if (here.length === 0) return 0;
       return here.some((w) => w.isOpen) ? -1 : 0.4;
     },
-    leans: (g) => ({ window: nearestWindow(g)?.isOpen ? 0.1 : 2.5, curtain: 1.3 }),
+    leans: (g) => ({ window: nearestWindow(g)?.isOpen ? 0.1 : 2.5, curtain: 1.3, water: 2 }),
   },
   "shut away": {
     what: "someone shut in, as it was",
@@ -70,7 +70,7 @@ export const WANTS: Record<Happening, Want> = {
       if (doors.length === 0) return 0;
       return doors.every((d) => !d.isOpen) ? -1 : 0.6;
     },
-    leans: (g) => ({ door: nearestDoor(g)?.isOpen ? 1.6 : 0.2, creep: 0.2, scratch: 1.7, undo: g.world.habits.shutsDoors ? 0.3 : 1.5 }),
+    leans: (g) => ({ door: nearestDoor(g)?.isOpen ? 1.6 : 0.2, creep: 0.2, crack: 0.2, gape: 0.1, scratch: 1.7, undo: g.world.habits.shutsDoors ? 0.3 : 1.5 }),
     draws: ({ world }, room) => (room === world.player.room ? 2 : 1),
   },
   vanished: {
@@ -90,7 +90,7 @@ export const WANTS: Record<Happening, Want> = {
       if (clock.time - Math.max(lastTold, lastDenied) > REMEMBERS) return 0.2;
       return lastDenied > lastTold ? 1 : -1;
     },
-    leans: () => ({ throw: 1.6, footsteps: 1.4, print: 1.6 }),
+    leans: () => ({ throw: 1.6, footsteps: 1.4, print: 1.6, rummage: 1.4 }),
   },
   left: {
     what: "them to stay",
@@ -98,7 +98,7 @@ export const WANTS: Record<Happening, Want> = {
       if (isByFrontDoor(g)) return 1;
       return g.world.heart.isStill ? -0.6 : 0;
     },
-    leans: () => ({ rock: 1.7, whisper: 1.5, knock: 1.3, ring: 1.5 }),
+    leans: () => ({ rock: 1.7, whisper: 1.5, knock: 1.3, ring: 1.5, play: 1.4 }),
     draws: (g, room) => (room === g.world.house.rooms.hallway && isByFrontDoor(g) ? 5 : 1),
   },
 };

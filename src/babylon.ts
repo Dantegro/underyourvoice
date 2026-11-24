@@ -16,6 +16,7 @@ export { SpotLight } from "@babylonjs/core/Lights/spotLight";
 export { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 export { Effect } from "@babylonjs/core/Materials/effect";
 export { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+export { FresnelParameters } from "@babylonjs/core/Materials/fresnelParameters";
 export { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 export { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 export { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -45,3 +46,4 @@ import "@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineMa
 import "@babylonjs/core/Rendering/depthRendererSceneComponent";
 import "@babylonjs/core/Rendering/geometryBufferRendererSceneComponent";
 import "@babylonjs/core/Rendering/prePassRendererSceneComponent";
+import "@babylonjs/core/Shaders/default.fragment";

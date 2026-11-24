@@ -1,4 +1,5 @@
-import { Color3, DirectionalLight, DynamicTexture, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector2, Vector3, type Mesh, type UniversalCamera } from "./babylon";
+import { Color3, DirectionalLight, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector2, Vector3, type UniversalCamera } from "./babylon";
+import { bevelled } from "./kit";
 
 const DISTANCE = 0.5;
 const RAISE_SPEED = 5;
@@ -59,27 +60,41 @@ export class Handset {
       return mat;
     };
     const plastic = paint("handset", "#34363a");
+    const pale = paint("handset-pale", "#43464b");
     const dark = paint("handset-dark", "#17181a");
     const glove = paint("glove", "#2a2622");
+    const seam = paint("glove-seam", "#1d1a17");
     const sleeve = paint("sleeve", "#1c2438");
+    const cuff = paint("sleeve-cuff", "#232d45");
+    const brass = paint("sleeve-button", "#6f5c33");
     this.led = paint("handset-led", "#000000", LED.idle);
     this.screen = paint("handset-screen", "#000000", "#2b3a1a");
 
-    const meshes: Mesh[] = [];
-    const box = (mat: StandardMaterial, [w, h, d]: number[], [x, y, z]: number[]) => {
-      const mesh = MeshBuilder.CreateBox("handset-part", { width: w, height: h, depth: d }, scene);
+    const parts: Mesh[] = [];
+    /** Blocky, with the edges only just taken off. */
+    const box = (mat: StandardMaterial, [w, h, d]: number[], [x, y, z]: number[], bevel = 0.004) => {
+      const mesh = new Mesh("handset-part", scene);
+      bevelled(w, h, d, bevel).applyToMesh(mesh);
       mesh.position.set(x, y, z);
       mesh.material = mat;
-      meshes.push(mesh);
+      parts.push(mesh);
       return mesh;
     };
 
     // The player sees the -z side.
-    box(plastic, [0.075, 0.15, 0.035], [0, 0, 0]);
-    box(this.screen, [0.05, 0.026, 0.004], [0, 0.046, -0.018]);
-    for (let i = 0; i < 4; i++) box(dark, [0.046, 0.004, 0.004], [0, 0.016 - i * 0.01, -0.018]);
+    box(plastic, [0.075, 0.15, 0.035], [0, 0, 0], 0.006);
+    box(dark, [0.077, 0.004, 0.0365], [0, 0.026, 0]); // where its two halves meet
+    box(pale, [0.06, 0.036, 0.003], [0, 0.046, -0.0175]);
+    box(this.screen, [0.05, 0.026, 0.004], [0, 0.046, -0.0185]);
+    box(pale, [0.056, 0.05, 0.003], [0, 0.0, -0.0175]);
+    for (let i = 0; i < 4; i++) box(dark, [0.046, 0.004, 0.004], [0, 0.016 - i * 0.01, -0.0185]);
+    box(dark, [0.022, 0.008, 0.003], [0, -0.046, -0.0175]);
+    for (const x of [-0.03, 0.03]) box(dark, [0.006, 0.006, 0.003], [x, -0.067, -0.0175]);
+    box(dark, [0.018, 0.014, 0.018], [-0.024, 0.08, 0]);
     box(dark, [0.014, 0.1, 0.014], [-0.024, 0.122, 0]);
+    box(pale, [0.0145, 0.005, 0.0145], [-0.024, 0.163, 0]);
     box(dark, [0.018, 0.018, 0.018], [0.018, 0.084, 0]);
+    box(pale, [0.003, 0.012, 0.003], [0.018, 0.086, -0.009]);
     box(this.led, [0.008, 0.008, 0.005], [0.029, 0.067, -0.018]);
     this.button = box(dark, [0.008, 0.034, 0.018], [-0.041, 0.03, 0]);
 
@@ -87,15 +102,35 @@ export class Handset {
     const lcd = paint("handset-clock", "#000000");
     lcd.emissiveTexture = this.digits;
     this.readout = MeshBuilder.CreatePlane("handset-part", { width: 0.048, height: 0.024 }, scene);
-    this.readout.position.set(0, 0.046, -0.0205);
+    this.readout.position.set(0, 0.046, -0.021);
     this.readout.material = lcd;
-    meshes.push(this.readout);
 
-    box(glove, [0.07, 0.085, 0.03], [0.006, -0.05, 0.032]);
-    for (let i = 0; i < 4; i++) box(glove, [0.026, 0.017, 0.05], [0.043, -0.012 - i * 0.02, -0.002]);
-    box(glove, [0.02, 0.05, 0.028], [-0.046, -0.008, 0.012]);
-    const arm = box(sleeve, [0.085, 0.3, 0.075], [0.035, -0.235, 0.06]);
-    arm.rotation.z = 0.18;
+    box(glove, [0.07, 0.085, 0.03], [0.006, -0.05, 0.032], 0.008);
+    for (let i = 0; i < 4; i++) {
+      const [y, reach] = [-0.012 - i * 0.02, [0, 0.003, 0.002, -0.003][i]];
+      box(glove, [0.026 + reach, 0.0185, 0.05], [0.043 - reach / 2, y, -0.002], 0.005);
+      // A stitched line at the knuckle.
+      box(seam, [0.0275, 0.0012, 0.02], [0.0435, y + 0.004, 0.012]);
+    }
+    const thumb = box(glove, [0.021, 0.05, 0.028], [-0.046, -0.008, 0.012], 0.006);
+    thumb.rotation.z = -0.06;
+    box(seam, [0.0215, 0.0014, 0.0285], [-0.0455, 0.002, 0.012]);
+    // The glove's cuff, then the sleeve's, with a button on it.
+    const wrist = new TransformNode("handset-wrist", scene);
+    wrist.parent = this.root;
+    wrist.position.set(0.035, -0.235, 0.06);
+    wrist.rotation.z = 0.18;
+    const sleeved = [
+      box(glove, [0.076, 0.034, 0.062], [-0.004, 0.152, -0.006], 0.006),
+      box(sleeve, [0.085, 0.3, 0.075], [0, -0.012, 0], 0.01),
+      box(cuff, [0.09, 0.036, 0.08], [0, 0.124, 0], 0.006),
+      box(brass, [0.008, 0.008, 0.004], [-0.026, 0.124, -0.041]),
+    ];
+
+    /** One mesh for each material, and not one for each part. */
+    const merged = (group: Mesh[]) => [...new Set(group.map((m) => m.material))].map((mat) => Mesh.MergeMeshes(group.filter((m) => m.material === mat))!);
+    const arm = merged(sleeved);
+    const meshes = [this.button, this.readout, ...arm, ...merged(parts.filter((m) => m !== this.button && !sleeved.includes(m)))];
 
     // Lit by its own light, and not by the flashlight, which is close enough to burn it out.
     this.light = new DirectionalLight("handset-light", new Vector3(0.5, -0.6, 0.8), scene);
@@ -106,7 +141,7 @@ export class Handset {
       if (other !== this.light && other.includedOnlyMeshes.length === 0) other.excludedMeshes.push(...meshes);
     }
     for (const mesh of meshes) {
-      mesh.parent = this.root;
+      mesh.parent = arm.includes(mesh) ? wrist : this.root;
       mesh.isPickable = false;
       mesh.alwaysSelectAsActiveMesh = true;
       // Drawn after the house, so it never pokes into walls.

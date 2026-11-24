@@ -158,6 +158,11 @@ export class Habits {
     return own.open ? this.leavesDoors : this.shutsDoors;
   }
 
+  /** They shut it themselves, and nothing they've done since has opened it. */
+  leftShut(door: Door) {
+    return this.leftAs.get(door)?.open === false && !door.isOpen && !door.isMoving;
+  }
+
   /** They'd go for its switch. */
   alwaysLights(room: Room) {
     const times = this.lit.get(room) ?? 0;

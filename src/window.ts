@@ -1,15 +1,24 @@
-import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer } from "./babylon";
 import type { WindowSpec } from "./house";
 import type { Interactable, World } from "./world";
 
 const RAIL = 0.05;
-const SLIDE_SPEED = 0.5;
+const SLIDE_SPEED = 0.62;
 const SLAM_SPEED = 6;
+/** It sticks, and then it goes: how far it takes to get going and to stop, and the slowest it moves. */
+const STICKS = 0.12;
+const SLOWEST = 0.25;
 const DRAW_SPEED = 1.2;
 /** How much of its width a curtain takes up when pulled aside. */
 const BUNCHED = 0.2;
 /** Seconds to hang still once something keeps the draft off it. */
 const STILLS = 1.2;
+/** Rows of points it's made of, how far a draft moves the cloth, and walking past it, and for how long. */
+const ROWS = 9;
+const RIPPLES = 0.055;
+const BRUSHED = 0.05;
+const BRUSH_SETTLES = 0.9;
+const BRUSHES_WITHIN = 0.75;
 /** How far outside the glass someone looking in would stand. */
 const STANDOFF = 0.9;
 
@@ -32,6 +41,7 @@ export class HouseWindow implements Interactable {
   private openHeight: number;
   private target = 0;
   private speed = SLIDE_SPEED;
+  private slidFrom = 0;
   private stopWind = () => {};
 
   constructor(
@@ -149,7 +159,8 @@ export class HouseWindow implements Interactable {
     this.curtain.update(dt, this.travel / this.openHeight);
     if (!this.isMoving) return;
     const toGo = this.target - this.travel;
-    const step = this.speed * dt;
+    const eased = SLOWEST + (1 - SLOWEST) * Math.min(1, Math.abs(this.travel - this.slidFrom) / STICKS, this.speed === SLAM_SPEED ? 1 : Math.abs(toGo) / STICKS);
+    const step = this.speed * eased * dt;
     this.travel = Math.abs(toGo) <= step ? this.target : this.travel + Math.sign(toGo) * step;
     this.lower.position.y = this.restY + this.travel;
     if (this.isMoving || this.isOpen) return;
@@ -162,6 +173,7 @@ export class HouseWindow implements Interactable {
   private slide(target: number, speed: number) {
     this.target = target;
     this.speed = speed;
+    this.slidFrom = this.travel;
     if (target === 0) this.openedByGhost = false;
   }
 }
@@ -179,6 +191,12 @@ export class Curtain implements Interactable {
   /** 0..1, how much of the draft gets to it. */
   private exposed = 1;
   private swayFrom = Math.random() * 10;
+  /** Where each point is when nothing's moving it. */
+  private readonly hung: ArrayLike<number>;
+  private readonly moved: Float32Array;
+  private readonly height: number;
+  private rippled = 0;
+  private brushed = 0;
 
   constructor(
     private world: World,
@@ -200,7 +218,7 @@ export class Curtain implements Interactable {
     }
     this.mesh = MeshBuilder.CreateRibbon(
       "curtain",
-      { pathArray: [hem, hem.map((p) => p.subtractFromFloats(0, height, 0))], sideOrientation: Mesh.DOUBLESIDE },
+      { pathArray: Array.from({ length: ROWS }, (_, row) => hem.map((p) => p.subtractFromFloats(0, (height * row) / (ROWS - 1), 0))), sideOrientation: Mesh.DOUBLESIDE, updatable: true },
       world.scene,
     );
     this.mesh.parent = root;
@@ -212,6 +230,10 @@ export class Curtain implements Interactable {
     cloth.specularColor = Color3.Black();
     this.mesh.material = cloth;
     spec.room.light.includedOnlyMeshes.push(this.mesh);
+
+    this.hung = this.mesh.getVerticesData(VertexBuffer.PositionKind)!.slice();
+    this.moved = Float32Array.from(this.hung);
+    this.height = height;
 
     // Different every visit.
     this.target = Math.random() < 0.6 ? BUNCHED : 1;
@@ -229,6 +251,18 @@ export class Curtain implements Interactable {
   /** How far it reaches, from the middle of the window toward the end it's drawn to. */
   get edge() {
     return this.width * (this.mesh.scaling.x - 0.5);
+  }
+
+  /** The cloth itself, more toward its hem. */
+  private ripple(size: number, t: number) {
+    if (size === 0 && this.rippled === 0) return;
+    this.rippled = size;
+    const { hung, moved } = this;
+    for (let i = 0; i < moved.length; i += 3) {
+      const down = -hung[i + 1] / this.height;
+      moved[i + 2] = hung[i + 2] + size * down * (Math.sin(hung[i] * 5.2 - t * 3.1 + down * 2.6) + 0.5 * Math.sin(hung[i] * 11 + t * 4.7 - down * 4));
+    }
+    this.mesh.updateVerticesData(VertexBuffer.PositionKind, moved);
   }
 
   label() {
@@ -264,5 +298,10 @@ export class Curtain implements Interactable {
     // Negative leans into the room.
     const lean = draft > 0 ? -0.22 * draft * gust * this.exposed : 0;
     if (lean !== this.mesh.rotation.x) this.mesh.rotation.x = lean;
+
+    const { position, pace } = this.world.player;
+    if (Math.hypot(position.x - this.center.x, position.z - this.center.z) < BRUSHES_WITHIN) this.brushed = Math.max(this.brushed, Math.min(1, pace.length() / 2.5));
+    this.brushed *= Math.exp(-dt / BRUSH_SETTLES);
+    this.ripple(RIPPLES * draft * (0.4 + gust) * this.exposed + (this.brushed > 0.03 ? BRUSHED * this.brushed * this.exposed : 0) + (this.isMoving ? 0.02 : 0), t);
   }
 }

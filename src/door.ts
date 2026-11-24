@@ -1,18 +1,61 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
+import type { Obstacle } from "./body";
 import type { DoorSpec, Room } from "./house";
 import { Kit } from "./kit";
 import type { Interactable, World } from "./world";
 
 const OPEN_ANGLE = 1.75;
-const SWING_SPEED = 1.6;
+const SWING_SPEED = 2.3;
 const SLAM_SPEED = 14;
 const EASE_SPEED = 0.13;
 /** How far a slam sets the lamps on either side of it swinging. */
 const SHAKES_LAMPS = 0.16;
+/** Pushed open by hand, slowly. */
+const PEEK_SPEED = 0.42;
+const PEEKING_HEARD = 0.07;
+const PEEK_CREAKS = 1.5;
+/** A swing gathers speed over this many radians and gives it up over these, down to this share of it. A slam only gathers. */
+const GATHERS = 0.3;
+const EASES = 0.5;
+const SLOWEST = 0.16;
 const MAX_STEP = 0.05;
+/** One that's flung swings freely: pulled toward where it'll hang, slowed, and thrown back by its stop and its frame. */
+const FREE_STEP = 1 / 120;
+const PULL = 5.8;
+const FRICTION = 2;
+const BOUNCE = 0.36;
+/** How fast it leaves the hand, gently and as hard as it gets, opening and shutting. */
+const FLUNG = [0.7, 7];
+const SHOVED = [0.6, 3.6];
+/** Slower than this the latch catches it, and this is hard enough to hear it hit. */
+const LATCHES = 1.5;
+const THUDS = 0.7;
+/** How still it is when it has come to hang, in radians and radians a second. */
+const HANGS = 0.012;
+const HANGS_STILL = 0.05;
+/** Seconds of somebody in its way for it to give up and stay there. */
+const GIVES_UP = 0.6;
+/** How far open it's left, mostly, as a share of all the way, and how often it's all the way. */
+const LEFT_OPEN = [0.42, 0.84];
+const ALL_THE_WAY = 0.1;
+/** Open this far it can be walked through. Less than this it's as good as shut. */
+const WIDE = 0.6;
+const CRACK = 0.3;
+/** Opened a crack, and slowly wide: how far, and how fast. */
+const CRACKED = [0.045, 0.085];
+const CRACK_SPEED = 0.11;
+const GAPES = [0.6, 0.86];
+const GAPE_SPEED = 0.2;
+
+const between = ([min, max]: number[]) => min + Math.random() * (max - min);
+const lerp = ([min, max]: number[], t: number) => min + (max - min) * t;
 /** Player radius plus half the door's thickness, with a little slack. */
 const CLEARANCE = 0.345;
 const PUSH_SPEED = 1.2;
+
+/** The door itself, hanging from its hinge. */
+const LEAF_MIN = new Vector3(-0.035, 0, 0);
+const LEAF_MAX = new Vector3(0.035, 2.1, 1);
 
 export class Door implements Interactable {
   readonly mesh;
@@ -21,8 +64,17 @@ export class Door implements Interactable {
   private hinge;
   private target: number;
   private speed = SWING_SPEED;
+  /** Radians a second, for what it runs into. */
+  private turning = 0;
   private heldUntil = 0;
+  private swungFrom = 0;
+  private nextCreak = 0;
   private isSilent = false;
+  /** How fast it's swinging, opening being positive, while it swings freely. */
+  private free: number | null = null;
+  private blockedFor = 0;
+  /** They've been easing it open, and may go on. */
+  private isPeeked = false;
 
   constructor(
     protected world: World,
@@ -80,9 +132,29 @@ export class Door implements Interactable {
     return this.hinge.rotation.y !== this.target;
   }
 
+  /** How far open it is, or will be, as a share of all the way. */
+  private get openness() {
+    return ((this.target - this.spec.shutAngle) * this.spec.turn) / OPEN_ANGLE;
+  }
+
+  /** Far enough open to walk through. */
+  get isWide() {
+    return this.openness >= WIDE;
+  }
+
+  /** Neither one thing nor the other, so that they'd sooner push it than shut it. */
+  private get isHalfOpen() {
+    return this.openness >= CRACK && this.openness < WIDE;
+  }
+
   /** It's being held shut, and only rattles. */
   get isHeld() {
     return this.world.clock.time < this.heldUntil;
+  }
+
+  /** What loose things bump into. */
+  get obstacle(): Obstacle {
+    return { min: LEAF_MIN, max: LEAF_MAX, hinge: { at: this.hinge.position, angle: this.hinge.rotation.y, turning: this.turning } };
   }
 
   /** Where some of it shows, or of the way it swings, if any does. */
@@ -95,7 +167,13 @@ export class Door implements Interactable {
   }
 
   label(): string {
-    return this.isOpen || (this.isMoving && this.canSlam) ? "Close" : "Open";
+    return (this.isOpen && !this.isHalfOpen) || (this.isMoving && this.canSlam) ? "Close" : "Open";
+  }
+
+  /** What holding the key does. */
+  get holdLabel() {
+    if (this.isPeeked && this.isOpen && !this.isWide) return "Further";
+    return this.isHalfOpen ? "Shut" : "Slowly";
   }
 
   /** Running while closing a door slams it, even one already swinging shut. */
@@ -104,7 +182,7 @@ export class Door implements Interactable {
     if (this.isHeld) {
       this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
-    } else if (!this.isOpen && !(this.isMoving && hard)) {
+    } else if ((!this.isOpen || this.isHalfOpen) && !(this.isMoving && hard)) {
       this.open();
       this.world.makeNoise(this.center, 0.3);
     } else {
@@ -124,6 +202,44 @@ export class Door implements Interactable {
     this.world.audio.doorClose(this.center);
   }
 
+  /** Thrown open by nobody: it flies, may hit its stop, and swings to and fro until it hangs, hardly ever all the way open. `strength` 0..1. */
+  fling(strength: number) {
+    this.swingFreely(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn * this.leftOpen(), lerp(FLUNG, strength));
+    this.world.audio.doorOpen(this.center);
+  }
+
+  /** Thrown to by nobody: it may come back off its frame before the latch gets it. */
+  shove(strength: number) {
+    this.swingFreely(this.spec.shutAngle, -lerp(SHOVED, strength));
+    this.world.audio.doorClose(this.center);
+  }
+
+  /** The latch lets go, and there's a gap. */
+  crack() {
+    this.swing(this.spec.shutAngle + OPEN_ANGLE * between(CRACKED) * this.spec.turn, CRACK_SPEED);
+    this.world.audio.doorCrack(this.center);
+  }
+
+  /** Slowly, and wide, though not all the way. */
+  gape() {
+    this.swing(this.spec.shutAngle + OPEN_ANGLE * between(GAPES) * this.spec.turn, GAPE_SPEED);
+    const creak = () => {
+      if (this.speed !== GAPE_SPEED || !this.isMoving) return;
+      this.world.audio.groan(this.center);
+      this.world.clock.after(1.6 + Math.random() * 1.4, creak);
+    };
+    creak();
+  }
+
+  private leftOpen() {
+    return Math.random() < ALL_THE_WAY ? 1 : between(LEFT_OPEN);
+  }
+
+  private swingFreely(target: number, speed: number) {
+    this.swing(target, SWING_SPEED);
+    this.free = speed;
+  }
+
   /** Lets it drift open a hand's width, so slowly that it may not be seen. */
   ease() {
     this.swing(this.spec.shutAngle + OPEN_ANGLE * 0.17 * this.spec.turn, EASE_SPEED);
@@ -133,7 +249,7 @@ export class Door implements Interactable {
   /** Without a sound, for when nobody's looking. */
   swapSilently() {
     if (this.isOpen) this.swing(this.spec.shutAngle, SWING_SPEED);
-    else this.swing(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn, SWING_SPEED);
+    else this.swing(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn * this.leftOpen(), SWING_SPEED);
     this.isSilent = true;
   }
 
@@ -141,37 +257,128 @@ export class Door implements Interactable {
     this.swing(this.spec.shutAngle, SLAM_SPEED);
   }
 
+  /** Pushed slowly, as far as it's wanted: open, or further if they've begun, or else shut. */
+  startPeek() {
+    const { shutAngle, turn } = this.spec;
+    const opens = !this.isOpen || this.holdLabel === "Further";
+    this.swing(opens ? shutAngle + OPEN_ANGLE * turn : shutAngle, PEEK_SPEED);
+    this.isPeeked = opens;
+  }
+
+  /** Every frame that it's being pushed. */
+  peek() {
+    const { audio, clock } = this.world;
+    // It may have been taken out of their hand.
+    if (this.speed !== PEEK_SPEED || !this.isMoving || clock.time < this.nextCreak) return;
+    this.nextCreak = clock.time + PEEK_CREAKS * (0.7 + 0.6 * Math.random());
+    audio.groan(this.center);
+    this.world.makeNoise(this.center, PEEKING_HEARD);
+  }
+
+  /** Let go of where it is. */
+  stopPeek() {
+    if (this.speed !== PEEK_SPEED || !this.isMoving) return;
+    this.target = Math.abs(this.hinge.rotation.y - this.spec.shutAngle) < 0.06 ? this.spec.shutAngle : this.hinge.rotation.y;
+  }
+
   holdShut(seconds: number) {
     this.heldUntil = this.world.clock.time + seconds;
   }
 
   update(dt: number) {
-    if (!this.isMoving) return;
-    // Small steps, so a slam can't jump past the player.
-    for (let left = this.speed * dt; left > 0 && this.isMoving; left -= MAX_STEP) {
-      const angle = this.hinge.rotation.y;
-      const step = Math.min(left, MAX_STEP);
-      const toGo = this.target - angle;
-      const next = Math.abs(toGo) <= step ? this.target : angle + Math.sign(toGo) * step;
+    const from = this.hinge.rotation.y;
+    this.move(dt);
+    this.turning = dt > 0 ? (this.hinge.rotation.y - from) / dt : 0;
+  }
 
-      // The door is always solid, so instead of swinging into the player it nudges them along and waits.
-      // It only waits for a runner: pushing back would fight them.
-      const gap = this.playerGap(next);
-      if (gap.length() < CLEARANCE && gap.length() < this.playerGap(angle).length()) {
-        if (!this.world.player.sprinting) this.world.player.push(gap.normalize().scale(PUSH_SPEED * dt));
-        break;
-      }
-      this.hinge.rotation.y = next;
-    }
+  private move(dt: number) {
+    if (!this.isMoving) return;
+    if (this.free !== null) this.moveFreely(dt);
+    else this.moveTo(dt);
     this.hinge.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
     if (!this.isOpen && !this.isMoving) {
       if (this.speed === SLAM_SPEED) {
         this.world.audio.slam(this.center);
         for (const room of this.rooms) room.sway(SHAKES_LAMPS);
-      }
-      else if (!this.isSilent) this.world.audio.doorShut(this.center);
+      } else if (!this.isSilent) this.world.audio.doorShut(this.center);
     }
+  }
+
+  /** It would be swinging into the player. The door is always solid, so it nudges them along. */
+  private isStopped(next: number, dt: number) {
+    const gap = this.playerGap(next);
+    if (gap.length() >= CLEARANCE || gap.length() >= this.playerGap(this.hinge.rotation.y).length()) return false;
+    // It only waits for a runner: pushing back would fight them.
+    if (!this.world.player.sprinting) this.world.player.push(gap.normalize().scale(PUSH_SPEED * dt));
+    return true;
+  }
+
+  private moveFreely(dt: number) {
+    const { shutAngle, turn } = this.spec;
+    const goal = this.openness * OPEN_ANGLE;
+    let open = (this.hinge.rotation.y - shutAngle) * turn;
+    let speed = this.free ?? 0;
+    const hit = () => {
+      if (Math.abs(speed) > THUDS) this.world.audio.doorThud(this.center, Math.min(1, Math.abs(speed) / 5));
+      speed *= -BOUNCE;
+    };
+    let stopped = false;
+    for (let left = dt; left > 1e-6; left -= FREE_STEP) {
+      const step = Math.min(left, FREE_STEP);
+      speed += (-PULL * (open - goal) - FRICTION * speed) * step;
+      const next = open + speed * step;
+      if (this.isStopped(shutAngle + next * turn, step)) {
+        speed *= -0.2;
+        stopped = true;
+        break;
+      }
+      open = next;
+      if (open > OPEN_ANGLE) {
+        open = OPEN_ANGLE;
+        hit();
+      } else if (open < 0) {
+        open = 0;
+        // The latch gets it, if it's meant to be shut and isn't going too fast.
+        if (goal === 0 && -speed < LATCHES) speed = 0;
+        else hit();
+      }
+      this.hinge.rotation.y = shutAngle + open * turn;
+    }
+    this.free = speed;
+    this.blockedFor = stopped ? this.blockedFor + dt : 0;
+    const isHanging = Math.abs(open - goal) < HANGS && Math.abs(speed) < HANGS_STILL;
+    if (isHanging) {
+      this.hinge.rotation.y = this.target;
+      this.free = null;
+    } else if (this.blockedFor > GIVES_UP && goal > 0) {
+      // Shutting, it goes on waiting for them.
+      this.target = open < 0.06 ? shutAngle : this.hinge.rotation.y;
+      this.free = null;
+      this.speed = SWING_SPEED;
+    }
+  }
+
+  private moveTo(dt: number) {
+    // Small steps, so a slam can't jump past the player.
+    for (let left = this.pace * dt; left > 0 && this.isMoving; left -= MAX_STEP) {
+      const angle = this.hinge.rotation.y;
+      const step = Math.min(left, MAX_STEP);
+      const toGo = this.target - angle;
+      const next = Math.abs(toGo) <= step ? this.target : angle + Math.sign(toGo) * step;
+
+      if (this.isStopped(next, dt)) break;
+      this.hinge.rotation.y = next;
+    }
+  }
+
+  /** How fast it's going just now: a door has weight, so it takes a moment to start and to stop. */
+  private get pace() {
+    if (this.speed < 1) return this.speed;
+    const angle = this.hinge.rotation.y;
+    const gathered = SLOWEST + (1 - SLOWEST) * Math.min(1, Math.abs(angle - this.swungFrom) / GATHERS);
+    if (this.speed === SLAM_SPEED) return this.speed * gathered;
+    return this.speed * gathered * (SLOWEST + (1 - SLOWEST) * Math.min(1, Math.abs(this.target - angle) / EASES));
   }
 
   private get canSlam() {
@@ -192,6 +399,11 @@ export class Door implements Interactable {
     return false;
   }
 
+  /** From the nearest of it, along the ground. */
+  get playerDistance() {
+    return this.playerGap(this.hinge.rotation.y).length();
+  }
+
   /** Horizontal vector from the nearest point of the door, at the given angle, to the player. */
   private playerGap(angle: number) {
     const p = this.world.player.position;
@@ -206,6 +418,9 @@ export class Door implements Interactable {
     if (target !== this.spec.shutAngle) this.heldUntil = 0;
     this.target = target;
     this.speed = speed;
-    this.isSilent = false;
+    this.swungFrom = this.hinge.rotation.y;
+    this.isSilent = this.isPeeked = false;
+    this.free = null;
+    this.blockedFor = 0;
   }
 }

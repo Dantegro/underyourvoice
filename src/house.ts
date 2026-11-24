@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh, type Mesh } from "./babylon";
+import { Color3, FresnelParameters, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh, type Mesh } from "./babylon";
 import { Flicker, type Clock } from "./clock";
 import { buildExterior, buildFence } from "./exterior";
 import { decay } from "./decay";
@@ -21,6 +21,10 @@ const SWAY_STARTS = 4;
 const GLASS = "#57534a";
 const GLOW = new Color3(1, 0.85, 0.62);
 const LIGHT = new Color3(1, 0.82, 0.6);
+const WARMING = new Color3(1, 0.5, 0.2);
+/** How fast a filament lights up and goes dark, per second. */
+const HEATS = 24;
+const COOLS = 15;
 /** A lamp that's off, with the house's heart going through it. */
 const EMBER = new Color3(1, 0.3, 0.14);
 /** How far a beat brightens one that's off and one that's on, and how much that one dims in between. */
@@ -70,6 +74,8 @@ export class Room {
   /** The house's heart in it, and whether the house has one. */
   private beat = 0;
   private isHeld = false;
+  /** How hot its filament is. It takes a moment to light up and to go dark. */
+  private glow = 0;
   /** Furniture footprints, so things don't appear inside them. */
   readonly obstacles: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
 
@@ -91,6 +97,8 @@ export class Room {
     const globe = MeshBuilder.CreateSphere("bulb", { diameter: name === "utility room" ? 0.1 : 0.22, segments: 12 }, scene);
     globe.material = this.bulb;
     globe.isPickable = false;
+    // Frosted: it's brightest straight through.
+    this.bulb.emissiveFresnelParameters = new FresnelParameters({ leftColor: new Color3(0.62, 0.5, 0.36), rightColor: Color3.White(), power: 1.4, bias: 0.05 });
     const rod = MeshBuilder.CreateCylinder("lamp-rod", { height: HANGS, diameter: 0.02, tessellation: 8 }, scene);
     const metal = new StandardMaterial("lamp-rod", scene);
     metal.diffuseColor = Color3.FromHexString("#4c463a");
@@ -99,7 +107,11 @@ export class Room {
     rod.isPickable = false;
     this.hook = new TransformNode("lamp-hook", scene);
     this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
-    for (const part of [globe, rod]) part.parent = this.hook;
+    const collar = MeshBuilder.CreateCylinder("lamp-rod", { height: 0.05, diameterTop: 0.035, diameterBottom: name === "utility room" ? 0.045 : 0.115, tessellation: 20 }, scene);
+    collar.material = metal;
+    collar.isPickable = false;
+    for (const part of [globe, rod, collar]) part.parent = this.hook;
+    collar.position.y = -HANGS + (name === "utility room" ? 0.06 : 0.105);
     globe.position.y = -HANGS;
     rod.position.y = -HANGS / 2;
     this.flicker = new Flicker(clock, () => this.applyLight());
@@ -142,6 +154,14 @@ export class Room {
     return this.swingTo > 0.04;
   }
 
+  updateGlow(dt: number) {
+    const { steady } = this;
+    if (this.glow === steady) return;
+    this.glow += (steady - this.glow) * (1 - Math.exp(-dt * (steady > this.glow ? HEATS : COOLS)));
+    if (Math.abs(this.glow - steady) < 0.004) this.glow = steady;
+    this.applyLight();
+  }
+
   updateSway(dt: number) {
     if (this.swing === 0 && this.swingTo === 0) return;
     this.swingTime += dt;
@@ -180,10 +200,13 @@ export class Room {
 
   private applyLight() {
     // Zero intensity rather than setEnabled, which would recompile shaders on every flicker.
-    const level = this.steady + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
-    this.light.diffuse.copyFrom(this.lit ? LIGHT : EMBER);
+    const level = this.glow + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
+    const isOn = this.lit || this.glow > this.beat;
+    // Redder while it's cooler.
+    Color3.LerpToRef(WARMING, LIGHT, Math.min(1, level), this.light.diffuse);
+    if (!isOn) this.light.diffuse.copyFrom(EMBER);
     this.light.intensity = LAMP_INTENSITY * level;
-    (this.lit ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
+    (isOn ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
   }
 }
 

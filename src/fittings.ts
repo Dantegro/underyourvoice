@@ -1,4 +1,4 @@
-import { table } from "./furniture";
+import { carcass, clutter, leaf, table } from "./furniture";
 import type { Kit } from "./kit";
 import { ART, MARK, shade } from "./textures";
 
@@ -242,10 +242,13 @@ export function stool(k: Kit, height: number, color: string) {
 export function chinaCabinet(k: Kit, width: number, color: string) {
   const w = width / 2;
   k.solid("cabinet", [-w, 0, 0], [w, 2.05, 0.42]);
-  k.box("wood", [-w, 0, 0], [w, 0.8, 0.42], color);
+  carcass(k, "wood", [-w, 0, 0], [w, 0.8, 0.42], color, [0.42]);
+  clutter(k, -w, w, 0.02, 0.2, 0.36, 0.5);
   for (const x of [-w + 0.03, 0.01]) {
-    k.box("wood", [x, 0.08, 0.42], [x + w - 0.04, 0.74, 0.435], shade(color, 1.15));
-    k.ball("shiny", [x < 0 ? -0.05 : 0.05, 0.45, 0.45], 0.03, BRASS);
+    leaf(k, [x, 0.08, 0.435], w - 0.04, 0.66, x < 0 ? "low" : "high", "cupboard", (own) => {
+      own.box("wood", [0, 0, -0.015], [w - 0.04, 0.66, 0], shade(color, 1.15));
+      own.ball("shiny", [x < 0 ? w - 0.12 : 0.04, 0.37, 0.015], 0.03, BRASS);
+    });
   }
   k.box("wood", [-w, 0.8, 0], [w, 2, 0.015], shade(color, 0.55));
   for (const x of [-w, w - 0.035]) k.box("wood", [x, 0.8, 0], [x + 0.035, 2, 0.36], color);

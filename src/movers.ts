@@ -188,6 +188,9 @@ export class Movers {
     this.rocker.update(dt);
     this.swing.update(dt);
     this.bells.update(dt);
-    for (const room of this.world.rooms) room.updateSway(dt);
+    for (const room of this.world.rooms) {
+      room.updateGlow(dt);
+      room.updateSway(dt);
+    }
   }
 }

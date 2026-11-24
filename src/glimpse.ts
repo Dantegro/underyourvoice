@@ -66,7 +66,7 @@ export function openingsInto(world: World, room: Room): Opening[] {
   return world.house.links
     .filter((link) => link.rooms.includes(room) && world.player.room !== room)
     .map((link) => ({ link, door: world.doors.find((d) => d.spec === link) }))
-    .filter(({ door }) => !door || (door.isOpen && !door.isMoving))
+    .filter(({ door }) => !door || (door.isWide && !door.isMoving))
     .map(({ link, door }) => {
       const other = link.rooms[0] === room ? link.rooms[1] : link.rooms[0];
       const acrossX = room.maxX <= other.minX || room.minX >= other.maxX;

@@ -13,7 +13,7 @@ import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "sign off" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -297,13 +297,34 @@ const ANSWERS_WITHIN = 5;
 function mimicable(g: Ghost) {
   const { habits, clock, player } = g.world;
   const { lastThrow } = habits;
-  if (!lastThrow || !habits.throwsThings || !lastThrow.item.isResting) return null;
+  if (!lastThrow || !habits.throwsThings || !lastThrow.item.isDone) return null;
   const since = clock.time - lastThrow.time;
   if (since < ANSWERS_FROM || since > ANSWERS_WITHIN) return null;
   const items = itemsHere(g).filter((i) => !player.canSee(i.mesh.position) && g.world.canHear(i.mesh.position, MIMIC_SOUND, false));
   const likeness = (i: Item) => (i === lastThrow.item ? 2 : i.material === lastThrow.item.material ? 1 : 0);
   return items.sort((a, b) => likeness(b) - likeness(a))[0] ?? null;
 }
+
+/** How many things have to be shut in a room for it to be worth opening all of them, and how many it leaves at least this visit. */
+const ENOUGH_TO_OPEN = 4;
+const MAX_RANSACKED = 2;
+let ransacked = 0;
+
+const openablesHere = (g: Ghost) => g.world.openables.filter((o) => o.room === g.room && !o.isMoving);
+
+/** Everything that's shut in its room, with the player neither there nor able to see any of it. */
+function ransackable(g: Ghost) {
+  if (g.playerInRoom || ransacked >= MAX_RANSACKED) return [];
+  const here = openablesHere(g);
+  const shut = here.filter((o) => !o.isOpen);
+  return shut.length >= ENOUGH_TO_OPEN && !here.some((o) => g.world.player.canSee(o.center)) ? shut : [];
+}
+
+const tapHere = (g: Ghost) => g.world.taps.find((t) => t.room === g.room && !t.isRunning);
+
+/** Seconds between its notes, and how far along the keys it keeps to. */
+const NOTE_GAP = [0.9, 2.4];
+const LOW_KEYS = [-0.75, 0.05];
 
 /** Seconds somebody has to have been hidden for it to think it's alone. */
 const ALONE_AFTER = 7;
@@ -381,20 +402,21 @@ export const ACTIONS: Action[] = [
       const { name } = door.spec;
       const at = door.center;
       const ending = { done: () => !door.isMoving, after: 0.4 };
+      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation;
       if (!door.isOpen) {
-        door.open();
+        const strength = Math.min(1, between(0.1, 0.35) + nastiness * between(0.2, 0.8));
+        door.fling(strength);
         return {
           at,
           seen: note(g, "door", "door open seen", [`Saw the ${name} open by itself`, `The ${name} opened. Nobody there`, `Watched the ${name} swing open`]),
           heard: note(g, "door", "door open heard", ["Heard a door creak open", "A door opened somewhere"], ["Another door opening", "Hinges again"]),
           sound: 1.2,
-          jolt: 0.15,
+          jolt: 0.1 + 0.25 * strength,
           ending,
         };
       }
-      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation;
       if (Math.random() > nastiness) {
-        door.close();
+        door.shove(between(0.1, 0.8));
         return {
           at,
           seen: note(g, "door", "door close seen", [`Saw the ${name} close by itself`, `The ${name} shut on its own`, `Watched the ${name} swing shut`]),
@@ -653,7 +675,7 @@ export const ACTIONS: Action[] = [
         // Harder throws land louder.
         sound: 0.7 + velocity.length() / 12,
         jolt: 0.1 + velocity.length() / 20,
-        ending: { done: () => item.isResting || item.held, after: 0.3 },
+        ending: { done: () => item.isDone, after: 0.3 },
       };
     },
   },
@@ -821,6 +843,114 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // A drawer or a cupboard, near it.
+    name: "rummage",
+    byStage: ORDINARY,
+    cost: 0.16,
+    cooldown: 35,
+    score: (g) => (openablesHere(g).length === 0 ? 0 : g.playerInRoom ? 0.35 : 0.8),
+    run: (g) => {
+      const here = openablesHere(g).sort((a, b) => Vector3.DistanceSquared(a.center, g.position) - Vector3.DistanceSquared(b.center, g.position));
+      const it = here[Math.floor(Math.random() * Math.min(3, here.length))];
+      if (!it) return null;
+      it.toggle();
+      const verb = it.isOpen ? "open" : "shut";
+      const came = it.isOpen ? "came open" : "went shut";
+      const a = it.name === "oven" ? "an" : "a";
+      // Now and then it isn't done.
+      const again = here.find((o) => o !== it);
+      if (again && Math.random() < 0.4) g.world.clock.after(between(0.9, 1.8), () => again.toggle());
+      return {
+        at: it.center,
+        seen: note(g, "rummage", `rummage ${verb}`, [`Saw ${a} ${it.name} ${verb} by itself`, `In the ${g.room.name}, ${a} ${it.name} ${came}. Nobody there`, `Watched ${a} ${it.name} ${verb} on its own`]),
+        heard: note(g, "rummage", "rummage heard", ["Heard something being opened. A drawer, maybe", "Somebody was going through things", "Wood on wood, like a drawer"], ["It was going through things again", "Another drawer"]),
+        sound: 0.8,
+        jolt: 0.1,
+        ending: { done: () => !it.isMoving, after: 0.5 },
+      };
+    },
+  },
+  {
+    // Every one of them, without a sound, for whoever comes back.
+    name: "ransack",
+    byStage: { 0: 0, 1: 0.8, 2: 1.4, 3: 1.6 },
+    cost: 0.4,
+    cooldown: 200,
+    score: (g) => (ransackable(g).length > 0 ? 0.9 + 0.6 * g.agitation : 0),
+    run: (g) => {
+      const { clock } = g.world;
+      const shut = ransackable(g);
+      if (shut.length === 0) return null;
+      ransacked++;
+      for (const it of shut) it.openSilently();
+      const since = clock.time;
+      const { name } = g.room;
+      return {
+        at: shut[0].center,
+        seen: note(g, "ransack", "ransack", [`Everything in the ${name} was open. Every door, every drawer`, `Somebody had opened everything in the ${name}. I never heard it`, `The ${name}. All of it open, all at once`], [`Now everything in the ${name}`]),
+        sight: 1.4,
+        jolt: 0.3,
+        lasts: () => shut.filter((it) => it.isOpen).length > shut.length / 2 && clock.time - since < REMEMBERED,
+        ending: { after: 0.6 },
+      };
+    },
+  },
+  {
+    // There's been none in the pipes for years. It goes on until somebody turns it off.
+    name: "water",
+    byStage: ORDINARY,
+    cost: 0.2,
+    cooldown: 90,
+    score: (g) => (tapHere(g) ? (g.playerInRoom ? 0.5 : 1.2) : 0),
+    run: (g) => {
+      const tap = tapHere(g);
+      if (!tap) return null;
+      tap.setRunning(true);
+      const { clock } = g.world;
+      const since = clock.time;
+      const isOn = () => tap.isRunning && clock.time - since < REMEMBERED;
+      return {
+        at: tap.at,
+        seen: note(g, "water", "water seen", [`A tap was running in the ${g.room.name}`, `Water running in the ${g.room.name}, and nobody there`, `The ${g.room.name} tap was on. Nobody at it`]),
+        heard: note(g, "water", "water heard", ["Heard water running", "A tap was on, somewhere", "Pipes, and then water"], ["Water running again", "Another tap"]),
+        sound: 0.9,
+        sounding: () => tap.isRunning,
+        lasts: isOn,
+        ending: { after: 0.6 },
+      };
+    },
+  },
+  {
+    // A few notes, low and slow, with long gaps between them. Never a tune.
+    name: "play",
+    byStage: NOTICING,
+    cost: 0.28,
+    cooldown: 110,
+    score: (g) => (g.room !== g.world.piano.room ? 0 : g.playerInRoom ? 0.3 : 1.3 + 0.4 * g.agitation),
+    run: (g) => {
+      const { piano, clock } = g.world;
+      const count = Math.floor(between(1, 5));
+      let wait = 0;
+      let key = between(LOW_KEYS[0], LOW_KEYS[1]);
+      for (let i = 0; i < count; i++) {
+        const along = key;
+        clock.after(wait, () => piano.play(along, between(0.55, 0.95)));
+        if (i < count - 1) wait += between(NOTE_GAP[0], NOTE_GAP[1]);
+        key = Math.max(-1, key + between(-0.14, 0.1));
+      }
+      return {
+        // In front of it, since it's solid.
+        at: piano.mesh.position,
+        seen: note(g, "play", "play seen", ["The piano was playing. Nobody at it", "Saw the piano playing by itself"]),
+        heard: note(g, "play", "play heard", ["Somebody touched the piano", "Heard the piano. One note, then another", "A piano, very slow"], ["The piano again", "It was at the piano again"]),
+        sound: 1.2,
+        jolt: 0.25,
+        sounding: () => true,
+        ending: { after: wait + 1.2 },
+      };
+    },
+  },
+  {
     // So slow that it's mostly found, not seen.
     name: "creep",
     byStage: ORDINARY,
@@ -841,6 +971,65 @@ export const ACTIONS: Action[] = [
         heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
         sound: 0.9,
         ending: { done: () => !door.isMoving, after: 0.2 },
+      };
+    },
+  },
+  {
+    // A finger's width, and hardly a sound. Only noted by somebody close, looking right at it, or who knows they'd shut it.
+    name: "crack",
+    byStage: ORDINARY,
+    cost: 0.08,
+    cooldown: 35,
+    score: (g) => {
+      const door = nearestDoor(g);
+      return !door || door.isOpen ? 0 : 1.1;
+    },
+    run: (g) => {
+      const door = nearestDoor(g);
+      if (!door || door.isOpen) return null;
+      const { clock, habits, player } = g.world;
+      const { name } = door.spec;
+      const since = clock.time;
+      const isTheirs = habits.leftShut(door);
+      door.crack();
+      const seen = isTheirs
+        ? note(g, "crack", "crack found", [`I shut the ${name}. It's open a crack`, `The ${name} isn't quite shut. I shut it`, `There's a gap at the ${name}. There wasn't`])
+        : note(g, "crack", "crack seen", [`The ${name} came open a crack`, `The ${name} moved. Only just`, `The latch went on the ${name}. There's a gap now`]);
+      return {
+        at: door.center,
+        seen,
+        sight: isTheirs ? 0.45 : 0.5,
+        facing: 0.975,
+        steady: isTheirs ? 1.1 : 0.5,
+        lasts: isTheirs ? () => door.isOpen && !door.isWide && !player.hasUsed(door, since) && clock.time - since < REMEMBERED : undefined,
+        ending: { done: () => !door.isMoving, after: 0.2 },
+      };
+    },
+  },
+  {
+    // All the way round, as slowly as if somebody were leaning on it. Not quite all the way.
+    name: "gape",
+    byStage: NOTICING,
+    cost: 0.26,
+    cooldown: 70,
+    score: (g) => {
+      const door = nearestDoor(g);
+      if (!door || door.isWide) return 0;
+      return g.world.player.canSee(door.center) ? 1.2 : 0.7;
+    },
+    run: (g) => {
+      const door = nearestDoor(g);
+      if (!door || door.isWide) return null;
+      door.gape();
+      return {
+        at: door.center,
+        seen: note(g, "gape", "gape seen", [`The ${door.spec.name} swung open, slowly, the whole way round`, `Watched the ${door.spec.name} open wide. It took its time`, `The ${door.spec.name} was opening, and it didn't stop`]),
+        heard: note(g, "gape", "gape heard", ["A door opening, for a long time", "Hinges, slow, and they went on and on", "Heard a door go wide open, slowly"], ["That long creak again"]),
+        sight: 1.2,
+        sound: 0.95,
+        jolt: 0.1,
+        sounding: () => door.isMoving,
+        ending: { done: () => !door.isMoving, after: 0.4 },
       };
     },
   },
@@ -1105,7 +1294,7 @@ export const ACTIONS: Action[] = [
       // It starts out of sight, but may come flying into it.
       const seen = isReturned ? note(g, "mimic", "mimic returned", [`The ${name} I threw came flying back`, `I threw the ${name}. Something threw it back`], ["It threw that back, too"]) : undefined;
       const heard = note(g, "mimic", "mimic heard", ["I threw something. Then something else did", "Something landed, just after mine had", "I threw something. There was a second thud, right after"], ["I threw something, and it did it again", "It threw something after me again"]);
-      return { at: item.mesh.position, seen, heard, sound: MIMIC_SOUND, jolt: 0.3, sounding: () => clock.time - since > LANDS_BY || item.isResting, ending: { done: () => item.isResting || item.held, after: 0.3 } };
+      return { at: item.mesh.position, seen, heard, sound: MIMIC_SOUND, jolt: 0.3, sounding: () => clock.time - since > LANDS_BY || item.isDone, ending: { done: () => item.isDone, after: 0.3 } };
     },
   },
   {
@@ -1172,7 +1361,7 @@ export const ACTIONS: Action[] = [
       const { audio, clock, player } = g.world;
       const doors = doorsAround(g);
       const { room } = player;
-      for (const door of doors) if (door.isOpen) door.close();
+      for (const door of doors) if (door.isOpen) door.shove(0.6);
       // Doors wait for whoever's in their way, so they may get out, or stop it.
       const bolt = (tries: number) => {
         if (player.room !== room || doors.some((d) => d.isOpen)) return;

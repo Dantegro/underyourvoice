@@ -8,7 +8,7 @@ The title is **Under Your Voice**. Nobody has checked yet whether it's taken.
 
 - **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed.
 - **Flashlight recovery**: after "My flashlight died" it comes back by itself in 2-5 seconds. Intended, because losing it for good would be annoying.
-- **Arriving**: the player starts outside and can't open the front door until dispatch's opening call and mic check are over. The text may still be up. The ghost's grace period and the report's times start when they step in.
+- **Arriving**: the player starts outside and can't open the front door until dispatch's opening call and mic check are over. The text may still be up. E hurries the opening words, though not the mic check. The ghost's grace period and the report's times start when they step in.
 - **Jump scare warnings**: an option in the menu, off by default. Before the ghost shows itself it holds still through a 3 second countdown, and its sting is half as loud. Only for the figure, inside or at a window. It may not be able to appear once the countdown ends, so a warning can come to nothing.
 - **Front door**: shuts behind the player, so that leaving always means using it and an angry ghost can still hold it. That's for the rules, not a scare.
 - **Room names**: each shows at the top of the screen on the first visit. The hallway's waits until they come back to it from another room, because it's where they come in.
@@ -347,8 +347,34 @@ Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`, `src/pictures.ts`. Deca
 
 Where: `src/nerves.ts`, `Heart.startle` and `Heart.updateLight` in `src/heart.ts`.
 
+## How things behave
+
+The house used to be looked at more than touched: things were balls in a world of boxes, doors were open or shut, and nothing else moved.
+
+- **Loose things** (`body.ts`) have weight and a shape. They tip off edges, roll, come to lie on whichever side they land on, and knock each other over. Walking into one kicks it, and a door shoves it.
+- **Glass and china break** when thrown hard, and the pieces stay. Three of fifteen things can, so the ghost isn't left with nothing to throw.
+- **E puts things down** on whatever's looked at, upright. Otherwise it lets go of them.
+- **Doors** have weight. Held, E eases one open and stops where it's let go, which is nearly silent: for looking around one, and for being looked for. So a tap acts as the key comes up. Not the front door. Found half open, a tap pushes it on and holding pulls it shut.
+- **The ghost's doors don't move like the player's.** Theirs are opened by a hand, smoothly and all the way. Its are flung: they fly, come off their stop, swing to and fro, and hang, all the way open only one time in ten. Shut, they may come back off the frame before the latch gets them. The harder for how nasty it is.
+  - **A crack** (`crack`): 8 to 15 cm, with hardly a click. Only noted if it's within about 3.5 m, lit, and looked straight at for half a second while it moves. If they'd shut it themselves it can be found for a while afterwards, after a second's look from as near. Never by ear.
+  - **Slowly wide** (`gape`): five or six seconds, creaking, to between 60 and 86%. From the second stage.
+- **The walkie-talkie and hand stay blocky.** A rounded, textured version was tried: the fingers looked like bones, and it was neither cartoon nor real.
+- **Cupboards, drawers, the fridge, the oven and the machines** open (`openables.ts`, `leaf` and `drawer` in `furniture.ts`). Nothing in them is needed. Nothing bumps into them.
+- **Taps are dry**, as dispatch says the water's off. Trying one only knocks in the pipes. They run for the ghost alone, until somebody turns them off.
+- **Curtains** ripple in a draft and when walked past, and not at all for `behind`, which is how it's noticed.
+- **Lamps** take a moment to light up and go dark, redder while they do. A switch's lever moves even when its lamp is dead.
+
+The ghost uses them: `rummage` opens or shuts one it's near, `water` sets a tap running, `play` is a few low notes on the piano and never a tune, and `ransack` leaves everything in a room open without a sound, for whoever comes back. That's at most twice a visit, from the second stage.
+
+How it all feels needs playing: the weight of things, how loud easing a door should be, and whether kicking things is a nuisance.
+
 ## How it's seen
 
+- **Colour**: a little warm, like a night light on low, with some blue left in the dark. 5% grain. The hold still drains it.
+- **Text** that could be the radio's is a warm green with a slight glow. Room names keep their own colour. Kinds of text differ in brightness and lettering too, not only in colour.
+- **Edges** are all taken off a little (`bevelled`), so that they catch the light.
+- **Bright light** is eased off as a whole colour (`easeOff` in `lens.ts`). Babylon cuts off red, green and blue one at a time, which left rainbow rings where lamp and flashlight met.
+- **A lit lamp** lights the ceiling and corners a little as well, as light off the floor would.
 - **Camera**: flat, natural or bodycam, in the menu. The last two bend the picture as a real lens does, and what the bending crops doesn't count as seen. Bodycam is the default. It began wider, darker at the edges and shakier, which looked best but made the player queasy after a while, so it was brought halfway back toward natural.
 - **Camera movement**: steps, leaning, breathing, and shaking with fear. It can be turned down to nothing, for motion sickness.
 - **Flashlight**: held at chest height and a little behind the view, with a real beam's pattern. Light that comes back off a near surface fills in the room.

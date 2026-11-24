@@ -1,6 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
 import type { Room } from "./house";
-import type { Kit } from "./kit";
+import { Kit } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
 import { ART, drawTexture, MARK, shade } from "./textures";
@@ -227,10 +227,12 @@ function overCorner(s: Scene, where: Corner, draw: (k: Kit) => void) {
   else k.place([room.minX, 0, 12.42], Math.PI / 2, () => draw(k));
 }
 
-function onFridge(s: Scene, draw: (k: Kit) => void) {
-  const { kitchen } = s.world.house.rooms;
-  const k = s.kit(kitchen);
-  k.place([kitchen.maxX - 0.694, 0, 9.45], -Math.PI / 2, () => draw(k));
+/** On one of its doors, whose lower left corner is the origin. */
+function onFridge(s: Scene, door: "fridge" | "freezer", draw: (k: Kit) => void) {
+  const { house, openables } = s.world;
+  const k = new Kit(s.world.scene, house.finishes);
+  k.place([0, 0, 0.005], 0, () => draw(k));
+  openables.find((o) => o.name === door)?.attach(k);
 }
 
 /** On the nightstand, beside the music box, for whoever had the bedroom. */
@@ -297,13 +299,13 @@ const HOMES: Record<Household, (s: Scene, where: Corner) => void> = {
 };
 
 const ON_FRIDGE: Record<Household, (s: Scene) => void> = {
-  family: (s) => onFridge(s, (k) => {
-    k.picture("art", ART.drawings[2], [-0.1, 1.5, 0], 0.26, 0.22, 0.06);
-    k.picture("art", ART.drawings[1], [0.02, 0.98, 0], 0.24, 0.24, -0.1);
-  }),
-  elderly: (s) => onFridge(s, (k) => k.picture("art", ART.typed, [0, 1.5, 0], 0.18, 0.24, 0.05)),
-  lodger: (s) => onFridge(s, (k) => k.picture("art", pick(ART.papers), [0, 1.5, 0], 0.2, 0.26, -0.05)),
-  nurse: (s) => onFridge(s, (k) => k.picture("art", ART.typed, [0, 1.5, 0], 0.2, 0.26, 0.03)),
+  family: (s) => {
+    onFridge(s, "freezer", (k) => k.picture("art", ART.drawings[2], [0.24, 0.26, 0], 0.26, 0.22, 0.06));
+    onFridge(s, "fridge", (k) => k.picture("art", ART.drawings[1], [0.36, 0.92, 0], 0.24, 0.24, -0.1));
+  },
+  elderly: (s) => onFridge(s, "freezer", (k) => k.picture("art", ART.typed, [0.34, 0.26, 0], 0.18, 0.24, 0.05)),
+  lodger: (s) => onFridge(s, "freezer", (k) => k.picture("art", pick(ART.papers), [0.34, 0.26, 0], 0.2, 0.26, -0.05)),
+  nurse: (s) => onFridge(s, "freezer", (k) => k.picture("art", ART.typed, [0.34, 0.26, 0], 0.2, 0.26, 0.03)),
 };
 
 /** Something of theirs, in the room it happened in. It's all there is to say whose room that was. */

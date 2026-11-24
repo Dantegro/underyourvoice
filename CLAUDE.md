@@ -32,6 +32,8 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Shaders of our own write linear colour, because the lens pipeline turns it into what's shown. Anything that stores it on the way needs half floats, or the dark bands.
 - The ambient occlusion (`corners` in `main.ts`) has to be attached before the lens pipeline, and the bent lens last.
 - `ViewMotion` moves the camera only while a frame is drawn. Nothing may keep a camera position or rotation read during rendering.
+- What's aimed at in furniture has to reach out past its invisible solid, or the solid is hit first.
+- `easeOff` in `lens.ts` rewrites a line of Babylon's standard shader. If an update changes that line, it warns in the console.
 - `?weather=clear|fog|rain|storm` picks the weather in dev.
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.

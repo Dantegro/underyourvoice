@@ -43,6 +43,24 @@ Effect.ShadersStore.bentLensFragmentShader = `
     gl_FragColor = vec4(color, 1.0);
   }`;
 
+/**
+ * Materials cut each colour off at 1 on its own, so a warm light too many went white, then blue and green, in rings. Past
+ * here the whole colour is eased off together, which keeps what colour it is.
+ */
+const { ShadersStore } = Effect;
+const eased = ShadersStore.defaultPixelShader
+  .replace("void main(void) {", `vec3 easeOff(vec3 c) {
+    float most = max(c.r, max(c.g, c.b));
+    if (most <= 0.72) return max(c, 0.0);
+    float eased = 0.72 + 0.28 * (1.0 - exp((0.72 - most) / 0.28));
+    return mix(c * (eased / most), vec3(eased), 0.1 * smoothstep(1.0, 2.5, most));
+  }
+  void main(void) {`)
+  .replaceAll(/finalDiffuse=clamp\((.+?),0\.0,1\.0\)\*baseColor/g, "finalDiffuse=easeOff($1)*baseColor");
+// Only as a whole: half of it wouldn't compile.
+if (eased.includes("vec3 easeOff") && eased.includes("finalDiffuse=easeOff")) ShadersStore.defaultPixelShader = eased;
+else console.warn("Babylon's shader has changed, so bright light will band again");
+
 /** What the picture is seen through. */
 export class Lens {
   /** How much of the unbent picture is left at the middle of the sides and of the top, 0..1. */

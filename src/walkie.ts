@@ -292,6 +292,8 @@ export class Walkie {
   private isTalkedFor = false;
   private order: Order | null = null;
   private orderDone = false;
+  /** Dispatch's opening words haven't finished, which is the only part that can be hurried. */
+  isOpening = true;
   private ordersGiven = 0;
 
   constructor(
@@ -308,7 +310,10 @@ export class Walkie {
     clock.after(3, () =>
       this.receive({
         line: `${CALL_SIGN}, ${this.dispatch.opening()}`,
-        ended: () => this.micCheck(),
+        ended: () => {
+          this.isOpening = false;
+          this.micCheck();
+        },
       }),
     );
 
@@ -1416,6 +1421,7 @@ export class Walkie {
       this.showSaid(speech, speech.text + speech.cue);
       this.speech = null;
       if (!impostor) audio.squelch();
+      speech.cutStatic(); // it's still going if the clock was hurried
       reply.ended?.();
     });
   }

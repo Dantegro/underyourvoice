@@ -1,5 +1,5 @@
-import type { Finish, Kit } from "./kit";
-import { MARK, shade } from "./textures";
+import type { Finish, Kit, OpenableSpec, Vec } from "./kit";
+import { ART, MARK, shade } from "./textures";
 
 // Furniture is drawn with its back on local z = 0, its front toward +z, and x = 0 in the middle. Chairs and tables are
 // centred on the origin instead.
@@ -10,26 +10,103 @@ const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.len
 const BRASS = "#6f5c33";
 const BOOKS = ["#4a2620", "#24342a", "#2a2c40", "#4d3b22", "#3a2a35", "#5c5340", "#1f1d1a"];
 
+/** How far out from its front something that opens can be taken hold of, past whatever is solid there. */
+const HANDHOLD = 0.05;
+
+type Draw = (own: Kit) => void;
+
+/** A drawer whose front has its lower left corner at `x`, `y` and its face at `z`. `handle` is drawn around the middle of its face. */
+export function drawer(k: Kit, [x, y, z]: Vec, width: number, height: number, depth: number, color: string, handle: Draw, { finish = "wood" as Finish, ajar = 0, thick = 0.03 } = {}) {
+  const slide = depth * 0.72;
+  k.place([x + width / 2, y, z], 0, () =>
+    k.opens({ kind: "drawer", name: "drawer", by: slide, ajar: ajar / slide, from: [-width / 2, 0, -0.03], to: [width / 2, height, HANDHOLD] }, (own) => {
+      const w = width / 2;
+      own.box(finish, [-w, 0, -thick], [w, height, 0], color);
+      const inner = finish === "shiny" ? "#3c3f3a" : "#4a3a29";
+      own.box("wood", [-w + 0.02, 0.012, -depth], [w - 0.02, 0.022, -thick], inner);
+      for (const side of [-w + 0.02, w - 0.032]) own.box("wood", [side, 0.012, -depth], [side + 0.012, height * 0.72, -thick], inner);
+      own.box("wood", [-w + 0.02, 0.012, -depth], [w - 0.02, height * 0.72, -depth + 0.012], inner);
+      // What's been left in it.
+      if (Math.random() < 0.6) for (let i = 0; i < 1 + Math.random() * 3; i++) own.flat("art", pick([...ART.papers, ART.typed]), [rand(-w * 0.4, w * 0.4), 0.024 + i * 0.001, -depth * rand(0.35, 0.65)], Math.min(0.16, width * 0.4), Math.min(0.22, depth * 0.5), rand(0, 6), "#a89f88");
+      if (Math.random() < 0.4) own.box("cloth", [-w * 0.6, 0.022, -depth * 0.8], [w * rand(0, 0.5), 0.022 + height * 0.3, -depth * 0.4], pick(["#6b6350", "#57493a", "#7a7562"]));
+      own.place([0, height / 2, 0], 0, () => handle(own));
+    }),
+  );
+}
+
+/** A small door, hinged at its low or its high x, with its lower left corner at `x`, `y` and its face at `z`. `draw` has its own lower left corner as its origin, and its face at z = 0. */
+export function leaf(k: Kit, [x, y, z]: Vec, width: number, height: number, hinge: "low" | "high", name: string, draw: Draw, more: Partial<OpenableSpec> = {}) {
+  const left = hinge === "low";
+  k.place([left ? x : x + width, y, z], 0, () =>
+    k.opens({ kind: "door", name, by: left ? -1.75 : 1.75, from: [left ? 0 : -width, 0, -0.03], to: [left ? width : 0, height, HANDHOLD], ...more }, (own) =>
+      own.place([left ? 0 : -width, 0, 0], 0, () => draw(own)),
+    ),
+  );
+}
+
+/** A box with nothing in front, and whatever shelves it has. */
+export function carcass(k: Kit, finish: Finish, [x1, y1, z1]: Vec, [x2, y2, z2]: Vec, color: string, shelves: number[] = [], inside = shade(color, 0.5)) {
+  const t = 0.02;
+  k.box(finish, [x1, y1, z1], [x1 + t, y2, z2], color);
+  k.box(finish, [x2 - t, y1, z1], [x2, y2, z2], color);
+  k.box(finish, [x1 + t, y1, z1], [x2 - t, y1 + t, z2], color);
+  k.box(finish, [x1 + t, y2 - t, z1], [x2 - t, y2, z2], color);
+  k.box(finish, [x1 + t, y1 + t, z1], [x2 - t, y2 - t, z1 + t], inside);
+  for (const y of shelves) k.box(finish, [x1 + t, y, z1 + t], [x2 - t, y + 0.016, z2 - 0.04], inside);
+}
+
+/** What's on a shelf nobody has cleared. */
+export function clutter(k: Kit, from: number, to: number, y: number, z: number, room: number, odds = 0.6) {
+  for (let x = from + 0.07; x < to - 0.05; x += rand(0.11, 0.2)) {
+    if (Math.random() > odds) continue;
+    const high = Math.min(room - 0.03, rand(0.08, 0.2));
+    const kind = Math.random();
+    if (high < 0.04) continue;
+    if (kind < 0.45) k.cylinder("shiny", [x, y, z + rand(-0.04, 0.04)], high, rand(0.06, 0.09), pick(["#6f7a6a", "#7d6f52", "#8d897a", "#4d3a33"]));
+    else if (kind < 0.75) k.box("matte", [x - 0.05, y, z - 0.06], [x + 0.05, y + high, z + 0.05], pick(["#6b5840", "#57493a", "#4c5149"]));
+    else k.box("cloth", [x - 0.06, y, z - 0.09], [x + 0.06, y + high * 0.5, z + 0.08], pick(["#8a8370", "#7a7562", "#6b6350"]));
+  }
+}
+
 /** Cabinet or chest of drawers: a grid of doors or drawers with a knob each. */
 export function chest(k: Kit, name: string, width: number, depth: number, height: number, color: string, columns: number, rows: number, finish: Finish = "wood") {
   k.solid(name, [-width / 2, 0, 0], [width / 2, height, depth]);
   const w = width / 2;
-  k.box(finish, [-w, 0.07, 0], [w, height - 0.03, depth - 0.02], color);
-  k.box(finish, [-w + 0.03, 0, 0], [w - 0.03, 0.07, depth - 0.05], shade(color, 0.6));
-  k.box(finish, [-w - 0.015, height - 0.03, 0], [w + 0.015, height, depth + 0.01], shade(color, 1.15));
   const cellW = (width - 0.04) / columns;
   const cellH = (height - 0.03 - 0.11) / rows;
+  if (rows > 1) k.box(finish, [-w, 0.07, 0], [w, height - 0.03, depth - 0.02], color);
+  else {
+    const levels = height > 1.5 ? [0.45, 0.85, 1.25, 1.6] : [height * 0.48];
+    carcass(k, finish, [-w, 0.07, 0], [w, height - 0.03, depth - 0.02], color, levels);
+    for (let col = 1; col < columns; col++) k.box(finish, [-w + 0.02 + col * cellW - 0.012, 0.09, 0.02], [-w + 0.02 + col * cellW + 0.012, height - 0.05, depth - 0.021], shade(color, 0.7));
+    for (let col = 0; col < columns; col++) for (const y of [0.09, ...levels.map((l) => l + 0.016)]) clutter(k, -w + 0.04 + col * cellW, -w + col * cellW + cellW, y, depth * 0.45, 0.3, 0.45);
+  }
+  k.box(finish, [-w + 0.03, 0, 0], [w - 0.03, 0.07, depth - 0.05], shade(color, 0.6));
+  k.box(finish, [-w - 0.015, height - 0.03, 0], [w + 0.015, height, depth + 0.01], shade(color, 1.15));
   for (let col = 0; col < columns; col++) {
     for (let row = 0; row < rows; row++) {
       const x = -w + 0.02 + col * cellW;
       const y = 0.09 + row * cellH;
       // Not everything was pushed all the way in.
       const ajar = rows > 1 && Math.random() < 0.15 ? rand(0.02, 0.06) : 0;
-      k.box(finish, [x + 0.012, y + 0.012, depth - 0.03], [x + cellW - 0.012, y + cellH - 0.012, depth + ajar], shade(color, 1.08));
+      const [wide, high] = [cellW - 0.024, cellH - 0.024];
       const inset = Math.min(cellW, cellH) * 0.18;
-      k.box(finish, [x + inset, y + inset, depth - 0.02], [x + cellW - inset, y + cellH - inset, depth + ajar + 0.008], shade(color, 0.9));
-      const knobs = rows > 1 ? (cellW > 0.5 ? [0.25, 0.75] : [0.5]) : [col % 2 ? 0.1 : 0.9];
-      for (const at of knobs) k.ball("shiny", [x + cellW * at, y + cellH * 0.55, depth + ajar + 0.022], 0.032, BRASS);
+      const knob = (own: Kit, at: number, up: number) => {
+        own.rod("shiny", [at, up, 0], [at, up, 0.02], 0.014, shade(BRASS, 0.8));
+        own.ball("shiny", [at, up, 0.026], 0.032, BRASS);
+      };
+      if (rows > 1) {
+        drawer(k, [x + 0.012, y + 0.012, depth], wide, high, depth - 0.05, shade(color, 1.08), (own) => {
+          own.box(finish, [-wide / 2 + inset, -high / 2 + inset, -0.01], [wide / 2 - inset, high / 2 - inset, 0.008], shade(color, 0.9));
+          for (const at of cellW > 0.5 ? [-0.25, 0.25] : [0]) knob(own, cellW * at, 0.02);
+        }, { finish, ajar });
+      } else {
+        leaf(k, [x + 0.012, y + 0.012, depth], wide, high, col % 2 ? "high" : "low", "cupboard", (own) => {
+          own.box(finish, [0, 0, -0.028], [wide, high, 0], shade(color, 1.08));
+          own.box(finish, [inset, inset, -0.01], [wide - inset, high - inset, 0.008], shade(color, 0.9));
+          knob(own, cellW * (col % 2 ? 0.1 : 0.9) - 0.012, high * 0.55);
+        });
+      }
     }
   }
 }

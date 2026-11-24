@@ -1,8 +1,9 @@
-import { BoundingBox, Color3, Matrix, MeshBuilder, Quaternion, StandardMaterial, Vector3, type Mesh } from "./babylon";
+import { BoundingBox, Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3 } from "./babylon";
+import { Body, type Make, type Obstacle } from "./body";
 import { Door } from "./door";
 import { FENCE } from "./exterior";
 import { lightIn, type Room } from "./house";
-import { Kit, type Finish } from "./kit";
+import { bevelled, Kit, type Finish } from "./kit";
 import type { Material } from "./samples";
 import { ART } from "./textures";
 import type { Interactable, World } from "./world";
@@ -16,22 +17,58 @@ function paint(world: World, mesh: Mesh, color: string, glow = "#000000") {
   mesh.receiveShadows = true;
 }
 
+/** How far a switch's lever tips, and how fast. */
+const LEVER = 0.5;
+const LEVER_SPEED = 14;
+
 export class LightSwitch implements Interactable {
   readonly mesh: Mesh;
+  private lever: Mesh;
+  private isUp = false;
+  private wasLit = false;
 
   constructor(
     private world: World,
     readonly room: Room,
     position: Vector3,
   ) {
-    // Thin side against whichever wall it's on.
-    const onSideWall = Math.min(position.x - room.minX, room.maxX - position.x) < 0.05;
-    const [width, depth] = onSideWall ? [0.05, 0.1] : [0.1, 0.05];
-    this.mesh = MeshBuilder.CreateBox("switch", { width, height: 0.16, depth }, world.scene);
-    this.mesh.position.copyFrom(position);
+    // Against whichever wall it's on, facing the room.
+    const walls: [number, number][] = [[position.x - room.minX, Math.PI / 2], [room.maxX - position.x, -Math.PI / 2], [position.z - room.minZ, 0], [room.maxZ - position.z, Math.PI]];
+    const [away, yaw] = walls.sort(([a], [b]) => a - b)[0];
+    const box = (name: string, w: number, h: number, d: number, color: string, glow?: string) => {
+      const mesh = new Mesh(name, world.scene);
+      bevelled(w, h, d, 0.005).applyToMesh(mesh);
+      paint(world, mesh, color, glow);
+      room.light.includedOnlyMeshes.push(mesh);
+      return mesh;
+    };
     // Faint glow so switches can be found in the dark.
-    paint(world, this.mesh, "#c9c4b4", "#1c1608");
-    room.light.includedOnlyMeshes.push(this.mesh);
+    this.mesh = box("switch", 0.085, 0.13, 0.02, "#c9c4b4", "#1c1608");
+    this.mesh.position.copyFrom(position);
+    this.mesh.position.addInPlaceFromFloats((0.01 - away) * Math.sin(yaw), 0, (0.01 - away) * Math.cos(yaw));
+    this.mesh.rotation.y = yaw;
+    this.lever = box("switch-part", 0.012, 0.034, 0.014, "#d8d2be", "#241c0a");
+    this.lever.setPivotPoint(new Vector3(0, 0, -0.006));
+    this.lever.position.z = 0.016;
+    this.lever.rotation.x = LEVER;
+    // Its slot and screws.
+    const kit = new Kit(world.scene, world.house.finishes);
+    kit.box("matte", [-0.012, -0.022, 0.0085], [0.012, 0.022, 0.0125], "#1a1712");
+    for (const y of [0.048, -0.048]) kit.rod("matte", [0, y, 0.009], [0, y, 0.012], 0.009, "#6d675a");
+    for (const part of [this.lever, ...kit.build([room])]) {
+      part.parent = this.mesh;
+      part.isPickable = false;
+    }
+  }
+
+  /** The lever shows how it was left, dead lamp or not. */
+  update(dt: number) {
+    if (this.room.lit !== this.wasLit) this.isUp = this.wasLit = this.room.lit;
+    const to = this.isUp ? -LEVER : LEVER;
+    if (this.lever.rotation.x === to) return;
+    const step = LEVER_SPEED * dt;
+    const left = to - this.lever.rotation.x;
+    this.lever.rotation.x = Math.abs(left) <= step ? to : this.lever.rotation.x + Math.sign(left) * step;
   }
 
   label() {
@@ -39,8 +76,10 @@ export class LightSwitch implements Interactable {
   }
 
   interact() {
-    if (this.room.dead) this.world.audio.deadClick(this.mesh.position);
-    else {
+    if (this.room.dead) {
+      this.isUp = !this.isUp;
+      this.world.audio.deadClick(this.mesh.position);
+    } else {
       this.room.setLit(!this.room.lit);
       this.world.audio.click(this.mesh.position);
     }
@@ -172,76 +211,153 @@ export class FrontDoor extends Door {
 /** Seconds the front door stays open for someone who's still on their way to it. */
 const WAITS_FOR_THEM = 8;
 const DARK_WOOD = "#2a1d14";
-const GRAVITY = 9.8;
-const BOUNCE = 0.35;
-const MAX_STEP = 1 / 30;
+/** The floors, in two pieces: one piece for each room would leave seams for things to trip on. */
+const FLOORS = [new BoundingBox(new Vector3(-9.6, -0.6, 4.4), new Vector3(6.7, 0, 15)), new BoundingBox(new Vector3(-5.2, -0.6, -0.2), new Vector3(6.7, 0, 4.4))];
 /** The ground outside. */
 const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
 /** Anything that comes to rest above this is on the roof. */
 const OUT_OF_REACH = 2.6;
-const AXES = ["x", "y", "z"] as const;
+/** Seconds between one knock and the next, and how hard one has to be to be heard, in metres a second. */
+const KNOCK_GAP = 0.07;
+const HEARD_FROM = 0.75;
+/** Breaks what breaks, in metres a second. */
+const BREAKS = 4.3;
+const SHARDS = 16;
+/** Faster than this, something that rolls can be heard rolling, and how far it turns between one sound of it and the next. */
+const ROLLS_FROM = 2.5;
+const ROLL_STEP = 1.7;
+/** How near things have to be to knock into each other, as a share of how far out they go, and how fast. */
+const TOUCHING = 0.8;
+const KNOCKS_FROM = 0.2;
+/** A thrown thing that weighs this much or less goes as fast as anything can be thrown. */
+const THROWN_WELL = 0.4;
+/** The player's feet, from the middle, and the height below which things are in their way. */
+const FEET = 0.3;
+const UNDERFOOT = 0.4;
+const KICKS = 1.15;
 
-/** What each sounds like it's made of. */
-const MADE_OF: Record<string, Material> = {
-  can: "metal",
-  "paint tin": "metal",
-  candlestick: "metal",
-  "thimble tin": "metal",
-  goblet: "metal",
-  bell: "metal",
-  kettle: "metal",
-  bottle: "glass",
-  jar: "glass",
-  mug: "glass",
-  book: "paper",
-  ball: "rubber",
-  doll: "cloth",
-  "music box": "wood",
-  "photo frame": "wood",
+interface Kind extends Make {
+  material: Material;
+  breaks?: string;
+}
+const kind = (material: Material, mass: number, bounce: number, grip: number, drag: number, more: Partial<Kind> = {}): Kind => ({ material, mass, bounce, grip, drag, ...more });
+const KINDS: Record<string, Kind> = {
+  can: kind("metal", 0.3, 0.34, 0.35, 0.7),
+  "paint tin": kind("metal", 1.6, 0.2, 0.45, 1.2),
+  candlestick: kind("metal", 0.9, 0.25, 0.4, 1.2),
+  "thimble tin": kind("metal", 0.2, 0.36, 0.35, 0.8),
+  goblet: kind("metal", 0.35, 0.32, 0.35, 0.9),
+  bell: kind("metal", 0.4, 0.3, 0.35, 1),
+  kettle: kind("metal", 1.1, 0.22, 0.45, 1.6),
+  bottle: kind("glass", 0.5, 0.3, 0.3, 0.6, { breaks: "#2c4d35" }),
+  jar: kind("glass", 0.5, 0.28, 0.35, 0.8, { breaks: "#8d8464" }),
+  mug: kind("glass", 0.35, 0.25, 0.4, 1.2, { breaks: "#b5ad9a" }),
+  book: kind("paper", 0.6, 0.06, 0.7, 5),
+  ball: kind("rubber", 0.3, 0.74, 0.75, 0.5, { ball: 0.11 }),
+  doll: kind("cloth", 0.5, 0.1, 0.75, 4),
+  "music box": kind("wood", 0.7, 0.16, 0.5, 3),
+  "photo frame": kind("wood", 0.35, 0.2, 0.5, 3),
 };
+
+/** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned. */
+function obstaclesNear(world: World, at: Vector3, within: number) {
+  const near: Obstacle[] = [];
+  const add = ({ minimumWorld: min, maximumWorld: max }: BoundingBox) => {
+    if (at.x > min.x - within && at.x < max.x + within && at.y > min.y - within && at.y < max.y + within && at.z > min.z - within && at.z < max.z + within) near.push({ min, max });
+  };
+  for (const mesh of world.house.solids) if (mesh.name !== "floor") add(mesh.getBoundingInfo().boundingBox);
+  for (const window of world.windows) add(window.mesh.getBoundingInfo().boundingBox);
+  for (const box of [...FLOORS, LAWN]) add(box);
+  for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
+  return near;
+}
+
+/** Where a loose thing could get to in a moment, so that what's in its way is only looked for once. */
+const roams = (body: Body, dt: number) => body.reach + 0.05 + (body.velocity.length() + 9.8 * dt) * dt;
+
+/** A piece of something that broke. Nothing can be done with it. */
+class Shard {
+  private body: Body;
+  private resting = false;
+
+  constructor(
+    private world: World,
+    private mesh: Mesh,
+    at: Vector3,
+    velocity: Vector3,
+  ) {
+    mesh.position.copyFrom(at);
+    mesh.rotationQuaternion = Quaternion.RotationYawPitchRoll(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    this.body = new Body(mesh.position, mesh.rotationQuaternion, mesh, kind("glass", 0.02, 0.35, 0.4, 2));
+    this.body.velocity.copyFrom(velocity);
+    this.body.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).scaleInPlace(40);
+  }
+
+  update(dt: number) {
+    if (this.resting) return;
+    const { body, mesh, world } = this;
+    this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(body, dt)));
+    lightIn(world.isIndoors(mesh.position) ? world.roomAt(mesh.position) : null, world.rooms, mesh);
+    if (mesh.position.y < -2) {
+      this.resting = true;
+      mesh.setEnabled(false);
+    }
+  }
+}
 
 /** A small object that can be carried and thrown. */
 export class Item implements Interactable {
-  readonly velocity = new Vector3();
   held = false;
   private resting = true;
+  private broken = false;
   private thrownByPlayer = false;
   private home: Vector3;
-  /** Radians a second. */
-  private readonly spin = new Vector3();
+  private readonly body: Body;
   private readonly turned = new Quaternion();
-  /** How it's coming to lie, once it has stopped. */
-  private lying: { turned: Quaternion; y: number } | null = null;
-  private readonly corners: Vector3[];
+  private readonly kind: Kind;
+  private shards: Shard[] = [];
+  private nextKnock = 0;
+  private rolled = 0;
+  /** Where the hand was, and how fast it's going, while it's carried. */
+  private readonly swung = new Vector3();
 
   constructor(
     private world: World,
     readonly mesh: Mesh,
     position: Vector3,
-    private radius: number,
   ) {
-    mesh.position.copyFrom(position);
+    this.kind = KINDS[mesh.name];
     mesh.rotationQuaternion = this.turned;
-    this.corners = mesh.getBoundingInfo().boundingBox.vectors.map((v) => v.clone());
-    this.home = position.clone();
+    this.body = new Body(mesh.position, this.turned, mesh, this.kind);
+    mesh.position.copyFrom(position).y += this.body.hangs() + 0.004;
+    // Let down onto whatever is really there.
+    for (let i = 0; i < 90 && !this.body.update(1 / 60, obstaclesNear(world, mesh.position, this.body.reach + 0.2)); i++);
+    this.home = mesh.position.clone();
     this.updateLighting();
   }
 
+  get velocity() {
+    return this.body.velocity;
+  }
+
   get material() {
-    return MADE_OF[this.mesh.name];
+    return this.kind.material;
   }
 
   get isResting() {
-    return this.resting && !this.held;
+    return this.resting && !this.held && !this.broken;
   }
 
-  /** Turns what has a face toward something. */
+  /** It isn't going anywhere, or there's nothing left of it to. */
+  get isDone() {
+    return this.resting || this.held || this.broken;
+  }
+
+  /** Turns what has a face toward something, stood up where it lay. */
   face(p: Vector3) {
-    const before = this.lowest(this.turned);
-    this.lying = null;
+    const before = this.body.hangs();
     Quaternion.RotationYawPitchRollToRef(Math.atan2(p.x - this.mesh.position.x, p.z - this.mesh.position.z), 0, 0, this.turned);
-    // Stood up where it lay.
-    this.mesh.position.y += before - this.lowest(this.turned);
+    this.mesh.position.y += this.body.hangs() - before;
   }
 
   label() {
@@ -254,8 +370,34 @@ export class Item implements Interactable {
 
   pickUp() {
     this.held = true;
-    this.lying = null;
     this.mesh.isPickable = false;
+    this.swung.setAll(0);
+  }
+
+  /** Carried: it follows the hand, turns upright the way they face, and swings as they move. */
+  carry(to: Vector3, yaw: number, dt: number) {
+    const { position } = this.mesh;
+    const before = position.clone();
+    // Heavier things lag.
+    Vector3.LerpToRef(position, to, 1 - Math.exp((-15 * dt) / (0.8 + 0.4 * this.kind.mass)), position);
+    Vector3.LerpToRef(this.swung, position.subtract(before).scaleInPlace(1 / Math.max(0.001, dt)), 1 - Math.exp(-10 * dt), this.swung);
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    const lean = (v: number) => Math.max(-0.5, Math.min(0.5, v * 0.12));
+    const upright = Quaternion.RotationYawPitchRoll(yaw, lean(-this.swung.x * sin - this.swung.z * cos), lean(this.swung.x * cos - this.swung.z * sin));
+    Quaternion.SlerpToRef(this.turned, upright, 1 - Math.exp(-9 * dt), this.turned);
+  }
+
+  /** Stood upright on a surface. */
+  setDown(on: Vector3, yaw: number) {
+    Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, this.turned);
+    this.mesh.position.copyFrom(on).y += this.body.hangs() + 0.006;
+    this.launch(Vector3.Zero(), true);
+  }
+
+  /** Let go of, or thrown: light things go faster. */
+  letGo(throwing: Vector3 | null) {
+    if (!throwing) return this.launch(this.swung.scale(0.8), true);
+    this.launch(throwing.scale(Math.min(1, THROWN_WELL / this.kind.mass) ** 0.3), true);
   }
 
   launch(velocity: Vector3, byPlayer: boolean) {
@@ -264,53 +406,140 @@ export class Item implements Interactable {
     this.mesh.isPickable = true;
     this.thrownByPlayer = byPlayer;
     this.velocity.copyFrom(velocity);
-    this.lying = null;
+    this.body.wake();
     const speed = velocity.length();
-    this.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).scaleInPlace(5 * speed);
-    this.spin.x += velocity.z * 2;
-    this.spin.z -= velocity.x * 2;
+    const { spin } = this.body;
+    spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).scaleInPlace(2.4 * speed);
+    spin.x += velocity.z * 1.2;
+    spin.z -= velocity.x * 1.2;
   }
 
   update(dt: number) {
-    if (!this.isResting) this.updateLighting();
-    if (!this.held && !this.resting) this.tumble(dt);
-    if (this.lying && this.isResting) this.settle(dt, this.lying);
-    // Short steps: on a slow frame gravity alone would add enough speed to keep bouncing.
-    for (let left = dt; left > 1e-6 && !this.held && !this.resting; left -= MAX_STEP) this.step(Math.min(left, MAX_STEP));
+    for (const shard of this.shards) shard.update(dt);
+    if (this.broken) return;
+    if (this.held) return this.updateLighting();
+    this.underfoot();
+    if (this.resting && this.isSwept()) this.wake(false);
+    if (this.resting) return;
+    const { body, mesh } = this;
+    this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(body, dt)));
+    this.updateLighting();
+    this.knockInto();
+    this.sound(dt);
+    if (this.isLost) this.putBack();
   }
 
-  private tumble(dt: number) {
-    const speed = this.spin.length();
-    if (speed < 0.01) return;
-    Quaternion.RotationAxis(this.spin.scale(1 / speed), speed * dt).multiplyToRef(this.turned, this.turned);
-    this.turned.normalize();
+  private wake(byPlayer: boolean) {
+    if (this.resting) this.thrownByPlayer = byPlayer;
+    this.resting = false;
+    this.body.wake();
   }
 
-  /** The nearest way of lying flat on one of its sides, and how high it then sits. */
-  private lieDown() {
-    const m = new Matrix();
-    this.turned.toRotationMatrix(m);
-    // Whichever of its own axes is nearest to upright ends up exactly so.
-    const axes = [Vector3.Right(), Vector3.Up(), Vector3.Forward()].flatMap((a) => [a, a.scale(-1)]).map((a) => Vector3.TransformNormal(a, m));
-    const upmost = axes.reduce((best, a) => (a.y > best.y ? a : best));
-    const turn = new Quaternion();
-    Quaternion.FromUnitVectorsToRef(upmost, Vector3.Up(), turn);
-    const turned = turn.multiply(this.turned).normalize();
-    this.lying = { turned, y: this.mesh.position.y - this.radius - this.lowest(turned) };
+  /** A door is swinging into it. */
+  private isSwept() {
+    const { position: p } = this.mesh;
+    return [...this.world.doors, this.world.frontDoor].some((door) => {
+      if (!door.isMoving || p.y > 2.2) return false;
+      const [x, z] = [p.x - door.spec.x, p.z - door.spec.z];
+      if (Math.hypot(x, z) > 1.05 + this.body.reach) return false;
+      const { hinge } = door.obstacle;
+      return Math.abs(x * Math.cos(hinge!.angle) - z * Math.sin(hinge!.angle)) < this.body.reach + 0.05 && x * Math.sin(hinge!.angle) + z * Math.cos(hinge!.angle) > -this.body.reach;
+    });
   }
 
-  /** How far its lowest point is from its middle, turned like this. Below is negative. */
-  private lowest(turned: Quaternion) {
-    const m = new Matrix();
-    turned.toRotationMatrix(m);
-    return Math.min(...this.corners.map((c) => Vector3.TransformNormal(c, m).y));
+  /** Walked into. */
+  private underfoot() {
+    const { player } = this.world;
+    const { position: p } = this.mesh;
+    const { position: eyes, pace, hiding } = player;
+    if (hiding || eyes.y - 1.75 - p.y > 0.6 || p.y > eyes.y - 1.7 + UNDERFOOT) return;
+    const [x, z] = [p.x - eyes.x, p.z - eyes.z];
+    const away = Math.hypot(x, z);
+    if (away > FEET + this.body.reach * 0.8 || away < 0.01) return;
+    const toward = (pace.x * x + pace.z * z) / away;
+    const short = toward * KICKS - (this.velocity.x * x + this.velocity.z * z) / away;
+    if (toward < 0.4 || short < 0.05) return;
+    this.wake(true);
+    const push = Math.min(short, 4) / (0.7 + 0.6 * this.kind.mass);
+    this.velocity.addInPlaceFromFloats((x / away) * push, 0.12 * push, (z / away) * push);
+    this.body.spin.addInPlaceFromFloats((z / away) * push * 3, 0, (-x / away) * push * 3);
+    this.knock(push * 0.8);
   }
 
-  private settle(dt: number, { turned, y }: { turned: Quaternion; y: number }) {
-    const ease = 1 - Math.exp(-dt * 11);
-    Quaternion.SlerpToRef(this.turned, turned, ease, this.turned);
-    this.mesh.position.y += (y - this.mesh.position.y) * ease;
-    if (Math.abs(Quaternion.Dot(this.turned, turned)) > 0.99999 && Math.abs(y - this.mesh.position.y) < 0.0005) this.lying = null;
+  /** Into other loose things, which go flying too. */
+  private knockInto() {
+    for (const other of this.world.items) {
+      if (other === this || other.held || other.broken) continue;
+      const apart = other.mesh.position.subtract(this.mesh.position);
+      const distance = apart.length();
+      if (distance > (this.body.reach + other.body.reach) * TOUCHING || distance < 0.001) continue;
+      apart.scaleInPlace(1 / distance);
+      const closing = Vector3.Dot(this.velocity.subtract(other.velocity), apart);
+      if (closing < KNOCKS_FROM) continue;
+      const [mine, theirs] = [this.kind.mass, other.kind.mass];
+      const push = (1.3 * closing * mine * theirs) / (mine + theirs);
+      this.velocity.subtractInPlace(apart.scale(push / mine));
+      other.wake(this.thrownByPlayer);
+      other.velocity.addInPlace(apart.scale(push / theirs));
+      // Hit above its middle, it's tipped over.
+      other.body.spin.addInPlaceFromFloats(apart.z * closing * 2.5, 0, -apart.x * closing * 2.5);
+      this.knock(closing);
+      other.knock(closing);
+    }
+  }
+
+  private sound(dt: number) {
+    const { body, mesh } = this;
+    if (body.impact > HEARD_FROM) this.knock(body.impact);
+    if (!body.isTouching || this.broken) return;
+    const turning = body.spin.length();
+    if (turning < ROLLS_FROM) return;
+    this.rolled += turning * dt;
+    if (this.rolled < ROLL_STEP) return;
+    this.rolled = 0;
+    this.world.audio.impact(mesh.position, Math.min(0.14, 0.012 * turning), this.material);
+  }
+
+  private knock(speed: number) {
+    const { world, mesh } = this;
+    // It may be hit by more than one thing at once.
+    if (this.broken) return;
+    if (this.kind.breaks && speed > BREAKS) return this.shatter(this.kind.breaks);
+    if (world.clock.time < this.nextKnock || speed < HEARD_FROM) return;
+    this.nextKnock = world.clock.time + KNOCK_GAP;
+    if (speed > 3) this.room?.sway(0.025 * speed);
+    world.audio.impact(mesh.position, Math.min(1, speed / 6), this.material);
+    if (this.thrownByPlayer) world.makeNoise(mesh.position, Math.min(0.8, speed / 6));
+  }
+
+  private shatter(color: string) {
+    const { world, mesh, velocity } = this;
+    this.broken = true;
+    mesh.setEnabled(false);
+    mesh.isPickable = false;
+    world.audio.shatter(mesh.position);
+    if (this.thrownByPlayer) world.makeNoise(mesh.position, 1);
+    for (let i = 0; i < SHARDS; i++) {
+      const kit = new Kit(world.scene, world.house.finishes);
+      const [w, d] = [0.007 + Math.random() ** 2 * 0.026, 0.007 + Math.random() ** 2 * 0.024];
+      // Mostly three-cornered, and a little curved.
+      kit.surface("shiny", [[[w, 0, -d], [-w, 0, -d * 0.7]], [[w * 0.7, 0.004, 0], [-w, 0.003, 0]], [[w * 0.2, 0, d], [-w * 0.1, 0, d]]], color);
+      kit.surface("shiny", [[[-w, 0, -d * 0.7], [w, 0, -d]], [[-w, 0.003, 0], [w * 0.7, 0.004, 0]], [[-w * 0.1, 0, d], [w * 0.2, 0, d]]], color);
+      const [piece] = kit.build([]);
+      const out = new Vector3(Math.random() - 0.5, Math.random() * 0.7, Math.random() - 0.5);
+      const at = mesh.position.add(out.scale(0.08));
+      this.shards.push(new Shard(world, piece, at, velocity.scale(0.35).addInPlace(out.scale(3.4))));
+    }
+    velocity.setAll(0);
+  }
+
+  private putBack() {
+    this.mesh.position.copyFrom(this.home);
+    this.turned.copyFromFloats(0, 0, 0, 1);
+    this.velocity.setAll(0);
+    this.body.spin.setAll(0);
+    this.resting = true;
+    this.updateLighting();
   }
 
   private updateLighting() {
@@ -328,87 +557,6 @@ export class Item implements Interactable {
     const { x, y, z } = this.mesh.position;
     if (y < -1) return true;
     return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ);
-  }
-
-  private step(dt: number) {
-    const { mesh, velocity: v } = this;
-    v.y -= GRAVITY * dt;
-
-    const solids = this.solids();
-    this.pushOut(solids);
-
-    // Sweep one axis at a time, in steps small enough not to skip through a wall.
-    const steps = Math.ceil((v.length() * dt) / this.radius);
-    let impact = 0;
-    let onGround = false;
-    for (let i = 0; i < steps; i++) {
-      for (const axis of AXES) {
-        const step = (v[axis] * dt) / steps;
-        mesh.position[axis] += step;
-        const hits = solids.filter((box) => this.overlaps(box));
-        if (hits.length === 0) continue;
-        const gap = this.radius + 0.001;
-        // Clear of all of them: short of one, it may still be inside another.
-        mesh.position[axis] = step > 0 ? Math.min(...hits.map((h) => h.minimumWorld[axis])) - gap : Math.max(...hits.map((h) => h.maximumWorld[axis])) + gap;
-        impact = Math.max(impact, Math.abs(v[axis]));
-        if (axis === "y" && step < 0) onGround = true;
-        v[axis] *= -BOUNCE;
-      }
-    }
-    if (onGround) {
-      const friction = Math.exp(-4 * dt);
-      v.x *= friction;
-      v.z *= friction;
-      // Rolls with the floor.
-      Vector3.LerpToRef(this.spin, new Vector3(v.z / this.radius, 0, -v.x / this.radius), 1 - Math.exp(-14 * dt), this.spin);
-    }
-
-    if (impact > 1) {
-      this.spin.scaleInPlace(0.6).addInPlaceFromFloats((Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3);
-      if (impact > 3) this.room?.sway(0.025 * impact);
-      this.world.audio.impact(mesh.position, Math.min(1, impact / 6), this.material);
-      if (this.thrownByPlayer) this.world.makeNoise(mesh.position, Math.min(0.8, impact / 6));
-    }
-    if (onGround && v.length() < 0.4) {
-      this.resting = true;
-      if (this.mesh.name !== "ball") this.lieDown();
-    }
-    if (this.isLost) {
-      mesh.position.copyFrom(this.home);
-      this.turned.copyFromFloats(0, 0, 0, 1);
-      this.lying = null;
-      v.setAll(0);
-      this.spin.setAll(0);
-      this.resting = true;
-      this.updateLighting();
-    }
-  }
-
-  /** Walls, furniture, doors and windows. All are axis-aligned boxes, or near enough for an open door. */
-  private solids() {
-    // A swinging door's box is far bigger than the door, so only count doors at rest.
-    const doors = [...this.world.doors, this.world.frontDoor].filter((d) => !d.isMoving);
-    const boxes = [...this.world.house.solids, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map((m) => m.getBoundingInfo().boundingBox);
-    return [...boxes, LAWN];
-  }
-
-  private overlaps(box: BoundingBox) {
-    const p = this.mesh.position;
-    return AXES.every((a) => p[a] > box.minimumWorld[a] - this.radius && p[a] < box.maximumWorld[a] + this.radius);
-  }
-
-  /** Nudges the item out of anything it is already inside, such as a door shut on it. */
-  private pushOut(solids: BoundingBox[]) {
-    const p = this.mesh.position;
-    for (const box of solids) {
-      if (!this.overlaps(box)) continue;
-      const exits = AXES.flatMap((axis) => [
-        { axis, to: box.minimumWorld[axis] - this.radius - 0.001 },
-        { axis, to: box.maximumWorld[axis] + this.radius + 0.001 },
-      ]);
-      const nearest = exits.sort((e1, e2) => Math.abs(e1.to - p[e1.axis]) - Math.abs(e2.to - p[e2.axis]))[0];
-      p[nearest.axis] = nearest.to;
-    }
   }
 }
 
@@ -436,87 +584,87 @@ export function buildProps(world: World) {
   world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
 
   /** Draws something around its own middle, all in one finish so it stays one mesh. */
-  const add = (name: string, finish: Finish, x: number, surface: number, z: number, radius: number, draw: (k: Kit, finish: Finish) => void) => {
+  const add = (name: string, finish: Finish, x: number, surface: number, z: number, draw: (k: Kit, finish: Finish) => void) => {
     const kit = new Kit(scene, world.house.finishes);
     draw(kit, finish);
     const [mesh] = kit.build([]);
     mesh.name = name;
     mesh.isPickable = true;
-    world.items.push(new Item(world, mesh, new Vector3(x, surface + radius + 0.01, z), radius));
+    world.items.push(new Item(world, mesh, new Vector3(x, surface, z)));
   };
 
-  add("can", "shiny", 0.8, 0.9, 4, 0.07, (k, f) => {
+  add("can", "shiny", 0.8, 0.9, 4, (k, f) => {
     k.cylinder(f, [0, -0.065, 0], 0.13, 0.095, "#7d3b33");
     for (const y of [-0.07, 0.06]) k.cylinder(f, [0, y, 0], 0.01, 0.1, "#8a8c8c");
   });
-  add("bottle", "shiny", -1.36, 0.85, 9.2, 0.13, (k, f) => {
+  add("bottle", "shiny", -1.36, 0.85, 9.2, (k, f) => {
     k.cylinder(f, [0, -0.13, 0], 0.15, 0.09, "#3f6b4a");
     k.cylinder(f, [0, 0.02, 0], 0.05, 0.09, "#3f6b4a", 0.035);
     k.cylinder(f, [0, 0.07, 0], 0.06, 0.035, "#3f6b4a");
     k.cylinder(f, [0, -0.1, 0], 0.08, 0.093, "#9a917a");
   });
-  add("book", "matte", 4.3, 0.45, 2.3, 0.05, (k, f) => {
+  add("book", "matte", 4.3, 0.45, 2.3, (k, f) => {
     k.box(f, [-0.09, -0.05, -0.12], [0.09, -0.04, 0.12], "#33466b");
     k.box(f, [-0.09, 0.04, -0.12], [0.09, 0.05, 0.12], "#33466b");
     k.box(f, [-0.09, -0.05, -0.12], [-0.08, 0.05, 0.12], "#33466b");
     k.box(f, [-0.08, -0.04, -0.11], [0.08, 0.04, 0.11], "#a39a80");
   });
-  add("ball", "matte", 3, 0, 3.6, 0.11, (k, f) => k.ball(f, [0, 0, 0], 0.22, "#8a3a2a"));
-  add("mug", "shiny", 3.8, 0.75, 7.4, 0.06, (k, f) => {
+  add("ball", "matte", 3, 0, 3.6, (k, f) => k.ball(f, [0, 0, 0], 0.22, "#8a3a2a"));
+  add("mug", "shiny", 3.8, 0.75, 7.4, (k, f) => {
     k.cylinder(f, [0, -0.06, 0], 0.12, 0.09, "#b5ad9a");
     k.cylinder(f, [0, 0.052, 0], 0.009, 0.076, "#1c130d");
     k.box(f, [0.04, 0.02, -0.008], [0.075, 0.034, 0.008], "#b5ad9a");
     k.box(f, [0.04, -0.034, -0.008], [0.075, -0.02, 0.008], "#b5ad9a");
     k.box(f, [0.062, -0.034, -0.008], [0.075, 0.034, 0.008], "#b5ad9a");
   });
-  add("jar", "shiny", 6.1, 0.9, 6.4, 0.09, (k, f) => {
+  add("jar", "shiny", 6.1, 0.9, 6.4, (k, f) => {
     k.cylinder(f, [0, -0.09, 0], 0.14, 0.12, "#8d8464");
     k.cylinder(f, [0, 0.05, 0], 0.03, 0.1, "#5c4a30");
   });
-  add("music box", "wood", -9.15, 0.55, 8.65, 0.07, (k, f) => {
+  add("music box", "wood", -9.15, 0.55, 8.65, (k, f) => {
     k.box(f, [-0.09, -0.07, -0.07], [0.09, 0.03, 0.07], "#6b4a6b");
     k.box(f, [-0.095, 0.032, -0.075], [0.095, 0.07, 0.075], "#7d5a78");
     k.rod(f, [0.09, -0.02, 0], [0.12, -0.02, 0], 0.012, "#8a7a52");
     k.rod(f, [0.12, -0.02, 0], [0.12, 0.02, 0], 0.012, "#8a7a52");
   });
-  add("photo frame", "wood", -4.6, 0.75, 1.4, 0.1, (k, f) => {
+  add("photo frame", "wood", -4.6, 0.75, 1.4, (k, f) => {
     k.box(f, [-0.025, -0.1, -0.08], [0.02, 0.1, 0.08], "#8a7a52");
     k.box(f, [0.02, -0.075, -0.055], [0.023, 0.075, 0.055], "#1c1915");
     k.ball(f, [0.022, 0.02, 0], [0.008, 0.06, 0.045], "#8f8270");
     k.ball(f, [0.022, -0.055, 0], [0.008, 0.08, 0.09], "#3a342c");
   });
-  add("paint tin", "shiny", 2.3, 0.85, 14.4, 0.09, (k, f) => {
+  add("paint tin", "shiny", 2.3, 0.85, 14.4, (k, f) => {
     k.cylinder(f, [0, -0.09, 0], 0.18, 0.16, "#6f7378");
     k.cylinder(f, [0, -0.06, 0], 0.11, 0.163, "#7a6a4a");
     k.cylinder(f, [0, 0.08, 0], 0.012, 0.17, "#8a8c8c");
   });
-  add("thimble tin", "shiny", -7.75, 0.82, 12.55, 0.05, (k, f) => {
+  add("thimble tin", "shiny", -7.75, 0.82, 12.55, (k, f) => {
     k.cylinder(f, [0, -0.05, 0], 0.08, 0.11, "#5a2a2c", 0.11, 16);
     k.cylinder(f, [0, 0.03, 0], 0.02, 0.115, "#7a6a4a", 0.115, 16);
   });
-  add("goblet", "shiny", 4.72, 0.765, 13.1, 0.08, (k, f) => {
+  add("goblet", "shiny", 4.72, 0.765, 13.1, (k, f) => {
     k.cylinder(f, [0, -0.08, 0], 0.012, 0.07, "#7a7466");
     k.cylinder(f, [0, -0.07, 0], 0.07, 0.016, "#7a7466");
     k.cylinder(f, [0, 0, 0], 0.08, 0.04, "#7a7466", 0.075);
   });
-  add("bell", "shiny", -4.5, 0.65, 11, 0.06, (k, f) => {
+  add("bell", "shiny", -4.72, 0.65, 11, (k, f) => {
     k.cylinder(f, [0, -0.06, 0], 0.07, 0.11, "#6f5c33", 0.06, 16);
     k.cylinder(f, [0, 0.01, 0], 0.06, 0.02, DARK_WOOD);
   });
-  add("candlestick", "shiny", -2.8, 0.72, 5.36, 0.12, (k, f) => {
+  add("candlestick", "shiny", -2.8, 0.72, 5.36, (k, f) => {
     k.cylinder(f, [0, -0.12, 0], 0.02, 0.1, "#6f5c33", 0.08);
     k.cylinder(f, [0, -0.1, 0], 0.1, 0.025, "#6f5c33");
     k.cylinder(f, [0, 0, 0], 0.015, 0.06, "#6f5c33");
     k.cylinder(f, [0, 0.015, 0], 0.105, 0.028, "#9c9274");
   });
-  add("doll", "cloth", -8.55, 0.5, 5.4, 0.13, (k, f) => {
+  add("doll", "cloth", -8.55, 0.5, 5.4, (k, f) => {
     k.cylinder(f, [0, -0.13, 0], 0.15, 0.16, "#5d2f35", 0.05);
     k.ball(f, [0, 0.07, 0], [0.095, 0.11, 0.095], "#a89a88");
     k.ball(f, [0, 0.09, -0.015], [0.11, 0.1, 0.1], "#2a1c12");
     for (const x of [-0.02, 0.02]) k.ball(f, [x, 0.075, 0.042], [0.018, 0.018, 0.012], "#050404");
     for (const side of [-1, 1]) k.rod(f, [side * 0.025, 0.01, 0], [side * 0.09, -0.07, 0.03], 0.025, "#a89a88");
   });
-  add("kettle", "shiny", 6.07, 0.91, 5.61, 0.1, (k, f) => {
+  add("kettle", "shiny", 6.07, 0.91, 5.61, (k, f) => {
     k.cylinder(f, [0, -0.1, 0], 0.12, 0.2, "#4b5356", 0.13, 16);
     k.cylinder(f, [0, 0.02, 0], 0.02, 0.1, "#3a4144", 0.04);
     k.rod(f, [0.07, -0.03, 0], [0.14, 0.04, 0], 0.035, "#4b5356", 0.02);

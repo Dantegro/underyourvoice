@@ -24,6 +24,8 @@ const WET_FADES = 0.3;
 
 const FLOORS: Floor[] = ["planks", "lino", "tiles", "concrete", "porch", "grass"];
 const MATERIALS: Material[] = ["metal", "glass", "paper", "rubber", "cloth", "wood"];
+/** Some of a piano's keys, in semitones from middle C. The rest are played by way of these. */
+const PIANO_KEYS = ["-22", "-12", "-2", "8", "18"];
 const each = <K extends string>(prefix: string, kinds: K[], make: (kind: K) => Float32Array<ArrayBuffer>, volume: (kind: K) => number) =>
   Object.fromEntries(kinds.map((k) => [`${prefix} ${k}`, { make: () => make(k), volume: volume(k) }]));
 
@@ -38,6 +40,13 @@ const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; volume: nu
   doorRattle: { make: samples.doorRattle, volume: 0.55 },
   doorSlam: { make: samples.doorSlam, volume: 2.3 },
   doorGroan: { make: samples.doorGroan, volume: 0.32 },
+  doorCrack: { make: samples.doorCrack, volume: 0.13 },
+  doorThud: { make: samples.doorThud, volume: 0.6 },
+  drawer: { make: samples.drawer, volume: 0.42 },
+  cupboard: { make: samples.cupboard, volume: 0.3 },
+  cupboardShut: { make: samples.cupboardShut, volume: 0.36 },
+  pipes: { make: samples.pipes, volume: 0.5 },
+  ...each("piano", PIANO_KEYS, (k) => samples.pianoNote(Number(k)), () => 0.62),
   bolt: { make: samples.bolt, volume: 0.89 },
   sash: { make: samples.sash, volume: 0.8 },
   sashShut: { make: samples.sashShut, volume: 0.41 },
@@ -45,6 +54,7 @@ const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; volume: nu
   tap: { make: samples.tap, volume: 0.6 },
   curtain: { make: samples.curtain, volume: 0.56 },
   knock: { make: samples.knock, volume: 0.84 },
+  shatter: { make: samples.shatter, volume: 0.8 },
   struck: { make: samples.struck, volume: 0.67 },
   bodyFall: { make: samples.bodyFall, volume: 0.81 },
   wallSwitch: { make: samples.wallSwitch, volume: 0.185 },
@@ -269,6 +279,11 @@ export class GameAudio {
     this.play(`impact ${material}`, this.at(at), { strength, pitch: 1.06 - 0.1 * strength });
   }
 
+  shatter(at: Vector3) {
+    this.play("shatter", this.at(at));
+    this.onLoud(at, 0.8, 0.5);
+  }
+
   /** A switch on a wall. */
   click(at: Vector3) {
     this.play("wallSwitch", this.at(at));
@@ -282,6 +297,59 @@ export class GameAudio {
   /** A switch that does nothing: duller and softer. */
   deadClick(at: Vector3) {
     this.play("deadSwitch", this.at(at));
+  }
+
+  drawer(at: Vector3) {
+    this.play("drawer", this.at(at), { pitch: this.voiceOf(at) });
+    this.onLoud(at, 0.4, 0.4);
+  }
+
+  cupboard(at: Vector3) {
+    this.play("cupboard", this.at(at), { pitch: this.voiceOf(at) });
+  }
+
+  cupboardShut(at: Vector3) {
+    this.play("cupboardShut", this.at(at), { pitch: this.voiceOf(at) });
+  }
+
+  /** A tap, with nothing coming. */
+  pipes(at: Vector3) {
+    this.play("pipes", this.at(at));
+    this.onLoud(at, 0.4, 0.8);
+  }
+
+  /** `along` the keys, from -1 to 1. */
+  piano(at: Vector3, along: number, strength: number) {
+    const key = Math.round(-24 + 24 * (along + 1));
+    const near = PIANO_KEYS.reduce((best, k) => (Math.abs(Number(k) - key) < Math.abs(Number(best) - key) ? k : best));
+    this.play(`piano ${near}`, this.at(at, 4), { strength, pitch: 2 ** ((key - Number(near)) / 12) });
+    this.onLoud(at, 0.8 * strength, 1);
+  }
+
+  /** Water running from a tap. Returns how to stop it. */
+  startWater(at: Vector3) {
+    const { input, voice } = this.voiceAt(at, Infinity);
+    const water = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    level.gain.setTargetAtTime(0.2, this.ctx.currentTime + 0.25, 0.2);
+    // The rush of it, and its drumming on what it falls in.
+    for (const [frequency, Q, gain] of [[2400, 0.6, 0.7], [520, 2.2, 1.1]]) {
+      const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency, Q });
+      water.connect(tone).connect(new GainNode(this.ctx, { gain })).connect(level);
+    }
+    const gush = new OscillatorNode(this.ctx, { frequency: 5.3 });
+    gush.connect(new GainNode(this.ctx, { gain: 0.03 })).connect(level.gain);
+    level.connect(input);
+    water.start(0, Math.random());
+    gush.start();
+    this.play("pipes", input);
+    return () => {
+      const t = this.ctx.currentTime;
+      level.gain.setTargetAtTime(0, t, 0.06);
+      water.stop(t + 0.6);
+      gush.stop(t + 0.6);
+      voice.expires = t + 1;
+    };
   }
 
   /** Looping static at a fixed spot, silent until switched on. */
@@ -465,6 +533,16 @@ export class GameAudio {
   slam(at: Vector3) {
     this.play("doorSlam", this.at(at), { pitch: this.voiceOf(at) });
     this.onLoud(at, 1.2, 0.4);
+  }
+
+  doorCrack(at: Vector3) {
+    this.play("doorCrack", this.at(at), { pitch: this.voiceOf(at) });
+  }
+
+  /** It hits its stop, or its frame and comes back. `strength` 0..1. */
+  doorThud(at: Vector3, strength: number) {
+    this.play("doorThud", this.at(at), { strength: 0.25 + 0.75 * strength, pitch: this.voiceOf(at) });
+    this.onLoud(at, 0.6 * strength, 0.2);
   }
 
   /** A hinge turning very slowly. */

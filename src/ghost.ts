@@ -36,6 +36,9 @@ export interface Omen {
   sounding?: () => boolean;
   /** How many times it has to be heard to be sure of it. */
   enough?: number;
+  /** For what's easily overlooked: how near the middle of the view it has to be, as a dot product, and for how many seconds on end. */
+  facing?: number;
+  steady?: number;
   /** For what's left to be found: whether it's still there. Otherwise it's over with the ending. */
   lasts?: () => boolean;
   ending: Ending;
@@ -50,6 +53,8 @@ interface Happening {
   until: number;
   /** Times the player has heard it. */
   heard: number;
+  /** Since when they've had their eyes on it, without a break. */
+  watchedFrom: number | null;
 }
 
 export interface Temperament {
@@ -73,7 +78,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4, play: 1.4, rummage: 1.2, crack: 1.6 },
   },
   {
     name: "playful",
@@ -81,7 +86,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4, rummage: 1.5, play: 1.5, ransack: 1.3, crack: 1.2 },
   },
   {
     name: "hostile",
@@ -89,7 +94,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1,
     approach: 2.5,
     aggression: 0.9,
-    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7, scratch: 1.3, sway: 1.4, print: 1.4, deaden: 1.5, guise: 1.4, search: 1.5 },
+    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7, scratch: 1.3, sway: 1.4, print: 1.4, deaden: 1.5, guise: 1.4, search: 1.5, ransack: 1.5, gape: 1.4 },
   },
 ];
 
@@ -253,6 +258,7 @@ export class Ghost {
   /** When there was last any of it to see, its shadow included, and how long until there can be again. */
   private lastShown = -Infinity;
   private showsAgainAfter = 0;
+  private wasShowing = false;
   private seenFor = 0;
   private glimpsedFor = 0;
   /** When it was last in each room. */
@@ -366,7 +372,11 @@ export class Ghost {
     this.updateMood(dt);
     this.learnHeart(dt);
     this.updateUnnoticed();
-    if (this.manifested || this.glimpse || this.shade.isShowing) this.lastShown = clock.time;
+    const showing = this.manifested || this.glimpse !== null || this.shade.isShowing;
+    // However it was shown, even if no action says so, it's then a while until the next.
+    if (showing && !this.wasShowing) this.rollShowsAgain();
+    if (showing) this.lastShown = clock.time;
+    this.wasShowing = showing;
     this.updateShade(dt);
     if (this.glimpse) {
       this.updateGlimpse(this.glimpse, dt);
@@ -410,7 +420,8 @@ export class Ghost {
       if (!this.lure.update(dt)) this.lure = null;
       return;
     }
-    if (!this.pending && !this.manifested) this.takeChances();
+    // Not on the frame something has just begun, which isn't counted as shown until the next.
+    if (!this.pending && !this.manifested && !this.glimpse) this.takeChances();
     if (!this.pending && !this.manifested && !this.glimpse && clock.time >= this.nextDecision) this.decide();
   }
 
@@ -461,7 +472,7 @@ export class Ghost {
   /** The doors it's going through. */
   openDoors() {
     for (const door of this.world.doors) {
-      if (!door.isOpen && !door.isMoving && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) < 0.9) door.open();
+      if (!door.isWide && !door.isMoving && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) < 0.9) door.fling(0.1 + 0.4 * this.agitation * Math.random());
     }
   }
 
@@ -1124,13 +1135,14 @@ export class Ghost {
     else this.nextDecision = Math.max(now, this.nextDecision) + MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE);
   }
 
+  private rollShowsAgain() {
+    const [min, max] = Math.random() < SOON_CHANCE ? SHOWS_AGAIN_SOON : SHOWS_AGAIN;
+    this.showsAgainAfter = min + Math.random() * (max - min);
+  }
+
   private perform(action: Action) {
     const sooner = action.visible ? Math.max(1, this.world.visibility * SEEN_MORE) : 1;
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown / sooner);
-    if (action.visible) {
-      const [min, max] = Math.random() < SOON_CHANCE ? SHOWS_AGAIN_SOON : SHOWS_AGAIN;
-      this.showsAgainAfter = min + Math.random() * (max - min);
-    }
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
     const omen = action.run(this);
@@ -1139,7 +1151,7 @@ export class Ghost {
     this.pressure += action.cost * MISSED;
     if (!omen) return;
     const until = this.world.clock.time + (omen.ending.after ?? 0);
-    const happening = { kind: action.name, omen, room, cost: action.cost, until, heard: 0 };
+    const happening = { kind: action.name, omen, room, cost: action.cost, until, heard: 0, watchedFrom: null };
     if (this.witness(happening, true)) return;
     if (omen.seen || omen.sounding || omen.lasts) this.unnoticed.push(happening);
     else this.miss(happening);
@@ -1156,8 +1168,10 @@ export class Ghost {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
     if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "behind" || kind === "pass" || kind === "mirror" || kind === "shadow") return false;
-    const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0 } = omen;
-    const seen = omen.seen && this.isSeenClearly(omen.at, sight);
+    const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
+    const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
+    happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;
+    const seen = looking && this.world.clock.time - happening.watchedFrom! >= steady;
     const audible = omen.sounding ? omen.sounding() : starting;
     if (audible && omen.heard && this.world.canHear(omen.at, sound, thin)) {
       happening.heard++;
@@ -1174,10 +1188,10 @@ export class Ghost {
   }
 
   /** Lit, close enough and near enough to the middle of the view to be sure of. */
-  private isSeenClearly(at: Vector3, sight: number) {
+  private isSeenClearly(at: Vector3, sight: number, atLeast = 0) {
     const { world } = this;
     const { player } = world;
-    const facing = 1 - (1 - SURE_FACING) * Math.min(MAX_LEEWAY, Math.max(1, sight));
+    const facing = Math.max(atLeast, 1 - (1 - SURE_FACING) * Math.min(MAX_LEEWAY, Math.max(1, sight)));
     if (Vector3.Distance(player.position, at) > SURE_WITHIN * sight || !player.isFacing(at, facing)) return false;
     // Outside there's the moon, if it's out, or lightning.
     const lit = world.isIndoors(at) ? world.roomAt(at).lit : world.weather.kind === "clear" || world.weather.flash > 0.3;

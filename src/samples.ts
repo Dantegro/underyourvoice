@@ -251,6 +251,105 @@ export function doorGroan() {
   return level(out);
 }
 
+/** A latch slipping, and the door just leaving its frame. */
+export function doorCrack() {
+  const out = blank(0.6);
+  latch(out, 0, 0.7);
+  const by = blank(0.5);
+  stickSlip(by, 0, rand(0.15, 0.3), wander(18, 30, 14), (t) => 0.6 * (1 - t));
+  add(out, ring(by, HINGE.map(([f, fade, s]): Mode => [about(f * 0.9, 0.06), fade, s])), 0.1, 0.35);
+  return level(out);
+}
+
+/** A door brought up by its stop, or coming off its frame. */
+export function doorThud() {
+  const out = blank(0.5);
+  const by = blank(0.5);
+  blow(by, 0, rand(0.003, 0.005), 1);
+  add(out, ring(by, panel(rand(95, 135), 0.18)));
+  add(out, noise(0.06, 300, 2400, fadeOut(3)), 0, 0.35);
+  const knob = blank(0.12);
+  blow(knob, rand(0.01, 0.02), 0.0005, 1);
+  add(out, ring(knob, iron(rand(1700, 2500), 0.04)), 0, 0.2);
+  return level(out);
+}
+
+/** A drawer dragged on its runners, and brought up short. */
+export function drawer() {
+  const out = blank(0.75);
+  const length = rand(0.34, 0.46);
+  const by = blank(length + 0.05);
+  stickSlip(by, 0, length, wander(130, 260, 340, 180), swell(0.5));
+  add(out, level(ring(by, panel(rand(260, 360), 0.05))), 0, 0.9);
+  add(out, noise(length, 300, 2600, swell(0.7)), 0, 0.14);
+  const stop = blank(0.3);
+  blow(stop, 0, 0.0022, 1);
+  blow(stop, rand(0.02, 0.05), 0.002, 0.4);
+  add(out, ring(stop, panel(rand(190, 260), 0.09)), length, 0.32);
+  // What's in it.
+  for (let t = rand(0.1, 0.2); t < length + 0.1; t += rand(0.05, 0.16)) {
+    const tick = blank(0.1);
+    blow(tick, 0, 0.0005, 1);
+    add(out, ring(tick, iron(rand(1800, 3600), 0.04)), t, rand(0.02, 0.1));
+  }
+  return level(out);
+}
+
+/** A small door coming off its catch, on a small hinge. */
+export function cupboard() {
+  const out = blank(0.7);
+  const catches = blank(0.14);
+  blow(catches, 0, 0.0007, 1);
+  add(out, ring(catches, panel(rand(520, 760), 0.045)), 0, 0.6);
+  const by = blank(0.6);
+  const pitch = rand(140, 330);
+  stickSlip(by, 0, rand(0.35, 0.5), wander(pitch * 0.6, pitch, pitch * rand(0.8, 1.4)), swell(0.7));
+  add(out, level(ring(by, HINGE.map(([f, fade, s]): Mode => [about(f * 1.5, 0.08), fade * 0.7, s]))), 0.05, 0.5);
+  return level(out);
+}
+
+export function cupboardShut() {
+  const out = blank(0.35);
+  const by = blank(0.35);
+  blow(by, 0, 0.0016, 1);
+  blow(by, rand(0.02, 0.04), 0.0016, rand(0.2, 0.45));
+  add(out, ring(by, panel(rand(230, 340), 0.09)));
+  return level(out);
+}
+
+/** Old pipes with nothing in them: a groan, and a few knocks going away through the walls. */
+export function pipes() {
+  const out = blank(1.7);
+  const by = blank(1);
+  stickSlip(by, 0, rand(0.5, 0.8), wander(34, 58, 80, 46), swell(0.6));
+  add(out, level(ring(by, modes(rand(150, 210), [1, 1.48, 2.3, 3.1, 4.4], 0.22, 0.05))), 0, 0.8);
+  for (let t = rand(0.3, 0.6), f = 1; t < 1.4; t += rand(0.12, 0.3), f *= 0.72) {
+    const knock = blank(0.3);
+    blow(knock, 0, 0.0012, 1);
+    add(out, ring(knock, iron(rand(380, 560), 0.16)), t, 0.6 * f);
+  }
+  add(out, noise(0.4, 1500, 6000, fadeOut(1.5, 0.2)), 0.05, 0.08);
+  return level(out);
+}
+
+/** One note of a piano nobody has tuned: two of its strings don't agree, and the felt's gone hard. `key` is in semitones from middle C. */
+export function pianoNote(key: number) {
+  const base = 261.6 * 2 ** (key / 12);
+  const seconds = 2.2;
+  const out = blank(seconds);
+  const by = blank(seconds);
+  blow(by, 0.004, 0.0012, 1);
+  for (const detune of [1, 1 + rand(0.003, 0.009), 1 - rand(0.001, 0.006)]) {
+    const strings = [1, 2, 3, 4, 5, 6, 8].map((n): Mode => [base * detune * n * Math.sqrt(1 + 0.0006 * n * n), (2.6 / (1 + 0.35 * n)) * Math.min(1.2, 220 / base + 0.4), 1 / n ** 1.15]);
+    add(out, ring(by, strings), 0, 0.6);
+  }
+  const wood = blank(0.2);
+  blow(wood, 0, 0.003, 1);
+  add(out, ring(wood, panel(rand(130, 180), 0.06)), 0, 0.14);
+  for (let i = 0; i < out.length; i++) out[i] *= Math.min(1, (out.length - i) / at(0.4));
+  return level(out);
+}
+
 /** A bolt shot home. */
 export function bolt() {
   const out = blank(0.5);
@@ -393,6 +492,22 @@ export function impact(material: Material) {
   const floor = blank(0.3);
   blow(floor, 0, 0.004, 1);
   add(out, ring(floor, panel(rand(95, 140), 0.12)), 0, 0.45);
+  return level(out);
+}
+
+/** Glass or china, broken on something hard: the crack of it, and the pieces coming down. */
+export function shatter() {
+  const out = blank(1.1);
+  const by = blank(0.5);
+  blow(by, 0, 0.0003, 1);
+  blow(by, 0.006, 0.0004, 0.7);
+  add(out, ring(by, glass(rand(1700, 2500), 0.1)), 0, 0.9);
+  add(out, noise(0.09, 2200, 9000, fadeOut(2.5)), 0, 1);
+  for (let i = 0, t = rand(0.02, 0.05); i < 22 && t < 0.9; i++, t += rand(0.008, 0.06) * (1 + i * 0.07)) {
+    const piece = blank(0.14);
+    blow(piece, 0, 0.0003, 1);
+    add(out, ring(piece, glass(rand(2400, 6200), rand(0.03, 0.09))), t, rand(0.12, 0.5) * (1 - t));
+  }
   return level(out);
 }
 

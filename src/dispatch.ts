@@ -193,6 +193,12 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   curtain: "the curtains",
   rock: "that chair",
   ring: "the bells",
+  rummage: "cupboards and drawers",
+  ransack: "everything being open",
+  water: "water running",
+  play: "the piano",
+  crack: "doors not staying shut",
+  gape: "doors opening wide",
   creep: "doors easing open",
   whisper: "whispering",
   scratch: "that scratching",
@@ -348,6 +354,12 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
   rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
   ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Copy. Don't go because you're called."],
+  rummage: ["Copy. Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
+  ransack: ["Everything? ...And you heard nothing. Copy.", "Copy. Don't go putting it all back.", "How long were you out of there? ...Copy."],
+  water: ["Water's been off at the street for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."],
+  play: ["Copy. Was it a tune? ...Good.", "Nobody's tuned that since it went in. Copy.", "Copy. Don't sit down at it."],
+  crack: ["Copy. Shut it and put something against it.", "How wide? ...Wide enough. Copy.", "Copy. Don't put your eye to it."],
+  gape: ["Copy. Is there anyone in the doorway?", "It's being polite, then. Let it go first.", "Copy. Wait till it stops before you go near."],
   creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "Copy. How far is it open? ...Keep an eye on that."],
   whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Copy. Was it talking to you?"],
   scratch: ["Copy. From which side?", "They've had pest control out there. Twice.", "Copy. Keep away from that wall."],
@@ -431,6 +443,12 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
   rock: ["Caller said somebody sits up with them at night. They could hear the chair.", "They took a rocking chair out of there three times. It's on the inventory again."],
   ring: ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
+  rummage: ["Nothing was ever taken from there. Just gone through.", "One caller kept finding the drawers open. Nailed them shut. Kept finding them open."],
+  ransack: ["Last unit came back to a room and everything in it was open. Took them a while to write that down.", "There's a photo here. Every cupboard in the place. They'd only gone to answer the door."],
+  water: ["Water company's been out twice about somebody using it. There's no supply.", "One of these says not to wash in there. Doesn't say what with."],
+  play: ["They sold the piano. It's on the inventory again.", "Neighbor's complaint: somebody practicing, at four in the morning. Badly."],
+  crack: ["There's a page here that's only doors and widths. An inch. Two inches. An inch.", "One tenant taped every door in the place. It's all been slit."],
+  gape: ["Caller said the doors open for somebody. Slowly, like they've their hands full.", "One of these just says: it holds the door. It waits."],
   creep: ["Nobody ever sees the doors open. They're just open.", "One note says: check which doors you shut. Then check again."],
   whisper: ["Somebody in here says it knows your name. It says it quietly.", "Half of these mention whispering. None of them say what."],
   scratch: ["They opened the walls up for rats. No rats.", "Complaint about scratching. Dated the week after they laid poison."],
@@ -483,7 +501,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -567,6 +585,10 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   mimic: ["Did you throw something? ...Twice?", "What was that? Another one?", "Wait. Something else just fell."],
   window: ["What was that? A window?", "Wait. Are you at a window?", "Hold on. Was that a window? Was that you?"],
   scratch: ["What's that? Is that scratching?", "Hold on. Something's scraping."],
+  rummage: ["What was that? A drawer?", "Are you going through their things? ...Then who is?"],
+  gape: ["Is that a door? It's still going.", "What's that creaking? It hasn't stopped."],
+  water: ["Is that water?", "Hold on. Have you got a tap on?"],
+  play: ["Was that a piano?", "Wait. Is that you playing?"],
   ring: ["Was that a bell?", "Hold on. Did something ring?", "What was that? A telephone? A bell?"],
   whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],
   beckon: ["What's that tapping?", "Hold on. Is that you, tapping?"],

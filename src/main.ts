@@ -1,4 +1,4 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, KeyboardEventTypes, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
 import { GameAudio } from "./audio";
 import { Car } from "./car";
 import { Claim } from "./claim";
@@ -23,6 +23,7 @@ import { Menu } from "./menu";
 import { Mirrors } from "./mirror";
 import { Movers } from "./movers";
 import { Notebook } from "./notebook";
+import { buildOpenables } from "./openables";
 import { buildOutside } from "./outside";
 import { rollPast } from "./past";
 import { Player } from "./player";
@@ -70,6 +71,7 @@ const world = new World(scene, clock, audio, house, notebook);
 aggressive.checked = world.aggressive = read("aggressive") === "true";
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
+buildOpenables(world);
 buildProps(world);
 buildHides(world);
 const player = new Player(world, document.getElementById("prompt")!);
@@ -112,7 +114,8 @@ const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, docu
 world.walkie = walkie;
 world.car = new Car(world);
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
-const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
+const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
+const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
 buildDust(scene, world, () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity }));
 
 // Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
@@ -134,7 +137,7 @@ if (hasCorners) {
 const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
 lens.samples = hasCorners ? 1 : 2; // with them, they've already smoothed it
 lens.grainEnabled = true;
-lens.grain.intensity = 9;
+lens.grain.intensity = 13; // of 255, so 5%
 lens.grain.animated = true;
 lens.imageProcessing.vignetteEnabled = true;
 lens.imageProcessing.vignetteWeight = 1.1;
@@ -145,16 +148,20 @@ lens.bloomThreshold = 0.62;
 lens.bloomWeight = 0.32;
 lens.bloomKernel = 72;
 lens.bloomScale = 0.5;
-// Drained, with a little blue in the dark and a little yellow in the light.
+// A little drained and a little warm, like a screen with its night light on low. The dark keeps some blue.
 lens.imageProcessing.exposure = 1.6;
 lens.imageProcessing.contrast = 1.1;
 lens.imageProcessing.colorCurvesEnabled = true;
 const curves = new ColorCurves();
-curves.globalSaturation = -14;
+const SATURATION = -8;
+const DARK_BLUE = 14;
+curves.globalSaturation = SATURATION;
 curves.shadowsHue = 215;
-curves.shadowsDensity = 22;
-curves.highlightsHue = 42;
-curves.highlightsDensity = 16;
+curves.shadowsDensity = DARK_BLUE;
+curves.midtonesHue = 26;
+curves.midtonesDensity = 10;
+curves.highlightsHue = 38;
+curves.highlightsDensity = 19;
 lens.imageProcessing.colorCurves = curves;
 
 /** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
@@ -165,8 +172,8 @@ function updateGrade(dt: number) {
   grade += (target - grade) * (1 - Math.exp(-dt / 12));
   if (Math.abs(grade - before) < 1e-6) return;
   lens.imageProcessing.vignetteWeight = 1.1 + 1.3 * grade;
-  curves.globalSaturation = -14 - 16 * grade;
-  curves.shadowsDensity = 22 + 20 * grade;
+  curves.globalSaturation = SATURATION - 16 * grade;
+  curves.shadowsDensity = DARK_BLUE + 20 * grade;
 }
 
 const view = new Lens(player.camera);
@@ -178,13 +185,22 @@ const TRY_AGAIN = 1400;
 
 let readback: Readback | null = null;
 let hasEntered = false;
+// Pressing E while dispatch gives the opening words runs the clock faster, up to the mic check, which can't be hurried.
+let hurrying = false;
+scene.onKeyboardObservable.add(({ type, event }) => {
+  if (type === KeyboardEventTypes.KEYDOWN && event.code === "KeyE" && playing && walkie.isOpening) hurrying = true;
+});
 function simulate(dt: number) {
-  clock.update(dt);
+  if (!walkie.isOpening) hurrying = false;
+  const steps = hurrying ? 6 : 1;
+  for (let i = 0; i < steps; i++) clock.update(dt);
   player.update(dt);
   for (const door of world.doors) door.update(dt);
   world.frontDoor.update(dt);
   for (const window of world.windows) window.update(dt);
   for (const item of world.items) item.update(dt);
+  for (const lamp of world.switches) lamp.update(dt);
+  for (const openable of world.openables) openable.update(dt);
   weather.update(dt);
   movers.update(dt);
   ghost.update(dt);
