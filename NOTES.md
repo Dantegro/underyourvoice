@@ -36,11 +36,31 @@ During the visit the ghost leaves more of them (`print`): hands and scratches, o
 
 ## What happened in the house
 
-Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. Nothing about it plays out, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
+Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. There's no sequence to it, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
 
 The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. Only the traces and the ghost's own calls show it. The final report tells it all only if every call was caught.
 
 What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`.
+
+### What it wants
+
+The past used to choose the props and the lines only, so a drowning haunted like a fire. Now the ghost wants something because of it, and the temperament is how it goes about it.
+
+| Past | Wants | Only it does this |
+| --- | --- | --- |
+| fire | the dark | a lamp glares, and goes out (`flare`) |
+| drowned | air: a window open where it is | drips, and wet footprints that dry (`drip`) |
+| shut away | someone shut in, as it was | shuts and bolts the player's room (`shut in`) |
+| vanished | to be looked at | taps behind them, and stops if they turn around (`beckon`) |
+| killed | to be believed | the fall, again, in another room (`fall`) |
+| left | them to stay | locks the front door in front of them (`latch`) |
+
+- **The player can give it or keep it from it.** Given it, the ghost settles right down. Kept from it, it goes on getting worse. Giving costs something: no light, a draft that covers sounds, shutting themselves in, looking, telling dispatch, standing still. Belief is what they tell dispatch, and is lost by "Nothing" and by taking back their own words.
+- **Never explained.** One more entry in dispatch's file hints at it, as somebody found out who lived with it. There's no meter and no goal.
+- **It also leans** toward the ordinary things that suit it, and toward rooms where it might get it.
+- **Not proof of where**: what it does on its own account happens anywhere.
+
+Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
 
 ## The log
 

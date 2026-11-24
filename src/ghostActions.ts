@@ -693,7 +693,7 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       const { player } = g.world;
       if (g.isMoving || g.playerDistance > 6 || g.playerDistance < 1) return 0;
-      return player.hasLineOfSight(g.head) && !player.canSee(g.head) ? 0.4 : 0;
+      return !player.isFacing(g.head, 0) && player.hasLineOfSight(g.head) ? 0.4 : 0;
     },
     run: (g) => {
       const { world } = g;
@@ -711,7 +711,7 @@ export const ACTIONS: Action[] = [
         done = true;
       };
       tap(count);
-      const heard = note(g, "beckon", "beckoning", ["Two taps, right behind me", "Something tapped behind me, twice", "Something wanted me to turn around"], ["Those two taps again, behind me"]);
+      const heard = note(g, "beckon", "beckoning", ["Two taps, behind me", "Something tapped behind me, twice", "Something wanted me to turn around"], ["Those two taps again, behind me"]);
       return { at, heard, sound: 1.2, ending: { done: () => done, after: 0.4 } };
     },
   },
