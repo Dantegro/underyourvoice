@@ -1,7 +1,10 @@
-import { Vector3, type TransformNode } from "@babylonjs/core";
+import { Vector3 } from "@babylonjs/core";
+import type { Figure } from "./figure";
+import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { lightIn, type Room } from "./house";
 import type { Ending } from "./notebook";
+import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -55,7 +58,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, shadow: 1.2 },
   },
   {
     name: "playful",
@@ -63,7 +66,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, shadow: 1.4 },
   },
   {
     name: "hostile",
@@ -71,7 +74,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1,
     approach: 2.5,
     aggression: 0.9,
-    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, knock: 0.7 },
+    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7 },
   },
 ];
 
@@ -104,6 +107,15 @@ const SURE_FACING = 0.92;
 const SURE_WITHIN = 7;
 /** Something that stands out can also be further off the middle, up to this much. */
 const MAX_LEEWAY = 1.6;
+/** Seconds of a clear look to be sure of something half shown, or of a shadow. */
+const SURE_GLIMPSE = 0.25;
+const SURE_SHADE = 0.4;
+/** How near an opening it has to be to use it. */
+const OPENING_REACH = 4;
+/** How often it stands with its back turned, and how long the player can look before it turns or goes. */
+const BACK_TURNED_CHANCE = 0.35;
+const BACK_TURNED_FOR = 1.8;
+
 /** Seconds a figure stays in the corner of the player's eye before it's gone, leaving them unsure. */
 const GLIMPSE = 1.2;
 
@@ -144,17 +156,22 @@ export class Ghost {
   private manifestAge = 0;
   /** The window it's showing itself outside of, if any. */
   private watching: HouseWindow | null = null;
+  private backTurned = false;
+  private glimpse: Glimpse | null = null;
+  readonly shade: Shade;
+  private shadeNoted = false;
   private refusals = 0;
   holdingExitUntil = 0;
 
   constructor(
     readonly world: World,
-    private figure: TransformNode,
+    private figure: Figure,
     readonly temperament: Temperament = TEMPERAMENTS[Math.floor(Math.random() * TEMPERAMENTS.length)],
   ) {
     const choices = world.rooms.filter((r) => r.name !== "hallway" && r.name !== "back hall");
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
+    this.shade = new Shade(world);
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
   }
 
@@ -199,6 +216,11 @@ export class Ghost {
     }
     this.updateMood(dt);
     this.updateUnnoticed();
+    this.updateShade(dt);
+    if (this.glimpse) {
+      this.updateGlimpse(this.glimpse, dt);
+      return;
+    }
     if (this.manifested) {
       this.updateManifestation(dt);
       return;
@@ -265,6 +287,91 @@ export class Ghost {
     return window.curtain.isOpen && distance > 1.5 && distance < 8 && player.hasLineOfSight(window.outside);
   }
 
+  planPeek() {
+    return this.openings().map((o) => planPeek(this.world, o)).find((p) => p) ?? null;
+  }
+
+  peek() {
+    const plan = this.planPeek();
+    if (plan) this.startGlimpse(new Peek(this.world, this.figure, plan));
+  }
+
+  planCrossing() {
+    return this.openings().map((o) => planCrossing(this.world, o)).find((p) => p) ?? null;
+  }
+
+  cross() {
+    const plan = this.planCrossing();
+    if (plan) this.startGlimpse(new Crossing(this.world, this.figure, plan));
+  }
+
+  private openings() {
+    const { player } = this.world;
+    return openingsInto(this.world, this.room)
+      .filter(({ link }) => Math.hypot(link.point.x - this.position.x, link.point.z - this.position.z) < OPENING_REACH)
+      .filter(({ link }) => {
+        const distance = Math.hypot(link.point.x - player.position.x, link.point.z - player.position.z);
+        return distance > 2 && distance < 9;
+      });
+  }
+
+  private startGlimpse(glimpse: Glimpse) {
+    this.glimpse = glimpse;
+    this.path = [];
+    this.audible = false;
+  }
+
+  /** No sting. It's only written down if the player got a clear look. */
+  private updateGlimpse(glimpse: Glimpse, dt: number) {
+    if (glimpse.update(dt, isLookedAt(this.world, glimpse.head))) return;
+    this.glimpse = null;
+    if (glimpse instanceof Crossing) this.position.set(glimpse.end.x, 0, glimpse.end.z);
+    if (glimpse.seenFor < SURE_GLIMPSE) return;
+    const { name } = glimpse.room;
+    if (glimpse.kind === "peek") {
+      const text = vary("note peek", [
+        "Something was watching me around the corner",
+        `Someone leaned out of the ${name}. Then they didn't`,
+        `A face at the edge of the ${name}`,
+        "It pulled back when I looked",
+      ]);
+      this.noteSight(text, "glimpse", 2, 0.4);
+    } else {
+      const text = vary("note cross", [
+        `Someone walked through the ${name}`,
+        `Something crossed the ${name}`,
+        `Saw someone walk past, in the ${name}. Didn't make a sound`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.6);
+    }
+  }
+
+  private updateShade(dt: number) {
+    const { shade } = this;
+    if (!shade.isShowing) {
+      this.shadeNoted = false;
+      return;
+    }
+    if (isLookedAt(this.world, shade.center)) shade.seenFor += dt;
+    if (!this.shadeNoted && shade.seenFor > SURE_SHADE) {
+      this.shadeNoted = true;
+      const text = vary("note shadow", [
+        "Saw a shadow with nothing to cast it",
+        "A shadow went along the wall. Not mine",
+        `Something's shadow, in the ${shade.room!.name}`,
+        "There was a shadow on the wall. It walked",
+      ]);
+      this.noteSight(text, "shadow", 1.5, 0.3, () => !shade.isShowing);
+    }
+    shade.update(dt);
+  }
+
+  private noteSight(text: string, kind: "glimpse" | "figure" | "shadow", weight: number, fright: number, done?: () => boolean) {
+    this.world.notebook.addOnceOver({ text, kind, room: this.room.name, weight }, { done, after: 0.6 });
+    this.world.heart.frighten(fright);
+    this.pressure += fright / 2;
+  }
+
   /** Shows itself where it is, or just outside a window. */
   manifest(outsideOf: HouseWindow | null = null) {
     this.manifested = true;
@@ -273,12 +380,15 @@ export class Ghost {
     this.glimpsedFor = 0;
     this.manifestAge = 0;
     this.path = [];
-    this.figure.position.copyFrom(this.position);
-    if (outsideOf) this.figure.position.set(outsideOf.outside.x, -0.15, outsideOf.outside.z);
+    this.backTurned = !outsideOf && Math.random() < BACK_TURNED_CHANCE;
+    const at = this.figure.root.position;
+    at.copyFrom(this.position);
+    if (outsideOf) at.set(outsideOf.outside.x, -0.15, outsideOf.outside.z);
     const room = outsideOf ? null : this.room;
-    for (const mesh of this.figure.getChildMeshes()) lightIn(room, this.world.rooms, mesh);
+    for (const mesh of this.figure.meshes) lightIn(room, this.world.rooms, mesh);
     this.facePlayer();
-    this.figure.setEnabled(true);
+    this.figure.pose();
+    this.figure.show();
   }
 
   private updateMood(dt: number) {
@@ -404,7 +514,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;
@@ -439,7 +549,7 @@ export class Ghost {
   private updateManifestation(dt: number) {
     const { player, audio } = this.world;
     this.manifestAge += dt;
-    this.facePlayer();
+    if (!this.backTurned) this.facePlayer();
 
     const { watching } = this;
     // Outside, the sky behind is enough to make it out.
@@ -450,8 +560,9 @@ export class Ghost {
     if (visible && !player.isFacing(target, SURE_FACING) && this.seenFor === 0) {
       this.glimpsedFor += dt;
     } else if (visible) {
+      // With its back turned it's only a shape standing there, until it turns.
       if (this.seenFor === 0) {
-        audio.sting(this.world.warnsOfScares ? WARNED_VOLUME : 1);
+        if (!this.backTurned) audio.sting(this.world.warnsOfScares ? WARNED_VOLUME : 1);
         const room = this.room.name;
         const where = watching ? `outside the ${room} window` : `in the ${room}`;
         const text = vary("note figure", [
@@ -467,23 +578,29 @@ export class Ghost {
       }
       this.seenFor += dt;
     }
+    if (this.backTurned && this.seenFor > BACK_TURNED_FOR && this.temperament.aggression > Math.random()) {
+      this.backTurned = false;
+      this.seenFor = 0.01;
+      this.facePlayer();
+      audio.sting(this.world.warnsOfScares ? WARNED_VOLUME : 1);
+    }
     const distance = Vector3.Distance(player.position, target);
-    const patience = 0.6 + 0.8 * this.temperament.aggression;
+    const patience = this.backTurned ? BACK_TURNED_FOR : 0.6 + 0.8 * this.temperament.aggression;
     if (this.seenFor > patience || this.glimpsedFor > GLIMPSE || this.manifestAge > 12 || distance < 1.6) this.vanish();
   }
 
   private vanish() {
     if (this.seenFor > 0) this.world.player.flicker.start(0.5, 0.3);
     this.manifested = false;
-    this.figure.setEnabled(false);
+    this.figure.hide();
     this.agitation = Math.max(0, this.agitation - 0.35);
     this.walkTo(this.pickDestination());
   }
 
   private facePlayer() {
     const p = this.world.player.position;
-    const at = this.figure.position;
-    this.figure.rotation.y = Math.atan2(p.x - at.x, p.z - at.z);
+    const at = this.figure.root.position;
+    this.figure.face(p.subtract(at).scaleInPlace(this.backTurned ? -1 : 1));
   }
 
   /** Waypoints through doorways to a random spot in the room. */

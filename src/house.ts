@@ -104,6 +104,7 @@ export class Room {
 export interface Link {
   rooms: [Room, Room];
   point: Vector3;
+  width: number;
 }
 
 export interface DoorSpec extends Link {
@@ -351,7 +352,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
       casing(kits.get(room)!, along, dir > 0 ? at + THICK : at, dir, opening.from, opening.to, 0, trimOf(room));
     }
     const place = (p: number) => (along === "z" ? new Vector3(middle, 0, p) : new Vector3(p, 0, middle));
-    const link: Link = { rooms: between, point: place((opening.from + opening.to) / 2) };
+    const link: Link = { rooms: between, point: place((opening.from + opening.to) / 2), width: opening.to - opening.from };
     if (!opening.door) {
       links.push(link);
       return;
@@ -425,7 +426,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   // Opens inward. Outdoors counts as the hallway, so that's on both sides of it.
   const doorway = new Vector3(0, 0, -THICK / 2);
-  const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
+  const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, width: 1, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
   visibleBox("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
   visibleBox("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
 

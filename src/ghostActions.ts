@@ -4,7 +4,7 @@ import type { Room } from "./house";
 import type { EntryKind } from "./notebook";
 import { vary } from "./vary";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch";
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow";
 
 export interface Action {
   name: ActionName;
@@ -380,6 +380,53 @@ export const ACTIONS: Action[] = [
     },
     run: (g) => {
       g.manifest(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    name: "peek",
+    cost: 0.3,
+    cooldown: 45,
+    score: (g) => {
+      const plan = g.planPeek();
+      if (!plan) return 0;
+      // Best where they might catch it from the corner of their eye, and not where they'd watch it come out.
+      if (g.world.player.isFacing(plan.out, 0.9)) return 0.2;
+      return g.world.player.canSee(plan.out) ? 2 : 0.8;
+    },
+    run: (g) => {
+      g.peek(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    name: "cross",
+    cost: 0.5,
+    cooldown: 80,
+    score: (g) => {
+      const plan = g.agitation < 0.2 ? null : g.planCrossing();
+      if (!plan) return 0;
+      // Over in a moment, so only worth it with someone looking that way.
+      return g.world.player.canSee(plan.middle) ? 2 : 0;
+    },
+    run: (g) => {
+      g.cross(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    name: "shadow",
+    cost: 0.25,
+    cooldown: 50,
+    score: (g) => {
+      if (g.playerDistance > 7 || g.shade.isShowing) return 0;
+      const plan = g.shade.plan();
+      if (!plan) return 0;
+      return g.world.player.canSee(plan.from) || g.world.player.canSee(plan.to) ? 2.2 : 0.4;
+    },
+    run: (g) => {
+      const plan = g.shade.plan();
+      if (plan) g.shade.show(plan); // noted if and when the player sees it
       return null;
     },
   },

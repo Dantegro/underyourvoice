@@ -141,6 +141,18 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "Nobody here is going to laugh at you. Keep your distance.",
     "Copy. Don't turn your back on where it was.",
   ],
+  glimpse: [
+    "Copy. Did it know you saw it?",
+    "Around a corner? Give corners some room, then.",
+    "Copy. If it's hiding, let it hide.",
+    "That's how it starts, going by these.",
+  ],
+  shadow: [
+    "Copy. Is there anyone in the room with you?",
+    "Check where the light's coming from. Then don't think about it.",
+    "Copy. Keep your own shadow in front of you.",
+    "Somebody else said that. Same wall, I'd bet.",
+  ],
   exit: [
     "Stay calm. Wait, then try it again.",
     "Copy. Don't stop trying that door.",
@@ -183,6 +195,9 @@ const HABIT_CLUES: Record<ActionName, string[]> = {
   flashlight: ["An officer lost their light in there once. Batteries were fine.", "Last unit's report says: bring spare batteries. Underlined."],
   window: ["Every caller mentioned the windows. Always open, whatever the weather.", "The windows were painted shut. Didn't help, it says."],
   curtain: ["One tenant nailed the curtains shut.", "Neighbor says the curtains move. Place has been empty for months."],
+  peek: ["Kids used to dare each other to look around the corners in there.", "Half these callers say it watches from doorways."],
+  cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
+  shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
   watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
@@ -195,7 +210,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie">;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow">;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
