@@ -78,7 +78,7 @@ const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, docu
 world.walkie = walkie;
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames)];
-for (const [size, light] of [[1024, player.flashlight], [2048, moon]] as const) {
+for (const [size, light] of [[2048, player.flashlight], [2048, moon]] as const) {
   const shadows = new ShadowGenerator(size, light);
   shadows.usePercentageCloserFiltering = true;
   shadows.bias = 0.0005;

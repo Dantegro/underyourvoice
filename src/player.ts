@@ -8,7 +8,8 @@ const REACH = 2;
 const STRIDE = 1.0;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
-const FLASHLIGHT_INTENSITY = 2.2;
+/** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */
+const FLASHLIGHT_INTENSITY = 1.4;
 /**
  * Where it's held, from the eyes: to the right, down, and forward. Turns with the body, but doesn't tip when looking up or
  * down. Hardly to the right, so that shadows fall away from the player instead of always showing on the left of things.
@@ -58,9 +59,10 @@ export class Player {
     this.camera = camera;
     this.lastStep = camera.position.clone();
 
-    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.1, 25, scene);
+    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.5, 16, scene); // wide enough to fade out before its edge
     flashlight.parent = camera;
     flashlight.diffuse = new Color3(1, 0.93, 0.78);
+    flashlight.specular = flashlight.diffuse;
     flashlight.range = 14;
     flashlight.shadowMinZ = 0.1;
     flashlight.shadowMaxZ = 14;

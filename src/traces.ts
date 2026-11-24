@@ -2,7 +2,7 @@ import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "@babylonjs/core"
 import type { Room } from "./house";
 import type { Kit } from "./kit";
 import type { Happening, Household, Past } from "./past";
-import { Scene, shards } from "./signs";
+import { keepIn, Scene, shards } from "./signs";
 import { ART, drawTexture, MARK, shade } from "./textures";
 import type { World } from "./world";
 
@@ -336,13 +336,15 @@ const wallMark = (s: Scene, room: Room, mark: number, size: number, y: number, s
   s.onWall(room, size, size, y, (k) => k.picture("mark", mark, [0, y, 0.004], size, size, spin));
 
 const floorMark = (s: Scene, room: Room, mark: number, size: number, space = 0.3) =>
-  s.onFloor(room, space, (k, p) => k.flat("mark", mark, [p.x, 0.018, p.z], size, size, rand(0, 6)));
+  s.onFloor(room, space, (k, found) => {
+    const p = keepIn(room, found, size);
+    k.flat("mark", mark, [p.x, 0.018, p.z], size, size, rand(0, 6));
+  });
 
 const overhead = (s: Scene, room: Room, mark: number, size: number) => {
-  const p = room.randomPoint();
+  const p = keepIn(room, room.randomPoint(), size);
   const k = s.kit(room);
-  const inside = (v: number, min: number, max: number) => Math.max(min + size / 2, Math.min(max - size / 2, v));
-  k.place([inside(p.x, room.minX, room.maxX), 2.692, inside(p.z, room.minZ, room.maxZ)], 0, () => k.picture("mark", mark, [0, 0, 0], size, size), Math.PI / 2);
+  k.place([p.x, 2.692, p.z], 0, () => k.picture("mark", mark, [0, 0, 0], size, size), Math.PI / 2);
 };
 
 /** Something thrown down, in folds. */
@@ -375,7 +377,8 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
       });
     }
     for (let i = 0; i < 3; i++) overhead(s, room, MARK.soot, rand(1.4, 2));
-    s.onFloor(room, 0.4, (k, p) => {
+    s.onFloor(room, 0.4, (k, found) => {
+      const p = keepIn(room, found, 1.4);
       k.flat("mark", MARK.soot, [p.x, 0.018, p.z], 1.4, 1.4, rand(0, 6));
       k.flat("mark", MARK.soot, [p.x + 0.1, 0.019, p.z], 1.1, 1.1, rand(0, 6));
       for (let i = 0; i < 9; i++) {

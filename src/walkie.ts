@@ -819,7 +819,7 @@ export class Walkie {
     const { log, clock } = this.world;
     const caught = log.caught.length;
     const tape: Tape = new Tape(this.world, this, log, log.takeNew(), {
-      panel: "Dispatch is playing your log\n\nT  That wasn't me\n1  Hang up",
+      panel: "Dispatch is playing your log\n\nT  That's not right\n1  Hang up",
       caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
       done: () => {
         this.closeLog();

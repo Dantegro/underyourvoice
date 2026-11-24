@@ -65,6 +65,12 @@ function weighted(weights: number[]) {
   return Math.max(0, weights.findIndex((w) => (left -= w) <= 0));
 }
 
+/** Moves a point in from the walls, so that something round and this wide doesn't run past them. */
+export function keepIn(room: Room, p: Vector3, size: number) {
+  const inside = (v: number, min: number, max: number) => Math.max(min + size / 2, Math.min(max - size / 2, v));
+  return new Vector3(inside(p.x, room.minX, room.maxX), p.y, inside(p.z, room.minZ, room.maxZ));
+}
+
 /** Finds places for signs that aren't already taken. */
 export class Scene {
   private used = new Set<Picture | Door>();
@@ -333,8 +339,8 @@ const SIGNS: Sign[] = [
     fits: { shy: 2.5, playful: 2.5, hostile: 2.5 },
     around: 4,
     leave: (s, room) => {
-      const p = room.randomPoint();
       const size = rand(1, 1.5);
+      const p = keepIn(room, room.randomPoint(), size);
       s.kit(room).place([p.x, 2.694, p.z], 0, () => s.kit(room).picture("mark", MARK.mold, [0, 0, 0], size, size), Math.PI / 2);
       s.onWall(room, 0.9, 0.8, 2, (k) => k.picture("mark", MARK.mold, [0, 2, 0.004], 0.9, 0.8));
       return true;

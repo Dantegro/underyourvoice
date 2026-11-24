@@ -62,7 +62,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     const room = rooms.hallway;
     const { k, north, east, west } = inside(room);
     k.box("cloth", [-0.5, 0, 1.1], [0.5, 0.008, 6.5], "#3d2622");
-    for (const x of [-0.5, 0.42]) k.box("cloth", [x, 0, 1.1], [x + 0.08, 0.01, 6.5], "#57492c");
+    for (const x of [-0.502, 0.422]) k.box("cloth", [x, 0, 1.098], [x + 0.08, 0.01, 6.502], "#57492c");
     east(4.2, () => {
       chest(k, "cabinet", 1.2, 0.4, 0.9, OAK, 3, 1);
       framed(k, ART.mirror, 0, 1.55, 0.6, 0.75, "mirror", GILT);
@@ -227,7 +227,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       k.solid("fireplace", [-0.5, 1.2, 0], [0.5, HEIGHT, 0.25]);
       k.box("brick", [-0.5, 1.2, 0], [0.5, HEIGHT, 0.25], "#8f8478");
       for (const x of [-0.62, 0.38]) k.box("brick", [x, 0, 0], [x + 0.24, 1.1, 0.34], "#9a8c80");
-      k.box("brick", [-0.4, 0.75, 0], [0.4, 1.1, 0.34], "#9a8c80");
+      k.box("brick", [-0.4, 0.75, 0], [0.4, 1.1, 0.335], "#9a8c80");
       k.box("brick", [-0.4, 0, 0], [0.4, 0.75, 0.04], "#2a2522");
       k.box("wood", [-0.7, 1.14, 0], [0.7, 1.2, 0.42], DARK);
       k.box("wood", [-0.66, 1.08, 0], [0.66, 1.14, 0.38], shade(DARK, 0.8));
@@ -467,7 +467,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       k.block("shiny", "tub", [-0.85, 0.06, 0.09], [-0.76, 0.6, 0.71], enamel);
       k.block("shiny", "tub", [0.76, 0.06, 0.09], [0.85, 0.6, 0.71], enamel);
       k.box("shiny", [-0.76, 0.06, 0.09], [0.76, 0.32, 0.71], "#15100c"); // standing water
-      for (const z of [0, 0.73]) k.box("shiny", [-0.88, 0.57, z - 0.01], [0.88, 0.62, z + 0.09], enamel);
+      for (const z of [0, 0.73]) k.box("shiny", [-0.88, 0.57, z - 0.01], [0.88, 0.62, z + 0.095], enamel);
       for (const x of [-0.87, 0.75]) k.box("shiny", [x, 0.57, 0.08], [x + 0.12, 0.62, 0.74], enamel);
       for (const x of [-0.75, 0.75]) k.ball("shiny", [x, 0.05, 0.72], 0.1, "#3c342a");
       k.picture("mark", MARK.drips, [0.2, 0.34, 0.804], 0.9, 0.44);
@@ -576,7 +576,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       framed(k, portrait(), 0, 1.6, 0.34, 0.44);
       k.picture("mark", MARK.drips, [0.6, 2.25, 0.004], 0.6, 0.9);
     });
-    k.flat("mark", MARK.drag, [-6.2, 0.014, 8.7], 2.2, 1.1, -0.4);
+    k.flat("mark", MARK.drag, [-6.5, 0.014, 8.7], 2.2, 1.1, -0.4);
     overhead(room, MARK.stain, -8.2, 7.4, 1.5);
     overhead(room, MARK.crack, -6.6, 8, 2);
     web(room, "minX", "maxZ");

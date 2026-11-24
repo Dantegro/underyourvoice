@@ -519,6 +519,13 @@ export class Dispatch {
     if (this.untold[0] === line) this.untold.shift();
   }
 
+  /** They have cause to say out loud that some of the log may not be the player. Until then, reading it back is routine. */
+  get isOntoIt() {
+    const { log, statement } = this.world;
+    const { length: untold } = this.untold;
+    return log.caught.length > 0 || statement.standing.length > 0 || statement.isClean || untold <= CONFIDES_AFTER.length / 2;
+  }
+
   /** The player knows how it went with the last one. */
   get hasToldAll() {
     return this.untold.length === 0;
@@ -644,7 +651,15 @@ export class Dispatch {
   }
 
   startLog() {
-    if (this.world.log.lines.some((l) => l.heard)) return vary("log again", ["Here's what's new. Stop me if it isn't you.", "Rolling. Same as before, tell me if any of it's wrong."]);
+    const again = this.world.log.lines.some((l) => l.heard);
+    if (!this.isOntoIt) {
+      if (again) return vary("log again routine", ["Here's what's new. Same as before, stop me if I've got something wrong.", "Rolling. Tell me if I've misheard any of it."]);
+      return vary("log routine", [
+        "Here's your log, off the tape. You'll hear your heart on it, never mind that. Stop me if I've got anything wrong.",
+        "Reading you back, for the statement. That thumping's the chest mic, it's only you. Tell me if any of it's wrong.",
+      ]);
+    }
+    if (again) return vary("log again", ["Here's what's new. Stop me if it isn't you.", "Rolling. Listen under the words, same as before."]);
     return vary("log", [
       "Here's your log. On tape I can hear what's under a voice. But it's your statement, so you stop me if it isn't you.",
       "I've got you on tape. Listen under the words. I can't take one out unless you tell me it isn't you.",

@@ -46,7 +46,7 @@ export function books(k: Kit, from: number, to: number, y: number, depth: number
     const height = Math.min(room - 0.03, rand(0.17, 0.29));
     const lean = Math.random() < 0.07 ? rand(0.1, 0.22) : 0;
     const color = shade(pick(BOOKS), rand(0.7, 1.2));
-    k.place([x, y, depth], 0, () => k.box("matte", [0, 0, -0.16], [thick, height, rand(-0.02, 0)], color), 0, lean);
+    k.place([x, y, depth], 0, () => k.box("matte", [0, 0, rand(-0.165, -0.155)], [thick, height, rand(-0.02, 0)], color), 0, lean);
     x += thick + 0.003 + lean * height;
   }
 }
@@ -66,7 +66,7 @@ export function shelves(
   k.solid(name, [-width / 2, 0, 0], [width / 2, height, depth]);
   const w = width / 2;
   for (const x of [-w, w - 0.03]) k.box("wood", [x, 0, 0], [x + 0.03, height, depth], color);
-  if (!through) k.box("wood", [-w, 0, 0], [w, height, 0.015], shade(color, 0.6));
+  if (!through) k.box("wood", [-w + 0.002, 0, 0], [w - 0.002, height - 0.002, 0.015], shade(color, 0.6));
   k.box("wood", [-w - 0.02, height - 0.04, -0.005], [w + 0.02, height, depth + 0.02], shade(color, 1.1));
   const gap = (height - 0.1) / count;
   for (let i = 0; i < count; i++) {
@@ -115,7 +115,7 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   k.rod("cloth", [-w, 0.76, 0.1], [w, 0.76, 0.1], 0.2, color);
   for (const x of [-w, w - arm]) {
     k.box("cloth", [x, 0.1, 0.1], [x + arm, 0.56, depth], color);
-    k.rod("cloth", [x + arm / 2, 0.55, 0.1], [x + arm / 2, 0.55, depth], arm + 0.03, color);
+    k.rod("cloth", [x + arm / 2, 0.55, 0.1], [x + arm / 2, 0.55, depth + 0.004], arm + 0.03, color);
     k.box("wood", [x + 0.03, 0, depth - 0.1], [x + 0.09, 0.1, depth - 0.04], "#1d1510");
   }
   const seat = (width - 2 * arm) / seats;
@@ -135,9 +135,9 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
   for (const z of [0, length - 0.07]) {
     for (const x of [-w, w - 0.07]) k.block("wood", "bed", [x, 0, z], [x + 0.07, z ? 0.75 : 1.2, z + 0.07], "#33231a");
   }
-  k.box("wood", [-w, 0.5, 0.015], [w, 1.1, 0.05], "#3d2a1e");
+  k.box("wood", [-w + 0.002, 0.5, 0.015], [w - 0.002, 1.1, 0.05], "#3d2a1e");
   k.box("wood", [-w, 1.08, 0], [w, 1.15, 0.065], "#4a3425");
-  k.box("wood", [-w, 0.3, length - 0.05], [w, 0.68, length - 0.02], "#3d2a1e");
+  k.box("wood", [-w + 0.002, 0.3, length - 0.05], [w - 0.002, 0.68, length - 0.02], "#3d2a1e");
   for (const x of [-w, w - 0.03]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.05], "#3d2a1e");
   k.box("cloth", [-w + 0.03, 0.28, 0.06], [w - 0.03, height, length - 0.06], "#8f8873");
   // Covers thrown back, showing the sheet and what's on it.
@@ -198,9 +198,9 @@ export function coat(k: Kit, x: number, top: number, length: number, color: stri
   });
 }
 
-/** Papers strewn about on the floor. */
+/** Papers strewn about on the floor, over any rug. */
 export function litter(k: Kit, x: number, z: number, spread: number, count: number, cells: number[]) {
   for (let i = 0; i < count; i++) {
-    k.flat("art", pick(cells), [x + rand(-spread, spread), 0.006 + i * 0.0012, z + rand(-spread, spread)], 0.2, 0.28, rand(0, 6), "#c9c4b8");
+    k.flat("art", pick(cells), [x + rand(-spread, spread), 0.0145 + i * 0.0012, z + rand(-spread, spread)], 0.2, 0.28, rand(0, 6), "#c9c4b8");
   }
 }

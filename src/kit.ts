@@ -27,7 +27,7 @@ export function buildFinishes(scene: Scene): Finishes {
   mark.twoSidedLighting = true;
   mark.zOffset = -2;
   return {
-    wood: make("wood", drawTexture(scene, "grain", 512, 512, drawGrain), 0.04),
+    wood: make("wood", drawTexture(scene, "grain", 512, 512, drawGrain), 0.02),
     matte: make("matte", wear),
     cloth,
     shiny: make("shiny", wear, 0.35),
@@ -171,7 +171,7 @@ export class Kit {
 
   ball(finish: Finish, center: Vec, size: Vec | number, color: string) {
     const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
-    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: 6 }), center, color);
+    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: Math.max(x, y, z) > 0.25 ? 12 : 6 }), center, color);
   }
 
   /** Surface through rows of points. Use a finish that shows both sides. */

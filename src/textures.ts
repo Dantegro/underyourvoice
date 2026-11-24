@@ -272,6 +272,30 @@ export function drawSiding(base: string): Draw {
   };
 }
 
+/** Unmown, with bare patches. Tiles both ways. */
+export function drawGrass(base: string): Draw {
+  return (c, w, h) => {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) {
+      const [y, ry] = [rand(0, h), rand(40, 170)];
+      const [x, rx, rgb, strength] = [rand(0, w), rand(40, 170), pick(["12,16,8", "12,16,8", "110,104,78"]), rand(0.08, 0.3)];
+      for (const dy of [-h, 0, h]) blotch(c, w, x, y + dy, rx, ry, rgb, strength);
+    }
+    for (let i = 0; i < 9000; i++) {
+      const [x, y, lean, length] = [rand(0, w), rand(0, h), rand(-5, 5), rand(5, 14)];
+      c.strokeStyle = shade(base, rand(0.5, 1.45));
+      for (const dy of y < length ? [0, h] : [0]) {
+        c.beginPath();
+        c.moveTo(x, y + dy);
+        c.lineTo(x + lean, y + dy - length);
+        c.stroke();
+      }
+    }
+    speckle(c, w, h, 4000, 0.2);
+  };
+}
+
 export function drawShingles(c: Ctx, w: number, h: number) {
   c.fillStyle = "#15161a";
   c.fillRect(0, 0, w, h);

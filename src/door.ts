@@ -34,7 +34,9 @@ export class Door implements Interactable {
 
     const mat = new StandardMaterial("door", scene);
     mat.diffuseColor = Color3.FromHexString("#4f3d2e");
-    mat.specularColor = Color3.Black();
+    // As shiny as the rails drawn over it.
+    mat.specularColor = world.house.finishes.wood.specularColor;
+    mat.specularPower = world.house.finishes.wood.specularPower;
     mat.maxSimultaneousLights = 5;
     this.mesh = MeshBuilder.CreateBox("door", { width: 0.05, height: 2.1, depth: 1 }, scene);
     this.mesh.parent = this.hinge;

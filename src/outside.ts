@@ -1,4 +1,5 @@
 import { Color3, DirectionalLight, Matrix, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
+import { drawGrass, drawTexture } from "./textures";
 
 /** Roughly the middle of the house. */
 const CENTER = new Vector3(-1.5, 0, 5);
@@ -21,7 +22,11 @@ export function buildOutside(scene: Scene) {
 
   const ground = MeshBuilder.CreateGround("ground", { width: 120, height: 120 }, scene);
   ground.position.set(CENTER.x, -0.15, CENTER.z);
-  ground.material = material("ground", "#3c4436");
+  const grass = material("ground", "#ffffff");
+  const blades = drawTexture(scene, "grass", 1024, 1024, drawGrass("#3c4436"));
+  blades.uScale = blades.vScale = 24; // 5 m to the tile
+  grass.diffuseTexture = blades;
+  ground.material = grass;
   ground.receiveShadows = true;
   ground.isPickable = false;
 

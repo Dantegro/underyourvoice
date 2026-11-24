@@ -52,6 +52,7 @@ export class Room {
   ) {
     this.light = new PointLight(`${name}-light`, new Vector3((minX + maxX) / 2, HEIGHT - 0.3, (minZ + maxZ) / 2), scene);
     this.light.diffuse = new Color3(1, 0.82, 0.6);
+    this.light.specular = this.light.diffuse;
     this.light.range = 8;
     this.bulb = new StandardMaterial("bulb", scene);
     this.bulb.diffuseColor = Color3.FromHexString(GLASS);
@@ -284,17 +285,17 @@ export function buildHouse(scene: Scene, clock: Clock): House {
       }
       const kit = kits.get(room)!;
       kit.wall("wall", ...slab(from, to, y1, y2, THICK / 2, 0));
-      /** Stands out from the face, kept inside the room so it doesn't poke through the walls it meets. */
+      /** Stands out from the face, kept inside the room so it doesn't poke through the walls it meets, and just short of openings. */
       const board = (color: string, a: number, b: number, bottom: number, top: number, depth: number) => {
-        const start = Math.max(a, room[min]);
-        const end = Math.min(b, room[max]);
+        const start = Math.max(a + 0.001, room[min]);
+        const end = Math.min(b - 0.001, room[max]);
         if (end - start > 0.005) kit.box("wood", ...slab(start, end, bottom, top, 0, depth), color);
       };
       const { trim, wainscot } = DECOR[room.name];
       if (y1 === 0) board(trim, from, to, 0, 0.14, 0.02);
       if (y2 === HEIGHT) board(trim, from, to, HEIGHT - 0.08, HEIGHT, 0.03);
       if (wainscot && y1 === 0) {
-        const top = Math.min(y2, WAINSCOT);
+        const top = Math.min(y2 - 0.002, WAINSCOT);
         board(wainscot, from, to, 0.1, top - 0.02, 0.008);
         board(trim, from, to, top - 0.05, top, 0.022);
         for (let p = from; p < to; p += 0.45) board(trim, p, Math.min(p + 0.07, to), 0.1, top - 0.03, 0.016);

@@ -32,10 +32,20 @@ export class Readback {
     const lines = log.takeRest();
     if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all. Come home.`, () => this.end());
     if (log.isClosed) return this.say(`${CALL_SIGN}, I see you out. You've taken back enough of it tonight. I'm filing the rest as it stands.`, () => this.close());
-    const tape = new Tape(this.world, this.walkie, log, lines, { panel: "Dispatch is playing your log\n\nT  That wasn't me", done: () => this.close() });
+    const tape = new Tape(this.world, this.walkie, log, lines, { panel: "Dispatch is playing your log\n\nT  That's not right", done: () => this.close() });
     this.tape = tape;
     this.walkie.takeKeys({ object: () => tape.object() });
-    const intro = log.lines.some((l) => l.heard)
+    const again = log.lines.some((l) => l.heard);
+    const routine = again
+      ? vary("readback again routine", [
+          `${CALL_SIGN}, I see you out. Here's what's still to go in the statement. Last chance to put it right.`,
+          `${CALL_SIGN}, before I close this, the rest of your log. Tell me if I've got everything right.`,
+        ])
+      : vary("readback routine", [
+          `${CALL_SIGN}, I see you out. I'll read your log back for the statement. Tell me if I've got everything right.`,
+          `${CALL_SIGN}, before you sign, here's what I have from you. Stop me if any of it's wrong.`,
+        ]);
+    const ontoIt = again
       ? vary("readback again", [
           `${CALL_SIGN}, I see you out. Here's what's still on your log. Last chance to tell me any of it isn't you.`,
           `${CALL_SIGN}, before I close this, listen to what's left. Anything that isn't you, say so now.`,
@@ -44,7 +54,7 @@ export class Readback {
           `${CALL_SIGN}, I see you out. I'll play back your log. Stop me if anything on it isn't you.`,
           `${CALL_SIGN}, before I close this, I've got the tape of your log. Listen, and tell me if any of it isn't you.`,
         ]);
-    tape.begin(intro);
+    tape.begin(this.walkie.dispatch.isOntoIt ? ontoIt : routine);
   }
 
   /** Dispatch speaks, and after a moment something follows. */

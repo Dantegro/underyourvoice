@@ -15,8 +15,9 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     // Past the globe it hangs in, and as far as it reaches.
     light.shadowMinZ = 0.15;
     light.shadowMaxZ = light.range;
-    const shadows = new ShadowGenerator(512, light, true, null, true);
+    const shadows = new ShadowGenerator(768, light, true, null, true);
     shadows.usePoissonSampling = true;
+    shadows.blurScale = 1; // wider, its four samples show as separate edges
     shadows.bias = 0.0025;
     shadows.normalBias = 0.01;
     // The room's walls would light these up a little.

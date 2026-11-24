@@ -162,7 +162,9 @@ export class Tape {
     this.stopPlaying();
     const line = this.lines[this.index];
     this.walkie.interrupt();
-    const words = vary("object", ["Stop. That wasn't me.", "I never said that.", "That one isn't mine.", "No. I didn't call that in."]);
+    const words = !this.walkie.dispatch.isOntoIt
+      ? vary("object routine", ["Stop. That's not right.", "Hold on. I didn't call that in.", "No. That one's wrong. Take it out."])
+      : vary("object", ["Stop. That wasn't me.", "I never said that.", "That one isn't mine.", "No. I didn't call that in."]);
     const heard = this.walkie.canSend;
     this.after(0.5, () =>
       this.walkie.officerSays(words, () => {
@@ -246,9 +248,13 @@ export class Tape {
   }
 
   private caught(line: LogLine, call: Call) {
+    const isFirst = !this.log.learned;
     this.log.learned = true;
     this.hooks.caught?.();
-    const agree = vary("tape its", ["...You're right. That isn't you. It keeps talking.", "...No. That's not you. Listen. There's more of it.", "...Then who is that? It's still going."]);
+    // It's happened to them before, whether or not they've said so.
+    const agree = isFirst
+      ? vary("tape first", ["...No. Not again. That isn't you. Listen, it's still going.", "...Oh no. That's not you. I know what this is. It keeps talking."])
+      : vary("tape its", ["...You're right. That isn't you. It keeps talking.", "...No. That's not you. Listen. There's more of it.", "...Then who is that? It's still going."]);
     const why = line.imitated
       ? vary(`tape ${line.imitated.name}`, line.imitated.why)
       : vary("tape believed", ["There's no heart under that one. I'm striking it.", "There's nobody behind that voice. No pulse. It's out."]);
