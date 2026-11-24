@@ -1,4 +1,4 @@
-import { Ray, Vector3, type AbstractMesh } from "@babylonjs/core";
+import { Ray, Vector3, type AbstractMesh } from "./babylon";
 import type { Link, Room } from "./house";
 import type { World } from "./world";
 
@@ -66,9 +66,12 @@ export class Acoustics {
     const earRoom = this.world.roomAt(ear);
     const sourceRoom = this.world.roomAt(source);
     const best = new Map<Link, Route>();
+    let improved = false;
     const offer = (route: Route) => {
       const known = best.get(route.link);
-      if (!known || cost(route) < cost(known)) best.set(route.link, route);
+      if (known && cost(route) >= cost(known)) return;
+      best.set(route.link, route);
+      improved = true;
     };
 
     for (const link of links) {
@@ -77,7 +80,8 @@ export class Acoustics {
       offer({ link, points: [point], length: Vector3.Distance(ear, point), loss: this.linkLoss(link) });
     }
     // Routes through the house are at most a few doorways long.
-    for (let pass = 0; pass < links.length; pass++) {
+    for (let pass = 0; pass < links.length && improved; pass++) {
+      improved = false;
       for (const from of [...best.values()]) {
         for (const link of links) {
           if (link === from.link || !sharesRoom(link, from.link.rooms)) continue;

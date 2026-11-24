@@ -1,4 +1,4 @@
-import { Vector3, type Camera } from "@babylonjs/core";
+import { Vector3, type Camera } from "./babylon";
 import type { SoundPath } from "./acoustics";
 
 /** Seconds a short sound keeps being tracked; longer than any of them lasts. */
@@ -11,6 +11,8 @@ interface Voice {
   expires: number;
   apply(path: SoundPath, pan: number, smoothing: number): void;
   end(): void;
+  /** Makes no sound just now, so there's no need to follow it. */
+  silent?(): boolean;
 }
 
 // All sounds are synthesized, so there are no audio files to load.
@@ -27,6 +29,7 @@ export class GameAudio {
   onLoud: (at: Vector3, loudness: number, seconds: number) => void = () => {};
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
   private voices = new Set<Voice>();
+  private weather!: { rain: GainNode; rainTone: BiquadFilterNode; roof: GainNode; wind: GainNode };
   private ear = new Vector3();
   private right = new Vector3(1, 0, 0);
   private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
@@ -66,7 +69,7 @@ export class GameAudio {
       if (this.ctx.currentTime > voice.expires) {
         voice.end();
         this.voices.delete(voice);
-      } else {
+      } else if (!voice.silent?.()) {
         this.place(voice, 0.06);
       }
     }
@@ -108,7 +111,10 @@ export class GameAudio {
 
   /** Looping static at a fixed spot, silent until switched on. */
   createRadio(at: Vector3) {
-    const out = this.at(at, Infinity);
+    const { input: out, voice: heard } = this.voiceAt(at, Infinity);
+    let on = false;
+    let talksUntil = 0;
+    heard.silent = () => !on && this.ctx.currentTime > talksUntil;
     const hiss = this.ctx.createBufferSource();
     hiss.buffer = this.noise;
     hiss.loop = true;
@@ -121,10 +127,16 @@ export class GameAudio {
     hiss.start();
 
     return {
-      setOn: (on: boolean) => volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03),
+      setOn: (now: boolean) => {
+        if (!on && now) this.place(heard, 0);
+        if (on && !now) talksUntil = Math.max(talksUntil, this.ctx.currentTime + 0.3); // as it fades
+        on = now;
+        volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03);
+      },
       /** Returns how long it lasts. */
       voice: () => {
         const duration = 1.5 + Math.random() * 1.5;
+        talksUntil = this.ctx.currentTime + duration + 0.2;
         this.babble(out, duration);
         this.onLoud(at, 1, duration);
         return duration;
@@ -278,6 +290,80 @@ export class GameAudio {
     this.onLoud(at, 0.7, 1.1);
   }
 
+  /** A hinge turning very slowly. */
+  groan(at: Vector3) {
+    const t = this.ctx.currentTime;
+    const out = this.at(at);
+    const osc = this.ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(34, t);
+    for (let i = 1; i <= 12; i++) osc.frequency.linearRampToValueAtTime(26 + Math.random() * 26, t + i * 0.2);
+    const filter = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 620, Q: 9 });
+    osc.connect(filter).connect(this.fade(1.3, 2.5, 0.5)).connect(out);
+    osc.start(t);
+    osc.stop(t + 2.5);
+  }
+
+  /** Wood or rope taking a weight, and giving it back. `strength` 0..1. */
+  rock(at: Vector3, strength: number) {
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(95 + Math.random() * 30, t);
+    osc.frequency.linearRampToValueAtTime(70 + Math.random() * 25, t + 0.35);
+    const filter = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 780, Q: 7 });
+    osc.connect(filter).connect(this.fade(0.55 * strength + 0.02, 0.4, 0.08)).connect(this.at(at));
+    osc.start(t);
+    osc.stop(t + 0.4);
+  }
+
+  /** Words, or the shape of them, under the breath. Returns how long it lasts. */
+  whisper(at: Vector3) {
+    const t = this.ctx.currentTime;
+    const { input } = this.voiceAt(at, 6);
+    const breath = this.ctx.createBufferSource();
+    breath.buffer = this.noise;
+    breath.loop = true;
+    const mouth = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 2200, Q: 2.4 });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    let s = 0;
+    for (let i = 0, count = 5 + Math.floor(Math.random() * 6); i < count; i++) {
+      mouth.frequency.setTargetAtTime(900 + Math.random() * 3200, t + s, 0.03);
+      level.gain.setTargetAtTime(0.5 + Math.random() * 0.6, t + s, 0.02);
+      const length = 0.08 + Math.random() * 0.2;
+      level.gain.setTargetAtTime(0, t + s + length, 0.03);
+      s += length + (Math.random() < 0.25 ? 0.35 : 0.06);
+    }
+    breath.connect(mouth).connect(level).connect(input);
+    breath.start(t, Math.random());
+    breath.stop(t + s + 0.3);
+    return s + 0.2;
+  }
+
+  /** Nails, drawn down the inside of a wall. Returns how long it lasts. */
+  scratch(at: Vector3) {
+    const t = this.ctx.currentTime;
+    const { input } = this.voiceAt(at, 8);
+    const strokes = 2 + Math.floor(Math.random() * 4);
+    const nails = this.ctx.createBufferSource();
+    nails.buffer = this.noise;
+    nails.loop = true;
+    const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 2600, Q: 3 });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    for (let i = 0; i < strokes; i++) {
+      const from = t + i * 0.75;
+      tone.frequency.setValueAtTime(3300, from);
+      tone.frequency.linearRampToValueAtTime(1700, from + 0.5);
+      // Catches on the way.
+      for (let j = 0; j < 10; j++) level.gain.setTargetAtTime(0.2 + Math.random() * 0.75, from + j * 0.05, 0.01);
+      level.gain.setTargetAtTime(0, from + 0.5, 0.03);
+    }
+    nails.connect(tone).connect(level).connect(input);
+    nails.start(t, Math.random());
+    nails.stop(t + strokes * 0.75);
+    return strokes * 0.75;
+  }
+
   /** A window sliding in its frame. */
   slide(at: Vector3) {
     const out = this.at(at);
@@ -341,6 +427,51 @@ export class GameAudio {
     this.drop(this.master, 110, 30, 1.2, 0.8 * volume);
   }
 
+  /** How hard it's raining and blowing, 0..1, and how much of that gets in to where the player is. Only a little louder than a clear night: it goes on for the whole visit. */
+  setWeather(rain: number, wind: number, exposure: number) {
+    const t = this.ctx.currentTime;
+    this.weather.rain.gain.setTargetAtTime(0.034 * rain * (0.35 + 0.65 * exposure), t, 0.3);
+    this.weather.rainTone.frequency.setTargetAtTime(500 + 5500 * exposure, t, 0.3);
+    // Drops on the roof, which are only made out from under it.
+    this.weather.roof.gain.setTargetAtTime(exposure < 1 ? 0.03 * rain : 0, t, 0.3);
+    this.weather.wind.gain.setTargetAtTime(0.0432 * (1 + 0.9 * wind * (0.5 + 0.5 * exposure)), t, 0.5);
+  }
+
+  /** `power` 0..1: a distant roll up to a crack overhead. */
+  thunder(power: number, indoors: boolean) {
+    const muffle = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: indoors ? 420 : 1600 });
+    muffle.connect(this.master);
+    if (power > 0.6) this.burst(muffle, 0.5, 3500, 0.9 * power, 0.01);
+    this.drop(muffle, 80, 28, 1.4, 0.5 * power);
+    const t = this.ctx.currentTime;
+    const roll = this.ctx.createBufferSource();
+    roll.buffer = this.noise;
+    roll.loop = true;
+    const low = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 130 + 160 * power });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    const length = 4 + Math.random() * 4;
+    for (let s = 0; s < length - 0.6; s += 0.15 + Math.random() * 0.45) {
+      level.gain.setTargetAtTime(1.5 * power * (0.3 + Math.random() * 0.7) * (1 - s / length), t + s, 0.1);
+    }
+    level.gain.setTargetAtTime(0, t + length - 0.6, 0.3);
+    roll.connect(low).connect(level).connect(muffle);
+    roll.start(t, Math.random());
+    roll.stop(t + length + 1.5);
+    roll.onended = () => muffle.disconnect();
+  }
+
+  /** Looped noise through a filter, silent until it's turned up. */
+  private loop(type: BiquadFilterType, frequency: number, Q: number) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.noise;
+    source.loop = true;
+    const tone = new BiquadFilterNode(this.ctx, { type, frequency, Q });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    source.connect(tone).connect(level).connect(this.master);
+    source.start(0, Math.random());
+    return { tone, level };
+  }
+
   private startAmbience() {
     for (const freq of [55, 58.3, 110.7]) {
       const osc = this.ctx.createOscillator();
@@ -365,6 +496,9 @@ export class GameAudio {
     drift.connect(depth).connect(filter.frequency);
     const g = this.ctx.createGain();
     g.gain.value = 0.0432;
+    const rain = this.loop("lowpass", 3000, 0.4);
+    const roof = this.loop("bandpass", 950, 0.8);
+    this.weather = { rain: rain.level, rainTone: rain.tone, roof: roof.level, wind: g };
     wind.connect(filter).connect(g).connect(this.master);
     wind.start();
     drift.start();

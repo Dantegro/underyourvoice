@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial } from "@babylonjs/core";
+import { Color3, MeshBuilder, StandardMaterial } from "./babylon";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 

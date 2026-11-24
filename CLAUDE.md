@@ -21,7 +21,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 
 ## Gotchas
 
-- Lamps shine through walls: their shadows (`lampShadows.ts`) are only of what's in the room. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
+- Lamps shine through walls: their shadows (`shadows.ts`) are only of what's in the room. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
 - A material that two rooms' lamps reach needs `maxSimultaneousLights = 5` (two lamps, flashlight, moon, ambient). The default of 4 silently drops one.
 - `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
 - Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.
@@ -29,4 +29,10 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `checkCollisions` also decides what blocks sight (except meshes named "barrier", which only stop the player climbing low furniture), and acoustics only treats meshes named "wall" as walls.
 - Everything in `house.meshes` casts moon shadows. Adding things far from the house makes all of them coarser.
 - Walls and furniture must stay axis-aligned: item physics uses their bounding boxes.
+- Shaders of our own write linear colour, because the lens pipeline turns it into what's shown. Anything that stores it on the way needs half floats, or the dark bands.
+- The ambient occlusion (`corners` in `main.ts`) has to be attached before the lens pipeline, and the bent lens last.
+- `ViewMotion` moves the camera only while a frame is drawn. Nothing may keep a camera position or rotation read during rendering.
+- `?weather=clear|fog|rain|storm` picks the weather in dev.
+- Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
+- Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

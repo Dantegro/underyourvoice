@@ -1,4 +1,4 @@
-import { Vector3 } from "@babylonjs/core";
+import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { vary } from "./vary";
@@ -63,7 +63,7 @@ export class Lure {
 
     if (this.ask === "come") {
       if (ghost.room !== this.room && !ghost.isMoving) ghost.walkTo(this.room);
-      if (!this.room.contains(player.position, -WELL_IN)) return true;
+      if (ghost.room !== this.room || !this.room.contains(player.position, -WELL_IN)) return true;
       this.shutIn();
       return false;
     }
@@ -101,6 +101,7 @@ export class Lure {
     const { world, room, ghost } = this;
     const { audio, player, clock } = world;
     const doors = world.doors.filter((d) => d.rooms.includes(room));
+    const slammed = doors.some((d) => d.isOpen);
     for (const door of doors) {
       if (door.isOpen) door.slam();
       door.holdShut(HELD_FOR);
@@ -113,7 +114,7 @@ export class Lure {
     clock.after(1.2, () => audio.breath(ghost.head, true));
     clock.after(2.5, () => audio.breath(ghost.head, false));
     ghost.lured(
-      doors.length > 0
+      slammed
         ? vary("note shut in", ["The door shut behind me", "I went in, and the door slammed", "Dispatch sent me in there. Something shut the door"])
         : vary("note waiting", [`Something was waiting in the ${room.name}`, `I wasn't alone in the ${room.name}. I was sent there`]),
     );

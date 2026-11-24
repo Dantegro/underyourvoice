@@ -1,4 +1,5 @@
-import { Color3, Effect, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { Color3, Effect, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector3 } from "./babylon";
+import type { Clock } from "./clock";
 import { drawTexture } from "./textures";
 
 /** How high its head is above its feet, standing. */
@@ -41,11 +42,18 @@ Effect.ShadersStore.figureVertexShader = `
   uniform mat4 world;
   uniform mat4 viewProjection;
   uniform float feet;
+  uniform float time;
   varying vec3 vPosition;
   varying vec3 vNormal;
   varying float vHeight;
+  float jolt(float t) { return fract(sin(t * 91.7) * 4375.5); }
   void main() {
     vec4 p = world * vec4(position, 1.0);
+    // It breathes, and now and then its head isn't where it was.
+    p.xyz += normalize(mat3(world) * normal) * 0.006 * sin(time * 1.7 + position.y * 2.0);
+    float tick = floor(time * 11.0);
+    float twitch = step(0.9, jolt(floor(time * 1.3))) * (jolt(tick) - 0.5);
+    p.xz += (mat3(world) * vec3(1.0, 0.0, 0.0)).xz * twitch * 0.11 * smoothstep(1.38, 1.6, position.y);
     vPosition = p.xyz;
     vNormal = normalize(mat3(world) * normal);
     vHeight = p.y - feet;
@@ -90,7 +98,7 @@ export class Figure {
   private grip: TransformNode;
   private crane = 0;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, clock: Clock) {
     this.root = new TransformNode("figure", scene);
 
     this.mat = new ShaderMaterial("figure", scene, "figure", {
@@ -101,10 +109,8 @@ export class Figure {
     this.mat.backFaceCulling = true;
     this.mat.setFloat("fade", 1);
     this.mat.setFloat("ground", 1);
-    let time = 0;
     this.mat.onBindObservable.add(() => {
-      time += scene.getEngine().getDeltaTime() / 1000;
-      this.mat.setFloat("time", time);
+      this.mat.setFloat("time", clock.time);
       this.mat.setFloat("feet", this.root.position.y);
       this.mat.setVector3("eye", scene.activeCamera!.globalPosition);
     });
@@ -115,6 +121,23 @@ export class Figure {
     this.body.isPickable = false;
     // Its bounds don't follow its bending.
     this.body.alwaysSelectAsActiveMesh = true;
+
+    // Arms that hang too far, and end in more finger than they should.
+    for (const side of [-1, 1]) {
+      const limb = (path: Vector3[], from: number, to: number) => {
+        const arm = MeshBuilder.CreateTube("figure-arm", { path, radiusFunction: (i) => from + ((to - from) * i) / (path.length - 1), tessellation: 12, cap: Mesh.CAP_ALL }, scene);
+        arm.parent = this.root;
+        arm.material = this.mat;
+        arm.isPickable = false;
+        arm.alwaysSelectAsActiveMesh = true;
+        this.meshes.push(arm);
+      };
+      limb([[0.2, 1.36, 0.06], [0.262, 1.22, 0.05], [0.285, 1.0, 0.035], [0.275, 0.8, 0.07], [0.265, 0.62, 0.11]].map(([x, y, z]) => new Vector3(side * x, y, z)), 0.072, 0.036);
+      for (let i = 0; i < 4; i++) {
+        const z = 0.075 + i * 0.024;
+        limb([[0.265, 0.64, 0.11], [0.268, 0.54, z], [0.258 - i * 0.004, 0.39 - (i % 3) * 0.02, z + 0.012]].map(([x, y, d]) => new Vector3(side * x, y, d)), 0.016, 0.005);
+      }
+    }
 
     this.murk = MeshBuilder.CreatePlane("figure-murk", { width: 1.9, height: 2.6 }, scene);
     this.murk.parent = this.root;

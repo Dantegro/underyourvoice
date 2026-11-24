@@ -1,0 +1,109 @@
+import { Effect, PostProcess, Texture, Vector2, type UniversalCamera } from "./babylon";
+
+export type Look = "plain" | "natural" | "bodycam";
+
+/**
+ * A flat picture stretches whatever's off to the sides, which eyes and real lenses don't. `bend` is how far it's put right:
+ * 1 is a lens that shows equal angles as equal lengths. `fov` is vertical, in degrees, before the bending.
+ */
+const LOOKS: Record<Look, { fov: number; bend: number; fringe: number; dark: number; shake: number }> = {
+  plain: { fov: 52.9, bend: 0, fringe: 0, dark: 0, shake: 0.5 },
+  natural: { fov: 67.2, bend: 0.75, fringe: 0.0016, dark: 0.12, shake: 1 },
+  bodycam: { fov: 78.75, bend: 0.9, fringe: 0.0026, dark: 0.45, shake: 1.1 },
+};
+
+Effect.ShadersStore.bentLensFragmentShader = `
+  precision highp float;
+  varying vec2 vUV;
+  uniform sampler2D textureSampler;
+  uniform float aspect;
+  /** The angle from the middle of the picture to a corner. */
+  uniform float corner;
+  uniform float bend;
+  uniform float fringe;
+  uniform float dark;
+  uniform float pulse;
+  vec2 through(vec2 p, float r, float size) {
+    float bent = mix(r, tan(r * corner) / tan(corner), bend) * size;
+    return 0.5 + p * (bent / max(r, 0.0001)) * 0.5 / vec2(aspect, 1.0);
+  }
+  vec3 at(vec2 p, float r) {
+    float f = fringe * (r * r + 0.6 * pulse);
+    return vec3(
+      texture2D(textureSampler, through(p, r, 1.0 - f)).r,
+      texture2D(textureSampler, through(p, r, 1.0)).g,
+      texture2D(textureSampler, through(p, r, 1.0 + f)).b);
+  }
+  void main() {
+    vec2 p = (vUV - 0.5) * 2.0 * vec2(aspect, 1.0);
+    float diagonal = length(vec2(aspect, 1.0));
+    float r = length(p) / diagonal;
+    vec3 color = at(p, r);
+    color *= 1.0 - dark * smoothstep(0.62, 1.04, r);
+    gl_FragColor = vec4(color, 1.0);
+  }`;
+
+/** What the picture is seen through. */
+export class Lens {
+  /** How much of the unbent picture is left at the middle of the sides and of the top, 0..1. */
+  readonly visible = new Vector2(1, 1);
+  /** How unsteady it's held; 1 is ordinary. */
+  shake = 1;
+  /** How hard the heart is pounding, 0..1. */
+  pulse = 0;
+  private look: Look = "bodycam";
+  private detail = 1.5;
+  private post: PostProcess | null = null;
+
+  constructor(private camera: UniversalCamera) {}
+
+  /**
+   * `zoom` scales the field of view. `detail` is how many times more finely than the window the picture may be drawn: sharper,
+   * and it costs its square.
+   */
+  set(look: Look, zoom: number, detail = this.detail) {
+    this.look = look;
+    this.detail = detail;
+    const { fov, shake, bend } = LOOKS[look];
+    this.camera.fov = (Math.min(118, fov * zoom) * Math.PI) / 180;
+    this.shake = shake;
+    if (bend > 0 && !this.post) this.post = this.build();
+    if (bend === 0) {
+      this.post?.dispose(this.camera);
+      this.post = null;
+    }
+    this.measure();
+  }
+
+  /** For when the look or the window changes. Works out what the bending crops, so that nothing is counted as seen that isn't. */
+  measure() {
+    const aspect = this.camera.getEngine().getAspectRatio(this.camera);
+    const { bend } = LOOKS[this.look];
+    const diagonal = Math.hypot(aspect, 1);
+    const corner = this.corner(aspect);
+    const kept = (r: number) => (1 - bend) + (bend * Math.tan(r * corner)) / Math.tan(corner) / r;
+    this.visible.set(kept(aspect / diagonal), kept(1 / diagonal));
+    // Bending blows up the middle of the picture, so it's drawn finer to begin with, or whatever's far off goes soft.
+    const enlarged = 1 / (1 - bend + (bend * corner) / Math.tan(corner));
+    this.camera.getEngine().setHardwareScalingLevel(1 / Math.min(this.detail, enlarged * window.devicePixelRatio));
+  }
+
+  private corner(aspect: number) {
+    return Math.atan(Math.tan(this.camera.fov / 2) * Math.hypot(aspect, 1));
+  }
+
+  private build() {
+    const post = new PostProcess("bentLens", "bentLens", ["aspect", "corner", "bend", "fringe", "dark", "pulse"], null, 1, this.camera, Texture.BILINEAR_SAMPLINGMODE);
+    post.onApply = (effect) => {
+      const aspect = this.camera.getEngine().getAspectRatio(this.camera);
+      const { bend, fringe, dark } = LOOKS[this.look];
+      effect.setFloat("aspect", aspect);
+      effect.setFloat("corner", this.corner(aspect));
+      effect.setFloat("bend", bend);
+      effect.setFloat("fringe", fringe);
+      effect.setFloat("dark", dark);
+      effect.setFloat("pulse", this.pulse);
+    };
+    return post;
+  }
+}

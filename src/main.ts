@@ -1,7 +1,8 @@
-import { Color3, Color4, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "@babylonjs/core";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3 } from "./babylon";
 import { GameAudio } from "./audio";
 import { Clock } from "./clock";
 import { DebugOverlay } from "./debug";
+import { buildDust } from "./dust";
 import { describeVisit } from "./details";
 import { Door } from "./door";
 import { Figure } from "./figure";
@@ -9,8 +10,10 @@ import { Ghost } from "./ghost";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { buildAdditions, buildHouse } from "./house";
-import { castLampShadows } from "./lampShadows";
+import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
+import { Lens, type Look } from "./lens";
 import { Log } from "./log";
+import { Movers } from "./movers";
 import { Notebook } from "./notebook";
 import { buildOutside } from "./outside";
 import { rollPast } from "./past";
@@ -24,7 +27,9 @@ import { Statement } from "./statement";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { vary } from "./vary";
+import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
+import { Weather, type Sky } from "./weather";
 import { HouseWindow } from "./window";
 import { World } from "./world";
 
@@ -36,7 +41,8 @@ const showControls = document.getElementById("show-controls") as HTMLButtonEleme
 const reveal = document.getElementById("reveal") as HTMLInputElement;
 const details = document.getElementById("details")!;
 
-const engine = new Engine(canvas, true);
+// Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
+const engine = new Engine(canvas, false);
 const scene = new Scene(engine);
 scene.collisionsEnabled = true;
 scene.gravity = new Vector3(0, -0.15, 0);
@@ -58,7 +64,7 @@ world.player = player;
 world.heart = new Heart(world);
 notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
 
-const figure = new Figure(scene);
+const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
 world.past = rollPast(ghost);
 world.statement = new Statement();
@@ -67,35 +73,73 @@ world.log = new Log(world);
 leaveTraces(world, world.past);
 const signs = leaveSigns(world, ghost);
 buildAdditions(house);
+const movers = new Movers(world);
+world.movers = movers;
 const roomNames = new RoomNames(world, document.getElementById("room")!);
 const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 
 const moon = buildOutside(scene);
+// Dev only: ?weather=storm and so on.
+const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("weather") : null;
+const weather = new Weather(world, moon, ambient, (forced as Sky | null) ?? undefined);
+world.weather = weather;
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
-const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames)];
-for (const [size, light] of [[2048, player.flashlight], [2048, moon]] as const) {
-  const shadows = new ShadowGenerator(size, light);
-  shadows.usePercentageCloserFiltering = true;
-  shadows.bias = 0.0005;
-  shadows.normalBias = 0.01;
-  for (const mesh of casters) shadows.addShadowCaster(mesh, false);
+const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
+buildDust(scene, world, () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity }));
+
+// Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
+// It has to come before the rest of the lens, so it's only put on or left off at the start.
+const hasCorners = localStorage.getItem("corners") !== "false";
+if (hasCorners) {
+  const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
+  corners.radius = 0.9;
+  corners.totalStrength = 1.15;
+  corners.base = 0.05;
+  corners.samples = 8;
+  corners.maxZ = 18;
+  corners.minZAspect = 0.4;
+  corners.expensiveBlur = false;
+  corners.textureSamples = 2;
 }
-castLampShadows(scene, world.rooms, casters);
 
 // Grain also hides the colour banding you get in near-black scenes.
 const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
-lens.samples = 4;
+lens.samples = hasCorners ? 1 : 2; // with them, they've already smoothed it
 lens.grainEnabled = true;
 lens.grain.intensity = 9;
 lens.grain.animated = true;
 lens.imageProcessing.vignetteEnabled = true;
-lens.imageProcessing.vignetteWeight = 1.5;
+lens.imageProcessing.vignetteWeight = 1.1;
 lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
+// Glow around bulbs, lightning and the hot middle of the beam.
+lens.bloomEnabled = true;
+lens.bloomThreshold = 0.62;
+lens.bloomWeight = 0.32;
+lens.bloomKernel = 72;
+lens.bloomScale = 0.5;
+// Drained, with a little blue in the dark and a little yellow in the light.
+lens.imageProcessing.exposure = 1.6;
+lens.imageProcessing.contrast = 1.1;
+lens.imageProcessing.colorCurvesEnabled = true;
+const curves = new ColorCurves();
+curves.globalSaturation = -14;
+curves.shadowsHue = 215;
+curves.shadowsDensity = 22;
+curves.highlightsHue = 42;
+curves.highlightsDensity = 16;
+lens.imageProcessing.colorCurves = curves;
+
+const view = new Lens(player.camera);
+player.visible = handset.visible = view.visible;
+
+/** Milliseconds the picture goes on being drawn after a change while paused, and before asking for the mouse again. */
+const STILL_DRAWS = 1500;
+const TRY_AGAIN = 1400;
 
 let readback: Readback | null = null;
 function simulate(dt: number) {
@@ -105,6 +149,8 @@ function simulate(dt: number) {
   world.frontDoor.update(dt);
   for (const window of world.windows) window.update(dt);
   for (const item of world.items) item.update(dt);
+  weather.update(dt);
+  movers.update(dt);
   ghost.update(dt);
   world.heart.update(dt);
   notebook.update();
@@ -209,6 +255,10 @@ world.frontDoor.onLeft = () => {
 scene.onBeforeRenderObservable.add(() => {
   if (playing) simulate(Math.min(0.25, engine.getDeltaTime() / 1000));
 });
+// After everything has moved, so that shadows aren't a frame behind.
+castBeamShadows(scene, player.flashlight, casters);
+castMoonShadows(scene, moon, casters);
+castLampShadows(scene, world.rooms, casters);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
@@ -216,7 +266,7 @@ if (noLock) window.addEventListener("keydown", (e) => e.code === "Escape" && set
 
 // Mouse sensitivity, remembered between visits. 1 is the default speed.
 sensitivity.value = localStorage.getItem("sensitivity") ?? "1";
-const applySensitivity = () => (player.camera.angularSensibility = 1000 / (Number(sensitivity.value) || 1));
+const applySensitivity = () => (player.camera.angularSensibility = 500 / (Number(sensitivity.value) || 1));
 applySensitivity();
 sensitivity.addEventListener("input", () => {
   applySensitivity();
@@ -253,14 +303,64 @@ async function captureMouse() {
   }
 }
 
+/** Browsers refuse the mouse for a second or so after Escape, so a click that soon is tried again. */
+async function resume() {
+  try {
+    await captureMouse();
+  } catch {
+    await new Promise((done) => setTimeout(done, TRY_AGAIN));
+    if (!playing && !ended) await captureMouse().catch(() => {});
+  }
+}
+
 canvas.addEventListener("pointerdown", () => {
   if (playing) player.throwHeld();
   else if (noLock) setPlaying(true);
-  else void captureMouse();
+  else void resume();
 });
 
-engine.runRenderLoop(() => scene.render());
-window.addEventListener("resize", () => engine.resize());
+const motion = new ViewMotion(world, player.camera, view, scene);
+
+// Paused, the picture only changes when something in the menu or the window does.
+let drawUntil = performance.now() + STILL_DRAWS;
+const redraw = () => (drawUntil = performance.now() + STILL_DRAWS);
+for (const event of ["input", "resize", "pointerlockchange"]) window.addEventListener(event, redraw, true);
+document.addEventListener("visibilitychange", redraw);
+let shadersReady = false;
+engine.runRenderLoop(() => {
+  if (ended) return;
+  shadersReady ||= scene.isReady();
+  if (playing || !shadersReady || performance.now() < drawUntil) scene.render();
+});
+window.addEventListener("resize", () => {
+  engine.resize();
+  view.measure();
+});
+
+/** A setting in the menu, remembered between visits. */
+function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElement) => void) {
+  const input = document.getElementById(id) as HTMLInputElement | HTMLSelectElement;
+  const checkbox = input instanceof HTMLInputElement && input.type === "checkbox" ? input : null;
+  const stored = localStorage.getItem(id);
+  if (stored !== null) {
+    if (checkbox) checkbox.checked = stored === "true";
+    else input.value = stored;
+  }
+  apply(input);
+  input.addEventListener("input", () => {
+    apply(input);
+    localStorage.setItem(id, String(checkbox ? checkbox.checked : input.value));
+  });
+}
+const look = document.getElementById("look") as HTMLSelectElement;
+const zoom = document.getElementById("zoom") as HTMLInputElement;
+const detail = document.getElementById("detail") as HTMLInputElement;
+const applyLook = () => view.set(look.value as Look, Number(zoom.value) || 1, Number(detail.value) || 1);
+remember("look", applyLook);
+remember("zoom", applyLook);
+remember("detail", applyLook);
+remember("motion", (input) => (motion.amount = Number(input.value)));
+remember("corners", () => {});
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, audio, world, ghost, walkie, figure, simulate });
+if (import.meta.env.DEV) Object.assign(window, { scene, weather, view, motion, audio, world, ghost, walkie, figure, simulate });

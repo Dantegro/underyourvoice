@@ -207,6 +207,8 @@ export class Tape {
     this.walkie.isTaping = true;
     const playing: Playing = { line, nextThump: clock.time + 0.4, beats: 0, hiss: null, nextWaver: 0, cameThrough: false };
     this.playing = playing;
+    // Where it says it was from may have stopped being somewhere else since it was chosen.
+    if (line.call && !line.heard) Object.assign(line, this.world.testimony.asLogged(line.call));
     // What was once on the tape stays on it.
     if (line.call && !line.heard) line.imitated ??= this.imitation();
     this.walkie.say({

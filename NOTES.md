@@ -32,7 +32,7 @@ They're hints and never proof. Any ghost can leave any sign, a fitting one is on
 
 Because they mean something, these marks aren't part of the fixed decoration. New ones are entries in `SIGNS` in `src/signs.ts`.
 
-Later: signs appearing during the visit, from what the ghost really does.
+During the visit the ghost leaves more of them (`print`): hands and scratches, only in rooms the player isn't in, and never noted.
 
 ## What happened in the house
 
@@ -135,7 +135,7 @@ Later:
 
 The aim is that it's hard to tell what's there. Its first two bodies were modeled in detail, and a good look at either made it a mannequin.
 
-- **Figure**: a person-shaped dark with no surface, soft edges and no feet, casting no shadow, with murk around it. About as tall as a person.
+- **Figure**: a person-shaped dark with no surface, soft edges and no feet, casting no shadow, with murk around it. About as tall as a person. Its arms hang too far, and now and then its head isn't where it was.
 - **Standing**: only beyond a doorway or at the far end of a passage, in corners and against walls, never in the open in the player's own room. Being found on the way into a room, or at a window, scared; turning around to it didn't. The lights fail while it's looked at, and it's gone when they come back. Sometimes it has its back turned, with no sting until it turns.
 - **Peeking** and **crossing** behind a doorway, and a **shadow** on a lit wall with nothing to cast it: no sting, so they aren't warned of, and they're noted only after a clear look. Peeking pulls back when looked at, with one footstep. The shadow keeps its distance, is mostly off to the side, and makes off when looked at.
 - Peeks and shadows are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking.
@@ -143,6 +143,28 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
 Where: `src/figure.ts`, `src/glimpse.ts`, `src/shade.ts` and `Ghost.planAppearance`.
 
 Later: the light under a shut door, blocked by feet.
+
+### What it does with the house
+
+- **Rocking chair and swing**, **lamps** that swing and take every shadow in the room with them, **doors that ease open** a hand's width, **scratching** in walls and **whispers** from where it stands.
+- **Turning**: the doll, and the scarecrow in the yard, face the player once nobody's looking. Never noted, so that it has to be noticed.
+- A slammed door or a hard throw also sets lamps swinging, whoever did it. The wind moves the swing outside, but never the rocking chair.
+
+### Weather
+
+Rolled for each visit: clear, fog, rain or storm, swelling and slackening as it goes on. Rain and wind are only a little louder than a clear night, because louder was wearing. Only the world's: thunder and rain cover sounds like any other noise, and nothing about it depends on the ghost. Lightning is the moon's light turned up, so it comes in at the windows with the same shadows, and shows whatever's outside. House noises with no cause were left out, so that every sound indoors is still the ghost's or the player's.
+
+Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`. Decay that's the house's own, and no sign of the ghost, is in `src/decay.ts`.
+
+## How it's seen
+
+- **Camera**: flat, natural or bodycam, in the menu. The last two bend the picture as a real lens does, and what the bending crops doesn't count as seen. Bodycam is the default. It began wider, darker at the edges and shakier, which looked best but made the player queasy after a while, so it was brought halfway back toward natural.
+- **Camera movement**: steps, leaning, breathing, and shaking with fear. It can be turned down to nothing, for motion sickness.
+- **Flashlight**: held at chest height and a little behind the view, with a real beam's pattern. Light that comes back off a near surface fills in the room.
+- **Sharpness**: how much finer than the window the picture is drawn. Bending it makes the far middle soft otherwise. It's most of what a frame costs, so it's a setting.
+- **Contact shadows** can be turned off for slower machines, from the next visit.
+
+Where: `src/lens.ts`, `src/viewMotion.ts`, `src/dust.ts`, `emboss` and `drawBeam` in `src/textures.ts`.
 
 ## Dev workflow
 

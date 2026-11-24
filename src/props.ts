@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, Vector3, type BoundingBox, type Mesh } from "@babylonjs/core";
+import { Color3, Matrix, MeshBuilder, Quaternion, StandardMaterial, Vector3, type BoundingBox, type Mesh } from "./babylon";
 import { Door } from "./door";
 import { lightIn, type Room } from "./house";
 import { Kit, type Finish } from "./kit";
@@ -19,7 +19,7 @@ export class LightSwitch implements Interactable {
 
   constructor(
     private world: World,
-    private room: Room,
+    readonly room: Room,
     position: Vector3,
   ) {
     // Thin side against whichever wall it's on.
@@ -100,6 +100,11 @@ export class FrontDoor extends Door {
   unlocked = false;
   private leaving = false;
   private left = false;
+  /** They're out, and it's shutting behind them. */
+  private seeingOut = false;
+  /** They've come up to it since it opened for them to leave. */
+  private reached = false;
+  private waitsUntil = 0;
 
   constructor(world: World) {
     super(world, world.house.frontDoor);
@@ -121,6 +126,8 @@ export class FrontDoor extends Door {
   /** Opens for the player to leave. Going back in instead just shuts it again. */
   letOut() {
     this.leaving = true;
+    this.reached = this.seeingOut = false;
+    this.waitsUntil = this.world.clock.time + WAITS_FOR_THEM;
     this.open();
   }
 
@@ -128,13 +135,24 @@ export class FrontDoor extends Door {
   override update(dt: number) {
     const p = this.world.player.position;
     const clear = Math.hypot(p.x - this.spec.x, p.z - this.spec.z) > CLEAR_OF_SWING;
-    if (this.isOpen && !this.isMoving && clear && (this.playerIsIndoors || this.leaving)) {
-      this.left = this.leaving && !this.playerIsIndoors;
+    const indoors = this.playerIsIndoors;
+    if (!clear) this.reached = true;
+    // Opened for them to leave by, it waits for someone who hasn't come up to it yet.
+    const waiting = this.leaving && indoors && !this.reached && this.world.clock.time < this.waitsUntil;
+    if (this.isOpen && !this.isMoving && clear && !waiting && (indoors || this.leaving)) {
+      this.seeingOut = this.leaving && !indoors;
       this.leaving = false;
       this.close();
-      if (this.left) this.onLeft();
     }
     super.update(dt);
+    if (!this.seeingOut) return;
+    // They can still change their mind until it has shut.
+    if (this.isOpen || this.playerIsIndoors) this.seeingOut = false;
+    else if (!this.isMoving) {
+      this.seeingOut = false;
+      this.left = true;
+      this.onLeft();
+    }
   }
 
   private get playerIsIndoors() {
@@ -142,6 +160,8 @@ export class FrontDoor extends Door {
   }
 }
 
+/** Seconds the front door stays open for someone who's still on their way to it. */
+const WAITS_FOR_THEM = 8;
 const GRAVITY = 9.8;
 const BOUNCE = 0.35;
 const MAX_STEP = 1 / 30;
@@ -154,6 +174,12 @@ export class Item implements Interactable {
   private resting = true;
   private thrownByPlayer = false;
   private home: Vector3;
+  /** Radians a second. */
+  private readonly spin = new Vector3();
+  private readonly turned = new Quaternion();
+  /** How it's coming to lie, once it has stopped. */
+  private lying: { turned: Quaternion; y: number } | null = null;
+  private readonly corners: Vector3[];
 
   constructor(
     private world: World,
@@ -162,12 +188,23 @@ export class Item implements Interactable {
     private radius: number,
   ) {
     mesh.position.copyFrom(position);
+    mesh.rotationQuaternion = this.turned;
+    this.corners = mesh.getBoundingInfo().boundingBox.vectors.map((v) => v.clone());
     this.home = position.clone();
     this.updateLighting();
   }
 
   get isResting() {
     return this.resting && !this.held;
+  }
+
+  /** Turns what has a face toward something. */
+  face(p: Vector3) {
+    const before = this.lowest(this.turned);
+    this.lying = null;
+    Quaternion.RotationYawPitchRollToRef(Math.atan2(p.x - this.mesh.position.x, p.z - this.mesh.position.z), 0, 0, this.turned);
+    // Stood up where it lay.
+    this.mesh.position.y += before - this.lowest(this.turned);
   }
 
   label() {
@@ -180,6 +217,7 @@ export class Item implements Interactable {
 
   pickUp() {
     this.held = true;
+    this.lying = null;
     this.mesh.isPickable = false;
   }
 
@@ -189,12 +227,53 @@ export class Item implements Interactable {
     this.mesh.isPickable = true;
     this.thrownByPlayer = byPlayer;
     this.velocity.copyFrom(velocity);
+    this.lying = null;
+    const speed = velocity.length();
+    this.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).scaleInPlace(5 * speed);
+    this.spin.x += velocity.z * 2;
+    this.spin.z -= velocity.x * 2;
   }
 
   update(dt: number) {
     if (!this.isResting) this.updateLighting();
+    if (!this.held && !this.resting) this.tumble(dt);
+    if (this.lying && this.isResting) this.settle(dt, this.lying);
     // Short steps: on a slow frame gravity alone would add enough speed to keep bouncing.
     for (let left = dt; left > 1e-6 && !this.held && !this.resting; left -= MAX_STEP) this.step(Math.min(left, MAX_STEP));
+  }
+
+  private tumble(dt: number) {
+    const speed = this.spin.length();
+    if (speed < 0.01) return;
+    Quaternion.RotationAxis(this.spin.scale(1 / speed), speed * dt).multiplyToRef(this.turned, this.turned);
+    this.turned.normalize();
+  }
+
+  /** The nearest way of lying flat on one of its sides, and how high it then sits. */
+  private lieDown() {
+    const m = new Matrix();
+    this.turned.toRotationMatrix(m);
+    // Whichever of its own axes is nearest to upright ends up exactly so.
+    const axes = [Vector3.Right(), Vector3.Up(), Vector3.Forward()].flatMap((a) => [a, a.scale(-1)]).map((a) => Vector3.TransformNormal(a, m));
+    const upmost = axes.reduce((best, a) => (a.y > best.y ? a : best));
+    const turn = new Quaternion();
+    Quaternion.FromUnitVectorsToRef(upmost, Vector3.Up(), turn);
+    const turned = turn.multiply(this.turned).normalize();
+    this.lying = { turned, y: this.mesh.position.y - this.radius - this.lowest(turned) };
+  }
+
+  /** How far its lowest point is from its middle, turned like this. Below is negative. */
+  private lowest(turned: Quaternion) {
+    const m = new Matrix();
+    turned.toRotationMatrix(m);
+    return Math.min(...this.corners.map((c) => Vector3.TransformNormal(c, m).y));
+  }
+
+  private settle(dt: number, { turned, y }: { turned: Quaternion; y: number }) {
+    const ease = 1 - Math.exp(-dt * 11);
+    Quaternion.SlerpToRef(this.turned, turned, ease, this.turned);
+    this.mesh.position.y += (y - this.mesh.position.y) * ease;
+    if (Math.abs(Quaternion.Dot(this.turned, turned)) > 0.99999 && Math.abs(y - this.mesh.position.y) < 0.0005) this.lying = null;
   }
 
   private updateLighting() {
@@ -229,16 +308,27 @@ export class Item implements Interactable {
       const friction = Math.exp(-4 * dt);
       v.x *= friction;
       v.z *= friction;
+      // Rolls with the floor.
+      Vector3.LerpToRef(this.spin, new Vector3(v.z / this.radius, 0, -v.x / this.radius), 1 - Math.exp(-14 * dt), this.spin);
     }
 
     if (impact > 1) {
+      this.spin.scaleInPlace(0.6).addInPlaceFromFloats((Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3);
+      if (impact > 3) this.world.roomAt(mesh.position).sway(0.025 * impact);
       this.world.audio.impact(mesh.position, Math.min(1, impact / 6));
       if (this.thrownByPlayer) this.world.makeNoise(mesh.position, Math.min(0.8, impact / 6));
     }
-    if (onGround && v.length() < 0.4) this.resting = true;
+    if (onGround && v.length() < 0.4) {
+      this.resting = true;
+      if (this.mesh.name !== "ball") this.lieDown();
+    }
     if (mesh.position.y < -1) {
       mesh.position.copyFrom(this.home);
+      this.turned.copyFromFloats(0, 0, 0, 1);
+      v.setAll(0);
+      this.spin.setAll(0);
       this.resting = true;
+      this.updateLighting();
     }
   }
 

@@ -1,4 +1,4 @@
-import { KeyboardEventTypes, type Vector3 } from "@babylonjs/core";
+import { KeyboardEventTypes, type Vector3 } from "./babylon";
 import type { GameAudio } from "./audio";
 import { Dispatch, type Order } from "./dispatch";
 import { STEP_LENGTH, type Ghost } from "./ghost";
@@ -376,6 +376,8 @@ export class Walkie {
   private calls(): Choice[] {
     const wait = (ready: number) => (this.now < ready ? ` (${Math.ceil(ready - this.now)}s)` : "");
     const clueLeft = this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount);
+    const { log } = this.world;
+    const { hasNew } = log;
     return [
       {
         label: `listen in${wait(this.listenReady)}`,
@@ -422,9 +424,9 @@ export class Walkie {
         send: () => this.keepCompany(),
       },
       {
-        label: `play my log${this.world.log.isClosed ? " (won't listen)" : this.world.log.hasNew ? wait(this.logReady) : " (nothing new)"}`,
+        label: `play my log${log.isClosed ? " (won't listen)" : hasNew ? wait(this.logReady) : " (nothing new)"}`,
         say: () => this.speak("ask log", ["Play me my log.", "What have you got from me so far?", "Run my log back.", "Let me hear what I've called in."], ["Play it back. All of it.", "What have I been saying? Play it."]),
-        disabled: this.world.log.isClosed || !this.world.log.hasNew || this.now < this.logReady,
+        disabled: log.isClosed || !hasNew || this.now < this.logReady,
         send: () => this.playLog(),
       },
       ...this.situational(),
@@ -454,7 +456,7 @@ export class Walkie {
       return [
         {
           label: "hear what I saw",
-          say: () => this.speak("ask figure", ["There was someone. Tall. Just standing there.", "I saw it, dispatch. I'm not making this up.", "It had no face. I don't think it had a face."], ["There's someone in here.", "I saw it. I saw it.", "No face. Dispatch, no face."]),
+          say: () => sighting.moving ? this.speak("ask passing", ["Somebody walked past. I saw them, dispatch.", "Someone just went through there. It wasn't me.", "There was someone, walking. I only saw them cross."], ["Somebody's walking around in here.", "It went right past. I saw it."]) : this.speak("ask figure", ["There was someone. Tall. Just standing there.", "I saw it, dispatch. I'm not making this up.", "It had no face. I don't think it had a face."], ["There's someone in here.", "I saw it. I saw it.", "No face. Dispatch, no face."]),
           send: () => {
             this.described.add(sighting);
             this.receive({ line: dispatch.aboutFigure(sighting) });
@@ -592,6 +594,7 @@ export class Walkie {
     const gotThrough = this.canSend;
     const answering = this.isAsked;
     clock.after(talking + wait, () => {
+      if (this.signedOff) return;
       if (!gotThrough) {
         const line = vary("breaking up", ["you're breaking up. Say again?", "I'm only getting static. Try again?", "couldn't read that. You there?"]);
         return this.receive({ line: `${CALL_SIGN}, ${line}` });
@@ -860,6 +863,8 @@ export class Walkie {
   }
 
   takeKeys(keys: { object(): void; hangUp?(): void }) {
+    // Or its menu would go on being drawn over whatever took them.
+    if (this.open) this.toggle();
     this.keys = keys;
   }
 
@@ -955,7 +960,7 @@ export class Walkie {
     this.sendingUntil = this.now + talking;
     this.show(`You: ${say}`, talking);
     this.busyUntil = this.now + talking + 0.9;
-    this.world.clock.after(talking + 0.8, () => this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
+    this.world.clock.after(talking + 0.8, () => this.signedOff || this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }
 
   /** `cue` is shown once the words have been said but isn't spoken, and is left off if they're lost. */
@@ -975,11 +980,12 @@ export class Walkie {
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     const cutStatic = audio.dispatchNoise(duration, interference);
-    this.world.makeNoise(player.position, SPEAKER_NOISE);
+    // The ghost doesn't come to its own voice.
+    if (!impostor) this.world.makeNoise(player.position, SPEAKER_NOISE);
 
     const lost = interference >= CANT_HEAR;
     if (!impostor) this.unclear = interference > CRACKLES ? reply : null;
-    if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER) this.learn(reply.line);
+    if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
     const text = lost ? "(static)" : garble(reply.line, interference);
     const speech: Speech = { reply, text, cue: lost ? "" : cue, lost, began: this.now, duration, cutStatic };
     this.speech = speech;

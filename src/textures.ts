@@ -1,4 +1,4 @@
-import { DynamicTexture, Scene, Texture } from "@babylonjs/core";
+import { DynamicTexture, Scene, Texture, type StandardMaterial } from "./babylon";
 
 type Ctx = CanvasRenderingContext2D;
 type Draw = (c: Ctx, w: number, h: number) => void;
@@ -20,6 +20,64 @@ export function drawTexture(scene: Scene, name: string, width: number, height: n
   texture.wrapU = texture.wrapV = alpha ? Texture.CLAMP_ADDRESSMODE : Texture.WRAP_ADDRESSMODE;
   texture.anisotropicFilteringLevel = 8;
   return texture;
+}
+
+const BUMP_SIZE = 512;
+const SMALL_BUMP = 256;
+
+/** Gives a material's surface the relief its picture suggests: dark is low. */
+export function emboss(material: StandardMaterial, strength: number, n = BUMP_SIZE) {
+  const flat = material.diffuseTexture as DynamicTexture;
+  const source = flat.getContext().canvas as HTMLCanvasElement;
+  const scratch = new OffscreenCanvas(n, n).getContext("2d", { willReadFrequently: true })!;
+  scratch.drawImage(source, 0, 0, n, n);
+  const pixels = scratch.getImageData(0, 0, n, n);
+  const heights = new Float32Array(n * n);
+  for (let i = 0; i < heights.length; i++) heights[i] = (pixels.data[i * 4] * 0.3 + pixels.data[i * 4 + 1] * 0.6 + pixels.data[i * 4 + 2] * 0.1) / 255;
+  for (let y = 0; y < n; y++) {
+    const [row, above, below] = [y * n, ((y + n - 1) % n) * n, ((y + 1) % n) * n];
+    for (let x = 0; x < n; x++) {
+      const dx = (heights[row + ((x + 1) % n)] - heights[row + ((x + n - 1) % n)]) * strength;
+      const dy = (heights[below + x] - heights[above + x]) * strength;
+      const size = Math.sqrt(dx * dx + dy * dy + 1);
+      const i = (row + x) * 4;
+      pixels.data[i] = 127.5 - (dx / size) * 127.5;
+      pixels.data[i + 1] = 127.5 + (dy / size) * 127.5;
+      pixels.data[i + 2] = 127.5 + 127.5 / size;
+      pixels.data[i + 3] = 255;
+    }
+  }
+  const bump = new DynamicTexture(`${material.name}-bump`, { width: n, height: n }, material.getScene(), true);
+  (bump.getContext() as Ctx).putImageData(pixels, 0, 0);
+  bump.update();
+  bump.wrapU = bump.wrapV = Texture.WRAP_ADDRESSMODE;
+  bump.uScale = flat.uScale;
+  bump.vScale = flat.vScale;
+  bump.anisotropicFilteringLevel = 8;
+  material.bumpTexture = bump;
+}
+
+/** The same for what's only seen small, or has little to it. */
+export const embossLightly = (material: StandardMaterial, strength: number) => emboss(material, strength, SMALL_BUMP);
+
+/** A flashlight's beam as it falls on a wall: a hot middle, a ring where the reflector doubles up, and spill with flaws in it. */
+export function drawBeam(c: Ctx, w: number, h: number) {
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, w, h);
+  const ring = (stops: [number, string][]) => {
+    const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    for (const [at, color] of stops) g.addColorStop(at, color);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  };
+  c.globalCompositeOperation = "lighter";
+  ring([[0, "#6e6d68"], [0.1, "#646259"], [0.24, "#5e5a50"], [0.45, "#403b32"], [0.72, "#231f19"], [0.9, "#0a0907"], [1, "#000"]]);
+  ring([[0, "#8c8b88"], [0.09, "#75736d"], [0.17, "#35332e"], [0.27, "#0c0b0a"], [0.4, "#000"], [1, "#000"]]);
+  ring([[0, "#000"], [0.2, "#000"], [0.255, "#17150f"], [0.3, "#000"], [0.66, "#000"], [0.75, "#0a0907"], [0.8, "#000"], [1, "#000"]]);
+  c.globalCompositeOperation = "source-over";
+  // Dust on the glass, and a scratch.
+  for (let i = 0; i < 46; i++) blotch(c, w * 9, rand(0, w), rand(0, h), rand(3, 26), rand(3, 26), "0,0,0", rand(0.05, 0.22));
+  for (let i = 0; i < 3; i++) crack(c, rand(w * 0.3, w * 0.7), rand(h * 0.3, h * 0.7), rand(0, 6), rand(20, 70), 1.2, "rgba(0,0,0,0.25)");
 }
 
 /** A soft round patch. Drawn again past the side edges, so the texture still tiles sideways. */

@@ -1,4 +1,4 @@
-import { Vector3 } from "@babylonjs/core";
+import { Vector3 } from "./babylon";
 import type { World } from "./world";
 
 const RESTING_BPM = 60;

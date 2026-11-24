@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "@babylonjs/core";
+import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
 import type { Room } from "./house";
 import type { Kit } from "./kit";
 import type { Happening, Household, Past } from "./past";

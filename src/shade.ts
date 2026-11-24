@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, Vector3, type Mesh } from "@babylonjs/core";
+import { Color3, MeshBuilder, StandardMaterial, Vector3, type Mesh } from "./babylon";
 import type { Room } from "./house";
 import { drawTexture } from "./textures";
 import type { World } from "./world";
@@ -36,6 +36,8 @@ export class Shade {
   private gone = 0;
   private length = 1;
   seenFor = 0;
+  /** The last one found. */
+  planned: Run | null = null;
 
   constructor(private world: World) {
     const { scene } = world;
@@ -85,6 +87,10 @@ export class Shade {
    * noticed and gone by the time they turn.
    */
   plan(): Run | null {
+    return (this.planned = this.find());
+  }
+
+  private find(): Run | null {
     const { player, rooms } = this.world;
     if (!this.world.isIndoors(player.position)) return null;
     const runs = rooms
@@ -107,6 +113,11 @@ export class Shade {
     const aside = runs.filter(({ middle }) => !player.isFacing(middle, MIDDLE) && player.isFacing(middle, EDGE));
     const choices = aside.length > 0 ? aside : runs;
     return choices.length > 0 ? choices[Math.floor(Math.random() * choices.length)] : null;
+  }
+
+  hide() {
+    this.run = null;
+    this.mesh.setEnabled(false);
   }
 
   show(run: Run) {

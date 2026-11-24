@@ -1,4 +1,4 @@
-import { Vector3 } from "@babylonjs/core";
+import { Vector3 } from "./babylon";
 import { HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Link, Room } from "./house";
 import type { World } from "./world";

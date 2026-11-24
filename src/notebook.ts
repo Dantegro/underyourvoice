@@ -24,6 +24,8 @@ interface Event {
   room: RoomName;
   /** How much it stood out. 1 is ordinary, and infinity is never skipped. */
   weight: number;
+  /** A figure on its way somewhere, rather than standing. */
+  moving?: boolean;
 }
 
 /** How the officer was at the time, which is also on the tape. */

@@ -1,11 +1,13 @@
-import { Vector3 } from "@babylonjs/core";
+import { Vector3 } from "./babylon";
 import type { Ghost, Omen } from "./ghost";
 import type { Room } from "./house";
 import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
+import { Scene } from "./signs";
+import { MARK } from "./textures";
 import { vary } from "./vary";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure";
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn";
 
 export interface Action {
   name: ActionName;
@@ -70,12 +72,25 @@ function viewInto(g: Ghost, room: Room) {
 
 const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.roomAt(i.mesh.position) === g.room);
 
+/** Things with faces near it that the player can't see just now, as ways to turn them. */
+function turnable({ world, room }: Ghost) {
+  const { movers, player, items } = world;
+  const options: ((to: Vector3) => void)[] = [];
+  const doll = items.find((i) => i.mesh.name === "doll");
+  if (doll?.isResting && world.roomAt(doll.mesh.position) === room && !player.canSee(doll.mesh.position)) options.push((to) => doll.face(to));
+  if (world.windows.some((w) => w.spec.room === room) && !player.canSee(movers.scarecrow.head)) options.push((to) => movers.scarecrow.face(to));
+  return options;
+}
+
 /** Seconds into the visit before it speaks for them, and before it speaks for dispatch. */
 const FIRST_CALL = 75;
 const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
 const ENOUGH_HEARD = 3;
+
+const MAX_PRINTS = 6;
+let prints = 0;
 
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
 
@@ -414,6 +429,132 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // The chair by the bed, or from a window, the swing outside.
+    name: "rock",
+    cost: 0.2,
+    cooldown: 60,
+    score: (g) => {
+      const { movers, player } = g.world;
+      if (g.room === movers.rocker.room) return movers.rocker.isMoving ? 0 : player.room === g.room ? 1.4 : 0.9;
+      return nearestWindow(g)?.spec.room === g.world.house.rooms.study && !movers.swing.isMoving ? 0.4 : 0;
+    },
+    run: (g) => {
+      const { movers } = g.world;
+      const it = g.room === movers.rocker.room ? movers.rocker : movers.swing;
+      it.push(0.7 + 0.3 * g.agitation);
+      const inside = it === movers.rocker;
+      return {
+        at: it.center,
+        seen: inside
+          ? note(g, "rock", "rocking seen", ["The rocking chair was rocking. Nobody in it", "Saw the rocking chair move by itself", "The rocking chair was going, as if somebody had just left it"], ["The chair's rocking again"])
+          : note(g, "rock", "swing seen", ["The swing outside was going by itself", "Saw the swing move. Nobody on it"]),
+        heard: inside ? note(g, "rock", "rocking heard", ["Heard a chair rocking", "Wood creaking, to and fro", "Something was rocking, slowly"], ["That rocking again"]) : undefined,
+        sound: 0.9,
+        sounding: () => it.isMoving,
+        ending: { done: () => it.swing < 0.06, after: 0.5 },
+      };
+    },
+  },
+  {
+    // So slow that it's mostly found, not seen.
+    name: "creep",
+    cost: 0.12,
+    cooldown: 30,
+    score: (g) => {
+      const door = nearestDoor(g);
+      if (!door || door.isOpen) return 0;
+      return g.world.player.isFacing(door.center, 0.9) ? 0.3 : 1.3;
+    },
+    run: (g) => {
+      const door = nearestDoor(g);
+      if (!door) return null;
+      door.ease();
+      return {
+        at: door.center,
+        seen: note(g, "creep", "creep seen", [`The ${door.spec.name} was opening, very slowly`, `Watched the ${door.spec.name} ease open. Just a crack`]),
+        heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
+        sound: 0.9,
+        ending: { done: () => !door.isMoving, after: 0.2 },
+      };
+    },
+  },
+  {
+    name: "whisper",
+    cost: 0.3,
+    cooldown: 70,
+    score: (g) => {
+      const { player } = g.world;
+      if (g.agitation < 0.15 || g.playerDistance > 5 || g.playerDistance < 0.8) return 0;
+      // From behind them, for preference.
+      return player.isFacing(g.head, 0.4) ? 0.3 : 1 + g.agitation;
+    },
+    run: (g) => {
+      const duration = g.world.audio.whisper(g.head);
+      const heard = note(g, "whisper", "whisper", ["Something whispered", "Heard whispering. Close", "A whisper. Couldn't make out the words"], ["Whispering again", "It whispered again"]);
+      return { at: g.head, heard, sound: 1, thin: true, sounding: () => true, ending: { after: duration } };
+    },
+  },
+  {
+    name: "scratch",
+    cost: 0.2,
+    cooldown: 45,
+    score: (g) => (g.isMoving || g.playerInRoom ? 0.2 : 0.9),
+    run: (g) => {
+      const at = nearestWall(g.room, g.head);
+      const duration = g.world.audio.scratch(at);
+      const heard = note(g, "scratch", "scratching", ["Scratching, inside the wall", "Something scratched at the wall", "Heard nails on plaster"], ["Scratching again"]);
+      return { at, heard, sound: 1, thin: true, sounding: () => true, ending: { after: duration } };
+    },
+  },
+  {
+    name: "sway",
+    cost: 0.15,
+    cooldown: 50,
+    score: (g) => {
+      if (g.room.isSwaying) return 0;
+      return g.room.lit ? (g.playerInRoom ? 1.3 : 0.7) : 0.15;
+    },
+    run: (g) => {
+      const { room } = g;
+      room.sway(0.45 + 0.35 * g.agitation);
+      return {
+        at: room.light.position,
+        seen: note(g, "sway", "lamp swaying", [`The ${room.name} lamp was swinging`, `Saw the ${room.name} lamp start to swing by itself`, `Something had set the ${room.name} lamp swinging`], ["A lamp swinging again"]),
+        sight: 1.4,
+        ending: { after: 1.5 },
+      };
+    },
+  },
+  {
+    // Left where nobody's looking, for them to find. Never noted: it's a sign, like those that were there before.
+    name: "print",
+    cost: 0.05,
+    cooldown: 60,
+    score: (g) => (prints >= MAX_PRINTS || g.playerInRoom || g.agitation < 0.1 ? 0 : 0.6 + 0.5 * g.agitation),
+    run: (g) => {
+      const mark = [MARK.hand, MARK.hand, MARK.smear, MARK.scratches][Math.floor(between(0, 4))];
+      const y = between(1, 1.6);
+      const { player, house } = g.world;
+      const left = new Scene(g.world).onWall(g.room, 0.35, 0.4, y, (k) => k.picture("mark", mark, [0, y, 0.004], 0.24, 0.3, between(-0.5, 0.5)), { unless: (at) => player.canSee(at) });
+      if (!left) return null;
+      house.kits.get(g.room)!.build([g.room]);
+      prints++;
+      return null;
+    },
+  },
+  {
+    // What was facing the other way. Only while nobody's looking, and never noted.
+    name: "turn",
+    cost: 0.05,
+    cooldown: 80,
+    score: (g) => (turnable(g).length > 0 ? 0.6 : 0),
+    run: (g) => {
+      const options = turnable(g);
+      options[Math.floor(Math.random() * options.length)]?.(g.world.player.position);
+      return null;
+    },
+  },
+  {
     name: "watch",
     visible: true,
     cost: 0.8,
@@ -496,8 +637,8 @@ export const ACTIONS: Action[] = [
       return g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.25;
     },
     run: (g) => {
-      const plan = g.shade.plan();
-      if (plan) g.shade.show(plan); // noted if and when the player sees it
+      const { planned } = g.shade;
+      if (planned) g.shade.show(planned); // noted if and when the player sees it
       return null;
     },
   },

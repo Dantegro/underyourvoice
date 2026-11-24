@@ -1,6 +1,6 @@
-import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "./babylon";
 import type { Room } from "./house";
-import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, MARK_GRID } from "./textures";
+import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, embossLightly, MARK_GRID } from "./textures";
 
 export type Vec = [number, number, number];
 export type Finish = "wood" | "matte" | "cloth" | "shiny" | "art" | "mirror" | "mark" | "brick" | "shingle" | "wall" | "siding";
@@ -8,17 +8,18 @@ export type Finishes = Record<Exclude<Finish, "wall" | "siding">, StandardMateri
 
 /** Materials shared by every room. Shapes bring their own colours. */
 export function buildFinishes(scene: Scene): Finishes {
-  const make = (name: string, texture: Texture, shine = 0) => {
+  const make = (name: string, texture: Texture, shine = 0, relief = 0) => {
     const m = new StandardMaterial(name, scene);
     m.diffuseTexture = texture;
     m.specularColor = new Color3(shine, shine, shine);
     m.specularPower = 48;
     m.maxSimultaneousLights = 5; // doors are lit by the rooms on both sides
+    if (relief) embossLightly(m, relief);
     return m;
   };
   const wear = drawTexture(scene, "wear", 512, 512, drawWear);
   const art = drawTexture(scene, "art", 2048, 768, drawArt);
-  const cloth = make("cloth", wear);
+  const cloth = make("cloth", wear, 0, 0.6);
   cloth.backFaceCulling = false;
   cloth.twoSidedLighting = true;
   const mark = make("mark", drawTexture(scene, "marks", 1024, 1280, drawMarks, true));
@@ -27,15 +28,15 @@ export function buildFinishes(scene: Scene): Finishes {
   mark.twoSidedLighting = true;
   mark.zOffset = -2;
   return {
-    wood: make("wood", drawTexture(scene, "grain", 512, 512, drawGrain), 0.02),
-    matte: make("matte", wear),
+    wood: make("wood", drawTexture(scene, "grain", 512, 512, drawGrain), 0.025, 1.5),
+    matte: make("matte", wear, 0, 0.9),
     cloth,
     shiny: make("shiny", wear, 0.35),
     art: make("art", art),
     mirror: make("mirror", art, 0.6),
     mark,
-    brick: make("brick", drawTexture(scene, "bricks", 512, 512, drawBricks)),
-    shingle: make("shingle", drawTexture(scene, "shingles", 512, 512, drawShingles)),
+    brick: make("brick", drawTexture(scene, "bricks", 512, 512, drawBricks), 0, 2.6),
+    shingle: make("shingle", drawTexture(scene, "shingles", 512, 512, drawShingles), 0.02, 2.4),
   };
 }
 

@@ -1,15 +1,22 @@
-import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
+import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh, type Mesh } from "./babylon";
 import { Flicker, type Clock } from "./clock";
 import { buildExterior, buildFence } from "./exterior";
+import { decay } from "./decay";
 import { furnish } from "./furnish";
-import { buildFinishes, Kit, mapFlat, type Finishes, type Vec } from "./kit";
-import { drawConcrete, drawFloorTiles, drawPlanks, drawSiding, drawTexture, drawWall, type WallStyle } from "./textures";
+import { buildFinishes, Kit, mapFlat, type AddSolid, type Finishes, type Vec } from "./kit";
+import { buildShutters, buildYard } from "./yard";
+import { drawConcrete, drawFloorTiles, drawPlanks, drawSiding, drawTexture, drawWall, emboss, type WallStyle } from "./textures";
 
 const HEIGHT = 2.7;
 const DOOR_HEIGHT = 2.1;
 const THICK = 0.2;
 const SILL = 0.95;
 const LAMP_INTENSITY = 0.65;
+/** How far a lamp hangs down, and how it swings. */
+const HANGS = 0.3;
+const SWAY_SPEED = 4.6;
+const SWAY_SETTLES = 6;
+const SWAY_STARTS = 4;
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
 const GLOW = new Color3(1, 0.85, 0.62);
@@ -38,6 +45,12 @@ export class Room {
   readonly light: PointLight;
   readonly flicker: Flicker;
   private readonly bulb: StandardMaterial;
+  private readonly hook: TransformNode;
+  /** How far its lamp is swinging, in radians, and which way. */
+  private swing = 0;
+  private swingTo = 0;
+  private swingAlong = 0;
+  private swingTime = 0;
   /** Furniture footprints, so things don't appear inside them. */
   readonly obstacles: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
 
@@ -50,16 +63,26 @@ export class Room {
     readonly minZ: number,
     readonly maxZ: number,
   ) {
-    this.light = new PointLight(`${name}-light`, new Vector3((minX + maxX) / 2, HEIGHT - 0.3, (minZ + maxZ) / 2), scene);
+    this.light = new PointLight(`${name}-light`, new Vector3((minX + maxX) / 2, HEIGHT - HANGS, (minZ + maxZ) / 2), scene);
     this.light.diffuse = new Color3(1, 0.82, 0.6);
     this.light.specular = this.light.diffuse;
     this.light.range = 8;
     this.bulb = new StandardMaterial("bulb", scene);
     this.bulb.diffuseColor = Color3.FromHexString(GLASS);
     const globe = MeshBuilder.CreateSphere("bulb", { diameter: name === "utility room" ? 0.1 : 0.22, segments: 12 }, scene);
-    globe.position.copyFrom(this.light.position);
     globe.material = this.bulb;
     globe.isPickable = false;
+    const rod = MeshBuilder.CreateCylinder("lamp-rod", { height: HANGS, diameter: 0.02, tessellation: 8 }, scene);
+    const metal = new StandardMaterial("lamp-rod", scene);
+    metal.diffuseColor = Color3.FromHexString("#4c463a");
+    metal.specularColor = Color3.Black();
+    rod.material = metal;
+    rod.isPickable = false;
+    this.hook = new TransformNode("lamp-hook", scene);
+    this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
+    for (const part of [globe, rod]) part.parent = this.hook;
+    globe.position.y = -HANGS;
+    rod.position.y = -HANGS / 2;
     this.flicker = new Flicker(clock, () => this.applyLight());
     this.applyLight();
   }
@@ -67,6 +90,32 @@ export class Room {
   setLit(lit: boolean) {
     this.lit = lit;
     this.applyLight();
+  }
+
+  /** Sets its lamp swinging. A slam nearby is about 0.15. */
+  sway(radians: number) {
+    if (radians <= this.swingTo) return;
+    this.swingTo = radians;
+    // One that's already swinging only swings harder.
+    if (this.swing > 0) return;
+    this.swingAlong = Math.random() * Math.PI;
+    this.swingTime = 0;
+  }
+
+  get isSwaying() {
+    return this.swingTo > 0.04;
+  }
+
+  updateSway(dt: number) {
+    if (this.swing === 0 && this.swingTo === 0) return;
+    this.swingTime += dt;
+    this.swingTo *= Math.exp(-dt / SWAY_SETTLES);
+    this.swing += (this.swingTo - this.swing) * (1 - Math.exp(-dt * SWAY_STARTS));
+    if (this.swingTo < 0.004) this.swing = this.swingTo = 0;
+    const lean = this.swing * Math.sin(this.swingTime * SWAY_SPEED);
+    const [x, z] = [Math.sin(lean) * Math.cos(this.swingAlong), Math.sin(lean) * Math.sin(this.swingAlong)];
+    this.hook.rotation.set(-z, 0, x);
+    this.light.position = this.hook.position.add(new Vector3(x * HANGS, -Math.cos(lean) * HANGS, z * HANGS));
   }
 
   /** By default room edges meet in the middle of their shared wall, so doorways belong to one side or the other. */
@@ -146,13 +195,15 @@ export interface House {
   finishes: Finishes;
   /** For drawing more in a room. */
   kits: Map<Room, Kit>;
+  /** For putting something in the way outside. */
+  addSolid: AddSolid;
 }
 
 type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete";
 
 const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: string; floor: FloorStyle; wainscot?: string }> = {
   hallway: { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks", wainscot: "#46331f" },
-  "back hall": { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks" },
+  "back hall": { walls: "damask", color: "#5f584e", trim: "#33251b", floor: "dark planks" },
   study: { walls: "paint", color: "#5f6a56", trim: "#35261b", floor: "dark planks", wainscot: "#3d2c1f" },
   "living room": { walls: "damask", color: "#85684f", trim: "#4a3828", floor: "planks" },
   kitchen: { walls: "paint", color: "#938a66", trim: "#7d7863", floor: "lino" },
@@ -182,20 +233,23 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     m.specularColor = Color3.Black();
     return m;
   };
-  const textured = (name: string, draw: Parameters<typeof drawTexture>[4]) => {
+  const textured = (name: string, draw: Parameters<typeof drawTexture>[4], relief: number, shine = 0) => {
     const m = material(name, "#ffffff");
     m.diffuseTexture = drawTexture(scene, name, 1024, 1024, draw);
+    emboss(m, relief);
+    m.specularColor = new Color3(shine, shine, shine);
+    m.specularPower = 40;
     return m;
   };
   const floors: Record<FloorStyle, StandardMaterial> = {
-    planks: textured("planks", drawPlanks("#6b543c")),
-    "dark planks": textured("dark-planks", drawPlanks("#533d2b")),
-    lino: textured("lino", drawFloorTiles(6, "#8a8066", "#4b3a31")),
-    tiles: textured("tiles", drawFloorTiles(14, "#7f8580", "#767c77")),
-    concrete: textured("concrete", drawConcrete("#5f5c56")),
+    planks: textured("planks", drawPlanks("#6b543c"), 2.2, 0.07),
+    "dark planks": textured("dark-planks", drawPlanks("#533d2b"), 2.2, 0.09),
+    lino: textured("lino", drawFloorTiles(6, "#8a8066", "#4b3a31"), 0.7, 0.13),
+    tiles: textured("tiles", drawFloorTiles(14, "#7f8580", "#767c77"), 1.6, 0.16),
+    concrete: textured("concrete", drawConcrete("#5f5c56"), 1.6),
   };
-  const ceilingMat = textured("ceiling", drawConcrete("#8b877b"));
-  const sidingMat = textured("siding", drawSiding("#77766c"));
+  const ceilingMat = textured("ceiling", drawConcrete("#8b877b"), 1.4);
+  const sidingMat = textured("siding", drawSiding("#77766c"), 1.8);
   const porchMat = material("porch", "#6e6a62");
   const finishes = buildFinishes(scene);
 
@@ -333,7 +387,6 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     mapFlat(ceiling, 3);
     const { x, z } = r.light.position;
     kits.get(r)!.cylinder("shiny", [x, HEIGHT - 0.03, z], 0.03, 0.16, "#4c463a");
-    kits.get(r)!.rod("shiny", [x, HEIGHT - 0.25, z], [x, HEIGHT, z], 0.02, "#4c463a");
   }
 
   const links: Link[] = [];
@@ -432,19 +485,22 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   visibleBox("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
 
   furnish(rooms, kits);
+  decay(rooms, kits);
+  buildShutters(outdoors, windows);
   buildExterior(outdoors);
   // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
-  const fence = new Kit(scene, finishes);
+  const fence = new Kit(scene, finishes, hiddenBox);
   buildFence(fence);
+  buildYard(fence);
   fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];
-    const built = kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color)) });
+    const built = kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color), walls === "tile" ? 1.5 : 0.9, walls === "tile" ? 0.14 : 0) });
     meshes.push(...built.filter((m) => m.material !== finishes.mark)); // marks would cast the shadow of their whole square
   }
   meshes.push(...outdoors.build([], { siding: sidingMat }));
 
-  return { rooms, links, doors, frontDoor, windows, meshes, solids, finishes, kits };
+  return { rooms, links, doors, frontDoor, windows, meshes, solids, finishes, kits, addSolid: hiddenBox };
 }
 
 /** Makes meshes of what's been drawn since the house was built. */

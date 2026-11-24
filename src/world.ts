@@ -1,4 +1,4 @@
-import { Observable, type AbstractMesh, type Scene, type Vector3 } from "@babylonjs/core";
+import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { Acoustics } from "./acoustics";
 import type { GameAudio } from "./audio";
 import type { Clock } from "./clock";
@@ -6,6 +6,7 @@ import type { Door } from "./door";
 import type { Heart } from "./heart";
 import type { House, Room } from "./house";
 import type { Log } from "./log";
+import type { Movers } from "./movers";
 import type { Notebook } from "./notebook";
 import type { Past } from "./past";
 import type { Player } from "./player";
@@ -13,6 +14,7 @@ import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import type { Statement } from "./statement";
 import type { Testimony } from "./testimony";
 import type { Walkie } from "./walkie";
+import type { Weather } from "./weather";
 import type { HouseWindow } from "./window";
 
 /** How well something has to carry to be noticed in silence, and how much more per unit of din. */
@@ -28,6 +30,8 @@ const DRAFT_DIN = 0.5;
 const THIN_LOSS = 2.5;
 const THIN_FROM = 0.5;
 const HEART_DIN = 0.3;
+/** Sounds this near each other, in metres, are the same one. */
+const SAME_PLACE = 0.3;
 
 /** Something the player can use with E. */
 export interface Interactable {
@@ -51,6 +55,8 @@ export class World {
   testimony!: Testimony;
   log!: Log;
   walkie!: Walkie;
+  weather!: Weather;
+  movers!: Movers;
   /** The player wants to be told before the ghost shows itself. */
   warnsOfScares = false;
   /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. */
@@ -62,6 +68,10 @@ export class World {
   /** Loud sounds lately, whoever made them. */
   private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];
 
+  readonly rooms: Room[];
+  /** What's covering other sounds at the moment, and where it comes from. */
+  private cover: { time: number; sounds: { at: Vector3; level: number }[] } = { time: -1, sounds: [] };
+
   constructor(
     readonly scene: Scene,
     readonly clock: Clock,
@@ -69,18 +79,14 @@ export class World {
     readonly house: House,
     readonly notebook: Notebook,
   ) {
+    this.rooms = Object.values(house.rooms);
     const acoustics = new Acoustics(this);
     audio.onLoud = (at, loudness, seconds) => {
       const now = clock.time;
-      this.loud = this.loud.filter((s) => now < s.until + 5 * LOUD_FADES);
       this.loud.push({ at: at.clone(), loudness, began: now, until: now + seconds });
     };
     // The radio is built before the player.
     audio.tracePath = (at) => (this.player ? acoustics.pathFrom(at) : { from: at, distance: 1, loss: 0 });
-  }
-
-  get rooms(): Room[] {
-    return Object.values(this.house.rooms);
   }
 
   get interactables(): Interactable[] {
@@ -98,19 +104,32 @@ export class World {
 
   /** The player would notice something this loud here, over whatever else they're hearing. 1 is ordinary. */
   canHear(at: Vector3, loudness: number, thin: boolean) {
-    return loudness * this.carries(at, thin) > NOTICEABLE + DROWNED_OUT * this.din;
+    return loudness * this.carries(at, thin) > NOTICEABLE + DROWNED_OUT * this.dinExcept(at);
   }
 
   /** How much everything else covers a sound: 0.5 is running, or a radio next to the player. */
   get din() {
+    return this.dinExcept(null);
+  }
+
+  /** Leaving out whatever comes from this very place, since a sound doesn't cover itself. */
+  private dinExcept(at: Vector3 | null) {
     const now = this.clock.time;
-    const radio = this.radio.on ? RADIO_DIN * this.carries(this.radio.mesh.position, true) : 0;
-    const drafts = this.windows.filter((w) => w.isOpen).map((w) => DRAFT_DIN * this.carries(w.center));
+    if (this.cover.time !== now) this.cover = { time: now, sounds: this.covering(now) };
+    let most = Math.max(this.ownNoise, this.weather.din, HEART_DIN * this.heart.intensity);
+    for (const s of this.cover.sounds) if (!at || Vector3.DistanceSquared(s.at, at) > SAME_PLACE ** 2) most = Math.max(most, s.level);
+    return most;
+  }
+
+  private covering(now: number) {
+    this.loud = this.loud.filter((s) => now < s.until + 5 * LOUD_FADES);
     // Not what began just now, which may be the very sound in question.
-    const loud = this.loud
+    const sounds = this.loud
       .filter((s) => s.began < now)
-      .map((s) => s.loudness * this.carries(s.at) * Math.exp(-Math.max(0, now - s.until) / LOUD_FADES));
-    return Math.max(this.ownNoise, radio, HEART_DIN * this.heart.intensity, ...drafts, ...loud);
+      .map((s) => ({ at: s.at, level: s.loudness * this.carries(s.at) * Math.exp(-Math.max(0, now - s.until) / LOUD_FADES) }));
+    for (const w of this.windows) if (w.isOpen) sounds.push({ at: w.center, level: DRAFT_DIN * this.carries(w.center) });
+    if (this.radio.on) sounds.push({ at: this.radio.mesh.position, level: RADIO_DIN * this.carries(this.radio.mesh.position, true) });
+    return sounds;
   }
 
   private get ownNoise() {

@@ -1,4 +1,4 @@
-import { Vector3 } from "@babylonjs/core";
+import { Vector3 } from "./babylon";
 import { CROOKED, type Figure } from "./figure";
 import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
@@ -59,7 +59,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, shadow: 1.2 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3 },
   },
   {
     name: "playful",
@@ -67,7 +67,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, shadow: 1.4 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, shadow: 1.4, rock: 1.6, turn: 1.6, sway: 1.3 },
   },
   {
     name: "hostile",
@@ -75,7 +75,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1,
     approach: 2.5,
     aggression: 0.9,
-    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7 },
+    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7, scratch: 1.3, sway: 1.4, print: 1.4 },
   },
 ];
 
@@ -193,6 +193,11 @@ export class Ghost {
   private nextChance = 0;
   private nextGutter = 0;
   private glimpse: Glimpse | null = null;
+  /** What its choice was judged on, so that it's what it then does. */
+  private standAt: Vector3 | null = null;
+  private peekPlan: ReturnType<typeof planPeek> = null;
+  private crossPlan: ReturnType<typeof planCrossing> = null;
+  private nextLook = 0;
   readonly shade: Shade;
   private shadeNoted = false;
   private refusals = 0;
@@ -282,6 +287,10 @@ export class Ghost {
     this.settled = true;
     this.pending = null;
     this.lure = null;
+    this.unnoticed = [];
+    if (this.glimpse) this.figure.hide();
+    this.glimpse = null;
+    this.shade.hide();
     if (this.manifested) this.vanish();
   }
 
@@ -388,6 +397,10 @@ export class Ghost {
    * unless they're both in a passage. Standing in the open in the same room, it's only a figure.
    */
   planAppearance() {
+    return (this.standAt = this.findAppearance());
+  }
+
+  private findAppearance() {
     const { player } = this.world;
     const { room } = this;
     if (player.room === room && !PASSAGES.includes(room.name)) return null;
@@ -406,27 +419,27 @@ export class Ghost {
   }
 
   appear() {
-    const at = this.planAppearance();
+    const at = this.standAt;
     if (!at) return;
     this.position.copyFrom(at);
     this.manifest();
   }
 
   planPeek() {
-    return this.openings().map((o) => planPeek(this.world, o)).find((p) => p) ?? null;
+    return (this.peekPlan = this.openings().map((o) => planPeek(this.world, o)).find((p) => p) ?? null);
   }
 
   peek() {
-    const plan = this.planPeek();
+    const plan = this.peekPlan;
     if (plan) this.startGlimpse(new Peek(this.world, this.figure, plan));
   }
 
   planCrossing() {
-    return this.openings().map((o) => planCrossing(this.world, o)).find((p) => p) ?? null;
+    return (this.crossPlan = this.openings().map((o) => planCrossing(this.world, o)).find((p) => p) ?? null);
   }
 
   cross() {
-    const plan = this.planCrossing();
+    const plan = this.crossPlan;
     if (plan) this.startGlimpse(new Crossing(this.figure, plan));
   }
 
@@ -467,7 +480,7 @@ export class Ghost {
         `Something crossed the ${name}`,
         `Saw someone walk past, in the ${name}. Didn't make a sound`,
       ]);
-      this.noteSight(text, "figure", 3, 0.6);
+      this.noteSight(text, "figure", 3, 0.6, undefined, true);
     }
   }
 
@@ -491,8 +504,8 @@ export class Ghost {
     shade.update(dt);
   }
 
-  private noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure", weight: number, fright: number, done?: () => boolean) {
-    this.world.notebook.addOnceOver({ text, kind, room: this.room.name, weight }, { done, after: 0.6 });
+  private noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure", weight: number, fright: number, done?: () => boolean, moving = false) {
+    this.world.notebook.addOnceOver({ text, kind, room: this.room.name, weight, moving }, { done, after: 0.6 });
     this.world.heart.frighten(fright);
     this.pressure += fright / 2;
   }
@@ -542,7 +555,7 @@ export class Ghost {
     const heard = loudness / (1 + distance / 5);
     if (heard < 0.1) return;
     this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
-    if (this.manifested || Math.random() > heard * 1.5) return;
+    if (this.manifested || this.lure || Math.random() > heard * 1.5) return;
     const room = this.world.roomAt(at);
     if (this.temperament.approach >= 1) this.walkTo(room);
     else if (room === this.room) this.walkTo(this.pickDestination());
@@ -612,7 +625,8 @@ export class Ghost {
   private updatePending({ action, at }: { action: Action; at: number }) {
     const now = this.world.clock.time;
     this.isStepping = false;
-    if (now < at) return;
+    if (now < at || now < this.nextLook) return;
+    this.nextLook = now + 0.2;
     if (action.score(this) > 0) {
       this.pending = null;
       this.act(action);
@@ -678,7 +692,9 @@ export class Ghost {
     const { player } = world;
     const facing = 1 - (1 - SURE_FACING) * Math.min(MAX_LEEWAY, Math.max(1, sight));
     if (Vector3.Distance(player.position, at) > SURE_WITHIN * sight || !player.isFacing(at, facing)) return false;
-    return (world.roomAt(at).lit || player.isLighting(at)) && player.canSee(at);
+    // Outside there's the moon, if it's out, or lightning.
+    const lit = world.isIndoors(at) ? world.roomAt(at).lit : world.weather.kind === "clear" || world.weather.flash > 0.3;
+    return (lit || player.isLighting(at)) && player.canSee(at);
   }
 
   /** The player may turn and catch something, or come within earshot, before it's over. */

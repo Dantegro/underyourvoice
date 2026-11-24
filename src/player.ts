@@ -1,7 +1,8 @@
-import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, UniversalCamera, Vector3, type AbstractMesh } from "@babylonjs/core";
+import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { Flicker } from "./clock";
 import { BARRIER } from "./house";
 import type { Item } from "./props";
+import { drawBeam, drawTexture } from "./textures";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
@@ -9,7 +10,7 @@ const STRIDE = 1.0;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
 /** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */
-const FLASHLIGHT_INTENSITY = 1.4;
+const FLASHLIGHT_INTENSITY = 1.7;
 /**
  * Where it's held, from the eyes: to the right, down, and forward. Turns with the body, but doesn't tip when looking up or
  * down. Hardly to the right, so that shadows fall away from the player instead of always showing on the left of things.
@@ -17,6 +18,12 @@ const FLASHLIGHT_INTENSITY = 1.4;
 const HAND = new Vector3(0.05, -0.3, 0.15);
 /** How far ahead its beam meets the middle of the view. */
 const BEAM_MEETS = 3;
+/** The hand follows the view a little late: how fast it catches up, per second, and the furthest behind it gets, in radians. */
+const HAND_CATCHES_UP = 8;
+const HAND_BEHIND = 0.2;
+/** Light that comes back off what the beam is on, and fills in the room. */
+const BOUNCE = 0.075;
+const BOUNCE_REACH = 8;
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -36,6 +43,16 @@ export class Player {
   /** Height of what the view is standing on. Null until the first update. */
   private standing: number | null = null;
   private byMesh: Map<AbstractMesh, Interactable>;
+  private used = new Map<Interactable, number>();
+  /** How much of the picture the lens leaves at the middle of the sides and the top. */
+  visible = new Vector2(1, 1);
+  /** Light coming back off what the flashlight is on. */
+  bounce = 0;
+  private handYaw = 0;
+  private handPitch = 0;
+  private lastYaw = 0;
+  private lastPitch = 0;
+  private handTime = 0;
 
   constructor(
     private world: World,
@@ -51,6 +68,7 @@ export class Player {
     camera.fov *= 1.1; // 10% wider than Babylon's default
     camera.speed = WALK_SPEED;
     camera.inertia = 0.5;
+    camera.movement.rotationInertia = 0; // smoothing the mouse only makes it late
     camera.angularSensibility = 1000;
     camera.keysUp = [87]; // W
     camera.keysLeft = [65]; // A
@@ -59,7 +77,7 @@ export class Player {
     this.camera = camera;
     this.lastStep = camera.position.clone();
 
-    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.5, 16, scene); // wide enough to fade out before its edge
+    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.5, 1.5, scene);
     flashlight.parent = camera;
     flashlight.diffuse = new Color3(1, 0.93, 0.78);
     flashlight.specular = flashlight.diffuse;
@@ -67,7 +85,13 @@ export class Player {
     flashlight.shadowMinZ = 0.1;
     flashlight.shadowMaxZ = 14;
     this.flashlight = flashlight;
-    scene.onBeforeRenderObservable.add(() => this.aimFlashlight());
+    // Its pattern. The light's own falloff is left wide, and this does the rest.
+    const beam = drawTexture(scene, "beam", 512, 512, drawBeam);
+    beam.wrapU = beam.wrapV = Texture.CLAMP_ADDRESSMODE;
+    flashlight.projectionTexture = beam;
+    flashlight.projectionTextureLightNear = 0.05;
+    flashlight.projectionTextureLightFar = 20;
+    scene.onBeforeRenderObservable.add(() => this.aimFlashlight(Math.min(0.1, scene.getEngine().getDeltaTime() / 1000)));
     this.flicker = new Flicker(world.clock, () => this.applyFlashlight());
     this.applyFlashlight();
 
@@ -126,7 +150,7 @@ export class Player {
     const width = engine.getRenderWidth();
     const height = engine.getRenderHeight();
     const onScreen = Vector3.Project(point, Matrix.IdentityReadOnly, camera.getTransformationMatrix(), camera.viewport.toGlobal(width, height));
-    const inView = onScreen.z > 0 && onScreen.z < 1 && onScreen.x >= 0 && onScreen.x <= width && onScreen.y >= 0 && onScreen.y <= height;
+    const inView = onScreen.z > 0 && onScreen.z < 1 && Math.abs(onScreen.x - width / 2) <= (width / 2) * this.visible.x && Math.abs(onScreen.y - height / 2) <= (height / 2) * this.visible.y;
     return inView && this.hasLineOfSight(point);
   }
 
@@ -153,6 +177,7 @@ export class Player {
     const { scene, audio } = this.world;
     this.camera.speed = this.sprinting ? SPRINT_SPEED : WALK_SPEED;
     this.followGround(dt);
+    this.updateBounce(dt);
     audio.updateListener(this.camera);
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
@@ -192,7 +217,15 @@ export class Player {
 
   private use() {
     if (this.held) this.releaseHeld(Vector3.Zero());
-    else this.aimedAt?.interact();
+    else if (this.aimedAt) {
+      this.used.set(this.aimedAt, this.world.clock.time);
+      this.aimedAt.interact();
+    }
+  }
+
+  /** They've used it themselves since then. */
+  hasUsed(thing: Interactable, since: number) {
+    return (this.used.get(thing) ?? -Infinity) >= since;
   }
 
   private releaseHeld(velocity: Vector3) {
@@ -220,11 +253,33 @@ export class Player {
   }
 
   /** It's parented to the camera, so the pitch has to be taken back out of the hand's place. */
-  private aimFlashlight() {
-    const [sin, cos] = [Math.sin(this.camera.rotation.x), Math.cos(this.camera.rotation.x)];
-    const { position, direction } = this.flashlight;
-    position.set(HAND.x, HAND.y * cos + HAND.z * sin, HAND.z * cos - HAND.y * sin);
-    direction.set(-position.x, -position.y, BEAM_MEETS - position.z).normalize();
+  private aimFlashlight(dt: number) {
+    const { x: pitch, y: yaw } = this.camera.rotation;
+    const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
+    const position = new Vector3(HAND.x, HAND.y * cos + HAND.z * sin, HAND.z * cos - HAND.y * sin);
+    // Swings after the view, and is never quite still.
+    const behind = (late: number, turned: number) => Math.max(-HAND_BEHIND, Math.min(HAND_BEHIND, (late - (Math.abs(turned) < 1 ? turned : 0)) * Math.exp(-dt * HAND_CATCHES_UP)));
+    this.handYaw = behind(this.handYaw, yaw - this.lastYaw);
+    this.handPitch = behind(this.handPitch, pitch - this.lastPitch);
+    [this.lastYaw, this.lastPitch] = [yaw, pitch];
+    if (this.active) this.handTime += dt;
+    const shake = 0.004 + 0.011 * (this.world.heart?.intensity ?? 0);
+    const t = this.handTime;
+    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1));
+    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3));
+    const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
+    // Assigned rather than changed in place, which is how the light knows to move its pattern too.
+    this.flashlight.position = position;
+    this.flashlight.direction = direction.normalize();
+  }
+
+  private updateBounce(dt: number) {
+    let target = 0;
+    if (this.flashlight.intensity > 0) {
+      const hit = this.world.scene.pickWithRay(this.camera.getForwardRay(BOUNCE_REACH), blocksSight);
+      target = (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit?.hit ? 1 - hit.distance / BOUNCE_REACH : 0);
+    }
+    this.bounce += (target - this.bounce) * (1 - Math.exp(-dt * 10));
   }
 
   private applyFlashlight() {

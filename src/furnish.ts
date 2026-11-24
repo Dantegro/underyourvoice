@@ -558,16 +558,10 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       k.cylinder("shiny", [0.35, 0.9, 0.2], 0.07, 0.05, "#6b6a50", 0.03);
       k.box("wood", [-0.5, 0.9, 0.15], [-0.26, 0.98, 0.32], DARK);
     });
-    // Rocking chair, turned to watch the bed.
+    // Rocking chair, turned to watch the bed. Drawn in `movers.ts`.
     k.place([-8.55, 0, 5.4], 0.15, () => {
-      chair(k, OAK);
-      for (const x of [-0.23, 0.2]) {
-        k.rod("wood", [x + 0.015, 0.06, -0.4], [x + 0.015, 0.02, 0], 0.035, DARK);
-        k.rod("wood", [x + 0.015, 0.02, 0], [x + 0.015, 0.07, 0.35], 0.035, DARK);
-        k.rod("wood", [x + 0.015, 0.47, 0.17], [x + 0.015, 0.68, 0.17], 0.025, DARK);
-        k.box("wood", [x, 0.67, -0.2], [x + 0.035, 0.7, 0.2], OAK);
-      }
-      k.box("cloth", [-0.19, 0.47, -0.17], [0.19, 0.5, 0.19], "#4c3f44");
+      k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.47, 0.21]);
+      k.solid("chair", [-0.21, 0.47, -0.21], [0.21, 0.95, -0.17]);
     });
     k.place([-5.58, 0, 9.82], 0.3, () => coveredTall(k, 1.8, SHEET));
     south(-6.2, () => radiator(k, 0.8));

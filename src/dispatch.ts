@@ -1,4 +1,4 @@
-import type { Vector3 } from "@babylonjs/core";
+import type { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
@@ -142,6 +142,11 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   flashlight: "your flashlight",
   window: "the windows",
   curtain: "the curtains",
+  rock: "that chair",
+  creep: "doors easing open",
+  whisper: "whispering",
+  scratch: "that scratching",
+  sway: "the lamps",
   figure: "someone in there",
   exit: "the front door",
   call: "your radio keying itself",
@@ -264,10 +269,15 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "Copy. Don't look behind it.",
     "Curtains. Copy.",
     "Copy. Leave it alone.",
-    "Copy. There's no draft tonight, officer.",
+    "Copy. Is the window behind it shut?",
     "Someone looking out, or looking in?",
     "Copy. Pull them all open, if it helps.",
   ],
+  rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
+  creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "Copy. How far is it open? ...Keep an eye on that."],
+  whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Copy. Was it talking to you?"],
+  scratch: ["Copy. From which side?", "They've had pest control out there. Twice.", "Copy. Keep away from that wall."],
+  sway: ["Copy. Are the windows shut?", "Copy. Don't watch the light. Watch what it isn't lighting.", "Something's walking about, then. Or hanging on it. Sorry. Copy."],
   figure: [
     "Say again? That house is supposed to be empty.",
     "Copy. Don't go near it.",
@@ -336,6 +346,13 @@ const HABIT_CLUES: Record<ActionName, string[]> = {
   cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
   shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
   watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
+  rock: ["Caller said somebody sits up with them at night. They could hear the chair.", "They took a rocking chair out of there three times. It's on the inventory again."],
+  creep: ["Nobody ever sees the doors open. They're just open.", "One note says: check which doors you shut. Then check again."],
+  whisper: ["Somebody in here says it knows your name. It says it quietly.", "Half of these mention whispering. None of them say what."],
+  scratch: ["They opened the walls up for rats. No rats.", "Complaint about scratching. Dated the week after they laid poison."],
+  sway: ["Electrician's note: fitting swings. No draft. Not coming back.", "Somebody filmed the lamps swinging. All of them. In time."],
+  print: ["They painted over the hands four times, it says.", "Cleaner quit. Said she'd wash the walls and find more."],
+  turn: ["One tenant turned every doll in the house to the wall. They didn't stay.", "There's a scarecrow mentioned. Just: it was facing the road this morning."],
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
 
@@ -347,7 +364,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure">;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "print" | "turn">;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -359,6 +376,10 @@ const WARNINGS: Record<Warning, string[]> = {
   throw: ["Watch the shelves in there. Someone got hit.", "Don't leave anything loose in there. That's all I've got.", "Caller said things don't stay where you put them."],
   flashlight: ["Last unit lost their light in there.", "Check your batteries before you stay in there.", "Somebody wrote: it goes dark in there. Not the room. You."],
   window: ["Keep those windows shut in there.", "Caller said the windows in there let something in.", "Stand clear of the glass in there. It's underlined."],
+  creep: ["Shut the door in there and watch it. Somebody wrote that.", "Doors don't stay shut in there. They go slowly, it says.", "Count how far that door's open when you go in."],
+  whisper: ["If you hear your name in there, don't turn around.", "Somebody's written: don't listen too close in there.", "It talks in there. Low. That's all I've got."],
+  scratch: ["There's scratching in those walls. They checked.", "Keep off the walls in there.", "Caller said the plaster in there's hollow. And it isn't empty."],
+  sway: ["If the lamp moves in there, leave.", "Watch the shadows in there when the light swings.", "Electrician won't go back in there. Says the lamp wouldn't hang still."],
   curtain: ["Caller said not to turn your back on the curtains in there.", "If the curtains move in there, let them.", "One tenant took the curtains down. They were back by morning."],
 };
 
@@ -423,6 +444,8 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   radio: ["Hold on. Have you got a radio in there?", "What was that? A radio?", "That's not this channel. Is there a radio near you?"],
   throw: ["What was that? Did you drop something?", "Wait. Something just fell.", "Hold on. What did you knock over?"],
   window: ["What was that? A window?", "Wait. Are you at a window?", "Hold on. Was that a window? Was that you?"],
+  scratch: ["What's that? Is that scratching?", "Hold on. Something's scraping."],
+  whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],
   curtain: ["What was that? Cloth?", "Wait. What's that rustling?", "Hold on. Something's dragging."],
 };
 const OVERHEARD_CLOSE = ["What was that? That was right by you.", "Officer. What was that?", "Jesus. What's in there with you?", "Whoa. That was close. Was that you?"];
@@ -748,6 +771,10 @@ export class Dispatch {
       lights: true,
       flashlight: true,
       door: doors.some((d) => d.rooms.includes(room)),
+      creep: doors.some((d) => d.rooms.includes(room)),
+      whisper: true,
+      scratch: true,
+      sway: true,
       radio: this.world.roomAt(radio.mesh.position) === room,
       throw: items.some((i) => this.world.roomAt(i.mesh.position) === room),
       window: windows.some((w) => w.spec.room === room),
@@ -789,7 +816,9 @@ export class Dispatch {
   }
 
   order(): Order {
-    const { player, rooms, doors } = this.world;
+    const { player, rooms, doors, switches, windows, clock } = this.world;
+    // Only what they do themselves counts, or their saying so would give away that the ghost did it.
+    const asked = clock.time;
     const elsewhere = rooms.filter((r) => r !== player.room);
 
     const options: Order[] = [];
@@ -806,7 +835,7 @@ export class Dispatch {
       options.push({
         line: vary("order light", [`See if you can get a light on in the ${room.name}.`, `I'd feel better with a light on in the ${room.name}.`]),
         report: `Light's on in the ${room.name}`,
-        check: () => room.lit,
+        check: () => room.lit && switches.some((s) => s.room === room && player.hasUsed(s, asked)),
       });
     }
     const open = doors.filter((d) => d.isOpen);
@@ -816,7 +845,7 @@ export class Dispatch {
       options.push({
         line: vary("order door", [`Do me a favor and shut the ${name}.`, `Don't leave the ${name} open.`]),
         report: `Shut the ${name}`,
-        check: () => !door.isOpen && !door.isMoving,
+        check: () => !door.isOpen && !door.isMoving && player.hasUsed(door, asked),
       });
     }
     const ajar = this.world.windows.filter((w) => w.isOpen).map((w) => w.spec.room);
@@ -825,7 +854,10 @@ export class Dispatch {
       options.push({
         line: vary("order window", [`Shut that ${room.name} window if you pass it.`, `Get the ${room.name} window closed, would you?`]),
         report: `Shut the ${room.name} window`,
-        check: () => this.world.windows.every((w) => w.spec.room !== room || (!w.isOpen && !w.isMoving)),
+        check: () => {
+          const here = windows.filter((w) => w.spec.room === room);
+          return here.every((w) => !w.isOpen && !w.isMoving) && here.some((w) => player.hasUsed(w, asked));
+        },
       });
     }
     if (this.reports.length >= 2) {

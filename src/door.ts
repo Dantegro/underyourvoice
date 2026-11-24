@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
 import type { DoorSpec, Room } from "./house";
 import { Kit } from "./kit";
 import type { Interactable, World } from "./world";
@@ -6,6 +6,9 @@ import type { Interactable, World } from "./world";
 const OPEN_ANGLE = 1.75;
 const SWING_SPEED = 1.6;
 const SLAM_SPEED = 14;
+const EASE_SPEED = 0.13;
+/** How far a slam sets the lamps on either side of it swinging. */
+const SHAKES_LAMPS = 0.16;
 const MAX_STEP = 0.05;
 /** Player radius plus half the door's thickness, with a little slack. */
 const CLEARANCE = 0.345;
@@ -106,6 +109,12 @@ export class Door implements Interactable {
     this.world.audio.creak(this.center);
   }
 
+  /** Lets it drift open a hand's width, so slowly that it may not be seen. */
+  ease() {
+    this.swing(this.spec.shutAngle + OPEN_ANGLE * 0.17 * this.spec.turn, EASE_SPEED);
+    this.world.audio.groan(this.center);
+  }
+
   slam() {
     this.swing(this.spec.shutAngle, SLAM_SPEED);
   }
@@ -135,7 +144,10 @@ export class Door implements Interactable {
     this.hinge.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
     if (!this.isOpen && !this.isMoving) {
-      if (this.speed === SLAM_SPEED) this.world.audio.slam(this.center);
+      if (this.speed === SLAM_SPEED) {
+        this.world.audio.slam(this.center);
+        for (const room of this.rooms) room.sway(SHAKES_LAMPS);
+      }
       else this.world.audio.thud(this.center);
     }
   }

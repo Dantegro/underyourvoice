@@ -1,4 +1,4 @@
-import { Vector3 } from "@babylonjs/core";
+import { Vector3 } from "./babylon";
 import type { Door } from "./door";
 import { chair } from "./furniture";
 import type { Ghost } from "./ghost";
@@ -81,8 +81,8 @@ export class Scene {
     return this.world.house.kits.get(room)!;
   }
 
-  /** Draws on a bare patch of wall, centred on `y`, with local z = 0 as its face. `inReach` is for what has to be walked up to. */
-  onWall(room: Room, width: number, height: number, y: number, draw: (k: Kit) => void, { inCorner = false, inReach = false } = {}) {
+  /** Draws on a bare patch of wall, centred on `y`, with local z = 0 as its face. `inReach` is for what has to be walked up to, and `unless` rules places out. */
+  onWall(room: Room, width: number, height: number, y: number, draw: (k: Kit) => void, { inCorner = false, inReach = false, unless = (_: Vector3): boolean => false } = {}) {
     const kit = this.kit(room);
     for (let i = 0; i < TRIES; i++) {
       const side = pick(["south", "north", "west", "east"] as const);
@@ -105,6 +105,7 @@ export class Scene {
       const taken = kit.shapes.some((s) => [0, 1, 2].every((n) => s.max[n] > Math.min(a[n], b[n]) && s.min[n] < Math.max(a[n], b[n])));
       if (taken) continue;
       const middle = Vector3.FromArray(at(along, y, 0));
+      if (unless(Vector3.FromArray(at(along, y, 0.05)))) continue;
       const { windows, switches } = this.world;
       const crowded =
         windows.some((w) => w.spec.room === room && Vector3.Distance(w.center, middle) < w.spec.width / 2 + width / 2 + 0.45) ||

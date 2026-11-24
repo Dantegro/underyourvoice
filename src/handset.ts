@@ -1,4 +1,4 @@
-import { Color3, DirectionalLight, DynamicTexture, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3, type Mesh, type UniversalCamera } from "@babylonjs/core";
+import { Color3, DirectionalLight, DynamicTexture, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector2, Vector3, type Mesh, type UniversalCamera } from "./babylon";
 
 const DISTANCE = 0.5;
 const RAISE_SPEED = 5;
@@ -108,6 +108,9 @@ export class Handset {
     this.root.setEnabled(false);
   }
 
+  /** How much of the picture the lens leaves at the middle of the sides and the top. */
+  visible = new Vector2(1, 1);
+
   update(dt: number, state: HandsetState) {
     this.time += dt;
     const ease = 1 - Math.exp(-RAISE_SPEED * dt);
@@ -116,8 +119,9 @@ export class Handset {
     this.root.setEnabled(this.raised > 0.01);
     if (this.raised <= 0.01) return;
 
-    const halfHeight = Math.tan(this.camera.fov / 2) * DISTANCE;
-    const halfWidth = halfHeight * this.scene.getEngine().getAspectRatio(this.camera);
+    const fullHeight = Math.tan(this.camera.fov / 2) * DISTANCE;
+    const halfHeight = fullHeight * this.visible.y;
+    const halfWidth = fullHeight * this.visible.x * this.scene.getEngine().getAspectRatio(this.camera);
     // Half the width of the subtitles, as #comms in index.html sets it.
     const subtitles = Math.min(310, window.innerWidth * 0.3) * (halfHeight / (window.innerHeight / 2));
     // Brought toward the mouth to talk, and jittery when the signal is.

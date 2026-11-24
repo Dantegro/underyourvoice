@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
 import type { WindowSpec } from "./house";
 import type { Interactable, World } from "./world";
 
@@ -222,13 +222,17 @@ export class Curtain implements Interactable {
 
   /** `draft` 0..1 is how far open the window is. */
   update(dt: number, draft: number) {
-    const toGo = this.target - this.mesh.scaling.x;
-    const step = DRAW_SPEED * dt;
-    this.mesh.scaling.x = Math.abs(toGo) <= step ? this.target : this.mesh.scaling.x + Math.sign(toGo) * step;
+    // Only when it really moves: setting the same value again still counts as moving, and gets its shadows redrawn.
+    if (this.isMoving) {
+      const toGo = this.target - this.mesh.scaling.x;
+      const step = DRAW_SPEED * dt;
+      this.mesh.scaling.x = Math.abs(toGo) <= step ? this.target : this.mesh.scaling.x + Math.sign(toGo) * step;
+    }
 
     const t = this.world.clock.time + this.swayFrom;
     const gust = 0.5 + 0.35 * Math.sin(t * 0.9) + 0.15 * Math.sin(t * 2.3);
     // Negative leans into the room.
-    this.mesh.rotation.x = -0.22 * draft * gust;
+    const lean = draft > 0 ? -0.22 * draft * gust : 0;
+    if (lean !== this.mesh.rotation.x) this.mesh.rotation.x = lean;
   }
 }

@@ -68,6 +68,8 @@ export function buildExterior(k: Kit) {
   k.solid("tree-trunk", [root[0] - 0.22, GROUND, root[2] - 0.22], [root[0] + 0.22, 2.4, root[2] + 0.22]);
   const limb = (from: Vec, direction: Vec, length: number, width: number) => {
     const to = from.map((p, i) => p + direction[i] * length) as Vec;
+    // Not in through the walls.
+    if (to[0] > -5.5 ? to[2] > -0.6 : to[0] > -9.9 && to[2] > 4.1) return;
     k.rod("wood", from, to, width, BARK, width * 0.65, 7);
     if (width < 0.025) return;
     const forks = width > 0.15 ? 3 : 2;
@@ -78,11 +80,9 @@ export function buildExterior(k: Kit) {
     }
   };
   limb(root, [0.05, 1, 0.04], 2.3, 0.4);
-  // A bough held out level, with a swing.
+  // A bough held out level, for the swing (`movers.ts`).
   const bough: Vec = [root[0] + 1.9, 2.75, root[2] - 0.9];
   k.rod("wood", [root[0] + 0.1, 2.1, root[2]], bough, 0.18, BARK, 0.09);
-  for (const x of [-0.75, -0.3]) k.rod("matte", [bough[0] + x, 2.68 + x * 0.2, bough[2] - x * 0.45], [bough[0] + x, 0.4, bough[2] - x * 0.45], 0.018, "#4d4636");
-  k.place([bough[0] - 0.525, 0.4, bough[2] + 0.236], 0.42, () => k.box("wood", [-0.28, -0.02, -0.1], [0.28, 0.02, 0.1], "#4d4030"));
 }
 
 /** The path, and the fence around the yard. */
