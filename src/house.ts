@@ -36,7 +36,7 @@ const CASING = 0.09;
 const CASING_DEPTH = 0.022;
 const WAINSCOT = 0.95;
 /** Someone running goes up and over anything much lower than this. */
-const CLIMBABLE = 0.62;
+export const CLIMBABLE = 0.62;
 /** Name of what only the player bumps into. */
 export const BARRIER = "barrier";
 const OUTSIDE_TRIM = "#8c897c";

@@ -14,7 +14,7 @@ const EASES_AFTER = 0.2;
 const EASES_WITHIN = 2.4;
 const STRIDE = 1.05;
 const WALK_SPEED = 0.35;
-const SPRINT_SPEED = 0.62;
+const SPRINT_SPEED = 0.589;
 /** The share of that left, walking or running, with the radio in hand and while talking into it. */
 const RADIO_IN_HAND = 0.9;
 const RADIO_TALKING = 0.8;

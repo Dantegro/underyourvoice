@@ -269,6 +269,7 @@ function obstaclesNear(world: World, at: Vector3, within: number) {
   for (const window of world.windows) add(window.mesh.getBoundingInfo().boundingBox);
   for (const box of [...FLOORS, LAWN]) add(box);
   for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
+  for (const { obstacle } of world.openables) if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle);
   return near;
 }
 
@@ -438,12 +439,15 @@ export class Item implements Interactable {
   /** A door is swinging into it. */
   private isSwept() {
     const { position: p } = this.mesh;
-    return [...this.world.doors, this.world.frontDoor].some((door) => {
-      if (!door.isMoving || p.y > 2.2) return false;
-      const [x, z] = [p.x - door.spec.x, p.z - door.spec.z];
-      if (Math.hypot(x, z) > 1.05 + this.body.reach) return false;
-      const { hinge } = door.obstacle;
-      return Math.abs(x * Math.cos(hinge!.angle) - z * Math.sin(hinge!.angle)) < this.body.reach + 0.05 && x * Math.sin(hinge!.angle) + z * Math.cos(hinge!.angle) > -this.body.reach;
+    const r = this.body.reach + 0.02;
+    return [...this.world.doors, this.world.frontDoor, ...this.world.openables].some((door) => {
+      const obstacle = door.isMoving ? door.obstacle : null;
+      if (!obstacle?.hinge) return false;
+      const { min, max, hinge } = obstacle;
+      const [sin, cos] = [Math.sin(hinge.angle), Math.cos(hinge.angle)];
+      const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
+      const [across, along] = [x * cos - z * sin, x * sin + z * cos];
+      return across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && along > min.z - r && along < max.z + r;
     });
   }
 

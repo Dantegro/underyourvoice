@@ -108,7 +108,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     const room = rooms["back hall"];
     const { k, north, south } = inside(room);
     k.box("cloth", [-4.2, 0, 5.75], [-1.5, 0.008, 6.4], "#39302a");
-    north(-4.15, () => {
+    north(-3.85, () => {
       chest(k, "linen-cupboard", 0.9, 0.5, 2, "#6a6252", 2, 1);
     });
     south(-3, () => {
@@ -481,7 +481,8 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       k.box("shiny", [-0.2, 1.3, 0], [0.2, 1.85, 0.1], "#54574f");
       k.box("matte", [-0.17, 1.33, 0.095], [0.17, 1.82, 0.102], "#17181a");
       for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) k.box("shiny", [-0.13 + i * 0.07, 1.4 + row * 0.13, 0.1], [-0.09 + i * 0.07, 1.48 + row * 0.13, 0.115], "#3a3631");
-      k.place([0.2, 0, 0.1], -0.9, () => k.box("shiny", [0, 1.3, 0], [0.4, 1.85, 0.012], "#5d6058"));
+      k.solid("fuse-box", [-0.2, 1.3, 0], [0.2, 1.85, 0.1]);
+      k.place([0.2, 0, 0.1], -0.9, () => k.block("shiny", "fuse-box", [0, 1.3, 0], [0.4, 1.85, 0.012], "#5d6058"));
       k.rod("shiny", [0, 1.85, 0.05], [0, HEIGHT, 0.05], 0.03, "#3c3a36");
     });
     k.place([1.4, 0, 10.66], 0, () => {
@@ -626,7 +627,8 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     k.box("cloth", [-8.5, 0, 11.6], [-6.3, 0.009, 13.7], "#35332b");
     west(12.25, () => sewingMachine(k));
     k.place([-8.5, 0, 12.25], 0, () => stool(k, 0.48, DARK));
-    k.place([-7.3, 0, 12.75], 0, () => {
+    // With room to get around the end of the door when it's open.
+    k.place([-7.55, 0, 12.75], 0, () => {
       table(k, "cutting-table", 1.4, 0.8, 0.82, OAK, 0.07);
       // Cut half way across, and never finished.
       k.surface("cloth", Array.from({ length: 9 }, (_, r) => Array.from({ length: 11 }, (_, i): [number, number, number] => [0.64 - i * 0.07 + rand(-0.008, 0.008), 0.826 + rand(0, 0.012), -0.3 + r * 0.088 + rand(-0.008, 0.008)])), "#57242a");
@@ -790,7 +792,8 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
       k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.47, 0.21]);
       k.solid("chair", [-0.21, 0.47, -0.21], [0.21, 0.95, -0.17]);
     });
-    k.place([-5.58, 0, 9.82], 0.3, () => coveredTall(k, 1.8, SHEET));
+    // Between two doors, and in the way of neither.
+    k.place([-5.46, 0, 9.38], -Math.PI / 2, () => coveredTall(k, 1.8, SHEET));
     south(-6.2, () => radiator(k, 0.8));
     east(7.3, () => framed(k, portrait(), 0, 1.6, 0.4, 0.5));
     south(-8.6, () => {

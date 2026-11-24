@@ -1,5 +1,6 @@
 import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3 } from "./babylon";
-import type { Room } from "./house";
+import type { Obstacle } from "./body";
+import { BARRIER, CLIMBABLE, type Room } from "./house";
 import type { Kit, OpenableSpec } from "./kit";
 import type { Interactable, World } from "./world";
 
@@ -8,7 +9,19 @@ const TAKES = { door: 0.75, flap: 0.8, drawer: 0.55 };
 /** How loud it is to the ghost. */
 const HEARD = 0.16;
 
-/** A drawer, or the door of something too small to walk through. Nothing bumps into it. */
+/** Open less than this it's as good as shut, and in nobody's way. */
+const AJAR = 0.02;
+/** Higher than this it's over a counter, out of everybody's way. */
+const OVERHEAD = 1.4;
+/** How far it reaches behind its face and in front of it. */
+const BACK = -0.03;
+const FACE = 0.02;
+/** The player's radius, with a little slack and without, and how fast it nudges them along. */
+const CLEARANCE = 0.32;
+const INSIDE = 0.29;
+const NUDGES = 1.2;
+
+/** A drawer, or the door of something too small to walk through. */
 export class Openable implements Interactable {
   /** Invisible, to aim at. */
   readonly mesh: Mesh;
@@ -19,7 +32,14 @@ export class Openable implements Interactable {
   private open: number;
   /** How far open it is when it's shut: some were never pushed all the way in, until somebody touches them. */
   private shutAt: number;
+  private readonly root: TransformNode;
+  private readonly yaw: number;
   private readonly moving: TransformNode;
+  /** What the player bumps into. */
+  private readonly barrier: Mesh;
+  private readonly isOverhead: boolean;
+  /** Radians a second, for what it runs into. */
+  private turning = 0;
   private readonly glow: StandardMaterial | null = null;
 
   constructor(
@@ -28,9 +48,10 @@ export class Openable implements Interactable {
     private spec: OpenableSpec,
   ) {
     const { scene } = world;
-    const root = new TransformNode("openable", scene);
+    const root = (this.root = new TransformNode("openable", scene));
     root.rotationQuaternion = new Quaternion();
     spec.at.decompose(undefined, root.rotationQuaternion, root.position);
+    this.yaw = root.rotationQuaternion.toEulerAngles().y;
     this.moving = new TransformNode("openable", scene);
     this.moving.parent = root;
     this.meshes = spec.own.build([room]);
@@ -41,6 +62,16 @@ export class Openable implements Interactable {
     this.mesh.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
     this.mesh.visibility = 0;
     this.mesh.parent = this.moving;
+
+    // Down to the floor if it's low enough to climb.
+    const [bottom, top] = [root.position.y + from[1], root.position.y + to[1]];
+    const [low, high] = [bottom < CLIMBABLE ? 0 : bottom, Math.max(top, CLIMBABLE)];
+    this.isOverhead = bottom > OVERHEAD;
+    this.barrier = MeshBuilder.CreateBox(BARRIER, { width: to[0] - from[0], height: high - low, depth: 1 }, scene);
+    this.barrier.position.set(this.mesh.position.x, (low + high) / 2 - root.position.y, 0);
+    this.barrier.parent = spec.kind === "door" ? this.moving : root;
+    this.barrier.visibility = 0;
+    this.barrier.isPickable = false;
 
     if (spec.lit) {
       // A bulb at the back of it, which comes on with the door.
@@ -106,16 +137,59 @@ export class Openable implements Interactable {
     this.pose();
   }
 
+  /** What loose things bump into, if it's a door that's open. */
+  get obstacle(): Required<Obstacle> | null {
+    const { kind, from, to, by } = this.spec;
+    if (kind !== "door" || this.open < AJAR) return null;
+    return { min: new Vector3(from[0], from[1], BACK), max: new Vector3(to[0], to[1], FACE), hinge: { at: this.root.position, angle: this.yaw + by * this.open, turning: this.turning } };
+  }
+
   update(dt: number) {
+    this.turning = 0;
+    // Not with them already in it, as they may be when they come out of hiding, or they'd be stuck.
+    this.barrier.checkCollisions = this.open >= AJAR && !this.isOverhead && this.playerGap(this.open).length() > INSIDE;
     if (!this.isMoving) return;
     const { target } = this;
     const step = dt / TAKES[this.spec.kind];
     // Quickest half way.
     const pace = 0.25 + 1.6 * Math.sin(Math.PI * Math.min(0.95, Math.max(0.05, this.open)));
     const left = target - this.open;
-    this.open = Math.abs(left) <= step * pace ? target : this.open + Math.sign(left) * step * pace;
+    const next = Math.abs(left) <= step * pace ? target : this.open + Math.sign(left) * step * pace;
+    if (this.isStopped(next, dt)) return;
+    this.turning = (this.spec.by * (next - this.open)) / dt;
+    this.open = next;
     this.pose();
     if (this.open === 0 && this.spec.kind !== "drawer") this.world.audio.cupboardShut(this.center);
+  }
+
+  /** It would go into the player. It waits for them, and nudges them along. */
+  private isStopped(next: number, dt: number) {
+    const { player } = this.world;
+    if (this.isOverhead || player.hiding) return false;
+    const gap = this.playerGap(next);
+    if (gap.length() >= CLEARANCE || gap.length() >= this.playerGap(this.open).length()) return false;
+    // Pushing back would fight a runner.
+    if (!player.sprinting) player.push(gap.normalize().scale(NUDGES * dt));
+    return true;
+  }
+
+  /** Horizontal vector from the nearest of it, opened this far, to the player. */
+  private playerGap(open: number) {
+    const { kind, by, from, to } = this.spec;
+    const angle = this.yaw + (kind === "door" ? by * open : 0);
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+    const { x, z } = this.world.player.position.subtract(this.root.position);
+    const [across, out] = [x * cos - z * sin, x * sin + z * cos];
+    const dx = across - Math.min(to[0], Math.max(from[0], across));
+    const dz = out - Math.min(this.reach(open), Math.max(BACK, out));
+    return new Vector3(dx * cos + dz * sin, 0, dz * cos - dx * sin);
+  }
+
+  /** How far it comes out in front of what it's set in. A door turns instead. */
+  private reach(open: number) {
+    const { kind, by, to } = this.spec;
+    if (kind === "door") return FACE;
+    return Math.max(FACE, kind === "drawer" ? by * open : to[1] * Math.sin(by * open));
   }
 
   private pose() {
@@ -124,9 +198,13 @@ export class Openable implements Interactable {
     else if (kind === "door") this.moving.rotation.y = by * this.open;
     else this.moving.rotation.x = by * this.open;
     this.glow?.emissiveColor.copyFrom(GLOW).scaleInPlace(Math.min(1, this.open * 6));
+    const reach = this.reach(this.open);
+    this.barrier.scaling.z = reach - BACK;
+    this.barrier.position.z = (reach + BACK) / 2;
     // Where it is gets asked before it's next drawn.
     this.moving.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
+    this.barrier.computeWorldMatrix(true);
   }
 }
 

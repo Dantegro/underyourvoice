@@ -78,6 +78,8 @@ const SITTING = 0.15;
 /** Seconds from finding them to being there. */
 const RUSHES = 1.3;
 const STEP_GAP = 0.2;
+/** How often they hear it coming. Otherwise there's nothing until it's there. */
+const HEARD_COMING = 0.3;
 /** How far in front of them its face is, or failing that, and for how long. */
 const IN_FRONT = [0.95, 0.65];
 const SHOWS_FOR = 0.6;
@@ -304,7 +306,7 @@ export class Search {
     return Math.max(beam, seen) * this.keenness("light") + heard * this.keenness("sound") + felt * this.keenness("heart") + leaks;
   }
 
-  /** The light goes, and it comes. */
+  /** The light goes, and it comes, mostly without a sound. */
   private find() {
     const { world, ghost } = this;
     const { audio, clock, player } = world;
@@ -313,6 +315,7 @@ export class Search {
     ghost.halt();
     player.flicker.start(0.2, seconds + 0.4);
     if (player.room.lit) player.room.flicker.start(0.2, seconds + 0.9);
+    if (Math.random() > HEARD_COMING) return;
     const from = ghost.position.clone();
     for (let s = seconds - RUSHES + 0.1; s < seconds - 0.1; s += STEP_GAP) {
       const t = (s - (seconds - RUSHES)) / RUSHES;

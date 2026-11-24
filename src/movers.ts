@@ -1,8 +1,9 @@
-import { Matrix, Mesh, Quaternion, Scene, TransformNode, Vector3 } from "./babylon";
+import { Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3 } from "./babylon";
 import { Bells } from "./bells";
 import { chair } from "./furniture";
 import type { Room } from "./house";
 import { Kit } from "./kit";
+import type { Player } from "./player";
 import type { Item } from "./props";
 import type { World } from "./world";
 
@@ -30,10 +31,10 @@ export class Rocker {
     readonly room: Room | null,
     at: Vector3,
     yaw: number,
-    private kind: { seconds: number; settles: number; widest: number },
+    protected kind: { seconds: number; settles: number; widest: number },
     kit: Kit,
     draw: (k: Kit) => void,
-    private creak: (at: Vector3, strength: number) => void,
+    protected creak: (at: Vector3, strength: number) => void,
     /** How far above its root it's noticed from. */
     private height: number,
     private items: () => Item[],
@@ -103,6 +104,113 @@ export class Rocker {
   }
 }
 
+/** How far below what it hangs from the swing's seat is, and half of how wide and how deep that is. */
+const ROPE = 2.22;
+const SEAT = new Vector2(0.28, 0.1);
+/** The furthest its seat goes to either side, and to and fro. */
+const FURTHEST = new Vector2(0.45, 1.35);
+const SWING_STEP = 1 / 120;
+/** The player's radius, how much of its speed the seat keeps when it hits them, and how hard it stops them once it can't go further. */
+const BODY = 0.3;
+const KNOCKS_BACK = 0.2;
+const STOPS_THEM = 0.8;
+
+/** A swing hung from two ropes. Whoever walks into it pushes it along, and it swings back at them. */
+class Swing extends Rocker {
+  /** How far its seat is from hanging straight down, to the side and forward, in metres, and how fast it's going. */
+  private off = new Vector2();
+  private going = new Vector2();
+  private sinceCreak = 0;
+
+  constructor(
+    private player: Player,
+    ...rest: ConstructorParameters<typeof Rocker>
+  ) {
+    super(...rest);
+  }
+
+  /** Radians of its to and fro a second. */
+  private get rate() {
+    return (Math.PI * 2) / this.kind.seconds;
+  }
+
+  override push(strength: number) {
+    const swing = this.kind.widest * strength;
+    if (swing <= this.swing || swing < STILL) return;
+    const { off, going, rate } = this;
+    // However fast it has to go to get that far, so that it doesn't jump.
+    const speed = Math.sqrt(Math.max(0, rate ** 2 * ((swing * ROPE) ** 2 - off.lengthSquared()) - going.x ** 2));
+    going.y = going.y < 0 ? -speed : speed;
+    this.swing = swing;
+  }
+
+  override update(dt: number) {
+    const { off, going, rate, root } = this;
+    const before = off.y;
+    for (let left = dt; left > 1e-6; left -= SWING_STEP) {
+      const step = Math.min(left, SWING_STEP);
+      going.subtractInPlace(off.scale(rate ** 2 * step)).scaleInPlace(Math.exp((-2 * step) / this.kind.settles));
+      off.addInPlace(going.scale(step));
+      this.meetPlayer();
+    }
+    const touch = this.touching();
+    if (touch) this.player.push(this.outward(touch.normal).scaleInPlace(touch.depth * STOPS_THEM));
+    this.swing = Math.hypot(off.length(), going.length() / rate) / ROPE;
+    if (this.swing < STILL) {
+      this.swing = 0;
+      off.set(0, 0);
+      going.set(0, 0);
+    }
+    const aside = Math.asin(off.x / ROPE);
+    const forward = -Math.asin(off.y / (ROPE * Math.cos(aside)));
+    // Left alone when it's still, as above.
+    if (root.rotation.x !== forward || root.rotation.z !== aside) root.rotation.set(forward, root.rotation.y, aside);
+    this.sinceCreak += dt;
+    if (off.y * before < 0 && this.isMoving && this.sinceCreak > this.kind.seconds * 0.3) {
+      this.sinceCreak = 0;
+      this.creak(this.center, Math.min(1, this.swing / this.kind.widest));
+    }
+  }
+
+  /** It gives way to them, as fast as they're going. */
+  private meetPlayer() {
+    const { off, going } = this;
+    const touch = this.touching();
+    if (touch) {
+      const { normal, depth } = touch;
+      off.subtractInPlace(normal.scale(depth));
+      const closing = Vector2.Dot(going.subtract(this.inward(this.player.pace)), normal);
+      if (closing > 0) going.subtractInPlace(normal.scale(closing * (1 + KNOCKS_BACK)));
+    }
+    for (const axis of ["x", "y"] as const) {
+      if (Math.abs(off[axis]) <= FURTHEST[axis]) continue;
+      off[axis] = Math.sign(off[axis]) * FURTHEST[axis];
+      if (going[axis] * off[axis] > 0) going[axis] = 0;
+    }
+  }
+
+  /** How far into the player its seat is, and which way out is for them. */
+  private touching() {
+    const from = this.inward(this.player.position.subtract(this.root.position)).subtractInPlace(this.off);
+    const nearest = new Vector2(Math.min(SEAT.x, Math.max(-SEAT.x, from.x)), Math.min(SEAT.y, Math.max(-SEAT.y, from.y)));
+    const gap = from.subtract(nearest);
+    const length = gap.length();
+    if (length >= BODY) return null;
+    return { normal: length > 0.001 ? gap.scale(1 / length) : new Vector2(0, from.y < 0 ? -1 : 1), depth: BODY - length };
+  }
+
+  /** Along the ground, as it's turned, and back. */
+  private inward({ x, z }: Vector3) {
+    const [sin, cos] = [Math.sin(this.root.rotation.y), Math.cos(this.root.rotation.y)];
+    return new Vector2(x * cos - z * sin, x * sin + z * cos);
+  }
+
+  private outward({ x, y }: Vector2) {
+    const [sin, cos] = [Math.sin(this.root.rotation.y), Math.cos(this.root.rotation.y)];
+    return new Vector3(x * cos + y * sin, 0, y * cos - x * sin);
+  }
+}
+
 /** Something shaped like a person that faces somewhere, and sometimes somewhere else. */
 export class Scarecrow {
   readonly root: TransformNode;
@@ -168,9 +276,9 @@ export class Movers {
 
     // Hung from the bough of the dead tree.
     const hung = new Vector3(-6.625, 2.62, -2.46);
-    this.swing = new Rocker(scene, "swing", null, hung, 0.42, { seconds: 2.9, settles: 14, widest: 0.5 }, kit(), (k) => {
-      for (const x of [-0.24, 0.24]) k.rod("matte", [x, 0, 0], [x, -2.22, 0], 0.018, "#4d4636");
-      k.box("wood", [-0.28, -2.24, -0.1], [0.28, -2.2, 0.1], "#4d4030");
+    this.swing = new Swing(world.player, scene, "swing", null, hung, 0.42, { seconds: 2.9, settles: 14, widest: 0.5 }, kit(), (k) => {
+      for (const x of [-0.24, 0.24]) k.rod("matte", [x, 0, 0], [x, -ROPE, 0], 0.018, "#4d4636");
+      k.box("wood", [-SEAT.x, -ROPE - 0.02, -SEAT.y], [SEAT.x, -ROPE + 0.02, SEAT.y], "#4d4030");
     }, (at, strength) => audio.rock(at, 0.6 * strength), -2.1, () => []);
 
     this.scarecrow = new Scarecrow(scene, kit(), new Vector3(8.6, -0.15, -5.4));
@@ -183,7 +291,7 @@ export class Movers {
 
   update(dt: number) {
     const { wind } = this.world.weather;
-    // The wind has the swing; nothing but the ghost has the chair.
+    // The wind has the swing, as does whoever walks into it. Nothing but the ghost has the chair.
     this.swing.push(0.35 * wind * wind);
     this.rocker.update(dt);
     this.swing.update(dt);

@@ -32,8 +32,6 @@ const PLACES: Record<HideKind, Place> = {
 
 /** Seconds to get in or out. */
 const GETS_IN = 0.6;
-/** Seconds the keys are shown for. */
-const PROMPTED = 5;
 /** Seconds in it for it to count as having hidden there. */
 const COUNTS_AFTER = 4;
 
@@ -142,8 +140,12 @@ export class Hiding {
   }
 
   get prompt() {
-    if (!this.isIn || this.age > PROMPTED) return "";
-    return `[E] Get out   [Space] Hold your breath${this.world.walkie.isOff ? "" : "   [R] Radio off"}`;
+    if (!this.isIn) return "";
+    const { walkie } = this.world;
+    const keys = ["[E] Get out"];
+    if (!this.isHolding) keys.push("[Space] Hold your breath");
+    if (walkie.canSwitchPower) keys.push(`[R] Radio ${walkie.isOff ? "on" : "off"}`);
+    return keys.join("   ");
   }
 
   /** 0..1, how loudly they're breathing. */

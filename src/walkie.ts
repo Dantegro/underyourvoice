@@ -479,7 +479,8 @@ export class Walkie {
     const { audio, player, claim } = this.world;
     if (!this.world.isIndoors(player.position) || this.signedOff || this.tape) return;
     this.isOff = !this.isOff;
-    if (this.open) this.toggle();
+    // Still in hand if it was. Only T puts it away.
+    if (this.open) this.render();
     audio.button();
     if (this.isOff) return this.switchOff();
     const offFor = this.now - this.offSince;
@@ -581,6 +582,11 @@ export class Walkie {
     const last = notebook.entries[notebook.entries.length - 1];
     const quiet = !notebook.isWriting && this.now - (last?.time ?? -Infinity) > CALM_AFTER;
     return quiet && !this.isBusy && !this.isAway && !this.isOff && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
+  }
+
+  /** R would do something. */
+  get canSwitchPower() {
+    return !this.signedOff && !this.tape;
   }
 
   private toggle() {

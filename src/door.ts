@@ -11,7 +11,7 @@ const EASE_SPEED = 0.13;
 /** How far a slam sets the lamps on either side of it swinging. */
 const SHAKES_LAMPS = 0.16;
 /** Pushed open by hand, slowly. */
-const PEEK_SPEED = 0.42;
+const PEEK_SPEED = 0.462;
 const PEEKING_HEARD = 0.07;
 const PEEK_CREAKS = 1.5;
 /** A swing gathers speed over this many radians and gives it up over these, down to this share of it. A slam only gathers. */

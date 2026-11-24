@@ -14,9 +14,9 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Type-check with `npx tsc --noEmit`. There are no tests yet.
 - Use the `verify` skill for changes that show, sound or behave differently in the game.
 - Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
-- Claude's preview pane refuses mouse lock and can't hold a key. Test at `localhost:5173/?nolock`, and never make normal play depend on it.
+- Test in Playwright's Chromium with a visible window (`headless: false`) first. Mouse capture, held keys and the graphics card are all real there.
+- Claude's preview pane is the fallback. It refuses mouse lock and can't hold a key, so use `localhost:5173/?nolock` there, and never make normal play depend on it.
 - 5173 is the main folder's server and may be in use. Run worktrees on another port.
-- Playwright driving Chrome is the best way to test real input, frame rate and sound. **Off since 2026-11-23:** don't launch any browser from the shell until the user says it's back on, then remove this sentence.
 - Whether something is scary, feels right or sounds good is the user's call. Say what needs a person to play it.
 
 ## Gotchas

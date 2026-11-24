@@ -136,7 +136,7 @@ It otherwise always knows where the player is. Worked up, from the first stage o
 - **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and only dispatch's file says which. So where light calms them, it may also show them.
 - **What they can do**: put the light out, stand still and be calm. Leave before it comes in. Or throw something, and it goes to look at that.
 - **Dispatch can't help without giving them away**: the speaker is a noise like any other.
-- **Found**: the light goes, steps come, and as it stutters back it's right in front of them, arms out, with red eyes. It learns a lot of their heart. Warned players get the countdown, and with sightings at 0 it's only a breath at their ear.
+- **Found**: the light goes, and as it stutters back it's right in front of them, arms out, with red eyes. Three times in ten they hear it run at them first. Otherwise it's silent, since the steps gave it away when they always came. It learns a lot of their heart. Warned players get the countdown, and with sightings at 0 it's only a breath at their ear.
 - **Not found**: it settles down, as it does after finding them.
 - The rest of the time, too, it's likelier to come where they're giving themselves away like that, and less likely where they aren't.
 
@@ -322,7 +322,7 @@ Later: the light under a shut door, blocked by feet.
   - Put back once they've found it and left the room. Sometimes as soon as they look away, and now and then never, so that there's no rule to learn.
   - Silent and never noted: it's their memory against the house. Only one at a time, and a chance and not a rule, or turning around becomes a trick.
   - Not furniture: what's in the way would have to move too.
-- A slammed door or a hard throw also sets lamps swinging, whoever did it. The wind moves the swing outside, but never the rocking chair.
+- A slammed door or a hard throw also sets lamps swinging, whoever did it. The wind moves the swing outside, and so does the player by walking into it. Neither ever moves the rocking chair.
 
 ### Weather
 
@@ -358,8 +358,8 @@ The house used to be looked at more than touched: things were balls in a world o
 - **The ghost's doors don't move like the player's.** Theirs are opened by a hand, smoothly and all the way. Its are flung: they fly, come off their stop, swing to and fro, and hang, all the way open only one time in ten. Shut, they may come back off the frame before the latch gets them. The harder for how nasty it is.
   - **A crack** (`crack`): 8 to 15 cm, with hardly a click. Only noted if it's within about 3.5 m, lit, and looked straight at for half a second while it moves. If they'd shut it themselves it can be found for a while afterwards, after a second's look from as near. Never by ear.
   - **Slowly wide** (`gape`): five or six seconds, creaking, to between 60 and 86%. From the second stage.
-- **The walkie-talkie and hand stay blocky.** A rounded, textured version was tried: the fingers looked like bones, and it was neither cartoon nor real.
-- **Cupboards, drawers, the fridge, the oven and the machines** open (`openables.ts`, `leaf` and `drawer` in `furniture.ts`). Nothing in them is needed. Nothing bumps into them.
+- **The walkie-talkie and hand stay blocky.** A rounded, textured version was tried: the fingers looked like bones, and it was neither cartoon nor real. Plain boxes with their edges taken off fell between the two as well, so every side is flat and every edge sharp. It leans left, toward the thumb, and the forearm leans right, as a left hand holds a phone.
+- **Cupboards, drawers, the fridge, the oven and the machines** open (`openables.ts`, `leaf` and `drawer` in `furniture.ts`). Nothing in them is needed. Open ones are solid to the player, and moving ones wait for them and nudge them along. Loose things bump into the doors and not the drawers.
 - **Taps are dry**, as dispatch says the water's off. Trying one only knocks in the pipes. They run for the ghost alone, until somebody turns them off.
 - **Curtains** ripple in a draft and when walked past, and not at all for `behind`, which is how it's noticed.
 - **Lamps** take a moment to light up and go dark, redder while they do. A switch's lever moves even when its lamp is dead.
