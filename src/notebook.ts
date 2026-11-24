@@ -16,7 +16,7 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise"> | "figure" | "glimpse" | "exit" | "hold";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom"> | "figure" | "glimpse" | "exit" | "hold";
 
 interface Event {
   text: string;

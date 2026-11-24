@@ -6,7 +6,7 @@ import { drawBeam, drawTexture } from "./textures";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
-const STRIDE = 1.0;
+const STRIDE = 1.05;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
 /** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */

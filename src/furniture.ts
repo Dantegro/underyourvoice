@@ -158,7 +158,7 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
 export function coveredChair(k: Kit, width: number, depth: number, sheet: string) {
   k.solid("armchair", [-width / 2, 0, -depth / 2], [width / 2, 0.8, depth / 2]);
   const w = width / 2;
-  k.likeness("chair", 0.8, 0, (k) => {
+  k.likeness("chair", 0.8, (k) => {
     k.place([0, 0, -depth * 0.25], 0, () => k.drape([[0.8, 0.01, 0.01, 0], [0.79, w * 0.7, 0.06, 0.004], [0.72, w * 0.85, 0.1, 0.008], [0.5, w * 0.88, 0.13, 0.012], [0.02, w * 0.92, 0.15, 0.03]], sheet));
     k.drape([[0.57, 0.01, 0.01, 0], [0.56, w * 0.72, depth * 0.34, 0.006], [0.48, w * 0.84, depth * 0.42, 0.012], [0.28, w * 0.88, depth * 0.44, 0.018], [0.02, w * 0.93, depth * 0.47, 0.03]], sheet);
   });
@@ -167,7 +167,7 @@ export function coveredChair(k: Kit, width: number, depth: number, sheet: string
 /** Something tall under a sheet: a coat stand or a mirror, presumably. */
 export function coveredTall(k: Kit, height: number, sheet: string) {
   k.solid("covered", [-0.24, 0, -0.2], [0.24, height, 0.2]);
-  k.likeness("covered", height, 0, (k) => k.drape([[height, 0.01, 0.01, 0], [height - 0.02, 0.07, 0.06, 0], [height - 0.14, 0.12, 0.11, 0.004], [height - 0.28, 0.12, 0.1, 0.01], [height - 0.4, 0.21, 0.13, 0.012], [height * 0.5, 0.21, 0.15, 0.02], [0.02, 0.25, 0.21, 0.04]], sheet, 9));
+  k.likeness("covered", height, (k) => k.drape([[height, 0.01, 0.01, 0], [height - 0.02, 0.07, 0.06, 0], [height - 0.14, 0.12, 0.11, 0.004], [height - 0.28, 0.12, 0.1, 0.01], [height - 0.4, 0.21, 0.13, 0.012], [height * 0.5, 0.21, 0.15, 0.02], [0.02, 0.25, 0.21, 0.04]], sheet, 9));
 }
 
 export function radiator(k: Kit, width: number) {
@@ -212,7 +212,7 @@ export function scratchedOut(k: Kit, { width, height }: { width: number; height:
 /** Coat on a hook: shoulders, and nothing in them. */
 export function coat(k: Kit, x: number, top: number, length: number, color: string) {
   k.rod("shiny", [x, top + 0.04, 0], [x, top + 0.04, 0.09], 0.025, BRASS);
-  k.place([x, 0, 0.11], rand(-0.1, 0.1), () => k.likeness("coat", top, top - length, (k) => {
+  k.place([x, 0, 0.11], rand(-0.1, 0.1), () => k.likeness("coat", top, (k) => {
     k.drape([[top + 0.05, 0.02, 0.02, 0], [top, 0.06, 0.05, 0], [top - 0.08, 0.19, 0.075, 0.004], [top - length * 0.5, 0.18, 0.08, 0.012], [top - length, 0.21, 0.09, 0.02]], color, 7);
     for (const side of [-1, 1]) k.rod("cloth", [side * 0.19, top - 0.12, 0.02], [side * 0.23, top - 0.68, 0.04], 0.12, shade(color, 0.9), 0.09);
   }));

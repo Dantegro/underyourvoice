@@ -11,7 +11,7 @@ import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature;
 
 /** Only done by one that wants something in particular. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
@@ -1095,6 +1095,20 @@ export const ACTIONS: Action[] = [
     score: (g) => g.planGuise()?.worth ?? 0,
     run: (g) => {
       g.guise(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // At the far end of a dark room, or in a corner of it. Only with no light at all, and not for long.
+    name: "loom",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    cost: 0.35,
+    cooldown: 70,
+    score: (g) => 0.6 * (g.planLoom()?.worth ?? 0),
+    run: (g) => {
+      g.loom(); // noted if and when the player sees it
       return null;
     },
   },

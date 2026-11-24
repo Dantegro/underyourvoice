@@ -65,9 +65,8 @@ export interface Picture {
 /** Something shaped enough like a person for the ghost to take its place. It stands or hangs over its origin, facing local +z. */
 export interface Likeness {
   kind: "coat" | "gown" | "covered" | "chair";
-  /** How high its top and its bottom edge are. */
+  /** How high it is. */
   top: number;
-  hem: number;
   at: Matrix;
   /** Its shapes. They're built by `Guises`. */
   own: Kit;
@@ -130,11 +129,11 @@ export class Kit {
   }
 
   /** Draws something at the origin that the ghost can take the place of. */
-  likeness(kind: Likeness["kind"], top: number, hem: number, draw: (own: Kit) => void) {
+  likeness(kind: Likeness["kind"], top: number, draw: (own: Kit) => void) {
     const own = new Kit(this.scene, this.finishes);
     draw(own);
     for (const { min, max } of own.shapes) this.shapes.push(this.around(min, max));
-    this.likenesses.push({ kind, top, hem, at: this.base, own });
+    this.likenesses.push({ kind, top, at: this.base, own });
   }
 
   /** The box around the shape, so always square to the world even when placed at an angle. */

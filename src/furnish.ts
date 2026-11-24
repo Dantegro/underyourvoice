@@ -444,7 +444,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     });
     // Nightgown on the line.
     k.rod("matte", [-1, 2.02, 9.75], [1, 2.02, 9.75], 0.008, "#8a8676");
-    k.place([-0.45, 0, 9.75], 0.08, () => k.likeness("gown", 2.02, 1.1, (k) => {
+    k.place([-0.45, 0, 9.75], 0.08, () => k.likeness("gown", 2.02, (k) => {
       k.drape([[2.02, 0.16, 0.015, 0], [1.9, 0.19, 0.02, 0.003], [1.7, 0.13, 0.025, 0.004], [1.4, 0.2, 0.035, 0.012], [1.1, 0.26, 0.045, 0.02]], "#a9a290", 8);
       for (const side of [-1, 1]) k.rod("cloth", [side * 0.17, 1.95, 0], [side * 0.28, 1.62, 0], 0.09, "#a9a290", 0.07);
     }));

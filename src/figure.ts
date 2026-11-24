@@ -14,6 +14,8 @@ export const CROOKED = 0.16;
 const CRANE_REACH = 0.3;
 const CRANE_FROM = 1.15;
 const AROUND = 24;
+/** Where its neck turns, from and to. */
+const NECK = [1.38, 1.54];
 /** Its eyes, in linear light. */
 const WHITE = new Color3(0.82, 0.85, 0.8);
 const RED = new Color3(0.75, 0.035, 0.02);
@@ -82,6 +84,8 @@ Effect.ShadersStore.figureVertexShader = `
   uniform mat4 viewProjection;
   uniform float time;
   uniform float gaze;
+  // 0 keeps it as still as a thing.
+  uniform float alive;
   varying vec3 vPosition;
   varying vec3 vNormal;
   varying vec2 vUv;
@@ -91,12 +95,12 @@ Effect.ShadersStore.figureVertexShader = `
     vec4 p = world * vec4(position, 1.0);
     vec3 side = normalize(mat3(world) * vec3(1.0, 0.0, 0.0));
     // It breathes, and now and then its head isn't where it was.
-    p.xyz += normalize(mat3(world) * normal) * 0.006 * sin(time * 1.7 + position.y * 2.0);
+    p.xyz += normalize(mat3(world) * normal) * 0.006 * alive * sin(time * 1.7 + position.y * 2.0);
     float tick = floor(time * 11.0);
     float twitch = step(0.9, jolt(floor(time * 1.3))) * (jolt(tick) - 0.5) * 0.11;
     // Looked at, it shakes too fast to follow.
     float shake = (jolt(floor(time * 43.0)) - 0.5) * 0.1 * gaze * gaze;
-    p.xyz += side * (twitch + shake) * smoothstep(1.36, 1.6, position.y);
+    p.xyz += side * (twitch + shake) * alive * smoothstep(1.36, 1.6, position.y);
     vPosition = p.xyz;
     vNormal = normalize(mat3(world) * normal);
     vHeight = position.y;
@@ -112,6 +116,7 @@ Effect.ShadersStore.figureFragmentShader = `
   uniform float time;
   uniform float fade;
   uniform float gaze;
+  uniform float alive;
   // 1 is solid to its edges, as cloth is.
   uniform float firm;
   uniform vec3 eyeColor;
@@ -138,8 +143,8 @@ Effect.ShadersStore.figureFragmentShader = `
   }
   void main() {
     float facing = abs(dot(normalize(vNormal), normalize(eye - vPosition)));
-    float churn = noise(vPosition * 9.0 + vec3(0.0, -time * 0.7, time * 0.3));
-    float edge = smoothstep((0.1 + 0.15 * gaze) * (1.0 - firm), mix(0.72 + 0.2 * gaze, 0.2, firm), facing + (churn - 0.5) * (0.3 + 0.45 * gaze) * (1.0 - 0.7 * firm));
+    float churn = noise(vPosition * 9.0 + vec3(0.0, -time * 0.7, time * 0.3) * alive);
+    float edge = smoothstep((0.08 + 0.13 * gaze) * (1.0 - firm), mix(0.62 + 0.17 * gaze, 0.0, firm), facing + (churn - 0.5) * (0.3 + 0.45 * gaze) * (1.0 - 0.7 * firm));
     float low = smoothstep(tail.x, tail.y, vHeight + (churn - 0.5) * 0.3 * (tail.y - tail.x));
     // Across and up the front of its head, in metres. Far off they're kept big enough to be seen at all.
     vec2 p = vec2((vUv.x - 0.75) * 0.66, vUv.y);
@@ -149,7 +154,7 @@ Effect.ShadersStore.figureFragmentShader = `
     float eyes = eyeAt(p, vec2(eyeShape.y, eyeShape.x + eyeShape.z), max(eyeSize.x, least) * open)
       + eyeAt(p, vec2(-eyeShape.y, eyeShape.x - eyeShape.z), max(eyeSize.y, least) * open);
     eyes *= low * fade * (1.0 - 0.45 * gaze);
-    float solid = edge * low * fade * (1.0 - 0.22 * gaze * step(firm, 0.0));
+    float solid = edge * low * fade * (1.0 - 0.11 * gaze * step(firm, 0.0));
     gl_FragColor = vec4(eyeColor * eyes, max(solid, min(1.0, eyes)));
   }`;
 
@@ -165,10 +170,13 @@ export class Figure {
   private grip: TransformNode;
   private arms: TransformNode[] = [];
   private crane = 0;
+  private turn = 0;
   /** 1 when it's being looked straight at, and has been for a moment. */
   private gaze = 0;
   /** How solid it is to its edges, 0..1, and how little it comes apart. */
   private firm = 0;
+  /** It doesn't breathe, or come apart, or move at all but as it's told. */
+  private isStill = false;
   /** Of its eyes. */
   private brightness = 1;
   private eyes = WHITE;
@@ -182,7 +190,7 @@ export class Figure {
 
     this.mat = new ShaderMaterial("figure", scene, "figure", {
       attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "eye", "time", "fade", "tail", "gaze", "firm", "eyeColor", "eyeShape", "eyeSize"],
+      uniforms: ["world", "viewProjection", "eye", "time", "fade", "tail", "gaze", "firm", "alive", "eyeColor", "eyeShape", "eyeSize"],
       needAlphaBlending: true,
     });
     this.mat.backFaceCulling = true;
@@ -193,6 +201,7 @@ export class Figure {
       this.mat.setFloat("time", clock.time);
       this.mat.setFloat("gaze", this.gaze);
       this.mat.setFloat("firm", this.firm);
+      this.mat.setFloat("alive", this.isStill ? 0 : 1);
       this.mat.setVector3("eye", scene.activeCamera!.globalPosition);
     });
 
@@ -278,19 +287,16 @@ export class Figure {
     this.hide();
   }
 
-  show({ murk = false, tail = FROM_GROUND, firm = 0 } = {}) {
+  show({ murk = false, tail = FROM_GROUND, firm = 0, still = false } = {}) {
     this.firm = firm;
+    this.isStill = still;
     this.root.setEnabled(true);
     this.murk.setEnabled(murk);
-    this.tail = tail;
+    this.mat.setVector2("tail", new Vector2(...tail));
     this.gaze = 0;
     this.fade(1);
     this.open = 1;
     this.rollEyes();
-  }
-
-  set tail(tail: Tail) {
-    this.mat.setVector2("tail", new Vector2(...tail));
   }
 
   /** White unless it's told otherwise while it shows. */
@@ -359,12 +365,13 @@ export class Figure {
     this.root.rotation.y = Math.atan2(direction.x, direction.z);
   }
 
-  /** `lean` tips it sideways from the feet and `crane` bends its neck, both toward its own right. */
-  pose(lean = 0, crane = 0) {
+  /** `lean` tips it sideways from the feet, `crane` bends its neck and `turn` turns its head on it, all toward its own right. */
+  pose(lean = 0, crane = 0, turn = 0) {
     this.root.rotation.z = -lean;
-    if (crane === this.crane) return;
+    if (crane === this.crane && turn === this.turn) return;
     this.crane = crane;
-    MeshBuilder.CreateRibbon("figure-body", { pathArray: this.paths(crane), closePath: true, instance: this.body });
+    this.turn = turn;
+    MeshBuilder.CreateRibbon("figure-body", { pathArray: this.paths(crane, turn), closePath: true, instance: this.body });
   }
 
   /** Where its head is. */
@@ -397,21 +404,24 @@ export class Figure {
     const distance = toHead.length();
     const dot = Vector3.Dot(camera.getForwardRay().direction, toHead.normalize());
     const t = Math.min(1, Math.max(0, (dot - COMES_APART) / (APART - COMES_APART)));
-    const target = t * t * (3 - 2 * t) * Math.max(LEAST_APART, Math.min(1, 1 - (distance - FAR_FROM) / FAR_OVER)) * (1 - this.firm);
+    const target = t * t * (3 - 2 * t) * Math.max(LEAST_APART, Math.min(1, 1 - (distance - FAR_FROM) / FAR_OVER)) * (this.isStill ? 0 : 1 - this.firm);
     this.gaze += (target - this.gaze) * (1 - Math.exp(-dt * (target > this.gaze ? DISSOLVES : GATHERS)));
   }
 
-  /** Rings up the body, the upper ones pushed sideways and tilted as it cranes. */
-  private paths(crane: number) {
+  /** Rings up the body, the upper ones pushed sideways and tilted as it cranes, and the head's turned. */
+  private paths(crane: number, turn = 0) {
     return RINGS.map(([y, width, depth, forward]) => {
       const t = Math.max(0, (y - CRANE_FROM) / (HEAD_HEIGHT - CRANE_FROM));
       const aside = crane * CRANE_REACH * Math.min(1.2, t * t);
       const tilt = crane * 0.9 * Math.min(1, t);
+      const up = Math.min(1, Math.max(0, (y - NECK[0]) / (NECK[1] - NECK[0])));
+      const [sin, cos] = [Math.sin(turn * up), Math.cos(turn * up)];
       return Array.from({ length: AROUND }, (_, i) => {
         const a = (i / AROUND) * Math.PI * 2;
-        const x = Math.cos(a) * width;
+        const [across, ahead] = [Math.cos(a) * width, -Math.sin(a) * depth];
+        const x = across * cos + ahead * sin;
         const shrug = (x / SHOULDER[0]) * (UNEVEN / 2) * Math.max(0, 1 - Math.abs(y - 1.31) / 0.2);
-        return new Vector3(aside + x * Math.cos(tilt), y + shrug - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t, forward - Math.sin(a) * depth);
+        return new Vector3(aside + x * Math.cos(tilt), y + shrug - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t, forward + ahead * cos - across * sin);
       });
     });
   }

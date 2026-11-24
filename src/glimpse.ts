@@ -49,7 +49,7 @@ interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "pane" | "lurk" | "guise";
+  kind: "peek" | "cross" | "pane" | "lurk" | "guise" | "loom";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;

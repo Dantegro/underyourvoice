@@ -14,23 +14,25 @@ interface Pose {
   above: number;
   /** How far over its neck is bent. */
   crane: number;
-  /** How far it can turn toward them, in radians. */
+  /** How far its head can turn toward them, in radians. */
   turns: number;
   /** Faces the way the thing does, and not whoever's there. */
   fixed: boolean;
-  /** Hangs, and swings a little. */
-  swings: boolean;
   /** Pale, so that it going dark would be seen even in the dark. */
   pale: boolean;
   /** Its arms are free to be held out. */
   reaches: boolean;
+  /** What it stands on, if it's made small enough to fit above that. */
+  stands?: number;
+  /** It sits in the thing, which stays where it is. */
+  sits?: boolean;
 }
 
 const POSES: Record<Likeness["kind"], Pose> = {
-  coat: { above: 0.1, crane: 0.42, turns: 0.8, fixed: true, swings: false, pale: false, reaches: true },
-  gown: { above: 0.2, crane: 0.75, turns: 0.5, fixed: false, swings: true, pale: true, reaches: true },
-  covered: { above: 0.02, crane: 0.25, turns: 0.6, fixed: false, swings: false, pale: true, reaches: false },
-  chair: { above: 0.34, crane: 0.5, turns: 0.7, fixed: true, swings: false, pale: true, reaches: false },
+  coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true },
+  gown: { above: 0.2, crane: 0.75, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
+  covered: { above: 0.02, crane: 0.25, turns: 0.5, fixed: false, pale: true, reaches: false },
+  chair: { above: 0.66, crane: 0.4, turns: 0.5, fixed: true, pale: true, reaches: false, sits: true },
 };
 
 /** How near they can be when it takes a thing's place, and how far off it's worth it. */
@@ -45,26 +47,38 @@ const DIRECT = 0.94;
 /** A lamp dimmer than this shows nothing. */
 const DARK = 0.05;
 
-/** Seconds before it starts to stir, and then to have turned altogether. Only while nobody's looking. */
-const STIRS_AFTER = [1.5, 4];
-const STIRS_FOR = 2.6;
-/** Seconds of being stared at in the dark before its eyes open all the same, and before it's gone. */
-const OPENS = 1.3;
-const STARED_AT = 3.4;
-/** Seconds of being seen with light on it. */
-const CAUGHT = [0.3, 0.5];
+/** Seconds of being stared at in the dark before it's gone, and of being seen with light on it. */
+const STARED_AT = 4.2;
+const CAUGHT = [1.6, 2.4];
+/** Seconds its head takes to turn to them before it goes, with no light on it and with some, and how near has the same effect. */
+const LOOKS_FOR = 1.6;
+const LOOKS_LIT = 0.45;
+/** And how long it goes on looking. */
+const LOOKS_ON = 0.35;
+const LOOKS_WITHIN = 1.1;
+/** Sometimes it checks before that, a little way and back, while they aren't looking straight at it. */
+const GLANCE_CHANCE = 0.4;
+const GLANCES_AFTER = [3, 8];
+const GLANCES_FOR = 1.8;
+const GLANCES = 0.4;
+/** How much of its neck's bend comes out as it looks. */
+const STRAIGHTENS = 0.5;
 /** Seconds it stays once the light is back, and altogether. */
-const LINGERS = 3;
+const LINGERS = [5, 9];
 const STAYS = [16, 26];
 /** It holds an arm out to whoever comes this near, and is gone if they come nearer still. */
 const REACHES_WITHIN = 2;
 const REACH = 1.25;
 const REACHES_FOR = 0.9;
+const REACHES_CHANCE = 0.2;
+const REACHES_AFTER = 3;
 const TOO_NEAR = 0.7;
-/** How solid it is, so that it passes for cloth. */
-const FIRM = 0.5;
-/** With an arm out it has hands, and stands there. */
-const STANDING: Tail = [-0.05, 0.3];
+/** How solid it is. All of it, down to the floor. */
+const FIRM = 0.88;
+const THINS = 0.22;
+/** How often its eyes are open from the start, and its head turned already, as far as this. Then it never moves at all. */
+const STARES_CHANCE = 0.4;
+const STARES_ROUND = 0.9;
 /** The light failing to cover it going, and how long it's dark. */
 const FAILS = 0.12;
 const GONE_DARK = 0.5;
@@ -95,19 +109,25 @@ export class Thing {
     return POSES[this.likeness.kind];
   }
 
-  /** How high the ghost's feet would be. */
+  /** How tall the ghost would be, and how high its feet. */
+  get stature() {
+    const { above, stands } = this.pose;
+    return stands === undefined ? 1 : (this.likeness.top + above - stands) / CROWN;
+  }
+
   get lift() {
-    return this.likeness.top + this.pose.above - CROWN;
+    return this.likeness.top + this.pose.above - CROWN * this.stature;
   }
 
   /** Where to look to see it. */
   get front() {
     const p = this.world.player.position;
-    const at = new Vector3(this.at.x, this.lift + HEAD_HEIGHT, this.at.z);
+    const at = new Vector3(this.at.x, this.lift + HEAD_HEIGHT * this.stature, this.at.z);
     return at.addInPlace(new Vector3(p.x - at.x, 0, p.z - at.z).normalize().scaleInPlace(CLEAR));
   }
 
   set isThere(there: boolean) {
+    if (this.pose.sits) return;
     for (const mesh of this.meshes) {
       mesh.setEnabled(there);
       // Counts as moving, so that its shadows are drawn again.
@@ -117,7 +137,7 @@ export class Thing {
 }
 
 /** Their flashlight is off, or out for the moment, and there's nothing else to see the room by. */
-function isDarkFor({ player, weather }: World, room: Room) {
+export function isDarkFor({ player, weather }: World, room: Room) {
   return player.flashlight.intensity === 0 && !room.lit && room.light.intensity < DARK && weather.flash < 0.1;
 }
 
@@ -153,8 +173,9 @@ export class Guises {
 }
 
 /**
- * In place of something, as it hung or stood there. It only takes its place, and only gives it back, in the dark or out of
- * sight. It never moves while it's being looked at, but for its eyes.
+ * In place of something, and as still as that was. It only takes its place, and only gives it back, in the dark or out of
+ * sight. All that gives it away is that it's too dark, and too much like somebody, until its head turns, at the end. Or its eyes
+ * are open from the start, and it never turns at all.
  */
 export class Guise implements Glimpse {
   readonly kind = "guise";
@@ -164,15 +185,21 @@ export class Guise implements Glimpse {
   private lit = 0;
   private stared = 0;
   private sinceLight = 0;
-  private stir = 0;
+  /** How far its head has turned to them, for good, and into a glance. */
+  private look = 0;
+  private glance = 0;
   private reach = 0;
   private eyes = 0;
   private leaving = false;
   private readonly home: number;
   private readonly crane: number;
-  /** It ends where the thing did. */
-  private readonly hem: Tail;
-  private readonly stirsAfter = between(STIRS_AFTER);
+  /** Its eyes are open and on them from the start, and it keeps still. */
+  private readonly stares = Math.random() < STARES_CHANCE;
+  /** How far round its head is, if it stares. */
+  private readonly turned: number;
+  private readonly glancesAfter = Math.random() < GLANCE_CHANCE ? between(GLANCES_AFTER) : Infinity;
+  private readonly lingers = between(LINGERS);
+  private readonly canReach = Math.random() < REACHES_CHANCE;
   private readonly caught = between(CAUGHT);
   private readonly stays = between(STAYS);
 
@@ -181,15 +208,18 @@ export class Guise implements Glimpse {
     private figure: Figure,
     readonly thing: Thing,
   ) {
-    const { pose, room, at, lift, likeness } = thing;
+    const { pose, room, at, lift } = thing;
     this.room = room;
     this.home = pose.fixed ? Math.atan2(thing.facing.x, thing.facing.z) : this.towardPlayer;
     this.crane = pose.crane * (Math.random() < 0.5 ? 1 : -1);
     figure.root.position.set(at.x, lift, at.z);
-    const hem = likeness.hem - lift;
-    this.hem = [hem - 0.05, hem + 0.2];
-    figure.show({ firm: FIRM });
-    this.place(false);
+    figure.stature = thing.stature;
+    this.turned = this.stares ? this.turnWithin(STARES_ROUND) : 0;
+    if (this.stares) this.eyes = 1;
+    const floor = Math.max(0, -lift);
+    const tail: Tail = [floor, floor + THINS];
+    figure.show({ tail, firm: FIRM, still: true });
+    this.place();
     thing.isThere = false;
   }
 
@@ -200,6 +230,12 @@ export class Guise implements Glimpse {
   private get towardPlayer() {
     const p = this.world.player.position;
     return Math.atan2(p.x - this.thing.at.x, p.z - this.thing.at.z);
+  }
+
+  /** From the way it faces round to them, no further than that. */
+  private turnWithin(most: number) {
+    const off = this.towardPlayer - this.home;
+    return clamp(Math.atan2(Math.sin(off), Math.cos(off)), most);
   }
 
   update(dt: number, looking: boolean) {
@@ -214,12 +250,18 @@ export class Guise implements Glimpse {
       // In the dark there's nothing to be sure of but its eyes.
       if (isLit || this.eyes > 0.6) this.seenFor += dt;
     } else {
-      if (this.age > this.stirsAfter) this.stir = Math.min(1, this.stir + dt / STIRS_FOR);
-      const isReaching = thing.pose.reaches && this.stir > 0.4 && distance < REACHES_WITHIN;
+      // Caught at it, it stops dead where it is.
+      if (this.age > this.glancesAfter && !this.stares) this.glance = Math.min(1, this.glance + dt / GLANCES_FOR);
+      const isReaching = this.canReach && !this.stares && thing.pose.reaches && this.age > REACHES_AFTER && distance < REACHES_WITHIN;
       this.reach = Math.min(1, Math.max(0, this.reach + (isReaching ? dt : -dt) / REACHES_FOR));
     }
-    const isOpen = this.lit > 0 || this.stir > 0.6 || this.stared > OPENS;
-    if (isOpen) this.eyes = Math.min(1, this.eyes + dt / (this.lit > 0 ? 0.12 : 0.9));
+    const isEnding =
+      this.lit > this.caught - LOOKS_LIT - LOOKS_ON ||
+      this.stared > STARED_AT - LOOKS_FOR - LOOKS_ON ||
+      this.age > this.stays - LOOKS_FOR - LOOKS_ON ||
+      distance < LOOKS_WITHIN;
+    if (isEnding && !this.stares) this.look = Math.min(1, this.look + dt / (this.lit > 0 ? LOOKS_LIT : LOOKS_FOR));
+    if (this.look > 0.3) this.eyes = Math.min(1, this.eyes + dt / (this.lit > 0 ? 0.15 : 0.8));
     // Back for good, and not for a moment in between.
     const isSteady = player.flashlightOn && player.flicker.level === 1;
     this.sinceLight = isSteady ? this.sinceLight + dt : 0;
@@ -228,12 +270,12 @@ export class Guise implements Glimpse {
       this.lit > this.caught ||
       this.stared > STARED_AT ||
       this.age > this.stays ||
-      this.sinceLight > LINGERS ||
+      this.sinceLight > this.lingers ||
       room.lit ||
       distance < TOO_NEAR ||
       !this.world.isIndoors(player.position);
     if (this.leaving && this.giveBack()) return false;
-    this.place(looking);
+    this.place();
     return true;
   }
 
@@ -259,17 +301,14 @@ export class Guise implements Glimpse {
     return true;
   }
 
-  private place(looking: boolean) {
-    const { crane, figure, hem, home, reach, stir, thing } = this;
+  private place() {
+    const { crane, figure, glance, home, look, reach, thing, turned } = this;
     figure.eyesOpen = this.eyes;
-    if (looking) return;
-    const { turns, swings } = thing.pose;
-    const eased = stir * stir * (3 - 2 * stir);
-    const off = this.towardPlayer - home;
-    figure.root.rotation.y = home + clamp(Math.atan2(Math.sin(off), Math.cos(off)), turns) * eased;
-    // Its head comes up, and a little too far.
-    figure.pose(swings ? 0.035 * Math.sin(this.age * 1.4) : 0, crane * (1 - 1.35 * eased));
-    figure.tail = [hem[0] + (STANDING[0] - hem[0]) * reach, hem[1] + (STANDING[1] - hem[1]) * reach];
+    figure.root.rotation.y = home;
+    const most = Math.max(look, GLANCES * Math.sin(Math.PI * glance) ** 2);
+    const eased = most * most * (3 - 2 * most);
+    // Only its head.
+    figure.pose(0, crane * (1 - STRAIGHTENS * eased), turned + this.turnWithin(thing.pose.turns) * eased);
     figure.reach(crane > 0 ? REACH * reach : 0, crane > 0 ? 0 : REACH * reach);
   }
 }
