@@ -1,0 +1,261 @@
+import { Color3, Matrix, Mesh, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import type { Room } from "./house";
+import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, MARK_GRID } from "./textures";
+
+export type Vec = [number, number, number];
+export type Finish = "wood" | "matte" | "cloth" | "shiny" | "art" | "mirror" | "mark" | "brick" | "shingle" | "wall" | "siding";
+export type Finishes = Record<Exclude<Finish, "wall" | "siding">, StandardMaterial>;
+
+/** Materials shared by every room. Shapes bring their own colours. */
+export function buildFinishes(scene: Scene): Finishes {
+  const make = (name: string, texture: Texture, shine = 0) => {
+    const m = new StandardMaterial(name, scene);
+    m.diffuseTexture = texture;
+    m.specularColor = new Color3(shine, shine, shine);
+    m.specularPower = 48;
+    m.maxSimultaneousLights = 5; // doors are lit by the rooms on both sides
+    return m;
+  };
+  const wear = drawTexture(scene, "wear", 512, 512, drawWear);
+  const art = drawTexture(scene, "art", 2048, 768, drawArt);
+  const cloth = make("cloth", wear);
+  cloth.backFaceCulling = false;
+  cloth.twoSidedLighting = true;
+  const mark = make("mark", drawTexture(scene, "marks", 1024, 768, drawMarks, true));
+  mark.useAlphaFromDiffuseTexture = true;
+  mark.backFaceCulling = false;
+  mark.twoSidedLighting = true;
+  mark.zOffset = -2;
+  return {
+    wood: make("wood", drawTexture(scene, "grain", 512, 512, drawGrain), 0.04),
+    matte: make("matte", wear),
+    cloth,
+    shiny: make("shiny", wear, 0.35),
+    art: make("art", art),
+    mirror: make("mirror", art, 0.6),
+    mark,
+    brick: make("brick", drawTexture(scene, "bricks", 512, 512, drawBricks)),
+    shingle: make("shingle", drawTexture(scene, "shingles", 512, 512, drawShingles)),
+  };
+}
+
+interface Batch {
+  positions: number[];
+  normals: number[];
+  uvs: number[];
+  colors: number[];
+  indices: number[];
+}
+
+/** Adds a solid box: what players bump into, items land on and sight stops at. */
+export type AddSolid = (name: string, from: Vec, to: Vec) => void;
+
+/**
+ * Collects the small shapes of one room, and makes one mesh per material out of them. They're only for show: use `solid`
+ * for anything that should be in the way.
+ */
+export class Kit {
+  private batches = new Map<Finish, Batch>();
+  private base = Matrix.Identity();
+
+  constructor(
+    private scene: Scene,
+    private finishes: Finishes,
+    private addSolid: AddSolid = () => {},
+  ) {}
+
+  /** Draws with its own origin. Local +z points away from a wall once turned by `yaw`; +x is then to the left of someone facing it. */
+  place(at: Vec, yaw: number, draw: () => void, pitch = 0, roll = 0) {
+    const outer = this.base;
+    this.base = Matrix.RotationYawPitchRoll(yaw, pitch, roll).multiply(Matrix.Translation(...at)).multiply(outer);
+    draw();
+    this.base = outer;
+  }
+
+  /** The box around the shape, so always square to the world even when placed at an angle. */
+  solid(name: string, from: Vec, to: Vec) {
+    const corners = [from[0], to[0]].flatMap((x) =>
+      [from[1], to[1]].flatMap((y) => [from[2], to[2]].map((z) => Vector3.TransformCoordinates(new Vector3(x, y, z), this.base))),
+    );
+    const edge = (pick: (...n: number[]) => number): Vec => [
+      pick(...corners.map((p) => p.x)),
+      pick(...corners.map((p) => p.y)),
+      pick(...corners.map((p) => p.z)),
+    ];
+    this.addSolid(name, edge(Math.min), edge(Math.max));
+  }
+
+  /** Visible and solid. */
+  block(finish: Finish, name: string, from: Vec, to: Vec, color: string) {
+    this.box(finish, from, to, color);
+    this.solid(name, from, to);
+  }
+
+  box(finish: Finish, from: Vec, to: Vec, color: string) {
+    const size = to.map((v, i) => v - from[i]);
+    const data = VertexData.CreateBox({ width: size[0], height: size[1], depth: size[2] });
+    const positions = data.positions as number[];
+    const normals = data.normals as number[];
+    const uvs: number[] = [];
+    const shift = [Math.random(), Math.random()];
+    for (let i = 0; i < positions.length; i += 3) {
+      // Metres across the face, with u along its longer side for wood grain. Bricks stay level.
+      const [a, b] = [0, 1, 2].filter((axis) => Math.abs(normals[i + axis]) < 0.5).sort((p, q) => (finish === "brick" ? +(p === 1) - +(q === 1) : size[q] - size[p]));
+      uvs.push(positions[i + a] + shift[0], positions[i + b] + shift[1]);
+    }
+    data.uvs = uvs;
+    this.add(finish, data, [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2], color);
+  }
+
+  /** Box textured by where it is in the house, so neighbouring pieces match up. One texture is 3 m by 2.7 m. */
+  wall(finish: "wall" | "siding", from: Vec, to: Vec) {
+    const data = VertexData.CreateBox({ width: to[0] - from[0], height: to[1] - from[1], depth: to[2] - from[2] });
+    const center: Vec = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
+    const positions = data.positions as number[];
+    const normals = data.normals as number[];
+    const uvs: number[] = [];
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = [0, 1, 2].map((axis) => positions[i + axis] + center[axis]);
+      const along = Math.abs(normals[i]) > 0.5 ? z : x;
+      uvs.push(along / 3, (Math.abs(normals[i + 1]) > 0.5 ? z : y) / 2.7);
+    }
+    data.uvs = uvs;
+    this.add(finish, data, center, "#ffffff", 0);
+  }
+
+  /** Upright, standing on `bottom`. */
+  cylinder(finish: Finish, bottom: Vec, height: number, diameter: number, color: string, top = diameter, sides = 12) {
+    const data = VertexData.CreateCylinder({ height, diameterBottom: diameter, diameterTop: top, tessellation: sides });
+    this.add(finish, data, [bottom[0], bottom[1] + height / 2, bottom[2]], color);
+  }
+
+  /** Cylinder between two points. */
+  rod(finish: Finish, from: Vec, to: Vec, diameter: number, color: string, end = diameter, sides = 8) {
+    const a = Vector3.FromArray(from);
+    const along = Vector3.FromArray(to).subtract(a);
+    const length = along.length();
+    const flat = Math.hypot(along.x, along.z);
+    this.place(from, Math.atan2(along.x, along.z), () => this.cylinder(finish, [0, 0, 0], length, diameter, color, end, sides), Math.atan2(flat, along.y));
+  }
+
+  ball(finish: Finish, center: Vec, size: Vec | number, color: string) {
+    const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
+    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: 6 }), center, color);
+  }
+
+  /** Surface through rows of points. Use a finish that shows both sides. */
+  surface(finish: Finish, rows: Vec[][], color: string) {
+    const data = new VertexData();
+    const across = rows[0].length;
+    const indices: number[] = [];
+    for (let r = 0; r < rows.length - 1; r++) {
+      for (let i = 0; i < across - 1; i++) {
+        const at = r * across + i;
+        indices.push(at, at + across, at + 1, at + 1, at + across, at + across + 1);
+      }
+    }
+    const positions = rows.flat(2);
+    const normals: number[] = [];
+    VertexData.ComputeNormals(positions, indices, normals);
+    data.positions = positions;
+    data.indices = indices;
+    data.normals = normals;
+    data.uvs = rows.flatMap((row, r) => row.map((_, i) => [(i / across) * 2, r / rows.length]).flat());
+    this.add(finish, data, [0, 0, 0], color);
+  }
+
+  /** Cloth hanging over something. Each ring is [height, half width, half depth, how deep its folds are]. */
+  drape(rings: [number, number, number, number][], color: string, folds = 11) {
+    const shift = Math.random() * 7;
+    const around = 56;
+    const row = ([y, rx, rz, fold]: [number, number, number, number]) =>
+      Array.from({ length: around + 1 }, (_, i): Vec => {
+        const a = ((i % around) / around) * Math.PI * 2;
+        // Between an oval and a rectangle.
+        const square = (v: number) => Math.sign(v) * Math.abs(v) ** 0.7;
+        const wave = fold * (Math.sin(a * folds + shift) + 0.5 * Math.sin(a * 5 + shift * 2));
+        return [square(Math.cos(a)) * (rx + wave), y, square(Math.sin(a)) * (rz + wave)];
+      });
+    this.surface("cloth", rings.map(row), color);
+  }
+
+  /** Pleated cloth hanging in the local xy plane, from the left to the right edge. */
+  pleats(from: number, to: number, top: number, bottom: number, color: string, depth = 0.03) {
+    const count = Math.max(2, Math.round(Math.abs(to - from) / 0.14));
+    const row = (y: number, sag: number) =>
+      Array.from({ length: count * 6 + 1 }, (_, i): Vec => [from + ((to - from) * i) / (count * 6), y + sag * Math.sin(i), depth * Math.sin((i / 6) * Math.PI * 2)]);
+    this.surface("cloth", [row(top, 0), row((top + bottom) / 2, 0), row(bottom, 0.01)], color);
+  }
+
+  /** Flat outline in the local xy plane, shown from both sides. */
+  polygon(finish: Finish, points: [number, number][], color: string) {
+    for (const facing of [1, -1]) {
+      const data = new VertexData();
+      data.positions = points.flatMap(([x, y]) => [x, y, 0]);
+      data.normals = points.flatMap(() => [0, 0, facing]);
+      data.uvs = points.flatMap(([x, y]) => [x / 3, y / 2.7]);
+      data.indices = points.slice(2).flatMap((_, i) => (facing > 0 ? [0, i + 2, i + 1] : [0, i + 1, i + 2]));
+      this.add(finish, data, [0, 0, 0], color, 0);
+    }
+  }
+
+  /** One picture, upright and facing local +z. */
+  picture(finish: "art" | "mirror" | "mark", cell: number, center: Vec, width: number, height: number, spin = 0, color = "#ffffff") {
+    const grid = finish === "mark" ? MARK_GRID : ART_GRID;
+    const u = (cell % grid.columns) / grid.columns;
+    const v = 1 - (Math.floor(cell / grid.columns) + 1) / grid.rows;
+    const data = new VertexData();
+    const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+    const [c, s] = [Math.cos(spin), Math.sin(spin)];
+    data.positions = corners.flatMap(([x, y]) => [x * width * c - y * height * s, x * width * s + y * height * c, 0]);
+    data.normals = corners.flatMap(() => [0, 0, 1]);
+    // Seen from +z, +x is on the left.
+    const inset = 0.004;
+    data.uvs = corners.flatMap(([x, y]) => [u + (0.5 - x * (1 - inset * 2)) / grid.columns, v + (0.5 + y * (1 - inset * 2)) / grid.rows]);
+    data.indices = [0, 2, 1, 0, 3, 2];
+    this.add(finish, data, center, color, 0);
+  }
+
+  /** Picture lying flat, its top toward local +z. */
+  flat(finish: "art" | "mark", cell: number, at: Vec, width: number, depth: number, spin = 0, color = "#ffffff") {
+    this.place(at, Math.PI, () => this.picture(finish, cell, [0, 0, 0], width, depth, spin, color), -Math.PI / 2);
+  }
+
+  /** Makes the meshes, lit by the given rooms' lamps. */
+  build(rooms: Room[], walls: Partial<Record<"wall" | "siding", StandardMaterial>> = {}) {
+    return [...this.batches].map(([finish, batch]) => {
+      const mesh = new Mesh(`detail-${finish}`, this.scene);
+      const data = new VertexData();
+      Object.assign(data, batch);
+      data.applyToMesh(mesh);
+      mesh.material = finish === "wall" || finish === "siding" ? walls[finish]! : this.finishes[finish];
+      mesh.receiveShadows = true;
+      mesh.isPickable = false;
+      for (const room of rooms) room.light.includedOnlyMeshes.push(mesh);
+      return mesh;
+    });
+  }
+
+  /** `vary` is how much brightness differs from shape to shape. */
+  private add(finish: Finish, data: VertexData, at: Vec, color: string, vary = 0.08) {
+    data.transform(Matrix.Translation(...at).multiply(this.base));
+    const batch = this.batches.get(finish) ?? { positions: [], normals: [], uvs: [], colors: [], indices: [] };
+    this.batches.set(finish, batch);
+    const offset = batch.positions.length / 3;
+    const tint = Color3.FromHexString(color).scale(1 + (Math.random() - 0.5) * 2 * vary);
+    const positions = data.positions as number[];
+    for (const i of data.indices as number[]) batch.indices.push(i + offset);
+    for (const p of positions) batch.positions.push(p);
+    for (const n of data.normals as number[]) batch.normals.push(n);
+    for (const uv of data.uvs as number[]) batch.uvs.push(uv);
+    for (let i = 0; i < positions.length / 3; i++) batch.colors.push(tint.r, tint.g, tint.b, 1);
+  }
+}
+
+/** Stretches a box's texture over it by where it is, `metres` to the tile. For floors and ceilings. */
+export function mapFlat(mesh: Mesh, metres: number) {
+  const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  const uvs: number[] = [];
+  for (let i = 0; i < positions.length; i += 3) uvs.push((positions[i] + mesh.position.x) / metres, (positions[i + 2] + mesh.position.z) / metres);
+  mesh.setVerticesData(VertexBuffer.UVKind, uvs);
+}

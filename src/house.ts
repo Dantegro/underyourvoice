@@ -1,11 +1,27 @@
 import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
 import { Flicker, type Clock } from "./clock";
+import { buildExterior, buildFence } from "./exterior";
+import { furnish } from "./furnish";
+import { buildFinishes, Kit, mapFlat, type Finishes, type Vec } from "./kit";
+import { drawConcrete, drawFloorTiles, drawPlanks, drawSiding, drawTexture, drawWall, type WallStyle } from "./textures";
 
 const HEIGHT = 2.7;
 const DOOR_HEIGHT = 2.1;
 const THICK = 0.2;
 const SILL = 0.95;
 const LAMP_INTENSITY = 0.55;
+/** A lamp's glass when it's off, and its glow when it's on. */
+const GLASS = "#57534a";
+const GLOW = new Color3(1, 0.85, 0.62);
+/** Boards around doors and windows: how wide, and how far they stand out. */
+const CASING = 0.09;
+const CASING_DEPTH = 0.022;
+const WAINSCOT = 0.95;
+/** Someone running goes up and over anything much lower than this. */
+const CLIMBABLE = 0.62;
+/** Name of what only the player bumps into. */
+export const BARRIER = "barrier";
+const OUTSIDE_TRIM = "#8c897c";
 
 export type RoomName =
   | "hallway"
@@ -21,6 +37,7 @@ export class Room {
   lit = false;
   readonly light: PointLight;
   readonly flicker: Flicker;
+  private readonly bulb: StandardMaterial;
   /** Furniture footprints, so things don't appear inside them. */
   readonly obstacles: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
 
@@ -36,6 +53,12 @@ export class Room {
     this.light = new PointLight(`${name}-light`, new Vector3((minX + maxX) / 2, HEIGHT - 0.3, (minZ + maxZ) / 2), scene);
     this.light.diffuse = new Color3(1, 0.82, 0.6);
     this.light.range = 8;
+    this.bulb = new StandardMaterial("bulb", scene);
+    this.bulb.diffuseColor = Color3.FromHexString(GLASS);
+    const globe = MeshBuilder.CreateSphere("bulb", { diameter: name === "utility room" ? 0.1 : 0.22, segments: 12 }, scene);
+    globe.position.copyFrom(this.light.position);
+    globe.material = this.bulb;
+    globe.isPickable = false;
     this.flicker = new Flicker(clock, () => this.applyLight());
     this.applyLight();
   }
@@ -71,7 +94,9 @@ export class Room {
 
   private applyLight() {
     // Zero intensity rather than setEnabled, which would recompile shaders on every flicker.
-    this.light.intensity = this.lit ? LAMP_INTENSITY * this.flicker.level : 0;
+    const level = this.lit ? this.flicker.level : 0;
+    this.light.intensity = LAMP_INTENSITY * level;
+    GLOW.scaleToRef(level, this.bulb.emissiveColor);
   }
 }
 
@@ -112,8 +137,25 @@ export interface House {
   /** Kept out of `doors` and `links`: it doesn't join two rooms, and the ghost doesn't use it. */
   frontDoor: DoorSpec;
   windows: WindowSpec[];
+  /** What's seen, and casts shadows. */
   meshes: Mesh[];
+  /** What's in the way. Mostly invisible boxes, standing in for the shapes drawn over them. */
+  solids: Mesh[];
+  finishes: Finishes;
 }
+
+type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete";
+
+const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: string; floor: FloorStyle; wainscot?: string }> = {
+  hallway: { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks", wainscot: "#46331f" },
+  "back hall": { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks" },
+  study: { walls: "paint", color: "#5f6a56", trim: "#35261b", floor: "dark planks", wainscot: "#3d2c1f" },
+  "living room": { walls: "damask", color: "#85684f", trim: "#4a3828", floor: "planks" },
+  kitchen: { walls: "paint", color: "#938a66", trim: "#7d7863", floor: "lino" },
+  "utility room": { walls: "plaster", color: "#7d7a72", trim: "#57534b", floor: "concrete" },
+  bathroom: { walls: "tile", color: "#858877", trim: "#6f7068", floor: "tiles" },
+  bedroom: { walls: "floral", color: "#8c7c76", trim: "#6e6659", floor: "planks" },
+};
 
 /**
  * Units are metres. Seen from above, with +z up and +x right; "d" is a door:
@@ -136,11 +178,22 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     m.specularColor = Color3.Black();
     return m;
   };
-  const wallMat = material("wall", "#8d8a80");
-  wallMat.maxSimultaneousLights = 5; // a lamp on each side, the flashlight, the moon and ambient
-  const floorMat = material("floor", "#5a4a3c");
-  const furnitureMat = material("furniture", "#6b5a4a");
+  const textured = (name: string, draw: Parameters<typeof drawTexture>[4]) => {
+    const m = material(name, "#ffffff");
+    m.diffuseTexture = drawTexture(scene, name, 1024, 1024, draw);
+    return m;
+  };
+  const floors: Record<FloorStyle, StandardMaterial> = {
+    planks: textured("planks", drawPlanks("#6b543c")),
+    "dark planks": textured("dark-planks", drawPlanks("#533d2b")),
+    lino: textured("lino", drawFloorTiles(6, "#8a8066", "#4b3a31")),
+    tiles: textured("tiles", drawFloorTiles(14, "#7f8580", "#767c77")),
+    concrete: textured("concrete", drawConcrete("#5f5c56")),
+  };
+  const ceilingMat = textured("ceiling", drawConcrete("#8b877b"));
+  const sidingMat = textured("siding", drawSiding("#77766c"));
   const porchMat = material("porch", "#6e6a62");
+  const finishes = buildFinishes(scene);
 
   const hall = new Room(scene, clock, "hallway", -1, 1, 0, 7);
   const back = new Room(scene, clock, "back hall", -5, -1.2, 5.2, 7);
@@ -162,46 +215,139 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   };
 
   const meshes: Mesh[] = [];
+  const solids: Mesh[] = [];
 
-  type Corner = [number, number, number];
-  /** Solid box spanning two opposite corners, lit by the lamps of the given rooms. */
-  const box = (name: string, [x1, y1, z1]: Corner, [x2, y2, z2]: Corner, mat: StandardMaterial, litBy: Room[]) => {
+  /** Solid box spanning two opposite corners. */
+  const box = (name: string, [x1, y1, z1]: Vec, [x2, y2, z2]: Vec) => {
     const mesh = MeshBuilder.CreateBox(name, { width: x2 - x1, height: y2 - y1, depth: z2 - z1 }, scene);
     mesh.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
-    mesh.material = mat;
     mesh.checkCollisions = true;
-    mesh.receiveShadows = true;
     mesh.computeWorldMatrix(true); // item physics reads these bounds, possibly before the first render
+    solids.push(mesh);
+    return mesh;
+  };
+  const visibleBox = (name: string, from: Vec, to: Vec, mat: StandardMaterial, litBy: Room[]) => {
+    const mesh = box(name, from, to);
+    mesh.material = mat;
+    mesh.receiveShadows = true;
     for (const room of litBy) room.light.includedOnlyMeshes.push(mesh);
     meshes.push(mesh);
+    return mesh;
   };
-  // Lamps cast no shadows, so walls are split at room borders to stop light leaking between rooms.
-  const wall = (x1: number, z1: number, x2: number, z2: number, litBy: Room[], y1 = 0, y2 = HEIGHT) =>
-    box("wall", [x1, y1, z1], [x2, y2, z2], wallMat, litBy);
-  const furniture = (room: Room, name: string, from: Corner, to: Corner) => {
-    box(name, from, to, furnitureMat, [room]);
-    room.obstacles.push({ minX: from[0], maxX: to[0], minZ: from[2], maxZ: to[2] });
+  const hiddenBox = (name: string, from: Vec, to: Vec) => {
+    // Not `isVisible`, so that it still stops the player reaching through it.
+    box(name, from, to).visibility = 0;
+    if (to[1] >= CLIMBABLE) return;
+    // Stops the player alone: things still land on what's really there, and it isn't in the way of seeing or reaching.
+    const barrier = box(BARRIER, [from[0], 0, from[2]], [to[0], CLIMBABLE, to[2]]);
+    solids.pop();
+    barrier.visibility = 0;
+    barrier.isPickable = false;
   };
+
+  const kits = new Map<Room, Kit>();
+  for (const room of Object.values(rooms)) {
+    const addSolid = (name: string, from: Vec, to: Vec) => {
+      hiddenBox(name, from, to);
+      room.obstacles.push({ minX: from[0], maxX: to[0], minZ: from[2], maxZ: to[2] });
+    };
+    kits.set(room, new Kit(scene, finishes, addSolid));
+  }
+  const outdoors = new Kit(scene, finishes, hiddenBox);
+
+  type Axis = "x" | "z";
+  /** A point given by how far along a wall, how high, and how far across it. */
+  const corner = (along: Axis, p: number, y: number, q: number): Vec => (along === "x" ? [p, y, q] : [q, y, p]);
+
+  /**
+   * One piece of wall; `at` is its low face. Each side is drawn separately, lit by its own room's lamp, since lamps cast
+   * no shadows and would show through. With only one room, the other side is the outside of the house.
+   */
+  const wall = (along: Axis, at: number, from: number, to: number, between: Room[], y1 = 0, y2 = HEIGHT) => {
+    hiddenBox("wall", corner(along, from, y1, at), corner(along, to, y2, at + THICK));
+    const [min, max] = along === "x" ? (["minX", "maxX"] as const) : (["minZ", "maxZ"] as const);
+    const low = between.find((r) => r[along === "x" ? "maxZ" : "maxX"] < at + THICK / 2);
+    const high = between.find((r) => r !== low);
+    for (const [room, face, dir] of [[low, at, -1], [high, at + THICK, 1]] as const) {
+      /** From `back` behind the face to `front` in front of it. */
+      const slab = (a: number, b: number, bottom: number, top: number, back: number, front: number): [Vec, Vec] => {
+        const [q1, q2] = dir > 0 ? [face - back, face + front] : [face - front, face + back];
+        return [corner(along, a, bottom, q1), corner(along, b, top, q2)];
+      };
+      if (!room) {
+        // Down to the ground, and up to the roof.
+        outdoors.wall("siding", ...slab(from, to, y1 === 0 ? -THICK : y1, y2 === HEIGHT ? HEIGHT + THICK : y2, THICK / 2, 0));
+        continue;
+      }
+      const kit = kits.get(room)!;
+      kit.wall("wall", ...slab(from, to, y1, y2, THICK / 2, 0));
+      /** Stands out from the face, kept inside the room so it doesn't poke through the walls it meets. */
+      const board = (color: string, a: number, b: number, bottom: number, top: number, depth: number) => {
+        const start = Math.max(a, room[min]);
+        const end = Math.min(b, room[max]);
+        if (end - start > 0.005) kit.box("wood", ...slab(start, end, bottom, top, 0, depth), color);
+      };
+      const { trim, wainscot } = DECOR[room.name];
+      if (y1 === 0) board(trim, from, to, 0, 0.14, 0.02);
+      if (y2 === HEIGHT) board(trim, from, to, HEIGHT - 0.08, HEIGHT, 0.03);
+      if (wainscot && y1 === 0) {
+        const top = Math.min(y2, WAINSCOT);
+        board(wainscot, from, to, 0.1, top - 0.02, 0.008);
+        board(trim, from, to, top - 0.05, top, 0.022);
+        for (let p = from; p < to; p += 0.45) board(trim, p, Math.min(p + 0.07, to), 0.1, top - 0.03, 0.016);
+      }
+    }
+  };
+
+  /** Boards around an opening, on one face of a wall. `dir` is which way that face looks. */
+  const casing = (kit: Kit, along: Axis, face: number, dir: number, from: number, to: number, sill: number, color: string) => {
+    const board = (a: number, b: number, bottom: number, top: number, depth = CASING_DEPTH) => {
+      const [q1, q2] = dir > 0 ? [face, face + depth] : [face - depth, face];
+      kit.box("wood", corner(along, a, bottom, q1), corner(along, b, top, q2), color);
+    };
+    board(from - CASING, from, sill, DOOR_HEIGHT + CASING);
+    board(to, to + CASING, sill, DOOR_HEIGHT + CASING);
+    board(from, to, DOOR_HEIGHT, DOOR_HEIGHT + CASING);
+    // Lines its half of the opening.
+    const lining = (a: number, b: number, bottom: number, top: number) => {
+      const [q1, q2] = dir > 0 ? [face - THICK / 2, face] : [face, face + THICK / 2];
+      kit.box("wood", corner(along, a, bottom, q1), corner(along, b, top, q2), color);
+    };
+    lining(from - 0.001, from + 0.004, sill, DOOR_HEIGHT);
+    lining(to - 0.004, to + 0.001, sill, DOOR_HEIGHT);
+    lining(from, to, DOOR_HEIGHT - 0.004, DOOR_HEIGHT + 0.001);
+    if (sill > 0) lining(from, to, sill - 0.001, sill + 0.004);
+    if (sill > 0) board(from - CASING - 0.03, to + CASING + 0.03, sill - 0.05, sill, CASING_DEPTH + 0.012);
+  };
+  const trimOf = (room: Room) => DECOR[room.name].trim;
 
   for (const r of Object.values(rooms)) {
     const m = THICK / 2;
-    box("floor", [r.minX - m, -THICK, r.minZ - m], [r.maxX + m, 0, r.maxZ + m], floorMat, [r]);
-    box("ceiling", [r.minX - m, HEIGHT, r.minZ - m], [r.maxX + m, HEIGHT + THICK, r.maxZ + m], wallMat, [r]);
+    const floor = visibleBox("floor", [r.minX - m, -THICK, r.minZ - m], [r.maxX + m, 0, r.maxZ + m], floors[DECOR[r.name].floor], [r]);
+    const ceiling = visibleBox("ceiling", [r.minX - m, HEIGHT, r.minZ - m], [r.maxX + m, HEIGHT + THICK, r.maxZ + m], ceilingMat, [r]);
+    mapFlat(floor, 2);
+    mapFlat(ceiling, 3);
+    const { x, z } = r.light.position;
+    kits.get(r)!.cylinder("shiny", [x, HEIGHT - 0.03, z], 0.03, 0.16, "#4c463a");
+    kits.get(r)!.rod("shiny", [x, HEIGHT - 0.25, z], [x, HEIGHT, z], 0.02, "#4c463a");
   }
 
   const links: Link[] = [];
   const doors: DoorSpec[] = [];
   type Opening = { from: number; to: number; door?: { name: string; turn: 1 | -1 } };
   /** Wall between two rooms, running along an axis. `at` is its low face on the other axis. */
-  const divider = (along: "x" | "z", at: number, from: number, to: number, between: [Room, Room], opening?: Opening) => {
-    const piece = (a: number, b: number, y1 = 0) =>
-      along === "z" ? wall(at, a, at + THICK, b, between, y1) : wall(a, at, b, at + THICK, between, y1);
+  const divider = (along: Axis, at: number, from: number, to: number, between: [Room, Room], opening?: Opening) => {
+    const piece = (a: number, b: number, y1 = 0) => wall(along, at, a, b, between, y1);
     if (!opening) return piece(from, to);
     piece(from, opening.from);
     piece(opening.to, to);
     piece(opening.from, opening.to, DOOR_HEIGHT);
 
     const middle = at + THICK / 2;
+    for (const room of between) {
+      const dir = room[along === "x" ? "minZ" : "minX"] > middle ? 1 : -1;
+      casing(kits.get(room)!, along, dir > 0 ? at + THICK : at, dir, opening.from, opening.to, 0, trimOf(room));
+    }
     const place = (p: number) => (along === "z" ? new Vector3(middle, 0, p) : new Vector3(p, 0, middle));
     const link: Link = { rooms: between, point: place((opening.from + opening.to) / 2) };
     if (!opening.door) {
@@ -234,9 +380,8 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   const windows: WindowSpec[] = [];
   /** Outside wall of one room, with at most one window. `at` is its low face, as for dividers. */
-  const outer = (along: "x" | "z", at: number, from: number, to: number, room: Room, gap?: { from: number; to: number; sill?: number }) => {
-    const piece = (a: number, b: number, y1 = 0, y2 = HEIGHT) =>
-      along === "z" ? wall(at, a, at + THICK, b, [room], y1, y2) : wall(a, at, b, at + THICK, [room], y1, y2);
+  const outer = (along: Axis, at: number, from: number, to: number, room: Room, gap?: { from: number; to: number; sill?: number }) => {
+    const piece = (a: number, b: number, y1 = 0, y2 = HEIGHT) => wall(along, at, a, b, [room], y1, y2);
     if (!gap) return piece(from, to);
     const { sill = SILL } = gap;
     piece(from, gap.from);
@@ -248,13 +393,23 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     const middle = (gap.from + gap.to) / 2;
     const [x, z] = along === "z" ? [across, middle] : [middle, across];
     const inward = along === "z" ? new Vector3(Math.sign(room.minX - x), 0, 0) : new Vector3(0, 0, Math.sign(room.minZ - z));
+    const into = along === "z" ? inward.x : inward.z;
+    const kit = kits.get(room)!;
+    casing(kit, along, into > 0 ? at + THICK : at, into, gap.from, gap.to, sill, trimOf(room));
+    casing(outdoors, along, into > 0 ? at : at + THICK, -into, gap.from, gap.to, sill, OUTSIDE_TRIM);
+    const railAt = (p: number) => corner(along, p, DOOR_HEIGHT + 0.14, across + into * 0.17);
+    const ends = [railAt(gap.from - 0.25), railAt(gap.to + 0.25)];
+    kit.rod("shiny", ends[0], ends[1], 0.022, "#2a2620");
+    for (const end of ends) kit.ball("shiny", end, 0.05, "#2a2620");
     windows.push({ room, x, z, width: gap.to - gap.from, sill, top: DOOR_HEIGHT, inward });
   };
 
   outer("x", -THICK, -5.2, -1.1, study, { from: -3.2, to: -1.9 });
-  wall(-1.1, -THICK, -0.5, 0, [hall]);
-  wall(0.5, -THICK, 1.1, 0, [hall]);
-  wall(-0.5, -THICK, 0.5, 0, [hall], DOOR_HEIGHT);
+  wall("x", -THICK, -1.1, -0.5, [hall]);
+  wall("x", -THICK, 0.5, 1.1, [hall]);
+  wall("x", -THICK, -0.5, 0.5, [hall], DOOR_HEIGHT);
+  casing(kits.get(hall)!, "x", 0, 1, -0.5, 0.5, 0, trimOf(hall));
+  casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, OUTSIDE_TRIM);
   outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
   outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
   outer("z", 6.5, 5.1, 10.4, kitchen, { from: 6.4, to: 7.8 });
@@ -269,34 +424,22 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   // Opens inward. Outdoors counts as the hallway, so that's on both sides of it.
   const doorway = new Vector3(0, 0, -THICK / 2);
   const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
-  box("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
-  box("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
+  visibleBox("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
+  visibleBox("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
 
-  // The tall pieces that stick out into rooms are there to break up sightlines.
-  furniture(hall, "cabinet", [0.6, 0, 3.6], [1, 0.9, 4.8]);
-  furniture(back, "linen-cupboard", [-4.6, 0, 6.5], [-3.7, 2, 7]);
-  furniture(study, "bookshelf", [-3.5, 0, 3.4], [-3.15, 2, 5]);
-  furniture(study, "desk", [-5, 0, 0.9], [-4.3, 0.75, 2.5]);
-  furniture(study, "armchair", [-2.2, 0, 4.2], [-1.4, 0.8, 5]);
-  furniture(living, "bookcase", [2.9, 0, 0], [3.2, 2, 1.3]);
-  furniture(living, "sofa", [5.6, 0, 1.2], [6.5, 0.8, 3.4]);
-  furniture(living, "coffee-table", [3.8, 0, 1.9], [4.9, 0.45, 2.7]);
-  furniture(living, "radio-table", [1.9, 0, 4.5], [2.9, 0.8, 5]);
-  furniture(kitchen, "counter", [5.9, 0, 5.4], [6.5, 0.9, 9]);
-  furniture(kitchen, "fridge", [5.8, 0, 9.1], [6.5, 1.8, 9.8]);
-  furniture(kitchen, "table", [3.2, 0, 6.9], [4.6, 0.75, 8.1]);
-  furniture(utility, "washer", [-1, 0, 9.5], [-0.35, 0.85, 10.2]);
-  furniture(utility, "dryer", [-0.3, 0, 9.5], [0.35, 0.85, 10.2]);
-  furniture(utility, "shelf", [-1, 0, 7.2], [-0.6, 2, 8.4]);
-  furniture(bath, "tub", [-4.6, 0, 9.4], [-2.9, 0.6, 10.2]);
-  furniture(bath, "screen", [-2.85, 0, 9.1], [-2.75, 1.9, 10.2]);
-  furniture(bath, "sink", [-1.65, 0, 8.6], [-1.2, 0.85, 9.3]);
-  furniture(bed, "bed", [-9.4, 0, 6.5], [-7.4, 0.5, 8.3]);
-  furniture(bed, "nightstand", [-9.4, 0, 8.4], [-8.9, 0.55, 8.9]);
-  furniture(bed, "wardrobe", [-7.6, 0, 4.6], [-7, 2, 5.9]);
-  furniture(bed, "dresser", [-7.8, 0, 9.7], [-6.5, 0.9, 10.2]);
+  furnish(rooms, kits);
+  buildExterior(outdoors);
+  // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
+  const fence = new Kit(scene, finishes);
+  buildFence(fence);
+  fence.build([]);
+  for (const [room, kit] of kits) {
+    const { walls, color } = DECOR[room.name];
+    meshes.push(...kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color)) }));
+  }
+  meshes.push(...outdoors.build([], { siding: sidingMat }));
 
-  return { rooms, links, doors, frontDoor, windows, meshes };
+  return { rooms, links, doors, frontDoor, windows, meshes, solids, finishes };
 }
 
 /**

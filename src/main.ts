@@ -132,9 +132,13 @@ window.addEventListener(
   true,
 );
 
+let notedHold = 0;
 world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
     audio.thud(world.frontDoor.center);
+    // Trying again during the same hold is the same event: note and scare once.
+    if (ghost.holdingExitUntil === notedHold) return;
+    notedHold = ghost.holdingExitUntil;
     const text = vary("note exit", ["The front door wouldn't open", "Couldn't get the front door open", "Something held the front door shut"]);
     const event = { text, kind: "exit" as const, room: "hallway" as const };
     notebook.addOnceOver(event, { after: 0.6 });

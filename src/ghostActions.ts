@@ -142,7 +142,8 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { room, world } = g;
       // Anyone in the room notices; from outside you have to be looking in.
-      const at = world.player.room === room ? world.player.position.add(world.player.forward.scale(0.2)) : room.light.position;
+      // contains(…, 0): rooms overlap their neighbours by half a wall, so roomAt alone counts someone just outside as inside.
+      const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : room.light.position;
       if (!room.lit) {
         room.setLit(true);
         room.flicker.start(0.6);

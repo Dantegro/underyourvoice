@@ -4,26 +4,24 @@ Decisions, ideas and future work. Direction: dynamic and interactive, no fixed s
 
 ## Keep
 
-- **Witness notes** (bottom left): a great touch, so keep them. Tuning ideas are below. Each has several wordings, and only claims what the player could really have noticed.
+- **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed.
 - **Flashlight recovery**: after "My flashlight died" it comes back by itself in 2-5 seconds. Intended, because losing it for good would be annoying.
 - **Arriving**: the player starts outside and can't open the front door until dispatch's opening call goes quiet. The text may still be up. The ghost's grace period and the report's times start when they step in.
 - **Front door**: shuts behind the player, so that leaving always means using it and an angry ghost can still hold it. That's for the rules, not a scare.
 - **Room names**: each shows at the top of the screen on the first visit. The hallway's waits until they come back to it from another room, because it's where they come in.
 
-## To do: make witness notes pickier
+## Witness notes are picky
 
-Not started. The ghost still acts and every sound still plays as normal. Only the note is skipped, and it depends on the player's situation, not on the type of event. Leaving out something the player half-noticed makes it scarier, and fewer notes are easier to take in.
+The ghost still acts and every sound still plays. Only the note is skipped, and it depends on the player's situation, not on the type of event. Leaving out something half-noticed makes it scarier, and fewer notes are easier to take in. Skipped events stay out of the final report too, since listing them would confirm they were real.
 
-Skip the note when:
+Skipped when:
 
-- **Too far away**: the player is too far off to have really noticed.
-- **Corner of the eye**: it happened at the edge of their view. Today anything within about 41 degrees of where they're looking counts as seen, if lit.
-- **Too noisy**: they were running, using a door, near the radio, and so on, and the event was a bit too far away to hear over that. Today the player's own noise isn't considered.
-- **Too much at once**: several events close together. Notes replace each other on screen and can be missed while busy.
+- **Too far away** to have really noticed.
+- **Corner of the eye**: on screen but well off the middle. Turning in time to catch it still counts. A figure there leaves after a moment with no sting and no note.
+- **Too noisy**: running, doors, throwing, talking on the walkie-talkie, the house radio or a pounding heart cover anything that isn't close.
+- **Too much at once**: within 5 seconds of the last note. Seeing the figure and a held front door are always written.
 
-Where: `Ghost.witness` in `src/ghost.ts`, and `World.canHear` in `src/world.ts`.
-
-Open question: should skipped events still appear in the final incident report?
+Where: `Ghost.witness` in `src/ghost.ts`, `World.canHear` in `src/world.ts`, `Notebook.isCrowded` in `src/notebook.ts`.
 
 ## Sound
 
@@ -50,9 +48,9 @@ Reinforces that the player is a police officer, which few if any ghost-hunting g
 
 Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
 
-Built: a handset in view while it's in use, three calls (ask dispatch to listen, ask what's on file about the house, ask them to stay on the line), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+Built: a handset in view while it's in use, three calls that are always there (listen in, check the file, stay on the line), a fourth that depends on the situation (look up the room they're in, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
-Menu labels say what choosing them does and never change, so they can be learned. The first labels were bare questions, which read as if the player had to answer them. What the officer and dispatch actually say varies.
+Menu labels say what choosing them does and never change, so they can be learned. The first labels were bare questions, which read as if the player had to answer them. The labels are a few words. What the officer and dispatch actually say can be longer, and varies.
 
 Later:
 

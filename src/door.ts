@@ -1,5 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
 import type { DoorSpec, Room } from "./house";
+import { Kit } from "./kit";
 import type { Interactable, World } from "./world";
 
 const OPEN_ANGLE = 1.75;
@@ -42,7 +43,27 @@ export class Door implements Interactable {
     this.mesh.receiveShadows = true;
     this.mesh.checkCollisions = true;
     this.mesh.computeWorldMatrix(true);
+    mat.diffuseTexture = world.house.finishes.wood.diffuseTexture;
     for (const room of spec.rooms) room.light.includedOnlyMeshes.push(this.mesh);
+    this.addDetail();
+  }
+
+  /** Panels and a knob on both faces. */
+  private addDetail() {
+    const color = "#5c4836";
+    const kit = new Kit(this.world.scene, this.world.house.finishes);
+    for (const side of [1, -1]) {
+      const strip = (z1: number, z2: number, y1: number, y2: number) =>
+        kit.box("wood", [side > 0 ? 0.02 : -0.032, y1, z1], [side > 0 ? 0.032 : -0.02, y2, z2], color);
+      for (const z of [-0.5, -0.055, 0.39]) strip(z, z + 0.11, -1.05, 1.05);
+      for (const [y1, y2] of [[-1.05, -0.83], [-0.12, 0.03], [0.92, 1.05]]) {
+        strip(-0.39, -0.055, y1, y2);
+        strip(0.055, 0.39, y1, y2);
+      }
+      kit.box("shiny", [side > 0 ? 0.03 : -0.038, -0.14, 0.415], [side > 0 ? 0.038 : -0.03, 0.06, 0.475], "#5c4d2c");
+      kit.ball("shiny", [side * 0.07, -0.04, 0.445], 0.055, "#7a6538");
+    }
+    for (const mesh of kit.build([...new Set(this.spec.rooms)])) mesh.parent = this.mesh;
   }
 
   get isOpen() {

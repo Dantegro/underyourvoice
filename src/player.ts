@@ -1,5 +1,6 @@
 import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, UniversalCamera, Vector3, type AbstractMesh } from "@babylonjs/core";
 import { Flicker } from "./clock";
+import { BARRIER } from "./house";
 import type { Item } from "./props";
 import type { Interactable, World } from "./world";
 
@@ -8,6 +9,7 @@ const STRIDE = 0.8;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
 const FLASHLIGHT_INTENSITY = 2.2;
+const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
 
@@ -102,7 +104,7 @@ export class Player {
   hasLineOfSight(point: Vector3) {
     const toPoint = point.subtract(this.position);
     const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), toPoint.length());
-    return !this.world.scene.pickWithRay(ray, (m) => m.checkCollisions)?.hit;
+    return !this.world.scene.pickWithRay(ray, blocksSight)?.hit;
   }
 
   /** The point falls inside the picture on screen, edges included, and nothing is in the way. */
@@ -191,7 +193,7 @@ export class Player {
   /** In front of the player, pulled back so it never ends up inside a wall. */
   private holdPoint() {
     const ray = this.camera.getForwardRay(0.95);
-    const hit = this.world.scene.pickWithRay(ray, (m) => m.checkCollisions);
+    const hit = this.world.scene.pickWithRay(ray, blocksSight);
     const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
     const point = this.position.add(ray.direction.scale(distance));
     point.y -= 0.15;

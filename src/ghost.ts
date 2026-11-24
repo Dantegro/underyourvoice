@@ -65,6 +65,12 @@ const PRESSURE_DECAY = 1 / 40;
 const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
 
+/** Seeing something well enough to be sure of it. Cosine of the angle from the middle of the view. */
+const SURE_FACING = 0.92;
+const SURE_WITHIN = 7;
+/** Seconds a figure stays in the corner of the player's eye before it's gone, leaving them unsure. */
+const GLIMPSE = 1.2;
+
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
  * `agitation` is how worked up it is. `pressure` is how much the player has been through lately: when it fills up,
@@ -89,11 +95,14 @@ export class Ghost {
   private nextDecision = 0;
   private readyAt = new Map<ActionName, number>();
   private seenFor = 0;
+  private glimpsedFor = 0;
+  /** Things still happening that the player hasn't noticed, and might yet turn and see. */
+  private unnoticed: { kind: Exclude<ActionName, "appear" | "watch">; omen: Omen; room: Room; cost: number; until: number }[] = [];
   private manifestAge = 0;
   /** The window it's showing itself outside of, if any. */
   private watching: HouseWindow | null = null;
   private refusals = 0;
-  private holdingExitUntil = 0;
+  holdingExitUntil = 0;
 
   constructor(
     readonly world: World,
@@ -146,6 +155,7 @@ export class Ghost {
       this.nextDecision = this.started + GRACE;
     }
     this.updateMood(dt);
+    this.updateUnnoticed();
     if (this.manifested) {
       this.updateManifestation(dt);
       return;
@@ -194,6 +204,7 @@ export class Ghost {
     this.manifested = true;
     this.watching = outsideOf;
     this.seenFor = 0;
+    this.glimpsedFor = 0;
     this.manifestAge = 0;
     this.path = [];
     this.figure.position.copyFrom(this.position);
@@ -289,23 +300,47 @@ export class Ghost {
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown);
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
-    const noticed = this.witness(action.name, action.run(this));
+    const omen = action.run(this);
+    const { room } = this;
+    const noticed = this.witness(action.name, omen, room);
     // Things the player missed barely count toward how much they've been through.
     this.pressure += action.cost * (noticed ? 1 : 0.4);
     if (noticed) this.world.heart.frighten(action.cost);
+    else if (omen?.seen && action.name !== "appear" && action.name !== "watch") {
+      const until = this.world.clock.time + (omen.ending.after ?? 0);
+      this.unnoticed.push({ kind: action.name, omen, room, cost: action.cost, until });
+    }
   }
 
-  /** Writes the omen down if the player saw or heard it. */
-  private witness(kind: ActionName, omen: Omen | null) {
+  /** Writes the omen down if the player saw or heard it. Something half-seen or drowned out goes unwritten. */
+  private witness(kind: ActionName, omen: Omen | null, room: Room) {
     // Showing itself is written down by updateManifestation, if the player sees it.
     if (!omen || kind === "appear" || kind === "watch") return false;
-    const { player, notebook } = this.world;
-    const lit = this.world.roomAt(omen.at).lit || player.isLighting(omen.at);
     let note: string | undefined;
-    if (omen.seen && lit && player.canSee(omen.at)) note = omen.seen();
+    if (omen.seen && this.isSeenClearly(omen.at)) note = omen.seen();
     else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard();
-    if (note) notebook.addOnceOver({ text: note, kind, room: this.room.name }, omen.ending);
+    if (note) this.world.notebook.addOnceOver({ text: note, kind, room: room.name }, omen.ending);
     return note !== undefined;
+  }
+
+  /** Lit, close enough and near enough to the middle of the view to be sure of. */
+  private isSeenClearly(at: Vector3) {
+    const { world } = this;
+    const { player } = world;
+    if (Vector3.Distance(player.position, at) > SURE_WITHIN || !player.isFacing(at, SURE_FACING)) return false;
+    return (world.roomAt(at).lit || player.isLighting(at)) && player.canSee(at);
+  }
+
+  /** The player may turn and catch something before it's over. */
+  private updateUnnoticed() {
+    this.unnoticed = this.unnoticed.filter(({ kind, omen, room, cost, until }) => {
+      if (this.isSeenClearly(omen.at)) {
+        this.world.notebook.addOnceOver({ text: omen.seen!(), kind, room: room.name }, omen.ending);
+        this.world.heart.frighten(cost);
+        return false;
+      }
+      return omen.ending.done ? !omen.ending.done() : this.world.clock.time < until;
+    });
   }
 
   private updateManifestation(dt: number) {
@@ -318,7 +353,10 @@ export class Ghost {
     const visible = watching
       ? watching.curtain.isOpen && player.canSee(watching.outside)
       : player.canSee(this.head) && (this.room.lit || player.isLighting(this.head));
-    if (visible) {
+    const target = watching?.outside ?? this.head;
+    if (visible && !player.isFacing(target, SURE_FACING) && this.seenFor === 0) {
+      this.glimpsedFor += dt;
+    } else if (visible) {
       if (this.seenFor === 0) {
         audio.sting();
         const room = this.room.name;
@@ -336,9 +374,9 @@ export class Ghost {
       }
       this.seenFor += dt;
     }
-    const distance = Vector3.Distance(player.position, watching?.outside ?? this.head);
+    const distance = Vector3.Distance(player.position, target);
     const patience = 0.6 + 0.8 * this.temperament.aggression;
-    if (this.seenFor > patience || this.manifestAge > 12 || distance < 1.6) this.vanish();
+    if (this.seenFor > patience || this.glimpsedFor > GLIMPSE || this.manifestAge > 12 || distance < 1.6) this.vanish();
   }
 
   private vanish() {

@@ -10,6 +10,14 @@ import type { Player } from "./player";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import type { HouseWindow } from "./window";
 
+/** How well something has to carry to be noticed in silence, and how much more per unit of din. */
+const NOTICEABLE = 0.2;
+const DROWNED_OUT = 0.5;
+/** Seconds for the player's own noise to stop covering other sounds. */
+const DIN_FADES = 1.2;
+const RADIO_DIN = 0.5;
+const HEART_DIN = 0.3;
+
 /** Something the player can use with E. */
 export interface Interactable {
   readonly mesh: AbstractMesh;
@@ -30,6 +38,7 @@ export class World {
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
+  private lastNoise = { loudness: 0, time: 0 };
 
   constructor(
     readonly scene: Scene,
@@ -60,13 +69,31 @@ export class World {
     return this.rooms.some((r) => r.contains(p));
   }
 
-  /** The player could plausibly hear something happen here. */
+  /** The player would notice something making a sound here, over whatever else they're hearing. */
   canHear(at: Vector3) {
+    return this.carries(at) > NOTICEABLE + DROWNED_OUT * this.din;
+  }
+
+  /** 0..1, how much the player's own noise, the radio and their heart cover other sounds. */
+  get din() {
+    const radio = this.radio.on ? RADIO_DIN * this.carries(this.radio.mesh.position) : 0;
+    return Math.max(this.ownNoise, radio, HEART_DIN * this.heart.intensity);
+  }
+
+  private get ownNoise() {
+    const { loudness, time } = this.lastNoise;
+    return loudness * Math.exp(-(this.clock.time - time) / DIN_FADES);
+  }
+
+  /** 0..1, how well a sound made here reaches the player. */
+  private carries(at: Vector3) {
     const { distance, loss } = this.audio.tracePath(at);
-    return Math.exp(-0.45 * loss) * Math.min(1, 2 / distance) > 0.15;
+    return Math.exp(-0.45 * loss) * Math.min(1, 2 / distance);
   }
 
   makeNoise(at: Vector3, loudness: number) {
+    const here = loudness * this.carries(at);
+    if (here > this.ownNoise) this.lastNoise = { loudness: here, time: this.clock.time };
     this.onNoise.notifyObservers({ at: at.clone(), loudness });
   }
 }

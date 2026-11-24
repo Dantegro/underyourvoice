@@ -1,6 +1,8 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3, type BoundingBox, type Mesh } from "@babylonjs/core";
 import { Door } from "./door";
 import { lightIn, type Room } from "./house";
+import { Kit, type Finish } from "./kit";
+import { ART } from "./textures";
 import type { Interactable, World } from "./world";
 
 function paint(world: World, mesh: Mesh, color: string, glow = "#000000") {
@@ -54,6 +56,14 @@ export class Radio implements Interactable {
     this.mesh.position.copyFrom(position);
     paint(world, this.mesh, "#3b2f2a");
     world.roomAt(position).light.includedOnlyMeshes.push(this.mesh);
+    const front = new Kit(world.scene, world.house.finishes);
+    front.box("cloth", [-0.18, -0.09, 0.08], [0.02, 0.09, 0.086], "#4a3d2c");
+    front.picture("art", ART.dial, [0.11, 0.03, 0.084], 0.13, 0.09);
+    for (const x of [0.07, 0.15]) front.ball("shiny", [x, -0.06, 0.085], 0.035, "#8a7a52");
+    for (const mesh of front.build([world.roomAt(position)])) {
+      mesh.parent = this.mesh;
+      mesh.rotation.y = Math.PI; // toward the room
+    }
     this.sound = world.audio.createRadio(position);
   }
 
@@ -133,13 +143,11 @@ export class Item implements Interactable {
   constructor(
     private world: World,
     readonly mesh: Mesh,
-    color: string,
     position: Vector3,
     private radius: number,
   ) {
     mesh.position.copyFrom(position);
     this.home = position.clone();
-    paint(world, mesh, color);
     this.updateLighting();
   }
 
@@ -223,7 +231,7 @@ export class Item implements Interactable {
   private solids() {
     // A swinging door's box is far bigger than the door, so only count doors at rest.
     const doors = [...this.world.doors, this.world.frontDoor].filter((d) => !d.isMoving);
-    return [...this.world.house.meshes, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map(
+    return [...this.world.house.solids, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map(
       (m) => m.getBoundingInfo().boundingBox,
     );
   }
@@ -267,20 +275,79 @@ export function buildProps(world: World) {
   world.frontDoor = new FrontDoor(world);
   world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
 
-  const box = (name: string, width: number, height: number, depth: number) =>
-    MeshBuilder.CreateBox(name, { width, height, depth }, scene);
-  const cylinder = (name: string, height: number, diameter: number) =>
-    MeshBuilder.CreateCylinder(name, { height, diameter }, scene);
-  const add = (mesh: Mesh, color: string, x: number, surface: number, z: number, radius: number) =>
-    world.items.push(new Item(world, mesh, color, new Vector3(x, surface + radius + 0.01, z), radius));
+  /** Draws something around its own middle, all in one finish so it stays one mesh. */
+  const add = (name: string, finish: Finish, x: number, surface: number, z: number, radius: number, draw: (k: Kit, finish: Finish) => void) => {
+    const kit = new Kit(scene, world.house.finishes);
+    draw(kit, finish);
+    const [mesh] = kit.build([]);
+    mesh.name = name;
+    mesh.isPickable = true;
+    world.items.push(new Item(world, mesh, new Vector3(x, surface + radius + 0.01, z), radius));
+  };
 
-  add(cylinder("can", 0.14, 0.1), "#7d3b33", 0.8, 0.9, 4, 0.07);
-  add(cylinder("bottle", 0.26, 0.09), "#3f6b4a", -1.4, 0.85, 8.95, 0.13);
-  add(box("book", 0.18, 0.1, 0.24), "#33466b", 4.3, 0.45, 2.3, 0.05);
-  add(MeshBuilder.CreateSphere("ball", { diameter: 0.22 }, scene), "#8a3a2a", 3, 0, 3.6, 0.11);
-  add(cylinder("mug", 0.12, 0.1), "#b5ad9a", 3.8, 0.75, 7.4, 0.06);
-  add(cylinder("jar", 0.18, 0.12), "#8d8464", 6.1, 0.9, 6.4, 0.09);
-  add(box("music box", 0.18, 0.14, 0.14), "#6b4a6b", -9.15, 0.55, 8.65, 0.07);
-  add(box("photo frame", 0.16, 0.2, 0.05), "#8a7a52", -4.6, 0.75, 1.4, 0.1);
-  add(cylinder("paint tin", 0.18, 0.16), "#6f7378", 0, 0.85, 9.8, 0.09);
+  add("can", "shiny", 0.8, 0.9, 4, 0.07, (k, f) => {
+    k.cylinder(f, [0, -0.065, 0], 0.13, 0.095, "#7d3b33");
+    for (const y of [-0.07, 0.06]) k.cylinder(f, [0, y, 0], 0.01, 0.1, "#8a8c8c");
+  });
+  add("bottle", "shiny", -1.36, 0.85, 9.2, 0.13, (k, f) => {
+    k.cylinder(f, [0, -0.13, 0], 0.15, 0.09, "#3f6b4a");
+    k.cylinder(f, [0, 0.02, 0], 0.05, 0.09, "#3f6b4a", 0.035);
+    k.cylinder(f, [0, 0.07, 0], 0.06, 0.035, "#3f6b4a");
+    k.cylinder(f, [0, -0.1, 0], 0.08, 0.093, "#9a917a");
+  });
+  add("book", "matte", 4.3, 0.45, 2.3, 0.05, (k, f) => {
+    k.box(f, [-0.09, -0.05, -0.12], [0.09, -0.04, 0.12], "#33466b");
+    k.box(f, [-0.09, 0.04, -0.12], [0.09, 0.05, 0.12], "#33466b");
+    k.box(f, [-0.09, -0.05, -0.12], [-0.08, 0.05, 0.12], "#33466b");
+    k.box(f, [-0.08, -0.04, -0.11], [0.08, 0.04, 0.11], "#a39a80");
+  });
+  add("ball", "matte", 3, 0, 3.6, 0.11, (k, f) => k.ball(f, [0, 0, 0], 0.22, "#8a3a2a"));
+  add("mug", "shiny", 3.8, 0.75, 7.4, 0.06, (k, f) => {
+    k.cylinder(f, [0, -0.06, 0], 0.12, 0.09, "#b5ad9a");
+    k.cylinder(f, [0, 0.052, 0], 0.009, 0.076, "#1c130d");
+    k.box(f, [0.04, 0.02, -0.008], [0.075, 0.034, 0.008], "#b5ad9a");
+    k.box(f, [0.04, -0.034, -0.008], [0.075, -0.02, 0.008], "#b5ad9a");
+    k.box(f, [0.062, -0.034, -0.008], [0.075, 0.034, 0.008], "#b5ad9a");
+  });
+  add("jar", "shiny", 6.1, 0.9, 6.4, 0.09, (k, f) => {
+    k.cylinder(f, [0, -0.09, 0], 0.14, 0.12, "#8d8464");
+    k.cylinder(f, [0, 0.05, 0], 0.03, 0.1, "#5c4a30");
+  });
+  add("music box", "wood", -9.15, 0.55, 8.65, 0.07, (k, f) => {
+    k.box(f, [-0.09, -0.07, -0.07], [0.09, 0.03, 0.07], "#6b4a6b");
+    k.box(f, [-0.095, 0.032, -0.075], [0.095, 0.07, 0.075], "#7d5a78");
+    k.rod(f, [0.09, -0.02, 0], [0.12, -0.02, 0], 0.012, "#8a7a52");
+    k.rod(f, [0.12, -0.02, 0], [0.12, 0.02, 0], 0.012, "#8a7a52");
+  });
+  add("photo frame", "wood", -4.6, 0.75, 1.4, 0.1, (k, f) => {
+    k.box(f, [-0.025, -0.1, -0.08], [0.02, 0.1, 0.08], "#8a7a52");
+    k.box(f, [0.02, -0.075, -0.055], [0.023, 0.075, 0.055], "#1c1915");
+    k.ball(f, [0.022, 0.02, 0], [0.008, 0.06, 0.045], "#8f8270");
+    k.ball(f, [0.022, -0.055, 0], [0.008, 0.08, 0.09], "#3a342c");
+  });
+  add("paint tin", "shiny", 0, 0.85, 9.8, 0.09, (k, f) => {
+    k.cylinder(f, [0, -0.09, 0], 0.18, 0.16, "#6f7378");
+    k.cylinder(f, [0, -0.06, 0], 0.11, 0.163, "#7a6a4a");
+    k.cylinder(f, [0, 0.08, 0], 0.012, 0.17, "#8a8c8c");
+  });
+  add("candlestick", "shiny", -2.8, 0.72, 5.36, 0.12, (k, f) => {
+    k.cylinder(f, [0, -0.12, 0], 0.02, 0.1, "#6f5c33", 0.08);
+    k.cylinder(f, [0, -0.1, 0], 0.1, 0.025, "#6f5c33");
+    k.cylinder(f, [0, 0, 0], 0.015, 0.06, "#6f5c33");
+    k.cylinder(f, [0, 0.015, 0], 0.105, 0.028, "#9c9274");
+  });
+  add("doll", "cloth", -8.55, 0.5, 5.4, 0.13, (k, f) => {
+    k.cylinder(f, [0, -0.13, 0], 0.15, 0.16, "#5d2f35", 0.05);
+    k.ball(f, [0, 0.07, 0], [0.095, 0.11, 0.095], "#a89a88");
+    k.ball(f, [0, 0.09, -0.015], [0.11, 0.1, 0.1], "#2a1c12");
+    for (const x of [-0.02, 0.02]) k.ball(f, [x, 0.075, 0.042], [0.018, 0.018, 0.012], "#050404");
+    for (const side of [-1, 1]) k.rod(f, [side * 0.025, 0.01, 0], [side * 0.09, -0.07, 0.03], 0.025, "#a89a88");
+  });
+  add("kettle", "shiny", 6.07, 0.91, 5.61, 0.1, (k, f) => {
+    k.cylinder(f, [0, -0.1, 0], 0.12, 0.2, "#4b5356", 0.13, 16);
+    k.cylinder(f, [0, 0.02, 0], 0.02, 0.1, "#3a4144", 0.04);
+    k.rod(f, [0.07, -0.03, 0], [0.14, 0.04, 0], 0.035, "#4b5356", 0.02);
+    for (const x of [-0.06, 0.06]) k.rod(f, [x, 0.02, 0], [x * 0.8, 0.1, 0], 0.012, "#1c1b1a");
+    k.rod(f, [-0.048, 0.1, 0], [0.048, 0.1, 0], 0.02, "#1c1b1a");
+  });
 }

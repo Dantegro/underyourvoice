@@ -2,12 +2,13 @@ import { KeyboardEventTypes } from "@babylonjs/core";
 import { Dispatch, type Order } from "./dispatch";
 import type { Ghost } from "./ghost";
 import type { Handset } from "./handset";
+import type { Room } from "./house";
 import type { Entry } from "./notebook";
 import { vary } from "./vary";
 import type { World } from "./world";
 
 const CALL_SIGN = "Unit 12";
-const SAY_AGAIN = "ask them to say that again";
+const SAY_AGAIN = "say again";
 
 /** Interference 0..1. Above these, the player can't get through, or can't make out the reply. */
 const CANT_SEND = 0.55;
@@ -24,6 +25,15 @@ const MAX_MOVING = 0.35;
 
 const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
+
+const ROOM_COOLDOWN = 25;
+/** Seconds after seeing a figure that it's still worth describing. */
+const FRESH_SIGHTING = 60;
+const TALKED_DOWN_FOR = 12;
+const POWER_FOR = 6;
+/** How frightened the player has to be, and how many lamps can be lit, to ask for power. */
+const SCARED = 0.4;
+const MAX_LIT = 1;
 
 /** Things dispatch will look up without being told anything in return. */
 const FREE_CLUES = 2;
@@ -77,6 +87,13 @@ export class Walkie {
   private companyUntil = 0;
   private nextCompany = 0;
   private cluesTold = 0;
+  private roomReady = 0;
+  private askedAbout = new Set<Room>();
+  private described = new Set<Entry>();
+  /** The hold on the front door that's already been talked about. */
+  private talkedDownFrom = 0;
+  private talkedDownUntil = 0;
+  private powerUsed = false;
   private cluesAllowed = FREE_CLUES;
 
   /** Dispatch asked what's going on, and is waiting for an answer until this time. */
@@ -178,8 +195,8 @@ export class Walkie {
 
   private render() {
     this.choices = this.isBusy ? [] : this.available();
-    const order = this.order && !this.orderDone ? `Dispatch asked you:\n${this.order.line}\n\n` : "";
-    const heading = this.isBusy ? "Channel busy" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Call dispatch and...";
+    const order = this.order && !this.orderDone ? `Dispatch wants:\n${this.order.line}\n\n` : "";
+    const heading = this.isBusy ? "Channel busy" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
     const list = this.isBusy ? "" : this.choices.map((c, i) => `${c.disabled ? "-" : i + 1}  ${c.label}`).join("\n");
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
     const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked ? "" : order}${heading}\n${list}\n\nT  Put away`;
@@ -208,25 +225,27 @@ export class Walkie {
     const clueLeft = this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount);
     return [
       {
-        label: `ask them to listen for anything near you${wait(this.listenReady)}`,
+        label: `listen in${wait(this.listenReady)}`,
         say: () =>
           vary("ask listen", [
             "Holding the mic open. Tell me what you pick up.",
             "Dispatch, listen in for a second. Is it just me in here?",
             "Can you hear anything on your end?",
             "I'm keying the mic. Anything besides me?",
+            "Tell me that's nothing.",
           ]),
         disabled: this.now < this.listenReady,
         send: () => this.listen(),
       },
       {
-        label: `ask what's on file about this house${clueLeft ? "" : " (nothing new)"}`,
+        label: `check the file${clueLeft ? "" : " (nothing new)"}`,
         say: () =>
           vary("ask file", [
             "What have you got on this address?",
             "Pull the file on this house for me.",
             "Anyone call about this place before?",
             "Dispatch, what's the history here?",
+            "Who used to live here?",
           ]),
         disabled: !clueLeft,
         send: () => {
@@ -236,12 +255,94 @@ export class Walkie {
         },
       },
       {
-        label: `ask them to stay on the line${wait(this.companyReady)}`,
+        label: `stay on the line${wait(this.companyReady)}`,
         say: () => vary("ask company", ["Stay on the line with me.", "Keep talking to me, would you?", "Don't hang up. Just stay on.", "I could use the company, dispatch."]),
         disabled: this.now < this.companyReady,
         send: () => this.keepCompany(),
       },
+      ...this.situational(),
     ];
+  }
+
+  /** One more call, for whatever is going on. The most pressing that fits, or none. */
+  private situational(): Choice[] {
+    const { world, ghost, dispatch } = this;
+    const { player, heart, rooms, notebook } = world;
+
+    if (this.now < ghost.holdingExitUntil && ghost.holdingExitUntil !== this.talkedDownFrom) {
+      return [
+        {
+          label: "talk me through this",
+          say: () => vary("ask locked in", ["The front door won't open.", "Dispatch, I'm locked in here.", "Something's holding the door."]),
+          send: () => {
+            this.talkedDownFrom = ghost.holdingExitUntil;
+            this.receive({ line: dispatch.aboutLockedIn(), heard: () => (this.talkedDownUntil = this.now + TALKED_DOWN_FOR) });
+          },
+        },
+      ];
+    }
+
+    const sighting = notebook.entries.filter((e) => e.kind === "figure" && this.now - e.time < FRESH_SIGHTING && !this.described.has(e)).at(-1);
+    if (sighting) {
+      return [
+        {
+          label: "hear what I saw",
+          say: () => vary("ask figure", ["There was someone. Tall. Just standing there.", "I saw it, dispatch. I'm not making this up.", "It had no face. I don't think it had a face."]),
+          send: () => {
+            this.described.add(sighting);
+            this.receive({ line: dispatch.aboutFigure() });
+          },
+        },
+      ];
+    }
+
+    if (!this.powerUsed && heart.intensity >= SCARED && rooms.filter((r) => r.lit).length <= MAX_LIT) {
+      return [
+        {
+          label: "get the power on",
+          say: () => vary("ask power", ["Can you get me some light in here?", "Dispatch, get the power on. Any way you can.", "I need lights. Now."]),
+          send: () => {
+            this.powerUsed = true;
+            const line = dispatch.aboutPower();
+            this.receive({ line });
+            world.clock.after(speakingTime(line) + 1.5, () => this.powerOn());
+          },
+        },
+      ];
+    }
+
+    const { room } = player;
+    if (!world.isIndoors(player.position) || this.askedAbout.has(room)) return [];
+    const wait = this.now < this.roomReady ? ` (${Math.ceil(this.roomReady - this.now)}s)` : "";
+    return [
+      {
+        label: `look up the ${room.name}${wait}`,
+        say: () => vary("ask room", [`I'm in the ${room.name}. Anything on it?`, `What about the ${room.name}?`, `Tell me about the ${room.name}.`]),
+        disabled: this.now < this.roomReady,
+        send: () => {
+          this.roomReady = this.now + ROOM_COOLDOWN;
+          // Can be asked again if the answer is lost.
+          this.receive({ line: dispatch.aboutRoom(room), heard: () => this.askedAbout.add(room) });
+        },
+      },
+    ];
+  }
+
+  /** Every lamp in the house comes on, then the ones the player hadn't lit go back off. */
+  private powerOn() {
+    const { world } = this;
+    const dark = world.rooms.filter((r) => !r.lit);
+    for (const room of dark) {
+      room.setLit(true);
+      room.flicker.start(0.5);
+      world.audio.click(room.light.position);
+    }
+    world.clock.after(POWER_FOR, () => {
+      for (const room of dark.filter((r) => r.lit)) {
+        room.setLit(false);
+        world.audio.click(room.light.position);
+      }
+    });
   }
 
   private answers(): Choice[] {
@@ -261,7 +362,7 @@ export class Walkie {
       };
     });
     const say = () => vary("nothing", ["Nothing to report.", "All quiet.", "Nothing so far.", "Nothing. Just an empty house."]);
-    return [...choices, { label: "Nothing to report", say, send: () => this.receive({ line: this.dispatch.reactToNothing() }) }];
+    return [...choices, { label: "Nothing", say, send: () => this.receive({ line: this.dispatch.reactToNothing() }) }];
   }
 
   /** Telling dispatch something gets them to look into it, which is worth another clue. */
@@ -355,7 +456,7 @@ export class Walkie {
   /** A voice on the line steadies the player's heart, as long as it can be heard. The ghost hears it too. */
   private updateCompany() {
     const onLine = this.now < this.companyUntil;
-    this.world.heart.steadied = onLine && this.interference < CANT_HEAR;
+    this.world.heart.steadied = (onLine || this.now < this.talkedDownUntil) && this.interference < CANT_HEAR;
     if (this.companyUntil > 0 && !onLine && !this.isBusy) {
       this.companyUntil = 0;
       this.receive({ line: vary("company end", ["I've got another call. Shout if you need me.", "I have to take this one. Call if you need me.", "Got to go for a minute. You're all right."]) });

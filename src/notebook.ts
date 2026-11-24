@@ -4,6 +4,10 @@ import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
 
 const SHOW_FOR = 3;
+/** Seconds after a note before another can be written. Notes that came sooner used to replace each other unread. */
+const TOO_SOON = 5;
+/** Never skipped. */
+const IMPORTANT: EntryKind[] = ["figure", "exit"];
 
 /** When something has finished happening: once `done`, plus `after` seconds. */
 export interface Ending {
@@ -54,7 +58,7 @@ export class Notebook {
     this.pending = this.pending.filter((p) => {
       if (p.doneAt === undefined && (p.ending.done?.() ?? true)) p.doneAt = now;
       if (p.doneAt === undefined || now < p.doneAt + (p.ending.after ?? 0)) return true;
-      this.add(p.event);
+      if (!this.isCrowded(p.event.kind)) this.add(p.event);
       return false;
     });
   }
@@ -63,6 +67,12 @@ export class Notebook {
   flush() {
     for (const { event } of this.pending) this.add(event);
     this.pending = [];
+  }
+
+  /** Too much is going on to take this in as well. */
+  private isCrowded(kind: EntryKind) {
+    const last = this.entries.at(-1);
+    return last !== undefined && this.clock.time - last.time < TOO_SOON && !IMPORTANT.includes(kind);
   }
 
   private add(event: Event) {

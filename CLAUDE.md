@@ -2,7 +2,7 @@
 
 A first-person horror game in the browser, made with TypeScript, Babylon.js and Vite. The player is a police officer looking around a haunted house with a flashlight and a walkie-talkie. The ghost is simulated: it always has a real position, a temperament and a mood, and picks what to do from the situation.
 
-It's a prototype built by one person, with grey-box art and no asset files: geometry and sounds are made in code.
+It's a prototype built by one person, with no asset files: geometry, textures and sounds are made in code, as stand-ins for real art.
 
 ## Design rules
 
@@ -25,6 +25,8 @@ It's a prototype built by one person, with grey-box art and no asset files: geom
 - A material that two rooms' lamps reach needs `maxSimultaneousLights = 5` (two lamps, flashlight, moon, ambient). The default of 4 silently drops one.
 - `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
 - Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.
-- `checkCollisions` also decides what blocks sight, and acoustics only treats meshes named "wall" as walls.
+- Shapes drawn with `Kit` are only for show, and end up as one mesh per room and finish. What's in the way is `house.solids`: invisible boxes added by `solid` or `block`. Keep the two matching, or the ghost is seen through things.
+- `checkCollisions` also decides what blocks sight (except meshes named "barrier", which only stop the player climbing low furniture), and acoustics only treats meshes named "wall" as walls.
+- Everything in `house.meshes` casts moon shadows. Adding things far from the house makes all of them coarser.
 - Walls and furniture must stay axis-aligned: item physics uses their bounding boxes.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

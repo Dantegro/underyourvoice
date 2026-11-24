@@ -30,6 +30,8 @@ const OPENINGS = [
   "got a noise complaint for that address. Nobody's supposed to be living there. Have a look, and call me if you need me.",
   "third call tonight about that house. Caller hung up each time. See what's going on. I'll be on this channel.",
   "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
+  "a neighbor heard screaming, then nothing. Probably kids. Check it out, and I'll be right here.",
+  "we had a call from inside that house. That line was disconnected years ago. Go and see who's in there.",
 ];
 
 /** Asked out of the blue, so being asked gives nothing away about what's real. */
@@ -42,6 +44,10 @@ const QUESTIONS = [
   "You've been quiet a while. Anything?",
   "Need something for the log. What have you got?",
   "Still with me? What's going on?",
+  "Haven't heard from you. Everything okay?",
+  "Give me an update when you can. What have you seen?",
+  "Run me through it. What's the house like?",
+  "Anyone in there with you?",
 ];
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
@@ -51,66 +57,109 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "Copy. There's nobody else on that call, officer.",
     "Footsteps. Copy. Don't follow them.",
     "Copy. Were they coming or going? No, never mind.",
+    "How heavy? ...All right. Keep your light up.",
+    "Copy. If they stop when you stop, tell me.",
   ],
-  knock: ["Copy knocking. Don't answer it.", "Copy. The last caller said the same.", "Copy. How many knocks? ...All right.", "Don't knock back. Copy?"],
+  knock: [
+    "Copy knocking. Don't answer it.",
+    "Copy. The last caller said the same.",
+    "Copy. How many knocks? ...All right.",
+    "Don't knock back. Copy?",
+    "From inside the walls, or outside? Don't go and check.",
+    "Copy. It's in the report from last winter, too.",
+  ],
   door: [
     "Copy. Keep a clear path to the exit.",
     "Doors. That's in the old reports too.",
     "Copy. Don't let one close behind you.",
     "Copy that. Which ones did you leave open?",
+    "Did you see a hand on it? ...Good. I think.",
+    "Copy. Keep count of which ones are shut.",
   ],
   lights: [
     "Copy. Power company shows no faults on that street.",
     "Copy. Keep that flashlight close.",
     "Power to that house was cut off in spring, officer.",
     "Copy. If they go out, stay where you are.",
+    "Nobody's paid that bill in years. Keep moving.",
+    "Copy. Somebody's home, then. Be careful.",
   ],
-  radio: ["That's not us, officer.", "Copy. Nothing's broadcasting on that band.", "Copy. Don't listen to it.", "A voice. Copy. Did it know your name?"],
+  radio: [
+    "That's not us, officer.",
+    "Copy. Nothing's broadcasting on that band.",
+    "Copy. Don't listen to it.",
+    "A voice. Copy. Did it know your name?",
+    "If it starts answering you, turn it off and walk away.",
+    "Copy. Was it talking to you, or to someone else?",
+  ],
   throw: [
     "Copy. Keep moving, don't stand in one place.",
     "Things don't move on their own, officer.",
     "Copy. Was it thrown at you, or near you?",
     "Copy. Keep something solid at your back.",
+    "It's getting your attention. Don't give it.",
+    "Copy. Put down anything you're carrying.",
   ],
   flashlight: [
     "That's a new flashlight, officer.",
     "Copy. If you can't see, don't move.",
     "Copy. Find a light switch, just in case.",
     "Copy. Same thing happened to the last unit.",
+    "That means it's close. Somebody wrote that in the file.",
+    "Copy. Count to ten. It comes back, they say.",
   ],
   window: [
     "That house was locked up, officer.",
     "Copy. Shut it, and stay away from the glass.",
     "Copy. Nothing should be able to open those.",
     "Windows. Copy. Was anything outside?",
+    "Copy. Did it get colder in there?",
+    "Copy. Don't lean out to look.",
   ],
-  curtain: ["Copy. Don't look behind it.", "Curtains. Copy.", "Copy. Leave it alone.", "Copy. There's no draft tonight, officer."],
+  curtain: [
+    "Copy. Don't look behind it.",
+    "Curtains. Copy.",
+    "Copy. Leave it alone.",
+    "Copy. There's no draft tonight, officer.",
+    "Someone looking out, or looking in?",
+    "Copy. Pull them all open, if it helps.",
+  ],
   figure: [
     "Say again? That house is supposed to be empty.",
     "Copy. Don't go near it.",
     "...Copy. What did it look like? Actually, don't tell me.",
     "Copy. If you want out, the door's your call.",
+    "Nobody here is going to laugh at you. Keep your distance.",
+    "Copy. Don't turn your back on where it was.",
   ],
   exit: [
     "Stay calm. Wait, then try it again.",
     "Copy. Don't stop trying that door.",
     "Copy. Give it a few seconds. Don't turn your back.",
     "It opened fine for you on the way in. Try again.",
+    "The last unit waited it out. You can too.",
   ],
 };
 const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there."];
 
 const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
-  shy: ["Neighbors say whatever's in there keeps away from people.", "One note here just says: it hides.", "Every caller said the same. It's gone when you get there."],
+  shy: [
+    "Neighbors say whatever's in there keeps away from people.",
+    "One note here just says: it hides.",
+    "Every caller said the same. It's gone when you get there.",
+    "Somebody wrote that it doesn't like the light on it.",
+  ],
   playful: [
     "Old reports say things got moved around in there, like a game.",
     "One kid told an officer it wanted to play.",
     "Caller last year said it felt like being teased.",
+    "A babysitter reported hide and seek. She was alone.",
   ],
   hostile: [
     "The last officer out there wouldn't go back in. Said it was angry.",
     "Two people have been hurt at that address.",
     "There's a warning on this file. Doesn't say what for. Just: don't go alone.",
+    "A priest went out there once. Stayed four minutes.",
   ],
 };
 
@@ -134,6 +183,48 @@ const ROOM_CLUES = (room: string) => [
   `Previous owners kept the ${room} locked. Doesn't say why.`,
 ];
 
+/** Asked about the room they're standing in. True: the first is its favorite, the next is joined to its favorite. */
+const ROOM_ANSWERS = {
+  favorite: [
+    "How long have you been in there? You should move on.",
+    "Get out of that room. I'm serious.",
+    "That's the one. That's where they all say it happens.",
+    "...Yeah. There's a whole page on that room.",
+  ],
+  nextDoor: [
+    "Not that room. But close to one that keeps coming up.",
+    "There's a note about the room next to it. Nothing on that one.",
+    "You're near something. I'd keep the doors shut.",
+    "Nothing there, but one caller ran through it to get away.",
+  ],
+  nothing: [
+    "Nothing on file for that room.",
+    "No mention of it anywhere. Should be fine.",
+    "Nobody's ever complained about that one.",
+    "That room's clean, as far as I can see.",
+  ],
+};
+
+/** After the player has seen it clearly. Hints at its temperament. */
+const DESCRIBED: Record<Ghost["temperament"]["name"], string[]> = {
+  shy: ["Did it leave when you looked? ...They all say that.", "It didn't come at you. Maybe it wanted you gone, that's all.", "Sounds like you scared it. I know how that sounds."],
+  playful: ["Was it waiting for you to look? ...That's what the kid said.", "Sounds like it wanted to be seen.", "Don't smile at it. I don't know why that's in here."],
+  hostile: ["That matches the last officer's statement. He quit.", "If you see it again, don't stand and look. Move.", "Then it's seen you too. Keep the exit behind you."],
+};
+
+const LOCKED_IN = [
+  "Okay. Breathe. It lets go, every time. Keep a hand on that door.",
+  "Stay with me. Don't fight it, just wait, then try again.",
+  "I'm right here. Watch the hallway, not the door. Try it again in a second.",
+  "Easy. Last unit was in there two minutes. Felt longer. Keep trying.",
+];
+
+const POWER = [
+  "I can get the utility to push power to the block. Few seconds, that's all you'll get.",
+  "Hold on, I'll call it in. You'll have light, but not for long.",
+  "Doing it now. Look fast, they won't leave it on.",
+];
+
 const COMPANY = [
   "Still with you.",
   "Breathe. You're all right.",
@@ -143,6 +234,10 @@ const COMPANY = [
   "You're doing fine.",
   "I've got all night.",
   "I'm not going anywhere.",
+  "Coffee's terrible tonight, if you were wondering.",
+  "Quiet night everywhere else. Just you and me.",
+  "Keep one hand on the wall. Helps, in the dark.",
+  "You'll laugh about this one. Maybe.",
 ];
 
 /** Added when dispatch heard it recently enough to compare. */
@@ -197,7 +292,7 @@ export class Dispatch {
   }
 
   reactToNothing() {
-    return vary("react nothing", ["Copy. Keep looking.", "Copy that. Stay sharp.", "All right. Don't get comfortable.", "Copy. Quiet's good. Usually."]);
+    return vary("react nothing", ["Copy. Keep looking.", "Copy that. Stay sharp.", "All right. Don't get comfortable.", "Copy. Quiet's good. Usually.", "Good. Let's keep it that way.", "Copy. You'd tell me, though, right?"]);
   }
 
   lookingInto() {
@@ -206,7 +301,7 @@ export class Dispatch {
 
   company() {
     const { heart, player } = this.world;
-    if (heart.intensity > 0.6) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment."]);
+    if (heart.intensity > 0.6) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here."]);
     if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
     return vary("company", COMPANY);
   }
@@ -238,19 +333,38 @@ export class Dispatch {
 
   private describe(distance: number, moving: boolean) {
     if (distance < NEXT_TO_YOU) {
-      return vary("hear next to", ["...Who's that breathing next to you?", "Don't move. It's right there.", "Someone's standing with you. Aren't they?", "That's close. That's really close."]);
+      return vary("hear next to", ["...Who's that breathing next to you?", "Don't move. It's right there.", "Someone's standing with you. Aren't they?", "That's close. That's really close.", "I can hear it better than I can hear you."]);
     }
     if (distance < NEARBY) {
       return moving
-        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?"])
-        : vary("hear near", ["Something's near you. It's not moving.", "There's something there. It's waiting.", "I can hear something close by. Just... there."]);
+        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?", "It's on the move, and it isn't far."])
+        : vary("hear near", ["Something's near you. It's not moving.", "There's something there. It's waiting.", "I can hear something close by. Just... there.", "It's holding still. So should you."]);
     }
     if (distance < FAINT) {
       return moving
-        ? vary("hear far moving", ["Something's moving. Not close.", "Steps, I think. A long way in.", "Something's on the move in there. Not near you."])
-        : vary("hear far", ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off."]);
+        ? vary("hear far moving", ["Something's moving. Not close.", "Steps, I think. A long way in.", "Something's on the move in there. Not near you.", "Somebody's walking around in there. Not by you."])
+        : vary("hear far", ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."]);
     }
-    return vary("hear nothing", ["Just you.", "Nothing. Only you.", "Dead quiet on this end.", "I've got nothing but you breathing."]);
+    return vary("hear nothing", ["Just you.", "Nothing. Only you.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
+  }
+
+  aboutRoom(room: Room) {
+    const { favorite } = this.ghost;
+    const joined = this.world.house.links.some((l) => l.rooms.includes(room) && l.rooms.includes(favorite));
+    const kind = room === favorite ? "favorite" : joined ? "nextDoor" : "nothing";
+    return vary(`room ${kind}`, ROOM_ANSWERS[kind]);
+  }
+
+  aboutFigure() {
+    return vary("described", DESCRIBED[this.ghost.temperament.name]);
+  }
+
+  aboutLockedIn() {
+    return vary("locked in", LOCKED_IN);
+  }
+
+  aboutPower() {
+    return vary("power", POWER);
   }
 
   order(): Order {

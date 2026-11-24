@@ -1,0 +1,1 @@
+Make the game mecahnics more strategic and intentional in regards to the wording, the generation fo the map, ghost interactions, disptacher notes / hints, and how that can reflect the ghost and the ghost files of the house or some
