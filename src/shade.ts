@@ -3,14 +3,20 @@ import type { Room } from "./house";
 import { drawTexture } from "./textures";
 import type { World } from "./world";
 
-const WIDTH = 1;
-const HEIGHT = 2.3;
+const WIDTH = 1.7;
+const HEIGHT = 2.6;
 /** Clear of boards and wallpaper, but behind the furniture. */
 const OFF_WALL = 0.035;
-const DARKNESS = 0.62;
-const FADE = 0.35;
-const NEAR = 1.5;
-const FAR = 6.5;
+const DARKNESS = 0.77;
+const FADE = 0.7;
+const NEAR = 3.2;
+const FAR = 10;
+/** How fast it goes when nobody's looking straight at it, and when somebody is. */
+const DRIFT = 0.75;
+const FLEE = 2.6;
+/** Cosines: straight ahead, and the edge of what the player can see. */
+const MIDDLE = 0.95;
+const EDGE = 0.72;
 
 interface Run {
   room: Room;
@@ -18,6 +24,8 @@ interface Run {
   to: Vector3;
   /** Into the room. */
   inward: Vector3;
+  /** Where to look to see it. */
+  middle: Vector3;
 }
 
 /** A shadow on a lit wall with nothing there to cast it. Drawn, since lamps cast none. */
@@ -25,7 +33,8 @@ export class Shade {
   private mesh: Mesh;
   private run: Run | null = null;
   private age = 0;
-  private lasts = 0;
+  private gone = 0;
+  private length = 1;
   seenFor = 0;
 
   constructor(private world: World) {
@@ -33,24 +42,20 @@ export class Shade {
     const texture = drawTexture(
       scene,
       "shade",
-      128,
-      256,
+      192,
+      320,
       (c, w, h) => {
         c.clearRect(0, 0, w, h);
-        c.filter = "blur(7px)";
+        c.filter = "blur(10px)";
         c.fillStyle = "#000";
         const blob = (x: number, y: number, rx: number, ry: number, turn = 0) => {
           c.beginPath();
           c.ellipse(x * w, y * h, rx * w, ry * h, turn, 0, Math.PI * 2);
           c.fill();
         };
-        blob(0.55, 0.12, 0.1, 0.075, 0.3);
-        blob(0.5, 0.25, 0.22, 0.07);
-        blob(0.5, 0.42, 0.14, 0.2);
-        blob(0.3, 0.46, 0.045, 0.24, 0.06);
-        blob(0.7, 0.46, 0.045, 0.24, -0.06);
-        blob(0.44, 0.78, 0.07, 0.2);
-        blob(0.57, 0.78, 0.07, 0.2);
+        blob(0.5, 0.2, 0.12, 0.085);
+        blob(0.5, 0.42, 0.23, 0.15);
+        blob(0.5, 0.66, 0.2, 0.28);
       },
       true,
     );
@@ -75,35 +80,41 @@ export class Shade {
     return this.run?.room;
   }
 
-  /** A stretch of wall in the player's room, lit and in reach of their eyes. */
+  /**
+   * A stretch of lit wall well away from the player, in their room or seen from it. Best off to the side, so that it's half
+   * noticed and gone by the time they turn.
+   */
   plan(): Run | null {
-    const { player } = this.world;
-    const { room } = player;
-    if (!room.lit || !this.world.isIndoors(player.position)) return null;
-    const runs = this.walls(room)
-      .flatMap((wall) => this.clearSpans(room, wall).map((span) => ({ wall, span })))
+    const { player, rooms } = this.world;
+    if (!this.world.isIndoors(player.position)) return null;
+    const runs = rooms
+      .filter((room) => room.lit)
+      .flatMap((room) => this.walls(room).flatMap((wall) => this.clearSpans(room, wall).map((span) => ({ room, wall, span }))))
       .filter(({ span }) => span[1] - span[0] > 2)
-      .map(({ wall, span }) => {
-        const travel = Math.min(2.6, span[1] - span[0] - WIDTH * 0.6);
-        const start = span[0] + WIDTH * 0.3 + Math.random() * (span[1] - span[0] - WIDTH * 0.6 - travel);
+      .map(({ room, wall, span }) => {
+        const travel = Math.min(2.8, span[1] - span[0] - WIDTH * 0.5);
+        const start = span[0] + WIDTH * 0.25 + Math.random() * (span[1] - span[0] - WIDTH * 0.5 - travel);
         const point = (p: number) => wall.at(p).addInPlace(wall.inward.scale(OFF_WALL)).addInPlaceFromFloats(0, HEIGHT / 2, 0);
         const ends = [point(start), point(start + travel)];
         if (Math.random() < 0.5) ends.reverse();
-        return { room, from: ends[0], to: ends[1], inward: wall.inward };
+        const middle = Vector3.Center(ends[0], ends[1]).addInPlace(wall.inward.scale(0.15)).addInPlaceFromFloats(0, 0.5, 0);
+        return { room, from: ends[0], to: ends[1], inward: wall.inward, middle };
       })
-      .filter(({ from, to, inward }) => {
-        const middle = Vector3.Center(from, to).addInPlace(inward.scale(0.15)).addInPlaceFromFloats(0, 0.6, 0);
-        const distance = Vector3.Distance(middle, player.position);
-        return distance > NEAR && distance < FAR && player.hasLineOfSight(middle);
+      .filter(({ from, to, middle }) => {
+        const nearest = Math.min(...[from, to].map((p) => Math.hypot(p.x - player.position.x, p.z - player.position.z)));
+        return nearest > NEAR && Vector3.Distance(middle, player.position) < FAR && player.canSee(middle);
       });
-    return runs.length > 0 ? runs[Math.floor(Math.random() * runs.length)] : null;
+    const aside = runs.filter(({ middle }) => !player.isFacing(middle, MIDDLE) && player.isFacing(middle, EDGE));
+    const choices = aside.length > 0 ? aside : runs;
+    return choices.length > 0 ? choices[Math.floor(Math.random() * choices.length)] : null;
   }
 
   show(run: Run) {
     this.run = run;
     this.age = 0;
+    this.gone = 0;
     this.seenFor = 0;
-    this.lasts = 1.6 + Math.random() * 1.2;
+    this.length = Vector3.Distance(run.from, run.to);
     this.mesh.rotation.y = Math.atan2(-run.inward.x, -run.inward.z);
     this.mesh.setEnabled(true);
     this.place();
@@ -117,16 +128,24 @@ export class Shade {
   update(dt: number) {
     if (!this.run) return;
     this.age += dt;
+    const { player } = this.world;
+    // It makes off once looked at. Coming closer does the same.
+    const noticed = player.isFacing(this.center, MIDDLE) || Vector3.Distance(player.position, this.center) < NEAR * 0.7;
+    this.gone += (noticed ? FLEE : DRIFT) * dt;
     // It goes with the light.
-    if (this.age < this.lasts && this.run.room.lit) return this.place();
+    if (this.gone < this.length && this.run.room.lit) return this.place();
     this.run = null;
     this.mesh.setEnabled(false);
   }
 
   private place() {
     const { from, to, room } = this.run!;
-    Vector3.LerpToRef(from, to, this.age / this.lasts, this.mesh.position);
-    const fade = Math.min(1, this.age / FADE, (this.lasts - this.age) / FADE);
+    const t = this.gone / this.length;
+    Vector3.LerpToRef(from, to, t, this.mesh.position);
+    // Swaying, like someone walking in front of a lamp.
+    const sway = Math.sin(this.age * 4.5);
+    this.mesh.scaling.set(1 + sway * 0.04, 1 - Math.abs(sway) * 0.02, 1);
+    const fade = Math.min(1, this.age / FADE, (1 - t) * this.length * 1.6);
     this.mesh.visibility = DARKNESS * Math.max(0, fade) * room.flicker.level;
   }
 

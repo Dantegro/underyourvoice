@@ -47,6 +47,8 @@ export class World {
   walkie!: Walkie;
   /** The player wants to be told before the ghost shows itself. */
   warnsOfScares = false;
+  /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. */
+  visibility = 1;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();

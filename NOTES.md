@@ -74,6 +74,10 @@ Looking up a room never says whether the ghost keeps to it, or rules the room ou
 
 While dispatch listens, the player faintly hears what the mic picks up: the ghost's steps or breathing, from where it really is. Like dispatch's answer, it only says how close, and the player's own moving covers it. Rarely, an agitated ghost close by speaks on the walkie-talkie itself, likelier while dispatch is listening. It never talks over a call.
 
+Dispatch remembers what the player told them: the same kind of thing again, two things that may add up, a figure already described, being held in before. Their wording grows uneasy bit by bit, the more they've been told. All of it comes from what was said to them, never from what the ghost really did. When they call out of the blue stays random, but they may ask after the last thing they were told.
+
+When the player is frightened, the officer says things more urgently and dispatch hears it: they steady the player, or doubt a "nothing to report". Dispatch only calls out of the blue when the player is calm, so those calls have no frightened wording.
+
 Menu labels say what choosing them does and never change, so they can be learned. The first labels were bare questions, which read as if the player had to answer them. The labels are a few words. What the officer and dispatch actually say can be longer, and varies.
 
 Later:
@@ -82,12 +86,18 @@ Later:
 - Voice acting
 - More lines and kinds of requests
 
-### Peeking and shadows
+### How it looks, and when
 
-The ghost hints at itself without fully appearing.
+The aim is that it's hard to tell what's there. Its first two bodies were modeled in detail, and a good look at either made it a mannequin.
 
-- Peeks its head around corners and door frames
-- Casts shadows near the corners of rooms or on walls, with no figure in view
+- **Figure**: a person-shaped dark with no surface, soft edges and no feet, casting no shadow, with murk around it. About as tall as a person.
+- **Standing**: only beyond a doorway or at the far end of a passage, in corners and against walls, never in the open in the player's own room. Being found on the way into a room, or at a window, scared; turning around to it didn't. The lights fail while it's looked at, and it's gone when they come back. Sometimes it has its back turned, with no sting until it turns.
+- **Peeking** and **crossing** behind a doorway, and a **shadow** on a lit wall with nothing to cast it: no sting, so they aren't warned of, and they're noted only after a clear look. Peeking pulls back when looked at, with one footstep. The shadow keeps its distance, is mostly off to the side, and makes off when looked at.
+- Peeks and shadows are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking.
+
+Where: `src/figure.ts`, `src/glimpse.ts`, `src/shade.ts` and `Ghost.planAppearance`.
+
+Later: the light under a shut door, blocked by feet.
 
 ## Dev workflow
 

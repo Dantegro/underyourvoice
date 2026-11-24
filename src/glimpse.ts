@@ -1,18 +1,24 @@
 import { Vector3 } from "@babylonjs/core";
-import { HEAD_HEIGHT, type Figure } from "./figure";
-import { lightIn, type Link, type Room } from "./house";
+import { HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
+import type { Link, Room } from "./house";
 import type { World } from "./world";
 
 const SURE = Math.cos(0.38);
 /** From the middle of a wall to just behind its face. */
 const BEHIND_WALL = 0.4;
 const CROSSING_DEPTH = 0.85;
-const CROSSING_SPEED = 1.7;
-const STRIDE_RATE = 5.2;
+const CROSSING_SPEED = 1.3;
 
-const PEEK_LEAN = 0.24;
-const PEEK_OUT = 0.7;
-const PEEK_BACK = 0.22;
+const PEEK_LEAN = 0.25;
+const PEEK_CRANE = 0.45;
+/** How far back from the edge it stands, and how far its head comes sideways. */
+const PEEK_ASIDE = 0.38;
+const PEEK_REACH = 0.53;
+/** Seconds to come out, slowly, and to go back, not. */
+const PEEK_OUT = 1.6;
+const PEEK_BACK = 0.3;
+/** Never with the player any nearer than this. */
+const PEEK_NEAREST = 1.8;
 /** Seconds of being looked straight at before it pulls back, and of nobody looking before it gives up. */
 const PEEK_CAUGHT = 0.3;
 const PEEK_HOLD = 6;
@@ -67,20 +73,24 @@ const at = ({ link }: Opening, inward: Vector3, along: Vector3, side: number, y 
 
 /** Somewhere to lean out from that the player can't see behind, but whose edge they can. */
 export function planPeek(world: World, opening: Opening) {
-  const { link, inward, along, doorInside } = opening;
+  const { link, along } = opening;
   const { player } = world;
   const offset = Vector3.Dot(player.position.subtract(link.point), along);
   // The side the player is on hides it best: they see further into the other one.
   const side = Math.abs(offset) < 0.4 ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(offset);
-  if (side < 0 && doorInside) return null;
+  return peekFrom(world, opening, side) ?? peekFrom(world, opening, -side);
+}
 
-  const crouch = 0.35 + Math.random() * 0.75;
-  const feet = at(opening, inward.scale(BEHIND_WALL), along, side * (link.width / 2 + 0.24), -crouch);
-  const hidden = feet.add(new Vector3(0, HEAD_HEIGHT, 0));
-  const out = hidden.add(along.scale(-side * Math.sin(PEEK_LEAN) * HEAD_HEIGHT));
+function peekFrom({ player }: World, opening: Opening, side: number) {
+  const { link, inward, along, doorInside } = opening;
+  if (side < 0 && doorInside) return null;
+  const crouch = Math.random() * 0.75;
+  const feet = at(opening, inward.scale(BEHIND_WALL), along, side * (link.width / 2 + PEEK_ASIDE), -crouch);
+  const hidden = feet.add(new Vector3(0, HEAD_HEIGHT, 0)).subtractInPlace(inward.scale(HEAD_FORWARD));
+  const out = hidden.add(along.scale(-side * PEEK_REACH)).addInPlaceFromFloats(0, -0.06, 0);
   if (player.hasLineOfSight(hidden) || !player.hasLineOfSight(out)) return null;
   // Not if its shoulder would already show.
-  if (player.hasLineOfSight(feet.add(new Vector3(0, HEAD_HEIGHT - 0.45, 0)))) return null;
+  if (player.hasLineOfSight(feet.add(new Vector3(0, HEAD_HEIGHT - 0.35, 0)))) return null;
   return { opening, side, feet, out };
 }
 
@@ -93,20 +103,18 @@ export class Peek implements Glimpse {
   private leaving = false;
 
   constructor(
-    world: World,
+    private world: World,
     private figure: Figure,
     private plan: NonNullable<ReturnType<typeof planPeek>>,
   ) {
     const { opening, feet, side } = plan;
     this.room = opening.room;
-    const other = opening.link.rooms.find((r) => r !== opening.room)!;
-    for (const mesh of figure.meshes) lightIn(other, world.rooms, mesh);
     figure.root.position.copyFrom(feet);
     figure.face(opening.inward.scale(-1));
-    const edge = at(opening, opening.inward.scale(0.04), opening.along, side * (opening.link.width / 2 - 0.02), feet.y + 1.3);
+    const edge = at(opening, opening.inward.scale(0.04), opening.along, side * (opening.link.width / 2 - 0.02), feet.y + 1.05);
     figure.holdEdge(edge, opening.inward);
     this.tip();
-    figure.show();
+    figure.show({ grounded: false });
   }
 
   get head() {
@@ -116,7 +124,12 @@ export class Peek implements Glimpse {
   update(dt: number, looking: boolean) {
     this.age += dt;
     if (looking) this.seenFor += dt;
-    if (this.seenFor > PEEK_CAUGHT || this.age > PEEK_HOLD) this.leaving = true;
+    const near = Vector3.Distance(this.world.player.position, this.head) < PEEK_NEAREST;
+    if (!this.leaving && (this.seenFor > PEEK_CAUGHT || this.age > PEEK_HOLD || near)) {
+      this.leaving = true;
+      // Something to turn around for, when it's already too late.
+      this.world.audio.ghostStep(this.plan.feet);
+    }
     this.lean = Math.min(1, Math.max(0, this.lean + (this.leaving ? -dt / PEEK_BACK : dt / PEEK_OUT)));
     this.tip();
     if (!this.leaving || this.lean > 0) return true;
@@ -130,7 +143,7 @@ export class Peek implements Glimpse {
     // Its own right, when facing out through the opening.
     const right = Vector3.Cross(Vector3.UpReadOnly, opening.inward.scale(-1));
     const toward = Math.sign(Vector3.Dot(right, opening.along.scale(-side)));
-    this.figure.pose(0, toward * PEEK_LEAN * eased);
+    this.figure.pose(toward * PEEK_LEAN * eased, toward * PEEK_CRANE * eased);
   }
 }
 
@@ -166,14 +179,12 @@ export class Crossing implements Glimpse {
   private direction: Vector3;
 
   constructor(
-    world: World,
     private figure: Figure,
     private plan: NonNullable<ReturnType<typeof planCrossing>>,
   ) {
     this.room = plan.room;
     this.length = Vector3.Distance(plan.from, plan.to);
     this.direction = plan.to.subtract(plan.from).normalize();
-    for (const mesh of figure.meshes) lightIn(plan.room, world.rooms, mesh);
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
     figure.pose();
@@ -193,7 +204,6 @@ export class Crossing implements Glimpse {
     if (looking) this.seenFor += dt;
     this.gone += CROSSING_SPEED * dt;
     this.figure.root.position.copyFrom(this.plan.from.add(this.direction.scale(Math.min(this.gone, this.length))));
-    this.figure.pose((this.gone / CROSSING_SPEED) * STRIDE_RATE);
     if (this.gone < this.length) return true;
     this.figure.hide();
     return false;

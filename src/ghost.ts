@@ -1,8 +1,8 @@
 import { Vector3 } from "@babylonjs/core";
-import type { Figure } from "./figure";
+import { CROOKED, type Figure } from "./figure";
 import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
-import { lightIn, type Room } from "./house";
+import type { Room, RoomName } from "./house";
 import type { Ending } from "./notebook";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
@@ -110,14 +110,32 @@ const MAX_LEEWAY = 1.6;
 /** Seconds of a clear look to be sure of something half shown, or of a shadow. */
 const SURE_GLIMPSE = 0.25;
 const SURE_SHADE = 0.4;
+/** How much it favors rooms next to the player's, where it can show itself in part. */
+const NEXT_DOOR = 2;
 /** How near an opening it has to be to use it. */
-const OPENING_REACH = 4;
+const OPENING_REACH = 5;
 /** How often it stands with its back turned, and how long the player can look before it turns or goes. */
 const BACK_TURNED_CHANCE = 0.35;
 const BACK_TURNED_FOR = 1.8;
 
 /** Seconds a figure stays in the corner of the player's eye before it's gone, leaving them unsure. */
 const GLIMPSE = 1.2;
+
+/** How far off it shows itself, and how near the player can come before it's gone. */
+const APPEAR_NEAREST = 3.6;
+const APPEAR_FURTHEST = 10;
+const TOO_NEAR = 2.8;
+const TOO_NEAR_WINDOW = 1.4;
+/** How high off the floor it stands outside a window. */
+const AT_WINDOW = 0.22;
+/** Rooms long enough for it to stand at the far end of with the player in them. */
+const PASSAGES: RoomName[] = ["hallway", "back hall"];
+/** Seconds of a steady look before the lights near it start to fail, and of darkness as it goes. */
+const STEADY_LOOK = 0.35;
+const GONE_DARK = 0.45;
+/** How often it looks for the chance to half show itself, and how likely it is to take one. */
+const CHANCE_EVERY = 0.5;
+const TAKE_CHANCE = 0.5;
 
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
@@ -157,6 +175,8 @@ export class Ghost {
   /** The window it's showing itself outside of, if any. */
   private watching: HouseWindow | null = null;
   private backTurned = false;
+  private nextChance = 0;
+  private nextGutter = 0;
   private glimpse: Glimpse | null = null;
   readonly shade: Shade;
   private shadeNoted = false;
@@ -229,7 +249,8 @@ export class Ghost {
     if (this.pending) this.updatePending(this.pending);
     else this.move(dt);
     this.lastIn.set(this.room, clock.time);
-    if (!this.pending && !this.manifested && clock.time >= this.nextDecision) this.decide();
+    if (!this.pending && !this.manifested) this.takeChances();
+    if (!this.pending && !this.manifested && !this.glimpse && clock.time >= this.nextDecision) this.decide();
   }
 
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
@@ -255,12 +276,14 @@ export class Ghost {
   }
 
   pickDestination() {
+    const { links } = this.world.house;
     const weights = this.world.rooms.map((room) => {
       if (room === this.room) return 0;
       let w = room === this.favorite ? 3 : 1;
       const tempted = this.temptationIn(room) !== null;
       if (tempted) w *= TEMPTED_TO_GO;
       if (room.lit) w *= 0.5;
+      if (links.some((l) => l.rooms.includes(room) && l.rooms.includes(this.world.player.room))) w *= NEXT_DOOR;
       // Enough to bring even a shy one in, despite the player.
       const { approach } = this.temperament;
       if (room === this.world.player.room) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
@@ -287,6 +310,47 @@ export class Ghost {
     return window.curtain.isOpen && distance > 1.5 && distance < 8 && player.hasLineOfSight(window.outside);
   }
 
+  /** Half showing itself depends on where the player happens to be looking, so it's taken when the moment comes. */
+  private takeChances() {
+    const now = this.world.clock.time;
+    if (this.quiet || now < this.nextChance || now < this.started + GRACE) return;
+    this.nextChance = now + CHANCE_EVERY;
+    const ready = ACTIONS.filter((a) => a.opportune && now >= (this.readyAt.get(a.name) ?? 0));
+    const action = ready[Math.floor(Math.random() * ready.length)];
+    if (!action) return;
+    const chance = TAKE_CHANCE * action.score(this) * (this.temperament.likes[action.name] ?? 1) * (action.visible ? this.world.visibility : 1);
+    if (Math.random() < chance) this.perform(action);
+  }
+
+  /**
+   * Somewhere in its room to stand: far from the player, off in a corner or against a wall, and beyond a doorway from them
+   * unless they're both in a passage. Standing in the open in the same room, it's only a figure.
+   */
+  planAppearance() {
+    const { player } = this.world;
+    const { room } = this;
+    if (player.room === room && !PASSAGES.includes(room.name)) return null;
+    let best: { at: Vector3; worth: number } | null = null;
+    for (let i = 0; i < 24; i++) {
+      const at = room.randomPoint();
+      const head = at.add(new Vector3(0, 1.6, 0));
+      const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+      if (distance < APPEAR_NEAREST || distance > APPEAR_FURTHEST || !room.isClear(at, 0.3)) continue;
+      if (!player.hasLineOfSight(head) || !player.hasLineOfSight(at.add(new Vector3(0, 1.1, 0)))) continue;
+      const fromWall = Math.min(at.x - room.minX, room.maxX - at.x, at.z - room.minZ, room.maxZ - at.z);
+      const worth = distance - fromWall * 1.5 + (player.canSee(head) ? 0 : 1) + Math.random();
+      if (!best || worth > best.worth) best = { at, worth };
+    }
+    return best?.at ?? null;
+  }
+
+  appear() {
+    const at = this.planAppearance();
+    if (!at) return;
+    this.position.copyFrom(at);
+    this.manifest();
+  }
+
   planPeek() {
     return this.openings().map((o) => planPeek(this.world, o)).find((p) => p) ?? null;
   }
@@ -302,7 +366,7 @@ export class Ghost {
 
   cross() {
     const plan = this.planCrossing();
-    if (plan) this.startGlimpse(new Crossing(this.world, this.figure, plan));
+    if (plan) this.startGlimpse(new Crossing(this.figure, plan));
   }
 
   private openings() {
@@ -383,12 +447,11 @@ export class Ghost {
     this.backTurned = !outsideOf && Math.random() < BACK_TURNED_CHANCE;
     const at = this.figure.root.position;
     at.copyFrom(this.position);
-    if (outsideOf) at.set(outsideOf.outside.x, -0.15, outsideOf.outside.z);
-    const room = outsideOf ? null : this.room;
-    for (const mesh of this.figure.meshes) lightIn(room, this.world.rooms, mesh);
+    // Outside its feet can't be seen, so its head is put at the height of the player's.
+    if (outsideOf) at.set(outsideOf.outside.x, AT_WINDOW, outsideOf.outside.z);
     this.facePlayer();
-    this.figure.pose();
-    this.figure.show();
+    this.figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED);
+    this.figure.show({ murk: !outsideOf, grounded: !outsideOf });
   }
 
   private updateMood(dt: number) {
@@ -462,9 +525,10 @@ export class Ghost {
 
     const temptation = this.temptationIn(this.room);
     const scores = ACTIONS.map((action) => {
-      if (now < (this.readyAt.get(action.name) ?? 0)) return 0;
+      if (action.opportune || now < (this.readyAt.get(action.name) ?? 0)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
-      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * this.boldness * tempted;
+      const shown = action.visible ? this.world.visibility : 1;
+      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * this.boldness * tempted * shown;
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);
@@ -569,7 +633,9 @@ export class Ghost {
           `Saw a figure ${where}`,
           `Someone was standing ${where}`,
           `There was somebody ${where}`,
-          `Saw someone ${where}. Too tall`,
+          `There was a shape ${where}. I think it was a person`,
+          `Something was ${where}. I couldn't make it out`,
+          `Someone ${where}. The light wouldn't stay on them`,
         ]);
         const sighting = { text, kind: "figure" as const, room, weight: Infinity };
         this.world.notebook.addOnceOver(sighting, { done: () => !this.manifested, after: 1 });
@@ -577,6 +643,7 @@ export class Ghost {
         this.pressure += 0.5;
       }
       this.seenFor += dt;
+      if (this.seenFor > STEADY_LOOK) this.gutter();
     }
     if (this.backTurned && this.seenFor > BACK_TURNED_FOR && this.temperament.aggression > Math.random()) {
       this.backTurned = false;
@@ -586,11 +653,24 @@ export class Ghost {
     }
     const distance = Vector3.Distance(player.position, target);
     const patience = this.backTurned ? BACK_TURNED_FOR : 0.6 + 0.8 * this.temperament.aggression;
-    if (this.seenFor > patience || this.glimpsedFor > GLIMPSE || this.manifestAge > 12 || distance < 1.6) this.vanish();
+    if (this.seenFor > patience || this.glimpsedFor > GLIMPSE || this.manifestAge > 12 || distance < (watching ? TOO_NEAR_WINDOW : TOO_NEAR)) this.vanish();
+  }
+
+  /** The lights near it fail while it's looked at, so it's only ever seen in pieces. */
+  private gutter() {
+    const now = this.world.clock.time;
+    if (now < this.nextGutter) return;
+    this.nextGutter = now + 0.3;
+    this.world.player.flicker.start(0.28);
+    if (!this.watching && this.room.lit) this.room.flicker.start(0.28);
   }
 
   private vanish() {
-    if (this.seenFor > 0) this.world.player.flicker.start(0.5, 0.3);
+    if (this.seenFor > 0) {
+      // Gone by the time there's light to see by.
+      this.world.player.flicker.start(0.1, GONE_DARK);
+      if (!this.watching) this.room.flicker.start(0.1, GONE_DARK);
+    }
     this.manifested = false;
     this.figure.hide();
     this.agitation = Math.max(0, this.agitation - 0.35);

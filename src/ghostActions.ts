@@ -12,8 +12,12 @@ export interface Action {
   cost: number;
   /** Seconds before it can be chosen again. */
   cooldown: number;
+  /** Taken when the moment comes, and not decided on. Its score is then how good the moment is, 0 to 1. */
+  opportune?: boolean;
   /** It shows itself, which players can ask to be warned of. */
   startles?: boolean;
+  /** The ghost itself is seen, whole or as a shadow. The player's "ghost visibility" setting scales these. */
+  visible?: boolean;
   /** How fitting it is right now. 0 means impossible. */
   score(g: Ghost): number;
   /** Does it, and reports what there was to notice. Null when there's nothing, or it's reported later. */
@@ -352,6 +356,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "watch",
+    visible: true,
     cost: 0.8,
     cooldown: 90,
     startles: true,
@@ -368,31 +373,35 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "appear",
+    visible: true,
     cost: 0.9,
     cooldown: 90,
     startles: true,
     score: (g) => {
-      const d = g.playerDistance;
-      if (g.agitation < 0.35 || d < 2.5 || d > 9 || !g.room.isClear(g.position)) return 0;
-      if (!g.world.player.hasLineOfSight(g.head)) return 0;
-      // Better to be found than to pop into view.
-      return g.world.player.canSee(g.head) ? 0.6 : 2;
+      const at = g.agitation < 0.3 ? null : g.planAppearance();
+      if (!at) return 0;
+      const head = at.add(new Vector3(0, 1.6, 0));
+      // Better to be found than to pop into view, and best found by someone on their way there.
+      const coming = !g.world.heart.isStill && g.world.player.isFacing(head, 0.8);
+      return (g.world.player.canSee(head) ? 0.4 : 2.5) * (coming ? 1.5 : 1);
     },
     run: (g) => {
-      g.manifest(); // noted if and when the player sees it
+      g.appear(); // noted if and when the player sees it
       return null;
     },
   },
   {
     name: "peek",
+    visible: true,
+    opportune: true,
     cost: 0.3,
-    cooldown: 45,
+    cooldown: 55,
     score: (g) => {
       const plan = g.planPeek();
       if (!plan) return 0;
       // Best where they might catch it from the corner of their eye, and not where they'd watch it come out.
-      if (g.world.player.isFacing(plan.out, 0.9)) return 0.2;
-      return g.world.player.canSee(plan.out) ? 2 : 0.8;
+      if (g.world.player.isFacing(plan.out, 0.95)) return 0.05;
+      return g.world.player.canSee(plan.out) ? 1 : 0.04;
     },
     run: (g) => {
       g.peek(); // noted if and when the player sees it
@@ -401,13 +410,14 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "cross",
+    visible: true,
     cost: 0.5,
     cooldown: 80,
     score: (g) => {
       const plan = g.agitation < 0.2 ? null : g.planCrossing();
       if (!plan) return 0;
       // Over in a moment, so only worth it with someone looking that way.
-      return g.world.player.canSee(plan.middle) ? 2 : 0;
+      return g.world.player.canSee(plan.middle) ? 7 : 0;
     },
     run: (g) => {
       g.cross(); // noted if and when the player sees it
@@ -416,13 +426,15 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "shadow",
+    visible: true,
+    opportune: true,
     cost: 0.25,
-    cooldown: 50,
+    cooldown: 70,
     score: (g) => {
-      if (g.playerDistance > 7 || g.shade.isShowing) return 0;
+      if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.plan();
       if (!plan) return 0;
-      return g.world.player.canSee(plan.from) || g.world.player.canSee(plan.to) ? 2.2 : 0.4;
+      return g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.25;
     },
     run: (g) => {
       const plan = g.shade.plan();

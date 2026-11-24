@@ -68,7 +68,7 @@ const handset = new Handset(scene, player.camera);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
-const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...figure.meshes];
+const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames)];
 for (const [size, light] of [[1024, player.flashlight], [2048, moon]] as const) {
   const shadows = new ShadowGenerator(size, light);
   shadows.usePercentageCloserFiltering = true;
@@ -201,6 +201,19 @@ applySensitivity();
 sensitivity.addEventListener("input", () => {
   applySensitivity();
   localStorage.setItem("sensitivity", sensitivity.value);
+});
+
+const visibility = document.getElementById("visibility") as HTMLInputElement;
+const visibilityValue = document.getElementById("visibility-value")!;
+visibility.value = localStorage.getItem("visibility") ?? "1";
+const applyVisibility = () => {
+  world.visibility = Number(visibility.value);
+  visibilityValue.textContent = `${world.visibility.toFixed(1)}×`;
+};
+applyVisibility();
+visibility.addEventListener("input", () => {
+  applyVisibility();
+  localStorage.setItem("visibility", visibility.value);
 });
 
 warnScares.checked = localStorage.getItem("warnScares") === "true";

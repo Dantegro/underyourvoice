@@ -1,79 +1,171 @@
-import { Color3, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3, type Mesh } from "@babylonjs/core";
+import { Color3, Effect, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { drawTexture } from "./textures";
 
 /** How high its head is above its feet, standing. */
-export const HEAD_HEIGHT = 1.94;
+export const HEAD_HEIGHT = 1.6;
+/** How far its head hangs in front of its feet. */
+export const HEAD_FORWARD = 0.12;
+/** Its head is never quite straight. */
+export const CROOKED = 0.16;
+/** How far its head goes sideways at full crane. */
+const CRANE_REACH = 0.3;
+const CRANE_FROM = 1.15;
+const AROUND = 24;
 
-/** The ghost's visible form: too tall, too thin, hunched, arms too long. Hidden until the ghost shows itself. */
+/** Height, half width, half depth and how far forward, from the ground up. One unbroken shape, so nothing shows a joint. */
+const RINGS = [
+  [0, 0.11, 0.1, 0],
+  [0.3, 0.13, 0.11, 0],
+  [0.6, 0.155, 0.13, 0],
+  [0.82, 0.18, 0.145, 0],
+  [0.98, 0.17, 0.14, 0.01],
+  [1.12, 0.195, 0.15, 0.02],
+  [1.23, 0.24, 0.155, 0.03],
+  [1.31, 0.255, 0.15, 0.05],
+  [1.37, 0.235, 0.14, 0.065],
+  [1.41, 0.18, 0.13, 0.08],
+  [1.445, 0.12, 0.115, 0.09],
+  [1.48, 0.092, 0.108, 0.1],
+  [1.52, 0.1, 0.115, 0.11],
+  [1.58, 0.122, 0.138, 0.122],
+  [1.65, 0.126, 0.144, 0.125],
+  [1.72, 0.11, 0.125, 0.122],
+  [1.77, 0.075, 0.09, 0.12],
+  [1.8, 0.004, 0.004, 0.12],
+];
+
+Effect.ShadersStore.figureVertexShader = `
+  precision highp float;
+  attribute vec3 position;
+  attribute vec3 normal;
+  uniform mat4 world;
+  uniform mat4 viewProjection;
+  uniform float feet;
+  varying vec3 vPosition;
+  varying vec3 vNormal;
+  varying float vHeight;
+  void main() {
+    vec4 p = world * vec4(position, 1.0);
+    vPosition = p.xyz;
+    vNormal = normalize(mat3(world) * normal);
+    vHeight = p.y - feet;
+    gl_Position = viewProjection * p;
+  }`;
+
+// Black right through, thinning to nothing at the edges and toward the ground, and never quite still.
+Effect.ShadersStore.figureFragmentShader = `
+  precision highp float;
+  uniform vec3 eye;
+  uniform float time;
+  uniform float fade;
+  uniform float ground;
+  varying vec3 vPosition;
+  varying vec3 vNormal;
+  varying float vHeight;
+  float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float noise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  void main() {
+    float facing = abs(dot(normalize(vNormal), normalize(eye - vPosition)));
+    float churn = noise(vPosition * 9.0 + vec3(0.0, -time * 0.7, time * 0.3));
+    float edge = smoothstep(0.1, 0.72, facing + (churn - 0.5) * 0.3);
+    float low = mix(1.0, smoothstep(0.0, 1.05, vHeight + (churn - 0.5) * 0.35), ground);
+    gl_FragColor = vec4(0.0, 0.0, 0.0, edge * low * fade);
+  }`;
+
+/** The ghost's visible form: the shape of a person where the light doesn't reach. Hidden until the ghost shows itself. */
 export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
-  private legs: TransformNode[] = [];
-  private arms: TransformNode[] = [];
+  private body: Mesh;
+  private mat: ShaderMaterial;
+  /** Murk around it, so that even a good look doesn't settle anything. */
+  private murk: Mesh;
   /** Fingers around the edge of a doorway, for peeking. */
   private grip: TransformNode;
+  private crane = 0;
 
   constructor(scene: Scene) {
     this.root = new TransformNode("figure", scene);
-    const mat = new StandardMaterial("figure", scene);
-    mat.diffuseColor = Color3.FromHexString("#0b0a0a");
-    mat.specularColor = Color3.Black();
 
-    const joint = (parent: TransformNode, x: number, y: number, z: number) => {
-      const node = new TransformNode("figure-joint", scene);
-      node.parent = parent;
-      node.position.set(x, y, z);
-      return node;
-    };
-    const add = (mesh: Mesh, parent: TransformNode, x: number, y: number, z: number, tilt = 0, roll = 0) => {
-      mesh.parent = parent;
-      mesh.position.set(x, y, z);
-      mesh.rotation.set(tilt, 0, roll);
-      mesh.material = mat;
-      mesh.isPickable = false;
-      mesh.receiveShadows = true;
-      this.meshes.push(mesh);
-      return mesh;
-    };
-    const limb = (length: number, top: number, bottom: number) =>
-      MeshBuilder.CreateCylinder("figure-limb", { height: length, diameterTop: top, diameterBottom: bottom, tessellation: 12 }, scene);
-    const round = (x: number, y: number, z: number) =>
-      MeshBuilder.CreateSphere("figure-part", { diameterX: x, diameterY: y, diameterZ: z, segments: 12 }, scene);
+    this.mat = new ShaderMaterial("figure", scene, "figure", {
+      attributes: ["position", "normal"],
+      uniforms: ["world", "viewProjection", "eye", "time", "fade", "feet", "ground"],
+      needAlphaBlending: true,
+    });
+    this.mat.backFaceCulling = true;
+    this.mat.setFloat("fade", 1);
+    this.mat.setFloat("ground", 1);
+    let time = 0;
+    this.mat.onBindObservable.add(() => {
+      time += scene.getEngine().getDeltaTime() / 1000;
+      this.mat.setFloat("time", time);
+      this.mat.setFloat("feet", this.root.position.y);
+      this.mat.setVector3("eye", scene.activeCamera!.globalPosition);
+    });
 
-    // It faces +z. The back curves forward, so the head hangs in front of the chest.
-    add(limb(0.66, 0.32, 0.2), this.root, 0, 1.3, 0.04, 0.2);
-    add(round(0.3, 0.34, 0.2), this.root, 0, 1.0, -0.02);
-    add(round(0.5, 0.24, 0.26), this.root, 0, 1.6, 0.1, 0.35);
-    add(limb(0.28, 0.07, 0.1), this.root, 0, 1.75, 0.19, 0.6);
-    add(round(0.19, 0.31, 0.22), this.root, 0.03, 1.94, 0.28, 0.3, -0.38);
+    this.body = MeshBuilder.CreateRibbon("figure-body", { pathArray: this.paths(0), closePath: true, updatable: true }, scene);
+    this.body.parent = this.root;
+    this.body.material = this.mat;
+    this.body.isPickable = false;
+    // Its bounds don't follow its bending.
+    this.body.alwaysSelectAsActiveMesh = true;
 
-    for (const side of [-1, 1]) {
-      const hip = joint(this.root, side * 0.09, 1.02, 0);
-      add(limb(1.02, 0.12, 0.06), hip, 0, -0.51, 0);
-      add(round(0.14, 0.2, 0.14), hip, 0, -0.02, 0);
-      this.legs.push(hip);
+    this.murk = MeshBuilder.CreatePlane("figure-murk", { width: 1.9, height: 2.6 }, scene);
+    this.murk.parent = this.root;
+    this.murk.position.set(0, 1.0, 0);
+    this.murk.billboardMode = Mesh.BILLBOARDMODE_Y;
+    this.murk.isPickable = false;
+    const murkMat = new StandardMaterial("figure-murk", scene);
+    murkMat.diffuseColor = murkMat.specularColor = murkMat.emissiveColor = Color3.Black();
+    murkMat.disableLighting = true;
+    murkMat.opacityTexture = drawTexture(
+      scene,
+      "murk",
+      128,
+      128,
+      (c, w, h) => {
+        c.clearRect(0, 0, w, h);
+        const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        g.addColorStop(0, "rgba(0,0,0,0.75)");
+        g.addColorStop(0.45, "rgba(0,0,0,0.4)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = g;
+        c.fillRect(0, 0, w, h);
+      },
+      true,
+    );
+    this.murk.material = murkMat;
 
-      const shoulder = joint(this.root, side * 0.25, 1.62, 0.1);
-      shoulder.rotation.z = side * 0.07;
-      add(limb(0.66, 0.085, 0.06), shoulder, 0, -0.33, 0);
-      add(round(0.13, 0.16, 0.14), shoulder, 0, -0.01, 0);
-      const elbow = joint(shoulder, 0, -0.66, 0);
-      elbow.rotation.x = -0.18;
-      add(limb(0.68, 0.06, 0.04), elbow, 0, -0.34, 0);
-      add(round(0.065, 0.065, 0.065), elbow, 0, 0, 0);
-      for (let i = 0; i < 4; i++) add(limb(0.2, 0.018, 0.008), elbow, (i - 1.5) * 0.02, -0.76, 0, -0.1, (i - 1.5) * 0.12);
-      this.arms.push(shoulder);
-    }
-
+    const fingers = new StandardMaterial("figure-fingers", scene);
+    fingers.diffuseColor = fingers.specularColor = fingers.emissiveColor = Color3.Black();
+    fingers.disableLighting = true;
     this.grip = new TransformNode("figure-grip", scene);
     for (let i = 0; i < 4; i++) {
       // Across the edge, from behind the wall around to the face of it.
-      add(limb(0.17, 0.022, 0.015), this.grip, 0, i * 0.032, 0, 0, Math.PI / 2 + (i - 1.5) * 0.09);
+      const finger = MeshBuilder.CreateCylinder("figure-finger", { height: 0.15, diameterTop: 0.02, diameterBottom: 0.012, tessellation: 8 }, scene);
+      finger.parent = this.grip;
+      finger.position.y = i * 0.03;
+      finger.rotation.z = Math.PI / 2 + (i - 1.5) * 0.1;
+      finger.material = fingers;
+      finger.isPickable = false;
+      this.meshes.push(finger);
     }
+    this.meshes.push(this.body, this.murk);
     this.hide();
   }
 
-  show() {
+  /** `grounded` thins it out toward the floor, for when its feet would show. */
+  show({ murk = false, grounded = true } = {}) {
     this.root.setEnabled(true);
+    this.murk.setEnabled(murk);
+    this.mat.setFloat("ground", grounded ? 1 : 0);
+    this.fade(1);
   }
 
   hide() {
@@ -82,26 +174,37 @@ export class Figure {
     this.pose();
   }
 
+  /** 1 is as solid as it gets. */
+  fade(level: number) {
+    this.mat.setFloat("fade", level);
+    this.murk.visibility = level;
+  }
+
   /** Turns to face along a horizontal direction. */
   face(direction: Vector3) {
     this.root.rotation.y = Math.atan2(direction.x, direction.z);
   }
 
-  /** `stride` swings its legs, 0 for standing. `lean` tips it sideways from the feet, toward its own right. */
-  pose(stride = 0, lean = 0) {
+  /** `lean` tips it sideways from the feet and `crane` bends its neck, both toward its own right. */
+  pose(lean = 0, crane = 0) {
     this.root.rotation.z = -lean;
-    this.legs.forEach((leg, i) => (leg.rotation.x = Math.sin(stride) * 0.42 * (i ? 1 : -1)));
-    // Its arms hardly swing.
-    this.arms.forEach((arm, i) => (arm.rotation.x = -0.06 + Math.sin(stride) * 0.08 * (i ? -1 : 1)));
+    if (crane === this.crane) return;
+    this.crane = crane;
+    MeshBuilder.CreateRibbon("figure-body", { pathArray: this.paths(crane), closePath: true, instance: this.body });
   }
 
   /** Where its head is. */
   get head() {
     const r = this.root.rotation;
-    const up = Math.cos(r.z) * HEAD_HEIGHT;
-    const right = -Math.sin(r.z) * HEAD_HEIGHT;
-    const { x, y, z } = this.root.position;
-    return new Vector3(x + Math.cos(r.y) * right, y + up, z - Math.sin(r.y) * right);
+    const x = this.crane * CRANE_REACH;
+    const right = Math.cos(r.z) * x - Math.sin(r.z) * HEAD_HEIGHT;
+    const up = Math.sin(r.z) * x + Math.cos(r.z) * HEAD_HEIGHT;
+    const p = this.root.position;
+    return new Vector3(
+      p.x + Math.cos(r.y) * right + Math.sin(r.y) * HEAD_FORWARD,
+      p.y + up,
+      p.z - Math.sin(r.y) * right + Math.cos(r.y) * HEAD_FORWARD,
+    );
   }
 
   /** Puts its fingers around an edge, pointing along `across`. */
@@ -111,7 +214,17 @@ export class Figure {
     this.grip.setEnabled(true);
   }
 
-  letGo() {
-    this.grip.setEnabled(false);
+  /** Rings up the body, the upper ones pushed sideways and tilted as it cranes. */
+  private paths(crane: number) {
+    return RINGS.map(([y, width, depth, forward]) => {
+      const t = Math.max(0, (y - CRANE_FROM) / (HEAD_HEIGHT - CRANE_FROM));
+      const aside = crane * CRANE_REACH * Math.min(1.2, t * t);
+      const tilt = crane * 0.9 * Math.min(1, t);
+      return Array.from({ length: AROUND }, (_, i) => {
+        const a = (i / AROUND) * Math.PI * 2;
+        const x = Math.cos(a) * width;
+        return new Vector3(aside + x * Math.cos(tilt), y - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t, forward + Math.sin(a) * depth);
+      });
+    });
   }
 }

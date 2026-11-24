@@ -28,6 +28,9 @@ const MOVING = 0.5;
 /** Metres per second. Walking is about 3, so a runner who stops drops below this almost at once. */
 const RUNNING = 2;
 
+/** Frightened, and not just out of breath. */
+const SCARED = 0.4;
+
 /** Below this fright the heart isn't heard at all. */
 const AUDIBLE_ABOVE = 0.02;
 
@@ -53,6 +56,10 @@ export class Heart {
     // Being winded only shows once they stop.
     const winded = this.isRunning ? 0 : this.exertion * EXERTION_SHARE;
     return Math.max(fear, winded);
+  }
+
+  get isScared() {
+    return this.intensity >= SCARED;
   }
 
   get bpm() {

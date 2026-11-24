@@ -16,6 +16,7 @@ export interface Order {
 }
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
@@ -52,6 +53,76 @@ const QUESTIONS = [
   "Anyone in there with you?",
 ];
 
+/** Asked instead of those, the more they've been told. */
+const UNEASY_QUESTIONS = [
+  "Talk to me. I don't like how quiet you are.",
+  "I need to hear your voice. What's happening?",
+  "I've read back everything you've told me. What else?",
+  "I keep checking this thing is on. What have you got?",
+  "Is anything else happening in there?",
+];
+
+/** Asking after something the player told them. */
+const RECALLING = (what: string) => [
+  `Anything more about ${what}?`,
+  `You told me about ${what}. Has it happened again?`,
+  `Can't stop thinking about ${what}. What's happening now?`,
+];
+const RECALL_CHANCE = 0.35;
+
+/** What dispatch calls things they've been told about before. */
+const NAMES: Partial<Record<EntryKind, string>> = {
+  footsteps: "footsteps",
+  knock: "that knocking",
+  door: "the doors",
+  lights: "the lights",
+  radio: "that radio",
+  walkie: "a voice on this channel",
+  throw: "things being thrown",
+  flashlight: "your flashlight",
+  window: "the windows",
+  curtain: "the curtains",
+  figure: "someone in there",
+  exit: "the front door",
+};
+
+const TOLD_TWICE = (what: string) => [
+  `That's twice you've told me about ${what}.`,
+  `${cap(what)}, again. I'm writing the times down now.`,
+  `You told me about ${what} before. Is it the same, or worse? ...Okay.`,
+];
+const TOLD_OFTEN = (what: string, times: string) => [
+  `I've got ${what} down ${times} tonight.`,
+  `${cap(what)}, again. It isn't going to stop, is it?`,
+  `I'm running out of ways to write down ${what}.`,
+];
+const TIMES = ["", "once", "twice", "three times", "four times", "five times"];
+const REMEMBER_CHANCE = 0.75;
+
+/** What two things the player told them might add up to, in either order. Each is only said once. */
+const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
+  { kinds: ["footsteps", "door"], line: "Footsteps and doors. So it's going from room to room." },
+  { kinds: ["footsteps", "knock"], line: "Footsteps and knocking. Could be the same somebody." },
+  { kinds: ["footsteps", "figure"], line: "Then the footsteps belong to somebody." },
+  { kinds: ["lights", "flashlight"], line: "The lights, and your flashlight. It wants it dark." },
+  { kinds: ["radio", "walkie"], line: "A voice on that radio, and one on here. It's got something to say." },
+  { kinds: ["window", "curtain"], line: "Windows and curtains. Somebody wants to look out. Or in." },
+  { kinds: ["knock", "window"], line: "Knocking, and the windows. Is it trying to get in, or out?" },
+  { kinds: ["throw", "figure"], line: "Someone in there, and things being thrown. Keep your distance, officer." },
+  { kinds: ["door", "exit"], line: "The other doors, and the front one too. It knows where you came in." },
+];
+const CONNECT_CHANCE = 0.75;
+
+/** What makes dispatch uneasy twice as fast. */
+const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit"]);
+const UNEASY_AFTER = 6;
+
+/** Said first, when they can hear that the player is frightened. */
+const STEADYING = ["You're breathing hard.", "Slow down.", "Breathe first.", "Easy. I'm here.", "I can hear it in your voice."];
+const STEADY_CHANCE = 0.6;
+
+const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afraid of that.", "That's not the first one you've told me about."];
+
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   footsteps: [
@@ -81,9 +152,9 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   lights: [
     "Copy. Power company shows no faults on that street.",
     "Copy. Keep that flashlight close.",
-    "Power to that house was cut off in spring, officer.",
+    "Nobody else in there to flip a switch, officer.",
     "Copy. If they go out, stay where you are.",
-    "Nobody's paid that bill in years. Keep moving.",
+    "At least there's power. Keep moving.",
     "Copy. Somebody's home, then. Be careful.",
   ],
   radio: [
@@ -270,14 +341,22 @@ const COMPANY = [
   "You'll laugh about this one. Maybe.",
 ];
 
+/** Mostly they keep it light, to be a comfort. */
+const UNEASY_COMPANY_CHANCE = 0.4;
+
 /** Added when dispatch heard it recently enough to compare. */
 const CLOSER = ["It's closer than before.", "That's nearer than last time.", "Whatever that was, it's come closer."];
 const FURTHER = ["It's further off than before.", "That's fainter than last time.", "It's moved away from you."];
 const SAME = ["Same as before.", "It hasn't gone anywhere.", "Still there."];
 
-/** The other end of the walkie-talkie. Knows things the player can't: the house's history, and what it hears. */
+/**
+ * The other end of the walkie-talkie. Knows things the player can't: the house's history, and what it hears. Anything
+ * remembered comes from what the player told them, so that it gives nothing away about what's real.
+ */
 export class Dispatch {
-  private told = 0;
+  private reports: Entry[] = [];
+  private connected = new Set<string>();
+  private lockedInBefore = false;
   private warnings = new Map<Room, Warning>();
   /** True things about this visit's ghost, in the order they'll come up. */
   private clues: string[];
@@ -318,34 +397,92 @@ export class Dispatch {
   }
 
   question() {
-    return vary("question", QUESTIONS);
+    const last = this.reports.at(-1);
+    const what = last && NAMES[last.kind];
+    if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what));
+    return this.isUneasy() ? vary("question uneasy", UNEASY_QUESTIONS) : vary("question", QUESTIONS);
   }
 
   reactTo(entry: Entry) {
-    this.told++;
-    return vary(`react ${entry.kind}`, REACTIONS[entry.kind] ?? OTHER_REACTIONS);
+    const line = this.remember(entry);
+    return this.world.heart.isScared && Math.random() < STEADY_CHANCE ? `${vary("steadying", STEADYING)} ${line}` : line;
+  }
+
+  /** Takes in what they've been told, and answers with the rest of it in mind. */
+  private remember(entry: Entry) {
+    const { kind } = entry;
+    if (this.reports.includes(entry)) {
+      return vary("told already", ["You said. I've got it down.", "I know. I haven't stopped thinking about it.", "Copy. It's in the log already."]);
+    }
+    const connection = this.connect(kind);
+    const times = this.timesTold(kind) + 1;
+    this.reports.push(entry);
+    if (times > 1 && Math.random() < REMEMBER_CHANCE) {
+      const what = NAMES[kind] ?? "that";
+      return times === 2 ? vary("told twice", TOLD_TWICE(what)) : vary("told often", TOLD_OFTEN(what, TIMES[times] ?? "more times than I'd like"));
+    }
+    if (times === 1 && connection && Math.random() < CONNECT_CHANCE) {
+      this.connected.add(connection.line);
+      return connection.line;
+    }
+    return vary(`react ${kind}`, REACTIONS[kind] ?? OTHER_REACTIONS);
+  }
+
+  private connect(kind: EntryKind) {
+    return CONNECTIONS.find(({ kinds, line }) => {
+      if (!kinds.includes(kind) || this.connected.has(line)) return false;
+      return this.timesTold(kinds[0] === kind ? kinds[1] : kinds[0]) > 0;
+    });
+  }
+
+  private timesTold(kind: EntryKind) {
+    return this.reports.filter((r) => r.kind === kind).length;
+  }
+
+  /** Likelier the more they've been told, so their tone shifts bit by bit. */
+  private isUneasy() {
+    const worry = this.reports.reduce((sum, r) => sum + (ALARMING.has(r.kind) ? 2 : 1), 0);
+    return Math.random() < worry / UNEASY_AFTER;
   }
 
   reactToNothing() {
+    if (this.world.heart.isScared) return vary("react nothing scared", ["That's not what your voice says.", "You don't sound like nothing. All right.", "Nothing. Okay. Then breathe."]);
+    if (this.isUneasy()) return vary("react nothing uneasy", ["Good. Tell me the second that changes.", "I'd like to believe that. Copy.", "Nothing new, you mean. Copy."]);
     return vary("react nothing", ["Copy. Keep looking.", "Copy that. Stay sharp.", "All right. Don't get comfortable.", "Copy. Quiet's good. Usually.", "Good. Let's keep it that way.", "Copy. You'd tell me, though, right?"]);
   }
 
   lookingInto() {
+    if (this.isUneasy()) return vary("looking into uneasy", ["There's more in here than I thought. Give me a minute.", "I'm pulling everything we've got on that house.", "Somebody should have flagged this. I'm going back through it."]);
     return vary("looking into", ["I'll see what else is on file.", "Let me dig through the old reports.", "Give me a minute, I'll pull the file again."]);
   }
 
   company() {
     const { heart, player } = this.world;
-    if (heart.intensity > 0.6) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here."]);
+    if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here."]);
     if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
+    if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
+      return vary("company uneasy", ["I keep going over what you told me.", "I've got your log up here. It's getting long.", "If you walked out now, I'd back you up."]);
+    }
     return vary("company", COMPANY);
   }
 
+  companyStart() {
+    if (this.world.heart.isScared) return vary("company start scared", ["I'm here. I can hear you. Breathe.", "Okay. I've got you. Just listen to my voice."]);
+    return vary("company start", ["I'm right here. Take your time.", "You got it. I'm not going anywhere.", "Sure. Talk, or don't. I'm here."]);
+  }
+
+  companyEnd() {
+    if (this.world.heart.isScared) return vary("company end scared", ["I have to take this. Keep breathing, and call me.", "I don't want to, but I've got to go. Call me right back."]);
+    return vary("company end", ["I've got another call. Shout if you need me.", "I have to take this one. Call if you need me.", "Got to go for a minute. You're all right."]);
+  }
+
   quiet() {
+    if (this.world.heart.isScared) return vary("quiet scared", ["Hold your breath if you can. Listening.", "Easy. Stand still, and let me hear the house."]);
     return vary("quiet", ["Quiet a second. I'm listening.", "Hold still, and hold the button down.", "Okay. Don't move. Listening.", "Turning you up. Not a sound."]);
   }
 
   onlyYou() {
+    if (this.world.heart.isScared) return vary("only you scared", ["All I can hear is you breathing. Stand still for me.", "You're shaking the mic. Stop moving and try again."]);
     return vary("only you", ["All I can hear is you. Stand still and ask me again.", "That's just your boots. Stop moving and try again.", "Can't hear past you. Keep still next time."]);
   }
 
@@ -391,6 +528,7 @@ export class Dispatch {
         ? vary("hear far moving", ["Something's moving. Not close.", "Steps, I think. A long way in.", "Something's on the move in there. Not near you.", "Somebody's walking around in there. Not by you."])
         : vary("hear far", ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."]);
     }
+    if (this.world.heart.isScared) return vary("hear nothing scared", ["Just you. And your heart.", "Nothing but your breathing. It's loud.", "There's only you on here. Slow it down."]);
     return vary("hear nothing", ["Just you.", "Nothing. Only you.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
   }
 
@@ -438,11 +576,17 @@ export class Dispatch {
     return pick(areas);
   }
 
-  aboutFigure() {
-    return vary("described", DESCRIBED[this.ghost.temperament.name]);
+  aboutFigure(entry: Entry) {
+    const line = vary("described", DESCRIBED[this.ghost.temperament.name]);
+    if (this.reports.includes(entry)) return line;
+    const again = this.timesTold("figure") > 0;
+    this.reports.push(entry);
+    return again ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
   }
 
   aboutLockedIn() {
+    if (this.lockedInBefore) return vary("locked in again", ["Again? It let go before. It will now. Keep trying.", "Same as last time. Wait it out, then pull.", "I know. I'm here. It let go last time."]);
+    this.lockedInBefore = true;
     return vary("locked in", LOCKED_IN);
   }
 
@@ -490,7 +634,7 @@ export class Dispatch {
         check: () => this.world.windows.every((w) => w.spec.room !== room || (!w.isOpen && !w.isMoving)),
       });
     }
-    if (this.told >= 2) {
+    if (this.reports.length >= 2) {
       const room = pick(elsewhere);
       options.push({
         line: vary("order wait", [`If you're up to it, wait in the ${room.name} for twenty seconds. Just listen.`, `Try something for me. Twenty seconds in the ${room.name}. Don't do anything.`]),
