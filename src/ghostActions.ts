@@ -1,10 +1,11 @@
 import { Vector3 } from "@babylonjs/core";
 import type { Ghost, Omen } from "./ghost";
 import type { Room } from "./house";
+import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
 import { vary } from "./vary";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow";
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure";
 
 export interface Action {
   name: ActionName;
@@ -68,6 +69,13 @@ function viewInto(g: Ghost, room: Room) {
 }
 
 const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.roomAt(i.mesh.position) === g.room);
+
+/** Seconds into the visit before it speaks for them, and before it speaks for dispatch. */
+const FIRST_CALL = 75;
+const FIRST_LURE = 150;
+const MAX_LURES = 2;
+/** Things it has to have heard dispatch say, to sound like them. */
+const ENOUGH_HEARD = 3;
 
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
 
@@ -223,6 +231,57 @@ export const ACTIONS: Action[] = [
         ["That voice on my walkie-talkie again", "My walkie-talkie again. Not dispatch"],
       );
       return { at: g.world.player.position, heard, sound: 1.5, ending: { after: duration + 0.2 } };
+    },
+  },
+  {
+    // In the player's voice, which they can't hear. What they can notice is the radio keying itself, and dispatch answering.
+    name: "call",
+    cost: 0.2,
+    cooldown: 70,
+    score: (g) => {
+      const { walkie, testimony, past, player, clock } = g.world;
+      if (testimony.isOver || clock.time - (player.enteredAt ?? Infinity) < FIRST_CALL) return 0;
+      // While they listen to their log, it can put one more line on it.
+      if (walkie.canAddToTape) return testimony.interrupted || g.agitation < 0.3 ? 0 : g.playerInRoom ? 8 : 3;
+      if (!walkie.canCallIn) return 0;
+      // It wants to be heard most when they're where it happened.
+      return (0.8 + 1.2 * g.agitation) * (player.room === past.place ? 2.5 : 1);
+    },
+    run: (g) => {
+      const { walkie, testimony } = g.world;
+      if (walkie.canAddToTape) {
+        walkie.addToTape(testimony.call(g, true));
+        return null;
+      }
+      testimony.call(g);
+      const duration = walkie.callIn();
+      const heard = note(
+        g,
+        "call",
+        "keyed",
+        ["My radio keyed itself", "My walkie-talkie clicked. I didn't touch it", "Something held my radio's button down"],
+        ["My radio keyed itself again"],
+      );
+      return { at: g.world.player.position, heard, sound: 1.6, ending: { after: duration } };
+    },
+  },
+  {
+    // In dispatch's voice, which the player can hear. Nothing is noted unless they do as they're told.
+    name: "lure",
+    cost: 0.2,
+    cooldown: 120,
+    score: (g) => {
+      const { walkie, player, clock } = g.world;
+      if (g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
+      if (clock.time - (player.enteredAt ?? Infinity) < FIRST_LURE || !g.world.isIndoors(player.position)) return 0;
+      return 0.6 + g.agitation;
+    },
+    run: (g) => {
+      const options = Lure.options(g);
+      g.lure = new Lure(g.world, g, options[Math.floor(Math.random() * options.length)]);
+      g.lures++;
+      g.world.walkie.impersonate(g.lure.line);
+      return null;
     },
   },
   {

@@ -1,10 +1,18 @@
 /** Game time in seconds. Delays run on this rather than setTimeout so the ghost can be simulated faster than real time. */
 export class Clock {
   time = 0;
+  /** Minutes past midnight when the visit starts. */
+  private readonly began = 65 + Math.floor(Math.random() * 130);
   private pending: { at: number; run: () => void }[] = [];
 
   after(seconds: number, run: () => void) {
     this.pending.push({ at: this.time + seconds, run });
+  }
+
+  /** What a clock would say, then or now. */
+  timeOfNight(time = this.time) {
+    const minutes = this.began + Math.floor(time / 60);
+    return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
   }
 
   update(dt: number) {

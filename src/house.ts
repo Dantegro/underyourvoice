@@ -9,7 +9,7 @@ const HEIGHT = 2.7;
 const DOOR_HEIGHT = 2.1;
 const THICK = 0.2;
 const SILL = 0.95;
-const LAMP_INTENSITY = 0.55;
+const LAMP_INTENSITY = 0.65;
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
 const GLOW = new Color3(1, 0.85, 0.62);
@@ -263,8 +263,8 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const corner = (along: Axis, p: number, y: number, q: number): Vec => (along === "x" ? [p, y, q] : [q, y, p]);
 
   /**
-   * One piece of wall; `at` is its low face. Each side is drawn separately, lit by its own room's lamp, since lamps cast
-   * no shadows and would show through. With only one room, the other side is the outside of the house.
+   * One piece of wall; `at` is its low face. Each side is drawn separately, lit by its own room's lamp, since walls
+   * don't stop lamps and they'd show through. With only one room, the other side is the outside of the house.
    */
   const wall = (along: Axis, at: number, from: number, to: number, between: Room[], y1 = 0, y2 = HEIGHT) => {
     hiddenBox("wall", corner(along, from, y1, at), corner(along, to, y2, at + THICK));

@@ -109,8 +109,9 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   k.solid(name, [-w, 0, 0], [w, 0.42, depth]);
   k.solid(name, [-w, 0.42, 0], [w, 0.8, 0.22]);
   for (const x of [-w, w - arm]) k.solid(name, [x, 0.42, 0.22], [x + arm, 0.6, depth]);
-  k.box("cloth", [-w, 0.1, 0.02], [w, 0.3, depth - 0.02], shade(color, 0.75));
-  k.box("cloth", [-w, 0.1, 0], [w, 0.8, 0.18], shade(color, 0.85));
+  // Inset from the arms and each other, so no two faces share a plane and flicker.
+  k.box("cloth", [-w + 0.02, 0.12, 0.02], [w - 0.02, 0.3, depth - 0.02], shade(color, 0.75));
+  k.box("cloth", [-w + 0.01, 0.11, 0], [w - 0.01, 0.8, 0.18], shade(color, 0.85));
   k.rod("cloth", [-w, 0.76, 0.1], [w, 0.76, 0.1], 0.2, color);
   for (const x of [-w, w - arm]) {
     k.box("cloth", [x, 0.1, 0.1], [x + arm, 0.56, depth], color);
@@ -120,7 +121,7 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   const seat = (width - 2 * arm) / seats;
   for (let i = 0; i < seats; i++) {
     const x = -w + arm + i * seat;
-    k.box("cloth", [x + 0.008, 0.28, 0.18], [x + seat - 0.008, 0.42 - rand(0, 0.03), depth + 0.01], shade(color, 1.05));
+    k.box("cloth", [x + 0.008, 0.28, 0.19], [x + seat - 0.008, 0.42 - rand(0, 0.03), depth + 0.01], shade(color, 1.05));
     k.box("cloth", [x + 0.01, 0.4, 0.14], [x + seat - 0.01, 0.76, 0.27], color);
   }
 }

@@ -5,10 +5,12 @@ import type { Clock } from "./clock";
 import type { Door } from "./door";
 import type { Heart } from "./heart";
 import type { House, Room } from "./house";
+import type { Log } from "./log";
 import type { Notebook } from "./notebook";
 import type { Past } from "./past";
 import type { Player } from "./player";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import type { Testimony } from "./testimony";
 import type { Walkie } from "./walkie";
 import type { HouseWindow } from "./window";
 
@@ -44,6 +46,8 @@ export class World {
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
+  testimony!: Testimony;
+  log!: Log;
   walkie!: Walkie;
   /** The player wants to be told before the ghost shows itself. */
   warnsOfScares = false;

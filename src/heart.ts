@@ -38,6 +38,8 @@ const AUDIBLE_ABOVE = 0.02;
 export class Heart {
   /** Someone's on the line with them, which calms them faster. */
   steadied = false;
+  /** Not heard, so that it isn't mistaken for one on the tape. */
+  hushed = false;
   private fright = 0;
   private pounding = false;
   private exertion = 0;
@@ -75,6 +77,12 @@ export class Heart {
     return this.speed < MOVING;
   }
 
+  /** As a recording has it: the faintest can be made out, and so can fright they kept down. */
+  get pulse() {
+    const fear = Math.max(this.intensity, Math.min(1, this.fright));
+    return { bpm: RESTING_BPM + (PEAK_BPM - RESTING_BPM) * fear, strength: 0.6 + 0.4 * fear };
+  }
+
   frighten(amount: number) {
     this.fright = Math.min(MAX_FRIGHT, this.fright + amount);
   }
@@ -101,7 +109,7 @@ export class Heart {
     }
 
     const { clock, audio } = this.world;
-    if (this.intensity > AUDIBLE_ABOVE && clock.time >= this.nextBeat) {
+    if (!this.hushed && this.intensity > AUDIBLE_ABOVE && clock.time >= this.nextBeat) {
       // The faintest beat stays as it was and the pounding one is 15% quieter, scaling smoothly between.
       const intensity = this.intensity;
       audio.heartbeat(intensity * (1 - (0.15 * (intensity - AUDIBLE_ABOVE)) / (1 - AUDIBLE_ABOVE)));

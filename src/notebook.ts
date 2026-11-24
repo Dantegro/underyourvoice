@@ -1,5 +1,4 @@
 import type { Clock } from "./clock";
-import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
 
@@ -27,13 +26,20 @@ interface Event {
   weight: number;
 }
 
-export interface Entry extends Event {
+/** How the officer was at the time, which is also on the tape. */
+export interface Stamp {
+  from: RoomName;
+  pulse: { bpm: number; strength: number };
+}
+
+export interface Entry extends Event, Stamp {
   time: number;
 }
 
 /** What the officer has personally seen and heard. New entries show briefly on screen. */
 export class Notebook {
   readonly entries: Entry[] = [];
+  stamp!: () => Stamp;
   private pending: { event: Event; ending: Ending; doneAt?: number }[] = [];
 
   constructor(
@@ -80,9 +86,11 @@ export class Notebook {
   }
 
   private add(event: Event) {
-    const entry = { ...event, time: this.clock.time };
+    const entry = { ...event, ...this.stamp(), time: this.clock.time };
     this.entries.push(entry);
-    this.element.textContent = entry.text;
+    const time = document.createElement("time");
+    time.textContent = this.clock.timeOfNight();
+    this.element.replaceChildren(time, entry.text);
     this.element.classList.add("show");
     this.clock.after(SHOW_FOR, () => {
       if (this.entries.at(-1) === entry) this.element.classList.remove("show");
@@ -90,34 +98,7 @@ export class Notebook {
   }
 }
 
-/** End-of-visit screen: what the player witnessed, then what was really in there. */
-export function showReport(element: HTMLElement, notebook: Notebook, ghost: Ghost, from: number, to: number) {
-  const add = (parent: HTMLElement, tag: string, text: string) => {
-    const child = document.createElement(tag);
-    child.textContent = text;
-    parent.append(child);
-    return child;
-  };
-  const page = add(element, "div", "");
-  add(page, "h1", "Incident report");
-  add(page, "p", `Time inside: ${formatTime(to - from)}. Incidents witnessed: ${notebook.entries.length}.`);
-
-  const list = add(page, "ul", "");
-  for (const entry of notebook.entries) {
-    const row = add(list, "li", "");
-    add(row, "time", formatTime(entry.time - from));
-    row.append(entry.text);
-  }
-  if (notebook.entries.length === 0) add(page, "p", "Nothing unusual to report.");
-
-  add(page, "p", `Whatever is in there is ${ghost.temperament.name}. It keeps to the ${ghost.favorite.name}.`);
-  add(page, "p", ghost.world.past.truth);
-  // Reloading is the simplest clean slate: new ghost, house put back as it was.
-  add(page, "button", "Go back in").addEventListener("click", () => location.reload());
-  element.hidden = false;
-}
-
-function formatTime(seconds: number) {
+export function formatTime(seconds: number) {
   const s = Math.floor(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

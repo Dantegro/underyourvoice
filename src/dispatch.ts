@@ -3,6 +3,7 @@ import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
+import { OPEN_QUESTIONS } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -85,6 +86,8 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   curtain: "the curtains",
   figure: "someone in there",
   exit: "the front door",
+  call: "your radio keying itself",
+  lure: "it getting that close",
 };
 
 const TOLD_TWICE = (what: string) => [
@@ -126,6 +129,8 @@ const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afr
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
+  lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
+  call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
     "Copy. You're the only unit on scene.",
     "Copy. There's nobody else on that call, officer.",
@@ -257,6 +262,8 @@ const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<ActionName, string[]> = {
+  lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
+  call: ["The last officer we sent there denied half his own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
   knock: ["One caller kept asking who was knocking.", "There's a list here of times. All of them say: knocked again."],
   door: ["Last tenants took half the doors off before they left.", "Landlord replaced the hinges in there twice."],
@@ -282,7 +289,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow">;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure">;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -388,7 +395,11 @@ export class Dispatch {
     const { temperament, favorite } = ghost;
     const likes = Object.entries(temperament.likes) as [ActionName, number][];
     const habit = likes.sort((a, b) => b[1] - a[1])[0][0];
-    this.clues = [pick(AREA_CLUES(this.areaOf(favorite))), pick(TEMPERAMENT_CLUES[temperament.name]), pick(HABIT_CLUES[habit])];
+    this.clues = [
+      vary("clue area", AREA_CLUES(this.areaOf(favorite))),
+      vary(`clue ${temperament.name}`, TEMPERAMENT_CLUES[temperament.name]),
+      vary(`clue ${habit}`, HABIT_CLUES[habit]),
+    ];
     this.clues.sort(() => Math.random() - 0.5);
     // Who lived there comes up first, and what happened somewhere after.
     const { lived, happened } = world.past;
@@ -410,7 +421,7 @@ export class Dispatch {
   }
 
   opening() {
-    return pick(OPENINGS);
+    return vary("opening", OPENINGS);
   }
 
   question() {
@@ -530,6 +541,42 @@ export class Dispatch {
     if (distance < NEXT_TO_YOU && Math.random() < STARTLED_CHANCE) return vary("overheard close", OVERHEARD_CLOSE);
     if (heart.isScared && Math.random() < STARTLED_CHANCE) return vary("overheard scared", OVERHEARD_SCARED);
     return vary(`overheard ${kind}`, lines);
+  }
+
+  startLog() {
+    if (this.world.log.lines.some((l) => l.heard)) return vary("log again", ["Here's what's new. Stop me if it isn't you.", "Rolling. Same as before, tell me if any of it's wrong."]);
+    return vary("log", ["Here's your log so far. Stop me if any of it isn't you.", "I've got you on tape. Listen, and stop me if it isn't you."]);
+  }
+
+  /** Where it leaves them. */
+  afterLog() {
+    const { known, missing } = this.world.log;
+    const list = (pieces: typeof known) => pieces.map((p) => OPEN_QUESTIONS[p]).join(", or ");
+    if (missing.length === 0) return "That's everything. Who it was, what happened, and where. You can come out now, 12.";
+    if (known.length === 0) return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
+    return `That's all that's new. So we know ${known.map((p) => OPEN_QUESTIONS[p]).join(" and ")}. We don't know ${list(missing)}.`;
+  }
+
+  /** Answering something the player never said. */
+  copy() {
+    return vary("copy", [`Copy, 12. Logged at ${this.world.clock.timeOfNight()}.`, "Copy that, 12.", "Copy. I've got that down.", "Copy, 12. You sound tired.", "Say again? ...No, I got it. Copy.", "Copy that. Didn't sound like you for a second.", "Logged. You all right in there?"]);
+  }
+
+  /** The player says it wasn't them. */
+  itWasYou() {
+    return vary("it was you", ["It was you. Your voice, your call sign. Are you all right?", "I've got it on tape, officer. Ask me for your log and I'll play it.", "You keyed up and you talked. It's on your log, if you want to hear it.", "Then who did I just talk to? ...It was you."]);
+  }
+
+  /** The player asks whether that last call was them. */
+  thatWasMe() {
+    return vary("that was me", ["That was me. Why, who else would it be?", "Yes, that was me. You all right?", "That was me, officer. I'm right here."]);
+  }
+
+  /** It wasn't. From here on they prove it. `since` is when they last spoke. */
+  thatWasNotMe(since: string, warned: boolean) {
+    if (warned) return vary("not me again", [`No. I've said nothing since ${since}. It had the time wrong, didn't it?`, `That wasn't me. Not since ${since}. Don't do what it says.`]);
+    const line = vary("not me", [`No. I haven't said a word since ${since}. What did it tell you?`, `Officer, I've been quiet since ${since}.`, `That wasn't me. I last spoke at ${since}.`]);
+    return `${line} From now on I'll give the time first. If it's wrong, it isn't me.`;
   }
 
   /** The ghost spoke while they were listening. */

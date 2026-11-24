@@ -1,0 +1,257 @@
+import type { GameAudio } from "./audio";
+import { MAX_MISTAKES, type Log, type LogLine } from "./log";
+import type { Call } from "./testimony";
+import { vary } from "./vary";
+import type { Reply, Walkie } from "./walkie";
+import type { World } from "./world";
+
+/** Seconds the tape runs on after each line, in which the player can still disown it. */
+const PAUSE = 2.8;
+const BEAT = 0.9;
+/** Seconds between the two thumps of a beat. */
+const SECOND_THUMP = 0.22;
+/**
+ * What the ghost makes of a heart, once it's been caught without one. Always wrong in its rhythm, so that the light on the
+ * radio shows it too: when each beat's thumps come, and the seconds from each beat to the next.
+ */
+const IMITATIONS = {
+  single: {
+    thumps: [0],
+    gap: () => 0.72,
+    why: ["One thump at a time. That's not how a heart goes. It's out.", "That's half a heartbeat, over and over. Something's learning. Struck."],
+  },
+  triple: {
+    thumps: [0, 0.2, 0.4],
+    gap: () => 1.05,
+    why: ["Three to a beat. Hearts don't do three. It's out.", "It's put a heart on it, with one thump too many. Struck."],
+  },
+  stalls: {
+    thumps: [0, SECOND_THUMP],
+    gap: (beat: number) => (beat % 2 === 0 ? 0.85 : 2.4),
+    why: ["It keeps stopping. You'd be on the floor. It's out.", "Two beats, then nothing. It forgets to keep going. Struck."],
+  },
+  races: {
+    thumps: [0, 0.16],
+    gap: (beat: number) => Math.max(0.36, 1.1 * 0.8 ** beat),
+    why: ["Nobody's heart runs off like that. Something's learning. It's out.", "It's put a heart on it, and it can't hold it steady. Struck."],
+  },
+};
+export type Imitation = keyof typeof IMITATIONS;
+const IMITATED_STRENGTH = 0.75;
+/** Seconds of their own heart alone, after a mistake. */
+const HEART_ALONE = 4.2;
+const ANSWERS_FOR = 7;
+
+interface Playing {
+  line: LogLine;
+  nextThump: number;
+  beats: number;
+  hiss: ReturnType<GameAudio["openLine"]> | null;
+  nextWaver: number;
+  /** It came through, and wasn't all static. */
+  cameThrough: boolean;
+}
+
+interface Hooks {
+  /** Shown while a line can be disowned. */
+  panel: string;
+  caught?(): void;
+  /** All of it has been played, or dispatch has stopped listening. */
+  done(): void;
+}
+
+/**
+ * Dispatch playing the player their log, which isn't all theirs. They can tell which lines are by where and when they were,
+ * and by their own heart on the tape.
+ */
+export class Tape {
+  private index = -1;
+  private playing: Playing | null = null;
+  private canObject = false;
+  private stopped = false;
+  /** Counts lines and objections, so that a line disowned late doesn't also move on by itself. */
+  private turn = 0;
+
+  constructor(
+    private world: World,
+    private walkie: Walkie,
+    private log: Log,
+    private lines: LogLine[],
+    private hooks: Hooks,
+  ) {}
+
+  begin(intro: string) {
+    this.say(intro, () => this.next());
+  }
+
+  /** Whether a line is playing, so that nothing is lost by hanging up, and one more could be added. */
+  get isBetweenVerdicts() {
+    return this.canObject;
+  }
+
+  add(line: LogLine) {
+    this.lines.push(line);
+  }
+
+  /** Nothing more happens, whatever was about to. */
+  stop() {
+    this.stopped = true;
+    this.stopPlaying();
+    this.walkie.interrupt();
+  }
+
+  update() {
+    const { playing } = this;
+    const { clock } = this.world;
+    if (!playing) return;
+    if (playing.hiss && clock.time >= playing.nextWaver) {
+      playing.hiss.waver(this.walkie.interference);
+      playing.nextWaver = clock.time + 0.1 + Math.random() * 0.2;
+    }
+    if (clock.time < playing.nextThump) return;
+    const { pulse, imitated } = playing.line;
+    if (pulse) {
+      this.walkie.tapeBeat(pulse.strength);
+      this.after(SECOND_THUMP, () => this.playing === playing && this.walkie.tapeBeat(0.65 * pulse.strength));
+      playing.nextThump = clock.time + (60 / pulse.bpm) * (0.95 + 0.1 * Math.random());
+    } else if (imitated) {
+      const { thumps, gap } = IMITATIONS[imitated];
+      for (const at of thumps) this.after(at, () => this.playing === playing && this.walkie.tapeBeat(IMITATED_STRENGTH));
+      playing.nextThump = clock.time + gap(playing.beats++);
+    }
+  }
+
+  object() {
+    if (!this.canObject) return;
+    this.turn++;
+    this.stopPlaying();
+    const line = this.lines[this.index];
+    this.walkie.interrupt();
+    const words = vary("object", ["Stop. That wasn't me.", "I never said that.", "That one isn't mine.", "No. I didn't call that in."]);
+    const heard = this.walkie.canSend;
+    this.after(0.5, () =>
+      this.walkie.officerSays(words, () => {
+        if (this.stopped) return;
+        if (!heard) return this.sayAgain();
+        line.struck = line.heard = line.passed = true;
+        if (line.call) this.caught(line, line.call);
+        else this.mistaken(line);
+      }),
+    );
+  }
+
+  private after(seconds: number, run: () => void) {
+    this.world.clock.after(seconds, () => this.stopped || run());
+  }
+
+  /** Dispatch speaks, and after a moment something follows. */
+  private say(line: string, then: () => void, wait = BEAT, more: Partial<Reply> = {}) {
+    this.walkie.say({ line, ...more, ended: () => this.after(wait, then) });
+  }
+
+  private next() {
+    this.index++;
+    const line = this.lines[this.index];
+    if (!line) return this.finish();
+    this.play(line);
+  }
+
+  private finish() {
+    this.stopped = true;
+    this.walkie.showPanel(null);
+    this.hooks.done();
+  }
+
+  private play(line: LogLine) {
+    const { audio, clock } = this.world;
+    const turn = ++this.turn;
+    this.canObject = true;
+    this.walkie.showPanel(this.hooks.panel);
+    this.walkie.isTaping = true;
+    const playing: Playing = { line, nextThump: clock.time + 0.4, beats: 0, hiss: null, nextWaver: 0, cameThrough: false };
+    this.playing = playing;
+    // What was once on the tape stays on it.
+    if (line.call && !line.heard && this.log.learned) line.imitated ??= vary("imitation", Object.keys(IMITATIONS) as Imitation[]);
+    this.walkie.say({
+      line: `${clock.timeOfNight(line.time)}, from the ${line.from}. "${sentence(line.text)}"`,
+      heard: () => (playing.cameThrough = true),
+      ended: () => {
+        if (this.stopped) return;
+        playing.hiss = audio.openLine();
+        this.after(PAUSE, () => {
+          if (turn !== this.turn) return;
+          if (playing.cameThrough) line.heard = line.passed = true;
+          this.stopPlaying();
+          this.next();
+        });
+      },
+    });
+  }
+
+  private stopPlaying() {
+    this.playing?.hiss?.close();
+    this.playing = null;
+    this.walkie.isTaping = false;
+    this.canObject = false;
+    this.walkie.showPanel(null);
+  }
+
+  /** The player couldn't get through, so the line is played again. */
+  private sayAgain() {
+    const line = vary("tape breaking up", ["You're breaking up. I'll play it again.", "Didn't get that. Once more.", "Static. I'm running it back."]);
+    this.say(line, () => this.play(this.lines[this.index]));
+  }
+
+  private caught(line: LogLine, call: Call) {
+    this.log.learned = true;
+    this.hooks.caught?.();
+    const agree = vary("tape its", ["...You're right. That isn't you. It keeps talking.", "...No. That's not you. Listen. There's more of it.", "...Then who is that? It's still going."]);
+    const why = line.imitated
+      ? vary(`tape ${line.imitated}`, IMITATIONS[line.imitated].why)
+      : vary("tape believed", ["There's no heart under that one. I'm striking it.", "There's nobody behind that voice. No pulse. It's out."]);
+    this.walkie.showPanel("NOT YOU. Struck from the log.");
+    this.say(agree, () => {
+      this.answer(call);
+      this.world.audio.lineVoice(1.6);
+      this.after(1.8, () => this.say(`"${call.words}"`, () => this.say(why, () => this.next()), 1.6, { speaker: "Your voice, on the tape" }));
+    });
+  }
+
+  /** The house heard that. The light comes on where the call was made. */
+  private answer({ room }: Call) {
+    const { audio, clock } = this.world;
+    const wasLit = room.lit;
+    room.setLit(true);
+    room.flicker.start(1.2);
+    audio.click(room.light.position);
+    clock.after(ANSWERS_FOR, () => {
+      if (wasLit) return room.flicker.start(0.8);
+      room.setLit(false);
+      audio.click(room.light.position);
+    });
+  }
+
+  private mistaken({ pulse }: LogLine) {
+    this.log.mistakes++;
+    // Their own heart, with nothing over it.
+    this.walkie.isTaping = true;
+    for (let i = 0; i < 4; i++) {
+      const beat = i * (60 / (pulse?.bpm ?? 60));
+      this.after(beat, () => this.walkie.tapeBeat(1));
+      this.after(beat + SECOND_THUMP, () => this.walkie.tapeBeat(0.65));
+    }
+    const left = MAX_MISTAKES - this.log.mistakes;
+    const warning = left > 1 ? `${left} more tonight` : "Once more";
+    this.walkie.showPanel(left > 0 ? `IT WAS YOU. Struck anyway.\n\n${warning} and dispatch stops listening.` : "IT WAS YOU.\n\nDispatch has stopped listening.");
+    this.after(HEART_ALONE, () => {
+      this.walkie.isTaping = false;
+      if (this.log.isClosed) {
+        this.say(vary("tape enough", ["That's your heart, officer. That's enough. The rest stands as it is.", "No. That's you again. I'm not striking any more of it."]), () => this.finish());
+      } else {
+        this.say(vary("tape mistaken", ["That's your heart under it. That was you. ...Fine. It's out.", "Hear that? That's you. But all right. Struck."]), () => this.next());
+      }
+    });
+  }
+}
+
+const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`);

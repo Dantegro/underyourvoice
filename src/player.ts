@@ -9,6 +9,13 @@ const STRIDE = 1.0;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
 const FLASHLIGHT_INTENSITY = 2.2;
+/**
+ * Where it's held, from the eyes: to the right, down, and forward. Turns with the body, but doesn't tip when looking up or
+ * down. Hardly to the right, so that shadows fall away from the player instead of always showing on the left of things.
+ */
+const HAND = new Vector3(0.05, -0.3, 0.15);
+/** How far ahead its beam meets the middle of the view. */
+const BEAM_MEETS = 3;
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -51,13 +58,14 @@ export class Player {
     this.camera = camera;
     this.lastStep = camera.position.clone();
 
-    const flashlight = new SpotLight("flashlight", new Vector3(0.2, -0.2, 0), new Vector3(0, 0, 1), 1.1, 25, scene);
+    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.1, 25, scene);
     flashlight.parent = camera;
     flashlight.diffuse = new Color3(1, 0.93, 0.78);
     flashlight.range = 14;
     flashlight.shadowMinZ = 0.1;
     flashlight.shadowMaxZ = 14;
     this.flashlight = flashlight;
+    scene.onBeforeRenderObservable.add(() => this.aimFlashlight());
     this.flicker = new Flicker(world.clock, () => this.applyFlashlight());
     this.applyFlashlight();
 
@@ -207,6 +215,14 @@ export class Player {
     if (this.flicker.level > 0) this.world.audio.click(this.position);
     else this.world.audio.deadClick(this.position);
     this.applyFlashlight();
+  }
+
+  /** It's parented to the camera, so the pitch has to be taken back out of the hand's place. */
+  private aimFlashlight() {
+    const [sin, cos] = [Math.sin(this.camera.rotation.x), Math.cos(this.camera.rotation.x)];
+    const { position, direction } = this.flashlight;
+    position.set(HAND.x, HAND.y * cos + HAND.z * sin, HAND.z * cos - HAND.y * sin);
+    direction.set(-position.x, -position.y, BEAM_MEETS - position.z).normalize();
   }
 
   private applyFlashlight() {

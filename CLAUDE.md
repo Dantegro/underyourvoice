@@ -21,7 +21,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 
 ## Gotchas
 
-- Lamps cast no shadows. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
+- Lamps shine through walls: their shadows (`lampShadows.ts`) are only of what's in the room. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
 - A material that two rooms' lamps reach needs `maxSimultaneousLights = 5` (two lamps, flashlight, moon, ambient). The default of 4 silently drops one.
 - `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
 - Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.

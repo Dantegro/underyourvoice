@@ -85,6 +85,12 @@ export class GameAudio {
     this.burst(out, 0.08, 1300 + Math.random() * 400, 0.9);
   }
 
+  /** Close by, in or out. */
+  breath(at: Vector3, inward: boolean) {
+    if (inward) this.burst(this.at(at), 1, 2200, 0.9, 0.6);
+    else this.burst(this.at(at), 1.3, 1200, 1.2, 0.3);
+  }
+
   impact(at: Vector3, strength: number) {
     const out = this.at(at);
     this.burst(out, 0.08, 2500, 0.55 * strength);
@@ -187,6 +193,12 @@ export class GameAudio {
     if (strength <= 0) return;
     if (inward) this.burst(this.walkie, 0.8, 2400, 0.24 * strength, 0.5);
     else this.burst(this.walkie, 1, 1300, 0.34 * strength, 0.25);
+  }
+
+  /** One thump of a heart on a tape, through a small speaker. `strength` 0..1. */
+  tapeBeat(strength: number) {
+    this.burst(this.walkie, 0.11, 600, 1.6 * strength, 0.01);
+    this.drop(this.master, 95, 55, 0.13, 0.22 * strength);
   }
 
   /** The ghost's speech over the walkie-talkie. */

@@ -9,14 +9,18 @@ import { Ghost } from "./ghost";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { buildAdditions, buildHouse } from "./house";
-import { Notebook, showReport } from "./notebook";
+import { castLampShadows } from "./lampShadows";
+import { Log } from "./log";
+import { Notebook } from "./notebook";
 import { buildOutside } from "./outside";
 import { rollPast } from "./past";
 import { Player } from "./player";
 import { buildProps } from "./props";
+import { Readback } from "./readback";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
 import { leaveSigns } from "./signs";
+import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { vary } from "./vary";
 import { Walkie } from "./walkie";
@@ -51,10 +55,13 @@ buildProps(world);
 const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
 world.heart = new Heart(world);
+notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
 
 const figure = new Figure(scene);
 const ghost = new Ghost(world, figure);
 world.past = rollPast(ghost);
+world.testimony = new Testimony(world);
+world.log = new Log(world);
 leaveTraces(world, world.past);
 const signs = leaveSigns(world, ghost);
 buildAdditions(house);
@@ -76,6 +83,7 @@ for (const [size, light] of [[1024, player.flashlight], [2048, moon]] as const) 
   shadows.normalBias = 0.01;
   for (const mesh of casters) shadows.addShadowCaster(mesh, false);
 }
+castLampShadows(scene, world.rooms, casters);
 
 // Grain also hides the colour banding you get in near-black scenes.
 const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
@@ -87,6 +95,7 @@ lens.imageProcessing.vignetteEnabled = true;
 lens.imageProcessing.vignetteWeight = 1.5;
 lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
 
+let readback: Readback | null = null;
 function simulate(dt: number) {
   clock.update(dt);
   player.update(dt);
@@ -97,7 +106,9 @@ function simulate(dt: number) {
   ghost.update(dt);
   world.heart.update(dt);
   notebook.update();
+  world.testimony.update();
   walkie.update(dt);
+  readback?.update();
   roomNames.update();
   scareWarning.update();
   debug.update();
@@ -179,11 +190,18 @@ world.frontDoor.onUse = () => {
     world.heart.frighten(0.4);
     return;
   }
-  ended = true;
+  world.frontDoor.letOut();
+};
+world.frontDoor.onLeft = () => {
   notebook.flush();
-  document.exitPointerLock();
-  setPlaying(false);
-  showReport(document.getElementById("report")!, notebook, ghost, player.enteredAt ?? 0, clock.time);
+  const left = clock.time;
+  const reading: Readback = new Readback(world, ghost, walkie, () => {
+    ended = true;
+    document.exitPointerLock();
+    setPlaying(false);
+    reading.showReport(document.getElementById("report")!, left);
+  });
+  readback = reading;
 };
 
 scene.onBeforeRenderObservable.add(() => {

@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial } from "@babylonjs/core";
+import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "@babylonjs/core";
 import type { Room } from "./house";
 import type { Kit } from "./kit";
 import type { Happening, Household, Past } from "./past";
@@ -341,7 +341,8 @@ const floorMark = (s: Scene, room: Room, mark: number, size: number, space = 0.3
 const overhead = (s: Scene, room: Room, mark: number, size: number) => {
   const p = room.randomPoint();
   const k = s.kit(room);
-  k.place([p.x, 2.692, p.z], 0, () => k.picture("mark", mark, [0, 0, 0], size, size), Math.PI / 2);
+  const inside = (v: number, min: number, max: number) => Math.max(min + size / 2, Math.min(max - size / 2, v));
+  k.place([inside(p.x, room.minX, room.maxX), 2.692, inside(p.z, room.minZ, room.maxZ)], 0, () => k.picture("mark", mark, [0, 0, 0], size, size), Math.PI / 2);
 };
 
 /** Something thrown down, in folds. */
@@ -436,7 +437,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
           k.box("shiny", [-0.042, 0.05, -0.12], [0.042, 0.12, 0], "#1d1714");
         });
       }
-    });
+    }, (p) => [0.45, 0.8].every((legs) => room.isClear(p.add(new Vector3(0, 0, -legs)), 0.25)));
     footprints(s, room);
     // All along the wall, getting higher.
     for (const y of [0.6, 1.2, 1.7, 2.2]) wallMark(s, room, y > 1.5 ? MARK.smear : MARK.hand, 0.26, y, rand(-0.4, 0.4));
@@ -447,7 +448,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     s.onFloor(room, 0.4, (k, p) => {
       for (let i = 0; i < 3; i++) k.flat("mark", MARK.stain, [p.x + rand(-0.12, 0.12), 0.018 + i * 0.0006, p.z + rand(-0.12, 0.12)], rand(0.9, 1.2), rand(0.9, 1.2), rand(0, 6));
       k.flat("mark", MARK.drag, [p.x + 0.5, 0.0205, p.z], 1.3, 0.7, rand(-0.3, 0.3));
-    });
+    }, (p) => p.x + 1.15 < room.maxX);
     floorMark(s, room, MARK.stain, 0.5);
     for (let i = 0; i < 3; i++) wallMark(s, room, MARK.smear, 0.3, rand(0.9, 1.5), rand(-0.6, 0.6));
     wallMark(s, room, MARK.stain, 0.6, 1.2);

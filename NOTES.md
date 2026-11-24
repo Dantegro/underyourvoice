@@ -38,9 +38,29 @@ Later: signs appearing during the visit, from what the ghost really does.
 
 Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. Nothing about it plays out, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
 
-The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. Only the traces show it, and the final report tells all of it.
+The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. Only the traces and the ghost's own calls show it. The final report tells it all only if every call was caught.
 
 What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`.
+
+## The log
+
+Dispatch keeps a log of the visit and plays it back when asked, and once more at the end: the player walks out, the front door shuts for good, and they hear what's left of it. Some of it isn't theirs: during the visit the ghost called dispatch in their voice. T stops dispatch mid-line and disowns it. There's no form, no list of ghosts and no clues to tick off, because other games have those. What's tested is whether the player trusts what's said in their name.
+
+- **Its calls** are an action like any other (`call`), up to three in a visit, likelier when it's agitated and when the player is where it happened. The player hears only their radio keying itself and, mostly, dispatch answering something they never said. They can deny it, and dispatch won't believe them.
+- **Each call** hides one piece of the past (who, what, where) behind something that could pass for a note. Disowning it makes dispatch read out the rest, in the ghost's words, and the light comes on where the call was made. So staying longer, and going where it's worst, is how the truth gets told.
+- **The tape**: under each of their lines the player hears their own heart as it was then. Under the ghost's there's nothing. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. Nobody explains this beforehand. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
+- **Not a memory test**: memory alone was too hard after a busy visit. Only a few of the player's lines are played, one of each kind first and those that stood out most. Each says when and from where, because places are far easier to remember than sounds. When the radio keys itself, that can be noted like anything else, so the log may hold the player's own word against it.
+- **Time**: the radio has the only clock that works, on its screen. Notes show the time as they're written. The clocks in the house are stopped.
+- **Fair**: notes on screen during play are always the player's, so every line of theirs was shown once. Most of the ghost's lines are worded exactly as a note would be: something it really did that the player missed, or now and then a note of theirs again. Before, the fakes had wordings of their own, which repeat players would have learned. A line like that is always from a room the player wasn't in around then, checked again when it's first played, and the player's own lines from about that time are likelier to be played with it. Where no such room is left it uses wording that no note ever has (`src/testimony.ts`).
+- **During the visit** they can ask for it as often as they like, a minute apart so that the ghost has time to call in, but only for what's new: three lines or more, of which at most three of theirs and all of the ghost's. What's struck stays struck. Each catch tells them something while they can still use it, and dispatch sums up what's known out loud, in place of a checklist. The ending plays what's still on the log, so catching lines inside makes it shorter.
+- **What it costs inside**: half a minute of noise standing still. Near the ghost the tape breaks up and objections may not get through. The player's own heart isn't silenced there, so a frightened player can't make out the one on the tape, or see its light, until they calm down. A catch works the ghost up.
+- **The ghost can add a line** while it plays, once a visit, as another of its calls. It never changes the player's real lines or makes a heart that could be real: with nothing solid to go on, players would only guess.
+- **Disowning their own** line strikes something true. The third time in a visit, dispatch stops listening and files the rest.
+- **Verdicts are plain**: dispatch used to doubt right and wrong objections alike, and players couldn't tell which they'd made. Now a right one is agreed with and the other voice comes through. After a wrong one the tape plays their heart alone. The panel and the report say it too, and dispatch explains the heart after the first of each. One of their own lines comes first, so they've heard it before it's missing.
+- **What's left standing** goes into the statement as theirs, and dispatch answers one more call from inside the house. The report says how many calls there were and how many were caught, but never which were missed.
+- **The report** no longer gives the truth away, or the ghost's temperament and room. It lists what was never established.
+
+Later: what's left standing following the player into their next visit.
 
 ## Sound
 
@@ -68,7 +88,7 @@ Reinforces that the player is a police officer, which few if any ghost-hunting g
 
 Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
 
-Built: a handset in view while it's in use, three calls that are always there (listen in, check the file, stay on the line), a fourth that depends on the situation (look up the room they're in for a warning or a neighbor's sighting, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+Built: a handset in view while it's in use, four calls that are always there (listen in, check the file, stay on the line, play my log), a fifth that depends on the situation (look up the room they're in for a warning or a neighbor's sighting, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
 Looking up a room never says whether the ghost keeps to it, or rules the room out. Saying so gave the ghost away in a few calls. It gives a warning of something that could happen there, which the ghost is then likelier to do, or what a neighbor saw at the window. The file clue names only a part of the house.
 
@@ -80,11 +100,14 @@ Dispatch remembers what the player told them: the same kind of thing again, two 
 
 When the player is frightened, the officer says things more urgently and dispatch hears it: they steady the player, or doubt a "nothing to report". Dispatch only calls out of the blue when the player is calm, so those calls have no frightened wording.
 
+The ghost also calls the player as dispatch (`lure`), up to twice in a visit, once it's worked up and has been near enough to hear them talk. It opens with something they really said, so the more the radio is used near it, the more it has. It asks for one thing: put out the light, stand still, or go to the room it's in. Nothing happens unless the player does it. If they do, it really walks up behind them and breathes, or is there and shuts them in.
+
+It can always be told. It isn't on the air: no click, no breaking up with the ghost close, and the radio isn't busy and its light stays dim. Sometimes it has the call sign wrong. After any unprompted call the player can ask whether that was them, so being able to ask gives nothing away, except that a real question brings up its answers instead. Once they've caught it, dispatch opens unprompted calls with the time. From then on so does it, with the wrong one.
+
 Menu labels say what choosing them does and never change, so they can be learned. The first labels were bare questions, which read as if the player had to answer them. The labels are a few words. What the officer and dispatch actually say can be longer, and varies.
 
 Later:
 
-- The ghost imitating the dispatcher late in a tense visit, with a small tell such as the wrong call sign
 - Voice acting
 - More lines and kinds of requests
 

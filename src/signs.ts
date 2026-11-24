@@ -112,12 +112,12 @@ export class Scene {
     return false;
   }
 
-  /** Open floor at least this far from furniture and walls, and clear of doors and things lying about. */
-  onFloor(room: Room, space: number, draw: (k: Kit, at: Vector3) => void) {
+  /** Open floor at least this far from furniture and walls, and clear of doors and things lying about. `fits` is for what reaches further than that. */
+  onFloor(room: Room, space: number, draw: (k: Kit, at: Vector3) => void, fits: (at: Vector3) => boolean = () => true) {
     const { house, items, frontDoor } = this.world;
     for (let i = 0; i < TRIES; i++) {
       const p = room.randomPoint();
-      if (!room.isClear(p, space)) continue;
+      if (!room.isClear(p, space) || !fits(p)) continue;
       const nearDoor = [...house.links, frontDoor.spec].some((l) => Math.hypot(l.point.x - p.x, l.point.z - p.z) < 1.2);
       const nearItem = items.some((item) => Math.hypot(item.mesh.position.x - p.x, item.mesh.position.z - p.z) < 0.7);
       if (nearDoor || nearItem) continue;

@@ -4,6 +4,7 @@ import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type 
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import type { Room, RoomName } from "./house";
 import type { Ending } from "./notebook";
+import type { Lure } from "./lure";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
 import { vary } from "./vary";
@@ -78,6 +79,9 @@ export const TEMPERAMENTS: Temperament[] = [
   },
 ];
 
+/** Things it does to the player, who'd know whether they happened. */
+const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call"]);
+
 const GRACE = 20;
 /** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
 const PILE_UP_CHANCE = 0.15;
@@ -149,6 +153,13 @@ export class Ghost {
   pressure = 0;
   quiet = false;
   manifested = false;
+  /** What it's waiting for the player to do, having told them to as dispatch. */
+  lure: Lure | null = null;
+  lures = 0;
+  /** The last thing it did that the player wasn't there for and missed, as they'd have noted it. */
+  missed: { note: () => string; room: Room; time: number } | null = null;
+  /** The visit is over. It still moves about. */
+  private settled = false;
   /** Debug overlay data. */
   readonly history: string[] = [];
   lastScores: { name: string; score: number }[] = [];
@@ -249,8 +260,24 @@ export class Ghost {
     if (this.pending) this.updatePending(this.pending);
     else this.move(dt);
     this.lastIn.set(this.room, clock.time);
+    if (this.settled) return;
+    if (this.lure) {
+      // It does nothing else meanwhile, and goes nowhere else.
+      this.dwell = Math.max(this.dwell, 1);
+      this.nextDecision = Math.max(this.nextDecision, clock.time + MIN_PAUSE);
+      if (!this.lure.update(dt)) this.lure = null;
+      return;
+    }
     if (!this.pending && !this.manifested) this.takeChances();
     if (!this.pending && !this.manifested && !this.glimpse && clock.time >= this.nextDecision) this.decide();
+  }
+
+  /** Does nothing more once the player is out. */
+  settle() {
+    this.settled = true;
+    this.pending = null;
+    this.lure = null;
+    if (this.manifested) this.vanish();
   }
 
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
@@ -263,6 +290,35 @@ export class Ghost {
     this.path = this.route(room);
     this.audible = audible;
     this.stepped = 0;
+  }
+
+  /** Silently, to one spot. */
+  creepTo(room: Room, at: Vector3) {
+    this.path = [...this.route(room).slice(0, -1), at];
+    this.audible = false;
+  }
+
+  halt() {
+    this.path = [];
+  }
+
+  /** It's right behind them. It only breathes, and walks off. */
+  breathe() {
+    const { audio, clock, player } = this.world;
+    this.halt();
+    audio.breath(this.head, true);
+    clock.after(1.4, () => audio.breath(this.head, false));
+    if (player.flashlightOn) player.flicker.start(0.5, 1);
+    this.lured(vary("note breath", ["Something breathed on my neck", "It was right behind me. I felt it breathe", "Something was standing at my back, breathing"]));
+    clock.after(3.2, () => {
+      if (!this.manifested && !this.settled) this.walkTo(this.pickDestination(), true);
+    });
+  }
+
+  /** They did as they were told. */
+  lured(text: string) {
+    this.noteSight(text, "lure", 2.5, 0.9);
+    this.dwell = 4;
   }
 
   /** Nudges it toward doing something in a room. It may well not. */
@@ -430,7 +486,7 @@ export class Ghost {
     shade.update(dt);
   }
 
-  private noteSight(text: string, kind: "glimpse" | "figure" | "shadow", weight: number, fright: number, done?: () => boolean) {
+  private noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure", weight: number, fright: number, done?: () => boolean) {
     this.world.notebook.addOnceOver({ text, kind, room: this.room.name, weight }, { done, after: 0.6 });
     this.world.heart.frighten(fright);
     this.pressure += fright / 2;
@@ -571,7 +627,15 @@ export class Ghost {
     if (!omen) return;
     const until = this.world.clock.time + (omen.ending.after ?? 0);
     const happening = { kind: action.name, omen, room, cost: action.cost, until, heard: 0 };
-    if (!this.witness(happening, true) && (omen.seen || omen.sounding)) this.unnoticed.push(happening);
+    if (this.witness(happening, true)) return;
+    if (omen.seen || omen.sounding) this.unnoticed.push(happening);
+    else this.miss(happening);
+  }
+
+  private miss({ kind, omen, room }: Happening) {
+    const note = omen.seen ?? omen.heard;
+    if (!note || room === this.world.player.room || DONE_TO_PLAYER.has(kind)) return;
+    this.missed = { note, room, time: this.world.clock.time };
   }
 
   /** Writes the omen down if the player saw or heard it. Something half-seen or drowned out goes unwritten. */
@@ -609,7 +673,9 @@ export class Ghost {
     this.unnoticed = this.unnoticed.filter((happening) => {
       const { omen, until } = happening;
       if (this.witness(happening, false)) return false;
-      return omen.ending.done ? !omen.ending.done() : this.world.clock.time < until;
+      const goingOn = omen.ending.done ? !omen.ending.done() : this.world.clock.time < until;
+      if (!goingOn) this.miss(happening);
+      return goingOn;
     });
   }
 

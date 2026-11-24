@@ -95,7 +95,11 @@ const CLEAR_OF_SWING = 1.4;
 /** The way in, once dispatch is done talking, and the way out. Deciding to leave is what ends a visit. */
 export class FrontDoor extends Door {
   onUse = () => {};
+  /** The player is out, and the door has shut behind them. */
+  onLeft = () => {};
   unlocked = false;
+  private leaving = false;
+  private left = false;
 
   constructor(world: World) {
     super(world, world.house.frontDoor);
@@ -103,22 +107,33 @@ export class FrontDoor extends Door {
   }
 
   override label() {
-    if (this.isOpen) return "";
+    if (this.isOpen || this.left) return "";
     if (this.playerIsIndoors) return "Leave the house";
     return this.unlocked ? "Open" : "Open (wait for dispatch)";
   }
 
   override interact() {
-    if (this.isOpen) return;
+    if (this.isOpen || this.left) return;
     if (this.playerIsIndoors) this.onUse();
     else if (this.unlocked) super.interact();
+  }
+
+  /** Opens for the player to leave. Going back in instead just shuts it again. */
+  letOut() {
+    this.leaving = true;
+    this.open();
   }
 
   /** Shuts behind the player, so leaving always means using it. */
   override update(dt: number) {
     const p = this.world.player.position;
     const clear = Math.hypot(p.x - this.spec.x, p.z - this.spec.z) > CLEAR_OF_SWING;
-    if (this.isOpen && !this.isMoving && clear && this.playerIsIndoors) this.close();
+    if (this.isOpen && !this.isMoving && clear && (this.playerIsIndoors || this.leaving)) {
+      this.left = this.leaving && !this.playerIsIndoors;
+      this.leaving = false;
+      this.close();
+      if (this.left) this.onLeft();
+    }
     super.update(dt);
   }
 

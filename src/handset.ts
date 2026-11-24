@@ -1,4 +1,4 @@
-import { Color3, DirectionalLight, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3, type Mesh, type UniversalCamera } from "@babylonjs/core";
+import { Color3, DirectionalLight, DynamicTexture, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3, type Mesh, type UniversalCamera } from "@babylonjs/core";
 
 const DISTANCE = 0.5;
 const RAISE_SPEED = 5;
@@ -14,6 +14,10 @@ export interface HandsetState {
   sending: boolean;
   receiving: boolean;
   interference: number;
+  /** A tape is playing: whether there's a heartbeat on it this moment. */
+  beat: boolean | null;
+  /** What its screen says. */
+  clock: string;
   /** 0..1, how well lit the player's hands are. */
   light: number;
 }
@@ -25,6 +29,9 @@ export class Handset {
   private led: StandardMaterial;
   private screen: StandardMaterial;
   private button: Mesh;
+  private digits: DynamicTexture;
+  private readout: Mesh;
+  private shown = "";
   private raised = 0;
   private press = 0;
   private time = 0;
@@ -68,6 +75,14 @@ export class Handset {
     box(dark, [0.018, 0.018, 0.018], [0.018, 0.084, 0]);
     box(this.led, [0.008, 0.008, 0.005], [0.029, 0.067, -0.018]);
     this.button = box(dark, [0.008, 0.034, 0.018], [-0.041, 0.03, 0]);
+
+    this.digits = new DynamicTexture("handset-clock", { width: 128, height: 64 }, scene);
+    const lcd = paint("handset-clock", "#000000");
+    lcd.emissiveTexture = this.digits;
+    this.readout = MeshBuilder.CreatePlane("handset-part", { width: 0.048, height: 0.024 }, scene);
+    this.readout.position.set(0, 0.046, -0.0205);
+    this.readout.material = lcd;
+    meshes.push(this.readout);
 
     box(glove, [0.07, 0.085, 0.03], [0.006, -0.05, 0.032]);
     for (let i = 0; i < 4; i++) box(glove, [0.026, 0.017, 0.05], [0.043, -0.012 - i * 0.02, -0.002]);
@@ -116,8 +131,13 @@ export class Handset {
 
     this.light.intensity = 0.5 + 1.3 * state.light;
     const breakingUp = state.interference > 0.2 && Math.random() < 0.35 + 0.4 * state.interference;
-    const color = state.sending ? LED.send : breakingUp ? (Math.random() < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
+    const color = state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (Math.random() < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
     this.led.emissiveColor = Color3.FromHexString(color);
+    this.readout.isVisible = !breakingUp;
+    if (state.clock !== this.shown) {
+      this.shown = state.clock;
+      this.digits.drawText(state.clock, null, 50, "bold 52px monospace", "#9fd06a", "#1c2811");
+    }
     this.screen.emissiveColor = Color3.FromHexString(breakingUp ? "#12180c" : "#2b3a1a");
   }
 }

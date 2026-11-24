@@ -153,8 +153,8 @@ export function rollPast(ghost: Ghost): Past {
     year,
     lived: vary("file lived", home.lived(`'${year % 100}`)),
     happened: vary(`file ${happening}`, account.happened(home.victim)),
-    headline: pick(account.headlines),
-    page: pick(account.pages),
+    headline: vary(`headline ${happening}`, account.headlines),
+    page: vary(`page ${happening}`, account.pages),
     truth: `In ${year} it was ${home.people}. ${account.truth(home.victim, place.name)}`,
   };
 }

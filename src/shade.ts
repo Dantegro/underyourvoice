@@ -28,7 +28,7 @@ interface Run {
   middle: Vector3;
 }
 
-/** A shadow on a lit wall with nothing there to cast it. Drawn, since lamps cast none. */
+/** A shadow on a lit wall with nothing there to cast it. Drawn, rather than cast by a lamp. */
 export class Shade {
   private mesh: Mesh;
   private run: Run | null = null;
