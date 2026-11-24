@@ -23,8 +23,8 @@ const HAND_CATCHES_UP = 8;
 const HAND_BEHIND = 0.2;
 /** How far fear wanders it and shakes it, in radians, and shakes what's carried, in metres. Never the view: that's queasy. */
 const WANDERS = 0.011;
-const TREMBLES = 0.0048;
-const CARRIED_TREMBLES = 0.011;
+const TREMBLES = 0.0078;
+const CARRIED_TREMBLES = 0.018;
 /** Light that comes back off what the beam is on, and fills in the room. */
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;

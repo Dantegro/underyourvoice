@@ -113,7 +113,7 @@ export class Hold {
     shut.forEach((door, i) => clock.after(HUSH + 2 + i * DOOR_GAP, () => door.isOpen || door.isMoving || door.ease()));
     const text = vary("note hold", ["It all went out. Then there was a heart, in the walls", "The house has a heartbeat. I think it's mine", "Everything stopped, and then the house began to beat"]);
     notebook.addOnceOver({ text, kind: "hold", room: player.room.name, weight: Infinity }, { after: HUSH + 2.5 });
-    clock.after(HUSH, () => heart.frighten(0.4));
+    clock.after(HUSH, () => heart.frighten(0.7));
     clock.after(HUSH + 6, () => audio.score.motif(0.8));
   }
 

@@ -6,8 +6,8 @@ const RAISE_SPEED = 5;
 const DROP = 0.32;
 /** How it's held, and how far a frightened hand shakes it, in metres and radians. */
 const HELD = new Vector3(0.12, -0.3, -0.1);
-const TREMBLES = 0.0011;
-const TREMBLES_TURNING = 0.011;
+const TREMBLES = 0.0018;
+const TREMBLES_TURNING = 0.018;
 /** From the middle of the handset to its fingertips, plus a small gap. */
 const REACH = 0.08;
 

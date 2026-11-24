@@ -5,14 +5,34 @@ import type { World } from "./world";
 const RESTING_BPM = 60;
 const PEAK_BPM = 92;
 
-/** Fright has to build to this before the heart pounds, then it's heard until it settles. */
-const POUNDS_ABOVE = 0.6;
-const SETTLES_BELOW = 0.12;
+/** Fright has to build to this before the heart is heard, and then it's heard until it settles. */
+const HEARD_ABOVE = 0.3;
+const SETTLES_BELOW = 0.06;
 const MAX_FRIGHT = 1.2;
+/** How much of a scare the pulse skips to at once, and how fast it climbs the rest of the way, per second. */
+const CAUGHT = 0.25;
+const CLIMBS = 0.13;
+/** Seconds a full fright stays with them before it starts to wear off, less for a smaller one. */
+const LINGERS = 6;
 /** Seconds for a full fright to wear off. Standing still calms the player fastest; running keeps it going. */
-const CALM_STILL = 22;
-const CALM_WALKING = 32;
-const CALM_RUNNING = 90;
+const CALM_STILL = 30;
+const CALM_WALKING = 44;
+const CALM_RUNNING = 110;
+/** Frightened already, a scare adds up to this much less. */
+const NUMBED = 0.45;
+/** How much worse something is right after something else, how big that has to be to count in full, and seconds for it to pass. */
+const ON_EDGE = 0.6;
+const WHOLE_SCARE = 0.3;
+const ON_EDGE_FOR = 9;
+
+/** Metres within which something sudden makes them jump, and the share of that left with a wall in between. */
+const JUMPS_WITHIN = 7;
+const THROUGH_WALL = 0.3;
+/** Out of their room and sight, how much less something counts, and from how far off. */
+const LESS_FAR_OFF = 0.5;
+const FAR_OFF = 12;
+/** How much more when they watched it happen. */
+const WATCHED = 1.2;
 /** How many times faster that is with dispatch on the line. */
 const STEADIED = 2.5;
 
@@ -34,15 +54,18 @@ const WALKED_A_WHILE = 1.5;
 
 /** How fast fright gets into their hands and their voice, and how slowly it leaves them, per second. It outlasts the pounding. */
 const SHAKEN_IN = 0.9;
-const SHAKEN_OUT = 0.14;
+const SHAKEN_OUT = 0.1;
 /** How far being out of breath alone makes their hands shake. */
 const WINDED_HANDS = 0.3;
 
 /** Frightened, and not just out of breath. */
-const SCARED = 0.4;
+const SCARED = 0.5;
 
 /** Below this fright the heart isn't heard at all. */
 const AUDIBLE_ABOVE = 0.02;
+/** The faint beats are louder than their share, so that it's heard settling, and the hardest are held back by this much. */
+const FAINT_CARRIES = 0.8;
+const HELD_BACK = 0.15;
 
 /** The officer's pulse, driven by what they witness and how hard they've been running. */
 export class Heart {
@@ -56,8 +79,13 @@ export class Heart {
   stoppedAt = -Infinity;
   private movingFor = 0;
   private wasHeard = false;
+  /** How frightened they are, and how far their pulse has got toward it. */
   private fright = 0;
-  private pounding = false;
+  private felt = 0;
+  private isPounding = false;
+  private lingersUntil = 0;
+  /** 0..1, how much has only just happened to them. */
+  private onEdge = 0;
   private shaken = 0;
   private lastBeat = -Infinity;
   private exertion = 0;
@@ -72,7 +100,7 @@ export class Heart {
 
   /** 0..1, where 1 is a full fright. */
   get intensity() {
-    const fear = this.pounding ? Math.min(1, this.fright) : 0;
+    const fear = this.isPounding ? this.felt : 0;
     // Being winded only shows once they stop.
     const winded = this.isRunning ? 0 : this.exertion * EXERTION_SHARE;
     return Math.max(fear, winded);
@@ -97,7 +125,7 @@ export class Heart {
 
   /** As a recording has it: the faintest can be made out, and so can fright they kept down. */
   get pulse() {
-    const fear = Math.max(this.intensity, Math.min(1, this.fright));
+    const fear = Math.max(this.intensity, this.felt);
     return { bpm: RESTING_BPM + (PEAK_BPM - RESTING_BPM) * fear, strength: 0.6 + 0.4 * fear };
   }
 
@@ -112,8 +140,23 @@ export class Heart {
     return tremor(time, Math.max(this.shaken, WINDED_HANDS * this.exertion), time - this.lastBeat, seed);
   }
 
+  /** Worse soon after something else, and less the more frightened they already are. */
   frighten(amount: number) {
-    this.fright = Math.min(MAX_FRIGHT, this.fright + amount);
+    const scare = amount * (1 + ON_EDGE * this.onEdge) * (1 - NUMBED * Math.min(1, this.fright));
+    this.fright = Math.min(MAX_FRIGHT, this.fright + scare);
+    this.felt = Math.min(1, this.felt + CAUGHT * scare);
+    this.onEdge = Math.max(this.onEdge, Math.min(1, amount / WHOLE_SCARE));
+    this.lingersUntil = Math.max(this.lingersUntil, this.world.clock.time + LINGERS * Math.min(1, amount));
+  }
+
+  /** Something happened in the house, and they noticed. `jolt` is how much they'd jump with it right in front of them. */
+  startle(amount: number, at: Vector3, jolt: number, watched: boolean) {
+    const { player } = this.world;
+    const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+    const isHere = watched || this.world.roomAt(at) === player.room || player.hasLineOfSight(at);
+    const near = Math.max(0, 1 - distance / JUMPS_WITHIN) * (isHere ? 1 : THROUGH_WALL);
+    const carried = isHere ? 1 : 1 - LESS_FAR_OFF * Math.min(1, distance / FAR_OFF);
+    this.frighten((amount * carried + jolt * near) * (watched ? WATCHED : 1));
   }
 
   update(dt: number) {
@@ -121,11 +164,15 @@ export class Heart {
     const still = this.isStill;
 
     const calm = this.isRunning ? CALM_RUNNING : still ? CALM_STILL : CALM_WALKING;
-    this.fright = Math.max(0, this.fright - (dt * (this.steadied ? STEADIED : 1)) / calm);
-    if (this.fright >= POUNDS_ABOVE) this.pounding = true;
-    else if (this.fright < SETTLES_BELOW) this.pounding = false;
-
+    if (this.steadied || this.world.clock.time >= this.lingersUntil) {
+      this.fright = Math.max(0, this.fright - (dt * (this.steadied ? STEADIED : 1)) / calm);
+    }
+    this.onEdge *= Math.exp(-dt / ON_EDGE_FOR);
     const fright = Math.min(1, this.fright);
+    this.felt = Math.min(fright, this.felt + CLIMBS * dt);
+    if (this.fright >= HEARD_ABOVE) this.isPounding = true;
+    else if (this.fright < SETTLES_BELOW) this.isPounding = false;
+
     this.shaken += (fright - this.shaken) * (1 - Math.exp(-dt * (fright > this.shaken ? SHAKEN_IN : SHAKEN_OUT)));
 
     if (this.isRunning) {
@@ -146,9 +193,8 @@ export class Heart {
     if (isHeard && !this.wasHeard) this.nextBeat = clock.time;
     this.wasHeard = isHeard;
     if (clock.time >= this.nextBeat) {
-      // The faintest beat stays as it was and the pounding one is 15% quieter, scaling smoothly between.
-      const intensity = this.intensity;
-      if (isHeard) audio.heartbeat(intensity * (1 - (0.15 * (intensity - AUDIBLE_ABOVE)) / (1 - AUDIBLE_ABOVE)));
+      const { intensity } = this;
+      if (isHeard) audio.heartbeat(intensity ** FAINT_CARRIES * (1 - HELD_BACK * intensity));
       this.lastBeat = clock.time;
       this.nextBeat = clock.time + 60 / this.bpm;
       this.onBeat();

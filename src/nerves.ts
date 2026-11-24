@@ -192,7 +192,7 @@ export class Delivery {
 
 /** The shaking of a frightened hand, about -1..1 each way: quick, in bouts, and a little lower with each beat of the heart. */
 export function tremor(time: number, level: number, sinceBeat: number, seed: number) {
-  const size = level ** 1.4 * (0.6 + 0.4 * Math.sin(time * 0.83 + seed * 2.1) * Math.sin(time * 0.31 + seed));
+  const size = level ** 1.2 * (0.6 + 0.4 * Math.sin(time * 0.83 + seed * 2.1) * Math.sin(time * 0.31 + seed));
   const quiver = (a: number, b: number, phase: number) => (Math.sin(time * a + phase) + 0.55 * Math.sin(time * b + phase * 3)) / 1.55;
   return { x: size * quiver(52, 71, seed), y: size * (quiver(47, 66, seed * 1.7) - 0.7 * Math.exp(-sinceBeat / 0.14)) };
 }

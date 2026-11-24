@@ -280,7 +280,7 @@ export const ACTIONS: Action[] = [
       const heard = window
         ? note(g, "knock", "tapping", ["Heard tapping on glass", "Something tapped on a window", "Tapping. Fingernails, maybe"], ["Tapping on the glass again"])
         : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`]);
-      return { at, heard, sound: 1.1, thin: window !== undefined, sounding: () => true, ending: { after: (count - 1) * gap + 0.4 } };
+      return { at, heard, sound: 1.1, jolt: 0.1, thin: window !== undefined, sounding: () => true, ending: { after: (count - 1) * gap + 0.4 } };
     },
   },
   {
@@ -306,6 +306,7 @@ export const ACTIONS: Action[] = [
           seen: note(g, "door", "door open seen", [`Saw the ${name} open by itself`, `The ${name} opened. Nobody there`, `Watched the ${name} swing open`]),
           heard: note(g, "door", "door open heard", ["Heard a door creak open", "A door opened somewhere"], ["Another door opening", "Hinges again"]),
           sound: 1.2,
+          jolt: 0.15,
           ending,
         };
       }
@@ -317,6 +318,7 @@ export const ACTIONS: Action[] = [
           seen: note(g, "door", "door close seen", [`Saw the ${name} close by itself`, `The ${name} shut on its own`, `Watched the ${name} swing shut`]),
           heard: note(g, "door", "door close heard", ["Heard a door creak shut", "A door closed somewhere"], ["Another door closing", "A door again. Closing this time"]),
           sound: 1.2,
+          jolt: 0.15,
           ending,
         };
       }
@@ -328,6 +330,7 @@ export const ACTIONS: Action[] = [
         heard: note(g, "door", "door slam heard", ["Heard a door slam", "A door slammed", "Something slammed, hard"], ["Another door slammed"]),
         sight: 1.4,
         sound: 1.8,
+        jolt: 0.5,
         ending,
       };
     },
@@ -347,7 +350,7 @@ export const ACTIONS: Action[] = [
         room.setLit(true);
         room.flicker.start(0.6);
         world.audio.click(room.light.position);
-        return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), sight: 2, ending: { after: 0.8 } };
+        return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), sight: 2, jolt: 0.1, ending: { after: 0.8 } };
       }
       room.flicker.start(1.5);
       if (Math.random() < 0.6) {
@@ -356,7 +359,7 @@ export const ACTIONS: Action[] = [
           world.audio.click(room.light.position);
         });
       }
-      return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, ending: { after: 1.8 } };
+      return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, jolt: 0.1, ending: { after: 1.8 } };
     },
   },
   {
@@ -371,7 +374,7 @@ export const ACTIONS: Action[] = [
       else {
         if (!radio.on) radio.setOn(true);
         const duration = radio.voice();
-        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), sound: 1.5, sounding: () => true, ending: { after: duration + 0.2 } };
+        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), sound: 1.5, jolt: 0.2, sounding: () => true, ending: { after: duration + 0.2 } };
       }
       return {
         at: radio.mesh.position,
@@ -403,7 +406,7 @@ export const ACTIONS: Action[] = [
         ["Heard a voice on my walkie-talkie. Not dispatch", "Something spoke on my walkie-talkie", "My walkie-talkie came on. That wasn't dispatch"],
         ["That voice on my walkie-talkie again", "My walkie-talkie again. Not dispatch"],
       );
-      return { at: g.world.player.position, heard, sound: 1.5, ending: { after: duration + 0.2 } };
+      return { at: g.world.player.position, heard, sound: 1.5, jolt: 0.15, ending: { after: duration + 0.2 } };
     },
   },
   {
@@ -506,6 +509,7 @@ export const ACTIONS: Action[] = [
         heard: note(g, "throw", "throw heard", ["Heard something fall", "Something hit the floor", "Something got knocked over"], ["Something else fell", "Another crash"]),
         // Harder throws land louder.
         sound: 0.7 + velocity.length() / 12,
+        jolt: 0.1 + velocity.length() / 20,
         ending: { done: () => item.isResting || item.held, after: 0.3 },
       };
     },
@@ -526,6 +530,7 @@ export const ACTIONS: Action[] = [
             ? note(g, "flashlight", "flashlight died", ["My flashlight died", "Flashlight went dead", "Lost my light"], ["My flashlight died again"])
             : note(g, "flashlight", "flashlight flicker", ["My flashlight flickered", "Flashlight's acting up", "My light stuttered"], ["Flashlight flickering again"]),
         sound: blackout > 0 ? 1.6 : 1.2,
+        jolt: blackout > 0 ? 0.15 : 0,
         // A blackout is noted once it's fully dark, not after the light has come back.
         ending: { after: stutter + 0.3 },
       };
@@ -554,6 +559,7 @@ export const ACTIONS: Action[] = [
           seen: note(g, "window", "window open seen", [`Saw the ${name} open by itself`, `The ${name} slid open. Nobody there`]),
           heard: note(g, "window", "window open heard", ["Heard a window slide open", "A window opened somewhere"], ["Another window opening"]),
           sound: 1.4,
+          jolt: 0.2,
           ending,
         };
       }
@@ -564,6 +570,7 @@ export const ACTIONS: Action[] = [
           seen: note(g, "window", "window close seen", [`Saw the ${name} close by itself`, `The ${name} slid shut on its own`]),
           heard: note(g, "window", "window close heard", ["Heard a window slide shut", "A window closed somewhere"], ["A window again. Closing"]),
           sound: 1.4,
+          jolt: 0.2,
           ending,
         };
       }
@@ -574,6 +581,7 @@ export const ACTIONS: Action[] = [
         heard: note(g, "window", "window slam heard", ["Heard a window slam", "Glass rattled. A window slammed"]),
         sight: 1.3,
         sound: 1.8,
+        jolt: 0.45,
         ending,
       };
     },
@@ -604,6 +612,7 @@ export const ACTIONS: Action[] = [
         ]),
         heard: note(g, "curtain", "curtain heard", ["Heard cloth dragging on a rail", "A curtain moved somewhere"], ["A curtain again"]),
         thin: true,
+        jolt: 0.15,
         ending: { done: () => !curtain.isMoving, after: 0.3 },
       };
     },
@@ -630,6 +639,7 @@ export const ACTIONS: Action[] = [
           : note(g, "rock", "swing seen", ["The swing outside was going by itself", "Saw the swing move. Nobody on it"]),
         heard: inside ? note(g, "rock", "rocking heard", ["Heard a chair rocking", "Wood creaking, to and fro", "Something was rocking, slowly"], ["That rocking again"]) : undefined,
         sound: 0.9,
+        jolt: 0.1,
         sounding: () => it.isMoving,
         ending: { done: () => it.swing < 0.06, after: 0.5 },
       };
@@ -673,7 +683,7 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const duration = g.world.audio.whisper(g.head);
       const heard = note(g, "whisper", "whisper", ["Something whispered", "Heard whispering. Close", "A whisper. Couldn't make out the words"], ["Whispering again", "It whispered again"]);
-      return { at: g.head, heard, sound: 1, thin: true, sounding: () => true, ending: { after: duration } };
+      return { at: g.head, heard, sound: 1, jolt: 0.25, thin: true, sounding: () => true, ending: { after: duration } };
     },
   },
   {
@@ -704,6 +714,7 @@ export const ACTIONS: Action[] = [
         at: room.light.position,
         seen: note(g, "sway", "lamp swaying", [`The ${room.name} lamp was swinging`, `Saw the ${room.name} lamp start to swing by itself`, `Something had set the ${room.name} lamp swinging`], ["A lamp swinging again"]),
         sight: 1.4,
+        jolt: 0.1,
         ending: { after: 1.5 },
       };
     },
@@ -769,7 +780,7 @@ export const ACTIONS: Action[] = [
       const steps = Math.random() < 0.3 ? 2 : 1;
       for (let i = 0; i < steps; i++) clock.after(0.15 + i * 0.55, () => audio.ghostStep(at));
       const heard = note(g, "echo", "echo", ["I stopped walking. Something else stopped after me", "One more step, after I'd stopped", "Footsteps, just behind mine. They stopped late"], ["It stopped walking after me again"]);
-      return { at, heard, sound: 1.4, ending: { after: 0.4 + (steps - 1) * 0.55 } };
+      return { at, heard, sound: 1.4, jolt: 0.2, ending: { after: 0.4 + (steps - 1) * 0.55 } };
     },
   },
   {
@@ -865,6 +876,7 @@ export const ACTIONS: Action[] = [
         at,
         seen: note(g, "flare", "flare", [`The ${room.name} lamp glared, and went out`, `The ${room.name} light got brighter and brighter. Then it went`, `Too much light in the ${room.name}, then none`], [`The ${room.name} lamp flared up as well`]),
         sight: 2,
+        jolt: 0.2,
         ending: { after: FLARES_FOR + 0.4 },
       };
     },
@@ -953,7 +965,7 @@ export const ACTIONS: Action[] = [
       };
       tap(count);
       const heard = note(g, "beckon", "beckoning", ["Two taps, behind me", "Something tapped behind me, twice", "Something wanted me to turn around"], ["Those two taps again, behind me"]);
-      return { at, heard, sound: 1.2, ending: { done: () => done, after: 0.4 } };
+      return { at, heard, sound: 1.2, jolt: 0.2, ending: { done: () => done, after: 0.4 } };
     },
   },
   {
@@ -974,7 +986,7 @@ export const ACTIONS: Action[] = [
       clock.after(hits + 0.35, () => audio.bodyFall(at));
       clock.after(hits + 2, () => audio.swish(at));
       const heard = note(g, "fall", "falling", ["Somebody running, then a blow, and nothing", "Someone went down, in another room", "A struggle. It was over very fast"], ["The same fall again. The same way"]);
-      return { at, heard, sound: 1.5, sounding: () => true, ending: { after: hits + 2.8 } };
+      return { at, heard, sound: 1.5, jolt: 0.2, sounding: () => true, ending: { after: hits + 2.8 } };
     },
   },
   {
@@ -997,7 +1009,7 @@ export const ACTIONS: Action[] = [
       g.holdExit();
       audio.bolt(frontDoor.center);
       const heard = note(g, "latch", "latch", ["The front door locked itself", "Heard the front door lock. I was standing in front of it", "The latch on the front door turned. Nobody there"], ["The front door locked itself again"]);
-      return { at: frontDoor.center, heard, sound: 1.6, ending: { after: 0.6 } };
+      return { at: frontDoor.center, heard, sound: 1.6, jolt: 0.25, ending: { after: 0.6 } };
     },
   },
   {

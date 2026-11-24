@@ -227,6 +227,7 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
   - It's there for about two seconds with light on it, the first one or so quite still, long enough to wonder. Then the light fails and the thing is back. It stays several seconds after the light returns, so that they can find it.
 - **At the far end of the dark** (`loom`): standing in a corner, at the end of a hall or against a wall, with no lamp on in that room and the flashlight off or out. The one time it stands in the open in the player's own room, since all there is of it is an outline and eyes. No sting, and never warned of. Looked at, it's gone in one or two seconds, and within seven anyway. A step nearer or any light, and it's gone at once, so that light is a way out. From the first stage of the hold.
 - **From the yard** too, before they go in and while the log is played at the end. About a third of visits have one before they go in. Nothing outside is ever noted, and dispatch can't be told.
+- **Never two at once**: once there's nothing of it left to see, its shadow included, it's 5 to 10 seconds before there can be again, now and then 2 to 5, and never under two. One right on top of another felt wrong. How often it shows itself otherwise is about right.
 - Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking.
 
 Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/guise.ts`, `src/loom.ts`, `src/shade.ts` and `Ghost.planAppearance`.
@@ -255,12 +256,13 @@ Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`, `src/pictures.ts`. Deca
 
 `Heart.nerves` follows fright smoothly, comes on within a second or so and outlasts the pounding. So it can show before the heart is heard, and after.
 
-- **Hands**: the flashlight's beam, the radio and whatever's carried shake finely, in bouts, with a dip on each beat. Never the view, which made the player queasy. Meant to be noticed only by someone paying attention.
+- **Heart**: what they notice frightens them by what it is, how near and sudden it was (`jolt`), whether they watched it, and how soon it came after something else. A slam right by them is most of a full fright, and the same slam across the house isn't heard in the pulse at all. It used to be a flat amount each, heard only from 0.6, so eight minutes with a shy ghost could pass without a beat. Now it's heard from 0.3, climbs over some six seconds instead of starting near its fastest, stays there a little, and takes half a minute or more to settle. The more frightened they are, the less more adds.
+- **Hands**: the flashlight's beam, the radio and whatever's carried shake finely, in bouts, with a dip on each beat. Never the view, which made the player queasy. It was too subtle at first, so it's larger now, and no faster.
 - **Talking**: what the officer says over the radio, and the notes, stumble: a sound caught on, a word said twice or lost for a moment, a sentence picked up again, words run together, and now and then something about themselves. It takes longer to come out, unevenly. Calm, nothing changes except that their own radio words also appear as they're said, like dispatch's. No word is ever lost, so nothing is harder to follow.
 - **Never on file**: the stumbling is only on screen. The log, the answers in the menu and the ghost's echoes of old notes keep the plain words, or stutters would tell which lines are really theirs.
 - **The ghost doesn't stumble** when it signs off in their voice, however frightened they are.
 
-Where: `src/nerves.ts`.
+Where: `src/nerves.ts`, `Heart.startle` in `src/heart.ts`.
 
 ## How it's seen
 

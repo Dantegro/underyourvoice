@@ -24,6 +24,8 @@ export interface Omen {
   sound?: number;
   /** High and thin, so a wall or a shut door nearly stops it. */
   thin?: boolean;
+  /** How much they'd jump with it right in front of them, on top of its cost. Leave out for what isn't sudden. */
+  jolt?: number;
   /** For sound that goes on until the ending: whether it's being made right now. Otherwise it's only heard as it starts. */
   sounding?: () => boolean;
   /** How many times it has to be heard to be sure of it. */
@@ -90,7 +92,7 @@ const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "bec
 
 /** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
 const HEARS_HEART = 8;
-const HEART_LEARNED_IN = 30;
+const HEART_LEARNED_IN = 48;
 
 const GRACE = 20;
 /** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
@@ -185,6 +187,10 @@ const GONE_DARK = 0.45;
 const CHANCE_EVERY = 0.5;
 const TAKE_CHANCE = 0.5;
 const CHANCES_AT_ONCE = 2;
+/** Seconds from when it was last there to see until it can be again: usually, and now and then. Never under two. */
+const SHOWS_AGAIN = [5, 10];
+const SHOWS_AGAIN_SOON = [2, 5];
+const SOON_CHANCE = 0.15;
 
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
@@ -224,6 +230,9 @@ export class Ghost {
   /** What it's about to do, once the player has had their warning. */
   private pending: { action: Action; at: number } | null = null;
   private readyAt = new Map<ActionName, number>();
+  /** When there was last any of it to see, its shadow included, and how long until there can be again. */
+  private lastShown = -Infinity;
+  private showsAgainAfter = 0;
   private seenFor = 0;
   private glimpsedFor = 0;
   /** When it was last in each room. */
@@ -332,6 +341,7 @@ export class Ghost {
     this.updateMood(dt);
     this.learnHeart(dt);
     this.updateUnnoticed();
+    if (this.manifested || this.glimpse || this.shade.isShowing) this.lastShown = clock.time;
     this.updateShade(dt);
     if (this.glimpse) {
       this.updateGlimpse(this.glimpse, dt);
@@ -495,6 +505,12 @@ export class Ghost {
     return window.curtain.isOpen && distance > 1.5 && distance < 8 && player.hasLineOfSight(window.outside);
   }
 
+  /** Long enough since it last did this, and since it was last seen if it would be. */
+  private isReady({ name, visible }: Action) {
+    const now = this.world.clock.time;
+    return now >= (this.readyAt.get(name) ?? 0) && (!visible || now >= this.lastShown + this.showsAgainAfter);
+  }
+
   /** Half showing itself depends on where the player happens to be looking, so it's taken when the moment comes. */
   private takeChances() {
     const now = this.world.clock.time;
@@ -502,7 +518,7 @@ export class Ghost {
     const outside = !this.world.isIndoors(this.world.player.position);
     if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
     this.nextChance = now + CHANCE_EVERY;
-    const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && now >= (this.readyAt.get(a.name) ?? 0));
+    const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a));
     for (const action of ready.sort(() => Math.random() - 0.5).slice(0, CHANCES_AT_ONCE)) {
       if (Math.random() < TAKE_CHANCE * action.score(this) * this.taste(action)) return this.perform(action);
     }
@@ -830,7 +846,7 @@ export class Ghost {
     const leans = this.want.leans(this);
     const { actions } = this;
     const scores = actions.map((action) => {
-      if (action.opportune || now < (this.readyAt.get(action.name) ?? 0)) return 0;
+      if (action.opportune || !this.isReady(action)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
       return action.score(this) * this.taste(action, leans) * this.boldness * tempted;
     });
@@ -868,6 +884,10 @@ export class Ghost {
   private perform(action: Action) {
     const sooner = action.visible ? Math.max(1, this.world.visibility) : 1;
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown / sooner);
+    if (action.visible) {
+      const [min, max] = Math.random() < SOON_CHANCE ? SHOWS_AGAIN_SOON : SHOWS_AGAIN;
+      this.showsAgainAfter = min + Math.random() * (max - min);
+    }
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
     const omen = action.run(this);
@@ -893,7 +913,7 @@ export class Ghost {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
     if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "shadow") return false;
-    const { sight = 1, sound = 1, thin = false, enough = 1 } = omen;
+    const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;
     if (audible && omen.heard && this.world.canHear(omen.at, sound, thin)) {
@@ -905,7 +925,7 @@ export class Ghost {
     const text = seen ? omen.seen!() : omen.heard!();
     this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound }, omen.ending);
     this.pressure += cost * (1 - MISSED);
-    this.world.heart.frighten(cost);
+    this.world.heart.startle(cost, omen.at, jolt, !!seen);
     this.world.hold.add("noticed");
     return true;
   }
