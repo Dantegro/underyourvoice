@@ -24,6 +24,7 @@ export function buildFigure(scene: Scene) {
     mesh.parent = root;
     mesh.material = mat;
     mesh.isPickable = false;
+    mesh.receiveShadows = true;
   }
   root.setEnabled(false);
   return { root, meshes };

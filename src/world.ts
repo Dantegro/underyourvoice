@@ -8,13 +8,13 @@ import type { House, Room } from "./house";
 import type { Notebook } from "./notebook";
 import type { Player } from "./player";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import type { HouseWindow } from "./window";
 
 /** Something the player can use with E. */
 export interface Interactable {
   readonly mesh: AbstractMesh;
   label(): string;
-  /** `hard` is true while sprinting. */
-  interact(hard: boolean): void;
+  interact(): void;
 }
 
 /** Everything the player and the ghost share. */
@@ -22,6 +22,7 @@ export class World {
   player!: Player;
   heart!: Heart;
   doors: Door[] = [];
+  windows: HouseWindow[] = [];
   switches: LightSwitch[] = [];
   items: Item[] = [];
   radio!: Radio;
@@ -47,7 +48,8 @@ export class World {
   }
 
   get interactables(): Interactable[] {
-    return [...this.doors, ...this.switches, ...this.items, this.radio, this.frontDoor];
+    const windows = this.windows.flatMap((w) => [w, w.curtain]);
+    return [...this.doors, ...windows, ...this.switches, ...this.items, this.radio, this.frontDoor];
   }
 
   roomAt(p: Vector3) {

@@ -2,7 +2,6 @@ import type { Clock } from "./clock";
 import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
-import type { Walkie } from "./walkie";
 
 const SHOW_FOR = 3;
 
@@ -12,7 +11,7 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear"> | "figure" | "exit";
+export type EntryKind = Exclude<ActionName, "appear" | "watch"> | "figure" | "exit";
 
 interface Event {
   text: string;
@@ -34,6 +33,11 @@ export class Notebook {
     private clock: Clock,
     private element: HTMLElement,
   ) {}
+
+  /** Something noticed is still going on. */
+  get isWriting() {
+    return this.pending.length > 0;
+  }
 
   /** Writes it down once it's over, so the note never gives away what's about to happen. */
   addOnceOver(event: Event, ending: Ending) {
@@ -68,7 +72,7 @@ export class Notebook {
 }
 
 /** End-of-visit screen: what the player witnessed, then what was really in there. */
-export function showReport(element: HTMLElement, notebook: Notebook, walkie: Walkie, ghost: Ghost, duration: number) {
+export function showReport(element: HTMLElement, notebook: Notebook, ghost: Ghost, duration: number) {
   const add = (parent: HTMLElement, tag: string, text: string) => {
     const child = document.createElement(tag);
     child.textContent = text;
@@ -84,14 +88,8 @@ export function showReport(element: HTMLElement, notebook: Notebook, walkie: Wal
     const row = add(list, "li", "");
     add(row, "time", formatTime(entry.time));
     row.append(entry.text);
-    add(row, "small", walkie.reported.has(entry) ? "radioed in" : walkie.heldBack.has(entry) ? "called all clear" : "not reported");
   }
   if (notebook.entries.length === 0) add(page, "p", "Nothing unusual to report.");
-
-  const radioed = notebook.entries.filter((e) => walkie.reported.has(e)).length;
-  let summary = `Radioed in ${radioed} of ${notebook.entries.length}.`;
-  if (walkie.ordersGiven > 0) summary += ` Orders carried out: ${walkie.ordersDone} of ${walkie.ordersGiven}.`;
-  add(page, "p", summary);
 
   add(page, "p", `Whatever is in there is ${ghost.temperament.name}. It keeps to the ${ghost.favorite.name}.`);
   // Reloading is the simplest clean slate: new ghost, house put back as it was.

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@babylonjs/core": "^9.37.2"

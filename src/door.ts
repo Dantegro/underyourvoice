@@ -15,7 +15,7 @@ export class Door implements Interactable {
   readonly center: Vector3;
   readonly rooms: [Room, Room];
   private hinge;
-  private target = 0;
+  private target: number;
   private speed = SWING_SPEED;
   private heldUntil = 0;
 
@@ -25,13 +25,16 @@ export class Door implements Interactable {
   ) {
     const { scene } = world;
     this.rooms = spec.rooms;
-    this.center = new Vector3(spec.x, 1.2, spec.z + 0.5);
+    this.center = new Vector3(spec.point.x, 1.2, spec.point.z);
+    this.target = spec.shutAngle;
     this.hinge = new TransformNode("door-hinge", scene);
     this.hinge.position.set(spec.x, 0, spec.z);
+    this.hinge.rotation.y = spec.shutAngle;
 
     const mat = new StandardMaterial("door", scene);
     mat.diffuseColor = Color3.FromHexString("#4f3d2e");
     mat.specularColor = Color3.Black();
+    mat.maxSimultaneousLights = 5;
     this.mesh = MeshBuilder.CreateBox("door", { width: 0.05, height: 2.1, depth: 1 }, scene);
     this.mesh.parent = this.hinge;
     this.mesh.position.set(0, 1.05, 0.5);
@@ -43,7 +46,7 @@ export class Door implements Interactable {
   }
 
   get isOpen() {
-    return this.target !== 0;
+    return this.target !== this.spec.shutAngle;
   }
 
   get isMoving() {
@@ -51,15 +54,16 @@ export class Door implements Interactable {
   }
 
   label() {
-    return this.isOpen ? "Close" : "Open";
+    return this.isOpen || (this.isMoving && this.canSlam) ? "Close" : "Open";
   }
 
-  /** Sprinting while closing a door slams it. */
-  interact(hard: boolean) {
+  /** Running while closing a door slams it, even one already swinging shut. */
+  interact() {
+    const hard = this.canSlam;
     if (this.world.clock.time < this.heldUntil) {
       this.world.audio.thud(this.center);
       this.world.makeNoise(this.center, 0.3);
-    } else if (!this.isOpen) {
+    } else if (!this.isOpen && !(this.isMoving && hard)) {
       this.open();
       this.world.makeNoise(this.center, 0.3);
     } else {
@@ -70,17 +74,17 @@ export class Door implements Interactable {
   }
 
   open() {
-    this.swing(OPEN_ANGLE * this.spec.side, SWING_SPEED);
+    this.swing(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn, SWING_SPEED);
     this.world.audio.creak(this.center);
   }
 
   close() {
-    this.swing(0, SWING_SPEED);
+    this.swing(this.spec.shutAngle, SWING_SPEED);
     this.world.audio.creak(this.center);
   }
 
   slam() {
-    this.swing(0, SLAM_SPEED);
+    this.swing(this.spec.shutAngle, SLAM_SPEED);
   }
 
   holdShut(seconds: number) {
@@ -97,9 +101,10 @@ export class Door implements Interactable {
       const next = Math.abs(toGo) <= step ? this.target : angle + Math.sign(toGo) * step;
 
       // The door is always solid, so instead of swinging into the player it nudges them along and waits.
+      // It only waits for a runner: pushing back would fight them.
       const gap = this.playerGap(next);
       if (gap.length() < CLEARANCE && gap.length() < this.playerGap(angle).length()) {
-        this.world.player.push(gap.normalize().scale(PUSH_SPEED * dt));
+        if (!this.world.player.sprinting) this.world.player.push(gap.normalize().scale(PUSH_SPEED * dt));
         break;
       }
       this.hinge.rotation.y = next;
@@ -110,6 +115,21 @@ export class Door implements Interactable {
       if (this.speed === SLAM_SPEED) this.world.audio.slam(this.center);
       else this.world.audio.thud(this.center);
     }
+  }
+
+  private get canSlam() {
+    return this.world.heart.isRunning && !this.isObstructed;
+  }
+
+  /** The player is against the door, or it would hit them on its way shut. */
+  private get isObstructed() {
+    const angle = this.hinge.rotation.y;
+    const toGo = this.spec.shutAngle - angle;
+    const steps = Math.ceil(Math.abs(toGo) / MAX_STEP);
+    for (let i = 0; i <= steps; i++) {
+      if (this.playerGap(angle + (steps && (toGo * i) / steps)).length() < CLEARANCE) return true;
+    }
+    return false;
   }
 
   /** Horizontal vector from the nearest point of the door, at the given angle, to the player. */

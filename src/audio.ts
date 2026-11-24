@@ -213,6 +213,49 @@ export class GameAudio {
     osc.stop(t + 1.1);
   }
 
+  /** A window sliding in its frame. */
+  slide(at: Vector3) {
+    const out = this.at(at);
+    this.burst(out, 0.9, 700, 1.3, 0.25);
+    this.burst(out, 0.5, 2200, 0.25, 0.1);
+  }
+
+  /** A knuckle on glass. */
+  tap(at: Vector3) {
+    const out = this.at(at);
+    this.burst(out, 0.04, 5000, 0.5);
+    this.drop(out, 1700, 1300, 0.07, 0.25);
+  }
+
+  /** Cloth dragged along a rail. */
+  swish(at: Vector3) {
+    this.burst(this.at(at), 0.8, 2600, 0.3, 0.2);
+  }
+
+  /** Wind coming in at a window. Returns how to stop it. */
+  startDraft(at: Vector3) {
+    const { input, voice } = this.voiceAt(at, Infinity);
+    const wind = this.ctx.createBufferSource();
+    wind.buffer = this.noise;
+    wind.loop = true;
+    const filter = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 480, Q: 1.2 });
+    const drift = new OscillatorNode(this.ctx, { frequency: 0.13 });
+    const depth = new GainNode(this.ctx, { gain: 180 });
+    drift.connect(depth).connect(filter.frequency);
+    const level = new GainNode(this.ctx, { gain: 0 });
+    level.gain.setTargetAtTime(0.3, this.ctx.currentTime, 0.4);
+    wind.connect(filter).connect(level).connect(input);
+    wind.start(0, Math.random());
+    drift.start();
+    return () => {
+      const t = this.ctx.currentTime;
+      level.gain.setTargetAtTime(0, t, 0.1);
+      wind.stop(t + 1);
+      drift.stop(t + 1);
+      voice.expires = t + 1;
+    };
+  }
+
   sting() {
     const t = this.ctx.currentTime;
     const out = this.fade(0.3, 2.2, 0.02);
@@ -262,6 +305,10 @@ export class GameAudio {
 
   /** Destination for a sound made at a point in the house. */
   private at(p: Vector3, lifetime = SHORT_SOUND) {
+    return this.voiceAt(p, lifetime).input;
+  }
+
+  private voiceAt(p: Vector3, lifetime: number) {
     const filter = this.ctx.createBiquadFilter();
     const volume = this.ctx.createGain();
     const panner = new PannerNode(this.ctx, { panningModel: "HRTF", refDistance: 1, rolloffFactor: 0.8 });
@@ -288,7 +335,7 @@ export class GameAudio {
     };
     this.place(voice, 0);
     this.voices.add(voice);
-    return filter;
+    return { input: filter, voice };
   }
 
   private place(voice: Voice, smoothing: number) {
@@ -308,12 +355,12 @@ export class GameAudio {
     return g;
   }
 
-  private burst(out: AudioNode, duration: number, cutoff: number, volume: number) {
+  private burst(out: AudioNode, duration: number, cutoff: number, volume: number, attack = 0.005) {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const filter = this.ctx.createBiquadFilter();
     filter.frequency.value = cutoff;
-    src.connect(filter).connect(this.fade(volume, duration, 0.005)).connect(out);
+    src.connect(filter).connect(this.fade(volume, duration, attack)).connect(out);
     src.start(0, Math.random());
     src.stop(this.ctx.currentTime + duration);
   }

@@ -1,0 +1,65 @@
+import { Color3, DirectionalLight, Matrix, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
+
+/** Roughly the middle of the house. */
+const CENTER = new Vector3(-1.5, 0, 5);
+const TREES = 45;
+
+/** The yard and night sky, seen through the windows. Returns the moonlight. */
+export function buildOutside(scene: Scene) {
+  scene.clearColor.set(0.055, 0.075, 0.115, 1);
+
+  const material = (name: string, color: string) => {
+    const m = new StandardMaterial(name, scene);
+    m.diffuseColor = Color3.FromHexString(color);
+    m.specularColor = Color3.Black();
+    return m;
+  };
+
+  const ground = MeshBuilder.CreateGround("ground", { width: 120, height: 120 }, scene);
+  ground.position.set(CENTER.x, -0.15, CENTER.z);
+  ground.material = material("ground", "#3c4436");
+  ground.receiveShadows = true;
+  ground.isPickable = false;
+
+  // A ring of firs hides where the ground ends.
+  const parts = [
+    MeshBuilder.CreateCylinder("trunk", { height: 1.6, diameter: 0.35, tessellation: 7 }, scene),
+    MeshBuilder.CreateCylinder("fir", { height: 3, diameterBottom: 3, diameterTop: 0, tessellation: 8 }, scene),
+    MeshBuilder.CreateCylinder("fir", { height: 2.6, diameterBottom: 2.3, diameterTop: 0, tessellation: 8 }, scene),
+  ];
+  [0.8, 2.6, 4.2].forEach((y, i) => (parts[i].position.y = y));
+  const tree = Mesh.MergeMeshes(parts)!;
+  tree.name = "tree";
+  const bark = material("tree", "#1a201a");
+  bark.emissiveColor = new Color3(0.024, 0.033, 0.05); // night haze, so someone in front of them still stands out
+  tree.material = bark;
+  tree.isPickable = false;
+  const places = Array.from({ length: TREES }, (_, i) => {
+    const angle = ((i + Math.random()) / TREES) * Math.PI * 2;
+    const distance = 13 + Math.random() * 16;
+    const size = 0.8 + Math.random() * 0.8;
+    const at = new Vector3(CENTER.x + Math.sin(angle) * (distance + 9), -0.15, CENTER.z + Math.cos(angle) * (distance + 5));
+    return Matrix.Scaling(size, size, size).multiply(Matrix.Translation(at.x, at.y, at.z));
+  });
+  tree.thinInstanceAdd(places);
+
+  // Low in the southwest, so it reaches in through the study, bedroom and living room windows.
+  const direction = new Vector3(0.55, -0.6, 0.6).normalize();
+  const light = new DirectionalLight("moon", direction, scene);
+  light.diffuse = new Color3(0.6, 0.72, 1);
+  light.specular = Color3.Black();
+  light.intensity = 1.4;
+  light.position = CENTER.subtract(direction.scale(30));
+  // Without this its shadows use the camera's range, which is far too deep to be precise.
+  light.autoCalcShadowZBounds = true;
+
+  const moon = MeshBuilder.CreateSphere("moon", { diameter: 4 }, scene);
+  moon.position = CENTER.subtract(direction.scale(80));
+  const glow = material("moon", "#000000");
+  glow.emissiveColor = Color3.FromHexString("#c9d2e0");
+  glow.disableLighting = true;
+  moon.material = glow;
+  moon.isPickable = false;
+
+  return light;
+}

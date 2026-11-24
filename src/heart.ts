@@ -12,6 +12,8 @@ const MAX_FRIGHT = 1.2;
 const CALM_STILL = 22;
 const CALM_WALKING = 32;
 const CALM_RUNNING = 90;
+/** How many times faster that is with dispatch on the line. */
+const STEADIED = 2.5;
 
 /** Being out of breath alone never gets past this share of a full fright. */
 const EXERTION_SHARE = 0.3;
@@ -23,9 +25,16 @@ const RECOVER_WALKING = 22;
 
 /** Metres per second. Below this they're standing still, whatever keys are held. */
 const MOVING = 0.5;
+/** Metres per second. Walking is about 3, so a runner who stops drops below this almost at once. */
+const RUNNING = 2;
+
+/** Below this fright the heart isn't heard at all. */
+const AUDIBLE_ABOVE = 0.02;
 
 /** The officer's pulse, driven by what they witness and how hard they've been running. */
 export class Heart {
+  /** Someone's on the line with them, which calms them faster. */
+  steadied = false;
   private fright = 0;
   private pounding = false;
   private exertion = 0;
@@ -50,8 +59,13 @@ export class Heart {
     return RESTING_BPM + (PEAK_BPM - RESTING_BPM) * this.intensity;
   }
 
-  private get isRunning() {
-    return this.world.player.sprinting && this.speed > MOVING;
+  /** Covering ground, not just holding Shift. */
+  get isRunning() {
+    return this.world.player.sprinting && this.speed > RUNNING;
+  }
+
+  get isStill() {
+    return this.speed < MOVING;
   }
 
   frighten(amount: number) {
@@ -60,10 +74,10 @@ export class Heart {
 
   update(dt: number) {
     this.updateSpeed(dt);
-    const still = this.speed < MOVING;
+    const still = this.isStill;
 
     const calm = this.isRunning ? CALM_RUNNING : still ? CALM_STILL : CALM_WALKING;
-    this.fright = Math.max(0, this.fright - dt / calm);
+    this.fright = Math.max(0, this.fright - (dt * (this.steadied ? STEADIED : 1)) / calm);
     if (this.fright >= POUNDS_ABOVE) this.pounding = true;
     else if (this.fright < SETTLES_BELOW) this.pounding = false;
 
@@ -80,8 +94,10 @@ export class Heart {
     }
 
     const { clock, audio } = this.world;
-    if (this.intensity > 0.02 && clock.time >= this.nextBeat) {
-      audio.heartbeat(this.intensity);
+    if (this.intensity > AUDIBLE_ABOVE && clock.time >= this.nextBeat) {
+      // The faintest beat stays as it was and the pounding one is 15% quieter, scaling smoothly between.
+      const intensity = this.intensity;
+      audio.heartbeat(intensity * (1 - (0.15 * (intensity - AUDIBLE_ABOVE)) / (1 - AUDIBLE_ABOVE)));
       this.nextBeat = clock.time + 60 / this.bpm;
     }
   }

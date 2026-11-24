@@ -1,0 +1,30 @@
+# Ghost
+
+A first-person horror game in the browser, made with TypeScript, Babylon.js and Vite. The player is a police officer looking around a haunted house with a flashlight and a walkie-talkie. The ghost is simulated: it always has a real position, a temperament and a mood, and picks what to do from the situation.
+
+It's a prototype built by one person, with grey-box art and no asset files: geometry and sounds are made in code.
+
+## Design rules
+
+- Activity must emerge at runtime: no story, no fixed scare sequences. New ghost behaviour is an entry in `ACTIONS`.
+- Design decisions and planned work are in `NOTES.md`. Read it before changing how the game plays, and keep it current when a decision changes.
+
+## Checking work
+
+- Type-check with `npx tsc --noEmit`. There are no tests yet.
+- Use the `verify` skill for changes that show, sound or behave differently in the game.
+- Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
+- Claude's preview pane refuses mouse lock and can't hold a key. Test at `localhost:5173/?nolock`, and never make normal play depend on it.
+- 5173 is the main folder's server and may be in use. Run worktrees on another port.
+- Playwright driving Chrome is the best way to test real input, frame rate and sound. **Off since 2026-11-23:** don't launch any browser from the shell until the user says it's back on, then remove this sentence.
+- Whether something is scary, feels right or sounds good is the user's call. Say what needs a person to play it.
+
+## Gotchas
+
+- Lamps cast no shadows. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
+- A material that two rooms' lamps reach needs `maxSimultaneousLights = 5` (two lamps, flashlight, moon, ambient). The default of 4 silently drops one.
+- `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
+- Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.
+- `checkCollisions` also decides what blocks sight, and acoustics only treats meshes named "wall" as walls.
+- Walls and furniture must stay axis-aligned: item physics uses their bounding boxes.
+- Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

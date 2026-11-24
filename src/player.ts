@@ -1,4 +1,4 @@
-import { Color3, KeyboardEventTypes, Ray, SpotLight, UniversalCamera, Vector3, type AbstractMesh } from "@babylonjs/core";
+import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, UniversalCamera, Vector3, type AbstractMesh } from "@babylonjs/core";
 import { Flicker } from "./clock";
 import type { Item } from "./props";
 import type { Interactable, World } from "./world";
@@ -99,8 +99,15 @@ export class Player {
     return !this.world.scene.pickWithRay(ray, (m) => m.checkCollisions)?.hit;
   }
 
+  /** The point falls inside the picture on screen, edges included, and nothing is in the way. */
   canSee(point: Vector3) {
-    return this.isFacing(point, 0.75) && this.hasLineOfSight(point);
+    const { camera } = this;
+    const engine = this.world.scene.getEngine();
+    const width = engine.getRenderWidth();
+    const height = engine.getRenderHeight();
+    const onScreen = Vector3.Project(point, Matrix.IdentityReadOnly, camera.getTransformationMatrix(), camera.viewport.toGlobal(width, height));
+    const inView = onScreen.z > 0 && onScreen.z < 1 && onScreen.x >= 0 && onScreen.x <= width && onScreen.y >= 0 && onScreen.y <= height;
+    return inView && this.hasLineOfSight(point);
   }
 
   /** The point is in the flashlight's beam. */
@@ -148,7 +155,7 @@ export class Player {
 
   private use() {
     if (this.held) this.releaseHeld(Vector3.Zero());
-    else this.aimedAt?.interact(this.sprinting);
+    else this.aimedAt?.interact();
   }
 
   private releaseHeld(velocity: Vector3) {

@@ -45,14 +45,15 @@ Later:
 
 Reinforces that the player is a police officer, which few if any ghost-hunting games do. The radio is used as police would use it, not to talk to other players.
 
-First version built: a dispatcher, menu choices on T, and text over quiet channel static, with no voice yet. Reports come from the witness notes. The dispatcher gives orders based on the state of the house, checks in if the player goes quiet, and grows uneasy as odd reports add up. The ghost hears the player talk, and jams the signal when close.
+Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
+
+Built: three calls ("What do you hear?", "What do you know about this place?", "Stay on the line"), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
 Later:
 
+- The ghost imitating the dispatcher late in a tense visit, with a small tell such as the wrong call sign
 - Voice acting
-- More lines and kinds of orders
-- Consequences for ignoring orders or lying about all clear
-- The ghost imitating the dispatcher
+- More lines and kinds of requests
 
 ### Peeking and shadows
 
@@ -60,6 +61,16 @@ The ghost hints at itself without fully appearing.
 
 - Peeks its head around corners and door frames
 - Casts shadows near the corners of rooms or on walls, with no figure in view
+
+## Dev workflow
+
+### To do: play script
+
+Once there are more mechanics in the game loop. One command that plays a short route with real input, takes screenshots, and reports errors, frame rate and sound levels. Needs Playwright as a dev dependency.
+
+### To do: repeatable ghost runs
+
+Seed the randomness, take the seed from the URL, and show it in the incident report, so a run where something went wrong can be replayed. The player's own actions still vary, so it repeats the ghost's choices and not the whole visit.
 
 ## Bigger goals
 

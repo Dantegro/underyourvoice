@@ -1,7 +1,8 @@
 import { Vector3, type TransformNode } from "@babylonjs/core";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
-import type { Room } from "./house";
+import { lightIn, type Room } from "./house";
 import type { Ending } from "./notebook";
+import type { HouseWindow } from "./window";
 import type { World } from "./world";
 
 /** Something the ghost did, and what the player would write down if they noticed. Leave out `heard` if it's silent. */
@@ -33,7 +34,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5 },
   },
   {
     name: "playful",
@@ -41,7 +42,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, appear: 0.8 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8 },
   },
   {
     name: "hostile",
@@ -49,7 +50,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1,
     approach: 2.5,
     aggression: 0.9,
-    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, appear: 1.5, knock: 0.7 },
+    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, knock: 0.7 },
   },
 ];
 
@@ -88,6 +89,8 @@ export class Ghost {
   private readyAt = new Map<ActionName, number>();
   private seenFor = 0;
   private manifestAge = 0;
+  /** The window it's showing itself outside of, if any. */
+  private watching: HouseWindow | null = null;
   private refusals = 0;
   private holdingExitUntil = 0;
 
@@ -96,7 +99,7 @@ export class Ghost {
     private figure: TransformNode,
     readonly temperament: Temperament = TEMPERAMENTS[Math.floor(Math.random() * TEMPERAMENTS.length)],
   ) {
-    const choices = world.rooms.filter((r) => r.name !== "hallway");
+    const choices = world.rooms.filter((r) => r.name !== "hallway" && r.name !== "back hall");
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
     this.started = world.clock.time;
@@ -174,12 +177,24 @@ export class Ghost {
     return true;
   }
 
-  manifest() {
+  /** The player could see it through the window if it stood outside. */
+  canWatchThrough(window: HouseWindow) {
+    const { player } = this.world;
+    const distance = Vector3.Distance(player.position, window.center);
+    return window.curtain.isOpen && distance > 1.5 && distance < 8 && player.hasLineOfSight(window.outside);
+  }
+
+  /** Shows itself where it is, or just outside a window. */
+  manifest(outsideOf: HouseWindow | null = null) {
     this.manifested = true;
+    this.watching = outsideOf;
     this.seenFor = 0;
     this.manifestAge = 0;
     this.path = [];
     this.figure.position.copyFrom(this.position);
+    if (outsideOf) this.figure.position.set(outsideOf.outside.x, -0.15, outsideOf.outside.z);
+    const room = outsideOf ? null : this.room;
+    for (const mesh of this.figure.getChildMeshes()) lightIn(room, this.world.rooms, mesh);
     this.facePlayer();
     this.figure.setEnabled(true);
   }
@@ -277,8 +292,8 @@ export class Ghost {
 
   /** Writes the omen down if the player saw or heard it. */
   private witness(kind: ActionName, omen: Omen | null) {
-    // Appearing is written down by updateManifestation, if the player sees it.
-    if (!omen || kind === "appear") return false;
+    // Showing itself is written down by updateManifestation, if the player sees it.
+    if (!omen || kind === "appear" || kind === "watch") return false;
     const { player, notebook } = this.world;
     const lit = this.world.roomAt(omen.at).lit || player.isLighting(omen.at);
     let note: string | undefined;
@@ -293,20 +308,26 @@ export class Ghost {
     this.manifestAge += dt;
     this.facePlayer();
 
-    const visible = player.canSee(this.head) && (this.room.lit || player.isLighting(this.head));
+    const { watching } = this;
+    // Outside, the sky behind is enough to make it out.
+    const visible = watching
+      ? watching.curtain.isOpen && player.canSee(watching.outside)
+      : player.canSee(this.head) && (this.room.lit || player.isLighting(this.head));
     if (visible) {
       if (this.seenFor === 0) {
         audio.sting();
         const room = this.room.name;
-        const sighting = { text: `Saw a figure in the ${room}`, kind: "figure" as const, room };
+        const where = watching ? `outside the ${room} window` : `in the ${room}`;
+        const sighting = { text: `Saw a figure ${where}`, kind: "figure" as const, room };
         this.world.notebook.addOnceOver(sighting, { done: () => !this.manifested, after: 1 });
         this.world.heart.frighten(1);
         this.pressure += 0.5;
       }
       this.seenFor += dt;
     }
+    const distance = Vector3.Distance(player.position, watching?.outside ?? this.head);
     const patience = 0.6 + 0.8 * this.temperament.aggression;
-    if (this.seenFor > patience || this.manifestAge > 12 || this.playerDistance < 1.6) this.vanish();
+    if (this.seenFor > patience || this.manifestAge > 12 || distance < 1.6) this.vanish();
   }
 
   private vanish() {
@@ -319,7 +340,8 @@ export class Ghost {
 
   private facePlayer() {
     const p = this.world.player.position;
-    this.figure.rotation.y = Math.atan2(p.x - this.position.x, p.z - this.position.z);
+    const at = this.figure.position;
+    this.figure.rotation.y = Math.atan2(p.x - at.x, p.z - at.z);
   }
 
   /** Waypoints through doorways to a random spot in the room. */

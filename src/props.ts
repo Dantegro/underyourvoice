@@ -1,5 +1,5 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3, type BoundingBox, type Mesh } from "@babylonjs/core";
-import { lightEverywhere, type Room } from "./house";
+import { lightIn, type Room } from "./house";
 import type { Interactable, World } from "./world";
 
 function paint(world: World, mesh: Mesh, color: string, glow = "#000000") {
@@ -19,7 +19,10 @@ export class LightSwitch implements Interactable {
     private room: Room,
     position: Vector3,
   ) {
-    this.mesh = MeshBuilder.CreateBox("switch", { width: 0.05, height: 0.16, depth: 0.1 }, world.scene);
+    // Thin side against whichever wall it's on.
+    const onSideWall = Math.min(position.x - room.minX, room.maxX - position.x) < 0.05;
+    const [width, depth] = onSideWall ? [0.05, 0.1] : [0.1, 0.05];
+    this.mesh = MeshBuilder.CreateBox("switch", { width, height: 0.16, depth }, world.scene);
     this.mesh.position.copyFrom(position);
     // Faint glow so switches can be found in the dark.
     paint(world, this.mesh, "#c9c4b4", "#1c1608");
@@ -49,7 +52,7 @@ export class Radio implements Interactable {
     this.mesh = MeshBuilder.CreateBox("radio", { width: 0.4, height: 0.24, depth: 0.16 }, world.scene);
     this.mesh.position.copyFrom(position);
     paint(world, this.mesh, "#3b2f2a");
-    lightEverywhere(world.rooms, this.mesh);
+    world.roomAt(position).light.includedOnlyMeshes.push(this.mesh);
     this.sound = world.audio.createRadio(position);
   }
 
@@ -120,7 +123,7 @@ export class Item implements Interactable {
     mesh.position.copyFrom(position);
     this.home = position.clone();
     paint(world, mesh, color);
-    lightEverywhere(world.rooms, mesh);
+    this.updateLighting();
   }
 
   get isResting() {
@@ -149,8 +152,13 @@ export class Item implements Interactable {
   }
 
   update(dt: number) {
+    if (!this.isResting) this.updateLighting();
     // Short steps: on a slow frame gravity alone would add enough speed to keep bouncing.
     for (let left = dt; left > 1e-6 && !this.held && !this.resting; left -= MAX_STEP) this.step(Math.min(left, MAX_STEP));
+  }
+
+  private updateLighting() {
+    lightIn(this.world.roomAt(this.mesh.position), this.world.rooms, this.mesh);
   }
 
   private step(dt: number) {
@@ -194,11 +202,13 @@ export class Item implements Interactable {
     }
   }
 
-  /** Walls, furniture and doors. All are axis-aligned boxes, or near enough for an open door. */
+  /** Walls, furniture, doors and windows. All are axis-aligned boxes, or near enough for an open door. */
   private solids() {
     // A swinging door's box is far bigger than the door, so only count doors at rest.
-    return [...this.world.house.meshes, ...this.world.doors.filter((d) => !d.isMoving).map((d) => d.mesh)]
-      .map((m) => m.getBoundingInfo().boundingBox);
+    const doors = this.world.doors.filter((d) => !d.isMoving);
+    return [...this.world.house.meshes, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map(
+      (m) => m.getBoundingInfo().boundingBox,
+    );
   }
 
   private overlaps(box: BoundingBox) {
@@ -229,10 +239,13 @@ export function buildProps(world: World) {
   const addSwitch = (room: Room, x: number, z: number) =>
     world.switches.push(new LightSwitch(world, room, new Vector3(x, 1.2, z)));
   addSwitch(rooms.hallway, -0.98, 1.1);
-  addSwitch(rooms.bathroom, -1.22, 2.75);
-  addSwitch(rooms.bedroom, -1.22, 7.25);
+  addSwitch(rooms["back hall"], -1.5, 5.22);
+  addSwitch(rooms.study, -1.22, 2.75);
   addSwitch(rooms["living room"], 1.22, 3.25);
-  addSwitch(rooms.kitchen, 1.22, 8.75);
+  addSwitch(rooms.kitchen, 1.22, 6.85);
+  addSwitch(rooms["utility room"], 0.98, 9.25);
+  addSwitch(rooms.bathroom, -1.4, 7.22);
+  addSwitch(rooms.bedroom, -5.22, 6.85);
 
   world.frontDoor = new FrontDoor(world);
   world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
@@ -244,11 +257,13 @@ export function buildProps(world: World) {
   const add = (mesh: Mesh, color: string, x: number, surface: number, z: number, radius: number) =>
     world.items.push(new Item(world, mesh, color, new Vector3(x, surface + radius + 0.01, z), radius));
 
-  add(cylinder("can", 0.14, 0.1), "#7d3b33", 0.8, 0.9, 4.6, 0.07);
-  add(cylinder("bottle", 0.26, 0.09), "#3f6b4a", -3.1, 0.85, 3.5, 0.13);
+  add(cylinder("can", 0.14, 0.1), "#7d3b33", 0.8, 0.9, 4, 0.07);
+  add(cylinder("bottle", 0.26, 0.09), "#3f6b4a", -1.4, 0.85, 8.95, 0.13);
   add(box("book", 0.18, 0.1, 0.24), "#33466b", 4.3, 0.45, 2.3, 0.05);
   add(MeshBuilder.CreateSphere("ball", { diameter: 0.22 }, scene), "#8a3a2a", 3, 0, 3.6, 0.11);
   add(cylinder("mug", 0.12, 0.1), "#b5ad9a", 3.8, 0.75, 7.4, 0.06);
   add(cylinder("jar", 0.18, 0.12), "#8d8464", 6.1, 0.9, 6.4, 0.09);
-  add(box("music box", 0.18, 0.14, 0.14), "#6b4a6b", -2.65, 0.55, 9.75, 0.07);
+  add(box("music box", 0.18, 0.14, 0.14), "#6b4a6b", -9.15, 0.55, 8.65, 0.07);
+  add(box("photo frame", 0.16, 0.2, 0.05), "#8a7a52", -4.6, 0.75, 1.4, 0.1);
+  add(cylinder("paint tin", 0.18, 0.16), "#6f7378", 0, 0.85, 9.8, 0.09);
 }

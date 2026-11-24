@@ -2,7 +2,7 @@ import { Vector3 } from "@babylonjs/core";
 import type { Ghost, Omen } from "./ghost";
 import type { Room } from "./house";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "throw" | "flashlight" | "appear";
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch";
 
 export interface Action {
   name: ActionName;
@@ -37,6 +37,14 @@ function nearestWall(room: Room, p: Vector3) {
   return spots.sort((a, b) => Vector3.DistanceSquared(a, p) - Vector3.DistanceSquared(b, p))[0];
 }
 
+function nearestWindow(g: Ghost) {
+  return g.world.windows
+    .filter((w) => w.spec.room === g.room)
+    .map((window) => ({ window, distance: Math.hypot(window.center.x - g.position.x, window.center.z - g.position.z) }))
+    .filter(({ distance }) => distance < 3.5)
+    .sort((a, b) => a.distance - b.distance)[0]?.window;
+}
+
 const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.roomAt(i.mesh.position) === g.room);
 
 export const ACTIONS: Action[] = [
@@ -56,11 +64,12 @@ export const ACTIONS: Action[] = [
     cooldown: 30,
     score: (g) => (g.isMoving || g.playerInRoom ? 0.3 : 1),
     run: (g) => {
-      const at = nearestWall(g.room, g.head);
+      const window = Math.random() < 0.5 ? nearestWindow(g) : undefined;
+      const at = window?.center ?? nearestWall(g.room, g.head);
       const count = Math.floor(between(2, 5));
       const gap = between(0.25, 0.8);
-      for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => g.world.audio.knock(at));
-      return { at, heard: "Heard knocking", ending: { after: (count - 1) * gap + 0.4 } };
+      for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => (window ? g.world.audio.tap(at) : g.world.audio.knock(at)));
+      return { at, heard: window ? "Heard tapping on glass" : "Heard knocking", ending: { after: (count - 1) * gap + 0.4 } };
     },
   },
   {
@@ -75,21 +84,21 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const door = nearestDoor(g);
       if (!door) return null;
-      const name = door.rooms[1].name;
+      const { name } = door.spec;
       const at = door.center;
       const ending = { done: () => !door.isMoving, after: 0.4 };
       if (!door.isOpen) {
         door.open();
-        return { at, seen: `Saw the ${name} door open by itself`, heard: "Heard a door creak open", ending };
+        return { at, seen: `Saw the ${name} open by itself`, heard: "Heard a door creak open", ending };
       }
       const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation;
       if (Math.random() > nastiness) {
         door.close();
-        return { at, seen: `Saw the ${name} door close by itself`, heard: "Heard a door creak shut", ending };
+        return { at, seen: `Saw the ${name} close by itself`, heard: "Heard a door creak shut", ending };
       }
       door.slam();
       if (door.rooms.includes(g.world.player.room) && Math.random() < g.temperament.aggression) door.holdShut(between(3, 7));
-      return { at, seen: `Saw the ${name} door slam`, heard: "Heard a door slam", ending };
+      return { at, seen: `Saw the ${name} slam`, heard: "Heard a door slam", ending };
     },
   },
   {
@@ -180,6 +189,71 @@ export const ACTIONS: Action[] = [
         // A blackout is noted once it's fully dark, not after the light has come back.
         ending: { after: stutter + 0.3 },
       };
+    },
+  },
+  {
+    name: "window",
+    cost: 0.25,
+    cooldown: 30,
+    score: (g) => {
+      const window = nearestWindow(g);
+      if (!window || window.isMoving) return 0;
+      return window.isOpen ? 1 : 0.6;
+    },
+    run: (g) => {
+      const window = nearestWindow(g);
+      if (!window) return null;
+      const name = `${window.spec.room.name} window`;
+      const at = window.center;
+      const ending = { done: () => !window.isMoving, after: 0.4 };
+      if (!window.isOpen) {
+        window.open();
+        return { at, seen: `Saw the ${name} open by itself`, heard: "Heard a window slide open", ending };
+      }
+      if (Math.random() > 0.5 * g.temperament.aggression + 0.5 * g.agitation) {
+        window.close();
+        return { at, seen: `Saw the ${name} close by itself`, heard: "Heard a window slide shut", ending };
+      }
+      window.slam();
+      return { at, seen: `Saw the ${name} slam shut`, heard: "Heard a window slam", ending };
+    },
+  },
+  {
+    name: "curtain",
+    cost: 0.15,
+    cooldown: 35,
+    score: (g) => {
+      const curtain = nearestWindow(g)?.curtain;
+      if (!curtain || curtain.isMoving) return 0;
+      // Mostly worth doing for an audience.
+      return g.world.player.canSee(curtain.center) ? 0.8 : 0.15;
+    },
+    run: (g) => {
+      const window = nearestWindow(g);
+      if (!window) return null;
+      const { curtain } = window;
+      const verb = curtain.isOpen ? "close" : "open";
+      curtain.toggle();
+      return {
+        at: curtain.center,
+        seen: `Saw the ${window.spec.room.name} curtain ${verb} by itself`,
+        ending: { done: () => !curtain.isMoving, after: 0.3 },
+      };
+    },
+  },
+  {
+    name: "watch",
+    cost: 0.8,
+    cooldown: 90,
+    score: (g) => {
+      const window = nearestWindow(g);
+      if (!window || g.agitation < 0.2 || !g.canWatchThrough(window)) return 0;
+      return g.world.player.canSee(window.outside) ? 0.4 : 1.6;
+    },
+    run: (g) => {
+      const window = nearestWindow(g);
+      if (window) g.manifest(window); // noted if and when the player sees it
+      return null;
     },
   },
   {

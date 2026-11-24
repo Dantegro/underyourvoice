@@ -6,11 +6,13 @@ import { Door } from "./door";
 import { buildFigure } from "./figure";
 import { Ghost } from "./ghost";
 import { Heart } from "./heart";
-import { buildHouse, lightEverywhere } from "./house";
+import { buildHouse } from "./house";
 import { Notebook, showReport } from "./notebook";
+import { buildOutside } from "./outside";
 import { Player } from "./player";
 import { buildProps } from "./props";
 import { Walkie } from "./walkie";
+import { HouseWindow } from "./window";
 import { World } from "./world";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -19,7 +21,6 @@ const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 
 const engine = new Engine(canvas, true);
 const scene = new Scene(engine);
-scene.clearColor = new Color4(0, 0, 0, 1);
 scene.collisionsEnabled = true;
 scene.gravity = new Vector3(0, -0.15, 0);
 
@@ -33,23 +34,26 @@ const house = buildHouse(scene, clock);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
 world.doors = house.doors.map((spec) => new Door(world, spec));
+world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 buildProps(world);
 const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
 world.heart = new Heart(world);
 
 const figure = buildFigure(scene);
-for (const mesh of figure.meshes) lightEverywhere(world.rooms, mesh);
 const ghost = new Ghost(world, figure.root);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 
-const shadows = new ShadowGenerator(1024, player.flashlight);
-shadows.usePercentageCloserFiltering = true;
-shadows.bias = 0.0005;
-shadows.normalBias = 0.01;
-for (const mesh of [...house.meshes, ...world.interactables.map((i) => i.mesh), ...figure.meshes]) {
-  shadows.addShadowCaster(mesh);
+const moon = buildOutside(scene);
+const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
+const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...figure.meshes];
+for (const [size, light] of [[1024, player.flashlight], [2048, moon]] as const) {
+  const shadows = new ShadowGenerator(size, light);
+  shadows.usePercentageCloserFiltering = true;
+  shadows.bias = 0.0005;
+  shadows.normalBias = 0.01;
+  for (const mesh of casters) shadows.addShadowCaster(mesh, false);
 }
 
 // Grain also hides the colour banding you get in near-black scenes.
@@ -66,6 +70,7 @@ function simulate(dt: number) {
   clock.update(dt);
   player.update(dt);
   for (const door of world.doors) door.update(dt);
+  for (const window of world.windows) window.update(dt);
   for (const item of world.items) item.update(dt);
   ghost.update(dt);
   world.heart.update(dt);
@@ -131,7 +136,7 @@ world.frontDoor.onUse = () => {
   notebook.flush();
   document.exitPointerLock();
   setPlaying(false);
-  showReport(document.getElementById("report")!, notebook, walkie, ghost, clock.time);
+  showReport(document.getElementById("report")!, notebook, ghost, clock.time);
 };
 
 scene.onBeforeRenderObservable.add(() => {
