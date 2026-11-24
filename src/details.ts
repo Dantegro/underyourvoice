@@ -16,6 +16,8 @@ export function describeVisit(world: World, ghost: Ghost, dispatch: Dispatch, si
     `Nature: aggression ${percent(temperament.aggression)}, activity ${temperament.activity}, drawn to you ${temperament.approach}`,
     `Likes: ${likes.map(([name, weight]) => `${name} ${weight}`).join(", ")}`,
     "",
+    `Left standing: ${world.statement.standing.map((s) => s.text).join(" / ") || "nothing"}`,
+    "",
     `Past: ${past.happening}, ${past.household}, ${past.place.name}, ${past.year}`,
     `  ${past.truth}`,
     `Cutting: ${past.headline}`,

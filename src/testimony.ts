@@ -1,6 +1,7 @@
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import type { Happening, Household } from "./past";
+import type { Standing } from "./statement";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -15,7 +16,7 @@ export interface Call {
   /** As it goes on the log, in words the player's notes never use. */
   text: string;
   /** Word for word what one of their notes would say, and where. Only used while the place gives it away. */
-  forged: { text: string; room: Room } | null;
+  forged: { text: string; room: Room; carried?: Standing } | null;
   /** What else it said. Only heard if the player disowns the call. */
   words: string;
   piece: Piece;
@@ -27,6 +28,11 @@ export interface Call {
 const ECHO_AFTER = 60;
 const ECHO_FROM = 3;
 const ECHO_CHANCE = 0.2;
+/** How often it repeats something the player once signed for. */
+const CARRIED_CHANCE = 0.4;
+/** What it knows of the player's heart to begin with, for each of those. */
+const KNOWN_FROM_EACH = 0.12;
+const MOST_KNOWN = 0.6;
 /** How often it reports something it did itself that the player missed, and for how many seconds that's news. */
 const FORGE_CHANCE = 0.75;
 const STILL_NEWS = 90;
@@ -112,8 +118,13 @@ export class Testimony {
   private left = [...PIECES].sort(() => Math.random() - 0.5);
   /** Where the player has been. */
   private stays: { room: Room; from: number; until: number }[] = [];
+  /** What earlier visits left standing that it hasn't repeated yet. */
+  private carried: Standing[];
 
-  constructor(private world: World) {}
+  constructor(private world: World) {
+    this.carried = [...world.statement.standing].sort(() => Math.random() - 0.5);
+    this.heartKnown = Math.min(MOST_KNOWN, KNOWN_FROM_EACH * this.carried.length);
+  }
 
   update() {
     const { player, clock } = this.world;
@@ -156,9 +167,13 @@ export class Testimony {
     return this.stays.some((s) => s.room === room && s.until > minute - ELSEWHERE && s.from < minute + 60 + ELSEWHERE);
   }
 
-  /** Something it really did, or something the player really noted. All that's wrong with it is where they were. */
-  private forge(ghost: Ghost) {
+  /** Something they once signed for, or it really did, or they really noted. All that's wrong with it is where they were. */
+  private forge(ghost: Ghost): Call["forged"] {
     const { notebook, clock } = this.world;
+    if (Math.random() < CARRIED_CHANCE) {
+      const carried = this.carried.pop();
+      if (carried) return { text: carried.text, room: this.world.house.rooms[carried.from] ?? ghost.room, carried };
+    }
     const { missed } = ghost;
     if (missed && clock.time - missed.time < STILL_NEWS && Math.random() < FORGE_CHANCE) {
       ghost.missed = null;

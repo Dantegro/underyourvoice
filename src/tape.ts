@@ -71,6 +71,12 @@ const IMITATED_STRENGTH = 0.75;
 /** Seconds of their own heart alone, after a mistake. */
 const HEART_ALONE = 4.2;
 const ANSWERS_FOR = 7;
+/** It was on the statement of the 12 before, who was the player. */
+const OLD = [
+  "That's on the last 12's statement, word for word. I'm taking it out of there too.",
+  "The last 12 signed for that one. So it wasn't them, either. Struck, both places.",
+  "I've read that before. The last one put their name to it. I'm crossing it out.",
+];
 
 interface Playing {
   line: LogLine;
@@ -246,11 +252,16 @@ export class Tape {
     const why = line.imitated
       ? vary(`tape ${line.imitated.name}`, line.imitated.why)
       : vary("tape believed", ["There's no heart under that one. I'm striking it.", "There's nobody behind that voice. No pulse. It's out."]);
-    this.walkie.showPanel("NOT YOU. Struck from the log.");
+    const { statement } = this.world;
+    const carried = call.forged?.carried;
+    const isOld = carried !== undefined && carried.text === line.text;
+    if (isOld) statement.strike(carried);
+    const next = () => (isOld ? this.say(vary("tape old", OLD), () => this.next()) : this.next());
+    this.walkie.showPanel(isOld ? "NOT YOU. Struck from the log, and from the old statement." : "NOT YOU. Struck from the log.");
     this.say(agree, () => {
       this.answer(call);
       this.world.audio.lineVoice(1.6);
-      this.after(1.8, () => this.say(`"${call.words}"`, () => this.say(why, () => this.next()), 1.6, { speaker: "Your voice, on the tape" }));
+      this.after(1.8, () => this.say(`"${call.words}"`, () => this.say(why, next), 1.6, { speaker: "Your voice, on the tape" }));
     });
   }
 
@@ -291,4 +302,4 @@ export class Tape {
   }
 }
 
-const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`);
+export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`);

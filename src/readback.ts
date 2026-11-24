@@ -53,7 +53,8 @@ export class Readback {
   }
 
   private close() {
-    const { log, testimony } = this.world;
+    const { log, testimony, statement } = this.world;
+    statement.sign(this.world);
     if (testimony.calls.length === 0) return this.say("That's all of it. Log's closed. Come home.", () => this.end());
     if (!log.isSignedForIt) {
       return this.say(vary("readback clear", ["That's all of it. And it's only you on here now. Come home.", "Log's closed. Nobody on this channel but us. Come home."]), () => this.end());
@@ -89,7 +90,7 @@ export class Readback {
       parent.append(child);
       return child;
     };
-    const { player, past, testimony, log } = this.world;
+    const { player, past, testimony, log, statement } = this.world;
     const page = add(element, "div", "");
     add(page, "h1", "Incident report");
     add(page, "p", `Statement of ${CALL_SIGN}. Time inside: ${formatTime(left - (player.enteredAt ?? 0))}.`);
@@ -104,6 +105,9 @@ export class Readback {
     if (log.lines.length === 0) add(page, "p", "Nothing to report.");
 
     if (testimony.calls.length > 0) add(page, "p", `Calls made in your voice: ${testimony.calls.length}. Caught: ${log.caught.length}.`);
+
+    const { length: standing } = statement.standing;
+    if (standing > 0) add(page, "p", `Standing under this call sign, from tonight and before: ${standing}.`);
 
     const { missing } = log;
     if (missing.length === 0) {

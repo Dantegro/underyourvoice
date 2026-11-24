@@ -3,6 +3,8 @@ import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
+import type { Statement } from "./statement";
+import { sentence } from "./tape";
 import { OPEN_QUESTIONS } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -48,6 +50,13 @@ const MIC_CHECKS = [
 /** Once they know what it is. */
 const MIC_CHECKS_AGAIN = ["Chest mic. Quiet a second.", "Mic check. You know how this goes.", "Same as always. Not a word."];
 const MIC_CHECKED = "micChecked";
+/** When the player once signed for calls that weren't theirs, and when they last signed for none. */
+const MIC_CHECKS_STANDING = [
+  "The last 12 signed for things they never said. So, not a word. Let me hear you.",
+  "Mic check. The last statement's still wrong. I want to be sure of you.",
+  "Quiet. I've got calls on file that nobody made. Let me hear a heart.",
+];
+const MIC_CHECKS_CLEAN = ["Last statement was clean. Every line had a heart. Same again. Quiet.", "Mic check. Only one voice on the last tape. Let's keep it so."];
 const MIC_HEARD = (bpm: number) => [`There you are. ${bpm}. Go on in.`, `${bpm}. That's you. I'd know it now. Go ahead.`, `Got you. ${bpm}. Keep it down there, if you can.`];
 
 /** Whoever had the call sign before. Dispatch answered them all night, and how that ended is why they listen for a heart. */
@@ -73,6 +82,18 @@ const BEFORE = {
     "It took me a year to play that tape. There's a heart on it, and then there isn't, and I'm saying 'copy' the whole way through. That's why I listen for yours.",
   ],
 };
+/** The same, when the 12 before was the player. All of it is what they really left behind. */
+function beforeYou({ standing, out }: Statement) {
+  const { at, from, text } = pick([...standing]);
+  const count = standing.length === 1 ? "one line on it nobody" : `${standing.length} lines on it nobody`;
+  return {
+    who: ["There was a 12 here before you. Same call sign. Same voice, near enough.", "You're not the first 12 through that door. You move about the place just like the last one."],
+    calls: [`${at}, from the ${from}, they told me: "${sentence(text)}" I said copy.`, `One of theirs was "${sentence(text)}" ${at}, from the ${from}. I wrote it down and thought nothing of it.`],
+    end: [`They came out at ${out}. I saw them out, and they signed. Then the radio keyed up, inside, and I answered it.`, `${out}, they walked out of there and put their name to all of it. And something knocked on the door behind them.`],
+    tape: [`I played their statement back, after. There's ${count} alive said. That's why I listen for a heart.`, `I went back over the statement. There's ${count} with a heart could have made. I signed off on it. Now I listen.`],
+  };
+}
+
 /** How much the player has to have told them, or caught, for each part of it. A catch counts as two. */
 const CONFIDES_AFTER = [1, 3, 5, 7];
 
@@ -422,7 +443,7 @@ export class Dispatch {
   /** True things about this visit's ghost, in the order they'll come up. */
   private clues: string[];
   /** What's still untold about the 12 before. */
-  private untold = [vary("before who", BEFORE.who), vary("before calls", BEFORE.calls), vary("before end", BEFORE.end), vary("before tape", BEFORE.tape)];
+  private untold: string[];
   /** Seconds spent in each room, to send the player where they haven't been. */
   private visited = new Map<Room, number>();
   private lastHeard: { distance: number; at: number } | null = null;
@@ -444,6 +465,16 @@ export class Dispatch {
     const { lived, happened } = world.past;
     this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
     this.clues.unshift(lived);
+
+    const { statement } = world;
+    const wasYou = statement.standing.length > 0;
+    const before = wasYou ? beforeYou(statement) : BEFORE;
+    const key = wasYou ? "before you" : "before";
+    this.untold = [vary(`${key} who`, before.who), vary(`${key} calls`, before.calls), vary(`${key} end`, before.end), vary(`${key} tape`, before.tape)];
+    if (wasYou) {
+      const { at, from, text } = pick([...statement.standing]);
+      this.clues.splice(1, 0, `There's a statement here, signed by the last 12. ${at}, from the ${from}. "${sentence(text)}"`);
+    }
   }
 
   update(dt: number) {
@@ -464,6 +495,9 @@ export class Dispatch {
   }
 
   micCheck() {
+    const { standing, isClean } = this.world.statement;
+    if (standing.length > 0) return vary("mic check standing", MIC_CHECKS_STANDING);
+    if (isClean) return vary("mic check clean", MIC_CHECKS_CLEAN);
     if (localStorage.getItem(MIC_CHECKED)) return vary("mic check again", MIC_CHECKS_AGAIN);
     localStorage.setItem(MIC_CHECKED, "true");
     return vary("mic check", MIC_CHECKS);

@@ -60,7 +60,15 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 - **What's left standing** goes into the statement as theirs, and dispatch answers one more call from inside the house. The report says how many calls there were and how many were caught, but never which were missed.
 - **The report** no longer gives the truth away, or the ghost's temperament and room. It lists what was never established.
 
-Later: what's left standing following the player into their next visit. They'd then be the Unit 12 before (see below).
+### Carried over
+
+Calls left standing follow the player into later visits, six at most, kept in the browser (`src/statement.ts`). It's what they did and not a plot: nothing about it is fixed, and it can be put right.
+
+- The Unit 12 before was then the player. What dispatch tells of them, and one more entry in the file, is what they really left behind. The mic check says so too, or that the last statement was clean.
+- The ghost starts out knowing some of their heart, more for each, and may call in with one of them again. The place still gives it away, and so may having read the file.
+- Catching it at that takes the line off the old statement for good. Nothing else does, so missing them adds up and catching them pays it back.
+- The report says how many stand in all. Which they were only comes up in later visits.
+- Signed when dispatch closes the log, so a visit abandoned before that adds nothing. Lines already struck stay struck.
 
 ### Why a heart
 
@@ -68,7 +76,7 @@ It used to come out of nowhere. It's a habit of dispatch's that the player picks
 
 - **How**: the officer wears a chest mic. Before they go in, dispatch has them say nothing and they hear their own heart over the radio. It's spelled out the first time and short after that. It can't be heard under a live call, only on the tape with the voice turned down, which is why dispatch takes the ghost's calls for real. Over an open mic with nobody talking it can, so listening in may say there's only one heart.
 - **Who strikes a line**: the player, because it's their statement. Dispatch won't take out an officer's words unasked.
-- **Why**: somebody had the call sign before. Dispatch answered them all night, and only on the tape afterwards found that the heart stopped. Told in four parts, made up anew each visit, as the player tells dispatch things and catches calls (a catch counts as two). Only while dispatch stays on the line or after a catch, and never to a frightened player. A part that's cut off or lost to static is told again later. Most visits won't reach the end. If one does and a call is left standing, dispatch knows what it's hearing at the door.
+- **Why**: somebody had the call sign before. Dispatch answered them all night, and only on the tape afterwards found that the heart stopped. Told in four parts, made up anew each visit unless the player left calls standing, as the player tells dispatch things and catches calls (a catch counts as two). Only while dispatch stays on the line or after a catch, and never to a frightened player. A part that's cut off or lost to static is told again later. Most visits won't reach the end. If one does and a call is left standing, dispatch knows what it's hearing at the door.
 - **Fear teaches it**: the ghost learns from a frightened heart near it, so being calm has a use: standing still, and having dispatch on the line. Three steps, from crude to nearly right. One bad scare beside it reaches the second, two the third. Once it knows all of it, it fakes a heart without having been caught first. It's always wrong within four beats, and the light always shows it, so it never becomes a guess.
 
 Where: `BEFORE` in `src/dispatch.ts`, `IMITATIONS` in `src/tape.ts`, `Ghost.learnHeart`.

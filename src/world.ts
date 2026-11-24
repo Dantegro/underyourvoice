@@ -10,6 +10,7 @@ import type { Notebook } from "./notebook";
 import type { Past } from "./past";
 import type { Player } from "./player";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import type { Statement } from "./statement";
 import type { Testimony } from "./testimony";
 import type { Walkie } from "./walkie";
 import type { HouseWindow } from "./window";
@@ -46,6 +47,7 @@ export class World {
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
+  statement!: Statement;
   testimony!: Testimony;
   log!: Log;
   walkie!: Walkie;
