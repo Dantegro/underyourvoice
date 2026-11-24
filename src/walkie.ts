@@ -6,7 +6,7 @@ import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
 import type { Entry } from "./notebook";
-import { SECOND_THUMP, Tape } from "./tape";
+import { imitationOf, SECOND_THUMP, Tape, type Imitation } from "./tape";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -72,6 +72,16 @@ const LOG_COOLDOWN = 60;
 const CHECK_BEATS = 4;
 const CHECK_PAUSE = 0.6;
 
+/** Seconds after dispatch has been sure of them before they ask again, and how often they then do. */
+const SURE_FOR = 80;
+const CHALLENGE_CHANCE = 0.6;
+/** How near the ghost has to be, and how well it has to know their heart, for dispatch to hear two. */
+const SECOND_HEART_WITHIN = 6;
+const SECOND_HEART_KNOWN = 0.2;
+/** How much quieter it is, and how far behind. */
+const SECOND_HEART = 0.55;
+const SECOND_HEART_LATE = 0.37;
+
 const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
 
@@ -100,6 +110,8 @@ interface Choice {
   /** What choosing it does. Stays the same, so it can be learned; what's said varies. */
   label: string;
   say(): string;
+  /** Dispatch may want to hear that it's really them first. Not for what a frightened player needs. */
+  wantsProof?: boolean;
   /** Can't be chosen right now. */
   disabled?: boolean;
   /** Called if the message gets through. */
@@ -214,6 +226,11 @@ export class Walkie {
   isTaping = false;
   private beatUntil = 0;
   private question = "";
+  /** Told how long each frame was, while they have to stand still. */
+  private watching: ((dt: number) => void) | null = null;
+  private sureUntil = 0;
+  /** They've asked who it is, and couldn't tell. */
+  private isUnsure = false;
   private answered = new Set<Entry>();
   private order: Order | null = null;
   private orderDone = false;
@@ -253,28 +270,69 @@ export class Walkie {
 
   /** The player hears their own heart, as dispatch does, and then the door can be opened. */
   private micCheck() {
-    const { audio, clock, heart, frontDoor } = this.world;
+    const { clock, frontDoor } = this.world;
     this.inCall = true;
-    const heard = () => {
-      const { bpm, strength } = heart.pulse;
-      const line = audio.openLine();
-      heart.hushed = this.isTaping = true;
-      let at = CHECK_PAUSE;
-      for (let i = 0; i < CHECK_BEATS; i++) {
-        clock.after(at, () => this.tapeBeat(strength));
-        clock.after(at + SECOND_THUMP, () => this.tapeBeat(0.65 * strength));
-        at += (60 / bpm) * (0.95 + 0.1 * Math.random());
-      }
-      const counted = Math.round((60 * CHECK_BEATS) / (at - CHECK_PAUSE));
-      this.busyUntil = this.now + at + 0.1;
-      clock.after(at, () => {
-        line.close();
-        heart.hushed = this.isTaping = false;
-        this.receive({ line: this.dispatch.micHeard(counted), softly: true, linger: 2, ended: () => (frontDoor.unlocked = true) });
-      });
-    };
+    const heard = () => this.hearHeart((counted) => this.receive({ line: this.dispatch.micHeard(counted), softly: true, linger: 2, ended: () => (frontDoor.unlocked = true) }));
     this.busyUntil = this.now + CHECK_PAUSE + 0.1;
     clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
+  }
+
+  /** A few beats of their own heart over the open line, as dispatch hears it, and any other that's there. */
+  private hearHeart(then: (bpm: number) => void, second: Imitation | null = null) {
+    const { audio, clock, heart } = this.world;
+    const { bpm, strength } = heart.pulse;
+    const line = audio.openLine();
+    heart.hushed = this.isTaping = true;
+    let at = CHECK_PAUSE;
+    for (let i = 0; i < CHECK_BEATS; i++) {
+      clock.after(at, () => this.tapeBeat(strength));
+      clock.after(at + SECOND_THUMP, () => this.tapeBeat(0.65 * strength));
+      at += (60 / bpm) * (0.95 + 0.1 * Math.random());
+    }
+    if (second) {
+      let late = CHECK_PAUSE + SECOND_HEART_LATE;
+      for (let i = 0; late < at; i++) {
+        for (const thump of second.thumps(i)) clock.after(late + thump, () => this.isTaping && audio.tapeBeat(SECOND_HEART));
+        late += second.gap(i);
+      }
+    }
+    const counted = Math.round((60 * CHECK_BEATS) / (at - CHECK_PAUSE));
+    this.busyUntil = this.now + at + 0.1;
+    clock.after(at, () => {
+      line.close();
+      this.isTaping = false;
+      // It stays hushed for the readback.
+      if (this.signedOff) return;
+      heart.hushed = false;
+      then(counted);
+    });
+  }
+
+  /** The further the house has hold of them, the less dispatch takes their word for who they are. */
+  private doubts({ wantsProof }: Choice) {
+    if (!wantsProof || this.world.hold.stage < 2 || !this.world.isIndoors(this.world.player.position)) return false;
+    return this.isUnsure || (this.now > this.sureUntil && Math.random() < CHALLENGE_CHANCE);
+  }
+
+  /** They only do as they're asked once they've heard that it's the player: standing still, calm, and alone. */
+  private challenge(proven: () => void) {
+    const { ghost, dispatch } = this;
+    const { heart, testimony } = this.world;
+    const check = () => {
+      let moved = 0;
+      this.watching = (dt) => (moved += heart.isStill ? 0 : dt);
+      const isRacing = heart.isScared;
+      const isNear = ghost.playerDistance < SECOND_HEART_WITHIN && testimony.heartKnown >= SECOND_HEART_KNOWN;
+      this.hearHeart((bpm) => {
+        this.watching = null;
+        const why = moved > LISTEN_FOR * MAX_MOVING ? "moving" : isRacing ? "racing" : isNear ? "two" : null;
+        this.isUnsure = why !== null;
+        if (why) return this.receive({ line: dispatch.cantBeSure(why), softly: true });
+        this.sureUntil = this.now + SURE_FOR;
+        this.receive({ line: dispatch.itsYou(bpm), softly: true, ended: proven });
+      }, isNear ? imitationOf(testimony.heartKnown) : null);
+    };
+    this.receive({ line: dispatch.challenge(this.isUnsure), softly: true, ended: check });
   }
 
   /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
@@ -290,6 +348,7 @@ export class Walkie {
     this.updateReaction();
     this.updateSpeech();
     this.updateListening(dt);
+    this.watching?.(dt);
     this.updateCompany();
     this.updateOrder(dt);
     this.tape?.update();
@@ -381,6 +440,7 @@ export class Walkie {
     return [
       {
         label: `listen in${wait(this.listenReady)}`,
+        wantsProof: true,
         say: () =>
           this.speak(
             "ask listen",
@@ -398,6 +458,7 @@ export class Walkie {
       },
       {
         label: `check the file${clueLeft ? "" : " (nothing new)"}`,
+        wantsProof: true,
         say: () =>
           this.speak(
             "ask file",
@@ -509,6 +570,7 @@ export class Walkie {
     return [
       {
         label: `look up the ${room.name}${wait}`,
+        wantsProof: true,
         say: () => this.speak("ask room", [`I'm in the ${room.name}. Anything on it?`, `What about the ${room.name}?`, `Tell me about the ${room.name}.`], [`The ${room.name}. Is it safe?`, `I'm in the ${room.name}. Should I be?`, `The ${room.name}. Quick.`]),
         disabled: this.now < this.roomReady,
         send: () => {
@@ -600,7 +662,8 @@ export class Walkie {
         return this.receive({ line: `${CALL_SIGN}, ${line}` });
       }
       if (answering && choice.label !== SAY_AGAIN) this.askedUntil = 0;
-      choice.send();
+      if (this.doubts(choice)) this.challenge(() => this.signedOff || choice.send());
+      else choice.send();
     });
   }
 

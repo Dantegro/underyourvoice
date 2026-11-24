@@ -9,6 +9,7 @@ import { Figure } from "./figure";
 import { Ghost } from "./ghost";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
+import { Hold } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { Lens, type Look } from "./lens";
@@ -69,6 +70,7 @@ const ghost = new Ghost(world, figure);
 world.past = rollPast(ghost);
 world.statement = new Statement();
 world.testimony = new Testimony(world);
+world.hold = new Hold(world, ghost);
 world.log = new Log(world);
 leaveTraces(world, world.past);
 const signs = leaveSigns(world, ghost);
@@ -134,6 +136,18 @@ curves.highlightsHue = 42;
 curves.highlightsDensity = 16;
 lens.imageProcessing.colorCurves = curves;
 
+/** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
+let grade = 0;
+function updateGrade(dt: number) {
+  const target = world.hold.stage === 3 ? 1 : 0.8 * world.hold.level;
+  const before = grade;
+  grade += (target - grade) * (1 - Math.exp(-dt / 12));
+  if (Math.abs(grade - before) < 1e-6) return;
+  lens.imageProcessing.vignetteWeight = 1.1 + 1.3 * grade;
+  curves.globalSaturation = -14 - 16 * grade;
+  curves.shadowsDensity = 22 + 20 * grade;
+}
+
 const view = new Lens(player.camera);
 player.visible = handset.visible = view.visible;
 
@@ -153,6 +167,8 @@ function simulate(dt: number) {
   movers.update(dt);
   ghost.update(dt);
   world.heart.update(dt);
+  world.hold.update(dt);
+  updateGrade(dt);
   notebook.update();
   world.testimony.update();
   walkie.update(dt);

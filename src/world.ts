@@ -4,6 +4,7 @@ import type { GameAudio } from "./audio";
 import type { Clock } from "./clock";
 import type { Door } from "./door";
 import type { Heart } from "./heart";
+import type { Hold } from "./hold";
 import type { House, Room } from "./house";
 import type { Log } from "./log";
 import type { Movers } from "./movers";
@@ -44,6 +45,7 @@ export interface Interactable {
 export class World {
   player!: Player;
   heart!: Heart;
+  hold!: Hold;
   doors: Door[] = [];
   windows: HouseWindow[] = [];
   switches: LightSwitch[] = [];

@@ -1,5 +1,6 @@
 import { Vector3 } from "./babylon";
 import type { Ghost, Omen } from "./ghost";
+import type { Stage } from "./hold";
 import type { Room } from "./house";
 import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
@@ -9,7 +10,7 @@ import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "echo" | Signature;
 
 /** Only done by one that wants something in particular. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
@@ -26,6 +27,8 @@ export interface Action {
   startles?: boolean;
   /** Only for a ghost with this behind it. */
   wantedBy?: Happening;
+  /** How much it's drawn to this at each stage of its hold on the player. 0 means it won't yet. 1 if left out. */
+  byStage?: Record<Stage, number>;
   /** The ghost itself is seen, whole or as a shadow. The player's "ghost visibility" setting scales these. */
   visible?: boolean;
   /** How fitting it is right now. 0 means impossible. */
@@ -37,6 +40,11 @@ export interface Action {
 /** A note worded one of several ways, with extra wordings for when it isn't the first time. Only what was really noticed. */
 const note = (g: Ghost, kind: EntryKind, what: string, options: string[], again: string[] = []) => () =>
   vary(`note ${what}`, g.world.notebook.hasSeen(kind) ? [...options, ...again] : options);
+
+/** What anyone's house might do, what it does once it has noticed them, and what it keeps for later. */
+const ORDINARY: Record<Stage, number> = { 0: 1.2, 1: 1, 2: 0.7, 3: 0.5 };
+const NOTICING: Record<Stage, number> = { 0: 0, 1: 1, 2: 1.3, 3: 1.5 };
+const BOLD: Record<Stage, number> = { 0: 0, 1: 1, 2: 2, 3: 2.6 };
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -146,6 +154,7 @@ const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
 export const ACTIONS: Action[] = [
   {
     name: "footsteps",
+    byStage: ORDINARY,
     cost: 0.12,
     cooldown: 25,
     score: (g) => (g.isMoving ? 0 : 1),
@@ -163,6 +172,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "knock",
+    byStage: ORDINARY,
     cost: 0.18,
     cooldown: 30,
     score: (g) => (g.isMoving || g.playerInRoom ? 0.3 : 1),
@@ -180,6 +190,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "door",
+    byStage: ORDINARY,
     cost: 0.25,
     cooldown: 20,
     score: (g) => {
@@ -228,6 +239,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "lights",
+    byStage: ORDINARY,
     cost: 0.2,
     cooldown: 25,
     score: (g) => (g.room.lit ? 1.8 : 0.4),
@@ -254,6 +266,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "radio",
+    byStage: ORDINARY,
     cost: 0.25,
     cooldown: 40,
     score: (g) => (g.world.roomAt(g.world.radio.mesh.position) === g.room ? 1.5 : 0),
@@ -278,6 +291,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "walkie",
+    byStage: NOTICING,
     cost: 0.35,
     cooldown: 150,
     score: (g) => {
@@ -332,6 +346,7 @@ export const ACTIONS: Action[] = [
   {
     // In dispatch's voice, which the player can hear. Nothing is noted unless they do as they're told.
     name: "lure",
+    byStage: NOTICING,
     cost: 0.2,
     cooldown: 120,
     score: (g) => {
@@ -350,6 +365,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "throw",
+    byStage: ORDINARY,
     cost: 0.3,
     cooldown: 35,
     score: (g) => (itemsHere(g).length > 0 ? 0.6 + g.agitation : 0),
@@ -387,7 +403,7 @@ export const ACTIONS: Action[] = [
     cooldown: 45,
     score: (g) => (g.world.player.flashlightOn && g.playerDistance < 4.5 ? 0.5 + g.agitation : 0),
     run: (g) => {
-      const blackout = Math.random() < g.agitation ? between(2, 5) : 0;
+      const blackout = g.world.hold.stage > 0 && Math.random() < g.agitation ? between(2, 5) : 0;
       const stutter = between(0.6, 1.4);
       g.world.player.flicker.start(stutter, blackout);
       return {
@@ -404,6 +420,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "window",
+    byStage: ORDINARY,
     cost: 0.25,
     cooldown: 30,
     score: (g) => {
@@ -450,6 +467,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "curtain",
+    byStage: ORDINARY,
     cost: 0.15,
     cooldown: 35,
     score: (g) => {
@@ -507,6 +525,7 @@ export const ACTIONS: Action[] = [
   {
     // So slow that it's mostly found, not seen.
     name: "creep",
+    byStage: ORDINARY,
     cost: 0.12,
     cooldown: 30,
     score: (g) => {
@@ -529,6 +548,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "whisper",
+    byStage: NOTICING,
     cost: 0.3,
     cooldown: 70,
     score: (g) => {
@@ -557,6 +577,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "sway",
+    byStage: ORDINARY,
     cost: 0.15,
     cooldown: 50,
     score: (g) => {
@@ -577,6 +598,7 @@ export const ACTIONS: Action[] = [
   {
     // Left where nobody's looking, for them to find. Never noted: it's a sign, like those that were there before.
     name: "print",
+    byStage: NOTICING,
     cost: 0.05,
     cooldown: 60,
     score: (g) => (prints >= MAX_PRINTS || g.playerInRoom || g.agitation < 0.1 ? 0 : 0.6 + 0.5 * g.agitation),
@@ -601,6 +623,27 @@ export const ACTIONS: Action[] = [
       const options = turnable(g);
       options[Math.floor(Math.random() * options.length)]?.(g.world.player.position);
       return null;
+    },
+  },
+  {
+    // They stop walking, and it takes a moment longer to.
+    name: "echo",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.2,
+    cooldown: 45,
+    score: (g) => {
+      const { clock, heart, player } = g.world;
+      if (clock.time - heart.stoppedAt > 0.7 || g.isMoving || g.playerDistance > 7 || g.playerDistance < 1) return 0;
+      return player.isFacing(g.head, 0.3) ? 0 : 1;
+    },
+    run: (g) => {
+      const { audio, clock } = g.world;
+      const at = g.position.clone();
+      const steps = Math.random() < 0.3 ? 2 : 1;
+      for (let i = 0; i < steps; i++) clock.after(0.15 + i * 0.55, () => audio.ghostStep(at));
+      const heard = note(g, "echo", "echo", ["I stopped walking. Something else stopped after me", "One more step, after I'd stopped", "Footsteps, just behind mine. They stopped late"], ["It stopped walking after me again"]);
+      return { at, heard, sound: 1.4, ending: { after: 0.4 + (steps - 1) * 0.55 } };
     },
   },
   {
@@ -649,6 +692,7 @@ export const ACTIONS: Action[] = [
   {
     // It wants someone shut in, as it was.
     name: "shut in",
+    byStage: NOTICING,
     wantedBy: "shut away",
     opportune: true,
     cost: 0.45,
@@ -718,6 +762,7 @@ export const ACTIONS: Action[] = [
   {
     // It wants to be believed, and goes through it again.
     name: "fall",
+    byStage: NOTICING,
     wantedBy: "killed",
     cost: 0.4,
     cooldown: 90,
@@ -738,6 +783,7 @@ export const ACTIONS: Action[] = [
   {
     // It wants them to stay.
     name: "latch",
+    byStage: NOTICING,
     wantedBy: "left",
     opportune: true,
     cost: 0.35,
@@ -759,6 +805,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "watch",
+    byStage: BOLD,
     visible: true,
     cost: 0.8,
     cooldown: 90,
@@ -776,6 +823,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "appear",
+    byStage: BOLD,
     visible: true,
     cost: 0.9,
     cooldown: 90,
@@ -813,6 +861,7 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "cross",
+    byStage: BOLD,
     visible: true,
     cost: 0.5,
     cooldown: 80,

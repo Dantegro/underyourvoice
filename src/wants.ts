@@ -96,7 +96,7 @@ export const WANTS: Record<Happening, Want> = {
     what: "them to stay",
     denied: (g) => {
       if (isByFrontDoor(g)) return 1;
-      return g.world.heart.isStill ? -1 : 0;
+      return g.world.heart.isStill ? -0.6 : 0;
     },
     leans: () => ({ rock: 1.7, whisper: 1.5, knock: 1.3 }),
     draws: (g, room) => (room === g.world.house.rooms.hallway && isByFrontDoor(g) ? 5 : 1),

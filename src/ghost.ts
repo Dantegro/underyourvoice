@@ -100,6 +100,11 @@ const WANTS_BADLY = 0.01;
 const SINKS_IN = 45;
 export const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
+/** And once it has hold of them, though then only while they're frightened. */
+const MAX_REFUSALS_HELD = 4;
+/** It never settles below this, by stage, and how much the length of the visit adds. */
+const NEVER_BELOW = [0, 0.1, 0.22, 0.36];
+const LENGTH_ADDS = 0.1;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
 const WARNING = 3;
 const WARNING_HOLDS = 4;
@@ -149,6 +154,7 @@ const GONE_DARK = 0.45;
 /** How often it looks for the chance to half show itself, and how likely it is to take one. */
 const CHANCE_EVERY = 0.5;
 const TAKE_CHANCE = 0.5;
+const CHANCES_AT_ONCE = 2;
 
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
@@ -228,8 +234,14 @@ export class Ghost {
 
   /** What it could do, with what's behind it. */
   private get actions() {
-    const { happening } = this.world.past;
-    return ACTIONS.filter((a) => !a.wantedBy || a.wantedBy === happening);
+    const { past, hold } = this.world;
+    return ACTIONS.filter((a) => (!a.wantedBy || a.wantedBy === past.happening) && (a.byStage?.[hold.stage] ?? 1) > 0);
+  }
+
+  /** How it takes to an action, apart from whether it's the moment for it. */
+  private taste({ name, byStage, visible }: Action, leans = this.want.leans(this)) {
+    const { hold, visibility } = this.world;
+    return (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * (byStage?.[hold.stage] ?? 1) * (visible ? visibility : 1);
   }
 
   /** What it's after, which comes of what happened. */
@@ -254,6 +266,11 @@ export class Ghost {
 
   get isWalkingAloud() {
     return this.audible && this.isMoving;
+  }
+
+  /** Any of it can be seen, or is about to be. */
+  get isShowing() {
+    return this.manifested || this.glimpse !== null || this.pending !== null;
   }
 
   get isMoving() {
@@ -349,6 +366,7 @@ export class Ghost {
 
   /** They did as they were told. */
   lured(text: string) {
+    this.world.hold.add("obeyed");
     this.noteSight(text, "lure", 2.5, 0.9);
     this.dwell = 4;
   }
@@ -385,14 +403,18 @@ export class Ghost {
   refusesExit() {
     const now = this.world.clock.time;
     if (now < this.holdingExitUntil) return true;
-    if (!this.canHoldExit || Math.random() > this.temperament.aggression * this.agitation) return false;
+    if (!this.canHoldExit) return false;
+    // Once it has them, it has them by the heart. Calm, they can go.
+    const { hold, heart } = this.world;
+    const lets = hold.stage === 3 ? !heart.isScared : Math.random() > this.temperament.aggression * this.agitation;
+    if (lets) return false;
     this.holdExit();
     if (!this.manifested) this.walkTo(this.world.house.rooms.hallway, true);
     return true;
   }
 
   get canHoldExit() {
-    return this.refusals < MAX_REFUSALS && this.world.clock.time >= this.holdingExitUntil;
+    return this.refusals < (this.world.hold.stage === 3 ? MAX_REFUSALS_HELD : MAX_REFUSALS) && this.world.clock.time >= this.holdingExitUntil;
   }
 
   holdExit() {
@@ -413,10 +435,9 @@ export class Ghost {
     if (this.quiet || now < this.nextChance || now < this.started + GRACE) return;
     this.nextChance = now + CHANCE_EVERY;
     const ready = this.actions.filter((a) => a.opportune && now >= (this.readyAt.get(a.name) ?? 0));
-    const action = ready[Math.floor(Math.random() * ready.length)];
-    if (!action) return;
-    const chance = TAKE_CHANCE * action.score(this) * (this.temperament.likes[action.name] ?? 1) * (this.want.leans(this)[action.name] ?? 1) * (action.visible ? this.world.visibility : 1);
-    if (Math.random() < chance) this.perform(action);
+    for (const action of ready.sort(() => Math.random() - 0.5).slice(0, CHANCES_AT_ONCE)) {
+      if (Math.random() < TAKE_CHANCE * action.score(this) * this.taste(action)) return this.perform(action);
+    }
   }
 
   /**
@@ -565,8 +586,8 @@ export class Ghost {
       change += WANTS_BADLY * denied;
       this.longing += (denied - this.longing) * (1 - Math.exp(-dt / SINKS_IN));
     }
-    // The longer the visit, the less it settles, unless it's given what it wants.
-    const floor = Math.min(0.4, (this.world.clock.time - this.started) / 600) * (1 + this.longing);
+    // The more hold it has, the less it settles, unless it's given what it wants.
+    const floor = (NEVER_BELOW[this.world.hold.stage] + Math.min(LENGTH_ADDS, (this.world.clock.time - this.started) / 3000)) * (1 + this.longing);
     this.agitation = Math.min(1, Math.max(floor, this.agitation + change * dt));
 
     this.pressure = Math.max(0, this.pressure - PRESSURE_DECAY * dt);
@@ -579,7 +600,9 @@ export class Ghost {
     const { heart, testimony } = this.world;
     const near = 1 - this.playerDistance / HEARS_HEART;
     if (this.settled || near <= 0 || !heart.isScared) return;
-    testimony.heartKnown = Math.min(1, testimony.heartKnown + (near * heart.intensity * dt) / HEART_LEARNED_IN);
+    const before = testimony.heartKnown;
+    testimony.heartKnown = Math.min(1, before + (near * heart.intensity * dt) / HEART_LEARNED_IN);
+    this.world.hold.add("heart", testimony.heartKnown - before);
   }
 
   private hear(at: Vector3, loudness: number) {
@@ -643,8 +666,7 @@ export class Ghost {
     const scores = actions.map((action) => {
       if (action.opportune || now < (this.readyAt.get(action.name) ?? 0)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
-      const shown = action.visible ? this.world.visibility : 1;
-      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * (leans[action.name] ?? 1) * this.boldness * tempted * shown;
+      return action.score(this) * this.taste(action, leans) * this.boldness * tempted;
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);
@@ -717,6 +739,7 @@ export class Ghost {
     this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound }, omen.ending);
     this.pressure += cost * (1 - MISSED);
     this.world.heart.frighten(cost);
+    this.world.hold.add("noticed");
     return true;
   }
 
@@ -772,6 +795,7 @@ export class Ghost {
         const sighting = { text, kind: "figure" as const, room, weight: Infinity };
         this.world.notebook.addOnceOver(sighting, { done: () => !this.manifested, after: 1 });
         this.world.heart.frighten(1);
+        this.world.hold.add("shown");
         this.pressure += 0.5;
       }
       this.seenFor += dt;

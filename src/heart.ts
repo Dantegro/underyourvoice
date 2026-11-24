@@ -28,6 +28,9 @@ const MOVING = 0.5;
 /** Metres per second. Walking is about 3, so a runner who stops drops below this almost at once. */
 const RUNNING = 2;
 
+/** Seconds of walking for a stop to count as one. */
+const WALKED_A_WHILE = 1.5;
+
 /** Frightened, and not just out of breath. */
 const SCARED = 0.4;
 
@@ -40,6 +43,12 @@ export class Heart {
   steadied = false;
   /** Not heard, so that it isn't mistaken for one on the tape. */
   hushed = false;
+  /** Called on every beat, heard or not. */
+  onBeat = () => {};
+  /** When they last came to a stop after walking a while. */
+  stoppedAt = -Infinity;
+  private movingFor = 0;
+  private wasHeard = false;
   private fright = 0;
   private pounding = false;
   private exertion = 0;
@@ -109,11 +118,16 @@ export class Heart {
     }
 
     const { clock, audio } = this.world;
-    if (!this.hushed && this.intensity > AUDIBLE_ABOVE && clock.time >= this.nextBeat) {
+    const isHeard = !this.hushed && this.intensity > AUDIBLE_ABOVE;
+    // The first that can be heard comes at once.
+    if (isHeard && !this.wasHeard) this.nextBeat = clock.time;
+    this.wasHeard = isHeard;
+    if (clock.time >= this.nextBeat) {
       // The faintest beat stays as it was and the pounding one is 15% quieter, scaling smoothly between.
       const intensity = this.intensity;
-      audio.heartbeat(intensity * (1 - (0.15 * (intensity - AUDIBLE_ABOVE)) / (1 - AUDIBLE_ABOVE)));
+      if (isHeard) audio.heartbeat(intensity * (1 - (0.15 * (intensity - AUDIBLE_ABOVE)) / (1 - AUDIBLE_ABOVE)));
       this.nextBeat = clock.time + 60 / this.bpm;
+      this.onBeat();
     }
   }
 
@@ -123,5 +137,7 @@ export class Heart {
     this.last.copyFrom(p);
     // Smoothed, so turning around or brushing a wall doesn't read as stopping.
     this.speed += (moved - this.speed) * (1 - Math.exp(-4 * dt));
+    if (this.isStill && this.movingFor > WALKED_A_WHILE) this.stoppedAt = this.world.clock.time;
+    this.movingFor = this.isStill ? 0 : this.movingFor + dt;
   }
 }

@@ -62,13 +62,28 @@ The past used to choose the props and the lines only, so a drowning haunted like
 
 Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
 
+## The hold
+
+How far the house has got hold of the player, so that a visit builds instead of carrying on the same. Four stages: it could all be explained, it has noticed them, it's working against them, it has them. Never shown, and a stage once reached is never lost.
+
+- **Moved by what they do, not by the clock**: what they notice, being where it happened, a frightened heart near it, keeping it from what it wants, doing as it says in dispatch's voice, catching its calls, taking back their own words, and what earlier visits left standing. All three calls caught is all of it. Giving it what it wants halves the first few, and what they do themselves counts in full.
+- **Each stage** changes what it's drawn to (`byStage` on the action). Ordinary things get rarer as it goes on, and it only shows itself whole, speaks as dispatch or breaks in from the second. From the second, too, it may take one more step after they stop walking (`echo`). The colour drains and the dark closes in, too slowly to see.
+- **Dispatch's doubt**: from the third stage they may want to hear a heart before they listen in, check the file or look up a room. The player has to stand still, be calm, and not have the ghost near, or there are two. What a frightened player needs is never kept from them: company, power, help with the door.
+- **The last**: the lamps go, and the wind and rain. Then the house beats like a heart, from the room where it happened, in every lamp, and every door eases open. It's the player's own heart, so fear makes it faster and brighter. With the ghost in their room it's the ghost's, and wrong, in the same ways as on the tape. So what they learned from the tape tells them when they aren't alone. It stops while a tape is playing, so that the two aren't mixed up.
+- **It gives away where**, by ear. That's meant: it costs getting that far, and the report still needs the call.
+- **Leaving then**: the front door is held only while they're frightened, at most four times, and dispatch says so when asked. Calm, they can walk out.
+- **After**: if a call was left standing, the house goes on beating behind them, and not with their heart.
+- Not a scripted scare: it happens when they've brought it on, wherever they are, and some visits never get there. Bots that walked about for 12 minutes got there in about 4.5 minutes catching every call, 6.5 to 9 doing nothing in particular, or not at all.
+
+Where: `src/hold.ts`, `Walkie.challenge`, `Room.setBeat`.
+
 ## The log
 
 Dispatch keeps a log of the visit and plays it back when asked, and once more at the end: the player walks out, the front door shuts for good, and they hear what's left of it. Some of it isn't theirs: during the visit the ghost called dispatch in their voice. T stops dispatch mid-line and disowns it. There's no form, no list of ghosts and no clues to tick off, because other games have those. What's tested is whether the player trusts what's said in their name.
 
 - **Its calls** are an action like any other (`call`), up to three in a visit, likelier when it's agitated and when the player is where it happened. The player hears only their radio keying itself and, mostly, dispatch answering something they never said. They can deny it, and dispatch won't believe them.
 - **Each call** hides one piece of the past (who, what, where) behind something that could pass for a note. Disowning it makes dispatch read out the rest, in the ghost's words, and the light comes on where the call was made. So staying longer, and going where it's worst, is how the truth gets told.
-- **The tape**: under each of their lines the player hears their own heart as it was then. Under the ghost's there's nothing. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
+- **The tape**: under each of their lines the player hears their own heart as it was then. Under the ghost's there's nothing. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. It's a step closer once it's working against them. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
 - **Not a memory test**: memory alone was too hard after a busy visit. Only a few of the player's lines are played, one of each kind first and those that stood out most. Each says when and from where, because places are far easier to remember than sounds. When the radio keys itself, that can be noted like anything else, so the log may hold the player's own word against it.
 - **Time**: the radio has the only clock that works, on its screen. Notes show the time as they're written. The clocks in the house are stopped.
 - **Fair**: notes on screen during play are always the player's, so every line of theirs was shown once. Most of the ghost's lines are worded exactly as a note would be: something it really did that the player missed, or now and then a note of theirs again. Before, the fakes had wordings of their own, which repeat players would have learned. A line like that is always from a room the player wasn't in around then, checked again when it's first played, and the player's own lines from about that time are likelier to be played with it. Where no such room is left it uses wording that no note ever has (`src/testimony.ts`).
@@ -199,6 +214,6 @@ Seed the randomness, take the seed from the URL, and show it in the incident rep
 ## Bigger goals
 
 - A reason to be there, and something to do beyond exploring
-- Danger: can the ghost affect the player directly?
+- Danger: the hold is the start of it. Next, dispatch taking the ghost for the player
 - Real art in place of the grey boxes
 - Saving

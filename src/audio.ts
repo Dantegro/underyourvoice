@@ -29,6 +29,8 @@ export class GameAudio {
   onLoud: (at: Vector3, loudness: number, seconds: number) => void = () => {};
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
   private voices = new Set<Voice>();
+  /** What's always there: the hum, the wind and the rain. */
+  private bed = this.ctx.createGain();
   private weather!: { rain: GainNode; rainTone: BiquadFilterNode; roof: GainNode; wind: GainNode };
   private ear = new Vector3();
   private right = new Vector3(1, 0, 0);
@@ -41,6 +43,7 @@ export class GameAudio {
     this.output.gain.value = 0.75;
     this.master.connect(limiter).connect(this.output).connect(this.ctx.destination);
     this.walkie.connect(this.master);
+    this.bed.connect(this.master);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     this.startAmbience();
@@ -490,7 +493,7 @@ export class GameAudio {
     source.loop = true;
     const tone = new BiquadFilterNode(this.ctx, { type, frequency, Q });
     const level = new GainNode(this.ctx, { gain: 0 });
-    source.connect(tone).connect(level).connect(this.master);
+    source.connect(tone).connect(level).connect(this.bed);
     source.start(0, Math.random());
     return { tone, level };
   }
@@ -501,7 +504,7 @@ export class GameAudio {
       osc.frequency.value = freq;
       const g = this.ctx.createGain();
       g.gain.value = 0.0176;
-      osc.connect(g).connect(this.master);
+      osc.connect(g).connect(this.bed);
       osc.start();
     }
     // Wind: looped noise whose filter drifts slowly.
@@ -522,9 +525,23 @@ export class GameAudio {
     const rain = this.loop("lowpass", 3000, 0.4);
     const roof = this.loop("bandpass", 950, 0.8);
     this.weather = { rain: rain.level, rainTone: rain.tone, roof: roof.level, wind: g };
-    wind.connect(filter).connect(g).connect(this.master);
+    wind.connect(filter).connect(g).connect(this.bed);
     wind.start();
     drift.start();
+  }
+
+  /** Everything that's always there stops, and comes back little by little. */
+  hush(seconds: number) {
+    const t = this.ctx.currentTime;
+    this.bed.gain.setTargetAtTime(0, t, 0.12);
+    this.bed.gain.setTargetAtTime(1, t + seconds, 2);
+  }
+
+  /** One thump of the house's heart. `strength` 0..1. */
+  houseBeat(at: Vector3, strength: number) {
+    const out = this.at(at, 0.8);
+    this.burst(out, 0.2, 170, 2.2 * strength, 0.012);
+    this.drop(out, 72, 40, 0.24, 0.8 * strength);
   }
 
   /** Destination for a sound made at a point in the house. */

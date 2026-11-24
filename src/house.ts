@@ -20,6 +20,13 @@ const SWAY_STARTS = 4;
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
 const GLOW = new Color3(1, 0.85, 0.62);
+const LIGHT = new Color3(1, 0.82, 0.6);
+/** A lamp that's off, with the house's heart going through it. */
+const EMBER = new Color3(1, 0.3, 0.14);
+/** How far a beat brightens one that's off and one that's on, and how much that one dims in between. */
+const BEAT_OFF = 1.1;
+const BEAT_ON = 0.9;
+const BETWEEN_BEATS = 0.4;
 /** Boards around doors and windows: how wide, and how far they stand out. */
 const CASING = 0.09;
 const CASING_DEPTH = 0.022;
@@ -51,6 +58,9 @@ export class Room {
   private swingTo = 0;
   private swingAlong = 0;
   private swingTime = 0;
+  /** The house's heart in it, and whether the house has one. */
+  private beat = 0;
+  private isHeld = false;
   /** Furniture footprints, so things don't appear inside them. */
   readonly obstacles: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
 
@@ -64,7 +74,7 @@ export class Room {
     readonly maxZ: number,
   ) {
     this.light = new PointLight(`${name}-light`, new Vector3((minX + maxX) / 2, HEIGHT - HANGS, (minZ + maxZ) / 2), scene);
-    this.light.diffuse = new Color3(1, 0.82, 0.6);
+    this.light.diffuse = LIGHT.clone();
     this.light.specular = this.light.diffuse;
     this.light.range = 8;
     this.bulb = new StandardMaterial("bulb", scene);
@@ -89,6 +99,13 @@ export class Room {
 
   setLit(lit: boolean) {
     this.lit = lit;
+    this.applyLight();
+  }
+
+  setBeat(beat: number, isHeld: boolean) {
+    if (beat === this.beat && isHeld === this.isHeld) return;
+    this.beat = beat;
+    this.isHeld = isHeld;
     this.applyLight();
   }
 
@@ -144,9 +161,11 @@ export class Room {
 
   private applyLight() {
     // Zero intensity rather than setEnabled, which would recompile shaders on every flicker.
-    const level = this.lit ? this.flicker.level : 0;
+    const steady = this.lit ? this.flicker.level * (this.isHeld ? 1 - BETWEEN_BEATS : 1) : 0;
+    const level = steady + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
+    this.light.diffuse.copyFrom(this.lit ? LIGHT : EMBER);
     this.light.intensity = LAMP_INTENSITY * level;
-    GLOW.scaleToRef(level, this.bulb.emissiveColor);
+    (this.lit ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
   }
 }
 

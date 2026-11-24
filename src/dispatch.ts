@@ -27,6 +27,7 @@ const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
 const FAINT = 9;
 const CANT_TELL_CHANCE = 0.12;
+const HELD_HEAR_CHANCE = 0.5;
 /** Rooms starting beyond this are at the back of the house. */
 const HALFWAY_BACK = 4;
 /** Seconds dispatch remembers what they last heard, to compare. */
@@ -131,6 +132,24 @@ const RECALLING = (what: string) => [
 ];
 const RECALL_CHANCE = 0.35;
 
+/** Once the house has hold of them. */
+const HELD_QUESTIONS = [
+  "I want you out of there. Slowly. What's between you and the door?",
+  "There's a beat on this line when you're not on it. What's happening in there?",
+  "Is it still going? Is it still yours?",
+  "Anyone in the room with you? Listen before you answer.",
+];
+const HELD_CHANCE = 0.6;
+
+/** Asked to prove it's them, before dispatch does anything for them. */
+const CHALLENGES = [
+  "Hold on. Before I do. Don't talk. Let me hear you.",
+  "Say nothing for a second. I want to know who's asking.",
+  "Wait. Quiet. I'm not doing anything till I've heard a heart.",
+];
+const CHALLENGES_CALLED = ["Hold on. I've had you on here tonight when it wasn't you. Don't talk. Let me hear you.", "You've got a way of calling me that isn't you. Quiet. Let me hear a heart."];
+const CHALLENGES_AGAIN = ["Again. Not a word, and don't move.", "Same as before. Let me hear you.", "Once more. Stand still."];
+
 /** What dispatch calls things they've been told about before. */
 const NAMES: Partial<Record<EntryKind, string>> = {
   footsteps: "footsteps",
@@ -146,6 +165,8 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   beckon: "that tapping",
   fall: "somebody falling",
   latch: "the front door locking",
+  echo: "those extra footsteps",
+  hold: "that heartbeat",
   flashlight: "your flashlight",
   window: "the windows",
   curtain: "the curtains",
@@ -188,7 +209,7 @@ const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
 const CONNECT_CHANCE = 0.75;
 
 /** What makes dispatch uneasy twice as fast. */
-const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit"]);
+const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit", "hold"]);
 const UNEASY_AFTER = 6;
 
 /** Said first, when they can hear that the player is frightened. */
@@ -285,6 +306,8 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   "shut in": ["Bolted? Which side was the bolt on?", "Copy. Don't fight the door. Wait.", "Was it in there with you? ...Don't answer that."],
   beckon: ["Copy. Did you look?", "It wants your attention. I'd think about whether to give it.", "Copy. Then it knows exactly where you are."],
   fall: ["I'm not showing anyone else in there to fall.", "Copy. One person, or two?", "Copy. Did anybody get up?"],
+  echo: ["Copy. Then it's keeping up with you.", "How many more? One? ...Copy.", "Walk, and stop, and tell me if it does it again. No. Don't."],
+  hold: ["In the walls. And it goes when yours goes? ...Come out of there. Slowly.", "I've been hearing it on your mic. I thought it was you. Listen to it. If it goes wrong, it's in the room.", "Whose does it sound like? ...Then you'll know when it isn't."],
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
   rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
   creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "Copy. How far is it open? ...Keep an eye on that."],
@@ -365,6 +388,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   scratch: ["They opened the walls up for rats. No rats.", "Complaint about scratching. Dated the week after they laid poison."],
   sway: ["Electrician's note: fitting swings. No draft. Not coming back.", "Somebody filmed the lamps swinging. All of them. In time."],
   print: ["They painted over the hands four times, it says.", "Cleaner quit. Said she'd wash the walls and find more."],
+  echo: ["One caller said they were never the last one walking.", "Somebody used to stop dead in the hall and count. Every night, it says."],
   turn: ["One tenant turned every doll in the house to the wall. They didn't stay.", "There's a scarecrow mentioned. Just: it was facing the road this morning."],
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
@@ -387,7 +411,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "echo" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -585,6 +609,7 @@ export class Dispatch {
   }
 
   question() {
+    if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("question held", HELD_QUESTIONS);
     const last = this.reports.at(-1);
     const what = last && NAMES[last.kind];
     if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what));
@@ -649,6 +674,7 @@ export class Dispatch {
   company() {
     const { heart, player } = this.world;
     if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here.", "Slow it down. If I can hear it, so can anything close."]);
+    if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("company held", ["Make for the door. Walk. Don't let your heart run.", "If it goes out of step, you leave that room.", "It only holds on to people who are frightened. So don't be. I know."]);
     if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
     if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
       return vary("company uneasy", ["I keep going over what you told me.", "I've got your log up here. It's getting long.", "If you walked out now, I'd back you up."]);
@@ -679,6 +705,10 @@ export class Dispatch {
   /** What comes through an open mic. True, but never says where. */
   hear() {
     const { ghost, world } = this;
+    if (world.hold.stage === 3 && !ghost.manifested && Math.random() < HELD_HEAR_CHANCE) {
+      if (ghost.playerInRoom) return vary("hear held near", ["There's a heart on here that isn't right. It's in the room with you.", "That beat's wrong. That's not yours. Officer, that's not yours."]);
+      return vary("hear held", ["I can hear the walls going. It's in time with you. That's the good news.", "One heart. It's just very big."]);
+    }
     if (ghost.manifested) return vary("hear visible", ["Officer... there's someone in there with you.", "One heart. Two of you. Officer, I only hear one heart.", "That's not you. Who is that?", "Somebody just breathed into the mic."]);
     if (Math.random() < CANT_TELL_CHANCE) return vary("hear unsure", ["Too much noise on the line. I can't tell.", "Lost it. Couldn't make anything out.", "Something, but the line's bad. Sorry."]);
 
@@ -838,7 +868,25 @@ export class Dispatch {
     return again ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
   }
 
+  /** They'd rather be sure. */
+  challenge(again: boolean) {
+    if (again) return vary("challenge again", CHALLENGES_AGAIN);
+    return this.world.testimony.calls.length > 0 ? vary("challenge called", CHALLENGES_CALLED) : vary("challenge", CHALLENGES);
+  }
+
+  itsYou(bpm: number) {
+    return vary("its you", [`${bpm}. There you are.`, `All right. ${bpm}. That's you.`, `${bpm}, and it's yours. Go on, then.`]);
+  }
+
+  /** Why they can't be sure. Each is something the player can do something about. */
+  cantBeSure(why: "moving" | "racing" | "two") {
+    if (why === "moving") return vary("unsure moving", ["All I've got is boots. Stand still, and ask me again.", "You're moving. Or something is. Hold still and ask again."]);
+    if (why === "racing") return vary("unsure racing", ["That's going too hard to know whose it is. Get it down, then ask me.", "Could be yours. Could be anybody's, going like that. Calm down first."]);
+    return vary("unsure two", ["I've got two on here. Walk away from it. Then ask me.", "There's one, and there's one just after it. Get somewhere else, and ask me again."]);
+  }
+
   aboutLockedIn() {
+    if (this.world.hold.stage === 3) return vary("locked in held", ["It's got you by the heart. Get that down, and then try the door.", "Don't pull. Stand still. Let your heart settle, and it'll have nothing to hold.", "Breathe. It isn't the door it's holding. Slow down, then try."]);
     if (this.lockedInBefore) return vary("locked in again", ["Again? It let go before. It will now. Keep trying.", "Same as last time. Wait it out, then pull.", "I know. I'm here. It let go last time."]);
     this.lockedInBefore = true;
     return vary("locked in", LOCKED_IN);

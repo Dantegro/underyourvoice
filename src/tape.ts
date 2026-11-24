@@ -67,6 +67,13 @@ const IMITATIONS: Imitation[][] = [
     },
   ],
 ];
+
+/** The best it could do, for how well it knows theirs. `better` is steps closer than that. */
+export function imitationOf(known: number, better = 0) {
+  const step = Math.min(IMITATIONS.length - 1, Math.floor(known * IMITATIONS.length) + better);
+  return vary(`imitation ${step}`, IMITATIONS[step]);
+}
+
 const IMITATED_STRENGTH = 0.75;
 /** Seconds of their own heart alone, after a mistake. */
 const HEART_ALONE = 4.2;
@@ -229,10 +236,9 @@ export class Tape {
 
   /** It knows it needs one from being caught without, or from having heard all of the player's. */
   private imitation() {
-    const { heartKnown } = this.world.testimony;
-    if (!this.log.learned && heartKnown < 1) return null;
-    const step = Math.min(IMITATIONS.length - 1, Math.floor(heartKnown * IMITATIONS.length));
-    return vary(`imitation ${step}`, IMITATIONS[step]);
+    const { testimony, hold } = this.world;
+    if (!this.log.learned && testimony.heartKnown < 1) return null;
+    return imitationOf(testimony.heartKnown, hold.stage >= 2 ? 1 : 0);
   }
 
   private stopPlaying() {
@@ -252,6 +258,8 @@ export class Tape {
   private caught(line: LogLine, call: Call) {
     const isFirst = !this.log.learned;
     this.log.learned = true;
+    this.world.hold.add("caught");
+    if (this.log.missing.length === 0) this.world.hold.complete();
     this.hooks.caught?.();
     // It's happened to them before, whether or not they've said so.
     const agree = isFirst
@@ -289,6 +297,7 @@ export class Tape {
 
   private mistaken({ pulse }: LogLine) {
     this.log.mistakes++;
+    this.world.hold.add("mistaken");
     this.walkie.dispatch.lastDenied = this.world.clock.time;
     // Their own heart, with nothing over it.
     this.walkie.isTaping = true;
