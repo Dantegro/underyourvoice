@@ -37,7 +37,8 @@
         opacity: 0; transition: opacity 0.4s;
       }
       #comms.show { opacity: 1; }
-      body:has(#walkie:not([hidden])) #comms { bottom: 290px; }
+      /* Only lift the message when the walkie panel would sit under it. */
+      @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { bottom: 290px; } }
       #room {
         position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
         color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; pointer-events: none;

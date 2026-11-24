@@ -24,7 +24,14 @@ export function buildOutside(scene: Scene) {
   ground.material = material("ground", "#3c4436");
   ground.receiveShadows = true;
   ground.isPickable = false;
-  ground.checkCollisions = true;
+
+  // What the player walks on: flat and level with the floors, so there are no steps to climb. Gravity pulls by the
+  // frame, so at high frame rates it undoes any climb, even up a ramp. `Player.followGround` moves the view instead.
+  const footing = MeshBuilder.CreateGround("footing", { width: 120, height: 120 }, scene);
+  footing.position.set(CENTER.x, 0, CENTER.z);
+  footing.isVisible = false;
+  footing.isPickable = false;
+  footing.checkCollisions = true;
 
   for (const [x, z, width, depth] of [
     [YARD_X, 0, 1, 2 * YARD_Z],

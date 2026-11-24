@@ -23,6 +23,11 @@ export class RoomNames {
     this.seen.add(room);
     this.shown = room;
     this.element.textContent = room.name[0].toUpperCase() + room.name.slice(1);
+    // Snap to hidden first so a label shown over the previous one still fades in.
+    this.element.style.transition = "none";
+    this.element.classList.remove("show");
+    void this.element.offsetWidth;
+    this.element.style.transition = "";
     this.element.classList.add("show");
     clock.after(SHOW_FOR, () => this.shown === room && this.element.classList.remove("show"));
   }

@@ -8,6 +8,8 @@ const STRIDE = 0.8;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
 const FLASHLIGHT_INTENSITY = 2.2;
+/** How quickly the view follows a step up or down, per second. */
+const STEP_EASE = 9;
 
 export class Player {
   readonly camera: UniversalCamera;
@@ -21,6 +23,8 @@ export class Player {
   private held: Item | null = null;
   private aimedAt: Interactable | undefined;
   private lastStep: Vector3;
+  /** Height of what the view is standing on. Null until the first update. */
+  private standing: number | null = null;
   private byMesh: Map<AbstractMesh, Interactable>;
 
   constructor(
@@ -29,7 +33,7 @@ export class Player {
   ) {
     const { scene } = world;
     // The collision ellipsoid hangs below the camera, so 2 * ellipsoid.y is eye height.
-    const camera = new UniversalCamera("player", new Vector3(0, 1.6, -6), scene);
+    const camera = new UniversalCamera("player", new Vector3(0, 1.75, -6), scene);
     camera.ellipsoid = new Vector3(0.3, 0.85, 0.3);
     camera.checkCollisions = true;
     camera.applyGravity = true;
@@ -134,6 +138,7 @@ export class Player {
   update(dt: number) {
     const { scene, audio } = this.world;
     this.camera.speed = this.sprinting ? SPRINT_SPEED : WALK_SPEED;
+    this.followGround(dt);
     audio.updateListener(this.camera);
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
@@ -155,6 +160,20 @@ export class Player {
       audio.footstep();
       this.world.makeNoise(this.position, this.sprinting ? 0.5 : 0.05);
     }
+  }
+
+  /** The body walks on one flat level everywhere. Only the view rises and falls with the grass, steps and floors. */
+  private followGround(dt: number) {
+    const { camera } = this;
+    const down = new Ray(camera.position.clone(), Vector3.Down(), 3);
+    const under = this.world.scene.pickWithRay(down, (m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
+    const height = under?.pickedPoint?.y;
+    if (height === undefined) return;
+    const before = this.standing ?? 0;
+    this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));
+    const change = this.standing - before;
+    camera.position.y += change;
+    camera.ellipsoidOffset.y -= change;
   }
 
   private use() {
