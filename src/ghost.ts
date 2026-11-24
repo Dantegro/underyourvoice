@@ -3,13 +3,14 @@ import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { lightIn, type Room } from "./house";
 import type { Ending } from "./notebook";
 import type { HouseWindow } from "./window";
+import { vary } from "./vary";
 import type { World } from "./world";
 
 /** Something the ghost did, and what the player would write down if they noticed. Leave out `heard` if it's silent. */
 export interface Omen {
   at: Vector3;
-  seen?: string;
-  heard?: string;
+  seen?: () => string;
+  heard?: () => string;
   ending: Ending;
 }
 
@@ -102,8 +103,6 @@ export class Ghost {
     const choices = world.rooms.filter((r) => r.name !== "hallway" && r.name !== "back hall");
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
-    this.started = world.clock.time;
-    this.nextDecision = this.started + GRACE;
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
   }
 
@@ -140,13 +139,19 @@ export class Ghost {
   }
 
   update(dt: number) {
+    const { player, clock } = this.world;
+    if (player.enteredAt === null) {
+      // The visit starts when they come in.
+      this.started = clock.time;
+      this.nextDecision = this.started + GRACE;
+    }
     this.updateMood(dt);
     if (this.manifested) {
       this.updateManifestation(dt);
       return;
     }
     this.move(dt);
-    if (this.world.clock.time >= this.nextDecision) this.decide();
+    if (clock.time >= this.nextDecision) this.decide();
   }
 
   walkTo(room: Room, audible = false) {
@@ -297,8 +302,8 @@ export class Ghost {
     const { player, notebook } = this.world;
     const lit = this.world.roomAt(omen.at).lit || player.isLighting(omen.at);
     let note: string | undefined;
-    if (omen.seen && lit && player.canSee(omen.at)) note = omen.seen;
-    else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard;
+    if (omen.seen && lit && player.canSee(omen.at)) note = omen.seen();
+    else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard();
     if (note) notebook.addOnceOver({ text: note, kind, room: this.room.name }, omen.ending);
     return note !== undefined;
   }
@@ -318,7 +323,13 @@ export class Ghost {
         audio.sting();
         const room = this.room.name;
         const where = watching ? `outside the ${room} window` : `in the ${room}`;
-        const sighting = { text: `Saw a figure ${where}`, kind: "figure" as const, room };
+        const text = vary("note figure", [
+          `Saw a figure ${where}`,
+          `Someone was standing ${where}`,
+          `There was somebody ${where}`,
+          `Saw someone ${where}. Too tall`,
+        ]);
+        const sighting = { text, kind: "figure" as const, room };
         this.world.notebook.addOnceOver(sighting, { done: () => !this.manifested, after: 1 });
         this.world.heart.frighten(1);
         this.pressure += 0.5;

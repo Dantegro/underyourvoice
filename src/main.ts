@@ -5,12 +5,15 @@ import { DebugOverlay } from "./debug";
 import { Door } from "./door";
 import { buildFigure } from "./figure";
 import { Ghost } from "./ghost";
+import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { buildHouse } from "./house";
 import { Notebook, showReport } from "./notebook";
 import { buildOutside } from "./outside";
 import { Player } from "./player";
 import { buildProps } from "./props";
+import { RoomNames } from "./roomNames";
+import { vary } from "./vary";
 import { Walkie } from "./walkie";
 import { HouseWindow } from "./window";
 import { World } from "./world";
@@ -42,10 +45,13 @@ world.heart = new Heart(world);
 
 const figure = buildFigure(scene);
 const ghost = new Ghost(world, figure.root);
-const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!);
+const roomNames = new RoomNames(world, document.getElementById("room")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 
 const moon = buildOutside(scene);
+// After every other light exists, since it keeps them off the handset.
+const handset = new Handset(scene, player.camera);
+const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...figure.meshes];
 for (const [size, light] of [[1024, player.flashlight], [2048, moon]] as const) {
@@ -70,12 +76,14 @@ function simulate(dt: number) {
   clock.update(dt);
   player.update(dt);
   for (const door of world.doors) door.update(dt);
+  world.frontDoor.update(dt);
   for (const window of world.windows) window.update(dt);
   for (const item of world.items) item.update(dt);
   ghost.update(dt);
   world.heart.update(dt);
   notebook.update();
   walkie.update(dt);
+  roomNames.update();
   debug.update();
 }
 
@@ -126,8 +134,9 @@ window.addEventListener(
 
 world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
-    audio.thud(world.frontDoor.mesh.position);
-    const event = { text: "The front door wouldn't open", kind: "exit" as const, room: "hallway" as const };
+    audio.thud(world.frontDoor.center);
+    const text = vary("note exit", ["The front door wouldn't open", "Couldn't get the front door open", "Something held the front door shut"]);
+    const event = { text, kind: "exit" as const, room: "hallway" as const };
     notebook.addOnceOver(event, { after: 0.6 });
     world.heart.frighten(0.4);
     return;
@@ -136,7 +145,7 @@ world.frontDoor.onUse = () => {
   notebook.flush();
   document.exitPointerLock();
   setPlaying(false);
-  showReport(document.getElementById("report")!, notebook, ghost, clock.time);
+  showReport(document.getElementById("report")!, notebook, ghost, player.enteredAt ?? 0, clock.time);
 };
 
 scene.onBeforeRenderObservable.add(() => {

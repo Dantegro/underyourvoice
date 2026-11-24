@@ -1,10 +1,13 @@
 import { KeyboardEventTypes } from "@babylonjs/core";
 import { Dispatch, type Order } from "./dispatch";
 import type { Ghost } from "./ghost";
+import type { Handset } from "./handset";
 import type { Entry } from "./notebook";
+import { vary } from "./vary";
 import type { World } from "./world";
 
 const CALL_SIGN = "Unit 12";
+const SAY_AGAIN = "ask them to say that again";
 
 /** Interference 0..1. Above these, the player can't get through, or can't make out the reply. */
 const CANT_SEND = 0.55;
@@ -34,8 +37,9 @@ const RECENT = 100;
 const MAX_ANSWERS = 2;
 
 interface Choice {
+  /** What choosing it does. Stays the same, so it can be learned; what's said varies. */
   label: string;
-  say: string;
+  say(): string;
   /** Can't be chosen right now. */
   disabled?: boolean;
   /** Called if the message gets through. */
@@ -47,6 +51,8 @@ interface Reply {
   /** Seconds the text stays up after the voice stops, on top of the usual. */
   linger?: number;
   heard?: () => void;
+  /** Called when the voice stops, whether or not it was understood. */
+  ended?: () => void;
 }
 
 /** The officer's radio: a few calls worth making, a dispatcher who answers, and a ghost that hears and jams it. */
@@ -58,6 +64,10 @@ export class Walkie {
   private nextContact: number;
   private nextHiss = 0;
   private lineId = 0;
+  /** The player made this call, so the handset stays up until it's over. */
+  private inCall = false;
+  private sendingUntil = 0;
+  private receivingUntil = 0;
   /** The last thing dispatch said, if it didn't come through clearly. */
   private unclear: Reply | null = null;
 
@@ -71,6 +81,7 @@ export class Walkie {
 
   /** Dispatch asked what's going on, and is waiting for an answer until this time. */
   private askedUntil = 0;
+  private question = "";
   private answered = new Set<Entry>();
   private order: Order | null = null;
   private orderDone = false;
@@ -81,6 +92,7 @@ export class Walkie {
     private ghost: Ghost,
     private menu: HTMLElement,
     private line: HTMLElement,
+    private handset: Handset,
   ) {
     const { clock } = world;
     this.dispatch = new Dispatch(world, ghost);
@@ -88,8 +100,9 @@ export class Walkie {
     this.busyUntil = clock.time + 3.1; // until the opening call
     clock.after(3, () =>
       this.receive({
-        line: `${CALL_SIGN}, neighbors say there's noise in that house and nobody's answering. Take a look around. I'm here if you need me.`,
+        line: `${CALL_SIGN}, ${this.dispatch.opening()}`,
         linger: 2,
+        ended: () => (world.frontDoor.unlocked = true),
       }),
     );
 
@@ -118,6 +131,20 @@ export class Walkie {
       this.render();
       this.hiss();
     }
+    this.updateHandset(dt);
+  }
+
+  private updateHandset(dt: number) {
+    const { player } = this.world;
+    if (this.inCall && !this.isBusy && this.now > this.busyUntil + 0.6) this.inCall = false;
+    const flashlight = player.flashlightOn ? 0.4 * player.flicker.level : 0;
+    this.handset.update(dt, {
+      up: this.open || this.inCall,
+      sending: this.now < this.sendingUntil || this.listening !== null,
+      receiving: this.now < this.receivingUntil,
+      interference: this.interference,
+      light: Math.min(1, flashlight + (player.room.lit ? 0.6 * player.room.flicker.level : 0)),
+    });
   }
 
   private get now() {
@@ -151,10 +178,11 @@ export class Walkie {
 
   private render() {
     this.choices = this.isBusy ? [] : this.available();
-    const order = this.order && !this.orderDone ? `Asked: ${this.order.line}\n\n` : "";
-    const list = this.isBusy ? "..." : this.choices.map((c, i) => `${c.disabled ? "-" : i + 1}  ${c.label}`).join("\n");
+    const order = this.order && !this.orderDone ? `Dispatch asked you:\n${this.order.line}\n\n` : "";
+    const heading = this.isBusy ? "Channel busy" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Call dispatch and...";
+    const list = this.isBusy ? "" : this.choices.map((c, i) => `${c.disabled ? "-" : i + 1}  ${c.label}`).join("\n");
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
-    const text = `${CALL_SIGN}, ${signal}\n\n${order}${list}\n\nT  Put away`;
+    const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked ? "" : order}${heading}\n${list}\n\nT  Put away`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
   }
 
@@ -168,7 +196,10 @@ export class Walkie {
   private available(): Choice[] {
     const choices: Choice[] = [];
     const { unclear } = this;
-    if (unclear) choices.push({ label: "Say again", say: "Say again, dispatch?", send: () => this.receive(unclear) });
+    if (unclear) {
+      const say = () => vary("say again", ["Say again, dispatch?", "You broke up. Repeat that?", "Didn't catch that. One more time."]);
+      choices.push({ label: SAY_AGAIN, say, send: () => this.receive(unclear) });
+    }
     return [...choices, ...(this.isAsked ? this.answers() : this.calls())];
   }
 
@@ -177,14 +208,26 @@ export class Walkie {
     const clueLeft = this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount);
     return [
       {
-        label: `What do you hear?${wait(this.listenReady)}`,
-        say: "Dispatch, what do you hear?",
+        label: `ask them to listen for anything near you${wait(this.listenReady)}`,
+        say: () =>
+          vary("ask listen", [
+            "Holding the mic open. Tell me what you pick up.",
+            "Dispatch, listen in for a second. Is it just me in here?",
+            "Can you hear anything on your end?",
+            "I'm keying the mic. Anything besides me?",
+          ]),
         disabled: this.now < this.listenReady,
         send: () => this.listen(),
       },
       {
-        label: `What do you know about this place?${clueLeft ? "" : " (nothing new)"}`,
-        say: "What do you know about this place?",
+        label: `ask what's on file about this house${clueLeft ? "" : " (nothing new)"}`,
+        say: () =>
+          vary("ask file", [
+            "What have you got on this address?",
+            "Pull the file on this house for me.",
+            "Anyone call about this place before?",
+            "Dispatch, what's the history here?",
+          ]),
         disabled: !clueLeft,
         send: () => {
           const index = this.cluesTold;
@@ -193,8 +236,8 @@ export class Walkie {
         },
       },
       {
-        label: `Stay on the line${wait(this.companyReady)}`,
-        say: "Stay on the line with me.",
+        label: `ask them to stay on the line${wait(this.companyReady)}`,
+        say: () => vary("ask company", ["Stay on the line with me.", "Keep talking to me, would you?", "Don't hang up. Just stay on.", "I could use the company, dispatch."]),
         disabled: this.now < this.companyReady,
         send: () => this.keepCompany(),
       },
@@ -203,28 +246,29 @@ export class Walkie {
 
   private answers(): Choice[] {
     const recent = this.world.notebook.entries.filter((e) => this.now - e.time < RECENT && !this.answered.has(e));
-    const texts = [...new Set(recent.map((e) => e.text).reverse())].slice(0, MAX_ANSWERS);
-    const choices: Choice[] = texts.map((text) => {
-      // The same thing happening twice is one answer.
-      const same = recent.filter((e) => e.text === text);
+    const kinds = [...new Set(recent.map((e) => e.kind).reverse())].slice(0, MAX_ANSWERS);
+    const choices: Choice[] = kinds.map((kind) => {
+      // The same kind of thing happening twice is one answer, in the latest words.
+      const same = recent.filter((e) => e.kind === kind);
+      const latest = same[same.length - 1];
       return {
-        label: text,
-        say: `${text}.`,
+        label: latest.text,
+        say: () => `${latest.text}.`,
         send: () => {
           for (const e of same) this.answered.add(e);
-          this.receive(this.reactTo(same[same.length - 1]));
+          this.receive(this.reactTo(latest));
         },
       };
     });
-    const nothing = { label: "Nothing to report", say: "Nothing to report.", send: () => this.receive({ line: this.dispatch.reactToNothing() }) };
-    return [...choices, nothing];
+    const say = () => vary("nothing", ["Nothing to report.", "All quiet.", "Nothing so far.", "Nothing. Just an empty house."]);
+    return [...choices, { label: "Nothing to report", say, send: () => this.receive({ line: this.dispatch.reactToNothing() }) }];
   }
 
   /** Telling dispatch something gets them to look into it, which is worth another clue. */
   private reactTo(entry: Entry): Reply {
     const reaction = this.dispatch.reactTo(entry);
     if (this.cluesAllowed >= this.dispatch.clueCount) return { line: reaction };
-    return { line: `${reaction} I'll see what else is on file.`, heard: () => this.cluesAllowed++ };
+    return { line: `${reaction} ${this.dispatch.lookingInto()}`, heard: () => this.cluesAllowed++ };
   }
 
   private choose(index: number) {
@@ -233,18 +277,24 @@ export class Walkie {
     const { audio, clock, player } = this.world;
     this.toggle();
 
-    const talking = speakingTime(choice.say);
+    this.inCall = true;
+    const say = choice.say();
+    const talking = speakingTime(say);
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
-    this.show(`You: ${choice.say}`, talking);
+    this.sendingUntil = this.now + talking;
+    this.show(`You: ${say}`, talking);
     this.world.makeNoise(player.position, TALK_NOISE);
     clock.after(talking, () => audio.squelch());
 
     const gotThrough = this.interference < CANT_SEND;
     const answering = this.isAsked;
     clock.after(talking + wait, () => {
-      if (!gotThrough) return this.receive({ line: `${CALL_SIGN}, you're breaking up. Say again?` });
-      if (answering && choice.label !== "Say again") this.askedUntil = 0;
+      if (!gotThrough) {
+        const line = vary("breaking up", ["you're breaking up. Say again?", "I'm only getting static. Try again?", "couldn't read that. You there?"]);
+        return this.receive({ line: `${CALL_SIGN}, ${line}` });
+      }
+      if (answering && choice.label !== SAY_AGAIN) this.askedUntil = 0;
       choice.send();
     });
   }
@@ -261,13 +311,18 @@ export class Walkie {
       this.receive({ line: `${CALL_SIGN}. ${order.line}`, heard });
       return;
     }
-    const line = `${CALL_SIGN}. ${this.dispatch.question()}`;
-    this.receive({ line, heard: () => (this.askedUntil = this.now + speakingTime(line) + ANSWER_WITHIN) }, "  [T to answer]");
+    const question = this.dispatch.question();
+    const line = `${CALL_SIGN}. ${question}`;
+    const heard = () => {
+      this.question = question;
+      this.askedUntil = this.now + speakingTime(line) + ANSWER_WITHIN;
+    };
+    this.receive({ line, heard }, "  [T to answer]");
   }
 
   private listen() {
     this.listenReady = this.now + LISTEN_COOLDOWN;
-    const line = "Quiet a second. I'm listening.";
+    const line = this.dispatch.quiet();
     this.receive({ line });
     this.world.clock.after(speakingTime(line) + 0.3, () => {
       this.listening = { until: this.now + LISTEN_FOR, moved: 0 };
@@ -283,14 +338,14 @@ export class Walkie {
     this.listening = null;
     if (listening.moved > LISTEN_FOR * MAX_MOVING) {
       this.listenReady = this.now + 5;
-      this.receive({ line: "All I can hear is you. Stand still and ask me again." });
+      this.receive({ line: this.dispatch.onlyYou() });
     } else {
       this.receive({ line: this.dispatch.hear() });
     }
   }
 
   private keepCompany() {
-    const line = "I'm right here. Take your time.";
+    const line = vary("company start", ["I'm right here. Take your time.", "You got it. I'm not going anywhere.", "Sure. Talk, or don't. I'm here."]);
     this.receive({ line });
     this.companyUntil = this.now + COMPANY_FOR;
     this.companyReady = this.now + COMPANY_COOLDOWN;
@@ -303,7 +358,7 @@ export class Walkie {
     this.world.heart.steadied = onLine && this.interference < CANT_HEAR;
     if (this.companyUntil > 0 && !onLine && !this.isBusy) {
       this.companyUntil = 0;
-      this.receive({ line: "I've got another call. Shout if you need me." });
+      this.receive({ line: vary("company end", ["I've got another call. Shout if you need me.", "I have to take this one. Call if you need me.", "Got to go for a minute. You're all right."]) });
     } else if (onLine && this.now >= this.nextCompany && !this.isBusy) {
       this.nextCompany = this.now + 7 + Math.random() * 3;
       this.receive({ line: this.dispatch.company() });
@@ -318,9 +373,11 @@ export class Walkie {
     const say = `${this.order.report}, dispatch.`;
     const talking = speakingTime(say);
     this.order = null;
+    this.inCall = true;
+    this.sendingUntil = this.now + talking;
     this.show(`You: ${say}`, talking);
     this.busyUntil = this.now + talking + 0.9;
-    this.world.clock.after(talking + 0.8, () => this.receive({ line: "Copy. Thanks." }));
+    this.world.clock.after(talking + 0.8, () => this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }
 
   /** `cue` is shown after the words but isn't spoken, and is left off if they're lost. */
@@ -329,6 +386,7 @@ export class Walkie {
     const { interference } = this;
     const duration = speakingTime(reply.line);
     this.busyUntil = this.now + duration + 0.3;
+    this.receivingUntil = this.now + duration;
     this.nextContact = this.now + contactDelay();
     audio.squelch();
     audio.dispatchNoise(duration, interference);
@@ -342,7 +400,10 @@ export class Walkie {
       reply.heard?.();
       reply.heard = undefined;
     }
-    clock.after(duration, () => audio.squelch());
+    clock.after(duration, () => {
+      audio.squelch();
+      reply.ended?.();
+    });
   }
 
   private show(text: string, seconds: number) {

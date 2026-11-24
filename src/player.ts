@@ -14,6 +14,8 @@ export class Player {
   readonly flashlight: SpotLight;
   readonly flicker: Flicker;
   flashlightOn = true;
+  /** When they first went into the house. */
+  enteredAt: number | null = null;
   private active = false;
   sprinting = false;
   private held: Item | null = null;
@@ -27,7 +29,7 @@ export class Player {
   ) {
     const { scene } = world;
     // The collision ellipsoid hangs below the camera, so 2 * ellipsoid.y is eye height.
-    const camera = new UniversalCamera("player", new Vector3(0, 1.75, 1), scene);
+    const camera = new UniversalCamera("player", new Vector3(0, 1.6, -6), scene);
     camera.ellipsoid = new Vector3(0.3, 0.85, 0.3);
     camera.checkCollisions = true;
     camera.applyGravity = true;
@@ -133,6 +135,8 @@ export class Player {
     const { scene, audio } = this.world;
     this.camera.speed = this.sprinting ? SPRINT_SPEED : WALK_SPEED;
     audio.updateListener(this.camera);
+
+    if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
 
     const hit = scene.pickWithRay(this.camera.getForwardRay(REACH))?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;

@@ -1,4 +1,5 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3, type BoundingBox, type Mesh } from "@babylonjs/core";
+import { Door } from "./door";
 import { lightIn, type Room } from "./house";
 import type { Interactable, World } from "./world";
 
@@ -78,25 +79,41 @@ export class Radio implements Interactable {
   }
 }
 
-/** The way out. Deciding to use it is what ends a visit. */
-export class FrontDoor implements Interactable {
-  readonly mesh: Mesh;
+/** Far enough from the hinge that the door can't touch the player as it shuts. */
+const CLEAR_OF_SWING = 1.4;
+
+/** The way in, once dispatch is done talking, and the way out. Deciding to leave is what ends a visit. */
+export class FrontDoor extends Door {
   onUse = () => {};
+  unlocked = false;
 
   constructor(world: World) {
-    this.mesh = MeshBuilder.CreateBox("front-door", { width: 1, height: 2.1, depth: 0.06 }, world.scene);
-    this.mesh.position.set(0, 1.05, 0.03);
-    paint(world, this.mesh, "#3a2a20");
-    this.mesh.checkCollisions = true;
-    world.house.rooms.hallway.light.includedOnlyMeshes.push(this.mesh);
+    super(world, world.house.frontDoor);
+    (this.mesh.material as StandardMaterial).diffuseColor = Color3.FromHexString("#3a2a20");
   }
 
-  label() {
-    return "Leave the house";
+  override label() {
+    if (this.isOpen) return "";
+    if (this.playerIsIndoors) return "Leave the house";
+    return this.unlocked ? "Open" : "Open (wait for dispatch)";
   }
 
-  interact() {
-    this.onUse();
+  override interact() {
+    if (this.isOpen) return;
+    if (this.playerIsIndoors) this.onUse();
+    else if (this.unlocked) super.interact();
+  }
+
+  /** Shuts behind the player, so leaving always means using it. */
+  override update(dt: number) {
+    const p = this.world.player.position;
+    const clear = Math.hypot(p.x - this.spec.x, p.z - this.spec.z) > CLEAR_OF_SWING;
+    if (this.isOpen && !this.isMoving && clear && this.playerIsIndoors) this.close();
+    super.update(dt);
+  }
+
+  private get playerIsIndoors() {
+    return this.world.isIndoors(this.world.player.position);
   }
 }
 
@@ -205,7 +222,7 @@ export class Item implements Interactable {
   /** Walls, furniture, doors and windows. All are axis-aligned boxes, or near enough for an open door. */
   private solids() {
     // A swinging door's box is far bigger than the door, so only count doors at rest.
-    const doors = this.world.doors.filter((d) => !d.isMoving);
+    const doors = [...this.world.doors, this.world.frontDoor].filter((d) => !d.isMoving);
     return [...this.world.house.meshes, ...[...doors, ...this.world.windows].map((s) => s.mesh)].map(
       (m) => m.getBoundingInfo().boundingBox,
     );

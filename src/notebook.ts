@@ -34,6 +34,11 @@ export class Notebook {
     private element: HTMLElement,
   ) {}
 
+  /** It isn't the first time something like this was noticed. */
+  hasSeen(kind: EntryKind) {
+    return this.entries.some((e) => e.kind === kind);
+  }
+
   /** Something noticed is still going on. */
   get isWriting() {
     return this.pending.length > 0;
@@ -72,7 +77,7 @@ export class Notebook {
 }
 
 /** End-of-visit screen: what the player witnessed, then what was really in there. */
-export function showReport(element: HTMLElement, notebook: Notebook, ghost: Ghost, duration: number) {
+export function showReport(element: HTMLElement, notebook: Notebook, ghost: Ghost, from: number, to: number) {
   const add = (parent: HTMLElement, tag: string, text: string) => {
     const child = document.createElement(tag);
     child.textContent = text;
@@ -81,12 +86,12 @@ export function showReport(element: HTMLElement, notebook: Notebook, ghost: Ghos
   };
   const page = add(element, "div", "");
   add(page, "h1", "Incident report");
-  add(page, "p", `Time inside: ${formatTime(duration)}. Incidents witnessed: ${notebook.entries.length}.`);
+  add(page, "p", `Time inside: ${formatTime(to - from)}. Incidents witnessed: ${notebook.entries.length}.`);
 
   const list = add(page, "ul", "");
   for (const entry of notebook.entries) {
     const row = add(list, "li", "");
-    add(row, "time", formatTime(entry.time));
+    add(row, "time", formatTime(entry.time - from));
     row.append(entry.text);
   }
   if (notebook.entries.length === 0) add(page, "p", "Nothing unusual to report.");

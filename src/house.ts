@@ -109,6 +109,8 @@ export interface House {
   rooms: Record<RoomName, Room>;
   links: Link[];
   doors: DoorSpec[];
+  /** Kept out of `doors` and `links`: it doesn't join two rooms, and the ghost doesn't use it. */
+  frontDoor: DoorSpec;
   windows: WindowSpec[];
   meshes: Mesh[];
 }
@@ -138,6 +140,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   wallMat.maxSimultaneousLights = 5; // a lamp on each side, the flashlight, the moon and ambient
   const floorMat = material("floor", "#5a4a3c");
   const furnitureMat = material("furniture", "#6b5a4a");
+  const porchMat = material("porch", "#6e6a62");
 
   const hall = new Room(scene, clock, "hallway", -1, 1, 0, 7);
   const back = new Room(scene, clock, "back hall", -5, -1.2, 5.2, 7);
@@ -249,7 +252,9 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   };
 
   outer("x", -THICK, -5.2, -1.1, study, { from: -3.2, to: -1.9 });
-  outer("x", -THICK, -1.1, 1.1, hall);
+  wall(-1.1, -THICK, -0.5, 0, [hall]);
+  wall(0.5, -THICK, 1.1, 0, [hall]);
+  wall(-0.5, -THICK, 0.5, 0, [hall], DOOR_HEIGHT);
   outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
   outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
   outer("z", 6.5, 5.1, 10.4, kitchen, { from: 6.4, to: 7.8 });
@@ -260,6 +265,12 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   outer("z", -9.6, 4.4, 10.2, bed, { from: 4.95, to: 6.15 });
   outer("x", 4.4, -9.4, -5.2, bed, { from: -6.7, to: -5.7 });
   outer("z", -5.2, 0, 4.4, study, { from: 1.1, to: 2.3 });
+
+  // Opens inward. Outdoors counts as the hallway, so that's on both sides of it.
+  const doorway = new Vector3(0, 0, -THICK / 2);
+  const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
+  box("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
+  box("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
 
   // The tall pieces that stick out into rooms are there to break up sightlines.
   furniture(hall, "cabinet", [0.6, 0, 3.6], [1, 0.9, 4.8]);
@@ -285,7 +296,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   furniture(bed, "wardrobe", [-7.6, 0, 4.6], [-7, 2, 5.9]);
   furniture(bed, "dresser", [-7.8, 0, 9.7], [-6.5, 0.9, 10.2]);
 
-  return { rooms, links, doors, windows, meshes };
+  return { rooms, links, doors, frontDoor, windows, meshes };
 }
 
 /**

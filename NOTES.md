@@ -4,8 +4,11 @@ Decisions, ideas and future work. Direction: dynamic and interactive, no fixed s
 
 ## Keep
 
-- **Witness notes** (bottom left): a great touch, so keep them. Tuning ideas are below.
+- **Witness notes** (bottom left): a great touch, so keep them. Tuning ideas are below. Each has several wordings, and only claims what the player could really have noticed.
 - **Flashlight recovery**: after "My flashlight died" it comes back by itself in 2-5 seconds. Intended, because losing it for good would be annoying.
+- **Arriving**: the player starts outside and can't open the front door until dispatch's opening call goes quiet. The text may still be up. The ghost's grace period and the report's times start when they step in.
+- **Front door**: shuts behind the player, so that leaving always means using it and an angry ghost can still hold it. That's for the rules, not a scare.
+- **Room names**: each shows at the top of the screen on the first visit. The hallway's waits until they come back to it from another room, because it's where they come in.
 
 ## To do: make witness notes pickier
 
@@ -47,7 +50,9 @@ Reinforces that the player is a police officer, which few if any ghost-hunting g
 
 Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
 
-Built: three calls ("What do you hear?", "What do you know about this place?", "Stay on the line"), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+Built: a handset in view while it's in use, three calls (ask dispatch to listen, ask what's on file about the house, ask them to stay on the line), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+
+Menu labels say what choosing them does and never change, so they can be learned. The first labels were bare questions, which read as if the player had to answer them. What the officer and dispatch actually say varies.
 
 Later:
 

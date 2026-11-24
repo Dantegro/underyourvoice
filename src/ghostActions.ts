@@ -1,6 +1,8 @@
 import { Vector3 } from "@babylonjs/core";
 import type { Ghost, Omen } from "./ghost";
 import type { Room } from "./house";
+import type { EntryKind } from "./notebook";
+import { vary } from "./vary";
 
 export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch";
 
@@ -15,6 +17,10 @@ export interface Action {
   /** Does it, and reports what there was to notice. Null when there's nothing, or it's reported later. */
   run(g: Ghost): Omen | null;
 }
+
+/** A note worded one of several ways, with extra wordings for when it isn't the first time. Only what was really noticed. */
+const note = (g: Ghost, kind: EntryKind, what: string, options: string[], again: string[] = []) => () =>
+  vary(`note ${what}`, g.world.notebook.hasSeen(kind) ? [...options, ...again] : options);
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -47,6 +53,8 @@ function nearestWindow(g: Ghost) {
 
 const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.roomAt(i.mesh.position) === g.room);
 
+const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
+
 export const ACTIONS: Action[] = [
   {
     name: "footsteps",
@@ -55,7 +63,14 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.isMoving ? 0 : 1),
     run: (g) => {
       g.walkTo(g.pickDestination(), true);
-      return { at: g.head, heard: "Heard footsteps that weren't mine", ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+      const heard = note(
+        g,
+        "footsteps",
+        "footsteps",
+        ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
+        ["Footsteps again", "It was walking around again", "More footsteps"],
+      );
+      return { at: g.head, heard, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
     },
   },
   {
@@ -69,7 +84,10 @@ export const ACTIONS: Action[] = [
       const count = Math.floor(between(2, 5));
       const gap = between(0.25, 0.8);
       for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => (window ? g.world.audio.tap(at) : g.world.audio.knock(at)));
-      return { at, heard: window ? "Heard tapping on glass" : "Heard knocking", ending: { after: (count - 1) * gap + 0.4 } };
+      const heard = window
+        ? note(g, "knock", "tapping", ["Heard tapping on glass", "Something tapped on a window", "Tapping. Fingernails, maybe"], ["Tapping on the glass again"])
+        : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`]);
+      return { at, heard, ending: { after: (count - 1) * gap + 0.4 } };
     },
   },
   {
@@ -89,16 +107,31 @@ export const ACTIONS: Action[] = [
       const ending = { done: () => !door.isMoving, after: 0.4 };
       if (!door.isOpen) {
         door.open();
-        return { at, seen: `Saw the ${name} open by itself`, heard: "Heard a door creak open", ending };
+        return {
+          at,
+          seen: note(g, "door", "door open seen", [`Saw the ${name} open by itself`, `The ${name} opened. Nobody there`, `Watched the ${name} swing open`]),
+          heard: note(g, "door", "door open heard", ["Heard a door creak open", "A door opened somewhere"], ["Another door opening", "Hinges again"]),
+          ending,
+        };
       }
       const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation;
       if (Math.random() > nastiness) {
         door.close();
-        return { at, seen: `Saw the ${name} close by itself`, heard: "Heard a door creak shut", ending };
+        return {
+          at,
+          seen: note(g, "door", "door close seen", [`Saw the ${name} close by itself`, `The ${name} shut on its own`, `Watched the ${name} swing shut`]),
+          heard: note(g, "door", "door close heard", ["Heard a door creak shut", "A door closed somewhere"], ["Another door closing", "A door again. Closing this time"]),
+          ending,
+        };
       }
       door.slam();
       if (door.rooms.includes(g.world.player.room) && Math.random() < g.temperament.aggression) door.holdShut(between(3, 7));
-      return { at, seen: `Saw the ${name} slam`, heard: "Heard a door slam", ending };
+      return {
+        at,
+        seen: note(g, "door", "door slam seen", [`Saw the ${name} slam`, `Watched the ${name} slam`, `Something slammed the ${name}`]),
+        heard: note(g, "door", "door slam heard", ["Heard a door slam", "A door slammed", "Something slammed, hard"], ["Another door slammed"]),
+        ending,
+      };
     },
   },
   {
@@ -114,7 +147,7 @@ export const ACTIONS: Action[] = [
         room.setLit(true);
         room.flicker.start(0.6);
         world.audio.click(room.light.position);
-        return { at, seen: `The ${room.name} light came on by itself`, ending: { after: 0.8 } };
+        return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), ending: { after: 0.8 } };
       }
       room.flicker.start(1.5);
       if (Math.random() < 0.6) {
@@ -123,7 +156,7 @@ export const ACTIONS: Action[] = [
           world.audio.click(room.light.position);
         });
       }
-      return { at, seen: `The ${room.name} light flickered`, ending: { after: 1.8 } };
+      return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), ending: { after: 1.8 } };
     },
   },
   {
@@ -137,12 +170,12 @@ export const ACTIONS: Action[] = [
       else {
         if (!radio.on) radio.setOn(true);
         const duration = radio.voice();
-        return { at: radio.mesh.position, heard: "Heard a voice on the radio", ending: { after: duration + 0.2 } };
+        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), ending: { after: duration + 0.2 } };
       }
       return {
         at: radio.mesh.position,
-        seen: "Saw the radio switch itself off",
-        heard: "Heard the radio cut out",
+        seen: note(g, "radio", "radio off seen", ["Saw the radio switch itself off", "The radio went off on its own"]),
+        heard: note(g, "radio", "radio off heard", ["Heard the radio cut out", "The radio went quiet"]),
         ending: { after: 0.5 },
       };
     },
@@ -168,8 +201,12 @@ export const ACTIONS: Action[] = [
       item.launch(velocity, false);
       return {
         at: item.mesh.position,
-        seen: `Saw the ${item.mesh.name} fly across the ${g.room.name}`,
-        heard: "Heard something fall",
+        seen: note(g, "throw", "throw seen", [
+          `Saw the ${item.mesh.name} fly across the ${g.room.name}`,
+          `The ${item.mesh.name} threw itself across the ${g.room.name}`,
+          `Something threw the ${item.mesh.name}`,
+        ]),
+        heard: note(g, "throw", "throw heard", ["Heard something fall", "Something hit the floor", "Something got knocked over"], ["Something else fell", "Another crash"]),
         ending: { done: () => item.isResting || item.held, after: 0.3 },
       };
     },
@@ -185,7 +222,10 @@ export const ACTIONS: Action[] = [
       g.world.player.flicker.start(stutter, blackout);
       return {
         at: g.world.player.position,
-        heard: blackout > 0 ? "My flashlight died" : "My flashlight flickered",
+        heard:
+          blackout > 0
+            ? note(g, "flashlight", "flashlight died", ["My flashlight died", "Flashlight went dead", "Lost my light"], ["My flashlight died again"])
+            : note(g, "flashlight", "flashlight flicker", ["My flashlight flickered", "Flashlight's acting up", "My light stuttered"], ["Flashlight flickering again"]),
         // A blackout is noted once it's fully dark, not after the light has come back.
         ending: { after: stutter + 0.3 },
       };
@@ -208,14 +248,29 @@ export const ACTIONS: Action[] = [
       const ending = { done: () => !window.isMoving, after: 0.4 };
       if (!window.isOpen) {
         window.open();
-        return { at, seen: `Saw the ${name} open by itself`, heard: "Heard a window slide open", ending };
+        return {
+          at,
+          seen: note(g, "window", "window open seen", [`Saw the ${name} open by itself`, `The ${name} slid open. Nobody there`]),
+          heard: note(g, "window", "window open heard", ["Heard a window slide open", "A window opened somewhere"], ["Another window opening"]),
+          ending,
+        };
       }
       if (Math.random() > 0.5 * g.temperament.aggression + 0.5 * g.agitation) {
         window.close();
-        return { at, seen: `Saw the ${name} close by itself`, heard: "Heard a window slide shut", ending };
+        return {
+          at,
+          seen: note(g, "window", "window close seen", [`Saw the ${name} close by itself`, `The ${name} slid shut on its own`]),
+          heard: note(g, "window", "window close heard", ["Heard a window slide shut", "A window closed somewhere"], ["A window again. Closing"]),
+          ending,
+        };
       }
       window.slam();
-      return { at, seen: `Saw the ${name} slam shut`, heard: "Heard a window slam", ending };
+      return {
+        at,
+        seen: note(g, "window", "window slam seen", [`Saw the ${name} slam shut`, `Something slammed the ${name}`]),
+        heard: note(g, "window", "window slam heard", ["Heard a window slam", "Glass rattled. A window slammed"]),
+        ending,
+      };
     },
   },
   {
@@ -236,7 +291,11 @@ export const ACTIONS: Action[] = [
       curtain.toggle();
       return {
         at: curtain.center,
-        seen: `Saw the ${window.spec.room.name} curtain ${verb} by itself`,
+        seen: note(g, "curtain", `curtain ${verb}`, [
+          `Saw the ${window.spec.room.name} curtain ${verb} by itself`,
+          `The ${window.spec.room.name} curtain moved. ${verb === "open" ? "Opened" : "Closed"}`,
+          `Something pulled the ${window.spec.room.name} curtain ${verb === "open" ? "open" : "shut"}`,
+        ]),
         ending: { done: () => !curtain.isMoving, after: 0.3 },
       };
     },

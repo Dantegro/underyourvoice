@@ -20,7 +20,7 @@ export class Door implements Interactable {
   private heldUntil = 0;
 
   constructor(
-    private world: World,
+    protected world: World,
     readonly spec: DoorSpec,
   ) {
     const { scene } = world;
@@ -53,7 +53,7 @@ export class Door implements Interactable {
     return this.hinge.rotation.y !== this.target;
   }
 
-  label() {
+  label(): string {
     return this.isOpen || (this.isMoving && this.canSlam) ? "Close" : "Open";
   }
 

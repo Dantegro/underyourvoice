@@ -38,7 +38,8 @@ export class Acoustics {
   pathFrom(source: Vector3): SoundPath {
     const ear = this.world.player.position;
     const direct = { length: Vector3.Distance(ear, source), loss: this.directLoss(ear, source) };
-    const route = direct.loss > 0 ? this.bestRoute(ear, source) : null;
+    // Doorways only join rooms, so nothing reaches outdoors through one.
+    const route = direct.loss > 0 && this.world.isIndoors(ear) ? this.bestRoute(ear, source) : null;
     if (!route || cost(direct) <= cost(route)) {
       return { from: source.clone(), distance: direct.length, loss: Math.min(MAX_LOSS, direct.loss) };
     }
@@ -54,7 +55,7 @@ export class Acoustics {
     // Stop short, so a sound made on a wall or by a door isn't blocked by it.
     const reach = toSource.length() - 0.25;
     if (reach <= 0) return 0;
-    const shutDoors = new Set<AbstractMesh>(this.world.doors.filter((d) => !d.isOpen && !d.isMoving).map((d) => d.mesh));
+    const shutDoors = new Set<AbstractMesh>([...this.world.doors, this.world.frontDoor].filter((d) => !d.isOpen && !d.isMoving).map((d) => d.mesh));
     const ray = new Ray(ear.clone(), toSource.normalize(), reach);
     const hits = this.world.scene.multiPickWithRay(ray, (m) => m.name === "wall" || shutDoors.has(m)) ?? [];
     return hits.reduce((sum, h) => sum + (h.pickedMesh!.name === "wall" ? WALL_LOSS : SHUT_DOOR_LOSS), 0);

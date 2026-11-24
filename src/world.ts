@@ -56,6 +56,10 @@ export class World {
     return this.rooms.find((r) => r.contains(p)) ?? this.house.rooms.hallway;
   }
 
+  isIndoors(p: Vector3) {
+    return this.rooms.some((r) => r.contains(p));
+  }
+
   /** The player could plausibly hear something happen here. */
   canHear(at: Vector3) {
     const { distance, loss } = this.audio.tracePath(at);

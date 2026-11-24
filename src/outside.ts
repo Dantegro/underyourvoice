@@ -4,7 +4,11 @@ import { Color3, DirectionalLight, Matrix, Mesh, MeshBuilder, Scene, StandardMat
 const CENTER = new Vector3(-1.5, 0, 5);
 const TREES = 45;
 
-/** The yard and night sky, seen through the windows. Returns the moonlight. */
+/** How far from the middle the player can walk, short of most of the trees. */
+const YARD_X = 17;
+const YARD_Z = 14;
+
+/** The yard and night sky. Returns the moonlight. */
 export function buildOutside(scene: Scene) {
   scene.clearColor.set(0.055, 0.075, 0.115, 1);
 
@@ -20,6 +24,20 @@ export function buildOutside(scene: Scene) {
   ground.material = material("ground", "#3c4436");
   ground.receiveShadows = true;
   ground.isPickable = false;
+  ground.checkCollisions = true;
+
+  for (const [x, z, width, depth] of [
+    [YARD_X, 0, 1, 2 * YARD_Z],
+    [-YARD_X, 0, 1, 2 * YARD_Z],
+    [0, YARD_Z, 2 * YARD_X, 1],
+    [0, -YARD_Z, 2 * YARD_X, 1],
+  ]) {
+    const edge = MeshBuilder.CreateBox("yard-edge", { width, height: 6, depth }, scene);
+    edge.position.set(CENTER.x + x, 2, CENTER.z + z);
+    edge.isVisible = false;
+    edge.isPickable = false;
+    edge.checkCollisions = true;
+  }
 
   // A ring of firs hides where the ground ends.
   const parts = [
