@@ -16,7 +16,7 @@ The ghost still acts and every sound still plays. Only the note is skipped, and 
 
 Skipped when:
 
-- **Too far away** to have really noticed. Louder things and bigger sights carry further: a slam furthest, then footsteps, down to a tap on glass.
+- **Too far away** to have really noticed. Louder things and bigger sights carry further: a slam furthest, then the radio's voice, footsteps and windows, then doors, knocks and taps. Thin sounds such as a tap on glass hardly get through a wall or a shut door. The ranges follow how loud each sound measures, so something clearly heard gets its note.
 - **Corner of the eye**: on screen but well off the middle. Turning in time to catch it still counts, and so does coming within earshot of something still going on, such as footsteps or a voice. A figure there leaves after a moment with no sting and no note.
 - **Too noisy**: running, doors, windows, throwing, talking on the walkie-talkie, the house radio, wind from an open window or a pounding heart cover anything that isn't close. The louder it is, the closer something has to be, and it doesn't matter who made it. Footsteps count once two of them get through.
 - **Too much at once**: within 5 seconds of the last note, or 3 if this one stands out more. Seeing the figure and a held front door are always written.

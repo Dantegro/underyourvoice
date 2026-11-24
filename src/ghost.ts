@@ -14,6 +14,8 @@ export interface Omen {
   /** How far off it's noticed by eye, and by ear. 1 is ordinary. Also says which of two notes matters more. */
   sight?: number;
   sound?: number;
+  /** High and thin, so a wall or a shut door nearly stops it. */
+  thin?: boolean;
   /** For sound that goes on until the ending: whether it's being made right now. Otherwise it's only heard as it starts. */
   sounding?: () => boolean;
   /** How many times it has to be heard to be sure of it. */
@@ -366,10 +368,10 @@ export class Ghost {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
     if (kind === "appear" || kind === "watch") return false;
-    const { sight = 1, sound = 1, enough = 1 } = omen;
+    const { sight = 1, sound = 1, thin = false, enough = 1 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;
-    if (audible && omen.heard && this.world.canHear(omen.at, sound)) happening.heard++;
+    if (audible && omen.heard && this.world.canHear(omen.at, sound, thin)) happening.heard++;
     if (!seen && happening.heard < enough) return false;
 
     const text = seen ? omen.seen!() : omen.heard!();

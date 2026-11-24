@@ -97,7 +97,7 @@ export const ACTIONS: Action[] = [
       const heard = window
         ? note(g, "knock", "tapping", ["Heard tapping on glass", "Something tapped on a window", "Tapping. Fingernails, maybe"], ["Tapping on the glass again"])
         : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`]);
-      return { at, heard, sound: window ? 0.8 : 1.1, sounding: () => true, ending: { after: (count - 1) * gap + 0.4 } };
+      return { at, heard, sound: 1.1, thin: window !== undefined, sounding: () => true, ending: { after: (count - 1) * gap + 0.4 } };
     },
   },
   {
@@ -121,6 +121,7 @@ export const ACTIONS: Action[] = [
           at,
           seen: note(g, "door", "door open seen", [`Saw the ${name} open by itself`, `The ${name} opened. Nobody there`, `Watched the ${name} swing open`]),
           heard: note(g, "door", "door open heard", ["Heard a door creak open", "A door opened somewhere"], ["Another door opening", "Hinges again"]),
+          sound: 1.2,
           ending,
         };
       }
@@ -131,6 +132,7 @@ export const ACTIONS: Action[] = [
           at,
           seen: note(g, "door", "door close seen", [`Saw the ${name} close by itself`, `The ${name} shut on its own`, `Watched the ${name} swing shut`]),
           heard: note(g, "door", "door close heard", ["Heard a door creak shut", "A door closed somewhere"], ["Another door closing", "A door again. Closing this time"]),
+          sound: 1.2,
           ending,
         };
       }
@@ -141,7 +143,7 @@ export const ACTIONS: Action[] = [
         seen: note(g, "door", "door slam seen", [`Saw the ${name} slam`, `Watched the ${name} slam`, `Something slammed the ${name}`]),
         heard: note(g, "door", "door slam heard", ["Heard a door slam", "A door slammed", "Something slammed, hard"], ["Another door slammed"]),
         sight: 1.4,
-        sound: 1.7,
+        sound: 1.8,
         ending,
       };
     },
@@ -183,14 +185,15 @@ export const ACTIONS: Action[] = [
       else {
         if (!radio.on) radio.setOn(true);
         const duration = radio.voice();
-        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), sound: 1.3, sounding: () => true, ending: { after: duration + 0.2 } };
+        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), sound: 1.5, sounding: () => true, ending: { after: duration + 0.2 } };
       }
       return {
         at: radio.mesh.position,
         seen: note(g, "radio", "radio off seen", ["Saw the radio switch itself off", "The radio went off on its own"]),
         heard: note(g, "radio", "radio off heard", ["Heard the radio cut out", "The radio went quiet"]),
         sight: 0.5,
-        sound: 0.8,
+        sound: 0.9,
+        thin: true,
         ending: { after: 0.5 },
       };
     },
@@ -270,6 +273,7 @@ export const ACTIONS: Action[] = [
           at,
           seen: note(g, "window", "window open seen", [`Saw the ${name} open by itself`, `The ${name} slid open. Nobody there`]),
           heard: note(g, "window", "window open heard", ["Heard a window slide open", "A window opened somewhere"], ["Another window opening"]),
+          sound: 1.4,
           ending,
         };
       }
@@ -279,6 +283,7 @@ export const ACTIONS: Action[] = [
           at,
           seen: note(g, "window", "window close seen", [`Saw the ${name} close by itself`, `The ${name} slid shut on its own`]),
           heard: note(g, "window", "window close heard", ["Heard a window slide shut", "A window closed somewhere"], ["A window again. Closing"]),
+          sound: 1.4,
           ending,
         };
       }
@@ -288,7 +293,7 @@ export const ACTIONS: Action[] = [
         seen: note(g, "window", "window slam seen", [`Saw the ${name} slam shut`, `Something slammed the ${name}`]),
         heard: note(g, "window", "window slam heard", ["Heard a window slam", "Glass rattled. A window slammed"]),
         sight: 1.3,
-        sound: 1.7,
+        sound: 1.8,
         ending,
       };
     },
@@ -316,6 +321,8 @@ export const ACTIONS: Action[] = [
           `The ${window.spec.room.name} curtain moved. ${verb === "open" ? "Opened" : "Closed"}`,
           `Something pulled the ${window.spec.room.name} curtain ${verb === "open" ? "open" : "shut"}`,
         ]),
+        heard: note(g, "curtain", "curtain heard", ["Heard cloth dragging on a rail", "A curtain moved somewhere"], ["A curtain again"]),
+        thin: true,
         ending: { done: () => !curtain.isMoving, after: 0.3 },
       };
     },

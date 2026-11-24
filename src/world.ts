@@ -20,6 +20,9 @@ const DIN_FADES = 1.2;
 const LOUD_FADES = 0.4;
 const RADIO_DIN = 0.5;
 const DRAFT_DIN = 0.5;
+/** How much more than other sounds a thin one loses to whatever muffles it, past an open doorway or two. */
+const THIN_LOSS = 2.5;
+const THIN_FROM = 0.5;
 const HEART_DIN = 0.3;
 
 /** Something the player can use with E. */
@@ -82,14 +85,14 @@ export class World {
   }
 
   /** The player would notice something this loud here, over whatever else they're hearing. 1 is ordinary. */
-  canHear(at: Vector3, loudness: number) {
-    return loudness * this.carries(at) > NOTICEABLE + DROWNED_OUT * this.din;
+  canHear(at: Vector3, loudness: number, thin: boolean) {
+    return loudness * this.carries(at, thin) > NOTICEABLE + DROWNED_OUT * this.din;
   }
 
   /** How much everything else covers a sound: 0.5 is running, or a radio next to the player. */
   get din() {
     const now = this.clock.time;
-    const radio = this.radio.on ? RADIO_DIN * this.carries(this.radio.mesh.position) : 0;
+    const radio = this.radio.on ? RADIO_DIN * this.carries(this.radio.mesh.position, true) : 0;
     const drafts = this.windows.filter((w) => w.isOpen).map((w) => DRAFT_DIN * this.carries(w.center));
     // Not what began just now, which may be the very sound in question.
     const loud = this.loud
@@ -103,10 +106,11 @@ export class World {
     return loudness * Math.exp(-(this.clock.time - time) / DIN_FADES);
   }
 
-  /** 0..1, how well a sound made here reaches the player. */
-  private carries(at: Vector3) {
+  /** 0..1, how well a sound made here reaches the player. Thin ones hardly get through a wall or a shut door. */
+  private carries(at: Vector3, thin = false) {
     const { distance, loss } = this.audio.tracePath(at);
-    return Math.exp(-0.45 * loss) * Math.min(1, 2 / distance);
+    const muffled = thin ? THIN_LOSS * Math.max(0, loss - THIN_FROM) : 0;
+    return Math.exp(-0.45 * loss - muffled) * Math.min(1, 2 / distance);
   }
 
   makeNoise(at: Vector3, loudness: number) {
