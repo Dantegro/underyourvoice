@@ -582,7 +582,10 @@ export class Ghost {
     const { sight = 1, sound = 1, thin = false, enough = 1 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;
-    if (audible && omen.heard && this.world.canHear(omen.at, sound, thin)) happening.heard++;
+    if (audible && omen.heard && this.world.canHear(omen.at, sound, thin)) {
+      happening.heard++;
+      if (happening.heard >= enough) this.world.walkie.overhear(kind, omen.at, sound, thin);
+    }
     if (!seen && happening.heard < enough) return false;
 
     const text = seen ? omen.seen!() : omen.heard!();

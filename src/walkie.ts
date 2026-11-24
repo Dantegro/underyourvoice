@@ -2,6 +2,7 @@ import { KeyboardEventTypes, type Vector3 } from "@babylonjs/core";
 import type { GameAudio } from "./audio";
 import { Dispatch, type Order } from "./dispatch";
 import { STEP_LENGTH, type Ghost } from "./ghost";
+import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
 import type { Entry } from "./notebook";
@@ -29,6 +30,17 @@ const BREATH = 1.3;
 const BREAK_IN_STATIC = 0.6;
 /** Dispatch hears nothing else if the player moves for more of it than this. */
 const MAX_MOVING = 0.35;
+
+/** A mic doesn't pick up quite as much as the player's ears do. */
+const MIC = 0.8;
+/** Seconds dispatch takes to react to a sound, at least and at most. Something thrown has to land first. */
+const REACT_FROM = 0.45;
+const REACT_TO = 0.9;
+const LANDS_AFTER = 0.6;
+/** How much longer they'll hold a reaction while they can't get a word in. */
+const STILL_WORTH_SAYING = 1;
+/** Seconds of silence after they cut themselves off. */
+const TAKEN_ABACK = 0.6;
 
 const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
@@ -70,9 +82,23 @@ interface Reply {
   linger?: number;
   /** Comes on with hardly a click. */
   softly?: boolean;
+  /** The player's mic is open during it, so a noise in the house can cut it off. */
+  micOpen?: boolean;
   heard?: () => void;
-  /** Called when the voice stops, whether or not it was understood. */
+  /** Called when the voice stops, whether or not it was understood. Not if it's cut off. */
   ended?: () => void;
+}
+
+/** Dispatch in the middle of saying something. */
+interface Speech {
+  reply: Reply;
+  /** As it came through, which is all static if it was lost. */
+  text: string;
+  cue: string;
+  lost: boolean;
+  began: number;
+  duration: number;
+  cutStatic: () => void;
 }
 
 /** Dispatch listening through an open mic. The player hears what it picks up. */
@@ -103,6 +129,9 @@ export class Walkie {
   private inCall = false;
   private sendingUntil = 0;
   private receivingUntil = 0;
+  private speech: Speech | null = null;
+  /** What dispatch is about to say about a noise they just heard. */
+  private reaction: { line: string; at: number } | null = null;
   /** The last thing dispatch said, if it didn't come through clearly. */
   private unclear: Reply | null = null;
 
@@ -168,6 +197,8 @@ export class Walkie {
 
   update(dt: number) {
     this.dispatch.update(dt);
+    this.updateReaction();
+    this.updateSpeech();
     this.updateListening(dt);
     this.updateCompany();
     this.updateOrder(dt);
@@ -469,9 +500,7 @@ export class Walkie {
 
   private listen() {
     this.listenReady = this.now + LISTEN_COOLDOWN;
-    const line = this.dispatch.quiet();
-    this.receive({ line });
-    this.world.clock.after(speakingTime(line) + 0.3, () => {
+    const ended = () => {
       const { now } = this;
       this.listening = {
         until: now + LISTEN_FOR,
@@ -484,7 +513,8 @@ export class Walkie {
         walked: 0,
         brokenInto: false,
       };
-    });
+    };
+    this.receive({ line: this.dispatch.quiet(), micOpen: true, ended });
   }
 
   private updateListening(dt: number) {
@@ -493,16 +523,58 @@ export class Walkie {
     if (!this.world.heart.isStill) listening.moved += dt;
     this.pickUp(listening);
     if (this.now < listening.until) return;
-    this.listening = null;
-    listening.line.close();
+    this.stopListening(listening);
     if (listening.brokenInto) {
       this.receive({ line: this.dispatch.brokenInto(), softly: true });
     } else if (listening.moved > LISTEN_FOR * MAX_MOVING) {
       this.listenReady = this.now + 5;
-      this.receive({ line: this.dispatch.onlyYou(), softly: true });
+      this.receive({ line: this.dispatch.onlyYou(), softly: true, micOpen: true });
     } else {
-      this.receive({ line: this.dispatch.hear(), softly: true });
+      this.receive({ line: this.dispatch.hear(), softly: true, micOpen: true });
     }
+  }
+
+  private stopListening({ line }: Listening) {
+    this.listening = null;
+    line.close();
+  }
+
+  /** Dispatch would hear a noise in the house: they're listening in, or staying on the line. */
+  private get isMicOpen() {
+    if (this.interference >= CANT_SEND) return false;
+    if (this.listening) return !this.listening.brokenInto;
+    if (this.speech) return this.speech.reply.micOpen ?? false;
+    return this.now < this.companyUntil && !this.isBusy;
+  }
+
+  /** The ghost made a sound the player heard, so dispatch may react to it, even in the middle of a sentence. */
+  overhear(kind: ActionName, at: Vector3, loudness: number, thin: boolean) {
+    if (this.reaction || !this.isMicOpen || !this.world.canHear(at, loudness * MIC, thin)) return;
+    const line = this.dispatch.overheard(kind, at);
+    if (!line) return;
+    const delay = REACT_FROM + Math.random() * (REACT_TO - REACT_FROM) + (kind === "throw" ? LANDS_AFTER : 0);
+    this.reaction = { line, at: this.now + delay };
+  }
+
+  private updateReaction() {
+    const { reaction } = this;
+    if (!reaction || this.now < reaction.at) return;
+    if (this.isBusy && !this.isMicOpen) {
+      if (this.now > reaction.at + STILL_WORTH_SAYING) this.reaction = null;
+      return;
+    }
+    this.reaction = null;
+    const reply = { line: reaction.line, softly: true };
+    if (this.listening) this.stopListening(this.listening);
+    if (!this.speech) return this.react(reply);
+    this.cutOff(this.speech);
+    this.busyUntil = this.now + TAKEN_ABACK + 0.1;
+    this.world.clock.after(TAKEN_ABACK, () => this.react(reply));
+  }
+
+  private react(reply: Reply) {
+    this.receive(reply);
+    this.nextCompany = Math.max(this.nextCompany, this.now + speakingTime(reply.line) + 4);
   }
 
   /** What the open mic picks up, as the player hears it. Their own moving covers everything but the static. */
@@ -557,7 +629,7 @@ export class Walkie {
 
   private keepCompany() {
     const line = this.dispatch.companyStart();
-    this.receive({ line });
+    this.receive({ line, micOpen: true });
     this.companyUntil = this.now + COMPANY_FOR;
     this.companyReady = this.now + COMPANY_COOLDOWN;
     this.nextCompany = this.now + speakingTime(line) + 6;
@@ -572,7 +644,7 @@ export class Walkie {
       this.receive({ line: this.dispatch.companyEnd() });
     } else if (onLine && this.now >= this.nextCompany && !this.isBusy) {
       this.nextCompany = this.now + 7 + Math.random() * 3;
-      this.receive({ line: this.dispatch.company() });
+      this.receive({ line: this.dispatch.company(), micOpen: true });
     }
   }
 
@@ -591,7 +663,7 @@ export class Walkie {
     this.world.clock.after(talking + 0.8, () => this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }
 
-  /** `cue` is shown after the words but isn't spoken, and is left off if they're lost. */
+  /** `cue` is shown once the words have been said but isn't spoken, and is left off if they're lost. */
   private receive(reply: Reply, cue = "") {
     const { audio, clock, player } = this.world;
     const { interference } = this;
@@ -600,21 +672,60 @@ export class Walkie {
     this.receivingUntil = this.now + duration;
     this.nextContact = this.now + contactDelay();
     audio.squelch(reply.softly ? SOFT_CLICK : 1);
-    audio.dispatchNoise(duration, interference);
+    const cutStatic = audio.dispatchNoise(duration, interference);
     this.world.makeNoise(player.position, SPEAKER_NOISE);
 
     const lost = interference >= CANT_HEAR;
     this.unclear = interference > CRACKLES ? reply : null;
-    this.show(`Dispatch: ${lost ? "(static)" : garble(reply.line, interference) + cue}`, duration + (cue ? ANSWER_WITHIN / 2 : 1.5) + (reply.linger ?? 0));
+    const text = lost ? "(static)" : garble(reply.line, interference);
+    const speech: Speech = { reply, text, cue: lost ? "" : cue, lost, began: this.now, duration, cutStatic };
+    this.speech = speech;
+    this.show("", duration + (cue ? ANSWER_WITHIN / 2 : 1.5) + (reply.linger ?? 0));
     if (!lost) {
       // Asking again shouldn't count twice.
       reply.heard?.();
       reply.heard = undefined;
     }
+    this.updateSpeech();
     clock.after(duration, () => {
+      if (this.speech !== speech) return; // cut off
+      this.showSaid(speech, speech.text + speech.cue);
+      this.speech = null;
       audio.squelch();
       reply.ended?.();
     });
+  }
+
+  /** Dispatch's words appear as they're said. */
+  private updateSpeech() {
+    if (this.speech) this.showSaid(this.speech, this.said(this.speech));
+  }
+
+  /** The words said so far, starting with the first. */
+  private said({ text, lost, began, duration }: Speech) {
+    const length = Math.ceil((text.length * (this.now - began)) / duration);
+    const end = text.indexOf(" ", length);
+    return lost || end < 0 ? text : text.slice(0, end);
+  }
+
+  /** What's still to come takes up its space, so the line doesn't shift as it grows. */
+  private showSaid({ text, cue }: Speech, said: string) {
+    const shown = `Dispatch: ${said}`;
+    if (this.line.firstChild?.textContent === shown) return;
+    const rest = document.createElement("span");
+    rest.style.visibility = "hidden";
+    rest.textContent = (text + cue).slice(said.length);
+    this.line.replaceChildren(shown, rest);
+  }
+
+  /** Dispatch stops in the middle of a sentence. */
+  private cutOff(speech: Speech) {
+    const said = this.said(speech);
+    this.speech = null;
+    this.receivingUntil = this.now;
+    speech.cutStatic();
+    this.show("", TAKEN_ABACK + 1);
+    this.showSaid(speech, speech.lost ? said : `${said.replace(/[\s.,?!]+$/, "")}\u2014`);
   }
 
   private show(text: string, seconds: number) {

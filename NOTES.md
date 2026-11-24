@@ -74,6 +74,8 @@ Looking up a room never says whether the ghost keeps to it, or rules the room ou
 
 While dispatch listens, the player faintly hears what the mic picks up: the ghost's steps or breathing, from where it really is. Like dispatch's answer, it only says how close, and the player's own moving covers it. Rarely, an agitated ghost close by speaks on the walkie-talkie itself, likelier while dispatch is listening. It never talks over a call.
 
+While dispatch is listening in or staying on the line, they react to sounds the ghost really makes, breaking off mid-sentence if they're talking. Only what the player could hear too, and a little less of it, since it comes through the mic. They say what it might be and never where. Nothing is staged for it, so most listens pass without one. Other calls can't be interrupted, so an answer is never lost and calls out of the blue still give nothing away. Dispatch's words appear as they're spoken, because a line already read can't be cut off.
+
 Dispatch remembers what the player told them: the same kind of thing again, two things that may add up, a figure already described, being held in before. Their wording grows uneasy bit by bit, the more they've been told. All of it comes from what was said to them, never from what the ghost really did. When they call out of the blue stays random, but they may ask after the last thing they were told.
 
 When the player is frightened, the officer says things more urgently and dispatch hears it: they steady the player, or doubt a "nothing to report". Dispatch only calls out of the blue when the player is calm, so those calls have no frightened wording.

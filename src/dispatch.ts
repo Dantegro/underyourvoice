@@ -1,3 +1,4 @@
+import type { Vector3 } from "@babylonjs/core";
 import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
@@ -349,6 +350,22 @@ const CLOSER = ["It's closer than before.", "That's nearer than last time.", "Wh
 const FURTHER = ["It's further off than before.", "That's fainter than last time.", "It's moved away from you."];
 const SAME = ["Same as before.", "It hasn't gone anywhere.", "Still there."];
 
+/** Said at once when something sounds in the house while the mic is open. Only what it might be, and never where. */
+const OVERHEARD: Partial<Record<ActionName, string[]>> = {
+  footsteps: ["Wait. Was that you walking?", "Stop. Are you moving? Somebody is.", "Hold on. Those aren't your steps, are they?"],
+  knock: ["What was that? Was that knocking?", "Hang on. Is somebody knocking?", "Did you just knock on something?"],
+  door: ["What was that? A door?", "Wait. Was that a door?", "Hold on. Tell me that was you at the door."],
+  radio: ["Hold on. Have you got a radio in there?", "What was that? A radio?", "That's not this channel. Is there a radio near you?"],
+  throw: ["What was that? Did you drop something?", "Wait. Something just fell.", "Hold on. What did you knock over?"],
+  window: ["What was that? A window?", "Wait. Are you at a window?", "Hold on. Was that a window? Was that you?"],
+  curtain: ["What was that? Cloth?", "Wait. What's that rustling?", "Hold on. Something's dragging."],
+};
+const OVERHEARD_CLOSE = ["What was that? That was right by you.", "Officer. What was that?", "Jesus. What's in there with you?", "Whoa. That was close. Was that you?"];
+const OVERHEARD_FAINT = ["Wait. Did you hear that?", "Hold on. What was that, further in?", "Shh. There. Did you hear it?"];
+const OVERHEARD_SCARED = ["I heard that too. Stay with me.", "What was that? Don't move.", "I heard it. I heard it. Keep still."];
+/** How often it's one of those in place of what it sounded like. */
+const STARTLED_CHANCE = 0.5;
+
 /**
  * The other end of the walkie-talkie. Knows things the player can't: the house's history, and what it hears. Anything
  * remembered comes from what the player told them, so that it gives nothing away about what's real.
@@ -501,6 +518,18 @@ export class Dispatch {
     const change = distance - before.distance;
     const compared = change < -1.5 ? vary("closer", CLOSER) : change > 1.5 ? vary("further", FURTHER) : vary("same", SAME);
     return `${line} ${compared}`;
+  }
+
+  /** Reacting to something the ghost did, over an open mic. Null if it isn't a sound in the house. */
+  overheard(kind: ActionName, at: Vector3) {
+    const lines = OVERHEARD[kind];
+    if (!lines) return null;
+    const { audio, heart } = this.world;
+    const { distance } = audio.tracePath(at);
+    if (distance > FAINT) return vary("overheard faint", OVERHEARD_FAINT);
+    if (distance < NEXT_TO_YOU && Math.random() < STARTLED_CHANCE) return vary("overheard close", OVERHEARD_CLOSE);
+    if (heart.isScared && Math.random() < STARTLED_CHANCE) return vary("overheard scared", OVERHEARD_SCARED);
+    return vary(`overheard ${kind}`, lines);
   }
 
   /** The ghost spoke while they were listening. */

@@ -5,7 +5,7 @@ import type { Item } from "./props";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
-const STRIDE = 0.8;
+const STRIDE = 1.0;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
 const FLASHLIGHT_INTENSITY = 2.2;

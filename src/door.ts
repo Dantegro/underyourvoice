@@ -142,13 +142,16 @@ export class Door implements Interactable {
     return this.world.heart.isRunning && !this.isObstructed;
   }
 
-  /** The player is against the door, or it would hit them on its way shut. */
+  /** The door would hit the player on its way shut. Being pressed against the side it swings away from is fine. */
   private get isObstructed() {
     const angle = this.hinge.rotation.y;
     const toGo = this.spec.shutAngle - angle;
     const steps = Math.ceil(Math.abs(toGo) / MAX_STEP);
-    for (let i = 0; i <= steps; i++) {
-      if (this.playerGap(angle + (steps && (toGo * i) / steps)).length() < CLEARANCE) return true;
+    let prev = this.playerGap(angle).length();
+    for (let i = 1; i <= steps; i++) {
+      const gap = this.playerGap(angle + (toGo * i) / steps).length();
+      if (gap < CLEARANCE && gap < prev) return true;
+      prev = gap;
     }
     return false;
   }

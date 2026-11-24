@@ -131,7 +131,10 @@ export class GameAudio {
     this.burst(this.walkie, 0.06, 3000, 0.3 * volume);
   }
 
-  /** An open channel while dispatch talks: soft, wavering static with no voice. Interference, 0..1, makes it break up. */
+  /**
+   * An open channel while dispatch talks: soft, wavering static with no voice. Interference, 0..1, makes it break up.
+   * Returns how to cut it short.
+   */
   dispatchNoise(duration: number, interference: number) {
     const t = this.ctx.currentTime;
     const { hiss, level } = this.lineStatic();
@@ -140,6 +143,12 @@ export class GameAudio {
     }
     level.setTargetAtTime(0, t + duration - 0.15, 0.04);
     hiss.stop(t + duration);
+    return () => {
+      const { currentTime } = this.ctx;
+      level.cancelScheduledValues(currentTime);
+      level.setTargetAtTime(0, currentTime, 0.02);
+      hiss.stop(currentTime + 0.15);
+    };
   }
 
   /** The same static with no set length. Call `waver` a few times a second, so that it follows the interference. */
