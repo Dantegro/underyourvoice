@@ -41,6 +41,7 @@ export class DebugOverlay {
       `habits    ${this.world.habits.summary}`,
       `boldness  ${g.boldness.toFixed(2)}`,
       `heart     ${bar(this.world.heart.intensity)} ${this.world.heart.bpm.toFixed(0)}bpm`,
+      `light     ${bar(this.world.heart.light)}`,
       `knows it  ${bar(this.world.testimony.heartKnown)}`,
       "",
       "last weighing:",

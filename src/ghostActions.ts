@@ -11,7 +11,7 @@ import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature;
 
 /** Only done by one that wants something in particular. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
@@ -24,6 +24,8 @@ export interface Action {
   cooldown: number;
   /** Taken when the moment comes, and not decided on. Its score is then how good the moment is, 0 to 1. */
   opportune?: boolean;
+  /** The moment is over in a few seconds, so it's always weighed while there is one. */
+  fleeting?: boolean;
   /** It can be seen from outside the house, before they've gone in and once they're out. */
   fromOutside?: boolean;
   /** It shows itself, which players can ask to be warned of. */
@@ -554,6 +556,7 @@ export const ACTIONS: Action[] = [
       const ending = { done: () => !window.isMoving, after: 0.4 };
       if (!window.isOpen) {
         window.open();
+        window.openedByGhost = true;
         return {
           at,
           seen: note(g, "window", "window open seen", [`Saw the ${name} open by itself`, `The ${name} slid open. Nobody there`]),
@@ -1121,6 +1124,37 @@ export const ACTIONS: Action[] = [
     score: (g) => 0.6 * (g.planLoom()?.worth ?? 0),
     run: (g) => {
       g.loom(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Behind a drawn curtain, at a window it opened, for them to find when they come to shut it.
+    name: "behind",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.4,
+    cooldown: 60,
+    startles: true,
+    score: (g) => (g.planBehind() ? 0.35 : 0),
+    run: (g) => {
+      g.standBehind(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Past the outside of a window it opened, as they walk up to shut it.
+    name: "pass",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.35,
+    cooldown: 60,
+    score: (g) => (g.planPass() ? 0.5 : 0),
+    run: (g) => {
+      g.passBy(); // noted if and when the player sees it
       return null;
     },
   },

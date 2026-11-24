@@ -1,3 +1,4 @@
+import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, CROOKED, FROM_GROUND, type Figure } from "./figure";
@@ -191,6 +192,8 @@ const CHANCES_AT_ONCE = 2;
 const SHOWS_AGAIN = [5, 10];
 const SHOWS_AGAIN_SOON = [2, 5];
 const SOON_CHANCE = 0.15;
+/** How much likelier it is to be seen, and sooner again, on top of the player's setting. */
+const SEEN_MORE = 1.1;
 
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
@@ -259,6 +262,8 @@ export class Ghost {
   private lurkPlan: EmergePlan | null = null;
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
+  private behindPlan: BehindPlan | null = null;
+  private passPlan: PassPlan | null = null;
   private nextLook = 0;
   readonly shade: Shade;
   private shadeNoted = false;
@@ -290,7 +295,7 @@ export class Ghost {
   /** How it takes to an action, apart from whether it's the moment for it. */
   private taste({ name, byStage, visible }: Action, leans = this.want.leans(this)) {
     const { hold, visibility } = this.world;
-    return (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * (byStage?.[hold.stage] ?? 1) * (visible ? visibility : 1);
+    return (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * (byStage?.[hold.stage] ?? 1) * (visible ? visibility * SEEN_MORE : 1);
   }
 
   /** What it's after, which comes of what happened. */
@@ -391,7 +396,7 @@ export class Ghost {
 
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
   get scareIn() {
-    if (this.manifested) return 0;
+    if (this.manifested || this.glimpse instanceof Behind) return 0;
     return this.pending ? Math.max(0, this.pending.at - this.world.clock.time) : null;
   }
 
@@ -519,8 +524,12 @@ export class Ghost {
     if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
     this.nextChance = now + CHANCE_EVERY;
     const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a));
-    for (const action of ready.sort(() => Math.random() - 0.5).slice(0, CHANCES_AT_ONCE)) {
-      if (Math.random() < TAKE_CHANCE * action.score(this) * this.taste(action)) return this.perform(action);
+    const usual = ready.filter((a) => !a.fleeting).sort(() => Math.random() - 0.5);
+    for (const action of [...ready.filter((a) => a.fleeting), ...usual.slice(0, CHANCES_AT_ONCE)]) {
+      if (Math.random() >= TAKE_CHANCE * action.score(this) * this.taste(action)) continue;
+      if (action.startles && this.world.warnsOfScares) this.pending = { action, at: now + WARNING };
+      else this.perform(action);
+      return;
     }
   }
 
@@ -614,6 +623,31 @@ export class Ghost {
     this.startGlimpse(new Loom(this.world, this.figure, this.loomPlan));
   }
 
+  planBehind() {
+    return (this.behindPlan = planBehind(this.world, this.position));
+  }
+
+  standBehind() {
+    if (!this.behindPlan) return;
+    this.goTo(this.behindPlan.window);
+    this.startGlimpse(new Behind(this.world, this.figure, this.behindPlan, this.world.warnsOfScares ? WARNED_VOLUME : 1));
+  }
+
+  planPass() {
+    return (this.passPlan = planPass(this.world, this.position));
+  }
+
+  passBy() {
+    if (!this.passPlan) return;
+    this.goTo(this.passPlan.window);
+    this.startGlimpse(new Pass(this.world, this.figure, this.passPlan));
+  }
+
+  /** Just inside, since anywhere outside counts as the hallway. */
+  private goTo({ center }: HouseWindow) {
+    this.position.set(center.x, 0, center.z);
+  }
+
   private emerge(plan: EmergePlan) {
     if (plan.stands) this.position.copyFrom(plan.stands);
     this.startGlimpse(new Emerge(this.world, this.figure, plan, this.isDirect(plan)));
@@ -658,7 +692,7 @@ export class Ghost {
   /** No sting. It's only written down if the player got a clear look. */
   private updateGlimpse(glimpse: Glimpse, dt: number) {
     // Against the sky, or by its own eyes.
-    const needsLight = glimpse.kind !== "pane" && glimpse.kind !== "guise" && glimpse.kind !== "loom";
+    const needsLight = glimpse.kind === "peek" || glimpse.kind === "cross" || glimpse.kind === "lurk";
     if (glimpse.update(dt, isLookedAt(this.world, glimpse.head, needsLight))) return;
     this.glimpse = null;
     if (glimpse instanceof Crossing) this.position.set(glimpse.end.x, 0, glimpse.end.z);
@@ -690,6 +724,24 @@ export class Ghost {
         `It was standing in the dark in the ${name}. Looking at me`,
       ]);
       this.noteSight(text, "figure", 3, 0.8);
+    } else if (glimpse instanceof Behind) {
+      const text = vary("note behind", [
+        `Pulled the ${name} curtain. Someone was standing right there`,
+        "There was somebody behind the curtain. On the other side of the window",
+        `Someone was outside the ${name} window, up against it. Waiting for me to look`,
+        "It was standing behind the curtain. It was looking at me already",
+      ]);
+      // It frightened them as they saw it.
+      this.noteSight(text, "figure", 3, 0);
+      this.pressure += 0.5;
+    } else if (glimpse instanceof Pass) {
+      const text = vary("note pass", [
+        `Someone walked past the ${name} window. Right outside`,
+        `Went to shut the ${name} window. Somebody walked by it`,
+        "Something went past the open window, close enough to touch",
+        `Somebody crossed outside the ${name} window. No footsteps`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.7, undefined, true);
     } else if (glimpse.kind === "peek") {
       const text = vary("note peek", [
         "Something was watching me around the corner",
@@ -882,7 +934,7 @@ export class Ghost {
   }
 
   private perform(action: Action) {
-    const sooner = action.visible ? Math.max(1, this.world.visibility) : 1;
+    const sooner = action.visible ? Math.max(1, this.world.visibility * SEEN_MORE) : 1;
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown / sooner);
     if (action.visible) {
       const [min, max] = Math.random() < SOON_CHANCE ? SHOWS_AGAIN_SOON : SHOWS_AGAIN;
@@ -912,7 +964,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "shadow") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;

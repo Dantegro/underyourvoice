@@ -8,6 +8,8 @@ const SLAM_SPEED = 6;
 const DRAW_SPEED = 1.2;
 /** How much of its width a curtain takes up when pulled aside. */
 const BUNCHED = 0.2;
+/** Seconds to hang still once something keeps the draft off it. */
+const STILLS = 1.2;
 /** How far outside the glass someone looking in would stand. */
 const STANDOFF = 0.9;
 
@@ -22,6 +24,8 @@ export class HouseWindow implements Interactable {
   /** Head height just outside. */
   readonly outside: Vector3;
   readonly curtain: Curtain;
+  /** The ghost opened it, and hasn't shown itself there since. Until it's shut. */
+  openedByGhost = false;
   private lower: Mesh;
   private travel = 0;
   private restY: number;
@@ -153,6 +157,7 @@ export class HouseWindow implements Interactable {
   private slide(target: number, speed: number) {
     this.target = target;
     this.speed = speed;
+    if (target === 0) this.openedByGhost = false;
   }
 }
 
@@ -160,7 +165,12 @@ export class HouseWindow implements Interactable {
 export class Curtain implements Interactable {
   readonly mesh: Mesh;
   readonly center: Vector3;
+  /** Something's keeping the draft off it. */
+  isStilled = false;
   private target: number;
+  private readonly width: number;
+  /** 0..1, how much of the draft gets to it. */
+  private exposed = 1;
   private swayFrom = Math.random() * 10;
 
   constructor(
@@ -168,7 +178,7 @@ export class Curtain implements Interactable {
     spec: WindowSpec,
     root: TransformNode,
   ) {
-    const width = spec.width + 0.3;
+    const width = (this.width = spec.width + 0.3);
     // Ends just above the sill, clear of any furniture under the window.
     const height = spec.top - spec.sill + 0.15;
     this.center = new Vector3(spec.x + spec.inward.x * 0.2, (spec.sill + spec.top) / 2, spec.z + spec.inward.z * 0.2);
@@ -206,6 +216,11 @@ export class Curtain implements Interactable {
     return this.mesh.scaling.x !== this.target;
   }
 
+  /** How far it reaches, from the middle of the window toward the end it's drawn to. */
+  get edge() {
+    return this.width * (this.mesh.scaling.x - 0.5);
+  }
+
   label() {
     return this.isOpen ? "Close curtain" : "Open curtain";
   }
@@ -229,10 +244,11 @@ export class Curtain implements Interactable {
       this.mesh.scaling.x = Math.abs(toGo) <= step ? this.target : this.mesh.scaling.x + Math.sign(toGo) * step;
     }
 
+    this.exposed = Math.min(1, Math.max(0, this.exposed + (this.isStilled ? -dt : dt) / STILLS));
     const t = this.world.clock.time + this.swayFrom;
     const gust = 0.5 + 0.35 * Math.sin(t * 0.9) + 0.15 * Math.sin(t * 2.3);
     // Negative leans into the room.
-    const lean = draft > 0 ? -0.22 * draft * gust : 0;
+    const lean = draft > 0 ? -0.22 * draft * gust * this.exposed : 0;
     if (lean !== this.mesh.rotation.x) this.mesh.rotation.x = lean;
   }
 }

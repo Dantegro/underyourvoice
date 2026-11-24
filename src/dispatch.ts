@@ -230,6 +230,9 @@ const CONNECT_CHANCE = 0.75;
 const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit", "hold"]);
 const UNEASY_AFTER = 6;
 
+/** Below this much light, as they'd trust it, the player is in the dark, and how often that's what dispatch says to a frightened one. */
+const DARK = 0.2;
+const DARK_CHANCE = 0.6;
 /** Said first, when they can hear that the player is frightened. */
 const STEADYING = ["Keep that heart down. You're not the only one who hears it.", "You're breathing hard.", "Slow down.", "Breathe first.", "Easy. I'm here.", "I can hear it in your voice."];
 const STEADY_CHANCE = 0.6;
@@ -404,6 +407,8 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   pane: ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who lives there."],
   lurk: ["They cleared the furniture out of there once. Said there was nowhere left for it to be.", "One caller kept moving the sofa away from the wall. To check."],
   guise: ["One caller counted the coats in the hall. Every time they went past.", "They pulled the sheets off everything in there. Had to be sure, it says."],
+  behind: ["Last one who went to shut a window in there had to draw the curtain first. Wouldn't say what was behind it.", "There's a line here. Leave the curtains open, so you know."],
+  pass: ["Callers kept seeing someone go by the window. There's nothing on that side to walk to.", "One tenant stopped shutting the windows. Didn't like what went past."],
   loom: ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
   cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
   shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
@@ -442,7 +447,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -706,6 +711,9 @@ export class Dispatch {
 
   company() {
     const { heart, player } = this.world;
+    if (heart.isScared && heart.light < DARK && Math.random() < DARK_CHANCE) {
+      return vary("company scared dark", ["Are you standing in the dark? Find a light. It'll slow down.", "Get some light on you. Any light. Then breathe.", "It won't settle in the dark. Put something on."]);
+    }
     if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here.", "Slow it down. If I can hear it, so can anything close."]);
     if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("company held", ["Make for the door. Walk. Don't let your heart run.", "If it goes out of step, you leave that room.", "It only holds on to people who are frightened. So don't be. I know."]);
     if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);

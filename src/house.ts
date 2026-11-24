@@ -105,6 +105,15 @@ export class Room {
     this.applyLight();
   }
 
+  /** 0..1, how much of its lamp's own light there is. The house's heart in it isn't light to see by. */
+  get shining() {
+    return Math.min(1, this.steady);
+  }
+
+  private get steady() {
+    return this.lit ? this.flicker.level * (this.isHeld ? 1 - BETWEEN_BEATS : 1) : 0;
+  }
+
   setBeat(beat: number, isHeld: boolean) {
     if (beat === this.beat && isHeld === this.isHeld) return;
     this.beat = beat;
@@ -164,8 +173,7 @@ export class Room {
 
   private applyLight() {
     // Zero intensity rather than setEnabled, which would recompile shaders on every flicker.
-    const steady = this.lit ? this.flicker.level * (this.isHeld ? 1 - BETWEEN_BEATS : 1) : 0;
-    const level = steady + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
+    const level = this.steady + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
     this.light.diffuse.copyFrom(this.lit ? LIGHT : EMBER);
     this.light.intensity = LAMP_INTENSITY * level;
     (this.lit ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);

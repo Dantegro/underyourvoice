@@ -62,7 +62,7 @@ export interface EmergePlan {
 }
 
 /** Its own right, facing that way. */
-const rightOf = (facing: Vector3) => Vector3.Cross(Vector3.UpReadOnly, facing);
+export const rightOf = (facing: Vector3) => Vector3.Cross(Vector3.UpReadOnly, facing);
 
 /** At a window with the player on the other side of it: around the edge, up over the sill, or down from the top, upside down. */
 export function planPane(world: World, window: HouseWindow): EmergePlan | null {

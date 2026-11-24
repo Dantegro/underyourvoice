@@ -14,7 +14,6 @@ const BONE = "#8d8672";
 export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   for (const room of Object.values(rooms)) {
     const k = kits.get(room)!;
-    strands(k, room, 9);
     if (["hallway", "back hall", "living room", "bedroom"].includes(room.name)) peel(k, room, 7, { hallway: "#6f6c58", "back hall": "#57534a", "living room": "#74604a", bedroom: "#7c6e68" }[room.name as string]!);
     for (let i = 0; i < 3; i++) k.place([rand(room.minX + 0.6, room.maxX - 0.6), HEIGHT - 0.003 - i * 0.0006, rand(room.minZ + 0.6, room.maxZ - 0.6)], 0, () => k.picture("mark", pick([MARK.crack, MARK.mold, MARK.ring]), [0, 0, 0], 1.1, 1.1), Math.PI / 2);
   }
@@ -74,29 +73,6 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   candles(living, [3.95, 0.45, 2.55]);
   // Pulled out of the sofa.
   for (let i = 0; i < 9; i++) living.ball("cloth", [5.75 + rand(-0.12, 0.12), 0.44 + rand(0, 0.04), 1.85 + rand(-0.16, 0.16)], [rand(0.06, 0.13), rand(0.04, 0.07), rand(0.06, 0.13)], "#85806f");
-}
-
-/** Cobweb hung between high places, sagging. */
-function strands(k: Kit, room: Room, count: number) {
-  for (let i = 0; i < count; i++) {
-    const alongX = Math.random() < 0.5;
-    const corner = Math.random() < 0.6;
-    const edge = (min: number, max: number) => (Math.random() < 0.5 ? min + 0.01 : max - 0.01);
-    const x = corner ? edge(room.minX, room.maxX) : rand(room.minX, room.maxX);
-    const z = corner ? edge(room.minZ, room.maxZ) : rand(room.minZ, room.maxZ);
-    const span = rand(0.4, 1.1);
-    const [x2, z2] = alongX ? [x + (x > (room.minX + room.maxX) / 2 ? -span : span), z] : [x, z + (z > (room.minZ + room.maxZ) / 2 ? -span : span)];
-    const [y1, y2, sag] = [rand(2.3, HEIGHT), HEIGHT - 0.01, rand(0.05, 0.22)];
-    let from: Vec = [x, y1, z];
-    for (let t = 0.2; t <= 1.001; t += 0.2) {
-      const to: Vec = [x + (x2 - x) * t, y1 + (y2 - y1) * t - sag * Math.sin(Math.PI * t), z + (z2 - z) * t];
-      k.rod("matte", from, to, 0.004, "#6a6963", 0.004, 3);
-      from = to;
-    }
-    // A thread come loose, with dust on it.
-    const loose = rand(0.1, 0.4);
-    k.rod("matte", [from[0], HEIGHT, from[2]], [from[0] + rand(-0.03, 0.03), HEIGHT - loose, from[2] + rand(-0.03, 0.03)], 0.004, "#6a6963", 0.006, 3);
-  }
 }
 
 /** Strips of wallpaper come away from the top, and curling. Above the doors and most of the furniture. */

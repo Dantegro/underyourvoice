@@ -18,6 +18,18 @@ const LINGERS = 6;
 const CALM_STILL = 30;
 const CALM_WALKING = 44;
 const CALM_RUNNING = 110;
+/** How many times faster that is with dispatch on the line. */
+const STEADIED = 2.5;
+/** How many times faster that is in pitch dark, and under a lamp. A flashlight is in between: it leaves everything behind them. */
+const IN_DARK = 0.45;
+const IN_LIGHT = 1.55;
+const FLASHLIGHT = 0.5;
+const OUTDOORS = 0.6;
+/** In pitch dark what fright they have never gets below this, unless somebody's on the line. */
+const DARK_KEEPS = 0.18;
+/** How soon the dark gets to them, and how slowly they come to trust a light, per second. */
+const DARKENS = 1.6;
+const BRIGHTENS = 0.3;
 /** Frightened already, a scare adds up to this much less. */
 const NUMBED = 0.45;
 /** How much worse something is right after something else, how big that has to be to count in full, and seconds for it to pass. */
@@ -33,8 +45,6 @@ const LESS_FAR_OFF = 0.5;
 const FAR_OFF = 12;
 /** How much more when they watched it happen. */
 const WATCHED = 1.2;
-/** How many times faster that is with dispatch on the line. */
-const STEADIED = 2.5;
 
 /** Being out of breath alone never gets past this share of a full fright. */
 const EXERTION_SHARE = 0.3;
@@ -84,6 +94,7 @@ export class Heart {
   private felt = 0;
   private isPounding = false;
   private lingersUntil = 0;
+  private trusted = FLASHLIGHT;
   /** 0..1, how much has only just happened to them. */
   private onEdge = 0;
   private shaken = 0;
@@ -134,6 +145,11 @@ export class Heart {
     return this.shaken;
   }
 
+  /** 0..1, how much light they have to feel safe in: 0 is pitch dark, and 1 a steady lamp. Late, as they are in trusting it. */
+  get light() {
+    return this.trusted;
+  }
+
   /** How one of their hands is shaking just now, about -1..1 each way. A different `seed` for each. */
   tremor(seed: number) {
     const { time } = this.world.clock;
@@ -164,8 +180,11 @@ export class Heart {
     const still = this.isStill;
 
     const calm = this.isRunning ? CALM_RUNNING : still ? CALM_STILL : CALM_WALKING;
+    this.updateLight(dt);
     if (this.steadied || this.world.clock.time >= this.lingersUntil) {
-      this.fright = Math.max(0, this.fright - (dt * (this.steadied ? STEADIED : 1)) / calm);
+      const sooner = (IN_DARK + (IN_LIGHT - IN_DARK) * this.trusted) * (this.steadied ? STEADIED : 1);
+      const kept = this.steadied ? 0 : DARK_KEEPS * Math.max(0, 1 - this.trusted / FLASHLIGHT);
+      this.fright = Math.max(Math.min(this.fright, kept), this.fright - (dt * sooner) / calm);
     }
     this.onEdge *= Math.exp(-dt / ON_EDGE_FOR);
     const fright = Math.min(1, this.fright);
@@ -199,6 +218,15 @@ export class Heart {
       this.nextBeat = clock.time + 60 / this.bpm;
       this.onBeat();
     }
+  }
+
+  /** A light that fails takes the comfort with it at once, and coming back, has to earn it again. */
+  private updateLight(dt: number) {
+    const { player } = this.world;
+    const lamp = this.world.isIndoors(player.position) ? player.room.shining : OUTDOORS;
+    const flashlight = player.flashlightOn ? FLASHLIGHT * Math.min(1, player.flicker.level) : 0;
+    const light = Math.max(lamp, flashlight);
+    this.trusted += (light - this.trusted) * (1 - Math.exp(-dt * (light > this.trusted ? BRIGHTENS : DARKENS)));
   }
 
   private updateSpeed(dt: number) {
