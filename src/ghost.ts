@@ -8,6 +8,7 @@ import type { Lure } from "./lure";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
 import { vary } from "./vary";
+import { WANTS } from "./wants";
 import type { World } from "./world";
 
 /** Something the ghost did, and what the player would write down if they noticed. Leave out `heard` if it's silent. */
@@ -93,6 +94,8 @@ const MIN_PAUSE = 2;
 const MAX_PAUSE = 5;
 const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
+/** How fast it gets worked up while it's kept from what it wants, and settles while it's given it, per second. */
+const WANTS_BADLY = 0.014;
 export const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
@@ -217,6 +220,11 @@ export class Ghost {
 
   get room() {
     return this.world.roomAt(this.position);
+  }
+
+  /** What it's after, which comes of what happened. */
+  get want() {
+    return WANTS[this.world.past.happening];
   }
 
   get playerDistance() {
@@ -366,11 +374,19 @@ export class Ghost {
   refusesExit() {
     const now = this.world.clock.time;
     if (now < this.holdingExitUntil) return true;
-    if (this.refusals >= MAX_REFUSALS || Math.random() > this.temperament.aggression * this.agitation) return false;
-    this.refusals++;
-    this.holdingExitUntil = now + 6 + Math.random() * 6;
+    if (!this.canHoldExit || Math.random() > this.temperament.aggression * this.agitation) return false;
+    this.holdExit();
     if (!this.manifested) this.walkTo(this.world.house.rooms.hallway, true);
     return true;
+  }
+
+  get canHoldExit() {
+    return this.refusals < MAX_REFUSALS && this.world.clock.time >= this.holdingExitUntil;
+  }
+
+  holdExit() {
+    this.refusals++;
+    this.holdingExitUntil = this.world.clock.time + 6 + Math.random() * 6;
   }
 
   /** The player could see it through the window if it stood outside. */
@@ -388,7 +404,7 @@ export class Ghost {
     const ready = ACTIONS.filter((a) => a.opportune && now >= (this.readyAt.get(a.name) ?? 0));
     const action = ready[Math.floor(Math.random() * ready.length)];
     if (!action) return;
-    const chance = TAKE_CHANCE * action.score(this) * (this.temperament.likes[action.name] ?? 1) * (action.visible ? this.world.visibility : 1);
+    const chance = TAKE_CHANCE * action.score(this) * (this.temperament.likes[action.name] ?? 1) * (this.want.leans(this)[action.name] ?? 1) * (action.visible ? this.world.visibility : 1);
     if (Math.random() < chance) this.perform(action);
   }
 
@@ -504,7 +520,7 @@ export class Ghost {
     shade.update(dt);
   }
 
-  private noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure", weight: number, fright: number, done?: () => boolean, moving = false) {
+  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in", weight: number, fright: number, done?: () => boolean, moving = false) {
     this.world.notebook.addOnceOver({ text, kind, room: this.room.name, weight, moving }, { done, after: 0.6 });
     this.world.heart.frighten(fright);
     this.pressure += fright / 2;
@@ -533,6 +549,7 @@ export class Ghost {
     let change = -0.006;
     if (this.world.player.room === this.favorite) change = 0.008 + 0.01 * aggression;
     else if (this.playerInRoom) change = 0.006 * aggression;
+    if (this.world.player.enteredAt !== null) change += WANTS_BADLY * this.want.denied(this);
     // It never fully settles: the longer the visit, the higher the floor.
     const floor = Math.min(0.4, (this.world.clock.time - this.started) / 600);
     this.agitation = Math.min(1, Math.max(floor, this.agitation + change * dt));
@@ -606,11 +623,12 @@ export class Ghost {
     if (this.quiet) return;
 
     const temptation = this.temptationIn(this.room);
+    const leans = this.want.leans(this);
     const scores = ACTIONS.map((action) => {
       if (action.opportune || now < (this.readyAt.get(action.name) ?? 0)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
       const shown = action.visible ? this.world.visibility : 1;
-      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * this.boldness * tempted * shown;
+      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * (leans[action.name] ?? 1) * this.boldness * tempted * shown;
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);

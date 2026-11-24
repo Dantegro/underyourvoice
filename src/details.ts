@@ -14,6 +14,7 @@ export function describeVisit(world: World, ghost: Ghost, dispatch: Dispatch, si
     `Favorite room: ${ghost.favorite.name}`,
     `Now: ${ghost.room.name}, agitation ${percent(ghost.agitation)}`,
     `Nature: aggression ${percent(temperament.aggression)}, activity ${temperament.activity}, drawn to you ${temperament.approach}`,
+    `Wants: ${ghost.want.what}`,
     `Likes: ${likes.map(([name, weight]) => `${name} ${weight}`).join(", ")}`,
     "",
     `Left standing: ${world.statement.standing.map((s) => s.text).join(" / ") || "nothing"}`,

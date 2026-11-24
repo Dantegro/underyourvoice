@@ -289,6 +289,7 @@ export class Tape {
 
   private mistaken({ pulse }: LogLine) {
     this.log.mistakes++;
+    this.walkie.dispatch.lastDenied = this.world.clock.time;
     // Their own heart, with nothing over it.
     this.walkie.isTaping = true;
     for (let i = 0; i < 4; i++) {

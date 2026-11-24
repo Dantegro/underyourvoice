@@ -3,11 +3,16 @@ import type { Ghost, Omen } from "./ghost";
 import type { Room } from "./house";
 import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
+import type { Happening } from "./past";
 import { Scene } from "./signs";
 import { MARK } from "./textures";
 import { vary } from "./vary";
+import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn";
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | Signature;
+
+/** Only done by one that wants something in particular. */
+export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
 
 export interface Action {
   name: ActionName;
@@ -33,7 +38,7 @@ const note = (g: Ghost, kind: EntryKind, what: string, options: string[], again:
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
-function nearestDoor(g: Ghost) {
+export function nearestDoor(g: Ghost) {
   return g.world.doors
     .filter((d) => d.rooms.includes(g.room) && !d.isMoving)
     .map((door) => ({ door, distance: Math.hypot(door.center.x - g.position.x, door.center.z - g.position.z) }))
@@ -52,7 +57,7 @@ function nearestWall(room: Room, p: Vector3) {
   return spots.sort((a, b) => Vector3.DistanceSquared(a, p) - Vector3.DistanceSquared(b, p))[0];
 }
 
-function nearestWindow(g: Ghost) {
+export function nearestWindow(g: Ghost) {
   return g.world.windows
     .filter((w) => w.spec.room === g.room)
     .map((window) => ({ window, distance: Math.hypot(window.center.x - g.position.x, window.center.z - g.position.z) }))
@@ -88,6 +93,50 @@ const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
 const ENOUGH_HEARD = 3;
+
+const wantsFor = (g: Ghost, happening: Happening) => g.world.past.happening === happening;
+
+/** A lamp's glare before it goes out, times as bright, and for how long. */
+const FLARE = 2.6;
+const FLARES_FOR = 1.3;
+/** Seconds between drips, how long wet footprints last, and how long they take to dry. */
+const DRIP_GAP = 0.7;
+const WET_FOR = 60;
+const DRIES_IN = 20;
+/** Seconds between taps, and how worked up it gets if nobody looks. */
+const BECKON_GAP = 1.1;
+const IGNORED = 0.12;
+const GIVEN = 0.2;
+
+/** Bare feet from where it is toward the player, wet. Only where nobody's looking, and gone once they've dried. */
+function leaveWetPrints({ world, room, position }: Ghost) {
+  const { player, house, clock } = world;
+  const toward = player.position.subtract(position);
+  const heading = Math.atan2(toward.x, toward.z);
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const kit = house.kits.get(room)!;
+  let left = 0;
+  for (let i = 0; i < 7; i++) {
+    const side = i % 2 ? 0.1 : -0.1;
+    const p = new Vector3(position.x + sin * i * 0.42 + cos * side, 0.019, position.z + cos * i * 0.42 - sin * side);
+    if (!room.isClear(p, 0.12)) break;
+    if (player.canSee(p)) continue;
+    kit.place([p.x, p.y, p.z], heading, () => kit.flat("mark", MARK.foot, [0, 0, 0], i % 2 ? -0.17 : 0.17, 0.34));
+    left++;
+  }
+  if (left === 0) return;
+  const meshes = kit.build([room]);
+  const dryFrom = clock.time + WET_FOR;
+  const dry = () => {
+    const wet = 1 - (clock.time - dryFrom) / DRIES_IN;
+    for (const mesh of meshes) {
+      if (wet > 0) mesh.visibility = wet;
+      else mesh.dispose();
+    }
+    if (wet > 0) clock.after(0.5, dry);
+  };
+  clock.after(WET_FOR, dry);
+}
 
 const MAX_PRINTS = 6;
 let prints = 0;
@@ -552,6 +601,149 @@ export const ACTIONS: Action[] = [
       const options = turnable(g);
       options[Math.floor(Math.random() * options.length)]?.(g.world.player.position);
       return null;
+    },
+  },
+  {
+    // It wants the dark: a lamp glares, and goes out.
+    name: "flare",
+    cost: 0.35,
+    cooldown: 50,
+    score: (g) => (wantsFor(g, "fire") && g.room.lit && (g.playerInRoom || g.world.player.canSee(viewInto(g, g.room))) ? 2.2 : 0),
+    run: (g) => {
+      const { room, world } = g;
+      const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
+      room.flicker.surge(FLARES_FOR, FLARE);
+      world.audio.surge(room.light.position, FLARES_FOR);
+      world.clock.after(FLARES_FOR, () => {
+        if (!room.lit) return;
+        room.setLit(false);
+        world.audio.click(room.light.position);
+      });
+      return {
+        at,
+        seen: note(g, "flare", "flare", [`The ${room.name} lamp glared, and went out`, `The ${room.name} light got brighter and brighter. Then it went`, `Too much light in the ${room.name}, then none`], [`The ${room.name} lamp flared up as well`]),
+        sight: 2,
+        ending: { after: FLARES_FOR + 0.4 },
+      };
+    },
+  },
+  {
+    // It's still wet. What it leaves dries up.
+    name: "drip",
+    cost: 0.2,
+    cooldown: 55,
+    score: (g) => (!wantsFor(g, "drowned") || g.isMoving ? 0 : 1.6),
+    run: (g) => {
+      const at = g.position.clone();
+      const count = Math.floor(between(5, 9));
+      for (let i = 0; i < count; i++) g.world.clock.after(i * DRIP_GAP * between(0.85, 1.15), () => g.world.audio.drip(at));
+      leaveWetPrints(g);
+      const heard = note(g, "drip", "dripping", ["Something was dripping", "Dripping, on the floor somewhere", "Heard water drip. Couldn't find where"], ["Dripping again"]);
+      return { at, heard, sound: 1, thin: true, sounding: () => true, ending: { after: count * DRIP_GAP } };
+    },
+  },
+  {
+    // It wants someone shut in, as it was.
+    name: "shut in",
+    cost: 0.45,
+    cooldown: 100,
+    score: (g) => {
+      if (!wantsFor(g, "shut away") || g.agitation < 0.2) return 0;
+      const doors = doorsAround(g);
+      // It has to be in there with them, or at one of the doors.
+      const isThere = g.playerInRoom || doors.some((d) => d.rooms.includes(g.room));
+      return isThere && doors.some((d) => d.isOpen) && doors.every((d) => !d.isMoving) ? 2.5 : 0;
+    },
+    run: (g) => {
+      const { audio, clock, player } = g.world;
+      const doors = doorsAround(g);
+      const { room } = player;
+      for (const door of doors) if (door.isOpen) door.close();
+      // Doors wait for whoever's in their way, so they may get out, or stop it.
+      const bolt = (tries: number) => {
+        if (player.room !== room || doors.some((d) => d.isOpen)) return;
+        if (doors.some((d) => d.isMoving)) {
+          if (tries > 0) clock.after(0.3, () => bolt(tries - 1));
+          return;
+        }
+        for (const door of doors) {
+          door.holdShut(between(8, 13));
+          audio.bolt(door.center);
+        }
+        const text = note(g, "shut in", "shut in", [`The ${room.name} shut itself up, with me in it`, `Something closed the ${room.name} and bolted it`, `I was shut in the ${room.name}`], [`Shut in again. The ${room.name}`]);
+        g.noteSight(text(), "shut in", 2, 0.5);
+      };
+      clock.after(1, () => bolt(8));
+      return null; // noted if they're shut in
+    },
+  },
+  {
+    // It wants to be looked at, and stops once it is.
+    name: "beckon",
+    cost: 0.25,
+    cooldown: 55,
+    score: (g) => {
+      const { player } = g.world;
+      if (!wantsFor(g, "vanished") || g.isMoving || g.playerDistance > 6 || g.playerDistance < 1) return 0;
+      return player.hasLineOfSight(g.head) && !player.canSee(g.head) ? 2.2 : 0;
+    },
+    run: (g) => {
+      const { world } = g;
+      const at = g.head;
+      const count = Math.floor(between(4, 8));
+      let done = false;
+      const tap = (left: number) => {
+        if (isFaced(g)) g.agitation = Math.max(0, g.agitation - GIVEN);
+        else if (left === 0) g.agitation = Math.min(1, g.agitation + IGNORED);
+        else {
+          for (const beat of [0, 0.16]) world.clock.after(beat, () => world.audio.knock(at));
+          world.clock.after(BECKON_GAP, () => tap(left - 1));
+          return;
+        }
+        done = true;
+      };
+      tap(count);
+      const heard = note(g, "beckon", "beckoning", ["Two taps, right behind me", "Something tapped behind me, twice", "Something wanted me to turn around"], ["Those two taps again, behind me"]);
+      return { at, heard, sound: 1.2, ending: { done: () => done, after: 0.4 } };
+    },
+  },
+  {
+    // It wants to be believed, and goes through it again.
+    name: "fall",
+    cost: 0.4,
+    cooldown: 90,
+    score: (g) => (!wantsFor(g, "killed") || g.playerInRoom || g.isMoving || g.agitation < 0.15 ? 0 : 1.5),
+    run: (g) => {
+      const { audio, clock } = g.world;
+      const at = g.position.clone();
+      const steps = Math.floor(between(4, 7));
+      for (let i = 0; i < steps; i++) clock.after(i * 0.28, () => audio.ghostStep(at));
+      const hits = steps * 0.28 + 0.15;
+      clock.after(hits, () => audio.impact(at, 1));
+      clock.after(hits + 0.35, () => audio.thud(at));
+      clock.after(hits + 2, () => audio.swish(at));
+      const heard = note(g, "fall", "falling", ["Somebody running, then a blow, and nothing", "Someone went down, in another room", "A struggle. It was over very fast"], ["The same fall again. The same way"]);
+      return { at, heard, sound: 1.5, sounding: () => true, ending: { after: hits + 2.8 } };
+    },
+  },
+  {
+    // It wants them to stay.
+    name: "latch",
+    cost: 0.35,
+    cooldown: 80,
+    score: (g) => {
+      const { frontDoor, house } = g.world;
+      if (!wantsFor(g, "left") || !g.canHoldExit || !isByFrontDoor(g) || g.world.player.room !== house.rooms.hallway) return 0;
+      if (!g.world.isIndoors(g.world.player.position) || frontDoor.isOpen || frontDoor.isMoving) return 0;
+      const isThere = g.playerInRoom || house.links.some((l) => l.rooms.includes(g.room) && l.rooms.includes(house.rooms.hallway));
+      return isThere ? 3 : 0;
+    },
+    run: (g) => {
+      const { audio, frontDoor } = g.world;
+      g.holdExit();
+      audio.bolt(frontDoor.center);
+      const heard = note(g, "latch", "latch", ["The front door locked itself", "Heard the front door lock. I was standing in front of it", "The latch on the front door turned. Nobody there"], ["The front door locked itself again"]);
+      return { at: frontDoor.center, heard, sound: 1.6, ending: { after: 0.6 } };
     },
   },
   {

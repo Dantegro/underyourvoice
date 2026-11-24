@@ -1,8 +1,9 @@
 import type { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
-import type { ActionName } from "./ghostActions";
+import type { ActionName, Signature } from "./ghostActions";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
+import type { Happening } from "./past";
 import type { Statement } from "./statement";
 import { sentence } from "./tape";
 import { OPEN_QUESTIONS } from "./testimony";
@@ -139,6 +140,12 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   radio: "that radio",
   walkie: "a voice on this channel",
   throw: "things being thrown",
+  flare: "that lamp",
+  drip: "dripping",
+  "shut in": "being shut in",
+  beckon: "that tapping",
+  fall: "somebody falling",
+  latch: "the front door locking",
   flashlight: "your flashlight",
   window: "the windows",
   curtain: "the curtains",
@@ -273,6 +280,12 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "Someone looking out, or looking in?",
     "Copy. Pull them all open, if it helps.",
   ],
+  flare: ["Brighter? Not just out? ...Copy.", "Copy. Was the glass hot?", "That's not how a bulb goes, officer."],
+  drip: ["Water's been off at the street for years.", "Copy. Dripping on what?", "Copy. Check your boots aren't wet."],
+  "shut in": ["Bolted? Which side was the bolt on?", "Copy. Don't fight the door. Wait.", "Was it in there with you? ...Don't answer that."],
+  beckon: ["Copy. Did you look?", "It wants your attention. I'd think about whether to give it.", "Copy. Then it knows exactly where you are."],
+  fall: ["I'm not showing anyone else in there to fall.", "Copy. One person, or two?", "Copy. Did anybody get up?"],
+  latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
   rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
   creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "Copy. How far is it open? ...Keep an eye on that."],
   whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Copy. Was it talking to you?"],
@@ -329,7 +342,7 @@ const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
   ],
 };
 
-const HABIT_CLUES: Record<ActionName, string[]> = {
+const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
   call: ["The last officer we sent there denied half his own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
@@ -356,6 +369,16 @@ const HABIT_CLUES: Record<ActionName, string[]> = {
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
 
+/** What it's after, as somebody who lived with it found out. */
+const WANT_CLUES: Record<Happening, string[]> = {
+  fire: ["One tenant lived in there in the dark. Said it was quieter that way.", "Somebody took out every bulb in the house. Complaints stopped for a month."],
+  drowned: ["One tenant slept with the windows up, all winter. Only one who lasted.", "There's a line here. If it gets bad, let some air in."],
+  "shut away": ["One caller said it only let up when they shut themselves in a room.", "A note here says: shut the door. With you on the inside."],
+  vanished: ["Somebody wrote: it's worse if you don't look.", "One kid said it stops if you turn around. So they turned around."],
+  killed: ["One tenant wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."],
+  left: ["It's always worse when they go for the door, it says here.", "One tenant used to sit still with it, evenings. Said it was company."],
+};
+
 /** Only roughly where, so that the house still has to be walked to find out. */
 const AREA_CLUES = (area: string) => [
   `Every report's about ${area}.`,
@@ -364,7 +387,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "print" | "turn">;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -446,6 +469,9 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   window: ["What was that? A window?", "Wait. Are you at a window?", "Hold on. Was that a window? Was that you?"],
   scratch: ["What's that? Is that scratching?", "Hold on. Something's scraping."],
   whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],
+  beckon: ["What's that tapping?", "Hold on. Is that you, tapping?"],
+  fall: ["What was that? Did you fall?", "Wait. Somebody went down. Was that you?"],
+  drip: ["Is something dripping?", "Wait. What's that dripping?"],
   curtain: ["What was that? Cloth?", "Wait. What's that rustling?", "Hold on. Something's dragging."],
 };
 const OVERHEARD_CLOSE = ["What was that? That was right by you.", "Officer. What was that?", "Jesus. What's in there with you?", "Whoa. That was close. Was that you?"];
@@ -469,6 +495,9 @@ export class Dispatch {
   private untold: string[];
   /** Seconds spent in each room, to send the player where they haven't been. */
   private visited = new Map<Room, number>();
+  /** When the player last told them of something, and last said it was nothing. */
+  lastTold = -Infinity;
+  lastDenied = -Infinity;
   private lastHeard: { distance: number; at: number } | null = null;
 
   constructor(
@@ -476,12 +505,13 @@ export class Dispatch {
     private ghost: Ghost,
   ) {
     const { temperament, favorite } = ghost;
-    const likes = Object.entries(temperament.likes) as [ActionName, number][];
+    const likes = Object.entries(temperament.likes) as [keyof typeof HABIT_CLUES, number][];
     const habit = likes.sort((a, b) => b[1] - a[1])[0][0];
     this.clues = [
       vary("clue area", AREA_CLUES(this.areaOf(favorite))),
       vary(`clue ${temperament.name}`, TEMPERAMENT_CLUES[temperament.name]),
       vary(`clue ${habit}`, HABIT_CLUES[habit]),
+      vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
     ];
     this.clues.sort(() => Math.random() - 0.5);
     // Who lived there comes up first, and what happened somewhere after.
@@ -562,6 +592,7 @@ export class Dispatch {
   }
 
   reactTo(entry: Entry) {
+    this.lastTold = this.world.clock.time;
     const line = this.remember(entry);
     return this.world.heart.isScared && Math.random() < STEADY_CHANCE ? `${vary("steadying", STEADYING)} ${line}` : line;
   }
@@ -604,6 +635,7 @@ export class Dispatch {
   }
 
   reactToNothing() {
+    this.lastDenied = this.world.clock.time;
     if (this.world.heart.isScared) return vary("react nothing scared", ["That's not what your voice says.", "You don't sound like nothing. All right.", "Nothing. Okay. Then breathe."]);
     if (this.isUneasy()) return vary("react nothing uneasy", ["Good. Tell me the second that changes.", "I'd like to believe that. Copy.", "Nothing new, you mean. Copy."]);
     return vary("react nothing", ["Copy. Keep looking.", "Copy that. Stay sharp.", "All right. Don't get comfortable.", "Copy. Quiet's good. Usually.", "Good. Let's keep it that way.", "Copy. You'd tell me, though, right?"]);
@@ -798,6 +830,7 @@ export class Dispatch {
   }
 
   aboutFigure(entry: Entry) {
+    this.lastTold = this.world.clock.time;
     const line = vary("described", DESCRIBED[this.ghost.temperament.name]);
     if (this.reports.includes(entry)) return line;
     const again = this.timesTold("figure") > 0;

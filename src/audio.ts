@@ -379,6 +379,29 @@ export class GameAudio {
     this.drop(out, 1700, 1300, 0.07, 0.25);
   }
 
+  /** A drop landing in water. */
+  drip(at: Vector3) {
+    this.drop(this.at(at), 900 + Math.random() * 300, 1900, 0.09, 0.3);
+  }
+
+  /** A bolt shot home. */
+  bolt(at: Vector3) {
+    const out = this.at(at);
+    this.burst(out, 0.16, 1500, 0.7, 0.08);
+    this.drop(out, 240, 120, 0.1, 0.35);
+    this.onLoud(at, 0.6, 0.2);
+  }
+
+  /** A lamp with too much going through it. */
+  surge(at: Vector3, seconds: number) {
+    const t = this.ctx.currentTime;
+    const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: 120 });
+    const filter = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1400, Q: 1.5 });
+    osc.connect(filter).connect(this.fade(0.5, seconds, seconds * 0.9)).connect(this.at(at, seconds + 1));
+    osc.start(t);
+    osc.stop(t + seconds);
+  }
+
   /** Cloth dragged along a rail. */
   swish(at: Vector3) {
     this.burst(this.at(at), 0.8, 2600, 0.3, 0.2);

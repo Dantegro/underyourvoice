@@ -50,6 +50,19 @@ export class Flicker {
     step();
   }
 
+  /** Glares brighter and brighter for `seconds`. Replaces any flicker in progress. */
+  surge(seconds: number, level: number) {
+    const id = ++this.run;
+    const began = this.clock.time;
+    const step = () => {
+      if (id !== this.run) return;
+      const t = Math.min(1, (this.clock.time - began) / seconds);
+      this.set(t < 1 ? 1 + (level - 1) * t * t : 1);
+      if (t < 1) this.clock.after(0.03, step);
+    };
+    step();
+  }
+
   private set(level: number) {
     this.level = level;
     this.onChange();
