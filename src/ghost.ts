@@ -82,6 +82,10 @@ export const TEMPERAMENTS: Temperament[] = [
 /** Things it does to the player, who'd know whether they happened. */
 const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call"]);
 
+/** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
+const HEARS_HEART = 8;
+const HEART_LEARNED_IN = 30;
+
 const GRACE = 20;
 /** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
 const PILE_UP_CHANCE = 0.15;
@@ -246,6 +250,7 @@ export class Ghost {
       this.nextDecision = this.started + GRACE;
     }
     this.updateMood(dt);
+    this.learnHeart(dt);
     this.updateUnnoticed();
     this.updateShade(dt);
     if (this.glimpse) {
@@ -522,6 +527,14 @@ export class Ghost {
     this.pressure = Math.max(0, this.pressure - PRESSURE_DECAY * dt);
     if (this.pressure >= 1) this.quiet = true;
     else if (this.pressure < QUIET_BELOW) this.quiet = false;
+  }
+
+  /** What it knows of hearts, it knows from the player's pounding near it. */
+  private learnHeart(dt: number) {
+    const { heart, testimony } = this.world;
+    const near = 1 - this.playerDistance / HEARS_HEART;
+    if (this.settled || near <= 0 || !heart.isScared) return;
+    testimony.heartKnown = Math.min(1, testimony.heartKnown + (near * heart.intensity * dt) / HEART_LEARNED_IN);
   }
 
   private hear(at: Vector3, loudness: number) {

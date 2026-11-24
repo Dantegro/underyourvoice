@@ -6,7 +6,7 @@ import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
 import type { Entry } from "./notebook";
-import { Tape } from "./tape";
+import { SECOND_THUMP, Tape } from "./tape";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -67,6 +67,10 @@ const DENY_WITHIN = 25;
 
 /** From the end of one play. The ghost can't call in while the log is playing, so it needs time in between. */
 const LOG_COOLDOWN = 60;
+
+/** Beats of the player's own heart they're played before they go in, and the pause on either side. */
+const CHECK_BEATS = 4;
+const CHECK_PAUSE = 0.6;
 
 const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
@@ -172,6 +176,8 @@ export class Walkie {
   private companyReady = 0;
   private companyUntil = 0;
   private nextCompany = 0;
+  /** They've said something of the 12 before since they came on the line. */
+  private hasConfided = false;
   private cluesTold = 0;
   private roomReady = 0;
   /** When each room was last answered for. */
@@ -227,8 +233,7 @@ export class Walkie {
     clock.after(3, () =>
       this.receive({
         line: `${CALL_SIGN}, ${this.dispatch.opening()}`,
-        linger: 2,
-        ended: () => (world.frontDoor.unlocked = true),
+        ended: () => this.micCheck(),
       }),
     );
 
@@ -244,6 +249,32 @@ export class Walkie {
       const digit = /^Digit([1-9])$/.exec(event.code);
       if (digit && this.open) this.choose(Number(digit[1]) - 1);
     });
+  }
+
+  /** The player hears their own heart, as dispatch does, and then the door can be opened. */
+  private micCheck() {
+    const { audio, clock, heart, frontDoor } = this.world;
+    this.inCall = true;
+    const heard = () => {
+      const { bpm, strength } = heart.pulse;
+      const line = audio.openLine();
+      heart.hushed = this.isTaping = true;
+      let at = CHECK_PAUSE;
+      for (let i = 0; i < CHECK_BEATS; i++) {
+        clock.after(at, () => this.tapeBeat(strength));
+        clock.after(at + SECOND_THUMP, () => this.tapeBeat(0.65 * strength));
+        at += (60 / bpm) * (0.95 + 0.1 * Math.random());
+      }
+      const counted = Math.round((60 * CHECK_BEATS) / (at - CHECK_PAUSE));
+      this.busyUntil = this.now + at + 0.1;
+      clock.after(at, () => {
+        line.close();
+        heart.hushed = this.isTaping = false;
+        this.receive({ line: this.dispatch.micHeard(counted), softly: true, linger: 2, ended: () => (frontDoor.unlocked = true) });
+      });
+    };
+    this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+    clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
   }
 
   /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
@@ -785,13 +816,19 @@ export class Walkie {
   }
 
   private playLog() {
-    const { log } = this.world;
+    const { log, clock } = this.world;
+    const caught = log.caught.length;
     const tape: Tape = new Tape(this.world, this, log, log.takeNew(), {
       panel: "Dispatch is playing your log\n\nT  That wasn't me\n1  Hang up",
       caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
       done: () => {
         this.closeLog();
-        this.receive({ line: this.dispatch.afterLog() });
+        const ended = () => {
+          if (log.caught.length === caught || log.isClosed) return;
+          this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+          clock.after(CHECK_PAUSE, () => this.signedOff || this.confide());
+        };
+        this.receive({ line: this.dispatch.afterLog(), ended });
       },
     });
     this.tape = tape;
@@ -878,6 +915,7 @@ export class Walkie {
     this.receive({ line, micOpen: true });
     this.companyUntil = this.now + COMPANY_FOR;
     this.companyReady = this.now + COMPANY_COOLDOWN;
+    this.hasConfided = false;
     this.nextCompany = this.now + speakingTime(line) + 6;
   }
 
@@ -890,8 +928,19 @@ export class Walkie {
       this.receive({ line: this.dispatch.companyEnd() });
     } else if (onLine && this.now >= this.nextCompany && !this.isBusy) {
       this.nextCompany = this.now + 7 + Math.random() * 3;
-      this.receive({ line: this.dispatch.company(), micOpen: true });
+      if (!this.hasConfided && this.confide()) this.hasConfided = true;
+      else this.receive({ line: this.dispatch.company(), micOpen: true });
     }
+  }
+
+  /** Dispatch tells the player some of what happened to the 12 before, unless there's nothing they'd tell yet. */
+  private confide() {
+    const line = this.dispatch.confidence();
+    if (line === null) return false;
+    // Kept for later if it was lost, or if they broke off.
+    let cameThrough = false;
+    this.receive({ line, linger: 1.5, micOpen: true, heard: () => (cameThrough = true), ended: () => cameThrough && this.dispatch.confided(line) });
+    return true;
   }
 
   private updateOrder(dt: number) {

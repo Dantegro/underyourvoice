@@ -9,34 +9,64 @@ import type { World } from "./world";
 const PAUSE = 2.8;
 const BEAT = 0.9;
 /** Seconds between the two thumps of a beat. */
-const SECOND_THUMP = 0.22;
+export const SECOND_THUMP = 0.22;
+/** A heart of the ghost's making: when each beat's thumps come, and the seconds from each beat to the next. */
+export interface Imitation {
+  name: string;
+  thumps(beat: number): number[];
+  gap(beat: number): number;
+  /** What's wrong with it. */
+  why: string[];
+}
+
 /**
- * What the ghost makes of a heart, once it's been caught without one. Always wrong in its rhythm, so that the light on the
- * radio shows it too: when each beat's thumps come, and the seconds from each beat to the next.
+ * Crude ones first. The more it has heard of the player's, the closer it gets. Always wrong in the rhythm, so that the light
+ * on the radio shows it too, and always within four beats, which is about as many as a short line has.
  */
-const IMITATIONS = {
-  single: {
-    thumps: [0],
-    gap: () => 0.72,
-    why: ["One thump at a time. That's not how a heart goes. It's out.", "That's half a heartbeat, over and over. Something's learning. Struck."],
-  },
-  triple: {
-    thumps: [0, 0.2, 0.4],
-    gap: () => 1.05,
-    why: ["Three to a beat. Hearts don't do three. It's out.", "It's put a heart on it, with one thump too many. Struck."],
-  },
-  stalls: {
-    thumps: [0, SECOND_THUMP],
-    gap: (beat: number) => (beat % 2 === 0 ? 0.85 : 2.4),
-    why: ["It keeps stopping. You'd be on the floor. It's out.", "Two beats, then nothing. It forgets to keep going. Struck."],
-  },
-  races: {
-    thumps: [0, 0.16],
-    gap: (beat: number) => Math.max(0.36, 1.1 * 0.8 ** beat),
-    why: ["Nobody's heart runs off like that. Something's learning. It's out.", "It's put a heart on it, and it can't hold it steady. Struck."],
-  },
-};
-export type Imitation = keyof typeof IMITATIONS;
+const IMITATIONS: Imitation[][] = [
+  [
+    {
+      name: "single",
+      thumps: () => [0],
+      gap: () => 0.72,
+      why: ["One thump at a time. That's not how a heart goes. It's out.", "That's half a heartbeat, over and over. Something's learning. Struck."],
+    },
+    {
+      name: "triple",
+      thumps: () => [0, 0.2, 0.4],
+      gap: () => 1.05,
+      why: ["Three to a beat. Hearts don't do three. It's out.", "It's put a heart on it, with one thump too many. Struck."],
+    },
+  ],
+  [
+    {
+      name: "stalls",
+      thumps: () => [0, SECOND_THUMP],
+      gap: (beat) => (beat % 2 === 0 ? 0.85 : 2.4),
+      why: ["It keeps stopping. You'd be on the floor. It's out. ...It's been listening to yours.", "Two beats, then nothing. It's heard a heart, and it can't keep one going. Struck."],
+    },
+    {
+      name: "races",
+      thumps: () => [0, 0.16],
+      gap: (beat) => Math.max(0.36, 1.1 * 0.8 ** beat),
+      why: ["Nobody's heart runs off like that. It's copying you, scared. It's out.", "That's yours, frightened, and then some. It's been close enough to hear it. Struck."],
+    },
+  ],
+  [
+    {
+      name: "limps",
+      thumps: () => [0, SECOND_THUMP],
+      gap: (beat) => (beat % 2 === 0 ? 0.55 : 1.2),
+      why: ["Short, long, short, long. That's nearly yours. It's out. Keep calm in there, it's learning from you.", "It limps. Yours doesn't. But it's had a good long listen to you. Struck."],
+    },
+    {
+      name: "drops",
+      thumps: (beat) => (beat % 3 === 1 ? [0] : [0, SECOND_THUMP]),
+      gap: () => 0.9,
+      why: ["It drops a thump. One more fright near it and I couldn't tell. It's out.", "Nearly. It's missing half a beat, every third. It's learned that from you, officer. Struck."],
+    },
+  ],
+];
 const IMITATED_STRENGTH = 0.75;
 /** Seconds of their own heart alone, after a mistake. */
 const HEART_ALONE = 4.2;
@@ -115,9 +145,8 @@ export class Tape {
       this.after(SECOND_THUMP, () => this.playing === playing && this.walkie.tapeBeat(0.65 * pulse.strength));
       playing.nextThump = clock.time + (60 / pulse.bpm) * (0.95 + 0.1 * Math.random());
     } else if (imitated) {
-      const { thumps, gap } = IMITATIONS[imitated];
-      for (const at of thumps) this.after(at, () => this.playing === playing && this.walkie.tapeBeat(IMITATED_STRENGTH));
-      playing.nextThump = clock.time + gap(playing.beats++);
+      for (const at of imitated.thumps(playing.beats)) this.after(at, () => this.playing === playing && this.walkie.tapeBeat(IMITATED_STRENGTH));
+      playing.nextThump = clock.time + imitated.gap(playing.beats++);
     }
   }
 
@@ -171,7 +200,7 @@ export class Tape {
     const playing: Playing = { line, nextThump: clock.time + 0.4, beats: 0, hiss: null, nextWaver: 0, cameThrough: false };
     this.playing = playing;
     // What was once on the tape stays on it.
-    if (line.call && !line.heard && this.log.learned) line.imitated ??= vary("imitation", Object.keys(IMITATIONS) as Imitation[]);
+    if (line.call && !line.heard) line.imitated ??= this.imitation();
     this.walkie.say({
       line: `${clock.timeOfNight(line.time)}, from the ${line.from}. "${sentence(line.text)}"`,
       heard: () => (playing.cameThrough = true),
@@ -186,6 +215,14 @@ export class Tape {
         });
       },
     });
+  }
+
+  /** It knows it needs one from being caught without, or from having heard all of the player's. */
+  private imitation() {
+    const { heartKnown } = this.world.testimony;
+    if (!this.log.learned && heartKnown < 1) return null;
+    const step = Math.min(IMITATIONS.length - 1, Math.floor(heartKnown * IMITATIONS.length));
+    return vary(`imitation ${step}`, IMITATIONS[step]);
   }
 
   private stopPlaying() {
@@ -207,7 +244,7 @@ export class Tape {
     this.hooks.caught?.();
     const agree = vary("tape its", ["...You're right. That isn't you. It keeps talking.", "...No. That's not you. Listen. There's more of it.", "...Then who is that? It's still going."]);
     const why = line.imitated
-      ? vary(`tape ${line.imitated}`, IMITATIONS[line.imitated].why)
+      ? vary(`tape ${line.imitated.name}`, line.imitated.why)
       : vary("tape believed", ["There's no heart under that one. I'm striking it.", "There's nobody behind that voice. No pulse. It's out."]);
     this.walkie.showPanel("NOT YOU. Struck from the log.");
     this.say(agree, () => {

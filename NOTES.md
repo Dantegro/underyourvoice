@@ -6,7 +6,7 @@ Decisions, ideas and future work. Direction: dynamic and interactive, no fixed s
 
 - **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed.
 - **Flashlight recovery**: after "My flashlight died" it comes back by itself in 2-5 seconds. Intended, because losing it for good would be annoying.
-- **Arriving**: the player starts outside and can't open the front door until dispatch's opening call goes quiet. The text may still be up. The ghost's grace period and the report's times start when they step in.
+- **Arriving**: the player starts outside and can't open the front door until dispatch's opening call and mic check are over. The text may still be up. The ghost's grace period and the report's times start when they step in.
 - **Jump scare warnings**: an option in the menu, off by default. Before the ghost shows itself it holds still through a 3 second countdown, and its sting is half as loud. Only for the figure, inside or at a window. It may not be able to appear once the countdown ends, so a warning can come to nothing.
 - **Front door**: shuts behind the player, so that leaving always means using it and an angry ghost can still hold it. That's for the rules, not a scare.
 - **Room names**: each shows at the top of the screen on the first visit. The hallway's waits until they come back to it from another room, because it's where they come in.
@@ -48,7 +48,7 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 
 - **Its calls** are an action like any other (`call`), up to three in a visit, likelier when it's agitated and when the player is where it happened. The player hears only their radio keying itself and, mostly, dispatch answering something they never said. They can deny it, and dispatch won't believe them.
 - **Each call** hides one piece of the past (who, what, where) behind something that could pass for a note. Disowning it makes dispatch read out the rest, in the ghost's words, and the light comes on where the call was made. So staying longer, and going where it's worst, is how the truth gets told.
-- **The tape**: under each of their lines the player hears their own heart as it was then. Under the ghost's there's nothing. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. Nobody explains this beforehand. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
+- **The tape**: under each of their lines the player hears their own heart as it was then. Under the ghost's there's nothing. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
 - **Not a memory test**: memory alone was too hard after a busy visit. Only a few of the player's lines are played, one of each kind first and those that stood out most. Each says when and from where, because places are far easier to remember than sounds. When the radio keys itself, that can be noted like anything else, so the log may hold the player's own word against it.
 - **Time**: the radio has the only clock that works, on its screen. Notes show the time as they're written. The clocks in the house are stopped.
 - **Fair**: notes on screen during play are always the player's, so every line of theirs was shown once. Most of the ghost's lines are worded exactly as a note would be: something it really did that the player missed, or now and then a note of theirs again. Before, the fakes had wordings of their own, which repeat players would have learned. A line like that is always from a room the player wasn't in around then, checked again when it's first played, and the player's own lines from about that time are likelier to be played with it. Where no such room is left it uses wording that no note ever has (`src/testimony.ts`).
@@ -60,7 +60,18 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 - **What's left standing** goes into the statement as theirs, and dispatch answers one more call from inside the house. The report says how many calls there were and how many were caught, but never which were missed.
 - **The report** no longer gives the truth away, or the ghost's temperament and room. It lists what was never established.
 
-Later: what's left standing following the player into their next visit.
+Later: what's left standing following the player into their next visit. They'd then be the Unit 12 before (see below).
+
+### Why a heart
+
+It used to come out of nowhere. It's a habit of dispatch's that the player picks up, and not a gift, because then dispatch's verdicts would be magic.
+
+- **How**: the officer wears a chest mic. Before they go in, dispatch has them say nothing and they hear their own heart over the radio. It's spelled out the first time and short after that. It can't be heard under a live call, only on the tape with the voice turned down, which is why dispatch takes the ghost's calls for real. Over an open mic with nobody talking it can, so listening in may say there's only one heart.
+- **Who strikes a line**: the player, because it's their statement. Dispatch won't take out an officer's words unasked.
+- **Why**: somebody had the call sign before. Dispatch answered them all night, and only on the tape afterwards found that the heart stopped. Told in four parts, made up anew each visit, as the player tells dispatch things and catches calls (a catch counts as two). Only while dispatch stays on the line or after a catch, and never to a frightened player. A part that's cut off or lost to static is told again later. Most visits won't reach the end. If one does and a call is left standing, dispatch knows what it's hearing at the door.
+- **Fear teaches it**: the ghost learns from a frightened heart near it, so being calm has a use: standing still, and having dispatch on the line. Three steps, from crude to nearly right. One bad scare beside it reaches the second, two the third. Once it knows all of it, it fakes a heart without having been caught first. It's always wrong within four beats, and the light always shows it, so it never becomes a guess.
+
+Where: `BEFORE` in `src/dispatch.ts`, `IMITATIONS` in `src/tape.ts`, `Ghost.learnHeart`.
 
 ## Sound
 

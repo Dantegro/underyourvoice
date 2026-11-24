@@ -37,6 +37,7 @@ export class DebugOverlay {
       `pressure  ${bar(g.pressure)}`,
       `boldness  ${g.boldness.toFixed(2)}`,
       `heart     ${bar(this.world.heart.intensity)} ${this.world.heart.bpm.toFixed(0)}bpm`,
+      `knows it  ${bar(this.world.testimony.heartKnown)}`,
       "",
       "last weighing:",
       ...g.lastScores.map((s) => `  ${s.name.padEnd(11)}${s.score.toFixed(2)}`),

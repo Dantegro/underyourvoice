@@ -66,7 +66,9 @@ export class Readback {
     const { audio, clock, frontDoor } = this.world;
     this.walkie.keyItself();
     clock.after(2.4, () => {
-      const line = vary("still inside", ["Copy, 12. ...You're where?", "12, I thought you were outside.", "Copy that. ...Back inside? What for?", "Go ahead, 12. ...No, you said you were out."]);
+      const line = this.walkie.dispatch.hasToldAll
+        ? vary("still inside again", ["Copy, 12. ...No. Not again. Tell me that's you.", "12? You're outside. I can see you're outside. ...I answered it. I answered it again.", "Copy. ...It never stopped last time, either."])
+        : vary("still inside", ["Copy, 12. ...You're where?", "12, I thought you were outside.", "Copy that. ...Back inside? What for?", "Go ahead, 12. ...No, you said you were out."]);
       this.say(line, () => {
         audio.knock(frontDoor.center);
         clock.after(0.6, () => audio.knock(frontDoor.center));

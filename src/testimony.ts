@@ -107,6 +107,8 @@ export class Testimony {
   readonly calls: Call[] = [];
   /** It has called while the player was listening to their log, which it only does once. */
   interrupted = false;
+  /** 0..1, how well it knows what the player's heart sounds like. */
+  heartKnown = 0;
   private left = [...PIECES].sort(() => Math.random() - 0.5);
   /** Where the player has been. */
   private stays: { room: Room; from: number; until: number }[] = [];

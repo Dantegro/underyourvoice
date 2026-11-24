@@ -39,6 +39,43 @@ const OPENINGS = [
   "we had a call from inside that house. That line was disconnected years ago. Go and see who's in there.",
 ];
 
+/** Before the player goes in. It's how they come to hear their own heart, and to know that dispatch can. */
+const MIC_CHECKS = [
+  "You're on a chest mic. Say nothing for a moment. I like to hear what's under a voice.",
+  "Before you go in. That mic on your chest gets more than your voice. Don't talk.",
+  "Chest mic check. Not a word. I want what's under your voice.",
+];
+/** Once they know what it is. */
+const MIC_CHECKS_AGAIN = ["Chest mic. Quiet a second.", "Mic check. You know how this goes.", "Same as always. Not a word."];
+const MIC_CHECKED = "micChecked";
+const MIC_HEARD = (bpm: number) => [`There you are. ${bpm}. Go on in.`, `${bpm}. That's you. I'd know it now. Go ahead.`, `Got you. ${bpm}. Keep it down there, if you can.`];
+
+/** Whoever had the call sign before. Dispatch answered them all night, and how that ended is why they listen for a heart. */
+const BEFORE = {
+  who: [
+    "There was a 12 before you. Same call sign. They sent them to the same house, and I was on that night too.",
+    "You're not the first 12, you know. They gave you the number back after. I had the last one on this channel.",
+    "I had another 12 once, in that house. They told me it was bad luck to give the number out again. Then they gave it to you.",
+  ],
+  calls: [
+    "They called in all night. Every ten minutes, polite as you like. I answered every one.",
+    "Kept calling in. Kitchen's clear, hall's clear. Over and over. I wrote it all down.",
+    "I talked to them till it got light. They never asked to come out. I thought that was nerve.",
+  ],
+  end: [
+    "They found them sitting in the car. Had been since two, the doctor said. I'd logged their last call at five.",
+    "They'd walked out at two and gone home. Slept right through. It was still calling me at five, in their voice.",
+    "When we opened the door there was nobody. The radio was on the hall floor, warm. Keyed down.",
+  ],
+  tape: [
+    "I played the tape back, after. Under the early calls there's a heart. Under the rest there's nothing. I never noticed. I notice now.",
+    "You can't hear a heart under a live call. Only on the tape, with the voice turned down. Theirs stops a little after two. So now I listen.",
+    "It took me a year to play that tape. There's a heart on it, and then there isn't, and I'm saying 'copy' the whole way through. That's why I listen for yours.",
+  ],
+};
+/** How much the player has to have told them, or caught, for each part of it. A catch counts as two. */
+const CONFIDES_AFTER = [1, 3, 5, 7];
+
 /** Asked out of the blue, so being asked gives nothing away about what's real. */
 const QUESTIONS = [
   "Anything to report?",
@@ -122,7 +159,7 @@ const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit"]);
 const UNEASY_AFTER = 6;
 
 /** Said first, when they can hear that the player is frightened. */
-const STEADYING = ["You're breathing hard.", "Slow down.", "Breathe first.", "Easy. I'm here.", "I can hear it in your voice."];
+const STEADYING = ["Keep that heart down. You're not the only one who hears it.", "You're breathing hard.", "Slow down.", "Breathe first.", "Easy. I'm here.", "I can hear it in your voice."];
 const STEADY_CHANCE = 0.6;
 
 const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afraid of that.", "That's not the first one you've told me about."];
@@ -384,6 +421,8 @@ export class Dispatch {
   private warnings = new Map<Room, Warning>();
   /** True things about this visit's ghost, in the order they'll come up. */
   private clues: string[];
+  /** What's still untold about the 12 before. */
+  private untold = [vary("before who", BEFORE.who), vary("before calls", BEFORE.calls), vary("before end", BEFORE.end), vary("before tape", BEFORE.tape)];
   /** Seconds spent in each room, to send the player where they haven't been. */
   private visited = new Map<Room, number>();
   private lastHeard: { distance: number; at: number } | null = null;
@@ -422,6 +461,33 @@ export class Dispatch {
 
   opening() {
     return vary("opening", OPENINGS);
+  }
+
+  micCheck() {
+    if (localStorage.getItem(MIC_CHECKED)) return vary("mic check again", MIC_CHECKS_AGAIN);
+    localStorage.setItem(MIC_CHECKED, "true");
+    return vary("mic check", MIC_CHECKS);
+  }
+
+  micHeard(bpm: number) {
+    return vary("mic heard", MIC_HEARD(bpm));
+  }
+
+  /** The next part of what happened to the 12 before, if they've come to trust the player with it. */
+  confidence() {
+    const trust = this.reports.length + 2 * this.world.log.caught.length;
+    const needed = CONFIDES_AFTER[CONFIDES_AFTER.length - this.untold.length];
+    return this.world.heart.isScared || trust < needed || this.untold.length === 0 ? null : this.untold[0];
+  }
+
+  /** Once, even if the player has them say it again. */
+  confided(line: string) {
+    if (this.untold[0] === line) this.untold.shift();
+  }
+
+  /** The player knows how it went with the last one. */
+  get hasToldAll() {
+    return this.untold.length === 0;
   }
 
   question() {
@@ -486,7 +552,7 @@ export class Dispatch {
 
   company() {
     const { heart, player } = this.world;
-    if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here."]);
+    if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here.", "Slow it down. If I can hear it, so can anything close."]);
     if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
     if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
       return vary("company uneasy", ["I keep going over what you told me.", "I've got your log up here. It's getting long.", "If you walked out now, I'd back you up."]);
@@ -517,7 +583,7 @@ export class Dispatch {
   /** What comes through an open mic. True, but never says where. */
   hear() {
     const { ghost, world } = this;
-    if (ghost.manifested) return vary("hear visible", ["Officer... there's someone in there with you.", "That's not you. Who is that?", "Somebody just breathed into the mic."]);
+    if (ghost.manifested) return vary("hear visible", ["Officer... there's someone in there with you.", "One heart. Two of you. Officer, I only hear one heart.", "That's not you. Who is that?", "Somebody just breathed into the mic."]);
     if (Math.random() < CANT_TELL_CHANCE) return vary("hear unsure", ["Too much noise on the line. I can't tell.", "Lost it. Couldn't make anything out.", "Something, but the line's bad. Sorry."]);
 
     const { distance } = world.audio.tracePath(ghost.head);
@@ -545,7 +611,10 @@ export class Dispatch {
 
   startLog() {
     if (this.world.log.lines.some((l) => l.heard)) return vary("log again", ["Here's what's new. Stop me if it isn't you.", "Rolling. Same as before, tell me if any of it's wrong."]);
-    return vary("log", ["Here's your log so far. Stop me if any of it isn't you.", "I've got you on tape. Listen, and stop me if it isn't you."]);
+    return vary("log", [
+      "Here's your log. On tape I can hear what's under a voice. But it's your statement, so you stop me if it isn't you.",
+      "I've got you on tape. Listen under the words. I can't take one out unless you tell me it isn't you.",
+    ]);
   }
 
   /** Where it leaves them. */
@@ -564,7 +633,7 @@ export class Dispatch {
 
   /** The player says it wasn't them. */
   itWasYou() {
-    return vary("it was you", ["It was you. Your voice, your call sign. Are you all right?", "I've got it on tape, officer. Ask me for your log and I'll play it.", "You keyed up and you talked. It's on your log, if you want to hear it.", "Then who did I just talk to? ...It was you."]);
+    return vary("it was you", ["It was you. Your voice, your call sign. Are you all right?", "I've got it on tape, officer. Ask me for your log and I'll play it.", "You keyed up and you talked. It's on your log, if you want to hear it.", "Then who did I just talk to? ...It was you.", "I can't hear a heart under a live call. On the tape I could. Ask me for your log."]);
   }
 
   /** The player asks whether that last call was them. */
@@ -596,7 +665,7 @@ export class Dispatch {
     }
     if (distance < NEARBY) {
       return moving
-        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?", "It's on the move, and it isn't far."])
+        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?", "Steps, and they're close. I only hear one heart.", "It's on the move, and it isn't far."])
         : vary("hear near", ["Something's near you. It's not moving.", "There's something there. It's waiting.", "I can hear something close by. Just... there.", "It's holding still. So should you."]);
     }
     if (distance < FAINT) {
@@ -605,7 +674,7 @@ export class Dispatch {
         : vary("hear far", ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."]);
     }
     if (this.world.heart.isScared) return vary("hear nothing scared", ["Just you. And your heart.", "Nothing but your breathing. It's loud.", "There's only you on here. Slow it down."]);
-    return vary("hear nothing", ["Just you.", "Nothing. Only you.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
+    return vary("hear nothing", ["Just you.", "Nothing. Only you.", "One heart. Yours.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
   }
 
   /** What a neighbor saw at its window, if they did, or else what to look out for. */
