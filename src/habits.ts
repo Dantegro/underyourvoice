@@ -2,6 +2,8 @@ import { Vector3 } from "./babylon";
 import type { Door } from "./door";
 import type { Ghost } from "./ghost";
 import type { Room, RoomName } from "./house";
+import type { Item } from "./props";
+import type { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 
 /** Somewhere the player stood a while, and which way they faced. */
@@ -35,6 +37,16 @@ const PASSAGES: RoomName[] = ["hallway", "back hall"];
 const STOOD = 8;
 const SAME_SPOT = 1;
 const DRAWN = 1.5;
+/** Curtains drawn, or windows shut, before it's a habit. */
+const KEPT_SHUT = 2;
+/** Things thrown before it's a habit. */
+const THROWN = 3;
+
+/** How they last left each one they used, and how often they've shut one. */
+interface Kept<T> {
+  open: Map<T, boolean>;
+  shut: number;
+}
 
 /** What the player does the same way each time, as far as the ghost was near enough to notice. Nothing else counts. */
 export class Habits {
@@ -50,6 +62,11 @@ export class Habits {
   private since = 0;
   private counted = false;
   private spot: Spot | null = null;
+  private curtains: Kept<Curtain> = { open: new Map(), shut: 0 };
+  private windows: Kept<HouseWindow> = { open: new Map(), shut: 0 };
+  private throws = 0;
+  /** The last thing they threw that it noticed. */
+  lastThrow: { item: Item; time: number } | null = null;
 
   constructor(
     private world: World,
@@ -85,11 +102,39 @@ export class Habits {
 
   /** The player has just used something. */
   used(thing: Interactable) {
-    const { doors, switches } = this.world;
+    const { doors, switches, windows } = this.world;
     const door = doors.find((d) => d === thing);
     if (door) this.leftAs.set(door, { open: door.isOpen });
     const lamp = switches.find((s) => s === thing);
     if (lamp?.room.lit && this.isNoticed) this.lit.set(lamp.room, (this.lit.get(lamp.room) ?? 0) + 1);
+    const window = windows.find((w) => w === thing);
+    if (window) this.leave(this.windows, window);
+    const curtain = windows.find((w) => w.curtain === thing)?.curtain;
+    if (curtain) this.leave(this.curtains, curtain);
+  }
+
+  /** The player has just thrown something, and not only put it down. */
+  threw(item: Item) {
+    if (!this.isNoticed || !this.world.isIndoors(this.world.player.position)) return;
+    this.throws++;
+    this.lastThrow = { item, time: this.world.clock.time };
+  }
+
+  get drawsCurtains() {
+    return this.keepsShut(this.curtains);
+  }
+
+  get shutsWindows() {
+    return this.keepsShut(this.windows);
+  }
+
+  /** They drew it themselves, and it's still drawn. */
+  hasDrawn(curtain: Curtain) {
+    return this.curtains.open.get(curtain) === false && !curtain.isOpen && !curtain.isMoving;
+  }
+
+  get throwsThings() {
+    return this.throws >= THROWN;
   }
 
   get shutsDoors() {
@@ -139,6 +184,9 @@ export class Habits {
       doors ?? `doors ${this.shut} shut, ${this.left} left`,
       lamps.length > 0 && `lights the ${lamps.join(", ")}`,
       this.haunt && `keeps to the ${this.haunt.name}`,
+      this.drawsCurtains && "draws curtains",
+      this.shutsWindows && "shuts windows",
+      this.throwsThings && "throws things",
       stood.length > 0 && `stands in the ${[...new Set(stood)].join(", ")}`,
     ]
       .filter(Boolean)
@@ -147,6 +195,21 @@ export class Habits {
 
   private get isNoticed() {
     return this.ghost.playerDistance < NOTICES;
+  }
+
+  /** Opening one and then shutting it again counts as shut: they may only have wanted what's behind it. */
+  private leave<T extends { isOpen: boolean }>(kept: Kept<T>, thing: T) {
+    if (!this.isNoticed) {
+      kept.open.delete(thing);
+      return;
+    }
+    kept.open.set(thing, thing.isOpen);
+    if (!thing.isOpen) kept.shut++;
+  }
+
+  private keepsShut({ open, shut }: Kept<unknown>) {
+    const left = [...open.values()];
+    return shut >= KEPT_SHUT && left.filter((isOpen) => !isOpen).length >= MOSTLY * left.length;
   }
 
   /** Did they shut the last door they went through, or leave it? What the ghost does with it counts for nothing. */

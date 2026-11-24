@@ -68,7 +68,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
   },
   {
     name: "playful",
@@ -76,7 +76,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, shadow: 1.4, rock: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, shadow: 1.4, rock: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4 },
   },
   {
     name: "hostile",
@@ -89,7 +89,7 @@ export const TEMPERAMENTS: Temperament[] = [
 ];
 
 /** Things it does to the player, who'd know whether they happened. */
-const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "sign off"]);
+const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off"]);
 
 /** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
 const HEARS_HEART = 8;
@@ -737,7 +737,7 @@ export class Ghost {
     } else if (glimpse instanceof Pass) {
       const text = vary("note pass", [
         `Someone walked past the ${name} window. Right outside`,
-        `Went to shut the ${name} window. Somebody walked by it`,
+        `Somebody walked by the ${name} window as I got to it`,
         "Something went past the open window, close enough to touch",
         `Somebody crossed outside the ${name} window. No footsteps`,
       ]);

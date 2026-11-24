@@ -1,8 +1,8 @@
 import { Ray, Vector3 } from "./babylon";
 import { rightOf } from "./emerge";
-import { ALL, CROOKED, type Figure } from "./figure";
+import { ALL, CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Glimpse } from "./glimpse";
-import type { Room } from "./house";
+import type { Room, WindowSpec } from "./house";
 import type { HouseWindow } from "./window";
 import type { World } from "./world";
 
@@ -23,7 +23,7 @@ const EYES = 1.655;
 const EYES_UP = 0.68;
 /** Half as wide as its head, and some. */
 const HEAD_CLEAR = 0.12;
-/** It only comes apart at the edges, right in front of them. */
+/** It only comes apart at the edges, or there'd be nothing to see against the night. */
 const FIRM = 0.5;
 /** Seconds it waits for the curtain to be pulled, and stands there once it has been. */
 const WAITS = 12;
@@ -37,9 +37,8 @@ const GONE_DARK = 0.45;
 const PASS_WITHIN = [1.2, 4.2];
 const PASS_FACING = 0.85;
 const PASS_SQUARE_ON = 0.35;
-/** From the middle of the wall, and how high off the floor, so that its eyes are about level with theirs. */
+/** From the middle of the wall. */
 const PASS_OUT = 0.65;
-const PASS_HEIGHT = 0.05;
 /** How far past the edge of the window it starts and ends, looked for in steps this long, and how wide it is itself. */
 const PASS_BEYOND = [0.35, 2.3];
 const PASS_STEP = 0.15;
@@ -74,6 +73,12 @@ function leftOpen(world: World, ghost: Vector3) {
   return windows.filter((w) => w.openedByGhost && w.spec.room === player.room && Math.hypot(w.center.x - ghost.x, w.center.z - ghost.z) < IN_REACH);
 }
 
+/** Where its feet would be, out of sight, for its face to be in the gap under the raised sash. */
+function standing({ x, z, sill, top, inward }: WindowSpec, out: number, aside: number) {
+  const eyes = sill + ((top - sill) / 2) * EYES_UP;
+  return new Vector3(x, eyes - EYES, z).subtractInPlace(inward.scale(out)).addInPlace(rightOf(inward).scale(aside));
+}
+
 const within = (distance: number, [min, max]: number[]) => distance > min && distance < max;
 
 /** Behind the drawn curtain of a window it opened, with the player coming to it. */
@@ -84,11 +89,8 @@ export function planBehind(world: World, ghost: Vector3): BehindPlan | null {
     return within(Vector3.Distance(player.position, curtain.center), BEHIND_WITHIN);
   });
   if (!window) return null;
-  const { spec } = window;
   const aside = between(BEHIND_ASIDE);
-  const eyes = spec.sill + ((spec.top - spec.sill) / 2) * EYES_UP;
-  const at = new Vector3(spec.x, eyes - EYES, spec.z).subtractInPlace(spec.inward.scale(BEHIND_OUT)).addInPlace(rightOf(spec.inward).scale(aside));
-  return { window, at, aside };
+  return { window, at: standing(window.spec, BEHIND_OUT, aside), aside };
 }
 
 /** It stands on the other side of a drawn curtain, and nothing of it shows until they pull it aside. Then it's right there. */
@@ -181,7 +183,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
   if (!window) return null;
   const { spec } = window;
   const along = rightOf(spec.inward);
-  const point = (aside: number) => new Vector3(spec.x, PASS_HEIGHT, spec.z).subtractInPlace(spec.inward.scale(PASS_OUT)).addInPlace(along.scale(aside));
+  const point = (aside: number) => standing(spec, PASS_OUT, aside);
   const up = (p: Vector3, height: number) => new Vector3(p.x, height, p.z);
   /** How far it can go that way before the house, or anything else, is in the way. */
   const clearFor = (side: number) => {
@@ -193,7 +195,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
     const most = Math.min(clearFor(side), spec.width / 2 + PASS_BEYOND[1]);
     for (let reach = least; reach <= most; reach += PASS_STEP) {
       const p = point(side * reach);
-      if (!player.hasLineOfSight(up(p, 1.7)) && !player.hasLineOfSight(up(p, 1.1))) return { side, reach, most, isHidden: true };
+      if (!player.hasLineOfSight(up(p, p.y + HEAD_HEIGHT)) && !player.hasLineOfSight(up(p, 1.1))) return { side, reach, most, isHidden: true };
     }
     return { side, reach: Math.min(least, most), most, isHidden: false };
   });
@@ -228,7 +230,7 @@ export class Pass implements Glimpse {
     figure.face(this.direction);
     figure.pose();
     figure.stature = 0.96 + Math.random() * 0.1;
-    figure.show({ tail: ALL });
+    figure.show({ tail: ALL, firm: FIRM });
   }
 
   get head() {

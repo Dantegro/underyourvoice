@@ -89,9 +89,13 @@ Something the player does the same way every time, it turns against them. It's t
 | keep lighting the same lamp, or light them as they go | that one won't come on, until they give up on it and leave (`deaden`) |
 | stand in the same place, as when using the radio | bare feet just behind it, facing as they did, or facing them if there's a wall behind (`stand`) |
 | keep going back to one room | it goes there oftener while they're out |
+| keep curtains drawn | one they drew is open (`bare`) |
+| shut windows | one is open again behind a drawn curtain, for them to come and shut (`veil`, then `behind`, or nothing) |
+| throw things | now and then, when theirs has landed, something like it is thrown where they can't see, in another room or behind them, or their own thing if it landed there (`mimic`). Worked up, it may throw that back at them |
 
 - **Only what it was near enough to notice** counts, and only what they do themselves.
-- **Silent, and never in view**: found, not watched. The note says how they left it, which is always true, and is only written while they'd still be sure.
+- **Silent, and never in view**: found, not watched. The note says how they left it, which is always true, and is only written while they'd still be sure. Only the throwing is heard, since it's an answer, but it too starts out of sight, and it isn't done unless they'd hear it. Putting something down doesn't count as throwing.
+- **The window is never noted** (`veil`): a note would give the trap away. The draft and the curtain moving are all there is, and often there's nobody behind it. One at a time, and it leaves that one alone for a while.
 - From the second stage on, since it's having noticed them. Nothing says what it has learned.
 - **The lamp comes back**, for the flashlight's reason. It comes on by itself behind them, except for a ghost that wants the dark. Anything else that lights it ends it, so getting the power on does.
 - Not kept between visits.
@@ -219,6 +223,10 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
 - **Standing**: only beyond a doorway or at the far end of a passage, in corners and against walls, never in the open in the player's own room with any light on. Being found on the way into a room, or at a window, scared; turning around to it didn't. The lights fail almost at once when it's looked at, and it's gone when they come back. If they come back for a moment first, it's nearer, or its head is the other way, or an arm is out. It moves only while there's no light at all. About a second, dark included, and less the nearer it is: longer wore off. Sometimes it has its back turned, with no sting until it turns.
 - **Peeking** and **crossing** behind a doorway, and a **shadow** on a lit wall with nothing to cast it: no sting, so they aren't warned of, and they're noted only after a clear look. Peeking pulls back when looked at, with one footstep, and as often as not a little sooner. Crossing is uneven, and if watched it may stop, look, and be gone. The shadow keeps its distance, is mostly off to the side, and makes off when looked at.
 - **At a window**, always on the other side of it from the player, so outside when they're in and inside when they're out (`pane`): around the edge, fingers first, or up over the sill, or down from the top, upside down. **Behind furniture** (`lurk`): across the room, through a doorway, or through a window from the yard. Never more than a head, and silent. In the corner of the eye it comes out slowly, stops dead when they turn, and is gone in half a second. Where they're already looking it's there for half a second in all, and rarer.
+- **At a window it left open**, for whoever comes to shut it, from the first stage of the hold. About half the time, so that it isn't a rule, and once for each time it opens one.
+  - **Curtain drawn** (`behind`): it steps up on the other side as they come to it, and waits up to 12 seconds. All there is to notice is that the curtain stops blowing. Pulled aside, it's right there, quite still, its face in the gap with no glass over it, for half a second to a second and a half. Then the lights fail and it's gone. The one at a window with a sting, besides standing further off, so it's warned of as it steps up.
+  - **Curtain open** (`pass`): it walks past just outside, from out of sight to out of sight, as if on its way somewhere. A third of the time its head stays turned to them. No sting.
+  - Both are more solid than elsewhere, and low enough for the head to show in the gap: against the trees, or thinned by being looked at, there was nothing to see.
 - **In place of something** (`guise`): a coat in the hallway, the nightgown, the sheet in the bedroom, the covered chair in the study. They were already mistaken for it, so now and then one of them is. Only with the flashlight off or failing and no lamp on in that room, and it's only put back in the dark or out of sight. From the first stage of the hold, so that they learn the things first.
   - **As still as the thing was**: it doesn't breathe, sway, turn or come apart, with its head bowed and its eyes shut. All that's wrong is that it's too dark, too solid and too much like somebody, so they can't be sure. It used to turn to them and stir, which gave it away.
   - **Solid, and all of it**: dark right through and down to the floor. Half transparent, or ending at the coat's hem, it wasn't frightening. Instead of the nightgown it's smaller, and stands on the washers. In the covered chair it sits, and the chair stays.
@@ -228,9 +236,9 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
 - **At the far end of the dark** (`loom`): standing in a corner, at the end of a hall or against a wall, with no lamp on in that room and the flashlight off or out. The one time it stands in the open in the player's own room, since all there is of it is an outline and eyes. No sting, and never warned of. Looked at, it's gone in one or two seconds, and within seven anyway. A step nearer or any light, and it's gone at once, so that light is a way out. From the first stage of the hold.
 - **From the yard** too, before they go in and while the log is played at the end. About a third of visits have one before they go in. Nothing outside is ever noted, and dispatch can't be told.
 - **Never two at once**: once there's nothing of it left to see, its shadow included, it's 5 to 10 seconds before there can be again, now and then 2 to 5, and never under two. One right on top of another felt wrong. That made it a little too rare, so it's now a tenth likelier to show itself (`SEEN_MORE`).
-- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking.
+- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
 
-Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/guise.ts`, `src/loom.ts`, `src/shade.ts` and `Ghost.planAppearance`.
+Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/shade.ts` and `Ghost.planAppearance`.
 
 Later: the light under a shut door, blocked by feet.
 

@@ -181,6 +181,8 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   undo: "doors not being how you left them",
   deaden: "a light that won't come on",
   stand: "those bare feet",
+  mimic: "things thrown after you throw them",
+  bare: "curtains not being how you left them",
   "sign off": "something signing off for you",
   hold: "that heartbeat",
   flashlight: "your flashlight",
@@ -245,6 +247,8 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   undo: ["Copy. You're sure? ...No, I believe you.", "Then something knows which way you leave them.", "Copy. Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
   deaden: ["Copy. Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
   stand: ["Which way are they facing? ...Copy.", "Copy. Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
+  bare: ["Copy. Anything on the other side of it? ...Don't answer that.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
+  mimic: ["You threw first? ...Copy. Stop throwing things.", "Copy. Then it's watching your hands.", "Don't start a game with it, officer."],
   lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
   call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
@@ -424,6 +428,9 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   undo: ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
   deaden: ["A note here says: it's always the lamp you go for first.", "One caller said the lights worked fine for everyone but them."],
   stand: ["Caller used the phone in the same spot every night. They stopped when they looked at the floor.", "Complaint about bare footprints. Always behind the caller's own."],
+  bare: ["One tenant pinned the curtains shut every night. They'd wake up to moonlight.", "Complaint about the curtains. They kept them drawn. Something didn't."],
+  veil: ["Caller kept shutting the same window. Then they stopped going near the curtain. Wouldn't say why.", "One of these just says: if there's a draft, leave the curtain alone."],
+  mimic: ["Kids here used to throw a ball down the hall. Says here it got thrown back.", "One caller dropped a plate. Then heard another one go."],
   turn: ["One tenant turned every doll in the house to the wall. They didn't stay.", "There's a scarecrow mentioned. Just: it was facing the road this morning."],
   alter: ["One tenant photographed every picture in the house. Then kept checking.", "Caller said the pictures were wrong. Officer looked, and they were fine."],
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
@@ -447,7 +454,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -526,6 +533,7 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   door: ["What was that? A door?", "Wait. Was that a door?", "Hold on. Tell me that was you at the door."],
   radio: ["Hold on. Have you got a radio in there?", "What was that? A radio?", "That's not this channel. Is there a radio near you?"],
   throw: ["What was that? Did you drop something?", "Wait. Something just fell.", "Hold on. What did you knock over?"],
+  mimic: ["Did you throw something? ...Twice?", "What was that? Another one?", "Wait. Something else just fell."],
   window: ["What was that? A window?", "Wait. Are you at a window?", "Hold on. Was that a window? Was that you?"],
   scratch: ["What's that? Is that scratching?", "Hold on. Something's scraping."],
   whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],

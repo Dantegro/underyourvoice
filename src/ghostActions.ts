@@ -6,12 +6,14 @@ import type { Room } from "./house";
 import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
 import type { Happening } from "./past";
+import type { Item } from "./props";
 import { Scene } from "./signs";
 import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
+import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
 
 /** Only done by one that wants something in particular. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
@@ -238,6 +240,57 @@ function leaveFeetAt({ world }: Ghost, { room, at, heading }: Spot) {
 function standable(g: Ghost) {
   const spot = g.playerInRoom ? null : g.world.habits.spotIn(g.room);
   return spot && !g.world.player.canSee(spot.at) ? spot : null;
+}
+
+/** The window it last opened behind a drawn curtain, and until when it leaves that as it is. */
+let trap: { window: HouseWindow; until: number } | null = null;
+
+/** Still as it set it. */
+function isTrap({ world }: Ghost, window: HouseWindow) {
+  return trap?.window === window && window.openedByGhost && !window.curtain.isOpen && world.clock.time < trap.until;
+}
+
+/** Near it, in a room the player isn't in and where they can't see. */
+function unwatchedWindows(g: Ghost) {
+  if (g.playerInRoom) return [];
+  const { windows, player } = g.world;
+  const isNear = (at: Vector3) => Math.hypot(at.x - g.position.x, at.z - g.position.z) < 3.5;
+  return windows.filter((w) => w.spec.room === g.room && !w.isMoving && !w.curtain.isMoving && isNear(w.center) && !player.canSee(w.curtain.center));
+}
+
+/** One whose curtain they drew, as they do. */
+function bareable(g: Ghost) {
+  const { habits } = g.world;
+  return habits.drawsCurtains ? unwatchedWindows(g).find((w) => habits.hasDrawn(w.curtain) && !isTrap(g, w)) : undefined;
+}
+
+/** One to have open behind its curtain, and not one they opened themselves. Only one at a time. */
+function veilable(g: Ghost) {
+  if (!g.world.habits.shutsWindows || (trap && isTrap(g, trap.window))) return undefined;
+  return unwatchedWindows(g).find((w) => !w.isOpen || (w.openedByGhost && w.curtain.isOpen));
+}
+
+/** Seconds until its throw has landed, when it's heard if it wasn't seen coming. */
+const LANDS_BY = 0.6;
+/** How loud its throw is, about as loud as theirs. */
+const MIMIC_SOUND = 1.1;
+/** Seconds after the player throws something that it would still be an answer. */
+const ANSWERS_FROM = 1.2;
+const ANSWERS_WITHIN = 5;
+
+/**
+ * Something it could throw as they just did, once theirs has come to rest: the very thing if that's in its room, or else
+ * something that sounds like it. Never where they'd see it start, or wouldn't hear it land.
+ */
+function mimicable(g: Ghost) {
+  const { habits, clock, player } = g.world;
+  const { lastThrow } = habits;
+  if (!lastThrow || !habits.throwsThings || !lastThrow.item.isResting) return null;
+  const since = clock.time - lastThrow.time;
+  if (since < ANSWERS_FROM || since > ANSWERS_WITHIN) return null;
+  const items = itemsHere(g).filter((i) => !player.canSee(i.mesh.position) && g.world.canHear(i.mesh.position, MIMIC_SOUND, false));
+  const likeness = (i: Item) => (i === lastThrow.item ? 2 : i.material === lastThrow.item.material ? 1 : 0);
+  return items.sort((a, b) => likeness(b) - likeness(a))[0] ?? null;
 }
 
 const MAX_STANDS = 3;
@@ -545,7 +598,7 @@ export const ACTIONS: Action[] = [
     cooldown: 30,
     score: (g) => {
       const window = nearestWindow(g);
-      if (!window || window.isMoving) return 0;
+      if (!window || window.isMoving || isTrap(g, window)) return 0;
       return window.isOpen ? 1 : 0.6;
     },
     run: (g) => {
@@ -595,8 +648,9 @@ export const ACTIONS: Action[] = [
     cost: 0.15,
     cooldown: 35,
     score: (g) => {
-      const curtain = nearestWindow(g)?.curtain;
-      if (!curtain || curtain.isMoving) return 0;
+      const window = nearestWindow(g);
+      if (!window || window.curtain.isMoving || isTrap(g, window)) return 0;
+      const { curtain } = window;
       // Mostly worth doing for an audience.
       return g.world.player.canSee(curtain.center) ? 0.8 : 0.15;
     },
@@ -855,6 +909,85 @@ export const ACTIONS: Action[] = [
         ? note(g, "stand", "stand behind", ["Bare feet on the floor, right behind where I'd been standing", "Two footprints, just behind where I stood"], ["It's stood behind where I stood here, too"])
         : note(g, "stand", "stand facing", ["Bare feet on the floor, toes toward where I'd been standing", "Two footprints, facing the place where I stood"], ["It's stood facing my place here, too"]);
       return { at: feet.at, seen, sight: 0.6, lasts: () => clock.time - since < REMEMBERED, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // A curtain they drew is open.
+    name: "bare",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.25,
+    cooldown: 75,
+    score: (g) => (bareable(g) ? 0.3 : 0),
+    run: (g) => {
+      const window = bareable(g);
+      if (!window) return null;
+      const { curtain, spec } = window;
+      const { name } = spec.room;
+      const { clock, player } = g.world;
+      const since = clock.time;
+      curtain.toggleSilently();
+      const seen = note(g, "bare", "bare", [`I drew the ${name} curtain. It's open`, `Somebody opened the ${name} curtain after me`, `The ${name} curtain was drawn when I left it`], ["Another curtain I know I drew", `I drew the ${name} curtain. I always draw them`]);
+      return {
+        at: curtain.center,
+        seen,
+        lasts: () => curtain.isOpen && !player.hasUsed(curtain, since) && clock.time - since < REMEMBERED,
+        ending: { after: 0.5 },
+      };
+    },
+  },
+  {
+    // A window is open behind its drawn curtain, for them to come and shut. Never noted, or it would give itself away.
+    name: "veil",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.2,
+    cooldown: 150,
+    score: (g) => (veilable(g) ? 0.3 : 0),
+    run: (g) => {
+      const window = veilable(g);
+      if (!window) return null;
+      if (window.curtain.isOpen) window.curtain.toggleSilently();
+      if (!window.isOpen) window.openSilently();
+      window.openedByGhost = true;
+      trap = { window, until: g.world.clock.time + REMEMBERED };
+      return null;
+    },
+  },
+  {
+    // They throw something. So does it, out of sight.
+    name: "mimic",
+    byStage: NOTICING,
+    opportune: true,
+    fleeting: true,
+    cost: 0.3,
+    cooldown: 60,
+    score: (g) => (mimicable(g) ? 0.2 : 0),
+    run: (g) => {
+      const item = mimicable(g);
+      if (!item) return null;
+      const { room, world } = g;
+      const { player, house, habits, clock } = world;
+      const isTheirs = item === habits.lastThrow?.item;
+      const back = g.playerInRoom ? player.position : house.links.find((l) => l.rooms.includes(room) && l.rooms.includes(player.room))?.point;
+      const angle = between(0, Math.PI * 2);
+      let direction = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+      // Worked up, it gives them back their own.
+      const isReturned = isTheirs && !!back && Math.random() < g.agitation;
+      if (isReturned) {
+        direction = back.subtract(item.mesh.position);
+        direction.y = 0;
+        direction.normalize();
+      }
+      const velocity = direction.scale(between(3.5, 5.5));
+      velocity.y = between(1.5, 2.5);
+      item.launch(velocity, false);
+      const { name } = item.mesh;
+      const since = clock.time;
+      // It starts out of sight, but may come flying into it.
+      const seen = isReturned ? note(g, "mimic", "mimic returned", [`The ${name} I threw came flying back`, `I threw the ${name}. Something threw it back`], ["It threw that back, too"]) : undefined;
+      const heard = note(g, "mimic", "mimic heard", ["I threw something. Then something else did", "Something landed, just after mine had", "I threw something. There was a second thud, right after"], ["I threw something, and it did it again", "It threw something after me again"]);
+      return { at: item.mesh.position, seen, heard, sound: MIMIC_SOUND, jolt: 0.3, sounding: () => clock.time - since > LANDS_BY || item.isResting, ending: { done: () => item.isResting || item.held, after: 0.3 } };
     },
   },
   {

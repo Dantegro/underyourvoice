@@ -214,6 +214,10 @@ export class Item implements Interactable {
     this.updateLighting();
   }
 
+  get material() {
+    return MADE_OF[this.mesh.name];
+  }
+
   get isResting() {
     return this.resting && !this.held;
   }
@@ -335,7 +339,7 @@ export class Item implements Interactable {
     if (impact > 1) {
       this.spin.scaleInPlace(0.6).addInPlaceFromFloats((Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3);
       if (impact > 3) this.world.roomAt(mesh.position).sway(0.025 * impact);
-      this.world.audio.impact(mesh.position, Math.min(1, impact / 6), MADE_OF[mesh.name]);
+      this.world.audio.impact(mesh.position, Math.min(1, impact / 6), this.material);
       if (this.thrownByPlayer) this.world.makeNoise(mesh.position, Math.min(0.8, impact / 6));
     }
     if (onGround && v.length() < 0.4) {

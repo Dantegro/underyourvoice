@@ -175,6 +175,7 @@ export class Player {
   }
 
   throwHeld() {
+    if (this.held) this.world.habits.threw(this.held);
     this.releaseHeld(this.forward.scale(7).add(new Vector3(0, 1, 0)));
   }
 

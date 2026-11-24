@@ -125,8 +125,13 @@ export class HouseWindow implements Interactable {
   }
 
   open() {
-    this.slide(this.openHeight, SLIDE_SPEED);
+    this.openSilently();
     this.world.audio.slide(this.center);
+  }
+
+  /** Only the draft is heard. */
+  openSilently() {
+    this.slide(this.openHeight, SLIDE_SPEED);
     this.stopWind();
     this.stopWind = this.world.audio.startDraft(this.center);
   }
@@ -231,8 +236,12 @@ export class Curtain implements Interactable {
   }
 
   toggle() {
-    this.target = this.isOpen ? 1 : BUNCHED;
+    this.toggleSilently();
     this.world.audio.swish(this.center);
+  }
+
+  toggleSilently() {
+    this.target = this.isOpen ? 1 : BUNCHED;
   }
 
   /** `draft` 0..1 is how far open the window is. */
