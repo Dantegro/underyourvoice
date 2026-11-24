@@ -40,6 +40,7 @@ export class Player {
     camera.checkCollisions = true;
     camera.applyGravity = true;
     camera.minZ = 0.05;
+    camera.fov *= 1.1; // 10% wider than Babylon's default
     camera.speed = WALK_SPEED;
     camera.inertia = 0.5;
     camera.angularSensibility = 1000;

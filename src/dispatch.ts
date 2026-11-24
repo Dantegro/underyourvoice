@@ -94,6 +94,13 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "If it starts answering you, turn it off and walk away.",
     "Copy. Was it talking to you, or to someone else?",
   ],
+  walkie: [
+    "That wasn't me, officer.",
+    "Nobody else is on this channel.",
+    "I didn't send anything. What did it say?",
+    "Copy. I've got nothing on this end. Not a click.",
+    "Copy. If it says your name, don't answer.",
+  ],
   throw: [
     "Copy. Keep moving, don't stand in one place.",
     "Things don't move on their own, officer.",
@@ -171,6 +178,7 @@ const HABIT_CLUES: Record<ActionName, string[]> = {
   door: ["Last tenants took half the doors off before they left.", "Landlord replaced the hinges in there twice."],
   lights: ["Power company's been out there nine times. Never found a fault.", "Every electrician that went out there refused to go back."],
   radio: ["There's a complaint here about a radio. Says it talked back.", "One tenant threw out four radios in a month."],
+  walkie: ["Two units reported someone else on the channel in there.", "Last unit kept asking who was talking. Nobody was."],
   throw: ["Last tenant had stitches. Said something was thrown.", "One report's just a list of broken dishes."],
   flashlight: ["An officer lost their light in there once. Batteries were fine.", "Last unit's report says: bring spare batteries. Underlined."],
   window: ["Every caller mentioned the windows. Always open, whatever the weather.", "The windows were painted shut. Didn't help, it says."],
@@ -187,7 +195,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch">;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie">;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -341,6 +349,17 @@ export class Dispatch {
     const change = distance - before.distance;
     const compared = change < -1.5 ? vary("closer", CLOSER) : change > 1.5 ? vary("further", FURTHER) : vary("same", SAME);
     return `${line} ${compared}`;
+  }
+
+  /** The ghost spoke while they were listening. */
+  brokenInto() {
+    return vary("broken into", ["...That wasn't me. Was that you?", "Who said that? Officer, who said that?", "Somebody's on this channel with us.", "Tell me that was you."]);
+  }
+
+  /** 0..1, how loud the ghost is through an open mic. */
+  get pickup() {
+    const { ghost, world } = this;
+    return ghost.manifested ? 1 : Math.max(0, 1 - world.audio.tracePath(ghost.head).distance / FAINT);
   }
 
   private describe(distance: number, moving: boolean) {

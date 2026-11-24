@@ -1,6 +1,7 @@
-import { KeyboardEventTypes } from "@babylonjs/core";
+import { KeyboardEventTypes, type Vector3 } from "@babylonjs/core";
+import type { GameAudio } from "./audio";
 import { Dispatch, type Order } from "./dispatch";
-import type { Ghost } from "./ghost";
+import { STEP_LENGTH, type Ghost } from "./ghost";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
 import type { Entry } from "./notebook";
@@ -20,6 +21,12 @@ const SPEAKER_NOISE = 0.2;
 
 const LISTEN_FOR = 4;
 const LISTEN_COOLDOWN = 40;
+/** How loud the key click is after listening, so that it doesn't cover what came before it. */
+const SOFT_CLICK = 0.25;
+/** Seconds from a breath in to a breath out. */
+const BREATH = 1.3;
+/** How badly the line breaks up when the ghost speaks on it. */
+const BREAK_IN_STATIC = 0.6;
 /** Dispatch hears nothing else if the player moves for more of it than this. */
 const MAX_MOVING = 0.35;
 
@@ -62,14 +69,31 @@ interface Reply {
   line: string;
   /** Seconds the text stays up after the voice stops, on top of the usual. */
   linger?: number;
+  /** Comes on with hardly a click. */
+  softly?: boolean;
   heard?: () => void;
   /** Called when the voice stops, whether or not it was understood. */
   ended?: () => void;
 }
 
+/** Dispatch listening through an open mic. The player hears what it picks up. */
+interface Listening {
+  until: number;
+  /** Seconds the player has spent moving. */
+  moved: number;
+  line: ReturnType<GameAudio["openLine"]>;
+  nextWaver: number;
+  nextBreath: number;
+  inward: boolean;
+  /** Where the ghost was, and how far it's gone since its last step. */
+  from: Vector3;
+  walked: number;
+  brokenInto: boolean;
+}
+
 /** The officer's radio: a few calls worth making, a dispatcher who answers, and a ghost that hears and jams it. */
 export class Walkie {
-  private dispatch: Dispatch;
+  readonly dispatch: Dispatch;
   private open = false;
   private choices: Choice[] = [];
   private busyUntil = 0;
@@ -84,7 +108,9 @@ export class Walkie {
   private unclear: Reply | null = null;
 
   private listenReady = 0;
-  private listening: { until: number; moved: number } | null = null;
+  private listening: Listening | null = null;
+  /** The ghost is speaking on the line. */
+  private voiceUntil = 0;
   private companyReady = 0;
   private companyUntil = 0;
   private nextCompany = 0;
@@ -434,8 +460,18 @@ export class Walkie {
     const line = this.dispatch.quiet();
     this.receive({ line });
     this.world.clock.after(speakingTime(line) + 0.3, () => {
-      this.listening = { until: this.now + LISTEN_FOR, moved: 0 };
-      this.world.audio.dispatchNoise(LISTEN_FOR, this.interference);
+      const { now } = this;
+      this.listening = {
+        until: now + LISTEN_FOR,
+        moved: 0,
+        line: this.world.audio.openLine(),
+        nextWaver: now,
+        nextBreath: now + 0.4 + Math.random() * 0.6,
+        inward: true,
+        from: this.ghost.position.clone(),
+        walked: 0,
+        brokenInto: false,
+      };
     });
   }
 
@@ -443,14 +479,68 @@ export class Walkie {
     const { listening } = this;
     if (!listening) return;
     if (!this.world.heart.isStill) listening.moved += dt;
+    this.pickUp(listening);
     if (this.now < listening.until) return;
     this.listening = null;
-    if (listening.moved > LISTEN_FOR * MAX_MOVING) {
+    listening.line.close();
+    if (listening.brokenInto) {
+      this.receive({ line: this.dispatch.brokenInto(), softly: true });
+    } else if (listening.moved > LISTEN_FOR * MAX_MOVING) {
       this.listenReady = this.now + 5;
-      this.receive({ line: this.dispatch.onlyYou() });
+      this.receive({ line: this.dispatch.onlyYou(), softly: true });
     } else {
-      this.receive({ line: this.dispatch.hear() });
+      this.receive({ line: this.dispatch.hear(), softly: true });
     }
+  }
+
+  /** What the open mic picks up, as the player hears it. Their own moving covers everything but the static. */
+  private pickUp(listening: Listening) {
+    const { ghost, now } = this;
+    const { audio, heart } = this.world;
+    if (now >= listening.nextWaver) {
+      listening.line.waver(this.interference);
+      listening.nextWaver = now + 0.1 + Math.random() * 0.2;
+    }
+
+    const covered = !heart.isStill || now < this.voiceUntil;
+    listening.walked += ghost.position.subtract(listening.from).length();
+    listening.from.copyFrom(ghost.position);
+    if (listening.walked >= STEP_LENGTH) {
+      listening.walked = 0;
+      if (!covered) audio.lineStep(this.dispatch.pickup);
+    }
+    if (ghost.isMoving || now < listening.nextBreath) return;
+    if (!covered) audio.lineBreath(this.dispatch.pickup, listening.inward);
+    listening.inward = !listening.inward;
+    listening.nextBreath = now + BREATH * (0.9 + Math.random() * 0.2);
+  }
+
+  get isListening() {
+    return this.listening !== null;
+  }
+
+  /** Nobody is talking, so the ghost could. */
+  get canBreakIn() {
+    return this.listening ? !this.listening.brokenInto : !this.isBusy;
+  }
+
+  /** The ghost speaks on the line. Returns how long it lasts. */
+  breakIn() {
+    const { audio, clock, player } = this.world;
+    const duration = 1.2 + Math.random();
+    this.voiceUntil = this.now + duration;
+    this.receivingUntil = this.voiceUntil;
+    this.busyUntil = this.voiceUntil + 0.3;
+    if (this.listening) {
+      this.listening.brokenInto = true;
+      this.listening.until = Math.max(this.listening.until, this.voiceUntil + 0.6);
+    }
+    audio.squelch();
+    audio.dispatchNoise(duration, BREAK_IN_STATIC);
+    audio.lineVoice(duration);
+    audio.onLoud(player.position, SPEAKER_NOISE, duration);
+    clock.after(duration, () => audio.squelch(SOFT_CLICK));
+    return duration;
   }
 
   private keepCompany() {
@@ -497,7 +587,7 @@ export class Walkie {
     this.busyUntil = this.now + duration + 0.3;
     this.receivingUntil = this.now + duration;
     this.nextContact = this.now + contactDelay();
-    audio.squelch();
+    audio.squelch(reply.softly ? SOFT_CLICK : 1);
     audio.dispatchNoise(duration, interference);
     this.world.makeNoise(player.position, SPEAKER_NOISE);
 

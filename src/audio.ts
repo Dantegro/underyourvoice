@@ -127,28 +127,64 @@ export class GameAudio {
   }
 
   /** Walkie-talkie key click. */
-  squelch() {
-    this.burst(this.walkie, 0.06, 3000, 0.3);
+  squelch(volume = 1) {
+    this.burst(this.walkie, 0.06, 3000, 0.3 * volume);
   }
 
   /** An open channel while dispatch talks: soft, wavering static with no voice. Interference, 0..1, makes it break up. */
   dispatchNoise(duration: number, interference: number) {
+    const t = this.ctx.currentTime;
+    const { hiss, level } = this.lineStatic();
+    for (let s = 0; s < duration - 0.15; s += 0.1 + Math.random() * 0.2) {
+      level.setTargetAtTime(staticLevel(interference), t + s, 0.04);
+    }
+    level.setTargetAtTime(0, t + duration - 0.15, 0.04);
+    hiss.stop(t + duration);
+  }
+
+  /** The same static with no set length. Call `waver` a few times a second, so that it follows the interference. */
+  openLine() {
+    const { hiss, level } = this.lineStatic();
+    return {
+      waver: (interference: number) => level.setTargetAtTime(staticLevel(interference), this.ctx.currentTime, 0.04),
+      close: () => {
+        level.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+        hiss.stop(this.ctx.currentTime + 0.3);
+      },
+    };
+  }
+
+  /** Silent until its level is raised. */
+  private lineStatic() {
     const t = this.ctx.currentTime;
     const hiss = this.ctx.createBufferSource();
     hiss.buffer = this.noise;
     hiss.loop = true;
     const soften = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1700 });
     const level = this.ctx.createGain();
-    const loud = 0.055 * (1 + 0.8 * interference);
     level.gain.setValueAtTime(0, t);
-    for (let s = 0; s < duration - 0.15; s += 0.1 + Math.random() * 0.2) {
-      const dropout = Math.random() < interference * 0.35;
-      level.gain.setTargetAtTime(dropout ? 0.01 : loud * (0.75 + Math.random() * 0.25), t + s, 0.04);
-    }
-    level.gain.setTargetAtTime(0, t + duration - 0.15, 0.04);
     hiss.connect(soften).connect(level).connect(this.walkie);
     hiss.start(t, Math.random());
-    hiss.stop(t + duration);
+    return { hiss, level: level.gain };
+  }
+
+  /** A footstep picked up by an open mic. `strength` 0..1. */
+  lineStep(strength: number) {
+    if (strength > 0) this.burst(this.walkie, 0.16, 800 + Math.random() * 200, 0.7 * strength, 0.01);
+  }
+
+  /** One breath, in or out, picked up by an open mic. `strength` 0..1. */
+  lineBreath(strength: number, inward: boolean) {
+    if (strength <= 0) return;
+    if (inward) this.burst(this.walkie, 0.8, 2400, 0.24 * strength, 0.5);
+    else this.burst(this.walkie, 1, 1300, 0.34 * strength, 0.25);
+  }
+
+  /** The ghost's speech over the walkie-talkie. */
+  lineVoice(duration: number) {
+    const level = new GainNode(this.ctx, { gain: 0.9 });
+    level.connect(this.walkie);
+    this.babble(level, duration);
   }
 
   /** The ghost's garbled speech: a buzz through a vowel-like filter that keeps jumping. */
@@ -266,9 +302,9 @@ export class GameAudio {
     };
   }
 
-  sting() {
+  sting(volume = 1) {
     const t = this.ctx.currentTime;
-    const out = this.fade(0.3, 2.2, 0.02);
+    const out = this.fade(0.3 * volume, 2.2, 0.02);
     out.connect(this.master);
     for (const freq of [233, 247, 349, 370, 988, 1047]) {
       const osc = this.ctx.createOscillator();
@@ -281,7 +317,7 @@ export class GameAudio {
       osc.start(t);
       osc.stop(t + 2.2);
     }
-    this.drop(this.master, 110, 30, 1.2, 0.8);
+    this.drop(this.master, 110, 30, 1.2, 0.8 * volume);
   }
 
   private startAmbience() {
@@ -384,4 +420,10 @@ export class GameAudio {
     osc.start(t);
     osc.stop(t + duration);
   }
+}
+
+/** How loud the static is at a moment. It wavers, and interference makes it louder and drops it out. */
+function staticLevel(interference: number) {
+  if (Math.random() < interference * 0.35) return 0.01;
+  return 0.055 * (1 + 0.8 * interference) * (0.75 + Math.random() * 0.25);
 }

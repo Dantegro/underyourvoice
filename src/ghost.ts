@@ -82,8 +82,15 @@ const MIN_PAUSE = 2;
 const MAX_PAUSE = 5;
 const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
-const STEP_LENGTH = 0.7;
+export const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
+/** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
+const WARNING = 3;
+const WARNING_HOLDS = 4;
+/** Before it tries again if the chance never came. */
+const WARNED_FOR_NOTHING = 20;
+/** How loud the sting is for them. */
+const WARNED_VOLUME = 0.5;
 /** How much of an action's cost counts toward pressure when the player missed it. */
 const MISSED = 0.4;
 
@@ -124,6 +131,8 @@ export class Ghost {
   isStepping = false;
   private dwell = 5;
   private nextDecision = 0;
+  /** What it's about to do, once the player has had their warning. */
+  private pending: { action: Action; at: number } | null = null;
   private readyAt = new Map<ActionName, number>();
   private seenFor = 0;
   private glimpsedFor = 0;
@@ -194,9 +203,17 @@ export class Ghost {
       this.updateManifestation(dt);
       return;
     }
-    this.move(dt);
+    // It holds still while the player is being warned.
+    if (this.pending) this.updatePending(this.pending);
+    else this.move(dt);
     this.lastIn.set(this.room, clock.time);
-    if (clock.time >= this.nextDecision) this.decide();
+    if (!this.pending && !this.manifested && clock.time >= this.nextDecision) this.decide();
+  }
+
+  /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
+  get scareIn() {
+    if (this.manifested) return 0;
+    return this.pending ? Math.max(0, this.pending.at - this.world.clock.time) : null;
   }
 
   walkTo(room: Room, audible = false) {
@@ -344,9 +361,29 @@ export class Ghost {
     this.lastScores = ACTIONS.map((a, i) => ({ name: a.name, score: scores[i] }));
     const choice = weighted<Action | null>([...ACTIONS, null], [...scores, idle]);
     if (!choice) return;
-    this.perform(choice);
+    if (choice.startles && this.world.warnsOfScares) this.pending = { action: choice, at: now + WARNING };
+    else this.act(choice);
+  }
+
+  /** Goes ahead once the warning is over, as soon as it still can. */
+  private updatePending({ action, at }: { action: Action; at: number }) {
+    const now = this.world.clock.time;
+    this.isStepping = false;
+    if (now < at) return;
+    if (action.score(this) > 0) {
+      this.pending = null;
+      this.act(action);
+    } else if (now > at + WARNING_HOLDS) {
+      this.pending = null;
+      this.readyAt.set(action.name, now + WARNED_FOR_NOTHING);
+    }
+  }
+
+  private act(action: Action) {
+    const now = this.world.clock.time;
+    this.perform(action);
     if (Math.random() < PILE_UP_CHANCE) this.nextDecision = now + 1 + Math.random() * 2.5;
-    else this.nextDecision += MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE);
+    else this.nextDecision = Math.max(now, this.nextDecision) + MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE);
   }
 
   private perform(action: Action) {
@@ -414,7 +451,7 @@ export class Ghost {
       this.glimpsedFor += dt;
     } else if (visible) {
       if (this.seenFor === 0) {
-        audio.sting();
+        audio.sting(this.world.warnsOfScares ? WARNED_VOLUME : 1);
         const room = this.room.name;
         const where = watching ? `outside the ${room} window` : `in the ${room}`;
         const text = vary("note figure", [

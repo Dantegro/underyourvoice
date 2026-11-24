@@ -9,6 +9,7 @@ import type { Notebook } from "./notebook";
 import type { Past } from "./past";
 import type { Player } from "./player";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import type { Walkie } from "./walkie";
 import type { HouseWindow } from "./window";
 
 /** How well something has to carry to be noticed in silence, and how much more per unit of din. */
@@ -43,6 +44,9 @@ export class World {
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
+  walkie!: Walkie;
+  /** The player wants to be told before the ghost shows itself. */
+  warnsOfScares = false;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();

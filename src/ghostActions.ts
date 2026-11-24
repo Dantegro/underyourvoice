@@ -4,7 +4,7 @@ import type { Room } from "./house";
 import type { EntryKind } from "./notebook";
 import { vary } from "./vary";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch";
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch";
 
 export interface Action {
   name: ActionName;
@@ -12,6 +12,8 @@ export interface Action {
   cost: number;
   /** Seconds before it can be chosen again. */
   cooldown: number;
+  /** It shows itself, which players can ask to be warned of. */
+  startles?: boolean;
   /** How fitting it is right now. 0 means impossible. */
   score(g: Ghost): number;
   /** Does it, and reports what there was to notice. Null when there's nothing, or it's reported later. */
@@ -199,6 +201,27 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    name: "walkie",
+    cost: 0.35,
+    cooldown: 150,
+    score: (g) => {
+      const { walkie } = g.world;
+      if (g.agitation < 0.3 || g.playerDistance > 6 || !walkie.canBreakIn) return 0;
+      return (walkie.isListening ? 2 : 0.6) * g.agitation;
+    },
+    run: (g) => {
+      const duration = g.world.walkie.breakIn();
+      const heard = note(
+        g,
+        "walkie",
+        "walkie",
+        ["Heard a voice on my walkie-talkie. Not dispatch", "Something spoke on my walkie-talkie", "My walkie-talkie came on. That wasn't dispatch"],
+        ["That voice on my walkie-talkie again", "My walkie-talkie again. Not dispatch"],
+      );
+      return { at: g.world.player.position, heard, sound: 1.5, ending: { after: duration + 0.2 } };
+    },
+  },
+  {
     name: "throw",
     cost: 0.3,
     cooldown: 35,
@@ -331,6 +354,7 @@ export const ACTIONS: Action[] = [
     name: "watch",
     cost: 0.8,
     cooldown: 90,
+    startles: true,
     score: (g) => {
       const window = nearestWindow(g);
       if (!window || g.agitation < 0.2 || !g.canWatchThrough(window)) return 0;
@@ -346,6 +370,7 @@ export const ACTIONS: Action[] = [
     name: "appear",
     cost: 0.9,
     cooldown: 90,
+    startles: true,
     score: (g) => {
       const d = g.playerDistance;
       if (g.agitation < 0.35 || d < 2.5 || d > 9 || !g.room.isClear(g.position)) return 0;

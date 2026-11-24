@@ -2,6 +2,7 @@ import { Color3, Color4, DefaultRenderingPipeline, Engine, HemisphericLight, Sce
 import { GameAudio } from "./audio";
 import { Clock } from "./clock";
 import { DebugOverlay } from "./debug";
+import { describeVisit } from "./details";
 import { Door } from "./door";
 import { buildFigure } from "./figure";
 import { Ghost } from "./ghost";
@@ -14,6 +15,7 @@ import { rollPast } from "./past";
 import { Player } from "./player";
 import { buildProps } from "./props";
 import { RoomNames } from "./roomNames";
+import { ScareWarning } from "./scareWarning";
 import { leaveSigns } from "./signs";
 import { leaveTraces } from "./traces";
 import { vary } from "./vary";
@@ -24,6 +26,10 @@ import { World } from "./world";
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const hint = document.getElementById("hint")!;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
+const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
+const showControls = document.getElementById("show-controls") as HTMLButtonElement;
+const reveal = document.getElementById("reveal") as HTMLInputElement;
+const details = document.getElementById("details")!;
 
 const engine = new Engine(canvas, true);
 const scene = new Scene(engine);
@@ -50,15 +56,17 @@ const figure = buildFigure(scene);
 const ghost = new Ghost(world, figure.root);
 world.past = rollPast(ghost);
 leaveTraces(world, world.past);
-leaveSigns(world, ghost);
+const signs = leaveSigns(world, ghost);
 buildAdditions(house);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
+const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 
 const moon = buildOutside(scene);
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
+world.walkie = walkie;
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const casters = [...house.meshes, ...solid, ...world.windows.flatMap((w) => w.frames), ...figure.meshes];
 for (const [size, light] of [[1024, player.flashlight], [2048, moon]] as const) {
@@ -91,15 +99,34 @@ function simulate(dt: number) {
   notebook.update();
   walkie.update(dt);
   roomNames.update();
+  scareWarning.update();
   debug.update();
 }
 
 // The game runs only while it has the mouse: Escape or switching windows pauses everything, sound included.
 let playing = false;
 let ended = false;
+function toggleControls(show: boolean) {
+  hint.classList.toggle("controls", show);
+  showControls.textContent = show ? "Hide controls" : "Show controls";
+}
+function updateDetails() {
+  details.hidden = !reveal.checked;
+  if (reveal.checked) details.textContent = describeVisit(world, ghost, walkie.dispatch, signs);
+}
+reveal.checked = localStorage.getItem("reveal") === "true";
+reveal.addEventListener("change", () => {
+  updateDetails();
+  localStorage.setItem("reveal", String(reveal.checked));
+});
+showControls.addEventListener("click", () => toggleControls(!hint.classList.contains("controls")));
 function setPlaying(value: boolean) {
   playing = value;
   hint.hidden = playing || ended;
+  // From the first pause on, the controls are only there when asked for.
+  if (playing) hint.classList.add("paused");
+  toggleControls(false);
+  updateDetails();
   player.setActive(playing);
   void (playing ? audio.resume() : audio.suspend());
 }
@@ -174,6 +201,13 @@ applySensitivity();
 sensitivity.addEventListener("input", () => {
   applySensitivity();
   localStorage.setItem("sensitivity", sensitivity.value);
+});
+
+warnScares.checked = localStorage.getItem("warnScares") === "true";
+world.warnsOfScares = warnScares.checked;
+warnScares.addEventListener("change", () => {
+  world.warnsOfScares = warnScares.checked;
+  localStorage.setItem("warnScares", String(warnScares.checked));
 });
 
 /** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
