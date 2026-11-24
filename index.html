@@ -90,6 +90,19 @@
       #menu.title.quick #gate { transition-duration: 1s, 0s; }
       @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
       @keyframes rise-in-place { from { opacity: 0; } }
+      /* What's in front of their eyes while they hide. It stays put as they turn. */
+      #hide { --turn: 0; --tip: 0; --air: 1; position: fixed; inset: -20%; pointer-events: none; opacity: 0; }
+      #hide::after { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side, #0000 20%, #000 75%); opacity: calc(0.9 - 0.9 * var(--air)); }
+      #hide[data-kind="wardrobe"] {
+        background: linear-gradient(90deg, #000 0 32%, #0000 32.5% 48.9%, #000 49.2% 50.8%, #0000 51.1% 67.5%, #000 68% 100%), repeating-linear-gradient(#000 0 3.4vh, #0000 4.2vh 7vh, #000 7.8vh 8.4vh);
+        transform: translate(calc(var(--turn) * -38vw), calc(var(--tip) * -60vh)); filter: blur(2px);
+      }
+      #hide[data-kind="wardrobe"], #hide[data-kind="coats"] { left: -60%; right: -60%; }
+      #hide[data-kind="bed"] { background: linear-gradient(#000 24%, #000c 34%, #0000 42%, #0000 66%, #000a 80%); transform: translateY(calc(var(--tip) * -60vh)); }
+      #hide[data-kind="coats"] {
+        background: radial-gradient(11% 75% at 33% 62%, #000 70%, #0000 100%), radial-gradient(9% 80% at 70% 55%, #000 72%, #0000 100%), linear-gradient(90deg, #000 22%, #0000 30%, #0000 72%, #000 80%);
+        transform: translateX(calc(var(--turn) * -20vw)); filter: blur(5px);
+      }
       /* They're in: the picture comes up out of black. */
       #veil { position: fixed; inset: 0; z-index: 9; background: #000; pointer-events: none; opacity: 0; }
       #veil.lift { animation: lift 2.2s; }
@@ -158,6 +171,7 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="hide"></div>
     <div id="veil"></div>
     <div id="menu" class="title" data-panel="">
       <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -218,7 +232,9 @@
           <dt>F</dt><dd>Flashlight</dd>
           <dt>E</dt><dd>Use, pick up or put down</dd>
           <dt>Click</dt><dd>Throw what you're holding</dd>
+          <dt>Space</dt><dd>Hidden, hold your breath</dd>
           <dt>T</dt><dd>Walkie-talkie. While your log plays, say a line isn't right</dd>
+          <dt>R</dt><dd>Radio on or off</dd>
           <dt>1 to 9</dt><dd>Choose on the walkie-talkie</dd>
           <dt>Escape</dt><dd>Pause</dd>
         </dl>

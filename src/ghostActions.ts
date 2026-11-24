@@ -13,10 +13,10 @@ import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature;
 
-/** Only done by one that wants something in particular. */
-export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
+/** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
+export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
 
 export interface Action {
   name: ActionName;
@@ -302,6 +302,18 @@ function mimicable(g: Ghost) {
   return items.sort((a, b) => likeness(b) - likeness(a))[0] ?? null;
 }
 
+/** Seconds somebody has to have been hidden for it to think it's alone. */
+const ALONE_AFTER = 7;
+/** Times they've hidden somewhere before it's in there. */
+const WAITS_AFTER = 2;
+
+/** Where they keep hiding, near it, with nobody there to see. */
+function waitable({ world, room, playerInRoom }: Ghost) {
+  const { player } = world;
+  if (playerInRoom || player.hiding) return undefined;
+  return world.hides.find((s) => s.room === room && s.known >= WAITS_AFTER && !player.canSee(s.eye));
+}
+
 const MAX_SEARCHES = 3;
 let searches = 0;
 
@@ -498,8 +510,8 @@ export const ACTIONS: Action[] = [
         walkie.addToTape(testimony.call(g, true));
         return null;
       }
-      testimony.call(g);
-      const duration = walkie.callIn();
+      const { text } = testimony.call(g);
+      const duration = walkie.callIn(text);
       const heard = note(
         g,
         "call",
@@ -554,6 +566,39 @@ export const ACTIONS: Action[] = [
         ["It was looking for me again", "It came through the house again, room by room"],
       );
       return { at: g.position, heard, sound: 1.5, sounding: () => g.isStepping, enough: 3, ending: { done: () => !g.search, after: 0.8 } };
+    },
+  },
+  {
+    // Nobody's about, as far as it knows, so it goes back to where it happened.
+    name: "alone",
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.2,
+    cooldown: 100,
+    score: (g) => {
+      const { player } = g.world;
+      if (!player.hiding || player.hiding.age < ALONE_AFTER || player.flashlight.intensity > 0 || g.playerDistance < 2.5 || player.canSee(g.head)) return 0;
+      return 0.25;
+    },
+    run: (g) => {
+      g.keepVigil(); // noted if the player sees it
+      return null;
+    },
+  },
+  {
+    // Into a place they've kept hiding, while they're elsewhere. It's there if they go to hide again.
+    name: "wait",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    cost: 0.1,
+    cooldown: 160,
+    score: (g) => (waitable(g) && !g.world.warnsOfScares ? 0.2 : 0),
+    run: (g) => {
+      const spot = waitable(g);
+      if (spot) g.lieInWait(spot);
+      return null;
     },
   },
   {
@@ -1300,6 +1345,21 @@ export const ACTIONS: Action[] = [
     score: (g) => 0.6 * (g.planLoom()?.worth ?? 0),
     run: (g) => {
       g.loom(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // In another room, far off, for the corner of their eye. Gone almost as soon as they look straight at it.
+    name: "afar",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.3,
+    cooldown: 100,
+    score: (g) => 0.4 * (g.planAfar()?.worth ?? 0),
+    run: (g) => {
+      g.standAfar(); // noted if and when the player sees it
       return null;
     },
   },

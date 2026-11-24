@@ -1,19 +1,22 @@
+import { Afar, planAfar, type AfarPlan } from "./afar";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLurk, planPane, type EmergePlan } from "./emerge";
-import { ALL, CROOKED, FROM_GROUND, type Figure } from "./figure";
+import { ALL, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
 import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, type Guises } from "./guise";
+import type { HideSpot } from "./hide";
 import type { Room, RoomName } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
 import type { Lure } from "./lure";
 import { Reflection, type ReflectionPlan } from "./mirror";
-import { Caught, drawToThem, Search, SENSES } from "./search";
+import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
 import { vary } from "./vary";
+import { Vigil } from "./vigil";
 import { WANTS } from "./wants";
 import type { World } from "./world";
 
@@ -70,7 +73,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4 },
   },
   {
     name: "playful",
@@ -120,6 +123,10 @@ const AGGRESSIVE_FLOOR = 0.6;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
 const WARNING = 3;
 const WARNING_HOLDS = 4;
+/** Seconds it waits in a place to hide. */
+const LIES_IN_WAIT = 75;
+/** How loud something has to be to it, 0..1, for it to know it isn't alone. */
+const NOT_ALONE = 0.1;
 /** How often it answers when they call and dispatch isn't there. */
 const ANSWERS = 0.6;
 /** Before it tries again if the chance never came. */
@@ -219,6 +226,8 @@ export class Ghost {
   lures = 0;
   /** It's going through the house for them. */
   search: Search | null = null;
+  /** It's in one of the places they hide. */
+  private waiting: { spot: HideSpot; until: number } | null = null;
   /** The last thing it did that the player wasn't there for and missed, as they'd have noted it. */
   missed: { note: () => string; room: Room; time: number } | null = null;
   /** It's walking out as the player, and does nothing else. */
@@ -269,6 +278,7 @@ export class Ghost {
   private lurkPlan: EmergePlan | null = null;
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
+  private afarPlan: AfarPlan | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
   private mirrorPlan: ReflectionPlan | null = null;
@@ -288,6 +298,7 @@ export class Ghost {
     this.position.copyFrom(this.favorite.randomPoint());
     this.shade = new Shade(world);
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
+    for (const spot of world.hides) spot.isTaken = () => this.isIn(spot);
   }
 
   get room() {
@@ -384,6 +395,13 @@ export class Ghost {
       if (!this.search.update(dt)) this.search = null;
       return;
     }
+    if (this.waiting) {
+      if (!this.isMoving && clock.time < this.waiting.until) {
+        this.dwell = Math.max(this.dwell, 1);
+        return;
+      }
+      this.waiting = null;
+    }
     if (this.lure) {
       // It does nothing else meanwhile, and goes nowhere else.
       this.dwell = Math.max(this.dwell, 1);
@@ -432,10 +450,18 @@ export class Ghost {
     this.stepped = 0;
   }
 
-  /** Silently, to one spot. */
-  creepTo(room: Room, at: Vector3) {
-    this.path = [...this.route(room).slice(0, -1), at];
-    this.audible = false;
+  /** To one spot, silently unless it doesn't care. */
+  creepTo(room: Room, at: Vector3, audible = false) {
+    this.path = [...this.route(room).slice(0, -1), at.clone()];
+    this.audible = audible;
+    this.stepped = 0;
+  }
+
+  /** The doors it's going through. */
+  openDoors() {
+    for (const door of this.world.doors) {
+      if (!door.isOpen && !door.isMoving && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) < 0.9) door.open();
+    }
   }
 
   /** To the front door, by these, for anyone to hear. */
@@ -472,10 +498,7 @@ export class Ghost {
 
   /** They've called, and dispatch isn't there. It may be. */
   answerForDispatch() {
-    const action = this.actions.find((a) => a.name === "lure");
-    if (!action || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0 || Math.random() > ANSWERS) return false;
-    this.perform(action);
-    return true;
+    return Math.random() < ANSWERS && this.tryTo("lure");
   }
 
   /** They did as they were told. */
@@ -658,6 +681,16 @@ export class Ghost {
     this.startGlimpse(new Loom(this.world, this.figure, this.loomPlan));
   }
 
+  planAfar() {
+    return (this.afarPlan = planAfar(this.world, this.room, this.position));
+  }
+
+  standAfar() {
+    if (!this.afarPlan) return;
+    this.position.copyFrom(this.afarPlan.at);
+    this.startGlimpse(new Afar(this.world, this.figure, this.afarPlan));
+  }
+
   planBehind() {
     return (this.behindPlan = planBehind(this.world, this.position));
   }
@@ -692,6 +725,56 @@ export class Ghost {
   catch(at: Vector3) {
     this.position.copyFrom(at);
     this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume));
+  }
+
+  /** Right in front of them, if it can be seen there. */
+  catchInFront() {
+    const at = Math.random() < this.world.visibility ? inFrontOf(this.world) : null;
+    if (at) this.catch(at);
+    return at !== null;
+  }
+
+  /** In a place they've kept hiding, for them to come back to. */
+  lieInWait(spot: HideSpot) {
+    this.halt();
+    this.position.set(spot.front.x, 0, spot.front.z);
+    this.waiting = { spot, until: this.world.clock.time + LIES_IN_WAIT };
+  }
+
+  /** They've gone to hide, and it's there. */
+  private isIn(spot: HideSpot) {
+    const isCoat = spot.kind === "coats" && this.glimpse instanceof Guise && this.glimpse.thing.likeness.kind === "coat";
+    if ((this.waiting?.spot !== spot && !isCoat) || this.world.warnsOfScares || this.search) return false;
+    this.glimpse?.stop?.();
+    this.glimpse = null;
+    this.waiting = null;
+    this.agitation = Math.max(0, this.agitation - 0.3);
+    this.world.hold.add("found");
+    const { x, y, z } = spot.eye;
+    const at = new Vector3(x, spot.kind === "bed" ? y - HEAD_HEIGHT : 0, z);
+    this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume, true));
+    this.position.set(spot.front.x, 0, spot.front.z);
+    return true;
+  }
+
+  /** Alone, as far as it knows. */
+  keepVigil() {
+    const path = this.route(this.world.past.place);
+    this.startGlimpse(new Vigil(this.world, this, this.figure, path));
+  }
+
+  /** Does it now if it can, out of turn. */
+  tryTo(name: ActionName) {
+    const action = this.actions.find((a) => a.name === name);
+    if (!action || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0) return false;
+    this.perform(action);
+    return true;
+  }
+
+  /** It could be talking to dispatch as them. */
+  get canAnswerForThem() {
+    const { hold, player } = this.world;
+    return hold.stage > 0 && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && this.playerDistance > 2;
   }
 
   startSearch() {
@@ -755,9 +838,25 @@ export class Ghost {
     // Outside there's nothing written. They're on their own with it.
     if (!this.world.isIndoors(this.world.player.position)) return this.world.heart.frighten(OUTSIDE_FRIGHT);
     const { name } = glimpse.room;
-    if (glimpse instanceof Caught) {
+    if (glimpse instanceof Vigil) {
+      const { place } = this.world.past;
+      if (glimpse.wasFollowed) {
+        const isHere = place === this.world.player.room;
+        const text = isHere ? vary("note vigil here", [`It came into the ${place.name} and stood there, by itself. It didn't know I was watching`, `It thought it was alone in the ${place.name}. It hung its head`]) : vary("note vigil", [`It went to the ${place.name} by itself, and stood there. It didn't know I was watching`, `Watched it go into the ${place.name}. It hung its head`, `It thought it was alone. It went and stood in the ${place.name}`]);
+        this.noteSight(text, "alone", 3, 0.3);
+      } else {
+        const text = vary("note vigil past", ["It went right by me. It thought it was alone", "It walked past, with its head down. It didn't know I was there", "Watched it go by. It wasn't looking for anyone"]);
+        this.noteSight(text, "figure", 3, 0.3, undefined, true);
+      }
+      if (glimpse.wasDisturbed && this.world.player.hiding) this.tryTo("search");
+    } else if (glimpse instanceof Caught) {
       const { player } = this.world;
-      const text = vary("note caught", [
+      const text = glimpse.wasWaiting ? vary("note waiting", [
+        "It was in there already",
+        "Went to hide. It was hiding there",
+        "It was waiting where I hide",
+        "I went to hide, and it looked back at me",
+      ]) : vary("note caught", [
         "It found me. It was right there, with its arms out",
         `It found me in the ${name}. I could have touched it`,
         "It was looking for me. It's stopped looking",
@@ -798,6 +897,14 @@ export class Ghost {
         `It was standing in the dark in the ${name}. Looking at me`,
       ]);
       this.noteSight(text, "figure", 3, 0.8);
+    } else if (glimpse.kind === "afar") {
+      const text = vary("note afar", [
+        `Someone was standing in the ${name}, a long way off. Then there wasn't anyone`,
+        `There was somebody in the ${name}. Just standing there`,
+        `Thought I saw someone in the ${name}, out of the corner of my eye`,
+        `Somebody was watching me from the ${name}. Then they weren't there`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.5);
     } else if (glimpse instanceof Behind) {
       const text = vary("note behind", [
         `Pulled the ${name} curtain. Someone was standing right there`,
@@ -854,7 +961,7 @@ export class Ghost {
     shade.update(dt);
   }
 
-  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search", weight: number, fright: number, done?: () => boolean, moving = false) {
+  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false) {
     // Seeing somebody is always written.
     const event = { text, kind, room: this.room.name, weight: kind === "figure" ? Infinity : weight, moving };
     this.world.notebook.addOnceOver(event, { done, after: 0.6 });
@@ -922,6 +1029,7 @@ export class Ghost {
     if (heard < 0.1) return;
     this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
     if (this.search) return this.search.hear(at, heard);
+    if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
     if (this.isShowing || this.lure || this.goingOut || Math.random() > heard * 1.5) return;
     const room = this.world.roomAt(at);
     if (this.temperament.approach >= 1) this.walkTo(room);
@@ -1043,7 +1151,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "behind" || kind === "pass" || kind === "mirror" || kind === "shadow") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "behind" || kind === "pass" || kind === "mirror" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0 } = omen;
     const seen = omen.seen && this.isSeenClearly(omen.at, sight);
     const audible = omen.sounding ? omen.sounding() : starting;

@@ -1,7 +1,8 @@
 import { Vector3 } from "./babylon";
-import { ALL, CROOKED, type Figure } from "./figure";
+import { ALL, CROOKED, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
+import type { Hiding, HideSpot } from "./hide";
 import type { Room } from "./house";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -53,6 +54,27 @@ const GOES_TO = 0.12;
 /** A noise made this near them is theirs. */
 const THEIRS = 1.6;
 
+/** Hidden, how loud their breathing is to it, and from how far off, and what's left of a pounding heart. */
+const BREATHING = 0.5;
+const BREATH_HEARD = 3.2;
+const MUFFLED = 0.75;
+/** A light on in there. */
+const GIVEAWAY = 0.35;
+/** How often it looks in one of the places to hide in a room, more for each time it knows they have, and if it has something. */
+const LOOKS_IN = 0.35;
+const KNOWN = 0.25;
+const ONTO = 0.4;
+/** And for a noise from inside with it standing there. */
+const HEARD_THERE = 0.6;
+/** Seconds it's at it, and how soon that gives them away, per second, more for each time. */
+const AT_IT = [2.6, 3.6];
+const LEAKS = 0.2;
+const LEAKS_KNOWN = 0.6;
+/** How often it sits down on the bed, for how long, and how soon that does. */
+const SITS = 0.4;
+const SITS_FOR = [6, 9];
+const SITTING = 0.15;
+
 /** Seconds from finding them to being there. */
 const RUSHES = 1.3;
 const STEP_GAP = 0.2;
@@ -90,6 +112,11 @@ export class Search {
   /** When it'll be on them. */
   private arrivesAt: number | null = null;
   private wasCloseBy = false;
+  /** It's on its way to look in there, or at it. */
+  private checking: { spot: HideSpot; isThere: boolean; leaks: number } | null = null;
+  private readonly checked = new Set<HideSpot>();
+  /** It heard somebody in there. */
+  private onto: HideSpot | null = null;
 
   constructor(
     private world: World,
@@ -114,9 +141,22 @@ export class Search {
     const { player } = this.world;
     if (Vector3.Distance(at, player.position) < THEIRS) this.notice += NOISE * heard * this.keenness("sound");
     if (heard < GOES_TO) return;
+    // A voice in a wardrobe is all it needs.
+    const spot = Vector3.Distance(at, player.position) < THEIRS ? player.hiding?.spot : undefined;
+    if (spot) {
+      if (this.checking?.isThere && this.checking.spot === spot) {
+        this.notice += HEARD_THERE;
+        return;
+      }
+      this.checked.delete(spot);
+      this.onto = spot;
+    }
     const room = this.world.roomAt(at);
     this.looked.delete(room);
-    if (room !== this.goal || this.until > 0) this.go(room);
+    if (room !== this.goal || this.until > 0) {
+      this.checking = null;
+      this.go(room);
+    }
   }
 
   /** False once it's over, whether or not it found them. */
@@ -137,14 +177,17 @@ export class Search {
       return true;
     }
     if (this.until === 0) {
-      this.openDoors();
-      if (this.notice > SUSPECTS && ghost.playerDistance < SEES) this.stop(STOPS_FOR);
+      ghost.openDoors();
+      if (this.checking && !ghost.isMoving) this.lookIn(this.checking);
+      else if (this.notice > SUSPECTS && ghost.playerDistance < SEES) this.stop(STOPS_FOR);
       else if (!ghost.isMoving) this.stop(between(LOOKS_FOR));
       return true;
     }
     if (ghost.playerInRoom && world.canHear(ghost.head, 1.1, false)) this.wasCloseBy = true;
     if (now < this.until) return true;
+    if (!this.checking && this.startChecking()) return true;
     this.noteUnfound();
+    this.checking = null;
     const arrived = ghost.room === this.goal;
     if (arrived && (--this.roomsLeft <= 0 || now > this.endsAt)) return this.giveUp();
     this.go(arrived ? this.next() : this.goal);
@@ -186,12 +229,41 @@ export class Search {
     return choices[Math.floor(Math.random() * choices.length)];
   }
 
-  private openDoors() {
-    const { position } = this.ghost;
-    for (const door of this.world.doors) {
-      if (!door.isOpen && !door.isMoving && Math.hypot(door.center.x - position.x, door.center.z - position.z) < 0.9) door.open();
+  /** Goes to look in one of the places to hide here, whether or not they're in it. */
+  private startChecking() {
+    const { ghost } = this;
+    const onto = this.notice > SUSPECTS / 2 ? ONTO : 0;
+    const spots = this.world.hides.filter((s) => s.room === ghost.room && !this.checked.has(s)).sort((a, b) => b.known - a.known || Math.random() - 0.5);
+    const spot = spots.find((s) => s === this.onto || Math.random() < LOOKS_IN + KNOWN * s.known + onto);
+    if (!spot) return false;
+    this.onto = null;
+    this.checked.add(spot);
+    this.checking = { spot, isThere: false, leaks: 0 };
+    this.until = 0;
+    ghost.creepTo(ghost.room, spot.front, true);
+    return true;
+  }
+
+  /** Right up to it. */
+  private lookIn(checking: NonNullable<Search["checking"]>) {
+    const { audio, clock } = this.world;
+    const { spot } = checking;
+    checking.isThere = true;
+    const sits = spot.kind === "bed" && Math.random() < SITS;
+    checking.leaks = sits ? SITTING : LEAKS * (1 + LEAKS_KNOWN * spot.known);
+    this.stop(between(sits ? SITS_FOR : AT_IT));
+    if (sits) {
+      // Over them.
+      this.ghost.position.set(spot.eye.x - 0.2, 0, spot.eye.z);
+      audio.groan(spot.eye);
+      clock.after(0.5, () => audio.rock(spot.eye, 1));
+    } else if (spot.kind === "wardrobe") {
+      clock.after(0.5, () => audio.scratch(spot.eye));
+    } else {
+      clock.after(0.4, () => audio.swish(spot.eye));
     }
   }
+
 
   private keenness(sense: Sense) {
     return this.ghost.sense === sense ? KEEN : DULL;
@@ -201,6 +273,7 @@ export class Search {
   private exposure() {
     const { ghost, world } = this;
     const { player, heart } = world;
+    if (player.hiding?.isIn) return this.hiddenExposure(player.hiding);
     const distance = ghost.playerDistance;
     const isInSight = player.hasLineOfSight(ghost.head);
     const beam = player.flashlight.intensity > 0;
@@ -214,6 +287,21 @@ export class Search {
     const felt = POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
     const touch = isInSight && distance < TOUCHES ? TOUCHED : 0;
     return light * this.keenness("light") + sound * this.keenness("sound") + felt * this.keenness("heart") + touch;
+  }
+
+  /** Hidden, it's mostly their breath. */
+  private hiddenExposure({ spot, breath }: Hiding) {
+    const { ghost, world, checking } = this;
+    const { player, heart } = world;
+    const distance = ghost.playerDistance;
+    const isNear = ghost.playerInRoom || player.hasLineOfSight(ghost.head);
+    const beam = isNear && player.flashlight.intensity > 0 ? GIVEAWAY : 0;
+    const seen = ghost.playerInRoom && distance < SEES ? LAMP * player.room.shining * spot.place.shows : 0;
+    const heard = BREATHING * breath * Math.max(0, 1 - distance / BREATH_HEARD);
+    const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
+    const felt = MUFFLED * POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
+    const leaks = checking?.isThere && checking.spot === spot ? checking.leaks : 0;
+    return Math.max(beam, seen) * this.keenness("light") + heard * this.keenness("sound") + felt * this.keenness("heart") + leaks;
   }
 
   /** The light goes, and it comes. */
@@ -238,25 +326,14 @@ export class Search {
     ghost.agitation = Math.max(0, ghost.agitation - CALMS);
     testimony.heartKnown = Math.min(1, testimony.heartKnown + LEARNS);
     hold.add("found");
-    const at = Math.random() < world.visibility ? this.inFront() : null;
-    if (at) return ghost.catch(at);
+    if (player.hiding) player.hiding.spot.known++;
+    if (ghost.catchInFront()) return;
     // Nowhere to be seen from, so only at their ear.
     audio.breath(player.position.subtract(player.forward.scale(0.3)), true);
     audio.whisper(player.position.subtract(player.forward.scale(0.3)));
     world.heart.frighten(0.8);
     const text = vary("note found", ["It found me. It was at my ear", "It found me in the dark. I felt it breathe", "It came straight to me"]);
     ghost.noteSight(text, "search", 2.5, 0);
-  }
-
-  /** Where its feet would be, for its face to be right in front of theirs. */
-  private inFront() {
-    const { player } = this.world;
-    const ahead = new Vector3(player.forward.x, 0, player.forward.z).normalize();
-    for (const distance of IN_FRONT) {
-      const head = player.position.add(ahead.scale(distance + 0.15));
-      if (player.hasLineOfSight(head) && player.hasLineOfSight(head.add(new Vector3(0, -0.5, 0)))) return new Vector3(player.position.x, 0, player.position.z).addInPlace(ahead.scale(distance));
-    }
-    return null;
   }
 
   private giveUp() {
@@ -270,7 +347,12 @@ export class Search {
   private noteUnfound() {
     if (!this.wasCloseBy) return;
     this.wasCloseBy = false;
-    const text = vary("note unfound", ["It came in, and stood there, and went. I didn't breathe", "It was in here with me, looking", "It stood there and listened. So did I"]);
+    const { hiding } = this.world.player;
+    const text = hiding && this.checking?.spot === hiding.spot ? vary("note looked in", [
+      "It was right there. It didn't find me",
+      `It came up to where I was, ${hiding.spot.place.where}. It went away again`,
+      "I kept still, and it stood there, and it left",
+    ]) : vary("note unfound", ["It came in, and stood there, and went. I didn't breathe", "It was in here with me, looking", "It stood there and listened. So did I"]);
     this.ghost.noteSight(text, "search", 2.5, 0.15);
   }
 
@@ -285,6 +367,18 @@ export class Search {
   }
 }
 
+/** Where its feet would be, for its face to be right in front of theirs. On the floor, if that's where theirs is. */
+export function inFrontOf({ player }: World) {
+  const ahead = new Vector3(player.forward.x, 0, player.forward.z).normalize();
+  const isLow = player.position.y < 1;
+  for (const distance of IN_FRONT) {
+    const head = player.position.add(ahead.scale(distance + 0.15));
+    if (!player.hasLineOfSight(head) || (!isLow && !player.hasLineOfSight(head.add(new Vector3(0, -0.5, 0))))) continue;
+    return new Vector3(player.position.x, isLow ? player.position.y - HEAD_HEIGHT : 0, player.position.z).addInPlace(ahead.scale(distance));
+  }
+  return null;
+}
+
 /** Right in front of them as the light stutters, with its arms out. */
 export class Caught implements Glimpse {
   readonly kind = "caught";
@@ -294,11 +388,13 @@ export class Caught implements Glimpse {
   private readonly toward: Vector3;
 
   constructor(
-    world: World,
+    private world: World,
     private figure: Figure,
     private at: Vector3,
     /** Of its sting. */
     volume: number,
+    /** It was there already, and they went to it. */
+    readonly wasWaiting = false,
   ) {
     const { audio, heart, hold, player } = world;
     this.room = player.room;
@@ -308,7 +404,7 @@ export class Caught implements Glimpse {
     figure.stature = 1 + 0.06 * Math.random();
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random()));
     figure.reach(REACHES, REACHES * (0.75 + 0.25 * Math.random()));
-    figure.show({ tail: ALL, firm: FIRM });
+    figure.show({ tail: at.y < -1 ? HEAD_ONLY : ALL, firm: FIRM });
     player.flicker.start(SHOWS_FOR, GONE_DARK);
     if (this.room.lit) this.room.flicker.start(SHOWS_FOR, GONE_DARK);
     audio.sting(volume);
@@ -327,6 +423,8 @@ export class Caught implements Glimpse {
     figure.redEyes = true;
     figure.root.position.copyFrom(this.at).addInPlace(this.toward.scale(NEARER * Math.min(1, this.age / SHOWS_FOR)));
     if (this.age < SHOWS_FOR) return true;
+    // There's nothing left to hide from.
+    this.world.player.hiding?.leave();
     figure.hide();
     return false;
   }

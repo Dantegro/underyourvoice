@@ -28,3 +28,6 @@ make it so that some ghosts are more sensitive to light and can tell where u are
 
 
 add animation of ghost peaking on top of the closet
+
+
+MAKE EVEYRHTIGN APEPAR MORE LIKE ON YOUR 2ND MONITOR - night light filter (more red / green ish) by 25%, and increase the grain by 10%

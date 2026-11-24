@@ -246,6 +246,24 @@ export class GameAudio {
     else this.burst(this.at(at), 1.3, 1200, 1.2, 0.3);
   }
 
+  /** The player's own, kept as quiet as they can. `strength` 0..1. */
+  ownBreath(strength: number, inward: boolean) {
+    if (inward) this.burst(this.master, 0.9, 1900, 0.075 * strength, 0.4);
+    else this.burst(this.master, 1.1, 1050, 0.11 * strength, 0.2);
+  }
+
+  /** Having to breathe. */
+  gasp(strength: number) {
+    this.burst(this.master, 0.45, 2600, 0.1 + 0.28 * strength, 0.06);
+  }
+
+  /** Somebody talking, in another room or in this one. */
+  mutter(at: Vector3, duration: number) {
+    const level = new GainNode(this.ctx, { gain: 0.55 });
+    level.connect(this.at(at, duration + 1));
+    this.babble(level, duration);
+  }
+
   impact(at: Vector3, strength: number, material: Material = "wood") {
     this.play(`impact ${material}`, this.at(at), { strength, pitch: 1.06 - 0.1 * strength });
   }

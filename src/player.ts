@@ -1,6 +1,7 @@
 import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { between } from "./acoustics";
 import { Flicker } from "./clock";
+import { Hiding, type HideSpot } from "./hide";
 import { BARRIER } from "./house";
 import type { Item } from "./props";
 import { drawBeam, drawTexture } from "./textures";
@@ -10,6 +11,9 @@ const REACH = 2;
 const STRIDE = 1.05;
 const WALK_SPEED = 0.35;
 const SPRINT_SPEED = 0.62;
+/** The share of that left, walking or running, with the radio in hand and while talking into it. */
+const RADIO_IN_HAND = 0.9;
+const RADIO_TALKING = 0.8;
 /** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */
 const FLASHLIGHT_INTENSITY = 1.7;
 /**
@@ -42,6 +46,8 @@ export class Player {
   enteredAt: number | null = null;
   private active = false;
   sprinting = false;
+  /** Where they're hidden, if they are. */
+  hiding: Hiding | null = null;
   private held: Item | null = null;
   private aimedAt: Interactable | undefined;
   private lastStep: Vector3;
@@ -107,9 +113,11 @@ export class Player {
       if (!this.active) return;
       const down = type === KeyboardEventTypes.KEYDOWN;
       if (event.code === "ShiftLeft") this.sprinting = down;
+      if (event.code === "Space" && !down) this.hiding?.letGo();
       if (!down || event.repeat) return;
       if (event.code === "KeyF") this.toggleFlashlight();
       if (event.code === "KeyE") this.use();
+      if (event.code === "Space") this.hiding?.holdBreath();
     });
   }
 
@@ -137,6 +145,7 @@ export class Player {
   setActive(active: boolean) {
     this.active = active;
     this.sprinting = false;
+    this.hiding?.letGo();
     if (active) this.camera.attachControl(true);
     else this.camera.detachControl();
   }
@@ -204,9 +213,15 @@ export class Player {
   }
 
   update(dt: number) {
-    const { scene, audio } = this.world;
-    this.camera.speed = this.sprinting ? SPRINT_SPEED : WALK_SPEED;
-    this.followGround(dt);
+    const { scene, audio, walkie } = this.world;
+    const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
+    this.camera.speed = (this.sprinting ? SPRINT_SPEED : WALK_SPEED) * slowed;
+    if (this.hiding) {
+      this.camera.speed = 0;
+      if (!this.hiding.update(dt)) this.hiding = null;
+    } else {
+      this.followGround(dt);
+    }
     this.updateBounce(dt);
     audio.updateListener(this.camera);
 
@@ -215,8 +230,9 @@ export class Player {
     const hit = scene.pickWithRay(this.camera.getForwardRay(REACH))?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     const label = this.held ? "Drop   [Click] Throw" : this.aimedAt?.label();
-    this.prompt.hidden = !label;
-    if (label) this.prompt.textContent = `[E] ${label}`;
+    const prompt = this.hiding ? this.hiding.prompt : label && `[E] ${label}`;
+    this.prompt.hidden = !prompt;
+    if (prompt) this.prompt.textContent = prompt;
 
     if (this.held) {
       const target = this.holdPoint();
@@ -227,6 +243,7 @@ export class Player {
       Vector3.LerpToRef(this.held.mesh.position, target, follow, this.held.mesh.position);
     }
 
+    if (this.hiding) this.lastStep.copyFrom(this.camera.position);
     if (Vector3.Distance(this.camera.position, this.lastStep) > STRIDE) {
       this.lastStep.copyFrom(this.camera.position);
       audio.footstep(this.sprinting);
@@ -248,8 +265,13 @@ export class Player {
     camera.ellipsoidOffset.y -= change;
   }
 
+  hide(spot: HideSpot) {
+    this.hiding ??= new Hiding(this.world, spot, this.camera);
+  }
+
   private use() {
-    if (this.held) this.releaseHeld(Vector3.Zero());
+    if (this.hiding) this.hiding.leave();
+    else if (this.held) this.releaseHeld(Vector3.Zero());
     else if (this.aimedAt) {
       this.used.set(this.aimedAt, this.world.clock.time);
       this.aimedAt.interact();

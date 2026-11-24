@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Door } from "./door";
 import type { Ghost } from "./ghost";
+import type { HideSpot } from "./hide";
 import type { Room, RoomName } from "./house";
 import type { Item } from "./props";
 import type { Curtain, HouseWindow } from "./window";
@@ -121,6 +122,11 @@ export class Habits {
     this.lastThrow = { item, time: this.world.clock.time };
   }
 
+  /** They've hidden there. */
+  hid(spot: HideSpot) {
+    if (this.isNoticed) spot.known++;
+  }
+
   get drawsCurtains() {
     return this.keepsShut(this.curtains);
   }
@@ -181,6 +187,7 @@ export class Habits {
     const doors = this.shutsDoors ? "shuts doors" : this.leavesDoors ? "leaves doors" : null;
     const lamps = this.world.rooms.filter((r) => this.alwaysLights(r)).map((r) => r.name);
     const stood = this.spots.filter((s) => s.seconds >= STOOD).map((s) => s.room.name);
+    const hidden = this.world.hides.filter((h) => h.known > 0).map((h) => `${h.place.where} (${h.known})`);
     return [
       doors ?? `doors ${this.shut} shut, ${this.left} left`,
       lamps.length > 0 && `lights the ${lamps.join(", ")}`,
@@ -188,6 +195,7 @@ export class Habits {
       this.drawsCurtains && "draws curtains",
       this.shutsWindows && "shuts windows",
       this.throwsThings && "throws things",
+      hidden.length > 0 && `hides ${hidden.join(", ")}`,
       stood.length > 0 && `stands in the ${[...new Set(stood)].join(", ")}`,
     ]
       .filter(Boolean)

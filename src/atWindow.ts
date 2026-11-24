@@ -121,7 +121,7 @@ export class Behind implements Glimpse {
   }
 
   update(dt: number, looking: boolean) {
-    const { plan, world, figure } = this;
+    const { plan, world } = this;
     const { curtain, isOpen } = plan.window;
     this.age += dt;
     const left = world.player.room !== this.room || !world.isIndoors(world.player.position);

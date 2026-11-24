@@ -4,11 +4,11 @@ import type { Room } from "./house";
 import { vary } from "./vary";
 import type { World } from "./world";
 
-/** What it can talk the player into, in dispatch's voice: putting out their light, standing still, or coming to it. */
-export type Ask = "light" | "still" | "come";
+/** What it can talk the player into, in dispatch's voice: putting out their light, standing still, coming to it, or out. */
+export type Ask = "light" | "still" | "come" | "out";
 
 /** Seconds it waits for them to do it. */
-const PATIENCE: Record<Ask, number> = { light: 25, still: 20, come: 45 };
+const PATIENCE: Record<Ask, number> = { light: 25, still: 20, come: 45, out: 30 };
 /** Seconds the player has to have been doing it, so that a pause for breath isn't a yes. */
 const MEANT_IT = 1.5;
 const REPLAN = 0.7;
@@ -17,9 +17,12 @@ const THERE = 0.25;
 /** How far into the room they have to be. */
 const WELL_IN = 0.7;
 const HELD_FOR = 6;
+/** How near it has to have got to be there as they come out. */
+const WAITS_WITHIN = 3.5;
 
 const ASKS: Record<Exclude<Ask, "come">, string[]> = {
   light: ["Turn your light off for me. Just for a second.", "Kill your flashlight. I want to try something.", "Put the light out, officer. Trust me."],
+  out: ["All clear. You can come out.", "It's gone. Come on out, 12.", "I've got eyes on it, it's outside. You can come out now."],
   still: ["Stay right where you are. Don't turn around.", "Hold still for me. Very still.", "Don't move. I'm nearly there."],
 };
 const COME = (room: string) => [`Go and stand in the ${room}. I'll wait.`, `Check the ${room} again. Go right in.`, `There's somebody in the ${room} for you.`];
@@ -48,6 +51,7 @@ export class Lure {
   /** What would work on them here and now. */
   static options({ world, room }: Ghost): Ask[] {
     const { player, house } = world;
+    if (player.hiding) return ["out"];
     const options: Ask[] = ["still"];
     if (player.flashlightOn && !player.room.lit) options.push("light");
     if (room !== player.room && room !== house.rooms.hallway && room !== house.rooms["back hall"]) options.push("come");
@@ -68,6 +72,7 @@ export class Lure {
       return false;
     }
 
+    if (this.ask === "out") return this.waitOutside();
     const obeying = this.ask === "light" ? !player.flashlightOn && !player.room.lit : heart.isStill;
     this.obeyed = obeying ? this.obeyed + dt : 0;
     if (this.obeyed < MEANT_IT) {
@@ -85,6 +90,24 @@ export class Lure {
       this.nextPlan = clock.time + REPLAN;
       ghost.creepTo(player.room, behind);
     }
+    return true;
+  }
+
+  /** It's where they'll come out. */
+  private waitOutside() {
+    const { player } = this.world;
+    const { ghost } = this;
+    if (!player.hiding) {
+      if (ghost.playerDistance > WAITS_WITHIN) return false;
+      this.world.hold.add("obeyed");
+      // Nothing warned them of it.
+      if (this.world.warnsOfScares || !ghost.catchInFront()) ghost.breathe();
+      return false;
+    }
+    const { room, front } = player.hiding.spot;
+    const isThere = Math.hypot(ghost.position.x - front.x, ghost.position.z - front.z) < THERE;
+    if (isThere || ghost.isMoving) return true;
+    ghost.creepTo(room, front);
     return true;
   }
 

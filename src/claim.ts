@@ -13,7 +13,14 @@ const ADDS = {
   mistaken: 0.12,
   unproven: 0.06,
   stage: 0.1,
+  /** Each time it answered for them while their radio was off, and each second that was. */
+  answered: 0.07,
+  silent: 0.0009,
 };
+const MOST_ANSWERED = 6;
+const MOST_SILENT = 0.25;
+/** Answers that count for as much as a call left standing. */
+const ANSWERS_AS_CALL = 2;
 const MOST_CARRIED = 3;
 const MOST_UNPROVEN = 3;
 /** What catching a call takes off, on top of its no longer standing. */
@@ -46,6 +53,8 @@ export class Claim {
   state: "said" | "open" | "door" | "taken" | null = null;
   onTaken = () => {};
   private unproven = 0;
+  private answered = 0;
+  private silent = 0;
   private trust = 0;
   private until = 0;
 
@@ -62,12 +71,14 @@ export class Claim {
     const { log, statement, testimony, hold } = this.world;
     const against = ADDS.standing * this.standing + ADDS.carried * Math.min(MOST_CARRIED, statement.standing.length) + ADDS.heart * testimony.heartKnown;
     const own = ADDS.mistaken * log.mistakes + ADDS.unproven * this.unproven + ADDS.stage * hold.stage;
-    return Math.max(0, against + own - CAUGHT * log.caught.length - this.trust);
+    const silence = ADDS.answered * this.answered + Math.min(MOST_SILENT, ADDS.silent * this.silent);
+    return Math.max(0, against + own + silence - CAUGHT * log.caught.length - this.trust);
   }
 
   /** It could pass for them now. */
   get isReady() {
-    return this.state === null && this.level >= 1 && this.standing >= FEWEST_STANDING && this.world.testimony.heartKnown >= LEAST_HEART;
+    const passed = this.standing + Math.floor(this.answered / ANSWERS_AS_CALL);
+    return this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.testimony.heartKnown >= LEAST_HEART;
   }
 
   /** It's leaving in their place, and they can still do something about it. */
@@ -93,6 +104,20 @@ export class Claim {
     this.stop();
     this.ghost.agitation = Math.min(1, this.ghost.agitation + WORKED_UP);
     return true;
+  }
+
+  /** Dispatch took its word for how they are, with their radio off. */
+  answeredForThem() {
+    this.answered = Math.min(MOST_ANSWERED, this.answered + 1);
+  }
+
+  wentSilent(dt: number) {
+    this.silent += dt;
+  }
+
+  /** It's them, so none of what was said meanwhile was. */
+  disowned() {
+    this.answered = this.silent = 0;
   }
 
   proven() {

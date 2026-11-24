@@ -40,7 +40,7 @@ During the visit the ghost leaves more of them (`print`): hands and scratches, o
 
 Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. There's no sequence to it, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
 
-The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. Only the traces and the ghost's own calls show it. The final report tells it all only if every call was caught.
+The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. The player's own do only if they've watched it go there. Only the traces and the ghost's own calls show it. The final report tells it all only if every call was caught.
 
 What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`.
 
@@ -115,6 +115,25 @@ It otherwise always knows where the player is. Worked up, from the first stage o
 - The rest of the time, too, it's likelier to come where they're giving themselves away like that, and less likely where they aren't.
 
 Where: `src/search.ts`. How often, and how hard it is to hide, needs tuning by playing.
+
+### Hiding
+
+While they hide, it gets to be them. Hiding means keeping their voice and their heart from everyone, and that's all there is to tell them from it by. It's what the Unit 12 before was doing while it called in all night, though nobody says so.
+
+- **Three places**: in the wardrobe, under the bed, and among the coats in the hallway. Each shows something different: slats, a strip of floor (it has no feet, so it's mostly heard), and the hallway's doors. Being in reach of everything would make it a crouch button.
+- **The radio is theirs to switch off** (R). On, dispatch doesn't hear them moving and asks after them out loud, in there. In the silence of a search that carries, and it comes to look right there. Forgetting is the scare.
+- **Off, it answers for them**: dispatch asks, they can't hear it, and from somewhere in the house they hear their own voice say they're fine. Sometimes it says where they are, and comes. Its calls to the log and its signing off are said out loud in the house as well, so those are still always heard.
+- **So hiding can lose the visit, slowly**: each answer, and time spent silent, count toward leaving as them (`Claim`), and two answers count as a call left standing. Switched on again, dispatch lets on that they were just talking, and saying it wasn't them, and proving it, takes all of that back.
+- **Breath**: heard all the time while hidden, louder frightened, and held with Space. 15 seconds calm, 6 at worst. Run out and they gasp, which it hears. Toward the end of a breath the heart goes too. There's no meter: it's the breath, the heart and the edges closing in.
+- **It looks in places, theirs or not**. The first time in one it's fair even breathing. The second, they have to hold their breath. The third, it finds them. Now and then it sits down on the bed instead, and stays.
+- **It only learns of one once they've left it**, and only if it was near. After two, it may be in there already when they go to hide (`wait`), or be one of the coats. Never for players who want to be warned.
+- **"All clear, come out"** (`lure`): as dispatch, and with the radio off too. It's right outside.
+- **Watching it** (`alone`): with somebody hidden and no light of theirs on, it goes to where it happened, by itself, and stands there with its head down. Seen going there by a lamp that's on, that's where, and telling dispatch establishes it as a caught call does. That's the one note that says where, and it's earned. Any noise, light or coming out, and it looks back. Noticed within about ten seconds of hiding, so that hiding isn't waiting.
+- **No way to die**, and hiding is never needed: being found costs them their heart, which is worse.
+
+Where: `src/hide.ts`, `src/vigil.ts`, `Walkie.switchPower`, `Walkie.updateOff`, `hiddenExposure` in `src/search.ts`, `#hide` in `index.html`.
+
+Later, once it's been played: shower curtain, under the sheet, behind a window curtain, under the desk; tally marks inside from whoever hid there before, which are the player's own if they left calls standing; more that it does alone.
 
 ## The log
 
@@ -207,6 +226,8 @@ Rule: witness notes are what the player noticed, and the walkie-talkie is for wh
 
 Built: a handset in view while it's in use, four calls that are always there (listen in, check the file, stay on the line, play my log), a fifth that depends on the situation (look up the room they're in for a warning or a neighbor's sighting, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
+Holding it slows the player by a tenth, walking or running, and talking into it by a fifth.
+
 Looking up a room never says whether the ghost keeps to it, or rules the room out. Saying so gave the ghost away in a few calls. It gives a warning of something that could happen there, which the ghost is then likelier to do, or what a neighbor saw at the window. The file clue names only a part of the house.
 
 While dispatch listens, the player faintly hears what the mic picks up: the ghost's steps or breathing, from where it really is. Like dispatch's answer, it only says how close, and the player's own moving covers it. Rarely, an agitated ghost close by speaks on the walkie-talkie itself, likelier while dispatch is listening. It never talks over a call.
@@ -256,11 +277,12 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
   - It's there for about two seconds with light on it, the first one or so quite still, long enough to wonder. Then the light fails and the thing is back. It stays several seconds after the light returns, so that they can find it. The coat's times are all a quarter shorter: it was there a little too long.
 - **In a mirror** (`mirror`): someone stands behind the player, and is only there in the glass. It really is where it's seen to stand, so its reflection is right from wherever they look, and now and then they hear it breathe as they turn around. Its eyes open once it's been seen, and it comes a little nearer. A second or two, with light on the glass, from the first stage of the hold. Covered mirrors are only ever that. No sting, so it isn't warned of.
 - **At the far end of the dark** (`loom`): standing in a corner, at the end of a hall or against a wall, with no lamp on in that room and the flashlight off or out. The one time it stands in the open in the player's own room, since all there is of it is an outline and eyes. No sting, and never warned of. Looked at, it's gone in one or two seconds, and within seven anyway. A step nearer or any light, and it's gone at once, so that light is a way out. From the first stage of the hold.
+- **Far off** (`afar`): standing in another room, at least 5 m away and seen through open doors, turned to them as they go about. It's for the corner of the eye, so it never comes where they're already looking. There it stays two or three seconds. A steady look ends it in a tenth to a quarter of a second, while a glance that sweeps past or running by mostly doesn't. Nearer than 4 m, or hidden again, it's gone. With light in its room it's an outline, and otherwise mostly eyes. No sting, and never warned of. From the first stage of the hold. Shutting doors keeps it away.
 - **From the yard** too, before they go in and while the log is played at the end. About a third of visits have one before they go in. Nothing outside is ever noted, and dispatch can't be told.
 - **Never two at once**: once there's nothing of it left to see, its shadow included, it's 5 to 10 seconds before there can be again, now and then 2 to 5, and never under two. One right on top of another felt wrong. That made it a little too rare, so it's now a tenth likelier to show itself (`SEEN_MORE`).
-- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open, and the one in a mirror, are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
+- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open, the one in a mirror and the one far off are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
 
-Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/mirror.ts`, `src/shade.ts` and `Ghost.planAppearance`.
+Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/afar.ts`, `src/mirror.ts`, `src/shade.ts` and `Ghost.planAppearance`.
 
 Later: the light under a shut door, blocked by feet.
 

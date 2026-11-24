@@ -114,7 +114,7 @@ export class Heart {
     const fear = this.isPounding ? this.felt : 0;
     // Being winded only shows once they stop.
     const winded = this.isRunning ? 0 : this.exertion * EXERTION_SHARE;
-    return Math.max(fear, winded);
+    return Math.max(fear, winded, this.world.player.hiding?.strain ?? 0);
   }
 
   get isScared() {

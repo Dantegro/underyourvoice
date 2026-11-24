@@ -1,5 +1,5 @@
 import type { Entry, EntryKind, Stamp } from "./notebook";
-import { PIECES, type Call } from "./testimony";
+import { PIECES, type Call, type Piece } from "./testimony";
 import type { Imitation } from "./tape";
 import type { World } from "./world";
 
@@ -39,6 +39,8 @@ export class Log {
   mistakes = 0;
   /** The ghost has been caught without a heart, and has worked out how. */
   learned = false;
+  /** What they found out for themselves, and told dispatch. */
+  readonly witnessed = new Set<Piece>();
   private filed = new Map<Entry | Call, LogLine>();
 
   constructor(private world: World) {}
@@ -87,7 +89,7 @@ export class Log {
   }
 
   get known() {
-    return PIECES.filter((p) => this.caught.some((c) => c.piece === p));
+    return PIECES.filter((p) => this.witnessed.has(p) || this.caught.some((c) => c.piece === p));
   }
 
   get missing() {

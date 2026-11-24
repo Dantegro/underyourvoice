@@ -15,6 +15,7 @@ const LED = { off: "#101510", idle: "#3a4a20", send: "#ff3020", receive: "#30ff5
 
 export interface HandsetState {
   up: boolean;
+  off: boolean;
   sending: boolean;
   receiving: boolean;
   interference: number;
@@ -142,13 +143,13 @@ export class Handset {
 
     this.light.intensity = 0.5 + 1.3 * state.light;
     const breakingUp = state.interference > 0.2 && Math.random() < 0.35 + 0.4 * state.interference;
-    const color = state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (Math.random() < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
+    const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (Math.random() < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
     this.led.emissiveColor = Color3.FromHexString(color);
-    this.readout.isVisible = !breakingUp;
+    this.readout.isVisible = !breakingUp && !state.off;
     if (state.clock !== this.shown) {
       this.shown = state.clock;
       this.digits.drawText(state.clock, null, 50, "bold 52px monospace", "#9fd06a", "#1c2811");
     }
-    this.screen.emissiveColor = Color3.FromHexString(breakingUp ? "#12180c" : "#2b3a1a");
+    this.screen.emissiveColor = Color3.FromHexString(state.off ? "#050605" : breakingUp ? "#12180c" : "#2b3a1a");
   }
 }

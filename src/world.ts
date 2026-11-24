@@ -8,6 +8,7 @@ import type { Door } from "./door";
 import type { Guises } from "./guise";
 import type { Habits } from "./habits";
 import type { Heart } from "./heart";
+import type { HideSpot } from "./hide";
 import type { Hold } from "./hold";
 import { DECOR, type House, type Room, type RoomName } from "./house";
 import type { Log } from "./log";
@@ -73,6 +74,7 @@ export class World {
   windows: HouseWindow[] = [];
   switches: LightSwitch[] = [];
   items: Item[] = [];
+  hides: HideSpot[] = [];
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
@@ -126,7 +128,7 @@ export class World {
 
   get interactables(): Interactable[] {
     const windows = this.windows.flatMap((w) => [w, w.curtain]);
-    return [...this.doors, ...windows, ...this.switches, ...this.items, this.radio, this.frontDoor];
+    return [...this.doors, ...windows, ...this.switches, ...this.items, ...this.hides, this.radio, this.frontDoor];
   }
 
   roomAt(p: Vector3) {

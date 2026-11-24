@@ -199,6 +199,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   exit: "the front door",
   call: "your radio keying itself",
   lure: "it getting that close",
+  alone: "where it goes",
   search: "it looking for you",
 };
 
@@ -252,7 +253,8 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   stand: ["Which way are they facing? ...Copy.", "Copy. Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
   bare: ["Copy. Anything on the other side of it? ...Don't answer that.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
   mimic: ["You threw first? ...Copy. Stop throwing things.", "Copy. Then it's watching your hands.", "Don't start a game with it, officer."],
-  search: ["Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Copy. Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
+  alone: ["You watched it? ...And it never knew. Copy."],
+  search: ["If it comes again, get in somewhere small. And turn me off first. I'm loud.", "Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Copy. Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
   lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
   call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
@@ -420,6 +422,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   behind: ["Last one who went to shut a window in there had to draw the curtain first. Wouldn't say what was behind it.", "There's a line here. Leave the curtains open, so you know."],
   pass: ["Callers kept seeing someone go by the window. There's nothing on that side to walk to.", "One tenant stopped shutting the windows. Didn't like what went past."],
   loom: ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
+  afar: ["Caller kept seeing somebody at the other end of the house. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."],
   cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
   shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
   watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
@@ -467,7 +470,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -748,6 +751,28 @@ export class Dispatch {
   /** 0..1, how unevenly it comes out. */
   get unease() {
     return 0.7 * this.worry + (this.world.heart.isScared ? 0.3 : 0);
+  }
+
+  /** They can't hear the player about. Said out loud, wherever the player is. */
+  wentStill() {
+    return vary("went still", ["12? I can't hear you moving. Where are you?", "Unit 12, you've gone very quiet. Talk to me.", "Officer? Say something. 12?", "12, come in. I've lost your boots."]);
+  }
+
+  /** The radio's back on. Somebody may have been answering it. */
+  backOn(hasAnswered: boolean) {
+    if (hasAnswered) return vary("back on answered", ["There's the click. You were saying, 12? Something about staying put.", "Say again? You were telling me it's all fine in there. You broke off.", "You're clearer now. A minute ago you sounded closer to the mic."]);
+    return vary("back on", ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come up that path."]);
+  }
+
+  /** What the ghost tells dispatch, in the player's voice, while the radio's off. `room` is where they're hiding, if it says so. */
+  answering(room: Room | null) {
+    if (room) return vary("answering where", [`I'm in the ${room.name}, dispatch. I'm fine.`, `The ${room.name}. I'm just keeping still.`, `No, I'm here. In the ${room.name}. Nobody else is.`]);
+    return vary("answering", ["I'm here, dispatch. All quiet.", "Still looking around. Nothing yet.", "No, I'm fine. I turned it down, that's all.", "Don't come in. There's nobody here.", "Yes, it's me. Who else would it be?", "Say that again? ...No. Nothing here."]);
+  }
+
+  /** They watched it go to where it happened, and said so. */
+  aboutAlone(place: string) {
+    return vary("about alone", [`The ${place}. That's a page of this file I never read you. I'm putting it down as where.`, `It went to the ${place}, by itself. Then that's where it happened. I've got that down.`]);
   }
 
   calledAway() {

@@ -13,6 +13,7 @@ import { Guises } from "./guise";
 import { Habits } from "./habits";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
+import { buildHides } from "./hide";
 import { Hold } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
@@ -68,6 +69,7 @@ aggressive.checked = world.aggressive = read("aggressive") === "true";
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 buildProps(world);
+buildHides(world);
 const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
 world.heart = new Heart(world);
@@ -325,6 +327,8 @@ world.frontDoor.onUse = () => {
 };
 /** They're out, or something is out in their place. */
 function closeVisit(taken: boolean) {
+  player.hiding?.stop();
+  player.hiding = null;
   notebook.flush();
   const left = clock.time;
   const finish = () => {
