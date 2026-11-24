@@ -4,10 +4,11 @@ import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
 
 const SHOW_FOR = 3;
-/** Seconds after a note before another can be written. Notes that came sooner used to replace each other unread. */
+/**
+ * Seconds after a note before another can be written. Notes that came sooner used to replace each other unread.
+ * Something that stood out more only waits for the last note to be gone.
+ */
 const TOO_SOON = 5;
-/** Never skipped. */
-const IMPORTANT: EntryKind[] = ["figure", "exit"];
 
 /** When something has finished happening: once `done`, plus `after` seconds. */
 export interface Ending {
@@ -22,6 +23,8 @@ interface Event {
   kind: EntryKind;
   /** Where it really happened, which the player may not know. */
   room: RoomName;
+  /** How much it stood out. 1 is ordinary, and infinity is never skipped. */
+  weight: number;
 }
 
 export interface Entry extends Event {
@@ -58,7 +61,7 @@ export class Notebook {
     this.pending = this.pending.filter((p) => {
       if (p.doneAt === undefined && (p.ending.done?.() ?? true)) p.doneAt = now;
       if (p.doneAt === undefined || now < p.doneAt + (p.ending.after ?? 0)) return true;
-      if (!this.isCrowded(p.event.kind)) this.add(p.event);
+      if (!this.isCrowded(p.event)) this.add(p.event);
       return false;
     });
   }
@@ -70,9 +73,10 @@ export class Notebook {
   }
 
   /** Too much is going on to take this in as well. */
-  private isCrowded(kind: EntryKind) {
+  private isCrowded({ weight }: Event) {
     const last = this.entries.at(-1);
-    return last !== undefined && this.clock.time - last.time < TOO_SOON && !IMPORTANT.includes(kind);
+    if (!last || weight === Infinity) return false;
+    return this.clock.time - last.time < (weight > last.weight ? SHOW_FOR : TOO_SOON);
   }
 
   private add(event: Event) {

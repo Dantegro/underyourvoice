@@ -103,7 +103,8 @@ export class Player {
   /** No wall, door or furniture between the player's eyes and the point. */
   hasLineOfSight(point: Vector3) {
     const toPoint = point.subtract(this.position);
-    const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), toPoint.length());
+    // Stops short, so a shut door doesn't hide itself. Walls are thicker than that.
+    const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
     return !this.world.scene.pickWithRay(ray, blocksSight)?.hit;
   }
 

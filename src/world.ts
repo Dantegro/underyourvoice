@@ -16,7 +16,10 @@ const NOTICEABLE = 0.2;
 const DROWNED_OUT = 0.5;
 /** Seconds for the player's own noise to stop covering other sounds. */
 const DIN_FADES = 1.2;
+/** And for a loud sound to, once it has ended. */
+const LOUD_FADES = 0.4;
 const RADIO_DIN = 0.5;
+const DRAFT_DIN = 0.5;
 const HEART_DIN = 0.3;
 
 /** Something the player can use with E. */
@@ -41,6 +44,8 @@ export class World {
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
   private lastNoise = { loudness: 0, time: 0 };
+  /** Loud sounds lately, whoever made them. */
+  private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];
 
   constructor(
     readonly scene: Scene,
@@ -50,6 +55,11 @@ export class World {
     readonly notebook: Notebook,
   ) {
     const acoustics = new Acoustics(this);
+    audio.onLoud = (at, loudness, seconds) => {
+      const now = clock.time;
+      this.loud = this.loud.filter((s) => now < s.until + 5 * LOUD_FADES);
+      this.loud.push({ at: at.clone(), loudness, began: now, until: now + seconds });
+    };
     // The radio is built before the player.
     audio.tracePath = (at) => (this.player ? acoustics.pathFrom(at) : { from: at, distance: 1, loss: 0 });
   }
@@ -71,15 +81,21 @@ export class World {
     return this.rooms.some((r) => r.contains(p));
   }
 
-  /** The player would notice something making a sound here, over whatever else they're hearing. */
-  canHear(at: Vector3) {
-    return this.carries(at) > NOTICEABLE + DROWNED_OUT * this.din;
+  /** The player would notice something this loud here, over whatever else they're hearing. 1 is ordinary. */
+  canHear(at: Vector3, loudness: number) {
+    return loudness * this.carries(at) > NOTICEABLE + DROWNED_OUT * this.din;
   }
 
-  /** 0..1, how much the player's own noise, the radio and their heart cover other sounds. */
+  /** How much everything else covers a sound: 0.5 is running, or a radio next to the player. */
   get din() {
+    const now = this.clock.time;
     const radio = this.radio.on ? RADIO_DIN * this.carries(this.radio.mesh.position) : 0;
-    return Math.max(this.ownNoise, radio, HEART_DIN * this.heart.intensity);
+    const drafts = this.windows.filter((w) => w.isOpen).map((w) => DRAFT_DIN * this.carries(w.center));
+    // Not what began just now, which may be the very sound in question.
+    const loud = this.loud
+      .filter((s) => s.began < now)
+      .map((s) => s.loudness * this.carries(s.at) * Math.exp(-Math.max(0, now - s.until) / LOUD_FADES));
+    return Math.max(this.ownNoise, radio, HEART_DIN * this.heart.intensity, ...drafts, ...loud);
   }
 
   private get ownNoise() {

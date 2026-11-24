@@ -51,6 +51,16 @@ function nearestWindow(g: Ghost) {
     .sort((a, b) => a.distance - b.distance)[0]?.window;
 }
 
+/** Where a room's light would be noticed from where the player is: just inside the nearest open doorway. */
+function viewInto(g: Ghost, room: Room) {
+  const { house, doors, player } = g.world;
+  const open = house.links.filter((l) => l.rooms.includes(room) && (doors.find((d) => d.spec === l)?.isOpen ?? true));
+  const nearest = open.sort((a, b) => Vector3.DistanceSquared(a.point, player.position) - Vector3.DistanceSquared(b.point, player.position))[0];
+  if (!nearest) return room.light.position;
+  const inside = (v: number, min: number, max: number) => Math.min(max - 0.1, Math.max(min + 0.1, v));
+  return new Vector3(inside(nearest.point.x, room.minX, room.maxX), 1.4, inside(nearest.point.z, room.minZ, room.maxZ));
+}
+
 const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.roomAt(i.mesh.position) === g.room);
 
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
@@ -70,7 +80,7 @@ export const ACTIONS: Action[] = [
         ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
         ["Footsteps again", "It was walking around again", "More footsteps"],
       );
-      return { at: g.head, heard, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+      return { at: g.position, heard, sound: 1.4, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
     },
   },
   {
@@ -87,7 +97,7 @@ export const ACTIONS: Action[] = [
       const heard = window
         ? note(g, "knock", "tapping", ["Heard tapping on glass", "Something tapped on a window", "Tapping. Fingernails, maybe"], ["Tapping on the glass again"])
         : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`]);
-      return { at, heard, ending: { after: (count - 1) * gap + 0.4 } };
+      return { at, heard, sound: window ? 0.8 : 1.1, sounding: () => true, ending: { after: (count - 1) * gap + 0.4 } };
     },
   },
   {
@@ -130,6 +140,8 @@ export const ACTIONS: Action[] = [
         at,
         seen: note(g, "door", "door slam seen", [`Saw the ${name} slam`, `Watched the ${name} slam`, `Something slammed the ${name}`]),
         heard: note(g, "door", "door slam heard", ["Heard a door slam", "A door slammed", "Something slammed, hard"], ["Another door slammed"]),
+        sight: 1.4,
+        sound: 1.7,
         ending,
       };
     },
@@ -143,12 +155,12 @@ export const ACTIONS: Action[] = [
       const { room, world } = g;
       // Anyone in the room notices; from outside you have to be looking in.
       // contains(…, 0): rooms overlap their neighbours by half a wall, so roomAt alone counts someone just outside as inside.
-      const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : room.light.position;
+      const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
       if (!room.lit) {
         room.setLit(true);
         room.flicker.start(0.6);
         world.audio.click(room.light.position);
-        return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), ending: { after: 0.8 } };
+        return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), sight: 2, ending: { after: 0.8 } };
       }
       room.flicker.start(1.5);
       if (Math.random() < 0.6) {
@@ -157,7 +169,7 @@ export const ACTIONS: Action[] = [
           world.audio.click(room.light.position);
         });
       }
-      return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), ending: { after: 1.8 } };
+      return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, ending: { after: 1.8 } };
     },
   },
   {
@@ -171,12 +183,14 @@ export const ACTIONS: Action[] = [
       else {
         if (!radio.on) radio.setOn(true);
         const duration = radio.voice();
-        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), ending: { after: duration + 0.2 } };
+        return { at: radio.mesh.position, heard: note(g, "radio", "radio voice", ["Heard a voice on the radio", "The radio was talking", "Words on the radio. Couldn't make them out"], ["That voice on the radio again"]), sound: 1.3, sounding: () => true, ending: { after: duration + 0.2 } };
       }
       return {
         at: radio.mesh.position,
         seen: note(g, "radio", "radio off seen", ["Saw the radio switch itself off", "The radio went off on its own"]),
         heard: note(g, "radio", "radio off heard", ["Heard the radio cut out", "The radio went quiet"]),
+        sight: 0.5,
+        sound: 0.8,
         ending: { after: 0.5 },
       };
     },
@@ -208,6 +222,8 @@ export const ACTIONS: Action[] = [
           `Something threw the ${item.mesh.name}`,
         ]),
         heard: note(g, "throw", "throw heard", ["Heard something fall", "Something hit the floor", "Something got knocked over"], ["Something else fell", "Another crash"]),
+        // Harder throws land louder.
+        sound: 0.7 + velocity.length() / 12,
         ending: { done: () => item.isResting || item.held, after: 0.3 },
       };
     },
@@ -227,6 +243,7 @@ export const ACTIONS: Action[] = [
           blackout > 0
             ? note(g, "flashlight", "flashlight died", ["My flashlight died", "Flashlight went dead", "Lost my light"], ["My flashlight died again"])
             : note(g, "flashlight", "flashlight flicker", ["My flashlight flickered", "Flashlight's acting up", "My light stuttered"], ["Flashlight flickering again"]),
+        sound: blackout > 0 ? 1.6 : 1.2,
         // A blackout is noted once it's fully dark, not after the light has come back.
         ending: { after: stutter + 0.3 },
       };
@@ -270,6 +287,8 @@ export const ACTIONS: Action[] = [
         at,
         seen: note(g, "window", "window slam seen", [`Saw the ${name} slam shut`, `Something slammed the ${name}`]),
         heard: note(g, "window", "window slam heard", ["Heard a window slam", "Glass rattled. A window slammed"]),
+        sight: 1.3,
+        sound: 1.7,
         ending,
       };
     },

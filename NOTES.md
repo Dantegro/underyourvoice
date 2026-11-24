@@ -12,16 +12,16 @@ Decisions, ideas and future work. Direction: dynamic and interactive, no fixed s
 
 ## Witness notes are picky
 
-The ghost still acts and every sound still plays. Only the note is skipped, and it depends on the player's situation, not on the type of event. Leaving out something half-noticed makes it scarier, and fewer notes are easier to take in. Skipped events stay out of the final report too, since listing them would confirm they were real.
+The ghost still acts and every sound still plays. Only the note is skipped, and it depends on the player's situation and on how much the event stands out. Leaving out something half-noticed makes it scarier, and fewer notes are easier to take in. Skipped events stay out of the final report too, since listing them would confirm they were real.
 
 Skipped when:
 
-- **Too far away** to have really noticed.
-- **Corner of the eye**: on screen but well off the middle. Turning in time to catch it still counts. A figure there leaves after a moment with no sting and no note.
-- **Too noisy**: running, doors, throwing, talking on the walkie-talkie, the house radio or a pounding heart cover anything that isn't close.
-- **Too much at once**: within 5 seconds of the last note. Seeing the figure and a held front door are always written.
+- **Too far away** to have really noticed. Louder things and bigger sights carry further: a slam furthest, then footsteps, down to a tap on glass.
+- **Corner of the eye**: on screen but well off the middle. Turning in time to catch it still counts, and so does coming within earshot of something still going on, such as footsteps or a voice. A figure there leaves after a moment with no sting and no note.
+- **Too noisy**: running, doors, windows, throwing, talking on the walkie-talkie, the house radio, wind from an open window or a pounding heart cover anything that isn't close. The louder it is, the closer something has to be, and it doesn't matter who made it. Footsteps count once two of them get through.
+- **Too much at once**: within 5 seconds of the last note, or 3 if this one stands out more. Seeing the figure and a held front door are always written.
 
-Where: `Ghost.witness` in `src/ghost.ts`, `World.canHear` in `src/world.ts`, `Notebook.isCrowded` in `src/notebook.ts`.
+Where: `sight` and `sound` on each action, `Ghost.witness` in `src/ghost.ts`, `World.canHear` in `src/world.ts`, `Notebook.isCrowded` in `src/notebook.ts`.
 
 ## Signs of the ghost
 
@@ -48,6 +48,7 @@ Done:
 - Sounds get quieter with distance. Before, the limiter made a slam almost as loud from 8 m as from 1 m.
 - Sounds in other rooms arrive through the nearest doorway, or through the wall if that's easier.
 - Volume, direction and muffling update every frame as the player moves and doors open.
+- The ghost's footsteps have some higher sound in them. On the low thump alone, direction was hard to tell and walls made little difference.
 - Stronger left/right separation, which also helps on speakers. Front and back still need headphones.
 
 Later:

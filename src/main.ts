@@ -147,7 +147,7 @@ world.frontDoor.onUse = () => {
     if (ghost.holdingExitUntil === notedHold) return;
     notedHold = ghost.holdingExitUntil;
     const text = vary("note exit", ["The front door wouldn't open", "Couldn't get the front door open", "Something held the front door shut"]);
-    const event = { text, kind: "exit" as const, room: "hallway" as const };
+    const event = { text, kind: "exit" as const, room: "hallway" as const, weight: Infinity };
     notebook.addOnceOver(event, { after: 0.6 });
     world.heart.frighten(0.4);
     return;

@@ -11,7 +11,25 @@ export interface Omen {
   at: Vector3;
   seen?: () => string;
   heard?: () => string;
+  /** How far off it's noticed by eye, and by ear. 1 is ordinary. Also says which of two notes matters more. */
+  sight?: number;
+  sound?: number;
+  /** For sound that goes on until the ending: whether it's being made right now. Otherwise it's only heard as it starts. */
+  sounding?: () => boolean;
+  /** How many times it has to be heard to be sure of it. */
+  enough?: number;
   ending: Ending;
+}
+
+/** An omen as it plays out. */
+interface Happening {
+  kind: ActionName;
+  omen: Omen;
+  room: Room;
+  cost: number;
+  until: number;
+  /** Times the player has heard it. */
+  heard: number;
 }
 
 export interface Temperament {
@@ -64,15 +82,19 @@ const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
 const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
+/** How much of an action's cost counts toward pressure when the player missed it. */
+const MISSED = 0.4;
 
 /** Once dispatch has warned of something in a room, how much likelier the ghost is to go there, and to do it. */
 const TEMPTED_FOR = 180;
 const TEMPTED_TO_GO = 1.3;
 const TEMPTED_TO_ACT = 1.5;
 
-/** Seeing something well enough to be sure of it. Cosine of the angle from the middle of the view. */
+/** Seeing something ordinary well enough to be sure of it. Cosine of the angle from the middle of the view. */
 const SURE_FACING = 0.92;
 const SURE_WITHIN = 7;
+/** Something that stands out can also be further off the middle, up to this much. */
+const MAX_LEEWAY = 1.6;
 /** Seconds a figure stays in the corner of the player's eye before it's gone, leaving them unsure. */
 const GLIMPSE = 1.2;
 
@@ -96,6 +118,8 @@ export class Ghost {
   private path: Vector3[] = [];
   private audible = false;
   private stepped = 0;
+  /** It took a step out loud this frame. */
+  isStepping = false;
   private dwell = 5;
   private nextDecision = 0;
   private readyAt = new Map<ActionName, number>();
@@ -104,8 +128,8 @@ export class Ghost {
   /** When it was last in each room. */
   readonly lastIn = new Map<Room, number>();
   private temptations = new Map<Room, { action: ActionName; until: number }>();
-  /** Things still happening that the player hasn't noticed, and might yet turn and see. */
-  private unnoticed: { kind: Exclude<ActionName, "appear" | "watch">; omen: Omen; room: Room; cost: number; until: number }[] = [];
+  /** Things still happening that the player hasn't noticed, and might yet see or hear. */
+  private unnoticed: Happening[] = [];
   private manifestAge = 0;
   /** The window it's showing itself outside of, if any. */
   private watching: HouseWindow | null = null;
@@ -264,6 +288,7 @@ export class Ghost {
   }
 
   private move(dt: number) {
+    this.isStepping = false;
     // A shy ghost won't stay in the beam.
     if (!this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
       this.walkTo(this.pickDestination());
@@ -291,6 +316,7 @@ export class Ghost {
     }
     if (this.stepped >= STEP_LENGTH) {
       this.stepped = 0;
+      this.isStepping = this.audible;
       if (this.audible) this.world.audio.ghostStep(this.position);
     }
     if (!this.isMoving) {
@@ -327,43 +353,46 @@ export class Ghost {
     this.history.length = Math.min(this.history.length, 6);
     const omen = action.run(this);
     const { room } = this;
-    const noticed = this.witness(action.name, omen, room);
     // Things the player missed barely count toward how much they've been through.
-    this.pressure += action.cost * (noticed ? 1 : 0.4);
-    if (noticed) this.world.heart.frighten(action.cost);
-    else if (omen?.seen && action.name !== "appear" && action.name !== "watch") {
-      const until = this.world.clock.time + (omen.ending.after ?? 0);
-      this.unnoticed.push({ kind: action.name, omen, room, cost: action.cost, until });
-    }
+    this.pressure += action.cost * MISSED;
+    if (!omen) return;
+    const until = this.world.clock.time + (omen.ending.after ?? 0);
+    const happening = { kind: action.name, omen, room, cost: action.cost, until, heard: 0 };
+    if (!this.witness(happening, true) && (omen.seen || omen.sounding)) this.unnoticed.push(happening);
   }
 
   /** Writes the omen down if the player saw or heard it. Something half-seen or drowned out goes unwritten. */
-  private witness(kind: ActionName, omen: Omen | null, room: Room) {
+  private witness(happening: Happening, starting: boolean) {
+    const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (!omen || kind === "appear" || kind === "watch") return false;
-    let note: string | undefined;
-    if (omen.seen && this.isSeenClearly(omen.at)) note = omen.seen();
-    else if (omen.heard && this.world.canHear(omen.at)) note = omen.heard();
-    if (note) this.world.notebook.addOnceOver({ text: note, kind, room: room.name }, omen.ending);
-    return note !== undefined;
+    if (kind === "appear" || kind === "watch") return false;
+    const { sight = 1, sound = 1, enough = 1 } = omen;
+    const seen = omen.seen && this.isSeenClearly(omen.at, sight);
+    const audible = omen.sounding ? omen.sounding() : starting;
+    if (audible && omen.heard && this.world.canHear(omen.at, sound)) happening.heard++;
+    if (!seen && happening.heard < enough) return false;
+
+    const text = seen ? omen.seen!() : omen.heard!();
+    this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound }, omen.ending);
+    this.pressure += cost * (1 - MISSED);
+    this.world.heart.frighten(cost);
+    return true;
   }
 
   /** Lit, close enough and near enough to the middle of the view to be sure of. */
-  private isSeenClearly(at: Vector3) {
+  private isSeenClearly(at: Vector3, sight: number) {
     const { world } = this;
     const { player } = world;
-    if (Vector3.Distance(player.position, at) > SURE_WITHIN || !player.isFacing(at, SURE_FACING)) return false;
+    const facing = 1 - (1 - SURE_FACING) * Math.min(MAX_LEEWAY, Math.max(1, sight));
+    if (Vector3.Distance(player.position, at) > SURE_WITHIN * sight || !player.isFacing(at, facing)) return false;
     return (world.roomAt(at).lit || player.isLighting(at)) && player.canSee(at);
   }
 
-  /** The player may turn and catch something before it's over. */
+  /** The player may turn and catch something, or come within earshot, before it's over. */
   private updateUnnoticed() {
-    this.unnoticed = this.unnoticed.filter(({ kind, omen, room, cost, until }) => {
-      if (this.isSeenClearly(omen.at)) {
-        this.world.notebook.addOnceOver({ text: omen.seen!(), kind, room: room.name }, omen.ending);
-        this.world.heart.frighten(cost);
-        return false;
-      }
+    this.unnoticed = this.unnoticed.filter((happening) => {
+      const { omen, until } = happening;
+      if (this.witness(happening, false)) return false;
       return omen.ending.done ? !omen.ending.done() : this.world.clock.time < until;
     });
   }
@@ -392,7 +421,7 @@ export class Ghost {
           `There was somebody ${where}`,
           `Saw someone ${where}. Too tall`,
         ]);
-        const sighting = { text, kind: "figure" as const, room };
+        const sighting = { text, kind: "figure" as const, room, weight: Infinity };
         this.world.notebook.addOnceOver(sighting, { done: () => !this.manifested, after: 1 });
         this.world.heart.frighten(1);
         this.pressure += 0.5;

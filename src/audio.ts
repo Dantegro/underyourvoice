@@ -23,6 +23,8 @@ export class GameAudio {
   private walkie = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
   /** How a sound made at a point reaches the player. */
   tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
+  /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. */
+  onLoud: (at: Vector3, loudness: number, seconds: number) => void = () => {};
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
   private voices = new Set<Voice>();
   private ear = new Vector3();
@@ -77,8 +79,10 @@ export class GameAudio {
   /** Slower and heavier than the player's. */
   ghostStep(at: Vector3) {
     const out = this.at(at);
-    this.burst(out, 0.18, 200 + Math.random() * 60, 2.6);
+    this.burst(out, 0.18, 200 + Math.random() * 60, 2.3);
     this.drop(out, 90, 45, 0.15, 0.4);
+    // The sole on the boards. The rest is too low to place, or for walls to muffle.
+    this.burst(out, 0.08, 1300 + Math.random() * 400, 0.9);
   }
 
   impact(at: Vector3, strength: number) {
@@ -116,6 +120,7 @@ export class GameAudio {
       voice: () => {
         const duration = 1.5 + Math.random() * 1.5;
         this.babble(out, duration);
+        this.onLoud(at, 1, duration);
         return duration;
       },
     };
@@ -184,6 +189,7 @@ export class GameAudio {
 
   thud(at: Vector3) {
     this.burst(this.at(at), 0.2, 300, 2);
+    this.onLoud(at, 0.6, 0.2);
   }
 
   knock(at: Vector3) {
@@ -196,6 +202,7 @@ export class GameAudio {
     const out = this.at(at);
     this.burst(out, 0.5, 1800, 0.95);
     this.drop(out, 140, 35, 0.6, 0.5);
+    this.onLoud(at, 1.2, 0.4);
   }
 
   creak(at: Vector3) {
@@ -211,6 +218,7 @@ export class GameAudio {
     osc.connect(filter).connect(this.fade(1.6, 1.1, 0.1)).connect(this.at(at));
     osc.start(t);
     osc.stop(t + 1.1);
+    this.onLoud(at, 0.7, 1.1);
   }
 
   /** A window sliding in its frame. */
@@ -218,6 +226,7 @@ export class GameAudio {
     const out = this.at(at);
     this.burst(out, 0.9, 700, 1.3, 0.25);
     this.burst(out, 0.5, 2200, 0.25, 0.1);
+    this.onLoud(at, 1.8, 0.9);
   }
 
   /** A knuckle on glass. */
@@ -230,6 +239,7 @@ export class GameAudio {
   /** Cloth dragged along a rail. */
   swish(at: Vector3) {
     this.burst(this.at(at), 0.8, 2600, 0.3, 0.2);
+    this.onLoud(at, 0.6, 0.8);
   }
 
   /** Wind coming in at a window. Returns how to stop it. */
