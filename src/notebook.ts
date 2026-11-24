@@ -107,6 +107,7 @@ export function showReport(element: HTMLElement, notebook: Notebook, ghost: Ghos
   if (notebook.entries.length === 0) add(page, "p", "Nothing unusual to report.");
 
   add(page, "p", `Whatever is in there is ${ghost.temperament.name}. It keeps to the ${ghost.favorite.name}.`);
+  add(page, "p", ghost.world.past.truth);
   // Reloading is the simplest clean slate: new ghost, house put back as it was.
   add(page, "button", "Go back in").addEventListener("click", () => location.reload());
   element.hidden = false;

@@ -1,4 +1,4 @@
-import { Color3, Matrix, Mesh, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
 import type { Room } from "./house";
 import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, MARK_GRID } from "./textures";
 
@@ -21,7 +21,7 @@ export function buildFinishes(scene: Scene): Finishes {
   const cloth = make("cloth", wear);
   cloth.backFaceCulling = false;
   cloth.twoSidedLighting = true;
-  const mark = make("mark", drawTexture(scene, "marks", 1024, 768, drawMarks, true));
+  const mark = make("mark", drawTexture(scene, "marks", 1024, 1280, drawMarks, true));
   mark.useAlphaFromDiffuseTexture = true;
   mark.backFaceCulling = false;
   mark.twoSidedLighting = true;
@@ -47,6 +47,15 @@ interface Batch {
   indices: number[];
 }
 
+/** A framed picture or mirror, and where its middle is. */
+export interface Picture {
+  at: Matrix;
+  finish: "art" | "mirror";
+  cell: number;
+  width: number;
+  height: number;
+}
+
 /** Adds a solid box: what players bump into, items land on and sight stops at. */
 export type AddSolid = (name: string, from: Vec, to: Vec) => void;
 
@@ -57,6 +66,9 @@ export type AddSolid = (name: string, from: Vec, to: Vec) => void;
 export class Kit {
   private batches = new Map<Finish, Batch>();
   private base = Matrix.Identity();
+  /** The box around each shape so far, other than the walls themselves. */
+  readonly shapes: { min: Vec; max: Vec }[] = [];
+  readonly pictures: Picture[] = [];
 
   constructor(
     private scene: Scene,
@@ -70,6 +82,25 @@ export class Kit {
     this.base = Matrix.RotationYawPitchRoll(yaw, pitch, roll).multiply(Matrix.Translation(...at)).multiply(outer);
     draw();
     this.base = outer;
+  }
+
+  /** Moves a mesh of its own to the origin, turned to match. */
+  pose(mesh: Mesh) {
+    mesh.rotationQuaternion = new Quaternion();
+    this.base.decompose(undefined, mesh.rotationQuaternion, mesh.position);
+  }
+
+  /** Draws where something noted earlier is. */
+  onto(at: Matrix, draw: () => void) {
+    const outer = this.base;
+    this.base = at;
+    draw();
+    this.base = outer;
+  }
+
+  /** Remembers the picture at the origin, for something to be done to it. */
+  notePicture(finish: Picture["finish"], cell: number, width: number, height: number) {
+    this.pictures.push({ at: this.base, finish, cell, width, height });
   }
 
   /** The box around the shape, so always square to the world even when placed at an angle. */
@@ -221,9 +252,11 @@ export class Kit {
     this.place(at, Math.PI, () => this.picture(finish, cell, [0, 0, 0], width, depth, spin, color), -Math.PI / 2);
   }
 
-  /** Makes the meshes, lit by the given rooms' lamps. */
+  /** Makes meshes of what's been drawn since last time, lit by the given rooms' lamps. */
   build(rooms: Room[], walls: Partial<Record<"wall" | "siding", StandardMaterial>> = {}) {
-    return [...this.batches].map(([finish, batch]) => {
+    const batches = [...this.batches];
+    this.batches.clear();
+    return batches.map(([finish, batch]) => {
       const mesh = new Mesh(`detail-${finish}`, this.scene);
       const data = new VertexData();
       Object.assign(data, batch);
@@ -244,6 +277,15 @@ export class Kit {
     const offset = batch.positions.length / 3;
     const tint = Color3.FromHexString(color).scale(1 + (Math.random() - 0.5) * 2 * vary);
     const positions = data.positions as number[];
+    if (finish !== "wall" && finish !== "siding") {
+      const min: Vec = [Infinity, Infinity, Infinity];
+      const max: Vec = [-Infinity, -Infinity, -Infinity];
+      positions.forEach((p, i) => {
+        min[i % 3] = Math.min(min[i % 3], p);
+        max[i % 3] = Math.max(max[i % 3], p);
+      });
+      this.shapes.push({ min, max });
+    }
     for (const i of data.indices as number[]) batch.indices.push(i + offset);
     for (const p of positions) batch.positions.push(p);
     for (const n of data.normals as number[]) batch.normals.push(n);

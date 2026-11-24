@@ -65,6 +65,11 @@ const PRESSURE_DECAY = 1 / 40;
 const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
 
+/** Once dispatch has warned of something in a room, how much likelier the ghost is to go there, and to do it. */
+const TEMPTED_FOR = 180;
+const TEMPTED_TO_GO = 1.3;
+const TEMPTED_TO_ACT = 1.5;
+
 /** Seeing something well enough to be sure of it. Cosine of the angle from the middle of the view. */
 const SURE_FACING = 0.92;
 const SURE_WITHIN = 7;
@@ -96,6 +101,9 @@ export class Ghost {
   private readyAt = new Map<ActionName, number>();
   private seenFor = 0;
   private glimpsedFor = 0;
+  /** When it was last in each room. */
+  readonly lastIn = new Map<Room, number>();
+  private temptations = new Map<Room, { action: ActionName; until: number }>();
   /** Things still happening that the player hasn't noticed, and might yet turn and see. */
   private unnoticed: { kind: Exclude<ActionName, "appear" | "watch">; omen: Omen; room: Room; cost: number; until: number }[] = [];
   private manifestAge = 0;
@@ -161,6 +169,7 @@ export class Ghost {
       return;
     }
     this.move(dt);
+    this.lastIn.set(this.room, clock.time);
     if (clock.time >= this.nextDecision) this.decide();
   }
 
@@ -170,12 +179,26 @@ export class Ghost {
     this.stepped = 0;
   }
 
+  /** Nudges it toward doing something in a room. It may well not. */
+  tempt(room: Room, action: ActionName) {
+    this.temptations.set(room, { action, until: this.world.clock.time + TEMPTED_FOR });
+  }
+
+  private temptationIn(room: Room) {
+    const temptation = this.temptations.get(room);
+    return temptation && this.world.clock.time < temptation.until ? temptation.action : null;
+  }
+
   pickDestination() {
     const weights = this.world.rooms.map((room) => {
       if (room === this.room) return 0;
       let w = room === this.favorite ? 3 : 1;
+      const tempted = this.temptationIn(room) !== null;
+      if (tempted) w *= TEMPTED_TO_GO;
       if (room.lit) w *= 0.5;
-      if (room === this.world.player.room) w *= this.temperament.approach * (0.5 + this.agitation);
+      // Enough to bring even a shy one in, despite the player.
+      const { approach } = this.temperament;
+      if (room === this.world.player.room) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
       return w;
     });
     return weighted(this.world.rooms, weights) ?? this.favorite;
@@ -282,9 +305,11 @@ export class Ghost {
     this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / this.temperament.activity;
     if (this.quiet) return;
 
+    const temptation = this.temptationIn(this.room);
     const scores = ACTIONS.map((action) => {
       if (now < (this.readyAt.get(action.name) ?? 0)) return 0;
-      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * this.boldness;
+      const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
+      return action.score(this) * (this.temperament.likes[action.name] ?? 1) * this.boldness * tempted;
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);

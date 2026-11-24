@@ -142,6 +142,8 @@ export interface House {
   /** What's in the way. Mostly invisible boxes, standing in for the shapes drawn over them. */
   solids: Mesh[];
   finishes: Finishes;
+  /** For drawing more in a room. */
+  kits: Map<Room, Kit>;
 }
 
 type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete";
@@ -435,11 +437,17 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];
-    meshes.push(...kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color)) }));
+    const built = kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color)) });
+    meshes.push(...built.filter((m) => m.material !== finishes.mark)); // marks would cast the shadow of their whole square
   }
   meshes.push(...outdoors.build([], { siding: sidingMat }));
 
-  return { rooms, links, doors, frontDoor, windows, meshes, solids, finishes };
+  return { rooms, links, doors, frontDoor, windows, meshes, solids, finishes, kits };
+}
+
+/** Makes meshes of what's been drawn since the house was built. */
+export function buildAdditions(house: House) {
+  for (const [room, kit] of house.kits) house.meshes.push(...kit.build([room]).filter((m) => m.material !== house.finishes.mark));
 }
 
 /**

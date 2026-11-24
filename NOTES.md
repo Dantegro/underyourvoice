@@ -23,6 +23,24 @@ Skipped when:
 
 Where: `Ghost.witness` in `src/ghost.ts`, `World.canHear` in `src/world.ts`, `Notebook.isCrowded` in `src/notebook.ts`.
 
+## Signs of the ghost
+
+The house starts with 10 to 13 signs of what its ghost has been doing, different every visit: claw marks, covered mirrors, pictures turned or upside down, drawings, footprints, a knocked-over chair and so on. They're weighted by the same temperament and habits the dispatcher's file draws on, so the two can be put together.
+
+They're hints and never proof. Any ghost can leave any sign, a fitting one is only two or three times likelier. They're commoner in its favorite room and the rooms next to it alike, so they don't single it out.
+
+Because they mean something, these marks aren't part of the fixed decoration. New ones are entries in `SIGNS` in `src/signs.ts`.
+
+Later: signs appearing during the visit, from what the ghost really does.
+
+## What happened in the house
+
+Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. Nothing about it plays out, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
+
+The room it happened in is the ghost's favorite two times in three, and otherwise one close by, so finding it isn't proof. Dispatch's file and the written notes never say where; the notes are never hung in that room. Only the traces show it, and the final report tells all of it.
+
+What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`.
+
 ## Sound
 
 Done:
@@ -48,7 +66,9 @@ Reinforces that the player is a police officer, which few if any ghost-hunting g
 
 Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
 
-Built: a handset in view while it's in use, three calls that are always there (listen in, check the file, stay on the line), a fourth that depends on the situation (look up the room they're in, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+Built: a handset in view while it's in use, three calls that are always there (listen in, check the file, stay on the line), a fourth that depends on the situation (look up the room they're in for a warning or a neighbor's sighting, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+
+Looking up a room never says whether the ghost keeps to it, or rules the room out. Saying so gave the ghost away in a few calls. It gives a warning of something that could happen there, which the ghost is then likelier to do, or what a neighbor saw at the window. The file clue names only a part of the house.
 
 Menu labels say what choosing them does and never change, so they can be learned. The first labels were bare questions, which read as if the player had to answer them. The labels are a few words. What the officer and dispatch actually say can be longer, and varies.
 

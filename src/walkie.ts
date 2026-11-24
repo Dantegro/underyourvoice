@@ -27,6 +27,8 @@ const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
 
 const ROOM_COOLDOWN = 25;
+/** Seconds before the same room can be asked about again. */
+const ASK_AGAIN = 120;
 /** Seconds after seeing a figure that it's still worth describing. */
 const FRESH_SIGHTING = 60;
 const TALKED_DOWN_FOR = 12;
@@ -88,7 +90,8 @@ export class Walkie {
   private nextCompany = 0;
   private cluesTold = 0;
   private roomReady = 0;
-  private askedAbout = new Set<Room>();
+  /** When each room was last answered for. */
+  private askedAbout = new Map<Room, number>();
   private described = new Set<Entry>();
   /** The hold on the front door that's already been talked about. */
   private talkedDownFrom = 0;
@@ -312,7 +315,7 @@ export class Walkie {
     }
 
     const { room } = player;
-    if (!world.isIndoors(player.position) || this.askedAbout.has(room)) return [];
+    if (!world.isIndoors(player.position) || this.now - (this.askedAbout.get(room) ?? -Infinity) < ASK_AGAIN) return [];
     const wait = this.now < this.roomReady ? ` (${Math.ceil(this.roomReady - this.now)}s)` : "";
     return [
       {
@@ -321,8 +324,13 @@ export class Walkie {
         disabled: this.now < this.roomReady,
         send: () => {
           this.roomReady = this.now + ROOM_COOLDOWN;
-          // Can be asked again if the answer is lost.
-          this.receive({ line: dispatch.aboutRoom(room), heard: () => this.askedAbout.add(room) });
+          const { line, warning } = dispatch.aboutRoom(room);
+          // Can be asked again at once if the answer is lost.
+          const heard = () => {
+            this.askedAbout.set(room, this.now);
+            if (warning) ghost.tempt(room, warning);
+          };
+          this.receive({ line, heard });
         },
       },
     ];

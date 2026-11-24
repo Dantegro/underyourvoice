@@ -7,12 +7,15 @@ import { buildFigure } from "./figure";
 import { Ghost } from "./ghost";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
-import { buildHouse } from "./house";
+import { buildAdditions, buildHouse } from "./house";
 import { Notebook, showReport } from "./notebook";
 import { buildOutside } from "./outside";
+import { rollPast } from "./past";
 import { Player } from "./player";
 import { buildProps } from "./props";
 import { RoomNames } from "./roomNames";
+import { leaveSigns } from "./signs";
+import { leaveTraces } from "./traces";
 import { vary } from "./vary";
 import { Walkie } from "./walkie";
 import { HouseWindow } from "./window";
@@ -45,6 +48,10 @@ world.heart = new Heart(world);
 
 const figure = buildFigure(scene);
 const ghost = new Ghost(world, figure.root);
+world.past = rollPast(ghost);
+leaveTraces(world, world.past);
+leaveSigns(world, ghost);
+buildAdditions(house);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 

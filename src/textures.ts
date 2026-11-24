@@ -388,7 +388,6 @@ export function drawArt(c: Ctx, w: number, h: number) {
       }
       line([[0.5, 0.48], [0.488, 0.55], [0.505, 0.56]], shade(skin, 0.6), 2);
       line([[0.45, 0.6], [0.5, 0.606], [0.55, 0.598]], "#3d2620", 3);
-      if (n === 1) for (let i = 0; i < 40; i++) line([[rand(0.34, 0.5), rand(0.28, 0.7)], [rand(0.5, 0.68), rand(0.28, 0.7)]], "#c0b294", rand(1, 2.5));
       if (n === 3) for (const x of [0.445, 0.555]) oval(x, 0.46, 0.04, 0.034, "#050404");
       if (n === 4) for (let i = 0; i < 10; i++) blotch(c, size * 4, size * rand(0.42, 0.58), size * rand(0.35, 0.6), 40, 50, "70,60,48", 0.7);
       age();
@@ -523,8 +522,8 @@ export function drawArt(c: Ctx, w: number, h: number) {
 }
 
 /** Marks with see-through backgrounds. */
-export const MARK_GRID = { columns: 4, rows: 3 };
-export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11 };
+export const MARK_GRID = { columns: 4, rows: 5 };
+export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16 };
 
 export function drawMarks(c: Ctx, w: number, h: number) {
   const size = w / MARK_GRID.columns;
@@ -616,10 +615,51 @@ export function drawMarks(c: Ctx, w: number, h: number) {
     for (let i = 0; i < 2; i++) crack(c, size * rand(0.2, 0.8), 0, 1.5, size * 1.1, 3, "rgba(8,6,5,0.85)");
   });
   cell(MARK.soot, () => {
-    for (let i = 0; i < 12; i++) soft(rand(0.3, 0.7), rand(0.4, 0.95), rand(0.1, 0.35), rand(0.2, 0.5), "4,4,4", 0.35);
+    // Widest at the bottom, where it burned, and thinning as it climbs.
+    soft(0.5, 0.72, 0.4, 0.26, "4,4,4", 0.85);
+    soft(0.5, 0.55, 0.3, 0.4, "4,4,4", 0.7);
+    for (let i = 0; i < 60; i++) {
+      const up = rand(0, 1);
+      const reach = 0.28 * (1 - 0.6 * up);
+      soft(0.5 + rand(-reach, reach), 0.8 - up * 0.6, rand(0.05, 0.17), rand(0.08, 0.19), "4,4,4", rand(0.08, 0.25) * (1 - 0.4 * up));
+    }
   });
   cell(MARK.mold, () => {
     for (let i = 0; i < 120; i++) soft(0.5 + rand(-0.4, 0.4) * Math.random(), 0.5 + rand(-0.4, 0.4) * Math.random(), rand(0.01, 0.06), rand(0.01, 0.06), "14,18,10", rand(0.4, 0.9));
+  });
+  cell(MARK.dent, () => {
+    for (let i = 0; i < 5; i++) soft(0.5 + rand(-0.06, 0.06), 0.5 + rand(-0.06, 0.06), rand(0.15, 0.28), rand(0.12, 0.24), "8,6,5", 0.8);
+    for (let i = 0; i < 9; i++) {
+      const a = rand(0, 6.3);
+      const r = rand(0.16, 0.34);
+      line([[0.5, 0.5], [0.5 + Math.cos(a + 0.2) * r * 0.5, 0.5 + Math.sin(a + 0.2) * r * 0.5], [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r]], "rgba(10,8,6,0.6)", 0.008);
+    }
+  });
+  cell(MARK.split, () => {
+    for (let i = 0; i < 3; i++) {
+      const points = Array.from({ length: 9 }, (_, j): [number, number] => [0.5 + (i - 1) * 0.14 + rand(-0.22, 0.22), 0.03 + (j / 8) * 0.94]);
+      line(points, "rgba(6,4,3,0.95)", 0.05 - i * 0.01);
+      line(points.map(([x, y]): [number, number] => [x + 0.05, y]), "rgba(170,135,90,0.35)", 0.02);
+    }
+  });
+  cell(MARK.foot, () => {
+    c.fillStyle = "rgba(16,12,9,0.75)";
+    for (const [x, y, rx, ry] of [[0.5, 0.8, 0.13, 0.13], [0.54, 0.58, 0.09, 0.16], [0.5, 0.38, 0.18, 0.13], [0.36, 0.19, 0.06, 0.07], [0.47, 0.15, 0.045, 0.06], [0.56, 0.17, 0.04, 0.055], [0.63, 0.21, 0.035, 0.05], [0.69, 0.27, 0.03, 0.045]]) {
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, 0, 0, 7);
+      c.fill();
+    }
+  });
+  cell(MARK.scribble, () => {
+    for (let i = 0; i < 46; i++) line([[rand(0.28, 0.5), rand(0.15, 0.7)], [rand(0.5, 0.72), rand(0.15, 0.7)]], "rgba(196,182,150,0.85)", rand(0.004, 0.01));
+  });
+  cell(MARK.puddle, () => {
+    for (let i = 0; i < 9; i++) {
+      const [x, y, r] = [rand(0.34, 0.66), rand(0.34, 0.66), rand(0.12, 0.26)];
+      soft(x, y, r * 1.15, r, "8,14,18", 0.75);
+      soft(x, y, r * 0.8, r * 0.7, "8,14,18", 0.6);
+    }
+    for (let i = 0; i < 4; i++) soft(rand(0.4, 0.6), rand(0.4, 0.6), rand(0.05, 0.12), 0.02, "150,170,180", 0.35);
   });
   cell(MARK.drag, () => {
     for (let i = 0; i < 26; i++) {

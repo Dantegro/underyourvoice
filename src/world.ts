@@ -6,6 +6,7 @@ import type { Door } from "./door";
 import type { Heart } from "./heart";
 import type { House, Room } from "./house";
 import type { Notebook } from "./notebook";
+import type { Past } from "./past";
 import type { Player } from "./player";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import type { HouseWindow } from "./window";
@@ -35,6 +36,7 @@ export class World {
   items: Item[] = [];
   radio!: Radio;
   frontDoor!: FrontDoor;
+  past!: Past;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();

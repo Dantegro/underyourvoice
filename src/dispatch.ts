@@ -21,6 +21,8 @@ const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
 const FAINT = 9;
 const CANT_TELL_CHANCE = 0.12;
+/** Rooms starting beyond this are at the back of the house. */
+const HALFWAY_BACK = 4;
 /** Seconds dispatch remembers what they last heard, to compare. */
 const COMPARE_WITHIN = 180;
 const COMPARE_CHANCE = 0.6;
@@ -177,33 +179,38 @@ const HABIT_CLUES: Record<ActionName, string[]> = {
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
 
-const ROOM_CLUES = (room: string) => [
-  `The last call from there was about the ${room}.`,
-  `One of these reports only talks about the ${room}.`,
-  `Previous owners kept the ${room} locked. Doesn't say why.`,
+/** Only roughly where, so that the house still has to be walked to find out. */
+const AREA_CLUES = (area: string) => [
+  `Every report's about ${area}.`,
+  `It's always ${area}, according to this.`,
+  `Nobody's ever complained about anywhere but ${area}.`,
+  `The last owners stopped using ${area}.`,
 ];
 
-/** Asked about the room they're standing in. True: the first is its favorite, the next is joined to its favorite. */
-const ROOM_ANSWERS = {
-  favorite: [
-    "How long have you been in there? You should move on.",
-    "Get out of that room. I'm serious.",
-    "That's the one. That's where they all say it happens.",
-    "...Yeah. There's a whole page on that room.",
-  ],
-  nextDoor: [
-    "Not that room. But close to one that keeps coming up.",
-    "There's a note about the room next to it. Nothing on that one.",
-    "You're near something. I'd keep the doors shut.",
-    "Nothing there, but one caller ran through it to get away.",
-  ],
-  nothing: [
-    "Nothing on file for that room.",
-    "No mention of it anywhere. Should be fine.",
-    "Nobody's ever complained about that one.",
-    "That room's clean, as far as I can see.",
-  ],
+type Warning = Exclude<ActionName, "appear" | "watch">;
+
+/** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
+const WARNINGS: Record<Warning, string[]> = {
+  footsteps: ["Two people heard steps in there. Both were alone.", "Somebody wrote: stand still in there and listen.", "One caller said it paces. In there, mostly at night."],
+  knock: ["If something knocks in there, don't knock back.", "There's a knocking complaint. They opened up the walls. Nothing.", "Caller said the walls answer, in there."],
+  door: ["Watch that door. Two people mentioned it.", "Keep something between you and the door in there.", "One report just says: the door, the door, the door."],
+  lights: ["Don't trust the light in there. That's a quote.", "The lamp in there's been replaced five times.", "Caller said the light gives you away in there."],
+  radio: ["Keep your hands off the radio. That's all it says.", "If the radio comes on in there, don't answer it.", "Someone left a radio running in there. Nobody plugged it in."],
+  throw: ["Watch the shelves in there. Someone got hit.", "Don't leave anything loose in there. That's all I've got.", "Caller said things don't stay where you put them."],
+  flashlight: ["Last unit lost their light in there.", "Check your batteries before you stay in there.", "Somebody wrote: it goes dark in there. Not the room. You."],
+  window: ["Keep those windows shut in there.", "Caller said the windows in there let something in.", "Stand clear of the glass in there. It's underlined."],
+  curtain: ["Caller said not to turn your back on the curtains in there.", "If the curtains move in there, let them.", "One tenant took the curtains down. They were back by morning."],
 };
+
+/** Someone across the street, who can only see what's at a window. */
+const SIGHTINGS = (when: string) => [
+  `Neighbor's on the other line. Says something crossed that window ${when}.`,
+  `Caller across the street saw a shape in there ${when}. It wasn't you.`,
+  `Got a neighbor watching the house. Somebody was at that window, ${when}.`,
+];
+/** Seconds back that a neighbor would still bring it up, and how often they were looking. */
+const SIGHTING_WITHIN = 180;
+const SIGHTING_CHANCE = 0.5;
 
 /** After the player has seen it clearly. Hints at its temperament. */
 const DESCRIBED: Record<Ghost["temperament"]["name"], string[]> = {
@@ -248,6 +255,7 @@ const SAME = ["Same as before.", "It hasn't gone anywhere.", "Still there."];
 /** The other end of the walkie-talkie. Knows things the player can't: the house's history, and what it hears. */
 export class Dispatch {
   private told = 0;
+  private warnings = new Map<Room, Warning>();
   /** True things about this visit's ghost, in the order they'll come up. */
   private clues: string[];
   /** Seconds spent in each room, to send the player where they haven't been. */
@@ -261,8 +269,12 @@ export class Dispatch {
     const { temperament, favorite } = ghost;
     const likes = Object.entries(temperament.likes) as [ActionName, number][];
     const habit = likes.sort((a, b) => b[1] - a[1])[0][0];
-    this.clues = [pick(ROOM_CLUES(favorite.name)), pick(TEMPERAMENT_CLUES[temperament.name]), pick(HABIT_CLUES[habit])];
+    this.clues = [pick(AREA_CLUES(this.areaOf(favorite))), pick(TEMPERAMENT_CLUES[temperament.name]), pick(HABIT_CLUES[habit])];
     this.clues.sort(() => Math.random() - 0.5);
+    // Who lived there comes up first, and what happened somewhere after.
+    const { lived, happened } = world.past;
+    this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
+    this.clues.unshift(lived);
   }
 
   update(dt: number) {
@@ -348,11 +360,48 @@ export class Dispatch {
     return vary("hear nothing", ["Just you.", "Nothing. Only you.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
   }
 
+  /** What a neighbor saw at its window, if they did, or else what to look out for. */
   aboutRoom(room: Room) {
-    const { favorite } = this.ghost;
-    const joined = this.world.house.links.some((l) => l.rooms.includes(room) && l.rooms.includes(favorite));
-    const kind = room === favorite ? "favorite" : joined ? "nextDoor" : "nothing";
-    return vary(`room ${kind}`, ROOM_ANSWERS[kind]);
+    const since = this.world.clock.time - (this.ghost.lastIn.get(room) ?? -Infinity);
+    const overlooked = this.world.windows.some((w) => w.spec.room === room && w.curtain.isOpen);
+    if (overlooked && since < SIGHTING_WITHIN && Math.random() < SIGHTING_CHANCE) {
+      const when = since < 25 ? "just now" : since < 90 ? "a minute ago" : "a few minutes back";
+      return { line: vary("sighting", SIGHTINGS(when)), warning: null };
+    }
+    const warning = this.warnings.get(room) ?? this.chooseWarning(room);
+    this.warnings.set(room, warning);
+    return { line: vary(`warning ${warning}`, WARNINGS[warning]), warning };
+  }
+
+  /** Something that could really happen there, more likely what this ghost favors. */
+  private chooseWarning(room: Room): Warning {
+    const { doors, windows, radio, items } = this.world;
+    const fits: Record<Warning, boolean> = {
+      footsteps: true,
+      knock: true,
+      lights: true,
+      flashlight: true,
+      door: doors.some((d) => d.rooms.includes(room)),
+      radio: this.world.roomAt(radio.mesh.position) === room,
+      throw: items.some((i) => this.world.roomAt(i.mesh.position) === room),
+      window: windows.some((w) => w.spec.room === room),
+      curtain: windows.some((w) => w.spec.room === room),
+    };
+    const options = (Object.keys(fits) as Warning[]).filter((w) => fits[w]);
+    // Ones already given for other rooms are less likely, so they don't all sound alike.
+    const given = [...this.warnings.values()];
+    const weights = options.map((w) => (this.ghost.temperament.likes[w] ?? 1) / (1 + 3 * given.filter((g) => g === w).length));
+    let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+    return options.find((_, i) => (roll -= weights[i]) <= 0) ?? options[0];
+  }
+
+  /** A part of the house with the room in it, as seen coming in the front door. */
+  private areaOf(room: Room) {
+    const x = (room.minX + room.maxX) / 2;
+    const areas = [room.minZ < HALFWAY_BACK ? "the front of the house" : "the back of the house"];
+    if (x < -1) areas.push("the left side of the house");
+    if (x > 1) areas.push("the right side of the house");
+    return pick(areas);
   }
 
   aboutFigure() {

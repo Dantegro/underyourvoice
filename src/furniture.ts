@@ -184,6 +184,7 @@ export function framed(k: Kit, cell: number, x: number, y: number, width: number
     k.box("wood", [w, -h, 0], [w + b, h, 0.035], frame);
     k.box("matte", [-w, -h, 0], [w, h, 0.008], "#0c0a08");
     k.picture(finish, cell, [0, 0, 0.012], width, height);
+    k.notePicture(finish, cell, width, height);
   }, 0, Math.random() < 0.3 ? rand(-0.09, 0.09) : rand(-0.015, 0.015));
 }
 
