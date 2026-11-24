@@ -24,6 +24,8 @@ export interface Action {
   opportune?: boolean;
   /** It shows itself, which players can ask to be warned of. */
   startles?: boolean;
+  /** Only for a ghost with this behind it. */
+  wantedBy?: Happening;
   /** The ghost itself is seen, whole or as a shadow. The player's "ghost visibility" setting scales these. */
   visible?: boolean;
   /** How fitting it is right now. 0 means impossible. */
@@ -93,8 +95,6 @@ const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
 const ENOUGH_HEARD = 3;
-
-const wantsFor = (g: Ghost, happening: Happening) => g.world.past.happening === happening;
 
 /** A lamp's glare before it goes out, times as bright, and for how long. */
 const FLARE = 2.6;
@@ -606,9 +606,11 @@ export const ACTIONS: Action[] = [
   {
     // It wants the dark: a lamp glares, and goes out.
     name: "flare",
+    wantedBy: "fire",
+    opportune: true,
     cost: 0.35,
     cooldown: 50,
-    score: (g) => (wantsFor(g, "fire") && g.room.lit && (g.playerInRoom || g.world.player.canSee(viewInto(g, g.room))) ? 2.2 : 0),
+    score: (g) => (g.room.lit && (g.playerInRoom || g.world.player.canSee(viewInto(g, g.room))) ? 0.4 : 0),
     run: (g) => {
       const { room, world } = g;
       const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
@@ -630,9 +632,11 @@ export const ACTIONS: Action[] = [
   {
     // It's still wet. What it leaves dries up.
     name: "drip",
+    wantedBy: "drowned",
     cost: 0.2,
     cooldown: 55,
-    score: (g) => (!wantsFor(g, "drowned") || g.isMoving ? 0 : 1.6),
+    // Thin, so it has to be near to be heard.
+    score: (g) => (g.isMoving ? 0 : g.playerDistance < 6 ? 4 : 1),
     run: (g) => {
       const at = g.position.clone();
       const count = Math.floor(between(5, 9));
@@ -645,14 +649,16 @@ export const ACTIONS: Action[] = [
   {
     // It wants someone shut in, as it was.
     name: "shut in",
+    wantedBy: "shut away",
+    opportune: true,
     cost: 0.45,
     cooldown: 100,
     score: (g) => {
-      if (!wantsFor(g, "shut away") || g.agitation < 0.2) return 0;
+      if (g.agitation < 0.15) return 0;
       const doors = doorsAround(g);
       // It has to be in there with them, or at one of the doors.
       const isThere = g.playerInRoom || doors.some((d) => d.rooms.includes(g.room));
-      return isThere && doors.some((d) => d.isOpen) && doors.every((d) => !d.isMoving) ? 2.5 : 0;
+      return isThere && doors.some((d) => d.isOpen) && doors.every((d) => !d.isMoving) ? 0.4 : 0;
     },
     run: (g) => {
       const { audio, clock, player } = g.world;
@@ -680,12 +686,14 @@ export const ACTIONS: Action[] = [
   {
     // It wants to be looked at, and stops once it is.
     name: "beckon",
+    wantedBy: "vanished",
+    opportune: true,
     cost: 0.25,
     cooldown: 55,
     score: (g) => {
       const { player } = g.world;
-      if (!wantsFor(g, "vanished") || g.isMoving || g.playerDistance > 6 || g.playerDistance < 1) return 0;
-      return player.hasLineOfSight(g.head) && !player.canSee(g.head) ? 2.2 : 0;
+      if (g.isMoving || g.playerDistance > 6 || g.playerDistance < 1) return 0;
+      return player.hasLineOfSight(g.head) && !player.canSee(g.head) ? 0.4 : 0;
     },
     run: (g) => {
       const { world } = g;
@@ -710,9 +718,10 @@ export const ACTIONS: Action[] = [
   {
     // It wants to be believed, and goes through it again.
     name: "fall",
+    wantedBy: "killed",
     cost: 0.4,
     cooldown: 90,
-    score: (g) => (!wantsFor(g, "killed") || g.playerInRoom || g.isMoving || g.agitation < 0.15 ? 0 : 1.5),
+    score: (g) => (g.playerInRoom || g.isMoving || g.agitation < 0.15 ? 0 : 2.2),
     run: (g) => {
       const { audio, clock } = g.world;
       const at = g.position.clone();
@@ -729,14 +738,16 @@ export const ACTIONS: Action[] = [
   {
     // It wants them to stay.
     name: "latch",
+    wantedBy: "left",
+    opportune: true,
     cost: 0.35,
     cooldown: 80,
     score: (g) => {
       const { frontDoor, house } = g.world;
-      if (!wantsFor(g, "left") || !g.canHoldExit || !isByFrontDoor(g) || g.world.player.room !== house.rooms.hallway) return 0;
+      if (!g.canHoldExit || !isByFrontDoor(g) || g.world.player.room !== house.rooms.hallway) return 0;
       if (!g.world.isIndoors(g.world.player.position) || frontDoor.isOpen || frontDoor.isMoving) return 0;
       const isThere = g.playerInRoom || house.links.some((l) => l.rooms.includes(g.room) && l.rooms.includes(house.rooms.hallway));
-      return isThere ? 3 : 0;
+      return isThere ? 0.4 : 0;
     },
     run: (g) => {
       const { audio, frontDoor } = g.world;

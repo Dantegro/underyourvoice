@@ -1,5 +1,6 @@
 import type { Ghost } from "./ghost";
 import { nearestDoor, nearestWindow, type ActionName } from "./ghostActions";
+import type { Room } from "./house";
 import type { Happening } from "./past";
 
 /** What the ghost is after, because of what happened. The player can give it or keep it from it, knowing or not. */
@@ -10,6 +11,8 @@ export interface Want {
   denied(g: Ghost): number;
   /** What it does more or less of for that, as things are. Anything left out is 1. */
   leans(g: Ghost): Partial<Record<ActionName, number>>;
+  /** How much likelier it is to go to a room for that. */
+  draws?(g: Ghost, room: Room): number;
 }
 
 const NEAR = 5;
@@ -48,13 +51,15 @@ export const WANTS: Record<Happening, Want> = {
       return -1;
     },
     leans: (g) => ({ lights: g.room.lit ? 1.4 : 0.1, flashlight: 1.8, sway: 1.2 }),
+    // To put it out. The others keep from it.
+    draws: (_, room) => (room.lit ? 5 : 1),
   },
   drowned: {
     what: "air",
     denied: (g) => {
       const here = g.world.windows.filter((w) => w.spec.room === g.room);
       if (here.length === 0) return 0;
-      return here.some((w) => w.isOpen) ? -1 : 0.6;
+      return here.some((w) => w.isOpen) ? -1 : 0.4;
     },
     leans: (g) => ({ window: nearestWindow(g)?.isOpen ? 0.1 : 2.5, curtain: 1.3 }),
   },
@@ -66,14 +71,16 @@ export const WANTS: Record<Happening, Want> = {
       return doors.every((d) => !d.isOpen) ? -1 : 0.6;
     },
     leans: (g) => ({ door: nearestDoor(g)?.isOpen ? 1.6 : 0.2, creep: 0.2, scratch: 1.7 }),
+    draws: ({ world }, room) => (room === world.player.room ? 2 : 1),
   },
   vanished: {
     what: "to be looked at",
     denied: (g) => {
       if (isFaced(g)) return -1;
-      return g.playerDistance < NEAR ? 1 : 0;
+      return g.playerDistance < NEAR ? 0.5 : 0;
     },
     leans: () => ({ peek: 1.6, appear: 1.4, watch: 1.4, shadow: 1.4, turn: 1.8 }),
+    draws: ({ world }, room) => (room === world.player.room ? 3 : 1),
   },
   killed: {
     what: "to be believed",
@@ -92,5 +99,6 @@ export const WANTS: Record<Happening, Want> = {
       return g.world.heart.isStill ? -1 : 0;
     },
     leans: () => ({ rock: 1.7, whisper: 1.5, knock: 1.3 }),
+    draws: (g, room) => (room === g.world.house.rooms.hallway && isByFrontDoor(g) ? 5 : 1),
   },
 };

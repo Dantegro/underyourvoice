@@ -95,7 +95,9 @@ const MAX_PAUSE = 5;
 const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
 /** How fast it gets worked up while it's kept from what it wants, and settles while it's given it, per second. */
-const WANTS_BADLY = 0.014;
+const WANTS_BADLY = 0.01;
+/** Seconds of being kept from it, or given it, for that to sink in. */
+const SINKS_IN = 45;
 export const STEP_LENGTH = 0.7;
 const MAX_REFUSALS = 2;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
@@ -157,6 +159,8 @@ export class Ghost {
   readonly position = new Vector3();
   readonly favorite: Room;
   agitation = 0;
+  /** How far it's been kept from what it wants lately, -1 to 1. */
+  longing = 0;
   pressure = 0;
   quiet = false;
   manifested = false;
@@ -220,6 +224,12 @@ export class Ghost {
 
   get room() {
     return this.world.roomAt(this.position);
+  }
+
+  /** What it could do, with what's behind it. */
+  private get actions() {
+    const { happening } = this.world.past;
+    return ACTIONS.filter((a) => !a.wantedBy || a.wantedBy === happening);
   }
 
   /** What it's after, which comes of what happened. */
@@ -361,6 +371,7 @@ export class Ghost {
       const tempted = this.temptationIn(room) !== null;
       if (tempted) w *= TEMPTED_TO_GO;
       if (room.lit) w *= 0.5;
+      w *= this.want.draws?.(this, room) ?? 1;
       if (links.some((l) => l.rooms.includes(room) && l.rooms.includes(this.world.player.room))) w *= NEXT_DOOR;
       // Enough to bring even a shy one in, despite the player.
       const { approach } = this.temperament;
@@ -401,7 +412,7 @@ export class Ghost {
     const now = this.world.clock.time;
     if (this.quiet || now < this.nextChance || now < this.started + GRACE) return;
     this.nextChance = now + CHANCE_EVERY;
-    const ready = ACTIONS.filter((a) => a.opportune && now >= (this.readyAt.get(a.name) ?? 0));
+    const ready = this.actions.filter((a) => a.opportune && now >= (this.readyAt.get(a.name) ?? 0));
     const action = ready[Math.floor(Math.random() * ready.length)];
     if (!action) return;
     const chance = TAKE_CHANCE * action.score(this) * (this.temperament.likes[action.name] ?? 1) * (this.want.leans(this)[action.name] ?? 1) * (action.visible ? this.world.visibility : 1);
@@ -549,9 +560,13 @@ export class Ghost {
     let change = -0.006;
     if (this.world.player.room === this.favorite) change = 0.008 + 0.01 * aggression;
     else if (this.playerInRoom) change = 0.006 * aggression;
-    if (this.world.player.enteredAt !== null) change += WANTS_BADLY * this.want.denied(this);
-    // It never fully settles: the longer the visit, the higher the floor.
-    const floor = Math.min(0.4, (this.world.clock.time - this.started) / 600);
+    if (this.world.player.enteredAt !== null) {
+      const denied = this.want.denied(this);
+      change += WANTS_BADLY * denied;
+      this.longing += (denied - this.longing) * (1 - Math.exp(-dt / SINKS_IN));
+    }
+    // The longer the visit, the less it settles, unless it's given what it wants.
+    const floor = Math.min(0.4, (this.world.clock.time - this.started) / 600) * (1 + this.longing);
     this.agitation = Math.min(1, Math.max(floor, this.agitation + change * dt));
 
     this.pressure = Math.max(0, this.pressure - PRESSURE_DECAY * dt);
@@ -624,7 +639,8 @@ export class Ghost {
 
     const temptation = this.temptationIn(this.room);
     const leans = this.want.leans(this);
-    const scores = ACTIONS.map((action) => {
+    const { actions } = this;
+    const scores = actions.map((action) => {
       if (action.opportune || now < (this.readyAt.get(action.name) ?? 0)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
       const shown = action.visible ? this.world.visibility : 1;
@@ -632,8 +648,8 @@ export class Ghost {
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);
-    this.lastScores = ACTIONS.map((a, i) => ({ name: a.name, score: scores[i] }));
-    const choice = weighted<Action | null>([...ACTIONS, null], [...scores, idle]);
+    this.lastScores = actions.map((a, i) => ({ name: a.name, score: scores[i] }));
+    const choice = weighted<Action | null>([...actions, null], [...scores, idle]);
     if (!choice) return;
     if (choice.startles && this.world.warnsOfScares) this.pending = { action: choice, at: now + WARNING };
     else this.act(choice);

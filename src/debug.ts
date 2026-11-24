@@ -34,6 +34,7 @@ export class DebugOverlay {
       `ghost: ${g.room.name}, ${g.playerDistance.toFixed(1)}m, ${state}`,
       `you:   ${this.world.player.room.name}`,
       `agitation ${bar(g.agitation)}`,
+      `longing   ${g.longing.toFixed(2)} for ${g.want.what}`,
       `pressure  ${bar(g.pressure)}`,
       `boldness  ${g.boldness.toFixed(2)}`,
       `heart     ${bar(this.world.heart.intensity)} ${this.world.heart.bpm.toFixed(0)}bpm`,
