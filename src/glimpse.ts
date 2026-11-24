@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import { HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
+import { ALL, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Link, Room } from "./house";
 import type { World } from "./world";
 
@@ -7,21 +7,33 @@ const SURE = Math.cos(0.38);
 /** From the middle of a wall to just behind its face. */
 const BEHIND_WALL = 0.4;
 const CROSSING_DEPTH = 0.85;
-const CROSSING_SPEED = 1.3;
+/** Metres per second, at its slowest and fastest. */
+const CROSSING_SPEED = [1.2, 1.9];
+/** How unevenly it goes, and how often. */
+const HITCH = 0.6;
+const HITCHES = 2.3;
+/** How often it stops on the way, if it's being watched, for how long, and how fast it then goes. */
+const HALTS_CHANCE = 0.3;
+const HALTS_FOR = 0.22;
+const CROSSING_GONE = 4.5;
+/** How far its neck bends, looking back. */
+const HALT_CRANE = 0.5;
 
 const PEEK_LEAN = 0.25;
 const PEEK_CRANE = 0.45;
 /** How far back from the edge it stands, and how far its head comes sideways. */
 const PEEK_ASIDE = 0.38;
 const PEEK_REACH = 0.53;
-/** Seconds to come out, slowly, and to go back, not. */
+/** Seconds to come out, slowly. */
 const PEEK_OUT = 1.6;
-const PEEK_BACK = 0.3;
 /** Never with the player any nearer than this. */
 const PEEK_NEAREST = 1.8;
-/** Seconds of being looked straight at before it pulls back, and of nobody looking before it gives up. */
-const PEEK_CAUGHT = 0.3;
-const PEEK_HOLD = 6;
+/**
+ * Seconds of being looked straight at before it pulls back, how long that takes, and of nobody looking before it gives up.
+ * As often as not a little less.
+ */
+const PEEK = { caught: 0.3, back: 0.3, hold: 6 };
+const SHORTER_PEEK = { caught: 0.2, back: 0.22, hold: 4.5 };
 
 /** A way through to the room the ghost is in, as seen from the other side. */
 interface Opening {
@@ -37,7 +49,7 @@ interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross";
+  kind: "peek" | "cross" | "pane" | "lurk" | "guise";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;
@@ -45,6 +57,8 @@ export interface Glimpse {
   seenFor: number;
   /** False once it's over. */
   update(dt: number, looking: boolean): boolean;
+  /** Ends it early. */
+  stop?(): void;
 }
 
 /** Open doorways and arches of a room with the player somewhere beyond them. */
@@ -101,6 +115,7 @@ export class Peek implements Glimpse {
   private lean = 0;
   private age = 0;
   private leaving = false;
+  private pace = Math.random() < 0.5 ? PEEK : SHORTER_PEEK;
 
   constructor(
     private world: World,
@@ -114,7 +129,7 @@ export class Peek implements Glimpse {
     const edge = at(opening, opening.inward.scale(0.04), opening.along, side * (opening.link.width / 2 - 0.02), feet.y + 1.05);
     figure.holdEdge(edge, opening.inward);
     this.tip();
-    figure.show({ grounded: false });
+    figure.show({ tail: ALL });
   }
 
   get head() {
@@ -125,12 +140,12 @@ export class Peek implements Glimpse {
     this.age += dt;
     if (looking) this.seenFor += dt;
     const near = Vector3.Distance(this.world.player.position, this.head) < PEEK_NEAREST;
-    if (!this.leaving && (this.seenFor > PEEK_CAUGHT || this.age > PEEK_HOLD || near)) {
+    if (!this.leaving && (this.seenFor > this.pace.caught || this.age > this.pace.hold || near)) {
       this.leaving = true;
       // Something to turn around for, when it's already too late.
       this.world.audio.ghostStep(this.plan.feet);
     }
-    this.lean = Math.min(1, Math.max(0, this.lean + (this.leaving ? -dt / PEEK_BACK : dt / PEEK_OUT)));
+    this.lean = Math.min(1, Math.max(0, this.lean + (this.leaving ? -dt / this.pace.back : dt / PEEK_OUT)));
     this.tip();
     if (!this.leaving || this.lean > 0) return true;
     this.figure.hide();
@@ -175,10 +190,14 @@ export class Crossing implements Glimpse {
   readonly room: Room;
   seenFor = 0;
   private gone = 0;
+  private age = 0;
   private length: number;
   private direction: Vector3;
+  private speed = CROSSING_SPEED[0] + Math.random() * (CROSSING_SPEED[1] - CROSSING_SPEED[0]);
+  private halting = Math.random() < HALTS_CHANCE ? HALTS_FOR : 0;
 
   constructor(
+    private world: World,
     private figure: Figure,
     private plan: NonNullable<ReturnType<typeof planCrossing>>,
   ) {
@@ -188,6 +207,7 @@ export class Crossing implements Glimpse {
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
     figure.pose();
+    figure.stature = 0.95 + Math.random() * 0.14;
     figure.show();
   }
 
@@ -202,7 +222,19 @@ export class Crossing implements Glimpse {
 
   update(dt: number, looking: boolean) {
     if (looking) this.seenFor += dt;
-    this.gone += CROSSING_SPEED * dt;
+    this.age += dt;
+    const isHalfway = Math.abs(this.gone - this.length / 2) < 0.25;
+    if (this.halting > 0 && looking && isHalfway) {
+      // Stops, its head turned to them. Then it's gone.
+      this.halting -= dt;
+      if (this.halting <= 0) this.speed = CROSSING_GONE;
+      const { figure, world } = this;
+      figure.face(world.player.position.subtract(figure.root.position));
+      figure.pose(0, this.halting > 0 ? HALT_CRANE : 0);
+      if (this.halting <= 0) figure.face(this.direction);
+      return true;
+    }
+    this.gone += this.speed * (1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
     this.figure.root.position.copyFrom(this.plan.from.add(this.direction.scale(Math.min(this.gone, this.length))));
     if (this.gone < this.length) return true;
     this.figure.hide();
@@ -211,7 +243,7 @@ export class Crossing implements Glimpse {
 }
 
 /** The player has a clear look: near the middle of their view, and lit. */
-export function isLookedAt(world: World, head: Vector3) {
+export function isLookedAt(world: World, head: Vector3, needsLight = true) {
   const { player } = world;
-  return player.isFacing(head, SURE) && (world.roomAt(head).lit || player.isLighting(head)) && player.canSee(head);
+  return player.isFacing(head, SURE) && (!needsLight || world.roomAt(head).lit || player.isLighting(head)) && player.canSee(head);
 }

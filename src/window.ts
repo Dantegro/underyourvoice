@@ -144,8 +144,8 @@ export class HouseWindow implements Interactable {
     this.travel = Math.abs(toGo) <= step ? this.target : this.travel + Math.sign(toGo) * step;
     this.lower.position.y = this.restY + this.travel;
     if (this.isMoving || this.isOpen) return;
-    if (this.speed === SLAM_SPEED) this.world.audio.slam(this.center);
-    else this.world.audio.thud(this.center);
+    if (this.speed === SLAM_SPEED) this.world.audio.sashSlam(this.center);
+    else this.world.audio.sashShut(this.center);
     this.stopWind();
     this.stopWind = () => {};
   }

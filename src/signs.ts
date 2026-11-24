@@ -1,6 +1,6 @@
 import { Vector3 } from "./babylon";
 import type { Door } from "./door";
-import { chair } from "./furniture";
+import { chair, scratchedOut, turnedToWall } from "./furniture";
 import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
@@ -140,7 +140,9 @@ export class Scene {
     const picture = pick(kit.pictures.filter((p) => p.finish === finish && !this.used.has(p)));
     if (!picture) return false;
     this.used.add(picture);
-    kit.onto(picture.at, () => draw(kit, picture));
+    picture.isSign = true;
+    if (picture.own) draw(picture.own, picture);
+    else kit.onto(picture.at, () => draw(kit, picture));
     return true;
   }
 
@@ -216,7 +218,7 @@ const SIGNS: Sign[] = [
   {
     name: "face scratched out of a picture",
     fits: { hostile: 3 },
-    leave: (s, room) => s.onPicture(room, "art", (k, p) => k.picture("mark", MARK.scribble, [0, p.height * 0.04, 0.014], p.width * 0.9, p.height * 0.8)),
+    leave: (s, room) => s.onPicture(room, "art", scratchedOut),
   },
   {
     name: "chair knocked over",
@@ -276,19 +278,12 @@ const SIGNS: Sign[] = [
   {
     name: "picture upside down",
     fits: { playful: 3 },
-    leave: (s, room) => s.onPicture(room, "art", (k, p) => k.picture("art", p.cell, [0, 0, 0.015], p.width, p.height, Math.PI)),
+    leave: (s, room) => s.onPicture(room, "art", (_, p) => (p.upsideDown = true)),
   },
   {
     name: "picture turned to the wall",
     fits: { shy: 3 },
-    leave: (s, room) =>
-      s.onPicture(room, "art", (k, p) => {
-        const [w, h] = [p.width / 2 + 0.045, p.height / 2 + 0.045];
-        k.box("wood", [-w, -h, 0.03], [w, h, 0.042], "#51402c");
-        k.box("matte", [-w + 0.04, -h + 0.04, 0.042], [w - 0.04, h - 0.04, 0.044], "#6b5a40");
-        k.rod("matte", [-w * 0.7, h * 0.4, 0.048], [0, h * 0.62, 0.05], 0.005, "#26221c");
-        k.rod("matte", [0, h * 0.62, 0.05], [w * 0.7, h * 0.4, 0.048], 0.005, "#26221c");
-      }),
+    leave: (s, room) => s.onPicture(room, "art", turnedToWall),
   },
   {
     name: "mirror covered",

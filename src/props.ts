@@ -2,6 +2,7 @@ import { Color3, Matrix, MeshBuilder, Quaternion, StandardMaterial, Vector3, typ
 import { Door } from "./door";
 import { lightIn, type Room } from "./house";
 import { Kit, type Finish } from "./kit";
+import type { Material } from "./samples";
 import { ART } from "./textures";
 import type { Interactable, World } from "./world";
 
@@ -37,8 +38,11 @@ export class LightSwitch implements Interactable {
   }
 
   interact() {
-    this.room.setLit(!this.room.lit);
-    this.world.audio.click(this.mesh.position);
+    if (this.room.dead) this.world.audio.deadClick(this.mesh.position);
+    else {
+      this.room.setLit(!this.room.lit);
+      this.world.audio.click(this.mesh.position);
+    }
     this.world.makeNoise(this.mesh.position, 0.15);
   }
 }
@@ -166,6 +170,22 @@ const GRAVITY = 9.8;
 const BOUNCE = 0.35;
 const MAX_STEP = 1 / 30;
 const AXES = ["x", "y", "z"] as const;
+
+/** What each sounds like it's made of. */
+const MADE_OF: Record<string, Material> = {
+  can: "metal",
+  "paint tin": "metal",
+  candlestick: "metal",
+  kettle: "metal",
+  bottle: "glass",
+  jar: "glass",
+  mug: "glass",
+  book: "paper",
+  ball: "rubber",
+  doll: "cloth",
+  "music box": "wood",
+  "photo frame": "wood",
+};
 
 /** A small object that can be carried and thrown. */
 export class Item implements Interactable {
@@ -315,7 +335,7 @@ export class Item implements Interactable {
     if (impact > 1) {
       this.spin.scaleInPlace(0.6).addInPlaceFromFloats((Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3, (Math.random() - 0.5) * impact * 3);
       if (impact > 3) this.world.roomAt(mesh.position).sway(0.025 * impact);
-      this.world.audio.impact(mesh.position, Math.min(1, impact / 6));
+      this.world.audio.impact(mesh.position, Math.min(1, impact / 6), MADE_OF[mesh.name]);
       if (this.thrownByPlayer) this.world.makeNoise(mesh.position, Math.min(0.8, impact / 6));
     }
     if (onGround && v.length() < 0.4) {

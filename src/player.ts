@@ -21,6 +21,10 @@ const BEAM_MEETS = 3;
 /** The hand follows the view a little late: how fast it catches up, per second, and the furthest behind it gets, in radians. */
 const HAND_CATCHES_UP = 8;
 const HAND_BEHIND = 0.2;
+/** How far fear wanders it and shakes it, in radians, and shakes what's carried, in metres. Never the view: that's queasy. */
+const WANDERS = 0.011;
+const TREMBLES = 0.0048;
+const CARRIED_TREMBLES = 0.011;
 /** Light that comes back off what the beam is on, and fills in the room. */
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
@@ -137,10 +141,16 @@ export class Player {
 
   /** No wall, door or furniture between the player's eyes and the point. */
   hasLineOfSight(point: Vector3) {
+    return this.blockerTo(point) === null;
+  }
+
+  /** The first thing between the player's eyes and the point, and how far short of the point it is. */
+  blockerTo(point: Vector3) {
     const toPoint = point.subtract(this.position);
     // Stops short, so a shut door doesn't hide itself. Walls are thicker than that.
     const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
-    return !this.world.scene.pickWithRay(ray, blocksSight)?.hit;
+    const hit = this.world.scene.pickWithRay(ray, blocksSight);
+    return hit?.pickedMesh ? { mesh: hit.pickedMesh, gap: toPoint.length() - hit.distance } : null;
   }
 
   /** The point falls inside the picture on screen, edges included, and nothing is in the way. */
@@ -190,13 +200,16 @@ export class Player {
 
     if (this.held) {
       const target = this.holdPoint();
+      const { x, y } = this.world.heart.tremor(5);
+      const { y: yaw } = this.camera.rotation;
+      target.addInPlaceFromFloats(Math.cos(yaw) * x * CARRIED_TREMBLES, y * CARRIED_TREMBLES, -Math.sin(yaw) * x * CARRIED_TREMBLES);
       const follow = 1 - Math.exp(-15 * dt);
       Vector3.LerpToRef(this.held.mesh.position, target, follow, this.held.mesh.position);
     }
 
     if (Vector3.Distance(this.camera.position, this.lastStep) > STRIDE) {
       this.lastStep.copyFrom(this.camera.position);
-      audio.footstep();
+      audio.footstep(this.sprinting);
       this.world.makeNoise(this.position, this.sprinting ? 0.5 : 0.05);
     }
   }
@@ -220,6 +233,7 @@ export class Player {
     else if (this.aimedAt) {
       this.used.set(this.aimedAt, this.world.clock.time);
       this.aimedAt.interact();
+      this.world.habits.used(this.aimedAt);
     }
   }
 
@@ -247,7 +261,7 @@ export class Player {
 
   private toggleFlashlight() {
     this.flashlightOn = !this.flashlightOn;
-    if (this.flicker.level > 0) this.world.audio.click(this.position);
+    if (this.flicker.level > 0) this.world.audio.button();
     else this.world.audio.deadClick(this.position);
     this.applyFlashlight();
   }
@@ -263,10 +277,12 @@ export class Player {
     this.handPitch = behind(this.handPitch, pitch - this.lastPitch);
     [this.lastYaw, this.lastPitch] = [yaw, pitch];
     if (this.active) this.handTime += dt;
-    const shake = 0.004 + 0.011 * (this.world.heart?.intensity ?? 0);
+    const { heart } = this.world;
+    const shake = 0.004 + WANDERS * (heart?.intensity ?? 0);
+    const hand = heart?.tremor(1) ?? { x: 0, y: 0 };
     const t = this.handTime;
-    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1));
-    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3));
+    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x;
+    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y;
     const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
     // Assigned rather than changed in place, which is how the light knows to move its pattern too.
     this.flashlight.position = position;

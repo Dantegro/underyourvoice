@@ -60,6 +60,11 @@ export class Hold {
     private ghost: Ghost,
   ) {
     this.level = ADDS.standing * world.statement.standing.length;
+    if (world.aggressive) {
+      this.stage = 2;
+      // As if just reached, whatever earlier visits left standing.
+      this.level = REACHED_AT[2];
+    }
     world.heart.onBeat = () => this.theirs();
   }
 
@@ -85,9 +90,9 @@ export class Hold {
 
   private advance() {
     const { stage } = this;
-    if (stage === 3 || this.level < REACHED_AT[stage + 1]) return;
+    if (stage === 3 || this.world.aggressive || this.level < REACHED_AT[stage + 1]) return;
     if (stage < 2) this.stage = (stage + 1) as Stage;
-    else if (!this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing) this.takeHold();
+    else if (!this.world.claim.isOpen && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing) this.takeHold();
   }
 
   /** The lamps go, and the sounds outside. Then a heart, from where it happened, and every door opens a hand's width. */
@@ -109,6 +114,7 @@ export class Hold {
     const text = vary("note hold", ["It all went out. Then there was a heart, in the walls", "The house has a heartbeat. I think it's mine", "Everything stopped, and then the house began to beat"]);
     notebook.addOnceOver({ text, kind: "hold", room: player.room.name, weight: Infinity }, { after: HUSH + 2.5 });
     clock.after(HUSH, () => heart.frighten(0.4));
+    clock.after(HUSH + 6, () => audio.score.motif(0.8));
   }
 
   /** Nothing that could be mistaken for the heart on a tape. */

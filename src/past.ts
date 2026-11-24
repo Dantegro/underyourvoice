@@ -139,7 +139,9 @@ export function rollPast(ghost: Ghost): Past {
   const names = Object.keys(ACCOUNTS) as Happening[];
   const weights = names.map((n) => ACCOUNTS[n].suits[ghost.temperament.name] ?? UNLIKELY);
   let left = Math.random() * weights.reduce((a, b) => a + b, 0);
-  const happening = names[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
+  const rolled = names[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
+  // The one that wants to be looked at.
+  const happening = ghost.world.aggressive ? "vanished" : rolled;
   const household = pick(Object.keys(HOMES) as Household[]);
 
   const place = Math.random() < SAME_PLACE ? ghost.favorite : pick(closeTo(ghost));

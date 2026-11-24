@@ -1,10 +1,12 @@
 import { KeyboardEventTypes, type Vector3 } from "./babylon";
 import type { GameAudio } from "./audio";
+import { WAVERS_ABOVE } from "./claim";
 import { Dispatch, type Order } from "./dispatch";
 import { STEP_LENGTH, type Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
+import { Delivery, speakingTime } from "./nerves";
 import type { Entry } from "./notebook";
 import { imitationOf, SECOND_THUMP, Tape, type Imitation } from "./tape";
 import type { Call } from "./testimony";
@@ -81,6 +83,9 @@ const SECOND_HEART_KNOWN = 0.2;
 /** How much quieter it is, and how far behind. */
 const SECOND_HEART = 0.55;
 const SECOND_HEART_LATE = 0.37;
+
+/** Seconds the player's own words stay up once they're all out. */
+const STAYS_UP = 1;
 
 const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
@@ -176,6 +181,8 @@ export class Walkie {
   private sendingUntil = 0;
   private receivingUntil = 0;
   private speech: Speech | null = null;
+  /** The player, in the middle of saying something. */
+  private talk: { delivery: Delivery; began: number } | null = null;
   /** What dispatch is about to say about a noise they just heard. */
   private reaction: { line: string; at: number } | null = null;
   /** The last thing dispatch said, if it didn't come through clearly. */
@@ -310,14 +317,16 @@ export class Walkie {
 
   /** The further the house has hold of them, the less dispatch takes their word for who they are. */
   private doubts({ wantsProof }: Choice) {
-    if (!wantsProof || this.world.hold.stage < 2 || !this.world.isIndoors(this.world.player.position)) return false;
-    return this.isUnsure || (this.now > this.sureUntil && Math.random() < CHALLENGE_CHANCE);
+    const { claim, hold, player } = this.world;
+    const wavers = claim.level > WAVERS_ABOVE ? claim.level : 0;
+    if (!wantsProof || (hold.stage < 2 && wavers === 0) || !this.world.isIndoors(player.position)) return false;
+    return this.isUnsure || (this.now > this.sureUntil && Math.random() < Math.max(wavers, hold.stage < 2 ? 0 : CHALLENGE_CHANCE));
   }
 
   /** They only do as they're asked once they've heard that it's the player: standing still, calm, and alone. */
-  private challenge(proven: () => void) {
+  private challenge(proven: () => void, line = this.dispatch.challenge(this.isUnsure)) {
     const { ghost, dispatch } = this;
-    const { heart, testimony } = this.world;
+    const { claim, heart, testimony } = this.world;
     const check = () => {
       let moved = 0;
       this.watching = (dt) => (moved += heart.isStill ? 0 : dt);
@@ -327,12 +336,16 @@ export class Walkie {
         this.watching = null;
         const why = moved > LISTEN_FOR * MAX_MOVING ? "moving" : isRacing ? "racing" : isNear ? "two" : null;
         this.isUnsure = why !== null;
-        if (why) return this.receive({ line: dispatch.cantBeSure(why), softly: true });
+        if (why) {
+          claim.failed();
+          return this.receive({ line: dispatch.cantBeSure(why), softly: true });
+        }
+        claim.proven();
         this.sureUntil = this.now + SURE_FOR;
         this.receive({ line: dispatch.itsYou(bpm), softly: true, ended: proven });
       }, isNear ? imitationOf(testimony.heartKnown) : null);
     };
-    this.receive({ line: dispatch.challenge(this.isUnsure), softly: true, ended: check });
+    this.receive({ line, softly: true, ended: check });
   }
 
   /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
@@ -347,6 +360,7 @@ export class Walkie {
     this.dispatch.update(dt);
     this.updateReaction();
     this.updateSpeech();
+    this.updateTalk();
     this.updateListening(dt);
     this.watching?.(dt);
     this.updateCompany();
@@ -372,6 +386,7 @@ export class Walkie {
       // Their own heart pounding drowns it out, light and all.
       beat: this.isTaping && (heart.hushed || heart.intensity < HEART_IN_THE_WAY) ? this.now < this.beatUntil : null,
       clock: this.world.clock.timeOfNight(),
+      tremor: heart.tremor(3),
       light: Math.min(1, flashlight + (player.room.lit ? 0.6 * player.room.flicker.level : 0)),
     });
   }
@@ -393,7 +408,7 @@ export class Walkie {
     const { notebook, heart } = this.world;
     const last = notebook.entries[notebook.entries.length - 1];
     const quiet = !notebook.isWriting && this.now - (last?.time ?? -Infinity) > CALM_AFTER;
-    return quiet && !this.isBusy && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
+    return quiet && !this.isBusy && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
   }
 
   private toggle() {
@@ -407,11 +422,12 @@ export class Walkie {
 
   private render() {
     this.choices = this.isBusy ? [] : this.available();
-    const order = this.order && !this.orderDone ? `Dispatch wants:\n${this.order.line}\n\n` : "";
-    const heading = this.isBusy ? "Channel busy" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
+    const { isOpen } = this.world.claim;
+    const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
+    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
     const list = this.isBusy ? "" : this.choices.map((c, i) => `${c.disabled ? "-" : i + 1}  ${c.label}`).join("\n");
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
-    const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked ? "" : order}${heading}\n${list}\n\nT  Put away`;
+    const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\nT  Put away`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
   }
 
@@ -429,7 +445,20 @@ export class Walkie {
       const say = () => this.speak("say again", ["Say again, dispatch?", "You broke up. Repeat that?", "Didn't catch that. One more time."], ["Say again. Say again!", "I lost you. Dispatch?", "What? What did you say?"]);
       choices.push({ label: SAY_AGAIN, say, send: () => this.receive(unclear) });
     }
+    if (this.world.claim.isOpen) return [...choices, this.contest()];
     return [...choices, ...(this.isAsked ? this.answers() : this.calls())];
+  }
+
+  /** To dispatch they're on their way out, so this is all they can call about. */
+  private contest(): Choice {
+    return {
+      label: "say I'm still inside",
+      say: () => this.speak("contest", ["Dispatch, that wasn't me. I'm still in here.", "I haven't signed off. I'm still inside.", "Don't let it out. That's not me."], ["That wasn't me! I'm still in here!", "I'm still inside. Dispatch, I'm still inside!", "It's not me. Don't close it. It's not me!"]),
+      send: () => {
+        const proven = () => this.world.claim.beat() && this.receive({ line: this.dispatch.restored(), linger: 1.5 });
+        this.challenge(proven, this.dispatch.stillThere(this.isUnsure));
+      },
+    };
   }
 
   private calls(): Choice[] {
@@ -644,12 +673,9 @@ export class Walkie {
     if (this.speech?.reply.impostor) this.cutOff(this.speech);
 
     this.inCall = true;
-    const say = choice.say();
-    const talking = speakingTime(say);
+    const talking = this.utter(choice.say());
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
-    this.sendingUntil = this.now + talking;
-    this.show(`You: ${say}`, talking);
     this.world.makeNoise(player.position, TALK_NOISE);
     clock.after(talking, () => audio.squelch());
 
@@ -872,6 +898,27 @@ export class Walkie {
     return KEYED_FOR;
   }
 
+  /** The ghost takes its leave as the player, out loud, and dispatch lets it. */
+  signOffAsThem(then: () => void) {
+    const { clock, audio } = this.world;
+    this.askedUntil = 0;
+    this.denyUntil = this.doubtUntil = 0;
+    this.keyItself();
+    const answer = () => {
+      if (this.signedOff) return;
+      this.receive({ line: this.dispatch.signedOff(), linger: 2, ended: then }, "  [T to answer]");
+    };
+    const pause = () => {
+      this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+      clock.after(CHECK_PAUSE, answer);
+    };
+    clock.after(KEYED_FOR, () => {
+      if (this.signedOff) return;
+      audio.lineVoice(1.6);
+      this.receive({ line: this.dispatch.signingOff(), speaker: "Your voice", softly: true, ended: pause });
+    });
+  }
+
   keyItself() {
     const { audio, clock } = this.world;
     this.busyUntil = this.now + KEYED_FOR + 0.9;
@@ -970,12 +1017,28 @@ export class Walkie {
   /** Something the player says without choosing it from the menu. */
   officerSays(words: string, then: () => void) {
     const { audio, clock } = this.world;
-    const talking = speakingTime(words);
-    this.sendingUntil = this.now + talking;
+    const talking = this.utter(words);
     this.busyUntil = this.now + talking + 1;
-    this.show(`You: ${words}`, talking);
     clock.after(talking, () => audio.squelch());
     clock.after(talking + 0.9, then);
+  }
+
+  /** The player's own words, as frightened as they are. Returns how long it takes to get them out. */
+  private utter(words: string) {
+    const delivery = Delivery.aloud(words, this.world.heart.nerves);
+    this.sendingUntil = this.now + delivery.seconds;
+    this.show("", delivery.seconds + STAYS_UP);
+    this.talk = { delivery, began: this.now };
+    this.updateTalk();
+    return delivery.seconds;
+  }
+
+  private updateTalk() {
+    if (!this.talk) return;
+    const { delivery, began } = this.talk;
+    const said = delivery.said(this.now - began);
+    this.put("You", said, delivery.text.slice(said.length));
+    if (said === delivery.text) this.talk = null;
   }
 
   private keepCompany() {
@@ -1017,11 +1080,9 @@ export class Walkie {
     // Mentioned in passing when there's a quiet moment; the player doesn't have to do anything.
     if (!this.orderDone || !this.isCalm) return;
     const say = `${this.order.report}, dispatch.`;
-    const talking = speakingTime(say);
+    const talking = this.utter(say);
     this.order = null;
     this.inCall = true;
-    this.sendingUntil = this.now + talking;
-    this.show(`You: ${say}`, talking);
     this.busyUntil = this.now + talking + 0.9;
     this.world.clock.after(talking + 0.8, () => this.signedOff || this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }
@@ -1082,11 +1143,15 @@ export class Walkie {
 
   /** What's still to come takes up its space, so the line doesn't shift as it grows. */
   private showSaid({ reply, text, cue }: Speech, said: string) {
-    const shown = `${reply.speaker ?? "Dispatch"}: ${said}`;
+    this.put(reply.speaker ?? "Dispatch", said, (text + cue).slice(said.length));
+  }
+
+  private put(speaker: string, said: string, toCome: string) {
+    const shown = `${speaker}: ${said}`;
     if (this.line.firstChild?.textContent === shown) return;
     const rest = document.createElement("span");
     rest.style.visibility = "hidden";
-    rest.textContent = (text + cue).slice(said.length);
+    rest.textContent = toCome;
     this.line.replaceChildren(shown, rest);
   }
 
@@ -1102,6 +1167,7 @@ export class Walkie {
 
   private show(text: string, seconds: number) {
     const id = ++this.lineId;
+    this.talk = null;
     this.line.textContent = text;
     this.line.classList.add("show");
     this.world.clock.after(seconds, () => id === this.lineId && this.line.classList.remove("show"));
@@ -1109,8 +1175,6 @@ export class Walkie {
 }
 
 const contactDelay = () => 110 + Math.random() * 70;
-
-const speakingTime = (text: string) => Math.min(6, Math.max(1.2, text.length * 0.055));
 
 /** Drops words to static. */
 function garble(text: string, interference: number) {

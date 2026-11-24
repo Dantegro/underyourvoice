@@ -1,4 +1,5 @@
 import { Vector3 } from "./babylon";
+import { tremor } from "./nerves";
 import type { World } from "./world";
 
 const RESTING_BPM = 60;
@@ -31,6 +32,12 @@ const RUNNING = 2;
 /** Seconds of walking for a stop to count as one. */
 const WALKED_A_WHILE = 1.5;
 
+/** How fast fright gets into their hands and their voice, and how slowly it leaves them, per second. It outlasts the pounding. */
+const SHAKEN_IN = 0.9;
+const SHAKEN_OUT = 0.14;
+/** How far being out of breath alone makes their hands shake. */
+const WINDED_HANDS = 0.3;
+
 /** Frightened, and not just out of breath. */
 const SCARED = 0.4;
 
@@ -51,6 +58,8 @@ export class Heart {
   private wasHeard = false;
   private fright = 0;
   private pounding = false;
+  private shaken = 0;
+  private lastBeat = -Infinity;
   private exertion = 0;
   private runFor = 0;
   private speed = 0;
@@ -92,6 +101,17 @@ export class Heart {
     return { bpm: RESTING_BPM + (PEAK_BPM - RESTING_BPM) * fear, strength: 0.6 + 0.4 * fear };
   }
 
+  /** 0..1, how much of it shows: in their hands, and in how they talk. */
+  get nerves() {
+    return this.shaken;
+  }
+
+  /** How one of their hands is shaking just now, about -1..1 each way. A different `seed` for each. */
+  tremor(seed: number) {
+    const { time } = this.world.clock;
+    return tremor(time, Math.max(this.shaken, WINDED_HANDS * this.exertion), time - this.lastBeat, seed);
+  }
+
   frighten(amount: number) {
     this.fright = Math.min(MAX_FRIGHT, this.fright + amount);
   }
@@ -104,6 +124,9 @@ export class Heart {
     this.fright = Math.max(0, this.fright - (dt * (this.steadied ? STEADIED : 1)) / calm);
     if (this.fright >= POUNDS_ABOVE) this.pounding = true;
     else if (this.fright < SETTLES_BELOW) this.pounding = false;
+
+    const fright = Math.min(1, this.fright);
+    this.shaken += (fright - this.shaken) * (1 - Math.exp(-dt * (fright > this.shaken ? SHAKEN_IN : SHAKEN_OUT)));
 
     if (this.isRunning) {
       this.runFor = Math.min(EXHAUSTED_AFTER, this.runFor + dt);
@@ -126,6 +149,7 @@ export class Heart {
       // The faintest beat stays as it was and the pounding one is 15% quieter, scaling smoothly between.
       const intensity = this.intensity;
       if (isHeard) audio.heartbeat(intensity * (1 - (0.15 * (intensity - AUDIBLE_ABOVE)) / (1 - AUDIBLE_ABOVE)));
+      this.lastBeat = clock.time;
       this.nextBeat = clock.time + 60 / this.bpm;
       this.onBeat();
     }

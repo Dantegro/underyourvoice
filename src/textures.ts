@@ -402,7 +402,7 @@ export function drawWear(c: Ctx, w: number, h: number) {
 }
 
 /** Pictures and printed things. Cells are numbered across, then down. */
-export const ART_GRID = { columns: 8, rows: 3 };
+export const ART_GRID = { columns: 8, rows: 4 };
 export const ART = {
   portraits: [0, 1, 2, 3, 4, 5],
   landscapes: [6, 7],
@@ -416,6 +416,8 @@ export const ART = {
   dial: 19,
   typed: 20,
   ash: 21,
+  /** Each portrait with nobody in it. */
+  empties: [22, 23, 24, 25, 26, 27],
 };
 
 export function drawArt(c: Ctx, w: number, h: number) {
@@ -451,10 +453,18 @@ export function drawArt(c: Ctx, w: number, h: number) {
     speckle(c, size, size, 500, 0.2);
   };
 
-  ART.portraits.forEach((index, n) =>
-    cell(index, () => {
-      fill(pick(["#241d15", "#1d211a", "#2a1c18"]));
+  ART.portraits.forEach((index, n) => {
+    const ground = pick(["#241d15", "#1d211a", "#2a1c18"]);
+    const back = () => {
+      fill(ground);
       blotch(c, size * 4, size / 2, size * 0.45, size * 0.5, size * 0.5, "110,90,60", 0.35);
+    };
+    cell(ART.empties[n], () => {
+      back();
+      age();
+    });
+    cell(index, () => {
+      back();
       const skin = pick(["#a3927a", "#97897a", "#8f8270"]);
       const clothes = pick(["#15130f", "#1c1a22", "#2a1f16"]);
       oval(0.5, 1.02, 0.4, 0.36, clothes);
@@ -473,8 +483,8 @@ export function drawArt(c: Ctx, w: number, h: number) {
       if (n === 3) for (const x of [0.445, 0.555]) oval(x, 0.46, 0.04, 0.034, "#050404");
       if (n === 4) for (let i = 0; i < 10; i++) blotch(c, size * 4, size * rand(0.42, 0.58), size * rand(0.35, 0.6), 40, 50, "70,60,48", 0.7);
       age();
-    }),
-  );
+    });
+  });
   ART.landscapes.forEach((index) =>
     cell(index, () => {
       const sky = c.createLinearGradient(0, 0, 0, size);

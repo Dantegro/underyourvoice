@@ -1,0 +1,595 @@
+/**
+ * Sounds worked out a sample at a time: something is struck or rubbed, and what it's made of rings. Every call comes out a
+ * little different. All of them are equally loud, so that how loud each one is in the game is only decided where it's played.
+ */
+
+export type Floor = "planks" | "lino" | "tiles" | "concrete" | "porch" | "grass";
+export type Material = "metal" | "glass" | "paper" | "rubber" | "cloth" | "wood";
+type Sample = Float32Array<ArrayBuffer>;
+/** Frequency, seconds to fade by 60 dB, and strength. */
+type Mode = [number, number, number];
+
+let rate = 44100;
+export function setRate(sampleRate: number) {
+  rate = sampleRate;
+}
+
+const rand = (min: number, max: number) => min + Math.random() * (max - min);
+const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+const blank = (seconds: number): Sample => new Float32Array(Math.ceil(seconds * rate));
+const at = (seconds: number) => Math.round(seconds * rate);
+/** A little off, either way. */
+const about = (value: number, by = 0.08) => value * rand(1 - by, 1 + by);
+
+function add(out: Sample, what: Sample, from = 0, gain = 1) {
+  const start = at(from);
+  for (let i = 0; i < what.length && start + i < out.length; i++) out[start + i] += what[i] * gain;
+}
+
+/** To a peak of 1, so that parts can be mixed by how strong they should be. */
+function unit(out: Sample) {
+  let peak = 1e-9;
+  for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  for (let i = 0; i < out.length; i++) out[i] /= peak;
+  return out;
+}
+
+// ---- What sets things ringing ----
+
+/** A blow. Harder things touch for less time, so there's more high in it. */
+function blow(out: Sample, from: number, contact: number, force: number) {
+  const length = Math.max(2, at(contact));
+  for (let i = 0; i < length && at(from) + i < out.length; i++) out[at(from) + i] += force * Math.sin((Math.PI * i) / length) ** 2 * (1 + rand(-0.25, 0.25));
+}
+
+/** Noise between two frequencies, shaped by `level` over 0..1. */
+function noise(seconds: number, low: number, high: number, level: (t: number) => number) {
+  const out = blank(seconds);
+  let [a, b, c] = [0, 0, 0];
+  const [up, down] = [1 - Math.exp((-2 * Math.PI * high) / rate), 1 - Math.exp((-2 * Math.PI * low) / rate)];
+  for (let i = 0; i < out.length; i++) {
+    a += (rand(-1, 1) - a) * up;
+    b += (a - b) * up;
+    c += (b - c) * down;
+    out[i] = (b - c) * level(i / out.length);
+  }
+  return unit(out);
+}
+
+const fadeOut = (power: number, attack = 0.02) => (t: number) => Math.min(1, t / attack) * (1 - t) ** power;
+
+/** Everything that rings, set going by whatever is in `by`. */
+function ring(by: Sample, modes: Mode[]) {
+  const out: Sample = new Float32Array(by.length);
+  for (const [frequency, fade, strength] of modes) {
+    if (frequency > rate * 0.45) continue;
+    const turn = (2 * Math.PI * frequency) / rate;
+    const keep = Math.exp(-6.91 / (fade * rate));
+    const [k1, k2, gain] = [2 * keep * Math.cos(turn), -keep * keep, strength * Math.sin(turn)];
+    let [y1, y2] = [0, 0];
+    for (let i = 0; i < by.length; i++) {
+      const y = k1 * y1 + k2 * y2 + gain * by[i];
+      y2 = y1;
+      y1 = y;
+      out[i] += y;
+    }
+  }
+  return unit(out);
+}
+
+const modes = (base: number, ratios: number[], fade: number, spread: number): Mode[] =>
+  ratios.map((r, i): Mode => [about(base * r, spread), about(fade / (1 + 0.55 * i), 0.2), about(1 / (1 + 0.5 * i), 0.35)]);
+
+const panel = (base: number, fade = 0.16) => modes(base, [1, 1.57, 2.21, 2.93, 3.71, 4.8, 6.3], fade, 0.06);
+const iron = (base: number, fade = 0.07) => modes(base, [1, 1.41, 2.09, 2.71, 3.64], fade, 0.07);
+const glass = (base: number, fade = 0.09) => modes(base, [1, 1.83, 2.76, 3.9], fade, 0.04);
+
+/** A part that catches and lets go, again and again, as dry hinges and boards do. `speed` is how often, per second. */
+function stickSlip(out: Sample, from: number, seconds: number, speed: (t: number) => number, force: (t: number) => number) {
+  let t = 0;
+  while (t < 1) {
+    const now = from + t * seconds;
+    if (at(now) + 8 >= out.length) return;
+    // Now and then it doesn't let go.
+    if (Math.random() > 0.07) {
+      const strength = force(t) * rand(0.55, 1.15);
+      const length = at(rand(0.00025, 0.0007));
+      for (let i = 0; i < length; i++) out[at(now) + i] += strength * Math.exp((-4 * i) / length) * (i ? rand(-0.4, 1) : 1);
+    }
+    t += (rand(0.82, 1.18) / Math.max(3, speed(t))) / seconds;
+  }
+}
+
+/** A line that wanders through a few values, to be read over 0..1. */
+function wander(...values: number[]) {
+  const points = values.map((v) => about(v, 0.18));
+  return (t: number) => {
+    const x = Math.min(0.9999, Math.max(0, t)) * (points.length - 1);
+    const i = Math.floor(x);
+    const s = (1 - Math.cos((x - i) * Math.PI)) / 2;
+    return points[i] + (points[i + 1] - points[i]) * s;
+  };
+}
+
+const swell = (power = 0.7) => (t: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** power;
+
+/** To the same loudness: how strong its strongest tenth of a second is, leaving out what's too low to hear well. */
+function level(out: Sample) {
+  // Nothing may start or end on a step.
+  const edge = Math.min(at(0.0008), out.length >> 2);
+  for (let i = 0; i < edge; i++) {
+    out[i] *= i / edge;
+    out[out.length - 1 - i] *= i / edge;
+  }
+  const window = at(0.1);
+  const pole = Math.exp((-2 * Math.PI * 70) / rate);
+  let [low, sum, most] = [0, 0, 0];
+  const squares = new Float32Array(window);
+  for (let i = 0; i < out.length; i++) {
+    low = low * pole + out[i] * (1 - pole);
+    const square = (out[i] - low) ** 2;
+    sum += square - squares[i % window];
+    squares[i % window] = square;
+    most = Math.max(most, sum);
+  }
+  const scale = 0.1 / Math.sqrt(Math.max(1e-12, most / window));
+  for (let i = 0; i < out.length; i++) out[i] *= scale;
+  return out;
+}
+
+// ---- Doors ----
+
+const HINGE: Mode[] = [[330, 0.05, 0.5], [560, 0.045, 0.8], [905, 0.04, 1], [1380, 0.03, 0.8], [2150, 0.022, 0.5], [3300, 0.015, 0.3]];
+
+/** The tongue of a latch, and the spring of its handle. */
+function latch(out: Sample, from: number, force = 1) {
+  const metal = blank(0.16);
+  blow(metal, 0, 0.0005, 0.7);
+  blow(metal, rand(0.028, 0.06), 0.0004, 1);
+  const wood = blank(0.16);
+  blow(wood, 0.03, 0.003, 1);
+  add(out, ring(metal, iron(rand(1900, 2700), 0.045)), from, 0.5 * force);
+  add(out, ring(wood, panel(rand(210, 290), 0.09)), from, 0.35 * force);
+}
+
+function creaking(seconds: number) {
+  const by = blank(seconds + 0.1);
+  const kind = pick(["chirps", "groan", "squeal", "dry"] as const);
+  if (kind === "chirps") {
+    let from = 0.02;
+    while (from < seconds - 0.12) {
+      const length = rand(0.08, 0.24);
+      const pitch = rand(90, 230);
+      stickSlip(by, from, Math.min(length, seconds - from), wander(pitch * 0.7, pitch, pitch * rand(0.9, 1.5)), swell());
+      from += length + rand(0.03, 0.2);
+    }
+  } else if (kind === "groan") {
+    stickSlip(by, 0, seconds, wander(38, 85, 120, 70, 52), swell(0.5));
+  } else if (kind === "squeal") {
+    const pitch = rand(260, 430);
+    stickSlip(by, rand(0.02, 0.15), seconds * rand(0.5, 0.75), wander(pitch * 0.8, pitch, pitch * 1.25, pitch * 0.95), swell(0.6));
+    stickSlip(by, seconds * 0.6, seconds * 0.38, wander(80, 50, 40), (t) => 0.6 * (1 - t));
+  } else {
+    // Hardly more than ticking.
+    stickSlip(by, 0, seconds, wander(22, 34, 26, 14), (t) => 0.7 * swell(0.4)(t) * (Math.random() < 0.6 ? 1 : 0.25));
+  }
+  const pitch = rand(0.86, 1.18);
+  const out = ring(by, HINGE.map(([f, fade, s]): Mode => [about(f * pitch, 0.05), about(fade, 0.2), about(s, 0.3)]));
+  // The door itself hums along.
+  add(out, ring(by, panel(rand(105, 150), 0.12)), 0, 0.35);
+  return out;
+}
+
+export function doorOpen() {
+  const out = blank(1.35);
+  latch(out, 0, 1.1);
+  add(out, level(creaking(rand(0.85, 1.05))), 0.13, 1.5);
+  // The air it moves.
+  add(out, noise(1.1, 60, 380, swell(1)), 0.12, 0.12);
+  return level(out);
+}
+
+export function doorClose() {
+  const out = blank(1.2);
+  add(out, level(creaking(rand(0.8, 0.95))), 0.02, 1.5);
+  add(out, noise(1, 60, 420, (t) => t * swell(1)(t)), 0.05, 0.14);
+  return level(out);
+}
+
+/** It meets its frame, and the latch drops in. */
+export function doorShut() {
+  const out = blank(0.6);
+  const by = blank(0.6);
+  blow(by, 0, rand(0.004, 0.006), 1);
+  blow(by, rand(0.03, 0.05), 0.005, rand(0.2, 0.4));
+  add(out, ring(by, panel(rand(78, 108), 0.22)));
+  add(out, noise(0.09, 250, 2200, fadeOut(3)), 0, 0.5);
+  latch(out, rand(0.012, 0.03), 0.9);
+  return level(out);
+}
+
+/** A handle tried against something holding it. */
+export function doorRattle() {
+  const out = blank(0.85);
+  let from = 0;
+  for (let i = 0, count = 3 + Math.floor(rand(0, 3)); i < count; i++) {
+    latch(out, from, rand(0.5, 1));
+    const by = blank(0.2);
+    blow(by, 0, 0.004, rand(0.5, 1));
+    add(out, ring(by, panel(rand(95, 130), 0.12)), from + 0.01, 0.8);
+    from += rand(0.085, 0.16);
+  }
+  return level(out);
+}
+
+export function doorSlam() {
+  const out = blank(1.1);
+  const by = blank(1.1);
+  blow(by, 0, 0.0035, 1);
+  blow(by, rand(0.018, 0.03), 0.004, 0.45);
+  add(out, ring(by, panel(rand(62, 84), 0.4)));
+  add(out, ring(by, panel(rand(170, 230), 0.16)), 0, 0.5);
+  // The frame takes it.
+  add(out, noise(0.16, 500, 5200, fadeOut(4, 0.005)), 0, 0.9);
+  add(out, noise(0.5, 50, 260, fadeOut(2.5, 0.01)), 0, 0.6);
+  // Whatever's loose.
+  for (let t = rand(0.04, 0.07); t < 0.55; t += rand(0.025, 0.11)) {
+    const tick = blank(0.08);
+    blow(tick, 0, 0.0005, 1);
+    add(out, ring(tick, iron(rand(1500, 3400), 0.035)), t, 0.22 * (1 - t / 0.6));
+  }
+  for (let t = 0.12; t < 0.9; t += rand(0.03, 0.12)) add(out, noise(0.012, 2500, 7000, fadeOut(2)), t, 0.12 * (1 - t));
+  return level(out);
+}
+
+/** A hinge turning very slowly, each catch on its own. */
+export function doorGroan() {
+  const by = blank(2.6);
+  stickSlip(by, 0, 2.45, wander(9, 15, 24, 11, 30, 17, 8), (t) => swell(0.35)(t) * (Math.sin(t * 19) > -0.75 ? 1 : 0.1));
+  const out = ring(by, HINGE.map(([f, fade, s], i): Mode => [about(f * 0.72, 0.08), about(fade * 1.5, 0.2), s / (1 + 0.25 * i)]));
+  add(out, ring(by, panel(rand(95, 130), 0.2)), 0, 0.5);
+  return level(out);
+}
+
+/** A bolt shot home. */
+export function bolt() {
+  const out = blank(0.5);
+  const slide = rand(0.09, 0.17);
+  const scrape = blank(slide);
+  stickSlip(scrape, 0, slide, wander(240, 420, 600), (t) => 0.3 + 0.7 * t);
+  add(out, ring(scrape, iron(rand(1300, 1800), 0.03)), 0, 0.5);
+  const by = blank(0.3);
+  blow(by, 0, 0.0007, 1);
+  blow(by, rand(0.02, 0.035), 0.0007, 0.35);
+  add(out, ring(by, iron(rand(820, 1150), 0.11)), slide, 1);
+  const wood = blank(0.3);
+  blow(wood, 0, 0.003, 1);
+  add(out, ring(wood, panel(rand(110, 150), 0.15)), slide, 0.9);
+  return level(out);
+}
+
+// ---- Windows and curtains ----
+
+/** A sash running up or down in its frame, with the pane loose in it. */
+export function sash() {
+  const out = blank(1);
+  const by = blank(1);
+  const length = rand(0.75, 0.92);
+  const catches = wander(1, 0.5, 1.2, 0.35, 0.9, 0.6);
+  stickSlip(by, 0, length, wander(70, 130, 95, 150, 80), (t) => swell(0.4)(t) * catches(t));
+  add(out, ring(by, panel(rand(190, 260), 0.07)), 0, 1.2);
+  const rough = noise(length, 180, 1500, (t) => swell(0.4)(t) * catches(t) ** 2 * (0.55 + 0.45 * Math.sin(t * 97 + 5 * Math.sin(t * 23))));
+  add(out, rough, 0, 0.4);
+  for (let t = 0.05; t < length; t += rand(0.04, 0.16)) {
+    const tick = blank(0.06);
+    blow(tick, 0, 0.0005, 1);
+    add(out, ring(tick, glass(rand(1700, 2600), 0.03)), t, 0.16 * catches(t / length));
+  }
+  return level(out);
+}
+
+const shudder = (out: Sample, from: number, seconds: number, strength: number) => {
+  for (let t = 0; t < seconds; t += rand(0.016, 0.06)) {
+    const tick = blank(0.12);
+    blow(tick, 0, 0.0004, 1);
+    add(out, ring(tick, glass(rand(1500, 2900), 0.07)), from + t, strength * (1 - t / seconds) * rand(0.4, 1));
+  }
+};
+
+export function sashShut() {
+  const out = blank(0.6);
+  const by = blank(0.6);
+  blow(by, 0, 0.004, 1);
+  add(out, ring(by, panel(rand(120, 160), 0.14)));
+  shudder(out, 0.004, 0.16, 0.22);
+  return level(out);
+}
+
+export function sashSlam() {
+  const out = blank(0.95);
+  const by = blank(0.95);
+  blow(by, 0, 0.0025, 1);
+  blow(by, 0.024, 0.003, 0.4);
+  add(out, ring(by, panel(rand(92, 124), 0.24)));
+  add(out, noise(0.12, 700, 6000, fadeOut(4, 0.005)), 0, 0.8);
+  shudder(out, 0.004, 0.5, 0.45);
+  return level(out);
+}
+
+/** A knuckle or a nail on glass. */
+export function tap() {
+  const out = blank(0.35);
+  const by = blank(0.35);
+  blow(by, 0, rand(0.0003, 0.0007), 1);
+  add(out, ring(by, glass(rand(1050, 1650), 0.07)));
+  add(out, ring(by, panel(rand(240, 340), 0.05)), 0, 0.5);
+  return level(out);
+}
+
+/** Rings along a rail, and the cloth after them. */
+export function curtain() {
+  const out = blank(0.95);
+  const length = rand(0.6, 0.8);
+  add(out, noise(length + 0.1, 500, 3600, (t) => swell(0.6)(t) * (0.7 + 0.3 * Math.sin(t * 40 + Math.sin(t * 13) * 4))), 0, 1);
+  for (let t = rand(0.02, 0.06); t < length; t += rand(0.05, 0.13)) {
+    const tick = blank(0.09);
+    blow(tick, 0, 0.0006, 1);
+    add(out, ring(tick, iron(rand(2100, 3300), 0.035)), t, rand(0.08, 0.2));
+  }
+  return level(out);
+}
+
+// ---- Knocks, and things hitting things ----
+
+/** Knuckles on a wall or a door, one knock. */
+export function knock() {
+  const out = blank(0.42);
+  const by = blank(0.42);
+  blow(by, 0, rand(0.0013, 0.0024), 1);
+  // The other knuckles.
+  blow(by, rand(0.004, 0.011), 0.002, rand(0.15, 0.5));
+  add(out, ring(by, panel(rand(150, 215), 0.13)));
+  add(out, ring(by, [[rand(78, 100), 0.14, 0.9]]));
+  add(out, noise(0.02, 1200, 4500, fadeOut(3, 0.05)), 0, 0.3);
+  return level(out);
+}
+
+export function impact(material: Material) {
+  const out = blank(0.7);
+  const by = blank(0.7);
+  if (material === "metal") {
+    blow(by, 0, 0.0005, 1);
+    for (let t = rand(0.04, 0.08), f = 0.5; f > 0.12; t += rand(0.03, 0.09), f *= 0.6) blow(by, t, 0.0005, f);
+    add(out, ring(by, iron(rand(850, 1500), 0.22)));
+  } else if (material === "glass") {
+    blow(by, 0, 0.0004, 1);
+    for (let t = rand(0.06, 0.1), f = 0.5; f > 0.1; t += rand(0.04, 0.1), f *= 0.55) blow(by, t, 0.0004, f);
+    add(out, ring(by, glass(rand(1300, 2100), 0.16)));
+  } else if (material === "paper") {
+    blow(by, 0, 0.004, 1);
+    add(out, noise(0.16, 300, 3000, fadeOut(3)), 0, 1);
+    add(out, noise(0.2, 1500, 6000, fadeOut(2, 0.2)), rand(0.03, 0.08), 0.4);
+  } else if (material === "rubber") {
+    const pitch = rand(150, 190);
+    for (let i = 0, phase = 0; i < at(0.22); i++) {
+      const t = i / at(0.22);
+      phase += (2 * Math.PI * pitch * (1 - 0.35 * t)) / rate;
+      out[i] += Math.sin(phase) * (1 - t) ** 3 * 0.8;
+    }
+    add(out, noise(0.03, 400, 2500, fadeOut(3)), 0, 0.8);
+  } else if (material === "cloth") {
+    blow(by, 0, 0.008, 0.8);
+    add(out, noise(0.2, 120, 1400, fadeOut(3)), 0, 1.2);
+    // Its head is hard.
+    const head = blank(0.2);
+    blow(head, 0, 0.0007, 1);
+    add(out, ring(head, glass(rand(700, 950), 0.05)), rand(0.02, 0.07), 0.35);
+  } else {
+    blow(by, 0, 0.0015, 1);
+    for (let t = rand(0.05, 0.09), f = 0.45; f > 0.12; t += rand(0.03, 0.07), f *= 0.55) blow(by, t, 0.0015, f);
+    add(out, ring(by, panel(rand(380, 560), 0.06)));
+  }
+  // What it landed on.
+  const floor = blank(0.3);
+  blow(floor, 0, 0.004, 1);
+  add(out, ring(floor, panel(rand(95, 140), 0.12)), 0, 0.45);
+  return level(out);
+}
+
+/** A blow that lands on somebody. */
+export function struck() {
+  const out = blank(0.3);
+  add(out, noise(0.16, 70, 700, fadeOut(3, 0.01)), 0, 1.6);
+  add(out, noise(0.025, 800, 3000, fadeOut(2)), 0, 0.6);
+  return level(out);
+}
+
+/** Somebody going down, in pieces. */
+export function bodyFall() {
+  const out = blank(1.2);
+  let from = 0;
+  for (const [weight, gap] of [[0.6, rand(0.14, 0.22)], [1, rand(0.16, 0.26)], [0.45, 0.2]]) {
+    const by = blank(0.4);
+    blow(by, 0, 0.007, weight);
+    add(out, ring(by, panel(rand(62, 88), 0.2)), from, 1.2);
+    add(out, noise(0.2, 80, 900, fadeOut(3, 0.03)), from, 0.5 * weight);
+    from += gap;
+  }
+  add(out, noise(0.5, 400, 2500, swell(1)), 0.05, 0.06);
+  return level(out);
+}
+
+// ---- Steps ----
+
+/** What each floor does with a step: how hollow it is, how hard, and how much it scuffs. */
+const FLOORS: Record<Floor, { modes: () => Mode[]; contact: number; scuff: [number, number, number]; creaks: number }> = {
+  planks: { modes: () => panel(rand(92, 138), 0.13), contact: 0.0032, scuff: [350, 2200, 0.28], creaks: 0.15 },
+  lino: { modes: () => panel(rand(125, 165), 0.06), contact: 0.0042, scuff: [500, 3600, 0.4], creaks: 0 },
+  tiles: { modes: () => [...panel(rand(170, 220), 0.05), ...glass(rand(1300, 1900), 0.03).map(([hz, fade, s]): Mode => [hz, fade, 2.2 * s])], contact: 0.0009, scuff: [900, 4200, 0.2], creaks: 0 },
+  concrete: { modes: () => panel(rand(140, 185), 0.04), contact: 0.0018, scuff: [700, 4200, 0.5], creaks: 0 },
+  porch: { modes: () => panel(rand(72, 104), 0.2), contact: 0.0036, scuff: [300, 1900, 0.35], creaks: 0.3 },
+  grass: { modes: () => [[rand(60, 80), 0.06, 1]], contact: 0.012, scuff: [1300, 6000, 1], creaks: 0 },
+};
+
+function boardCreak(out: Sample, from: number, gain: number) {
+  const length = rand(0.12, 0.3);
+  const by = blank(length + 0.1);
+  const pitch = rand(55, 130);
+  stickSlip(by, 0, length, wander(pitch, pitch * rand(0.7, 1.5), pitch * 0.8), swell());
+  add(out, level(ring(by, HINGE.slice(0, 4).map(([f, fade, s]): Mode => [about(f * 0.8, 0.1), fade, s]))), from, gain);
+}
+
+/** A boot: the heel, then the rest of it. */
+export function bootStep(floor: Floor) {
+  const f = FLOORS[floor];
+  const out = blank(0.55);
+  const by = blank(0.4);
+  const toe = rand(0.07, 0.12);
+  blow(by, 0, f.contact, 1);
+  blow(by, toe, f.contact * 1.8, rand(0.25, 0.5));
+  add(out, ring(by, f.modes()));
+  const [low, high, scuff] = f.scuff;
+  add(out, noise(0.05, low, high, fadeOut(3, 0.1)), 0, scuff);
+  add(out, noise(rand(0.08, 0.15), low, high, swell(1.6)), toe * 0.7, scuff * rand(0.15, 0.6));
+  if (Math.random() < f.creaks) boardCreak(out, rand(0.03, 0.1), rand(0.15, 0.4));
+  return level(out);
+}
+
+/** Not a boot. Heavier and slower, and it doesn't quite lift its feet. The higher part is what makes it possible to place. */
+export function bareStep(floor: Floor) {
+  const f = FLOORS[floor];
+  const out = blank(0.75);
+  const by = blank(0.55);
+  const rolls = rand(0.13, 0.2);
+  blow(by, 0, Math.max(0.005, f.contact * 2), 1);
+  blow(by, rolls, 0.009, rand(0.35, 0.6));
+  add(out, ring(by, f.modes().map(([hz, fade, s]): Mode => [hz * 0.78, fade * 1.3, s])));
+  // Skin.
+  add(out, noise(0.045, 700, 3400, fadeOut(2.5, 0.06)), 0, 0.75);
+  add(out, noise(0.06, 600, 2600, fadeOut(2, 0.15)), rolls, rand(0.3, 0.6));
+  if (Math.random() < 0.5) add(out, noise(rand(0.14, 0.26), 400, 2200, swell(1.4)), rolls + 0.05, rand(0.08, 0.25));
+  if (Math.random() < 1.6 * f.creaks) boardCreak(out, rand(0.06, 0.16), rand(0.2, 0.5));
+  return level(out);
+}
+
+// ---- Small things ----
+
+/** A wall switch going over. */
+export function wallSwitch() {
+  const out = blank(0.16);
+  const by = blank(0.16);
+  blow(by, 0, 0.0006, 0.45);
+  blow(by, rand(0.012, 0.024), 0.0004, 1);
+  add(out, ring(by, panel(rand(900, 1250), 0.03)));
+  add(out, ring(by, [[rand(260, 340), 0.04, 0.8]]));
+  return level(out);
+}
+
+/** The button on the flashlight, under a thumb. */
+export function button() {
+  const out = blank(0.12);
+  const by = blank(0.12);
+  blow(by, 0, 0.0011, 1);
+  blow(by, rand(0.03, 0.05), 0.0009, rand(0.25, 0.45));
+  add(out, ring(by, panel(rand(1700, 2300), 0.016)));
+  return level(out);
+}
+
+export function deadSwitch() {
+  const out = blank(0.14);
+  const by = blank(0.14);
+  blow(by, 0, 0.0028, 1);
+  blow(by, rand(0.03, 0.05), 0.003, 0.5);
+  add(out, ring(by, panel(rand(380, 480), 0.03)));
+  return level(out);
+}
+
+/** A drop into what's already there. The bubble it leaves is what rings. */
+export function drip() {
+  const out = blank(0.3);
+  const pitch = rand(620, 1250);
+  const rises = rand(1.15, 1.7);
+  const length = at(rand(0.04, 0.085));
+  for (let i = 0, phase = 0; i < length; i++) {
+    const t = i / length;
+    phase += (2 * Math.PI * pitch * (1 + (rises - 1) * t * t)) / rate;
+    out[at(0.012) + i] += Math.sin(phase) * (1 - t) ** 1.6 * Math.min(1, t * 12);
+  }
+  add(out, noise(0.01, 1800, 6000, fadeOut(2)), 0, 0.5);
+  if (Math.random() < 0.4) add(out, noise(0.03, 2500, 7000, fadeOut(2)), rand(0.03, 0.07), 0.2);
+  return level(out);
+}
+
+/** A runner of a chair, or a rope, taking a weight. */
+export function rock() {
+  const by = blank(0.5);
+  const pitch = rand(45, 95);
+  stickSlip(by, 0, rand(0.25, 0.4), wander(pitch, pitch * rand(1.1, 1.6), pitch * 0.8), swell(0.8));
+  const out = ring(by, HINGE.slice(0, 5).map(([f, fade, s]): Mode => [about(f * 0.85, 0.06), fade, s]));
+  const wood = blank(0.4);
+  blow(wood, 0, 0.01, 0.6);
+  add(out, ring(wood, panel(rand(85, 110), 0.12)), rand(0.1, 0.2), 0.5);
+  return level(out);
+}
+
+/** A bulb that's had too much. */
+export function bulbDies() {
+  const out = blank(0.5);
+  const by = blank(0.5);
+  blow(by, 0, 0.0003, 1);
+  add(out, ring(by, glass(rand(2600, 3800), 0.28)));
+  add(out, noise(0.03, 1500, 7000, fadeOut(3)), 0, 0.6);
+  return level(out);
+}
+
+/** A walkie-talkie's key. `up` is letting it go. */
+export function key(up: boolean) {
+  const out = blank(0.14);
+  const by = blank(0.14);
+  blow(by, 0, 0.0005, 1);
+  add(out, ring(by, panel(rand(1300, 1900), 0.02)), 0, 0.7);
+  add(out, noise(up ? rand(0.06, 0.11) : rand(0.03, 0.05), 900, 5000, up ? fadeOut(1.2, 0.05) : fadeOut(2.5, 0.05)), 0.006, 1);
+  return level(out);
+}
+
+/** Crickets, for a night that's still all right. Loops. */
+export function crickets() {
+  const seconds = 9;
+  const out = blank(seconds);
+  for (let who = 0; who < 4; who++) {
+    const pitch = rand(3900, 4900);
+    const every = rand(0.62, 0.98);
+    const pulses = Math.round(rand(3, 5));
+    const loud = rand(0.25, 1);
+    for (let t = rand(0, every); t < seconds - 0.3; t += about(every, 0.06)) {
+      // They leave off for a while.
+      if (Math.sin(t * 0.9 + who * 2.1) < -0.55) continue;
+      for (let p = 0; p < pulses; p++) {
+        const start = at(t + p * 0.024);
+        const length = at(0.016);
+        for (let i = 0; i < length && start + i < out.length; i++) out[start + i] += loud * Math.sin((2 * Math.PI * pitch * i) / rate) * Math.sin((Math.PI * i) / length);
+      }
+    }
+  }
+  return level(out);
+}
+
+/** What a space does with a sound, left and right. */
+export function echo(seconds: number, bright: number, early: number, dense: number) {
+  return [0, 1].map(() => {
+    const out = blank(seconds);
+    for (let i = 0; i < dense; i++) {
+      const t = early * Math.random() ** 0.8;
+      out[at(0.003 + t)] += (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.8) * (1 - (0.6 * t) / early);
+    }
+    let low = 0;
+    for (let i = at(0.004); i < out.length; i++) {
+      const t = i / out.length;
+      // The highest of it goes first.
+      const open = 1 - Math.exp((-2 * Math.PI * bright * (1 - 0.75 * t)) / rate);
+      low += (rand(-1, 1) - low) * open;
+      out[i] += low * 10 ** (-3 * t) * Math.min(1, i / at(early)) * 0.55;
+    }
+    return out;
+  });
+}

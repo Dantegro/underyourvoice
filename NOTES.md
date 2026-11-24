@@ -2,6 +2,8 @@
 
 Decisions, ideas and future work. Direction: dynamic and interactive, no fixed story and no predetermined scare sequences.
 
+The title is **Under Your Voice**. Nobody has checked yet whether it's taken.
+
 ## Keep
 
 - **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed.
@@ -77,6 +79,25 @@ How far the house has got hold of the player, so that a visit builds instead of 
 
 Where: `src/hold.ts`, `Walkie.challenge`, `Room.setBeat`.
 
+## What it learns of them
+
+Something the player does the same way every time, it turns against them. It's the player's own doing, so no two visits are alike, and one who does nothing the same way twice gives it nothing.
+
+| They | So |
+| --- | --- |
+| shut doors behind them, or leave them open | one they left so is the other way (`undo`) |
+| keep lighting the same lamp, or light them as they go | that one won't come on, until they give up on it and leave (`deaden`) |
+| stand in the same place, as when using the radio | bare feet just behind it, facing as they did, or facing them if there's a wall behind (`stand`) |
+| keep going back to one room | it goes there oftener while they're out |
+
+- **Only what it was near enough to notice** counts, and only what they do themselves.
+- **Silent, and never in view**: found, not watched. The note says how they left it, which is always true, and is only written while they'd still be sure.
+- From the second stage on, since it's having noticed them. Nothing says what it has learned.
+- **The lamp comes back**, for the flashlight's reason. It comes on by itself behind them, except for a ghost that wants the dark. Anything else that lights it ends it, so getting the power on does.
+- Not kept between visits.
+
+Where: `src/habits.ts`, `lasts` on an omen.
+
 ## The log
 
 Dispatch keeps a log of the visit and plays it back when asked, and once more at the end: the player walks out, the front door shuts for good, and they hear what's left of it. Some of it isn't theirs: during the visit the ghost called dispatch in their voice. T stops dispatch mid-line and disowns it. There's no form, no list of ghosts and no clues to tick off, because other games have those. What's tested is whether the player trusts what's said in their name.
@@ -105,6 +126,19 @@ Calls left standing follow the player into later visits, six at most, kept in th
 - The report says how many stand in all. Which they were only comes up in later visits.
 - Signed when dispatch closes the log, so a visit abandoned before that adds nothing. Lines already struck stay struck.
 
+### Leaving as them
+
+The danger. Dispatch can come to take the ghost for the player, and then it signs off as them and walks out of the front door. If it gets out, the player is left inside, with dispatch saying good night to it over the radio. There's no health and nothing that kills.
+
+- **Why they'd believe it** (`Claim.level`): calls nobody took back, how much of the player's heart it has heard, the player taking back their own words or failing to prove who they are, the stage of the hold, and a little for what earlier visits left. Catching a call works against it twice over, and so does proving who they are, for a while. All of it is the player's doing. It takes two calls left standing at least, so a player who catches two can't lose this way.
+- **It shows beforehand**: dispatch wavers when they call out of the blue, and wants to hear a heart more often before doing anything. Never company, power or help with the door.
+- **It's always heard**: the radio keys itself, and the player hears it in their own voice for the first time, and dispatch answering. Then its steps, going to the front door. It won't do it from close by, where the radio would be jammed.
+- **Two ways to stop it**, for a minute: tell dispatch they're still inside and prove it (still, calm, and away from it, as ever), or get out themselves. The first is away from the hallway and the second is in it. When the minute's up the door opens, and they can still run for it.
+- **An attempt that fails** costs it most of the ground it had.
+- **Afterwards**: everything on the log is signed for, and one more line, all of which is left standing for the next visit. The report says who's still inside.
+
+Where: `src/claim.ts`, `sign off` in `src/ghostActions.ts`, `Walkie.contest`, `Readback.seeItOut`.
+
 ### Why a heart
 
 It used to come out of nowhere. It's a habit of dispatch's that the player picks up, and not a gift, because then dispatch's verdicts would be magic.
@@ -126,14 +160,23 @@ Done:
 - Volume, direction and muffling update every frame as the player moves and doors open.
 - The ghost's footsteps have some higher sound in them. On the low thump alone, direction was hard to tell and walls made little difference.
 - Stronger left/right separation, which also helps on speakers. Front and back still need headphones.
+- What's struck or rubbed is worked out a sample at a time (`src/samples.ts`), in place of bursts of noise: a door is a handle, a dry hinge that catches and lets go, and a latch. Before, the hinge was one buzz through one filter, and shutting a door, shutting a window and trying a held door were the same thud.
+- Seven of each, never the same one twice running, at a slightly different pitch and strength. Every door and window has a voice of its own all visit.
+- Boots and bare feet differ by floor. Things thrown sound like what they're made of.
+- Each room answers with its own echo (`ECHOES`), and there's none outside.
+- All at the loudness they were before, within about 3 dB, because the ranges at which things are noticed go by it.
+- Crickets outside, which stop once the house is working against the player.
+
+### Music
+
+A low chord that closes in as the house's hold grows, long bowed notes out of nowhere, and a shaking cluster that follows the player's own fright. It never follows the ghost, nothing in it starts suddenly, and it's mostly below what else there is to hear, so it can't be mistaken for anything in the house. It steps back while anyone's on the radio or a tape is playing. Four notes are the title's tune: there, on going in, and gone wrong in the last stage.
+
+Where: `src/score.ts`. There's a setting for it.
 
 Later:
 
-- Echo that differs per room (tiled bathroom, long hallway)
 - Furniture muffling sounds slightly
-- Different footsteps per floor type
 - Recorded sounds in place of synthesized ones
-- Volume setting
 
 ## Feature ideas
 
@@ -170,12 +213,19 @@ Later:
 
 The aim is that it's hard to tell what's there. Its first two bodies were modeled in detail, and a good look at either made it a mannequin.
 
-- **Figure**: a person-shaped dark with no surface, soft edges and no feet, casting no shadow, with murk around it. About as tall as a person. Its arms hang too far, and now and then its head isn't where it was.
-- **Standing**: only beyond a doorway or at the far end of a passage, in corners and against walls, never in the open in the player's own room. Being found on the way into a room, or at a window, scared; turning around to it didn't. The lights fail while it's looked at, and it's gone when they come back. Sometimes it has its back turned, with no sting until it turns.
-- **Peeking** and **crossing** behind a doorway, and a **shadow** on a lit wall with nothing to cast it: no sting, so they aren't warned of, and they're noted only after a clear look. Peeking pulls back when looked at, with one footstep. The shadow keeps its distance, is mostly off to the side, and makes off when looked at.
-- Peeks and shadows are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking.
+- **Figure**: a person-shaped dark with no surface, soft edges and no feet, casting no shadow, with murk around it. Never quite the same height twice. Its arms hang too far, one shoulder sits higher, and now and then its head isn't where it was.
+- **Only whole in the corner of the eye**: there it's solid. Looked at, it thins to a stain, its eyes narrow, and its head shakes too fast to follow.
+- **No face, only eyes**: a face read as a mask. Two small points of white, never the same size, spacing or brightness twice. **Red** is for when it's far gone: holding the front door, once the house has them, or at its most worked up. From the yard, only if earlier visits left calls standing, as on the title. Not every time even then, and nothing explains it.
+- **Standing**: only beyond a doorway or at the far end of a passage, in corners and against walls, never in the open in the player's own room. Being found on the way into a room, or at a window, scared; turning around to it didn't. The lights fail almost at once when it's looked at, and it's gone when they come back. If they come back for a moment first, it's nearer, or its head is the other way, or an arm is out. It moves only while there's no light at all. About a second, dark included, and less the nearer it is: longer wore off. Sometimes it has its back turned, with no sting until it turns.
+- **Peeking** and **crossing** behind a doorway, and a **shadow** on a lit wall with nothing to cast it: no sting, so they aren't warned of, and they're noted only after a clear look. Peeking pulls back when looked at, with one footstep, and as often as not a little sooner. Crossing is uneven, and if watched it may stop, look, and be gone. The shadow keeps its distance, is mostly off to the side, and makes off when looked at.
+- **At a window** with the player on the other side of it (`pane`): around the edge, fingers first, or up over the sill, or down from the top, upside down. **Behind furniture** (`lurk`): across the room, through a doorway, or through a window from the yard. Never more than a head, and silent. In the corner of the eye it comes out slowly, stops dead when they turn, and is gone in half a second. Where they're already looking it's there for half a second in all, and rarer.
+- **In place of something** (`guise`): a coat in the hallway, the nightgown, the sheet in the bedroom, the covered chair in the study. They were already mistaken for it, so now and then one of them is. Only with the flashlight off or failing and no lamp on in that room, and it's only put back in the dark or out of sight. From the first stage of the hold, so that they learn the things first.
+  - It hangs as the thing did, head bowed and eyes shut, and solider than usual or it would only look missing. It turns to them, and its head comes up, while they aren't looking. Stared at in the dark it only opens its eyes. Anyone passing the coats or the nightgown close by gets an arm held out.
+  - Once they've seen it lit, the light fails and the thing is back. It stays a few seconds after the light returns, so that they can find it.
+- **From the yard** too, before they go in and while the log is played at the end. About a third of visits have one before they go in. Nothing outside is ever noted, and dispatch can't be told.
+- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking.
 
-Where: `src/figure.ts`, `src/glimpse.ts`, `src/shade.ts` and `Ghost.planAppearance`.
+Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/guise.ts`, `src/shade.ts` and `Ghost.planAppearance`.
 
 Later: the light under a shut door, blocked by feet.
 
@@ -183,13 +233,30 @@ Later: the light under a shut door, blocked by feet.
 
 - **Rocking chair and swing**, **lamps** that swing and take every shadow in the room with them, **doors that ease open** a hand's width, **scratching** in walls and **whispers** from where it stands.
 - **Turning**: the doll, and the scarecrow in the yard, face the player once nobody's looking. Never noted, so that it has to be noticed.
+- **Pictures** (`alter`): one the player has had a good look at is different when they look again. It takes 1.5 seconds of looking, near and with light on it, and off to the side counts for a third. Then it has to be wholly off screen for a moment, and they have to remember it still, about a minute.
+  - Tilted from the first stage of the hold, upside down or turned to the wall from the second, and from the third the face scratched out, the eyes gone, or nobody in it. Never before it has noticed them, so that they learn what's normal. In the last stage it may be every picture in the room, once.
+  - The temperament leans it the same way as the signs. One that hung upside down from the start may be the right way up.
+  - Put back once they've found it and left the room. Sometimes as soon as they look away, and now and then never, so that there's no rule to learn.
+  - Silent and never noted: it's their memory against the house. Only one at a time, and a chance and not a rule, or turning around becomes a trick.
+  - Not furniture: what's in the way would have to move too.
 - A slammed door or a hard throw also sets lamps swinging, whoever did it. The wind moves the swing outside, but never the rocking chair.
 
 ### Weather
 
 Rolled for each visit: clear, fog, rain or storm, swelling and slackening as it goes on. Rain and wind are only a little louder than a clear night, because louder was wearing. Only the world's: thunder and rain cover sounds like any other noise, and nothing about it depends on the ghost. Lightning is the moon's light turned up, so it comes in at the windows with the same shadows, and shows whatever's outside. House noises with no cause were left out, so that every sound indoors is still the ghost's or the player's.
 
-Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`. Decay that's the house's own, and no sign of the ghost, is in `src/decay.ts`.
+Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`, `src/pictures.ts`. Decay that's the house's own, and no sign of the ghost, is in `src/decay.ts`.
+
+## How fear shows
+
+`Heart.nerves` follows fright smoothly, comes on within a second or so and outlasts the pounding. So it can show before the heart is heard, and after.
+
+- **Hands**: the flashlight's beam, the radio and whatever's carried shake finely, in bouts, with a dip on each beat. Never the view, which made the player queasy. Meant to be noticed only by someone paying attention.
+- **Talking**: what the officer says over the radio, and the notes, stumble: a sound caught on, a word said twice or lost for a moment, a sentence picked up again, words run together, and now and then something about themselves. It takes longer to come out, unevenly. Calm, nothing changes except that their own radio words also appear as they're said, like dispatch's. No word is ever lost, so nothing is harder to follow.
+- **Never on file**: the stumbling is only on screen. The log, the answers in the menu and the ghost's echoes of old notes keep the plain words, or stutters would tell which lines are really theirs.
+- **The ghost doesn't stumble** when it signs off in their voice, however frightened they are.
+
+Where: `src/nerves.ts`.
 
 ## How it's seen
 
@@ -201,7 +268,22 @@ Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`. Decay that's the house'
 
 Where: `src/lens.ts`, `src/viewMotion.ts`, `src/dust.ts`, `emboss` and `drawBeam` in `src/textures.ts`.
 
+### The menu
+
+- **Title**: the house itself, seen from the yard in the dark. A heart runs under the word VOICE, heard as on the tape, and the same word is upside down beneath it, showing on each beat.
+- **It keeps the player's record**: once lines have been left standing, the title's heart is one of the ghost's, the windows beat red with it, one of those lines is quoted, and now and then "Go in" reads "Come in". Nothing of the last stage shows before that, so it isn't given away.
+- **The opening** ("Wear headphones") covers loading, and gets the press that browsers want before any sound. Once for each time the browser is opened.
+- **Paused**, the line is the officer's own heart as it was, without sound.
+
+Where: `src/menu.ts`, `updateTitle` in `src/main.ts`, `index.html`.
+
 ## Dev workflow
+
+### Aggressive ghost
+
+A setting for testing, made up with the visit: a hostile ghost that wants to be looked at (`vanished`), never settles below 0.6, and keeps the hold at stage 2 throughout, so the last stage is never reached. The lulls stay.
+
+Ghost sightings go to 600%. Above 100% the sightings' cooldowns shorten too, since by then the chance alone is mostly used up. The lulls still limit it.
 
 ### To do: play script
 
@@ -214,6 +296,6 @@ Seed the randomness, take the seed from the URL, and show it in the incident rep
 ## Bigger goals
 
 - A reason to be there, and something to do beyond exploring
-- Danger: the hold is the start of it. Next, dispatch taking the ghost for the player
+- Danger: the hold and the ghost leaving as the player. How often that comes off needs tuning by playing
 - Real art in place of the grey boxes
 - Saving

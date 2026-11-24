@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Ghost, Omen } from "./ghost";
 import type { Stage } from "./hold";
+import type { Spot } from "./habits";
 import type { Room } from "./house";
 import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
@@ -10,7 +11,7 @@ import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "echo" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "shadow" | "call" | "lure" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature;
 
 /** Only done by one that wants something in particular. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch";
@@ -23,6 +24,8 @@ export interface Action {
   cooldown: number;
   /** Taken when the moment comes, and not decided on. Its score is then how good the moment is, 0 to 1. */
   opportune?: boolean;
+  /** It can be seen from outside the house, before they've gone in and once they're out. */
+  fromOutside?: boolean;
   /** It shows itself, which players can ask to be warned of. */
   startles?: boolean;
   /** Only for a ghost with this behind it. */
@@ -97,12 +100,34 @@ function turnable({ world, room }: Ghost) {
   return options;
 }
 
+/** How good a moment it is to look out at somebody in the yard, at best: most visits have one or none. */
+const OUT_THERE = 0.04;
+/** And inside: in the corner of the player's eye, right where they're looking, and where they might yet turn. */
+const IN_CORNER = 0.8;
+const IN_FRONT = 0.1;
+const UNSEEN = 0.03;
+
+/** How good a moment it is to look out from somewhere. */
+function emerging(g: Ghost, plan: ReturnType<Ghost["planPane"]>) {
+  const { player } = g.world;
+  if (!plan) return 0;
+  const direct = g.isDirect(plan);
+  const visible = player.canSee(plan.out);
+  if (!g.world.isIndoors(player.position)) return visible ? OUT_THERE * (direct ? 0.4 : 1) : 0;
+  // In the same room it would have to come out in front of them.
+  if (direct) return plan.kind === "lurk" && g.playerInRoom ? 0 : IN_FRONT;
+  return visible ? IN_CORNER : UNSEEN;
+}
+
 /** Seconds into the visit before it speaks for them, and before it speaks for dispatch. */
 const FIRST_CALL = 75;
 const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
 const ENOUGH_HEARD = 3;
+
+/** How far off it has to be, so that its own nearness doesn't jam what they need to hear. */
+const SIGNS_OFF_FROM = 4.5;
 
 /** A lamp's glare before it goes out, times as bright, and for how long. */
 const FLARE = 2.6;
@@ -145,6 +170,76 @@ function leaveWetPrints({ world, room, position }: Ghost) {
   };
   clock.after(WET_FOR, dry);
 }
+
+/** Seconds a player would still be sure how they'd left something. */
+const REMEMBERED = 240;
+/** How far off they have to be for it to change a door behind their back. */
+const BEHIND_BACK = 3.5;
+/** Seconds a lamp stays dead if nobody tries it, or if they stay by it once they have, and how long after they've gone. */
+const DEAD_FOR = 150;
+const DEAD_WITH_THEM = 25;
+const DEAD_WITHOUT = 5;
+
+/** A door near it that's as the player left it, and as they always do. Only where they wouldn't see. */
+function undoable(g: Ghost) {
+  const { doors, habits, player } = g.world;
+  const isNear = (at: Vector3, to: Vector3, within: number) => Math.hypot(at.x - to.x, at.z - to.z) < within;
+  return doors.find(
+    (d) => d.rooms.includes(g.room) && isNear(d.center, g.position, 3.5) && habits.isAsTheyLeaveIt(d) && !isNear(d.center, player.position, BEHIND_BACK) && !player.canSee(d.center),
+  );
+}
+
+/** Its light being put out would go unseen. */
+function canDeaden(g: Ghost) {
+  const { room, world } = g;
+  if (room.dead || g.playerInRoom || !world.habits.alwaysLights(room)) return false;
+  return !room.lit || !world.player.canSee(viewInto(g, room));
+}
+
+/** They're sure to want a lamp that's dead back, so it comes on again once they've given it up. Not for one that wants the dark. */
+function revive({ world }: Ghost, room: Room, isTried: () => boolean) {
+  const { clock, player, past } = world;
+  const from = clock.time;
+  let triedFor = 0;
+  let goneFor = 0;
+  const check = () => {
+    if (!room.dead) return;
+    if (isTried()) triedFor++;
+    if (isTried() && player.room !== room) goneFor++;
+    if (goneFor < DEAD_WITHOUT && triedFor < DEAD_WITH_THEM && (isTried() || clock.time - from < DEAD_FOR)) return clock.after(1, check);
+    room.dead = false;
+    if (!isTried() || past.happening === "fire" || !world.isIndoors(player.position)) return;
+    room.setLit(true);
+    room.flicker.start(0.8);
+    world.audio.click(room.light.position);
+  };
+  clock.after(1, check);
+}
+
+/** Bare feet just behind where they stood, turned the way they were, or with their back to something, facing them. */
+function leaveFeetAt({ world }: Ghost, { room, at, heading }: Spot) {
+  const ahead = (d: number) => new Vector3(at.x + Math.sin(heading) * d, 0.018, at.z + Math.cos(heading) * d);
+  const isBehind = room.isClear(ahead(-0.6), 0.2);
+  const spot = ahead(isBehind ? -0.6 : 0.6);
+  if (!room.isClear(spot, 0.2)) return null;
+  const facing = isBehind ? heading : heading + Math.PI;
+  const kit = world.house.kits.get(room)!;
+  for (const side of [0.1, -0.1]) {
+    const p: [number, number, number] = [spot.x + Math.cos(facing) * side, spot.y, spot.z - Math.sin(facing) * side];
+    kit.place(p, facing, () => kit.flat("mark", MARK.foot, [0, 0, 0], side < 0 ? -0.17 : 0.17, 0.34));
+  }
+  kit.build([room]);
+  return { at: spot, isBehind };
+}
+
+/** Where it could do that: somewhere in its room, with the player out of it and unable to see. */
+function standable(g: Ghost) {
+  const spot = g.playerInRoom ? null : g.world.habits.spotIn(g.room);
+  return spot && !g.world.player.canSee(spot.at) ? spot : null;
+}
+
+const MAX_STANDS = 3;
+let stands = 0;
 
 const MAX_PRINTS = 6;
 let prints = 0;
@@ -361,6 +456,24 @@ export const ACTIONS: Action[] = [
       g.lures++;
       g.world.walkie.impersonate(g.lure.line);
       return null;
+    },
+  },
+  {
+    // Dispatch would take it for them, so it goes home in their place.
+    name: "sign off",
+    byStage: { 0: 0, 1: 0, 2: 1, 3: 1.4 },
+    cost: 0.35,
+    cooldown: 240,
+    score: (g) => {
+      const { claim, walkie, player } = g.world;
+      if (!claim.isReady || !walkie.canCallIn || g.playerDistance < SIGNS_OFF_FROM || !g.world.isIndoors(player.position)) return 0;
+      return 9;
+    },
+    run: (g) => {
+      const { claim, player } = g.world;
+      claim.begin();
+      const heard = note(g, "sign off", "sign off", ["Dispatch signed me off. I'm still in here", "It told dispatch I was leaving, and they believed it", "I heard myself sign off. I'm still inside"], ["It's signed me off again"]);
+      return { at: player.position, heard, sound: 1.8, ending: { done: () => claim.state !== "said", after: 0.5 } };
     },
   },
   {
@@ -626,6 +739,19 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // A picture they've had a good look at, while they're looking elsewhere. Never noted, so they've only their memory to go by.
+    name: "alter",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.05,
+    cooldown: 100,
+    score: (g) => (g.world.pictures.canAlter ? 0.6 : 0),
+    run: (g) => {
+      g.world.pictures.alter();
+      return null;
+    },
+  },
+  {
     // They stop walking, and it takes a moment longer to.
     name: "echo",
     byStage: NOTICING,
@@ -644,6 +770,77 @@ export const ACTIONS: Action[] = [
       for (let i = 0; i < steps; i++) clock.after(0.15 + i * 0.55, () => audio.ghostStep(at));
       const heard = note(g, "echo", "echo", ["I stopped walking. Something else stopped after me", "One more step, after I'd stopped", "Footsteps, just behind mine. They stopped late"], ["It stopped walking after me again"]);
       return { at, heard, sound: 1.4, ending: { after: 0.4 + (steps - 1) * 0.55 } };
+    },
+  },
+  {
+    // The door they always shut is open, or the one they always leave is shut. It makes no sound, so it has to be found.
+    name: "undo",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.3,
+    cooldown: 75,
+    score: (g) => (undoable(g) ? 0.3 : 0),
+    run: (g) => {
+      const door = undoable(g);
+      if (!door) return null;
+      const { name } = door.spec;
+      const { clock, player } = g.world;
+      const since = clock.time;
+      const wasOpen = door.isOpen;
+      door.swapSilently();
+      const seen = wasOpen
+        ? note(g, "undo", "undo shut", [`I left the ${name} open. It's shut`, `Somebody shut the ${name} after me`, `The ${name} was open when I left it`], ["Another door I know I left open"])
+        : note(g, "undo", "undo open", [`I shut the ${name}. It's open`, `I know I shut the ${name}`, `The ${name} was shut when I left it`], ["Another door I know I shut", `I shut the ${name}. I always shut them`]);
+      return {
+        at: door.center,
+        seen,
+        sight: 1.2,
+        lasts: () => door.isOpen !== wasOpen && !player.hasUsed(door, since) && clock.time - since < REMEMBERED,
+        ending: { after: 0.5 },
+      };
+    },
+  },
+  {
+    // The lamp they always light won't come on. It does once they've gone.
+    name: "deaden",
+    byStage: NOTICING,
+    cost: 0.3,
+    cooldown: 110,
+    score: (g) => (canDeaden(g) ? 1.5 : 0),
+    run: (g) => {
+      const { room, world } = g;
+      const { clock, player, switches } = world;
+      const lamp = switches.find((s) => s.room === room);
+      if (!lamp) return null;
+      const since = clock.time;
+      if (room.lit) room.setLit(false);
+      room.dead = true;
+      const isTried = () => player.hasUsed(lamp, since);
+      revive(g, room, isTried);
+      const heard = note(g, "deaden", "dead lamp", [`The ${room.name} light won't come on`, `Tried the ${room.name} light. Nothing`, `The ${room.name} switch does nothing. It worked before`], [`Now the ${room.name} light won't come on either`]);
+      return { at: lamp.mesh.position, heard, sound: 1.8, sounding: isTried, lasts: () => room.dead, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // It has stood where they stand.
+    name: "stand",
+    byStage: NOTICING,
+    cost: 0.25,
+    cooldown: 100,
+    score: (g) => (stands < MAX_STANDS && standable(g) ? 1.4 : 0),
+    run: (g) => {
+      const spot = standable(g);
+      if (!spot) return null;
+      spot.taken = true;
+      const feet = leaveFeetAt(g, spot);
+      if (!feet) return null;
+      stands++;
+      const { clock } = g.world;
+      const since = clock.time;
+      const seen = feet.isBehind
+        ? note(g, "stand", "stand behind", ["Bare feet on the floor, right behind where I'd been standing", "Two footprints, just behind where I stood"], ["It's stood behind where I stood here, too"])
+        : note(g, "stand", "stand facing", ["Bare feet on the floor, toes toward where I'd been standing", "Two footprints, facing the place where I stood"], ["It's stood facing my place here, too"]);
+      return { at: feet.at, seen, sight: 0.6, lasts: () => clock.time - since < REMEMBERED, ending: { after: 0.6 } };
     },
   },
   {
@@ -773,8 +970,8 @@ export const ACTIONS: Action[] = [
       const steps = Math.floor(between(4, 7));
       for (let i = 0; i < steps; i++) clock.after(i * 0.28, () => audio.ghostStep(at));
       const hits = steps * 0.28 + 0.15;
-      clock.after(hits, () => audio.impact(at, 1));
-      clock.after(hits + 0.35, () => audio.thud(at));
+      clock.after(hits, () => audio.struck(at));
+      clock.after(hits + 0.35, () => audio.bodyFall(at));
       clock.after(hits + 2, () => audio.swish(at));
       const heard = note(g, "fall", "falling", ["Somebody running, then a blow, and nothing", "Someone went down, in another room", "A struggle. It was over very fast"], ["The same fall again. The same way"]);
       return { at, heard, sound: 1.5, sounding: () => true, ending: { after: hits + 2.8 } };
@@ -856,6 +1053,48 @@ export const ACTIONS: Action[] = [
     },
     run: (g) => {
       g.peek(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // At a window with them on the other side of it, sometimes upside down.
+    name: "pane",
+    visible: true,
+    opportune: true,
+    fromOutside: true,
+    cost: 0.3,
+    cooldown: 100,
+    score: (g) => emerging(g, g.planPane()),
+    run: (g) => {
+      g.pane(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // From behind the furniture, through a window or a doorway or across the room.
+    name: "lurk",
+    visible: true,
+    opportune: true,
+    fromOutside: true,
+    cost: 0.3,
+    cooldown: 90,
+    score: (g) => emerging(g, g.planLurk()),
+    run: (g) => {
+      g.lurk(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // In place of something shaped enough like it. Only in a dark room, with their flashlight off or failing.
+    name: "guise",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    cost: 0.3,
+    cooldown: 80,
+    score: (g) => g.planGuise()?.worth ?? 0,
+    run: (g) => {
+      g.guise(); // noted if and when the player sees it
       return null;
     },
   },

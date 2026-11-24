@@ -1,5 +1,6 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3 } from "./babylon";
 import { GameAudio } from "./audio";
+import { Claim } from "./claim";
 import { Clock } from "./clock";
 import { DebugOverlay } from "./debug";
 import { buildDust } from "./dust";
@@ -7,6 +8,8 @@ import { describeVisit } from "./details";
 import { Door } from "./door";
 import { Figure } from "./figure";
 import { Ghost } from "./ghost";
+import { Guises } from "./guise";
+import { Habits } from "./habits";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { Hold } from "./hold";
@@ -14,6 +17,7 @@ import { buildAdditions, buildHouse } from "./house";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { Lens, type Look } from "./lens";
 import { Log } from "./log";
+import { Menu } from "./menu";
 import { Movers } from "./movers";
 import { Notebook } from "./notebook";
 import { buildOutside } from "./outside";
@@ -23,6 +27,7 @@ import { buildProps } from "./props";
 import { Readback } from "./readback";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
+import { Pictures } from "./pictures";
 import { leaveSigns } from "./signs";
 import { Statement } from "./statement";
 import { Testimony } from "./testimony";
@@ -35,10 +40,9 @@ import { HouseWindow } from "./window";
 import { World } from "./world";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
-const hint = document.getElementById("hint")!;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
-const showControls = document.getElementById("show-controls") as HTMLButtonElement;
+const aggressive = document.getElementById("aggressive") as HTMLInputElement;
 const reveal = document.getElementById("reveal") as HTMLInputElement;
 const details = document.getElementById("details")!;
 
@@ -57,6 +61,7 @@ const audio = new GameAudio();
 const house = buildHouse(scene, clock);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
+aggressive.checked = world.aggressive = localStorage.getItem("aggressive") === "true";
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 buildProps(world);
@@ -64,6 +69,7 @@ const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
 world.heart = new Heart(world);
 notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
+notebook.nerves = () => world.heart.nerves;
 
 const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
@@ -71,10 +77,14 @@ world.past = rollPast(ghost);
 world.statement = new Statement();
 world.testimony = new Testimony(world);
 world.hold = new Hold(world, ghost);
+world.habits = new Habits(world, ghost);
+world.claim = new Claim(world, ghost);
 world.log = new Log(world);
 leaveTraces(world, world.past);
 const signs = leaveSigns(world, ghost);
 buildAdditions(house);
+world.pictures = new Pictures(world, ghost);
+world.guises = new Guises(world);
 const movers = new Movers(world);
 world.movers = movers;
 const roomNames = new RoomNames(world, document.getElementById("room")!);
@@ -156,6 +166,7 @@ const STILL_DRAWS = 1500;
 const TRY_AGAIN = 1400;
 
 let readback: Readback | null = null;
+let hasEntered = false;
 function simulate(dt: number) {
   clock.update(dt);
   player.update(dt);
@@ -166,9 +177,19 @@ function simulate(dt: number) {
   weather.update(dt);
   movers.update(dt);
   ghost.update(dt);
+  world.pictures.update();
   world.heart.update(dt);
+  world.habits.update(dt);
+  world.claim.update(dt);
   world.hold.update(dt);
   updateGrade(dt);
+  audio.insects = world.hold.stage < 2;
+  if (player.enteredAt === null) audio.warm();
+  if (!hasEntered && player.enteredAt !== null) {
+    hasEntered = true;
+    audio.score.motif(0, 0.8);
+  }
+  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: walkie.isBusy || walkie.isTaping });
   notebook.update();
   world.testimony.update();
   walkie.update(dt);
@@ -181,10 +202,6 @@ function simulate(dt: number) {
 // The game runs only while it has the mouse: Escape or switching windows pauses everything, sound included.
 let playing = false;
 let ended = false;
-function toggleControls(show: boolean) {
-  hint.classList.toggle("controls", show);
-  showControls.textContent = show ? "Hide controls" : "Show controls";
-}
 function updateDetails() {
   details.hidden = !reveal.checked;
   if (reveal.checked) details.textContent = describeVisit(world, ghost, walkie.dispatch, signs);
@@ -194,19 +211,63 @@ reveal.addEventListener("change", () => {
   updateDetails();
   localStorage.setItem("reveal", String(reveal.checked));
 });
-showControls.addEventListener("click", () => toggleControls(!hint.classList.contains("controls")));
 function setPlaying(value: boolean) {
+  if (value && menu.isTitle) goIn();
   playing = value;
-  hint.hidden = playing || ended;
-  // From the first pause on, the controls are only there when asked for.
-  if (playing) hint.classList.add("paused");
-  toggleControls(false);
+  if (playing || ended) menu.hide();
+  else menu.show();
+  // Keys only reach the game while it has the focus, which the menu took.
+  if (playing) canvas.focus();
   updateDetails();
   player.setActive(playing);
   void (playing ? audio.resume() : audio.suspend());
 }
-setPlaying(false);
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
+
+const menu = new Menu({
+  statement: world.statement,
+  audio,
+  pulse: () => world.heart.pulse,
+  timeOfNight: () => clock.timeOfNight(),
+  onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
+  play: () => (noLock ? setPlaying(true) : void resume()),
+  leave: () => location.reload(),
+});
+player.setActive(false);
+updateDetails();
+
+// The title looks at the house from the yard, with the flashlight off. What was left standing is still in there.
+const doorstep = { position: player.camera.position.clone(), rotation: player.camera.rotation.clone() };
+const TITLE_FROM = new Vector3(1.2, 1.5, -9.2);
+const TITLE_AT = new Vector3(-3.6, 1.75, 0);
+let titleBeat = 0;
+let titleGlow = 0;
+let titleTime = 0;
+player.flashlightOn = false;
+player.flicker.start(0);
+function updateTitle(dt: number) {
+  titleTime += dt;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const drift = still ? 0 : titleTime;
+  player.camera.position.copyFrom(TITLE_FROM).addInPlaceFromFloats(0.35 * Math.sin(drift * 0.07), 0.05 * Math.sin(drift * 0.11), 0.25 * Math.sin(drift * 0.05));
+  player.camera.setTarget(TITLE_AT);
+  weather.update(dt);
+  audio.warm();
+  audio.score.update({ hold: 0, stage: 0, fear: 0, indoors: true, isListening: false });
+  if (audio.ctx.state === "running") audio.score.title();
+  titleBeat *= Math.exp(-dt / 0.17);
+  titleGlow += (titleBeat - titleGlow) * (1 - Math.exp(-dt * 22));
+  if (world.statement.standing.length > 0) for (const room of world.rooms) room.setBeat(titleGlow < 0.004 ? 0 : titleGlow, false);
+}
+function goIn() {
+  player.camera.position.copyFrom(doorstep.position);
+  player.camera.rotation.copyFrom(doorstep.rotation);
+  for (const room of world.rooms) room.setBeat(0, false);
+  player.flashlightOn = true;
+  player.flicker.start(0.3);
+  audio.button();
+  document.getElementById("veil")!.classList.add("lift");
+}
 
 // Chrome on Windows sometimes reports one huge bogus movement while the mouse is captured, which would whip the view
 // around. Drops the first move after capture, and big moves far faster than the ones before them. Never more than two
@@ -244,7 +305,7 @@ window.addEventListener(
 let notedHold = 0;
 world.frontDoor.onUse = () => {
   if (ghost.refusesExit()) {
-    audio.thud(world.frontDoor.center);
+    audio.rattle(world.frontDoor.center);
     // Trying again during the same hold is the same event: note and scare once.
     if (ghost.holdingExitUntil === notedHold) return;
     notedHold = ghost.holdingExitUntil;
@@ -256,17 +317,24 @@ world.frontDoor.onUse = () => {
   }
   world.frontDoor.letOut();
 };
-world.frontDoor.onLeft = () => {
+/** They're out, or something is out in their place. */
+function closeVisit(taken: boolean) {
   notebook.flush();
   const left = clock.time;
-  const reading: Readback = new Readback(world, ghost, walkie, () => {
+  const finish = () => {
     ended = true;
     document.exitPointerLock();
     setPlaying(false);
     reading.showReport(document.getElementById("report")!, left);
-  });
+  };
+  const reading: Readback = new Readback(world, ghost, walkie, finish, taken);
   readback = reading;
+}
+world.frontDoor.onLeft = () => {
+  world.claim.stop();
+  closeVisit(false);
 };
+world.claim.onTaken = () => closeVisit(true);
 
 scene.onBeforeRenderObservable.add(() => {
   if (playing) simulate(Math.min(0.25, engine.getDeltaTime() / 1000));
@@ -290,12 +358,8 @@ sensitivity.addEventListener("input", () => {
 });
 
 const visibility = document.getElementById("visibility") as HTMLInputElement;
-const visibilityValue = document.getElementById("visibility-value")!;
 visibility.value = localStorage.getItem("visibility") ?? "1";
-const applyVisibility = () => {
-  world.visibility = Number(visibility.value);
-  visibilityValue.textContent = `${world.visibility.toFixed(1)}×`;
-};
+const applyVisibility = () => (world.visibility = Number(visibility.value));
 applyVisibility();
 visibility.addEventListener("input", () => {
   applyVisibility();
@@ -307,6 +371,12 @@ world.warnsOfScares = warnScares.checked;
 warnScares.addEventListener("change", () => {
   world.warnsOfScares = warnScares.checked;
   localStorage.setItem("warnScares", String(warnScares.checked));
+});
+
+// The visit is made up as the page loads. At the title nothing is lost by making up another.
+aggressive.addEventListener("change", () => {
+  localStorage.setItem("aggressive", String(aggressive.checked));
+  if (menu.isTitle) location.reload();
 });
 
 /** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
@@ -331,6 +401,7 @@ async function resume() {
 
 canvas.addEventListener("pointerdown", () => {
   if (playing) player.throwHeld();
+  else if (menu.isTitle) return;
   else if (noLock) setPlaying(true);
   else void resume();
 });
@@ -346,7 +417,12 @@ let shadersReady = false;
 engine.runRenderLoop(() => {
   if (ended) return;
   shadersReady ||= scene.isReady();
-  if (playing || !shadersReady || performance.now() < drawUntil) scene.render();
+  if (menu.isTitle) {
+    // Not the scene as a whole: the handset's screen is only ready once it has been drawn, which is in play.
+    if (!menu.isReady && scene.meshes.every((m) => !m.isEnabled() || m.isReady(true))) menu.ready();
+    updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
+  }
+  if (playing || menu.isTitle || !shadersReady || performance.now() < drawUntil) scene.render();
 });
 window.addEventListener("resize", () => {
   engine.resize();
@@ -377,6 +453,8 @@ remember("zoom", applyLook);
 remember("detail", applyLook);
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("corners", () => {});
+remember("volume", (input) => (audio.volume = Number(input.value)));
+remember("music", (input) => (audio.score.volume = Number(input.value)));
 
 // Dev-console access.
 if (import.meta.env.DEV) Object.assign(window, { scene, weather, view, motion, audio, world, ghost, walkie, figure, simulate });

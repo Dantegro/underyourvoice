@@ -1,16 +1,21 @@
 import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { Acoustics } from "./acoustics";
-import type { GameAudio } from "./audio";
+import type { GameAudio, Space } from "./audio";
+import type { Claim } from "./claim";
 import type { Clock } from "./clock";
 import type { Door } from "./door";
+import type { Guises } from "./guise";
+import type { Habits } from "./habits";
 import type { Heart } from "./heart";
 import type { Hold } from "./hold";
-import type { House, Room } from "./house";
+import { DECOR, type House, type Room, type RoomName } from "./house";
 import type { Log } from "./log";
 import type { Movers } from "./movers";
 import type { Notebook } from "./notebook";
 import type { Past } from "./past";
+import type { Pictures } from "./pictures";
 import type { Player } from "./player";
+import type { Floor } from "./samples";
 import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import type { Statement } from "./statement";
 import type { Testimony } from "./testimony";
@@ -34,6 +39,20 @@ const HEART_DIN = 0.3;
 /** Sounds this near each other, in metres, are the same one. */
 const SAME_PLACE = 0.3;
 
+/** Boards in front of the front door. */
+const PORCH = { halfWidth: 1.3, from: -2 };
+/** How each room answers a sound. */
+const SPACES: Record<RoomName, Space> = {
+  hallway: "hall",
+  "back hall": "hall",
+  study: "soft",
+  "living room": "soft",
+  bedroom: "soft",
+  kitchen: "hard",
+  "utility room": "hard",
+  bathroom: "tiled",
+};
+
 /** Something the player can use with E. */
 export interface Interactable {
   readonly mesh: AbstractMesh;
@@ -46,6 +65,8 @@ export class World {
   player!: Player;
   heart!: Heart;
   hold!: Hold;
+  habits!: Habits;
+  claim!: Claim;
   doors: Door[] = [];
   windows: HouseWindow[] = [];
   switches: LightSwitch[] = [];
@@ -59,10 +80,14 @@ export class World {
   walkie!: Walkie;
   weather!: Weather;
   movers!: Movers;
+  pictures!: Pictures;
+  guises!: Guises;
   /** The player wants to be told before the ghost shows itself. */
   warnsOfScares = false;
-  /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. */
+  /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. Above 1 it's also ready again that much sooner. */
   visibility = 1;
+  /** Testing setting, for the whole visit: a ghost that's hostile, worked up and wants to be seen, with the hold at stage 2 throughout. */
+  aggressive = false;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
@@ -87,6 +112,8 @@ export class World {
       const now = clock.time;
       this.loud.push({ at: at.clone(), loudness, began: now, until: now + seconds });
     };
+    audio.floorAt = (at) => this.floorAt(at);
+    audio.spaceAt = (at) => (this.isIndoors(at) ? SPACES[this.roomAt(at).name] : null);
     // The radio is built before the player.
     audio.tracePath = (at) => (this.player ? acoustics.pathFrom(at) : { from: at, distance: 1, loss: 0 });
   }
@@ -98,6 +125,12 @@ export class World {
 
   roomAt(p: Vector3) {
     return this.rooms.find((r) => r.contains(p)) ?? this.house.rooms.hallway;
+  }
+
+  private floorAt(p: Vector3): Floor {
+    if (!this.isIndoors(p)) return Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
+    const { floor } = DECOR[this.roomAt(p).name];
+    return floor === "dark planks" ? "planks" : floor;
   }
 
   isIndoors(p: Vector3) {

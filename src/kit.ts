@@ -18,7 +18,7 @@ export function buildFinishes(scene: Scene): Finishes {
     return m;
   };
   const wear = drawTexture(scene, "wear", 512, 512, drawWear);
-  const art = drawTexture(scene, "art", 2048, 768, drawArt);
+  const art = drawTexture(scene, "art", 2048, 1024, drawArt);
   const cloth = make("cloth", wear, 0, 0.6);
   cloth.backFaceCulling = false;
   cloth.twoSidedLighting = true;
@@ -55,6 +55,22 @@ export interface Picture {
   cell: number;
   width: number;
   height: number;
+  /** Its shapes, around its own middle, if it can be moved. They're built by `Pictures`. */
+  own: Kit | null;
+  /** The ghost had already done something to it, or hung it the wrong way up. */
+  isSign?: boolean;
+  upsideDown?: boolean;
+}
+
+/** Something shaped enough like a person for the ghost to take its place. It stands or hangs over its origin, facing local +z. */
+export interface Likeness {
+  kind: "coat" | "gown" | "covered" | "chair";
+  /** How high its top and its bottom edge are. */
+  top: number;
+  hem: number;
+  at: Matrix;
+  /** Its shapes. They're built by `Guises`. */
+  own: Kit;
 }
 
 /** Adds a solid box: what players bump into, items land on and sight stops at. */
@@ -70,6 +86,7 @@ export class Kit {
   /** The box around each shape so far, other than the walls themselves. */
   readonly shapes: { min: Vec; max: Vec }[] = [];
   readonly pictures: Picture[] = [];
+  readonly likenesses: Likeness[] = [];
 
   constructor(
     private scene: Scene,
@@ -101,11 +118,32 @@ export class Kit {
 
   /** Remembers the picture at the origin, for something to be done to it. */
   notePicture(finish: Picture["finish"], cell: number, width: number, height: number) {
-    this.pictures.push({ at: this.base, finish, cell, width, height });
+    this.pictures.push({ at: this.base, finish, cell, width, height, own: null });
+  }
+
+  /** Hangs a picture at the origin that can be moved later. */
+  hang(finish: Picture["finish"], cell: number, width: number, height: number, draw: (own: Kit) => void) {
+    const own = new Kit(this.scene, this.finishes);
+    draw(own);
+    for (const { min, max } of own.shapes) this.shapes.push(this.around(min, max));
+    this.pictures.push({ at: this.base, finish, cell, width, height, own });
+  }
+
+  /** Draws something at the origin that the ghost can take the place of. */
+  likeness(kind: Likeness["kind"], top: number, hem: number, draw: (own: Kit) => void) {
+    const own = new Kit(this.scene, this.finishes);
+    draw(own);
+    for (const { min, max } of own.shapes) this.shapes.push(this.around(min, max));
+    this.likenesses.push({ kind, top, hem, at: this.base, own });
   }
 
   /** The box around the shape, so always square to the world even when placed at an angle. */
   solid(name: string, from: Vec, to: Vec) {
+    const { min, max } = this.around(from, to);
+    this.addSolid(name, min, max);
+  }
+
+  private around(from: Vec, to: Vec) {
     const corners = [from[0], to[0]].flatMap((x) =>
       [from[1], to[1]].flatMap((y) => [from[2], to[2]].map((z) => Vector3.TransformCoordinates(new Vector3(x, y, z), this.base))),
     );
@@ -114,7 +152,7 @@ export class Kit {
       pick(...corners.map((p) => p.y)),
       pick(...corners.map((p) => p.z)),
     ];
-    this.addSolid(name, edge(Math.min), edge(Math.max));
+    return { min: edge(Math.min), max: edge(Math.max) };
   }
 
   /** Visible and solid. */

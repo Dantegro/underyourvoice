@@ -1,4 +1,5 @@
 import type { Vector3 } from "./babylon";
+import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
 import type { Room } from "./house";
@@ -132,6 +133,15 @@ const RECALLING = (what: string) => [
 ];
 const RECALL_CHANCE = 0.35;
 
+/** Once the ghost makes a better 12 than the player does. */
+const WAVERING_QUESTIONS = [
+  "You sounded calmer the last time you called. What's going on?",
+  "I've had you on here more than I've had you answering. Anything?",
+  "You don't sound like you. What have you got?",
+  "One minute you're chatty, the next I can't raise you. Which is it?",
+];
+const WAVERS_CHANCE = 0.6;
+
 /** Once the house has hold of them. */
 const HELD_QUESTIONS = [
   "I want you out of there. Slowly. What's between you and the door?",
@@ -140,6 +150,8 @@ const HELD_QUESTIONS = [
   "Anyone in the room with you? Listen before you answer.",
 ];
 const HELD_CHANCE = 0.6;
+/** How well the ghost knows the player's heart for dispatch to go by it. */
+const SOUNDS_RIGHT = 0.6;
 
 /** Asked to prove it's them, before dispatch does anything for them. */
 const CHALLENGES = [
@@ -166,6 +178,10 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   fall: "somebody falling",
   latch: "the front door locking",
   echo: "those extra footsteps",
+  undo: "doors not being how you left them",
+  deaden: "a light that won't come on",
+  stand: "those bare feet",
+  "sign off": "something signing off for you",
   hold: "that heartbeat",
   flashlight: "your flashlight",
   window: "the windows",
@@ -204,6 +220,8 @@ const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
   { kinds: ["window", "curtain"], line: "Windows and curtains. Somebody wants to look out. Or in." },
   { kinds: ["knock", "window"], line: "Knocking, and the windows. Is it trying to get in, or out?" },
   { kinds: ["throw", "figure"], line: "Someone in there, and things being thrown. Keep your distance, officer." },
+  { kinds: ["undo", "deaden"], line: "Your doors, and now your light. It's learned how you go about things." },
+  { kinds: ["undo", "stand"], line: "It's changing your doors, and standing where you stand. It's been paying attention, officer." },
   { kinds: ["door", "exit"], line: "The other doors, and the front one too. It knows where you came in." },
 ];
 const CONNECT_CHANCE = 0.75;
@@ -220,6 +238,10 @@ const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afr
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
+  "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
+  undo: ["Copy. You're sure? ...No, I believe you.", "Then something knows which way you leave them.", "Copy. Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
+  deaden: ["Copy. Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
+  stand: ["Which way are they facing? ...Copy.", "Copy. Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
   lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
   call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
@@ -324,7 +346,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   ],
   glimpse: [
     "Copy. Did it know you saw it?",
-    "Around a corner? Give corners some room, then.",
+    "Only part of it? Give corners some room, then.",
     "Copy. If it's hiding, let it hide.",
     "That's how it starts, going by these.",
   ],
@@ -379,6 +401,9 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   window: ["Every caller mentioned the windows. Always open, whatever the weather.", "The windows were painted shut. Didn't help, it says."],
   curtain: ["One tenant nailed the curtains shut.", "Neighbor says the curtains move. Place has been empty for months."],
   peek: ["Kids used to dare each other to look around the corners in there.", "Half these callers say it watches from doorways."],
+  pane: ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who lives there."],
+  lurk: ["They cleared the furniture out of there once. Said there was nowhere left for it to be.", "One caller kept moving the sofa away from the wall. To check."],
+  guise: ["One caller counted the coats in the hall. Every time they went past.", "They pulled the sheets off everything in there. Had to be sure, it says."],
   cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
   shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
   watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
@@ -389,7 +414,12 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   sway: ["Electrician's note: fitting swings. No draft. Not coming back.", "Somebody filmed the lamps swinging. All of them. In time."],
   print: ["They painted over the hands four times, it says.", "Cleaner quit. Said she'd wash the walls and find more."],
   echo: ["One caller said they were never the last one walking.", "Somebody used to stop dead in the hall and count. Every night, it says."],
+  "sign off": ["Somebody's marked one of these visits closed. Then somebody's crossed it out.", "Two people signed out of there the same night. One went in."],
+  undo: ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
+  deaden: ["A note here says: it's always the lamp you go for first.", "One caller said the lights worked fine for everyone but them."],
+  stand: ["Caller used the phone in the same spot every night. They stopped when they looked at the floor.", "Complaint about bare footprints. Always behind the caller's own."],
   turn: ["One tenant turned every doll in the house to the wall. They didn't stay.", "There's a scarecrow mentioned. Just: it was facing the road this morning."],
+  alter: ["One tenant photographed every picture in the house. Then kept checking.", "Caller said the pictures were wrong. Officer looked, and they were fine."],
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
 
@@ -411,7 +441,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "echo" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "shadow" | "call" | "lure" | "rock" | "print" | "turn" | "alter" | "echo" | "undo" | "deaden" | "stand" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -609,6 +639,8 @@ export class Dispatch {
   }
 
   question() {
+    const { claim } = this.world;
+    if (claim.level > WAVERS_ABOVE && claim.standing > 0 && Math.random() < WAVERS_CHANCE) return vary("question wavering", WAVERING_QUESTIONS);
     if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("question held", HELD_QUESTIONS);
     const last = this.reports.at(-1);
     const what = last && NAMES[last.kind];
@@ -869,6 +901,27 @@ export class Dispatch {
   }
 
   /** They'd rather be sure. */
+  /** What the ghost says to be let go, in the player's voice. */
+  signingOff() {
+    return vary("signing off", ["Dispatch, 12. House is clear. I'm coming out.", "12 to dispatch. Nobody here. I'm done, I'm walking out.", "That's every room, dispatch. Empty. I'm coming home."]);
+  }
+
+  /** It has them convinced, and why. */
+  signedOff() {
+    if (this.world.testimony.heartKnown > SOUNDS_RIGHT) return vary("signed off heart", ["Copy, 12. Good strong heart on you. I'll see you at the door.", "There you are. I'd know that heart anywhere. Come on out, 12."]);
+    return vary("signed off", ["Copy, 12. You're clear. I'll see you at the door.", "Copy that. Good work tonight, 12. Come on out."]);
+  }
+
+  /** Said by the player, who shouldn't be in there any more. */
+  stillThere(again: boolean) {
+    if (again) return vary("still there again", ["You again. All right. Not a word. Let me hear you.", "Same as before, whoever this is. Quiet, and stand still."]);
+    return vary("still there", ["I've got 12 walking out. So who's this? Don't talk. Let me hear a heart.", "No. 12's on the way to the door. ...Say nothing. Let me listen."]);
+  }
+
+  restored() {
+    return vary("restored", ["Then who's that in the hall? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay off the hall a minute."]);
+  }
+
   challenge(again: boolean) {
     if (again) return vary("challenge again", CHALLENGES_AGAIN);
     return this.world.testimony.calls.length > 0 ? vary("challenge called", CHALLENGES_CALLED) : vary("challenge", CHALLENGES);

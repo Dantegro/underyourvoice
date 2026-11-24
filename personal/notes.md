@@ -15,3 +15,13 @@ make it so the speed of the narrator and idsptacher varies depending on the stat
 
 
 make the dispatcher who is sitting in a police car or van be visible naer the home , just outside the fence and so u can always sense him but never see him but always see his car and knwo he's tehre with u
+
+
+when disptzcher says they got to take a call / go for a minute, they truely go off for a minute and u cant respond to them
+
+
+
+make it so that another variation of the ghost intentions is just be left alone so it prefers the dark and gets more angry if lights are turend on
+
+
+make it so that some ghosts are more sensitive to light and can tell where u are if u have flashlight on or room has lights turend on , your visiblity becomes more clear if u are in a light room, to give more pleayers reasons to sometimes not use light so then they can see all jumpscares

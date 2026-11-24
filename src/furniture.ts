@@ -158,14 +158,16 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
 export function coveredChair(k: Kit, width: number, depth: number, sheet: string) {
   k.solid("armchair", [-width / 2, 0, -depth / 2], [width / 2, 0.8, depth / 2]);
   const w = width / 2;
-  k.place([0, 0, -depth * 0.25], 0, () => k.drape([[0.8, 0.01, 0.01, 0], [0.79, w * 0.7, 0.06, 0.004], [0.72, w * 0.85, 0.1, 0.008], [0.5, w * 0.88, 0.13, 0.012], [0.02, w * 0.92, 0.15, 0.03]], sheet));
-  k.drape([[0.57, 0.01, 0.01, 0], [0.56, w * 0.72, depth * 0.34, 0.006], [0.48, w * 0.84, depth * 0.42, 0.012], [0.28, w * 0.88, depth * 0.44, 0.018], [0.02, w * 0.93, depth * 0.47, 0.03]], sheet);
+  k.likeness("chair", 0.8, 0, (k) => {
+    k.place([0, 0, -depth * 0.25], 0, () => k.drape([[0.8, 0.01, 0.01, 0], [0.79, w * 0.7, 0.06, 0.004], [0.72, w * 0.85, 0.1, 0.008], [0.5, w * 0.88, 0.13, 0.012], [0.02, w * 0.92, 0.15, 0.03]], sheet));
+    k.drape([[0.57, 0.01, 0.01, 0], [0.56, w * 0.72, depth * 0.34, 0.006], [0.48, w * 0.84, depth * 0.42, 0.012], [0.28, w * 0.88, depth * 0.44, 0.018], [0.02, w * 0.93, depth * 0.47, 0.03]], sheet);
+  });
 }
 
 /** Something tall under a sheet: a coat stand or a mirror, presumably. */
 export function coveredTall(k: Kit, height: number, sheet: string) {
   k.solid("covered", [-0.24, 0, -0.2], [0.24, height, 0.2]);
-  k.drape([[height, 0.01, 0.01, 0], [height - 0.02, 0.07, 0.06, 0], [height - 0.14, 0.12, 0.11, 0.004], [height - 0.28, 0.12, 0.1, 0.01], [height - 0.4, 0.21, 0.13, 0.012], [height * 0.5, 0.21, 0.15, 0.02], [0.02, 0.25, 0.21, 0.04]], sheet, 9);
+  k.likeness("covered", height, 0, (k) => k.drape([[height, 0.01, 0.01, 0], [height - 0.02, 0.07, 0.06, 0], [height - 0.14, 0.12, 0.11, 0.004], [height - 0.28, 0.12, 0.1, 0.01], [height - 0.4, 0.21, 0.13, 0.012], [height * 0.5, 0.21, 0.15, 0.02], [0.02, 0.25, 0.21, 0.04]], sheet, 9));
 }
 
 export function radiator(k: Kit, width: number) {
@@ -175,27 +177,45 @@ export function radiator(k: Kit, width: number) {
   k.rod("shiny", [width / 2 - 0.02, 0, 0.08], [width / 2 - 0.02, 0.14, 0.08], 0.03, "#5c4a30");
 }
 
-/** Hung at `y`, in a frame, sometimes crooked. */
+/** Hung at `y`, in a frame, sometimes crooked. Pictures can be moved, mirrors can't. */
 export function framed(k: Kit, cell: number, x: number, y: number, width: number, height: number, finish: "art" | "mirror" = "art", frame = "#3b2a18") {
   k.place([x, y, 0.005], 0, () => {
     const [w, h, b] = [width / 2, height / 2, 0.045];
-    k.box("wood", [-w - b, -h - b, 0], [w + b, -h, 0.035], frame);
-    k.box("wood", [-w - b, h, 0], [w + b, h + b, 0.035], frame);
-    k.box("wood", [-w - b, -h, 0], [-w, h, 0.035], frame);
-    k.box("wood", [w, -h, 0], [w + b, h, 0.035], frame);
-    k.box("matte", [-w, -h, 0], [w, h, 0.008], "#0c0a08");
-    k.picture(finish, cell, [0, 0, 0.012], width, height);
+    const draw = (k: Kit) => {
+      k.box("wood", [-w - b, -h - b, 0], [w + b, -h, 0.035], frame);
+      k.box("wood", [-w - b, h, 0], [w + b, h + b, 0.035], frame);
+      k.box("wood", [-w - b, -h, 0], [-w, h, 0.035], frame);
+      k.box("wood", [w, -h, 0], [w + b, h, 0.035], frame);
+      k.box("matte", [-w, -h, 0], [w, h, 0.008], "#0c0a08");
+      k.picture(finish, cell, [0, 0, 0.012], width, height);
+    };
+    if (finish === "art") return k.hang(finish, cell, width, height, draw);
+    draw(k);
     k.notePicture(finish, cell, width, height);
   }, 0, Math.random() < 0.3 ? rand(-0.09, 0.09) : rand(-0.015, 0.015));
+}
+
+/** Over a picture: its back, with the wire it hangs by. */
+export function turnedToWall(k: Kit, { width, height }: { width: number; height: number }) {
+  const [w, h] = [width / 2 + 0.045, height / 2 + 0.045];
+  k.box("wood", [-w, -h, 0.03], [w, h, 0.042], "#51402c");
+  k.box("matte", [-w + 0.04, -h + 0.04, 0.042], [w - 0.04, h - 0.04, 0.044], "#6b5a40");
+  k.rod("matte", [-w * 0.7, h * 0.4, 0.048], [0, h * 0.62, 0.05], 0.005, "#26221c");
+  k.rod("matte", [0, h * 0.62, 0.05], [w * 0.7, h * 0.4, 0.048], 0.005, "#26221c");
+}
+
+/** Over a picture: its face scratched out. */
+export function scratchedOut(k: Kit, { width, height }: { width: number; height: number }) {
+  k.picture("mark", MARK.scribble, [0, height * 0.04, 0.014], width * 0.9, height * 0.8);
 }
 
 /** Coat on a hook: shoulders, and nothing in them. */
 export function coat(k: Kit, x: number, top: number, length: number, color: string) {
   k.rod("shiny", [x, top + 0.04, 0], [x, top + 0.04, 0.09], 0.025, BRASS);
-  k.place([x, 0, 0.11], rand(-0.1, 0.1), () => {
+  k.place([x, 0, 0.11], rand(-0.1, 0.1), () => k.likeness("coat", top, top - length, (k) => {
     k.drape([[top + 0.05, 0.02, 0.02, 0], [top, 0.06, 0.05, 0], [top - 0.08, 0.19, 0.075, 0.004], [top - length * 0.5, 0.18, 0.08, 0.012], [top - length, 0.21, 0.09, 0.02]], color, 7);
     for (const side of [-1, 1]) k.rod("cloth", [side * 0.19, top - 0.12, 0.02], [side * 0.23, top - 0.68, 0.04], 0.12, shade(color, 0.9), 0.09);
-  });
+  }));
 }
 
 /** Papers strewn about on the floor, over any rug. */

@@ -4,6 +4,10 @@ const DISTANCE = 0.5;
 const RAISE_SPEED = 5;
 /** How far it drops out of view when put away. */
 const DROP = 0.32;
+/** How it's held, and how far a frightened hand shakes it, in metres and radians. */
+const HELD = new Vector3(0.12, -0.3, -0.1);
+const TREMBLES = 0.0011;
+const TREMBLES_TURNING = 0.011;
 /** From the middle of the handset to its fingertips, plus a small gap. */
 const REACH = 0.08;
 
@@ -18,6 +22,8 @@ export interface HandsetState {
   beat: boolean | null;
   /** What its screen says. */
   clock: string;
+  /** How the hand holding it is shaking, about -1..1 each way. */
+  tremor: { x: number; y: number };
   /** 0..1, how well lit the player's hands are. */
   light: number;
 }
@@ -42,7 +48,7 @@ export class Handset {
   ) {
     this.root = new TransformNode("handset", scene);
     this.root.parent = camera;
-    this.root.rotation.set(0.12, -0.3, -0.1);
+    this.root.rotation.copyFrom(HELD);
 
     const paint = (name: string, color: string, glow = "#000000") => {
       const mat = new StandardMaterial(name, scene);
@@ -127,10 +133,11 @@ export class Handset {
     // Brought toward the mouth to talk, and jittery when the signal is.
     const jitter = state.interference * 0.0015;
     this.root.position.set(
-      Math.max(-subtitles - REACH, 0.04 - halfWidth) + this.press * 0.01 + (Math.random() - 0.5) * jitter,
-      -halfHeight + 0.1 - DROP * (1 - this.raised) + this.press * 0.02 + Math.sin(this.time * 1.4) * 0.0015 + (Math.random() - 0.5) * jitter,
+      Math.max(-subtitles - REACH, 0.04 - halfWidth) + this.press * 0.01 + state.tremor.x * TREMBLES + (Math.random() - 0.5) * jitter,
+      -halfHeight + 0.1 - DROP * (1 - this.raised) + this.press * 0.02 + Math.sin(this.time * 1.4) * 0.0015 + state.tremor.y * TREMBLES + (Math.random() - 0.5) * jitter,
       DISTANCE - this.press * 0.03,
     );
+    this.root.rotation.set(HELD.x + state.tremor.y * TREMBLES_TURNING, HELD.y, HELD.z + state.tremor.x * TREMBLES_TURNING);
     this.button.position.x = -0.041 + this.press * 0.003;
 
     this.light.intensity = 0.5 + 1.3 * state.light;

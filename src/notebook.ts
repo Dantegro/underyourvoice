@@ -1,6 +1,7 @@
 import type { Clock } from "./clock";
 import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
+import { Delivery } from "./nerves";
 
 const SHOW_FOR = 3;
 /**
@@ -15,7 +16,7 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross"> | "figure" | "glimpse" | "exit" | "hold";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise"> | "figure" | "glimpse" | "exit" | "hold";
 
 interface Event {
   text: string;
@@ -42,6 +43,11 @@ export interface Entry extends Event, Stamp {
 export class Notebook {
   readonly entries: Entry[] = [];
   stamp!: () => Stamp;
+  /** 0..1, how frightened they are. */
+  nerves!: () => number;
+  /** The last note as it's put into words. What's on file is the plain words: the log mustn't tell whose they are. */
+  private writing: { delivery: Delivery; began: number; shown: HTMLElement; rest: HTMLElement } | null = null;
+  private wroteFor = 0;
   private pending: { event: Event; ending: Ending; doneAt?: number }[] = [];
 
   constructor(
@@ -66,6 +72,7 @@ export class Notebook {
 
   update() {
     const now = this.clock.time;
+    this.updateWriting();
     this.pending = this.pending.filter((p) => {
       if (p.doneAt === undefined && (p.ending.done?.() ?? true)) p.doneAt = now;
       if (p.doneAt === undefined || now < p.doneAt + (p.ending.after ?? 0)) return true;
@@ -84,7 +91,7 @@ export class Notebook {
   private isCrowded({ weight }: Event) {
     const last = this.entries.at(-1);
     if (!last || weight === Infinity) return false;
-    return this.clock.time - last.time < (weight > last.weight ? SHOW_FOR : TOO_SOON);
+    return this.clock.time - last.time - this.wroteFor < (weight > last.weight ? SHOW_FOR : TOO_SOON);
   }
 
   private add(event: Event) {
@@ -92,11 +99,30 @@ export class Notebook {
     this.entries.push(entry);
     const time = document.createElement("time");
     time.textContent = this.clock.timeOfNight();
-    this.element.replaceChildren(time, entry.text);
+    const delivery = Delivery.noted(entry.text, this.nerves());
+    const shown = document.createElement("span");
+    const rest = document.createElement("span");
+    // Takes up its space, so the line doesn't shift as it grows.
+    rest.style.visibility = "hidden";
+    this.element.replaceChildren(time, shown, rest);
+    this.writing = { delivery, began: this.clock.time, shown, rest };
+    this.wroteFor = delivery.seconds;
+    this.updateWriting();
     this.element.classList.add("show");
-    this.clock.after(SHOW_FOR, () => {
+    this.clock.after(SHOW_FOR + delivery.seconds, () => {
       if (this.entries.at(-1) === entry) this.element.classList.remove("show");
     });
+  }
+
+  private updateWriting() {
+    if (!this.writing) return;
+    const { delivery, began, shown, rest } = this.writing;
+    const said = delivery.said(this.clock.time - began);
+    if (shown.textContent !== said) {
+      shown.textContent = said;
+      rest.textContent = delivery.text.slice(said.length);
+    }
+    if (said === delivery.text) this.writing = null;
   }
 }
 

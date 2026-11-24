@@ -50,7 +50,7 @@ export const WANTS: Record<Happening, Want> = {
       if (player.flashlightOn) return g.playerInRoom ? 0.6 : 0;
       return -1;
     },
-    leans: (g) => ({ lights: g.room.lit ? 1.4 : 0.1, flashlight: 1.8, sway: 1.2 }),
+    leans: (g) => ({ lights: g.room.lit ? 1.4 : 0.1, flashlight: 1.8, sway: 1.2, deaden: 1.8 }),
     // To put it out. The others keep from it.
     draws: (_, room) => (room.lit ? 5 : 1),
   },
@@ -70,7 +70,7 @@ export const WANTS: Record<Happening, Want> = {
       if (doors.length === 0) return 0;
       return doors.every((d) => !d.isOpen) ? -1 : 0.6;
     },
-    leans: (g) => ({ door: nearestDoor(g)?.isOpen ? 1.6 : 0.2, creep: 0.2, scratch: 1.7 }),
+    leans: (g) => ({ door: nearestDoor(g)?.isOpen ? 1.6 : 0.2, creep: 0.2, scratch: 1.7, undo: g.world.habits.shutsDoors ? 0.3 : 1.5 }),
     draws: ({ world }, room) => (room === world.player.room ? 2 : 1),
   },
   vanished: {

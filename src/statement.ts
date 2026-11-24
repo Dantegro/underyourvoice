@@ -1,6 +1,9 @@
 import type { RoomName } from "./house";
+import { vary } from "./vary";
 import type { World } from "./world";
 
+/** In words no note uses. */
+const WALKED_OUT = ["House is clear. I'm coming out", "Every room's empty. I'm coming home", "Nobody in there but me. I'm done"];
 const STORED = "statement";
 /** Older ones are forgotten. */
 const MOST = 6;
@@ -52,6 +55,12 @@ export class Statement {
     if (log.isSignedForIt) this.saved.out = clock.timeOfNight();
     this.saved.isClean = testimony.calls.length > 0 && this.standing.length === 0;
     this.save();
+  }
+
+  /** Something walked out as them, and signed for all of it, and for having been the one to. */
+  signAsThem(world: World) {
+    this.saved.standing.push({ text: vary("walked out", WALKED_OUT), from: "hallway", at: world.clock.timeOfNight() });
+    this.sign(world);
   }
 
   private save() {

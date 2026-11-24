@@ -22,6 +22,7 @@ export class Door implements Interactable {
   private target: number;
   private speed = SWING_SPEED;
   private heldUntil = 0;
+  private isSilent = false;
 
   constructor(
     protected world: World,
@@ -87,7 +88,7 @@ export class Door implements Interactable {
   interact() {
     const hard = this.canSlam;
     if (this.world.clock.time < this.heldUntil) {
-      this.world.audio.thud(this.center);
+      this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
     } else if (!this.isOpen && !(this.isMoving && hard)) {
       this.open();
@@ -101,18 +102,25 @@ export class Door implements Interactable {
 
   open() {
     this.swing(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn, SWING_SPEED);
-    this.world.audio.creak(this.center);
+    this.world.audio.doorOpen(this.center);
   }
 
   close() {
     this.swing(this.spec.shutAngle, SWING_SPEED);
-    this.world.audio.creak(this.center);
+    this.world.audio.doorClose(this.center);
   }
 
   /** Lets it drift open a hand's width, so slowly that it may not be seen. */
   ease() {
     this.swing(this.spec.shutAngle + OPEN_ANGLE * 0.17 * this.spec.turn, EASE_SPEED);
     this.world.audio.groan(this.center);
+  }
+
+  /** Without a sound, for when nobody's looking. */
+  swapSilently() {
+    if (this.isOpen) this.swing(this.spec.shutAngle, SWING_SPEED);
+    else this.swing(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn, SWING_SPEED);
+    this.isSilent = true;
   }
 
   slam() {
@@ -148,7 +156,7 @@ export class Door implements Interactable {
         this.world.audio.slam(this.center);
         for (const room of this.rooms) room.sway(SHAKES_LAMPS);
       }
-      else this.world.audio.thud(this.center);
+      else if (!this.isSilent) this.world.audio.doorShut(this.center);
     }
   }
 
@@ -182,5 +190,6 @@ export class Door implements Interactable {
   private swing(target: number, speed: number) {
     this.target = target;
     this.speed = speed;
+    this.isSilent = false;
   }
 }

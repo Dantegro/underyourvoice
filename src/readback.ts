@@ -7,6 +7,9 @@ import { CALL_SIGN, type Walkie } from "./walkie";
 import type { World } from "./world";
 
 const BEAT = 0.9;
+/** Seconds of nothing but static when they call and nobody's there, and of dark before it's over. */
+const NO_ANSWER = 3;
+const DARK = 5;
 
 /** The end of a visit: dispatch plays what's left of the log to the player outside, and closes it. */
 export class Readback {
@@ -18,9 +21,12 @@ export class Readback {
     ghost: Ghost,
     private walkie: Walkie,
     private finish: () => void,
+    /** It's the ghost that dispatch sees out, and the player is still in there. */
+    private taken = false,
   ) {
     ghost.settle();
-    world.heart.hushed = true;
+    // Their own heart is all that's left to them.
+    world.heart.hushed = !taken;
     walkie.signOff();
   }
 
@@ -28,6 +34,7 @@ export class Readback {
     this.tape?.update();
     if (this.started || this.walkie.isBusy) return;
     this.started = true;
+    if (this.taken) return this.seeItOut();
     const { log } = this.world;
     const lines = log.takeRest();
     if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all. Come home.`, () => this.end());
@@ -72,6 +79,33 @@ export class Readback {
     this.say(vary("readback signed", ["That's all of it, then. All yours. Closing the log.", "Good. I've got your name under all of it."]), () => this.stillInside(), 2.5);
   }
 
+  /** Dispatch says good night to it, and the player hears that over their radio. */
+  private seeItOut() {
+    const { audio, clock, player, rooms, log, statement } = this.world;
+    log.sync();
+    statement.signAsThem(this.world);
+    const call = () => {
+      this.walkie.officerSays(vary("left behind", ["Dispatch. That's not me. I'm still in here.", "Dispatch? I'm still inside. Dispatch?", "Don't close it. Please. I'm still in here."]), () => {
+        audio.dispatchNoise(NO_ANSWER, 0.9);
+        clock.after(NO_ANSWER, dark);
+      });
+    };
+    const dark = () => {
+      for (const room of rooms.filter((r) => r.lit)) {
+        room.setLit(false);
+        audio.click(room.light.position);
+      }
+      player.flicker.start(0.6, DARK + 5);
+      clock.after(DARK, () => this.end());
+    };
+    const farewell = vary("seen out", ["I see you out, 12. You look tired. Log's closed. Good night.", "There you are. I was starting to worry. That's the log closed. Go home, 12.", "I see you. Long night. I'm closing this one. Come home."]);
+    const thanks = vary("seen out thanks", ["Nothing in there, dispatch. Good night.", "I'm glad to be out. Good night, dispatch.", "It's a nice night. I'd forgotten."]);
+    this.say(farewell, () => {
+      audio.lineVoice(1.6);
+      this.walkie.say({ line: thanks, speaker: "Your voice", ended: () => clock.after(BEAT, call) });
+    });
+  }
+
   /** Some of it was left standing in the player's name, and whoever said it isn't done. */
   private stillInside() {
     const { audio, clock, frontDoor } = this.world;
@@ -104,7 +138,8 @@ export class Readback {
     const { player, past, testimony, log, statement } = this.world;
     const page = add(element, "div", "");
     add(page, "h1", "Incident report");
-    add(page, "p", `Statement of ${CALL_SIGN}. Time inside: ${formatTime(left - (player.enteredAt ?? 0))}.`);
+    const inside = this.taken ? `Signed off at ${this.world.clock.timeOfNight(left)}. You are still inside.` : `Time inside: ${formatTime(left - (player.enteredAt ?? 0))}.`;
+    add(page, "p", `Statement of ${CALL_SIGN}. ${inside}`);
 
     const list = add(page, "ul", "");
     for (const { time, text, call, struck } of log.lines) {
@@ -126,10 +161,10 @@ export class Readback {
       add(page, "p", "Case closed.");
     } else {
       add(page, "p", `Never established: ${missing.map((p) => OPEN_QUESTIONS[p]).join(", ")}.`);
-      add(page, "p", "Case left open.");
+      add(page, "p", this.taken ? "Case closed by dispatch." : "Case left open.");
     }
     // Reloading is the simplest clean slate: new ghost, house put back as it was.
-    add(page, "button", "Go back in").addEventListener("click", () => location.reload());
+    add(page, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.reload());
     element.hidden = false;
   }
 }

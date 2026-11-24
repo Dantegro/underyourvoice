@@ -49,6 +49,8 @@ export type RoomName =
 
 export class Room {
   lit = false;
+  /** The ghost has seen to it that its switch does nothing. */
+  dead = false;
   readonly light: PointLight;
   readonly flicker: Flicker;
   private readonly bulb: StandardMaterial;
@@ -99,6 +101,7 @@ export class Room {
 
   setLit(lit: boolean) {
     this.lit = lit;
+    if (lit) this.dead = false;
     this.applyLight();
   }
 
@@ -220,7 +223,7 @@ export interface House {
 
 type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete";
 
-const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: string; floor: FloorStyle; wainscot?: string }> = {
+export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: string; floor: FloorStyle; wainscot?: string }> = {
   hallway: { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks", wainscot: "#46331f" },
   "back hall": { walls: "damask", color: "#5f584e", trim: "#33251b", floor: "dark planks" },
   study: { walls: "paint", color: "#5f6a56", trim: "#35261b", floor: "dark planks", wainscot: "#3d2c1f" },
