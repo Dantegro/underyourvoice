@@ -90,6 +90,8 @@ export class Reading {
   private ready = 0;
   private audience: Audience | null = null;
   private last = Vector3.Zero();
+  /** What they've brought belonged to the others. */
+  private isNotTheirs = false;
 
   constructor(
     private world: World,
@@ -108,7 +110,10 @@ export class Reading {
   }
 
   begin() {
-    const { past, walkie } = this.world;
+    const { keepsakes, past, walkie } = this.world;
+    const isOwn = keepsakes.own.isAt(past.place);
+    this.isNotTheirs = !isOwn && keepsakes.other.isAt(past.place);
+    if (!isOwn && !this.isNotTheirs) return walkie.say({ line: vary("reading needs", ["Not like that. It wants something to come to. Something of theirs, in there with you. Then ask me.", "I've read this to an empty room before. Find something that was theirs, and take it in there."]), linger: 1.5 });
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.
     const said = told.slice(0, -1);
@@ -177,6 +182,7 @@ export class Reading {
     const line = this.lines[this.at];
     if (this.at > 0) this.come(this.at);
     this.say(line, () => {
+      if (this.isNotTheirs && this.at > 0) return this.refuse();
       this.at++;
       if (this.at >= this.lines.length) this.finish();
       else this.next();
@@ -225,8 +231,26 @@ export class Reading {
     if (this.isWaiting && !heart.isScared && !walkie.isBusy) this.next();
   }
 
+  /** It's been brought something of somebody else's. */
+  private refuse() {
+    const { audio, clock, heart, keepsakes, past, player } = this.world;
+    const { other } = keepsakes;
+    if (player.holding === other) player.letGoOf();
+    const away = other.mesh.position.subtract(this.last);
+    away.y = 0;
+    other.launch(away.normalize().scale(5.5).add(new Vector3(0, 2.2, 0)), false);
+    for (const door of this.world.doors.filter((d) => d.rooms.includes(past.place) && d.isOpen)) door.slam();
+    player.flicker.start(0.6, 2.2);
+    audio.sting(this.world.warnsOfScares ? 0.4 : 0.8);
+    heart.frighten(0.8);
+    const at = this.last.clone();
+    clock.after(0.4, () => audio.whisper(at.add(new Vector3(0, 1.6, 0))));
+    this.ghost.agitation = 1;
+    this.breakOff(vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. Get out, and find the right one.", "It's the wrong one. Whoever's that was, it isn't who's in there."]));
+  }
+
   /** They've gone. Nothing's been lost but the place. */
-  private breakOff() {
+  private breakOff(line = vary("reading broken", ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."])) {
     const { audio, clock, walkie } = this.world;
     this.at = -1;
     this.isWaiting = false;
@@ -239,7 +263,7 @@ export class Reading {
     walkie.drop();
     walkie.giveBackKeys();
     this.ghost.agitation = Math.min(1, this.ghost.agitation + AGITATES);
-    walkie.say({ line: vary("reading broken", ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."]) });
+    walkie.say({ line });
   }
 
   private finish() {

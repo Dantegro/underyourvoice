@@ -24,11 +24,30 @@ Added on 2026-11-25, after a review as a first-time player: nothing said what th
   - In the photographs somebody who isn't one of them is nearer each time they're looked at. From the third stage, something read again may have a line more on it. Both were kept from being noted.
   - The notebook pages are the 12 before's, or what the player really let stand, in their own hand.
 - **Conclusions**: once the log is closed, dispatch asks for whatever isn't established. Three answers and "I can't say", which costs nothing. A wrong one goes into the statement and stands for next time. This is the one thing like a form. It's asked out loud, once, and guessing is against them.
-- **The reading** (`reading.ts`): the way to end it. With all three known, standing where it happened, they can have dispatch read it out. It comes to listen and is nearer with each line. They have to stay in the room, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. Not a fixed scare: they bring it about, and where, when and how it stands depend on the room.
+- **The reading** (`reading.ts`): the way to end it. With all three known, standing where it happened with something of theirs, they can have dispatch read it out. Asked without, dispatch says what's missing. With the other household's, it starts, and goes wrong. It comes to listen and is nearer with each line. They have to stay in the room, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. Not a fixed scare: they bring it about, and where, when and how it stands depend on the room.
 - **Endings** (`endings.ts`): laid to rest, closed, left open, closed in error, signed, signed off. Each visit that ends is kept in the record on the title.
 - **How it takes to you**: drowsy, awake or wide awake, a setting. It scales how often the ghost acts, how fast the hold grows and how readily it looks for them.
 
 Needs playing: whether the reading frightens, whether the papers are fair and not too many, and how often being found should happen.
+
+### Things to try
+
+Added on 2026-11-25: there was plenty to take in and little to try. Which of the two is still there had to be waited for. Now there are five ways of putting it to the house, and none of them is proof.
+
+- **One hand**: no inventory. The recorder, the camera and the thread are on the chest in the hallway, as the 12 before left them, and are carried one at a time like anything else. Taking one means leaving the others. Q uses what's in hand, and only says so when it would do something. The ghost can throw them.
+- **Keepsakes** (`keepsakes.ts`, `tend`): one small thing of each of the two, in rooms where neither happened. Put down and left, its own may be turned to face where it happened, moved that way, or carried there. The other's is moved anywhere, seldom, or thrown. Only what the player put down is touched, and only unseen.
+  - Carrying its own costs: it comes to where they are, gets worked up, and finds them sooner. Leaving it somewhere helps: it draws the ghost, a search stops longer at it, and where it happened it settles.
+  - The reading needs it, so the last of a visit is carrying it through the house.
+- **Thread** (`thread.ts`, `tie`): four lengths with a bell, tied across open doorways, and taken back whether broken or not. The ghost breaks one, sets it ringing or steps over, and steps over more as the hold grows, except while it's looking for them. The player breaks it too, unless they creep. Heard, the note never says which, unless only one is up. After two of theirs it ties one of its own.
+- **Recorder** (`recorder.ts`): put down or dropped it runs, thrown it doesn't. It keeps every sound made near it, as it was, with the gaps left out. No more than a third of a tape is the player's own heart and feet. It also hears what nobody can: bare feet that make no sound, breath, and hearts. Left alone with it the ghost may speak, oftener with something of somebody's beside the recorder, or where it happened. Beside its own, what it says is mostly about who it was. Once, from the third stage, a tape goes on after its end.
+  - A new sound is only recorded if it's in `TAPED` in `audio.ts`, and its place has to come first.
+- **Asking** (`asking.ts`, `parrot`): V. One knock for yes, two for no, from where it really is, so even a lie says where. How honest it is goes by the temperament, and by whether it's given what it wants. It keeps to its answers, loses patience, and later asks them back in the player's voice from another room. No answer may only mean that it's out of earshot.
+- **Camera** (`snapshots.ts`, `snap`): eight pictures, to hold a room against later, since what seeps and what's altered is otherwise memory. The ghost may be in one when there was nothing to see. From the third stage somebody gets into those that had nobody, nearer each time: never noted, so even a photograph has to be remembered. Put down, it may go off by itself, and what's on it is what the player was looking at. A flash drives off a search, unless it goes by light, and then it has them.
+  - What's left of "their memory against the house" (`alter`) is bought with film, and not for long.
+
+Nothing found out in any of these ways establishes anything. It's for the conclusions.
+
+Needs playing: how soon `tend` gives its own away, whether eight pictures and four lengths are right, how loud the thread's bell and the tapes are, and whether carrying one thing is a nuisance.
 
 ## Witness notes are picky
 

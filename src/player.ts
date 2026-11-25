@@ -48,6 +48,9 @@ const HAND_BEHIND = 0.2;
 const WANDERS = 0.011;
 const TREMBLES = 0.0078;
 const CARRIED_TREMBLES = 0.018;
+/** How far to the right and down what they have to see past is held. */
+const ASIDE = 0.2;
+const ASIDE_DOWN = 0.1;
 /** Light that comes back off what the beam is on, and fills in the room. */
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
@@ -151,6 +154,7 @@ export class Player {
       if (control === "flashlight") this.toggleFlashlight();
       if (control === "use") this.takeHold();
       if (control === "throw") this.throwHeld();
+      if (control === "tool" && !this.hiding && !this.world.finds.isReading) this.held?.use();
       if (control === "breath") this.hiding?.holdBreath();
     });
   }
@@ -231,14 +235,14 @@ export class Player {
     return hit?.pickedMesh ? { mesh: hit.pickedMesh, gap: toPoint.length() - hit.distance } : null;
   }
 
-  /** The point falls inside the picture on screen, edges included, and nothing is in the way. */
-  canSee(point: Vector3) {
+  /** The point falls inside the picture on screen, edges included, or inside this much of what's drawn, and nothing is in the way. */
+  canSee(point: Vector3, within = this.visible) {
     const { camera } = this;
     const engine = this.world.scene.getEngine();
     const width = engine.getRenderWidth();
     const height = engine.getRenderHeight();
     const onScreen = Vector3.Project(point, Matrix.IdentityReadOnly, camera.getTransformationMatrix(), camera.viewport.toGlobal(width, height));
-    const inView = onScreen.z > 0 && onScreen.z < 1 && Math.abs(onScreen.x - width / 2) <= (width / 2) * this.visible.x && Math.abs(onScreen.y - height / 2) <= (height / 2) * this.visible.y;
+    const inView = onScreen.z > 0 && onScreen.z < 1 && Math.abs(onScreen.x - width / 2) <= (width / 2) * within.x && Math.abs(onScreen.y - height / 2) <= (height / 2) * within.y;
     return inView && this.hasLineOfSight(point);
   }
 
@@ -250,6 +254,16 @@ export class Player {
   /** Something more that can be used. */
   knowOf(thing: Interactable) {
     this.byMesh.set(thing.mesh, thing);
+  }
+
+  /** It's gone. */
+  forget(thing: Interactable) {
+    this.byMesh.delete(thing.mesh);
+  }
+
+  /** What's in their hand, if anything is. */
+  get holding() {
+    return this.held;
   }
 
   take(item: Item) {
@@ -275,6 +289,12 @@ export class Player {
       this.held.mesh.position.copyFrom(this.holdPoint());
       this.held.letGo(null);
     }
+    this.held = null;
+  }
+
+  /** Taken out of their hand. */
+  letGoOf() {
+    this.held?.letGo(null);
     this.held = null;
   }
 
@@ -319,8 +339,9 @@ export class Player {
     if (this.grip) this.easeDoor(this.grip);
     const surface = this.held ? this.surfaceAimedAt() : null;
     this.putsDown = this.held !== null && (surface !== null || !this.aimedAt || this.aimedAt instanceof Item);
-    const throws = this.held ? `   [${controls.label("throw")}] Throw` : "";
-    const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
+    const uses = this.held?.useLabel();
+    const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
+    const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
     const isEasable = !this.putsDown && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
     const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
     if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
@@ -330,6 +351,8 @@ export class Player {
       const target = this.holdPoint();
       const { x, y } = this.world.heart.tremor(5);
       const { y: yaw } = this.camera.rotation;
+      // Only as it's carried: let go of there, it could be in a wall.
+      if (this.held.isHeldAside) target.addInPlaceFromFloats(Math.cos(yaw) * ASIDE, -ASIDE_DOWN, -Math.sin(yaw) * ASIDE);
       target.addInPlaceFromFloats(Math.cos(yaw) * x * CARRIED_TREMBLES, y * CARRIED_TREMBLES, -Math.sin(yaw) * x * CARRIED_TREMBLES);
       this.held.carry(target, yaw, dt);
     }

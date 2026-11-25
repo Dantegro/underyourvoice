@@ -1,7 +1,7 @@
 import { Observable } from "./babylon";
 import { recall, remember } from "./storage";
 
-export type Control = "forward" | "back" | "left" | "right" | "run" | "crouch" | "use" | "throw" | "flashlight" | "breath" | "radio" | "power" | "file";
+export type Control = "forward" | "back" | "left" | "right" | "run" | "crouch" | "use" | "throw" | "flashlight" | "breath" | "radio" | "power" | "file" | "tool" | "speak";
 
 /** What each does, as the menu has it, and its key. Those without a name can't be changed. */
 const CONTROLS: Record<Control, { name?: string; key: string }> = {
@@ -13,6 +13,8 @@ const CONTROLS: Record<Control, { name?: string; key: string }> = {
   crouch: { name: "Crouch or stand up", key: "KeyC" },
   use: { name: "Use, pick up or put down. Hold it on a door to ease it open", key: "KeyE" },
   throw: { key: "" },
+  tool: { name: "Use what you're holding", key: "KeyQ" },
+  speak: { name: "Say something to it", key: "KeyV" },
   flashlight: { name: "Flashlight", key: "KeyF" },
   radio: { name: "Walkie-talkie. While your log plays, say a line isn't right", key: "KeyT" },
   power: { name: "Radio on or off", key: "KeyR" },
@@ -47,7 +49,14 @@ export class Controls {
 
   constructor() {
     const kept = recall<Partial<Record<Control, string>>>(STORED, {});
-    this.keys = Object.fromEntries(ALL.map((c) => [c, kept[c] ?? CONTROLS[c].key])) as Record<Control, string>;
+    for (const control of ALL) {
+      if (kept[control] !== undefined) continue;
+      // New since they chose theirs. If one they chose has its key, it gets what that one had.
+      let { key } = CONTROLS[control];
+      for (let other; (other = ALL.find((c) => kept[c] === key)); ) ({ key } = CONTROLS[other]);
+      kept[control] = key;
+    }
+    this.keys = kept as Record<Control, string>;
     const { keyboard } = navigator as Navigator & { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } };
     keyboard?.getLayoutMap?.().then((map) => (this.layout = map), () => {});
     window.addEventListener("keydown", (e) => this.key(e, true), true);

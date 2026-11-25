@@ -136,7 +136,7 @@
       }
       #note.show { opacity: 1; }
       #note time { margin-right: 10px; color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
-      #walkie {
+      #walkie, #ask {
         position: fixed; right: 24px; bottom: 24px; margin: 0; max-width: min(calc(360px * var(--text)), 45vw); max-height: calc(100vh - 80px); overflow: hidden; white-space: pre-wrap;
         padding: 12px 16px; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 3px), #0c0e07d9; border: 1px solid #4c5230;
         color: var(--set); font: calc(15px * var(--text))/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
@@ -148,9 +148,9 @@
       }
       #comms.show { opacity: 1; }
       /* Only lift the message when the walkie panel would sit under it. */
-      @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { left: 24px; right: calc(min(360px * var(--text), 45vw) + 48px); width: auto; max-width: none; transform: none; } }
+      @media (max-width: 1460px) { body:has(:is(#walkie, #ask):not([hidden])) #comms { left: 24px; right: calc(min(360px * var(--text), 45vw) + 48px); width: auto; max-width: none; transform: none; } }
       /* Hide what's on screen in play while the menu is up. */
-      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #read, #case, #hint) { visibility: hidden; }
+      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #ask, #reel, #photo, #read, #case, #hint) { visibility: hidden; }
       #room {
         position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
         color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 1px 3px #000; pointer-events: none;
@@ -186,6 +186,23 @@
       #case .told { color: #93a05a; font: calc(12px * var(--text))/1.4 monospace; }
       #case .wrong { color: #9c3a28; font-family: "Segoe Print", "Bradley Hand", cursive; }
       #case .keys { margin-top: 14px; color: var(--set); font: 13px monospace; }
+      #case .pictures { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; break-inside: avoid; }
+      #case .pictures canvas { width: calc(25% - 6px); height: auto; filter: brightness(0.8); }
+      /* A print, as it comes up. */
+      #photo { position: fixed; right: 28px; bottom: 11vh; width: min(300px, 34vw); opacity: 0; transform: translateY(30px) rotate(2deg); transition: opacity 0.4s, transform 0.4s; pointer-events: none; z-index: 3; }
+      #photo.show { opacity: 1; transform: rotate(2deg); }
+      #photo.large { right: auto; left: 50%; bottom: 50%; width: min(620px, 78vh, 80vw); transform: translate(-50%, 50%) rotate(-0.8deg); }
+      #photo canvas { display: block; width: 100%; height: auto; box-shadow: 0 14px 44px #000; filter: brightness(0.8); }
+      #photo.develops canvas { animation: develop 8s both; }
+      @keyframes develop { 0%, 12% { filter: brightness(0.16) contrast(0.5) sepia(1); } 100% { filter: brightness(0.8); } }
+      #glare { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: 2; }
+      #reel {
+        position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); margin: 0; padding: 6px 14px; max-width: 70vw; background: #0c0e07b0; color: #d6d694;
+        font: italic calc(17px * var(--text)) Georgia, serif; text-shadow: 0 1px 4px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+      }
+      #reel.show { opacity: 1; }
+      #reel time { color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
+      #reel span:not(:empty) { margin-left: 12px; }
       #hint {
         position: fixed; left: 50%; top: calc(12% + 46px); transform: translateX(-50%); margin: 0; padding: 7px 16px; width: max-content; max-width: 90vw; box-sizing: border-box; text-align: center; background: #0c0e07b0; color: var(--set);
         font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none; opacity: 0; transition: opacity 0.6s;
@@ -352,6 +369,9 @@
     <div id="read" hidden><canvas></canvas></div>
     <div id="case" hidden></div>
     <div id="under"></div>
+    <div id="glare"></div>
+    <div id="photo"></div>
+    <p id="reel"></p>
     <p id="hint"></p>
     <div id="prompt" hidden>[E]</div>
     <pre id="debug" hidden></pre>
@@ -360,6 +380,7 @@
     <p id="room"></p>
     <p id="warning"></p>
     <pre id="walkie" hidden></pre>
+    <pre id="ask" hidden></pre>
     <div id="report" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

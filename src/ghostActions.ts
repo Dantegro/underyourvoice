@@ -14,7 +14,7 @@ import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -65,7 +65,7 @@ export function nearestDoor(g: Ghost) {
 }
 
 /** The nearest spot on the room's walls, at knocking height. */
-function nearestWall(room: Room, p: Vector3) {
+export function nearestWall(room: Room, p: Vector3) {
   const spots = [
     new Vector3(room.minX, 1.4, p.z),
     new Vector3(room.maxX, 1.4, p.z),
@@ -94,6 +94,14 @@ function viewInto(g: Ghost, room: Room) {
 }
 
 const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room);
+
+/** One of those, its own thing seldom and the other's for preference. */
+function thrownHere(g: Ghost) {
+  const items = itemsHere(g);
+  const weights = items.map((i) => g.world.keepsakes.thrown(i));
+  let left = Math.random() * weights.reduce((a, b) => a + b, 0);
+  return items[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
+}
 
 /** Things with faces near it that the player can't see just now, as ways to turn them. */
 function turnable({ world, room }: Ghost) {
@@ -357,6 +365,25 @@ let stands = 0;
 
 const MAX_PRINTS = 6;
 let prints = 0;
+
+const MAX_PARROTED = 4;
+let parroted = 0;
+
+/** How many it ties, for how many the player has, and how far off they have to be. */
+const MAX_TIED = 2;
+const TIES_AFTER = 2;
+const TIES_FROM = 2.5;
+
+/** A doorway of its room to tie something across, where they aren't and can't see. */
+function tieable(g: Ghost) {
+  const { house, player, threads } = g.world;
+  if (threads.tied < TIES_AFTER || threads.ghostTied >= MAX_TIED) return undefined;
+  return house.links.find((l) => {
+    if (!l.rooms.includes(g.room) || threads.isAcross(l) || !threads.isOpen(l)) return false;
+    const at = new Vector3(l.point.x, 0.3, l.point.z);
+    return Vector3.Distance(at, player.position) > TIES_FROM && !player.canSee(at);
+  });
+}
 
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
 
@@ -666,8 +693,7 @@ export const ACTIONS: Action[] = [
     cooldown: 35,
     score: (g) => (itemsHere(g).length > 0 ? 0.6 + g.agitation : 0),
     run: (g) => {
-      const items = itemsHere(g);
-      const item = items[Math.floor(Math.random() * items.length)];
+      const item = thrownHere(g);
       const angle = between(0, Math.PI * 2);
       let direction = new Vector3(Math.sin(angle), 0, Math.cos(angle));
       // A nasty one throws toward the player.
@@ -1272,6 +1298,82 @@ export const ACTIONS: Action[] = [
       const since = clock.time;
       const seen = !isTheirs ? note(g, "scrawl", "scrawl call", ["There's writing on the wall, in something wet. It's put as if I'd said it", "Somebody's written on the wall. It sounds like me. I never said it"], ["More on the wall that I never said"]) : note(g, "scrawl", "scrawl", ["What I told dispatch is on the wall. Word for word", "Somebody's written down what I said. On the wall", "That's my note. It's on the wall, in something wet"], ["Another of mine, on the wall"]);
       return { at, seen, sight: 1.6, jolt: 0.3, lasts: () => clock.time - since < REMEMBERED, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // Something somebody left, that they've put down: turned, moved, or taken to where it happened. Its own, mostly.
+    name: "tend",
+    opportune: true,
+    fleeting: true,
+    cost: 0.14,
+    cooldown: 35,
+    score: (g) => {
+      const thing = g.world.keepsakes.tendable(g.room);
+      return thing ? (thing === g.world.keepsakes.own ? 0.25 : 0.03) : 0;
+    },
+    run: (g) => {
+      const { clock, keepsakes } = g.world;
+      const thing = keepsakes.tendable(g.room);
+      if (!thing) return null;
+      const { name } = thing.mesh;
+      const left = g.room;
+      const room = keepsakes.tend(thing);
+      if (!room) return null;
+      const since = clock.time;
+      const isSame = room === left;
+      const seen = isSame
+        ? note(g, "tend", "tend moved", [`I didn't leave the ${name} there`, `The ${name}'s been moved. I put it down myself`, `The ${name} isn't where I put it`], [`It's moved the ${name} again`])
+        : note(g, "tend", "tend carried", [`I left the ${name} in the ${left.name}. It's in here`, `The ${name} is in the ${room.name}. I put it in the ${left.name}`, `Something carried the ${name} to the ${room.name}`]);
+      return { at: thing.mesh.position, seen, sight: isSame ? 0.7 : 1, jolt: 0.15, lasts: () => thing.isResting && thing.leftIn === null && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // It has seen how that's done.
+    name: "tie",
+    byStage: { 0: 0, 1: 0.5, 2: 1.2, 3: 1.4 },
+    cost: 0.2,
+    cooldown: 150,
+    score: (g) => (tieable(g) ? 0.9 : 0),
+    run: (g) => {
+      const link = tieable(g);
+      if (!link) return null;
+      const { clock, threads } = g.world;
+      const at = threads.tieForThem(link);
+      const since = clock.time;
+      const seen = note(g, "tie", "tie", ["There's something tied across the doorway. It isn't my thread", "Somebody's tied one of their own. It looks like hair", "One I didn't tie. With a bell on it"]);
+      return { at, seen, sight: 0.6, jolt: 0.2, lasts: () => threads.isUp(link) && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // What they've asked it, back, in their own voice.
+    name: "parrot",
+    byStage: NOTICING,
+    cost: 0.3,
+    cooldown: 120,
+    score: (g) => {
+      const { asking, player, walkie } = g.world;
+      if (parroted >= MAX_PARROTED || asking.said.length < 2 || g.playerDistance < 3 || !walkie.canCallIn || !walkie.isFree || !g.world.isIndoors(player.position)) return 0;
+      return g.world.canHear(g.head, 1.3, false) ? 0.8 + 0.5 * g.agitation : 0;
+    },
+    run: (g) => {
+      const { asking, walkie } = g.world;
+      parroted++;
+      walkie.echo(asking.said[Math.floor(Math.random() * asking.said.length)]);
+      const heard = note(g, "parrot", "parrot", ["Somebody asked what I asked. In my voice", "I heard myself, in another room, asking it", "It's asking me, now. It's got my voice"], ["It's asking me again"]);
+      return { at: g.head, heard, sound: 1.3, jolt: 0.2, sounding: () => true, ending: { after: 2.4 } };
+    },
+  },
+  {
+    // With their camera, wherever they've left it.
+    name: "snap",
+    byStage: NOTICING,
+    cost: 0.25,
+    cooldown: 160,
+    score: (g) => (g.world.snapshots.canBeTaken && g.world.snapshots.camera.room === g.room ? (g.playerInRoom ? 0.4 : 1.1) : 0),
+    run: (g) => {
+      const at = g.world.snapshots.takeByItself();
+      const heard = note(g, "snap", "snap", ["My camera went off. I wasn't holding it", "Heard the camera. I'd put it down", "Something took a picture"], ["The camera again"]);
+      return { at, heard, sound: 1, jolt: 0.25, ending: { after: 1.6 } };
     },
   },
   {

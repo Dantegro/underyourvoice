@@ -1443,6 +1443,19 @@ export class Walkie {
     clock.after(talking + 0.9, then);
   }
 
+  /** The player, to whatever's there, and not into the radio. Returns how long it takes. */
+  sayAloud(words: string) {
+    const seconds = this.utter(words);
+    this.sendingUntil = this.now;
+    this.busyUntil = Math.max(this.busyUntil, this.now + seconds + 0.3);
+    return seconds;
+  }
+
+  /** The ghost, with something of theirs, from wherever it is. */
+  echo(line: string) {
+    this.sayInHouse(line, { always: true });
+  }
+
   /** The player's own words, as frightened as they are. Returns how long it takes to get them out. */
   private utter(words: string) {
     const delivery = Delivery.aloud(words, this.world.heart.nerves);

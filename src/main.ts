@@ -1,4 +1,5 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
+import { Asking } from "./asking";
 import { Attic } from "./attic";
 import { GameAudio } from "./audio";
 import { Car } from "./car";
@@ -23,6 +24,7 @@ import { buildHides } from "./hide";
 import { Hints } from "./hints";
 import { Hold, type Stage } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
+import { Keepsakes } from "./keepsakes";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { Lesson } from "./lesson";
 import { Lens, usualDetail, type Look } from "./lens";
@@ -39,6 +41,7 @@ import { Player } from "./player";
 import { buildProps } from "./props";
 import { Readback } from "./readback";
 import { Reading } from "./reading";
+import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
 import { Overhead } from "./overhead";
@@ -47,10 +50,12 @@ import { Pictures } from "./pictures";
 import { Seep } from "./seep";
 import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
+import { Snapshots } from "./snapshots";
 import { Statement } from "./statement";
 import { read, write } from "./storage";
 import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
+import { Threads } from "./thread";
 import { leaveTraces } from "./traces";
 import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
@@ -135,6 +140,12 @@ const scareWarning = new ScareWarning(world, ghost, document.getElementById("war
 const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!) : null;
 const hints = new Hints(world, document.getElementById("hint")!);
 const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
+rollFromCase(7);
+world.keepsakes = new Keepsakes(world);
+world.threads = new Threads(world, ghost);
+world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
+world.snapshots = new Snapshots(world, ghost, figure, document.getElementById("photo")!, document.getElementById("glare")!);
+world.asking = new Asking(world, ghost, document.getElementById("ask")!);
 rollFromCase(5);
 
 const outdoors = scene.meshes.length;
@@ -217,6 +228,7 @@ function updateGrade(dt: number) {
 
 const view = new Lens(player.camera);
 player.visible = handset.visible = view.visible;
+world.snapshots.lens = view;
 
 /** Milliseconds the picture goes on being drawn after a change while paused, and before asking for the mouse again. */
 const STILL_DRAWS = 1500;
@@ -255,6 +267,9 @@ function simulate(dt: number) {
   caseFile.update();
   hints.update();
   world.telephone.update();
+  world.threads.update();
+  world.snapshots.update(dt);
+  world.asking.update(dt);
   overhead.update(dt);
   attic.update(dt);
   world.hold.update(dt);
@@ -397,6 +412,9 @@ function closeVisit(taken: boolean) {
   player.hiding = null;
   world.lost.stop();
   world.finds.putDown();
+  world.recorder.stopPlaying();
+  world.snapshots.putAway();
+  world.asking.close();
   caseFile.close();
   notebook.flush();
   const left = clock.time;
@@ -473,12 +491,14 @@ warnScares.addEventListener("change", () => {
   write("warnScares", String(warnScares.checked));
 });
 
-/**
- * Not raw movement (`unadjustedMovement`): Chromium doesn't put the hidden cursor back in the middle then, and it ends up held
- * against the edge of the screen.
- */
+/** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
 async function captureMouse() {
-  await canvas.requestPointerLock();
+  try {
+    await canvas.requestPointerLock({ unadjustedMovement: true });
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotSupportedError")) throw error;
+    await canvas.requestPointerLock();
+  }
 }
 
 /** Browsers refuse the mouse for a second or so after Escape, so a click that soon is tried again. */

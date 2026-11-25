@@ -121,13 +121,21 @@ export class Lens {
   measure() {
     const aspect = this.camera.getEngine().getAspectRatio(this.camera);
     const { bend } = LOOKS[this.look];
-    const diagonal = Math.hypot(aspect, 1);
     const corner = this.corner(aspect);
-    const kept = (r: number) => (1 - bend) + (bend * Math.tan(r * corner)) / Math.tan(corner) / r;
-    this.visible.set(kept(aspect / diagonal), kept(1 / diagonal));
+    this.visible.copyFrom(this.within(1, 1));
     // Bending blows up the middle of the picture, so it's drawn finer to begin with, or whatever's far off goes soft.
     const enlarged = 1 / (1 - bend + (bend * corner) / Math.tan(corner));
     this.camera.getEngine().setHardwareScalingLevel(1 / (this.relief * Math.min(this.detail, enlarged * window.devicePixelRatio)));
+  }
+
+  /** How much of what's drawn is inside this share of the screen, across and up, around the middle. */
+  within(across: number, up: number) {
+    const aspect = this.camera.getEngine().getAspectRatio(this.camera);
+    const { bend } = LOOKS[this.look];
+    const diagonal = Math.hypot(aspect, 1);
+    const corner = this.corner(aspect);
+    const kept = (r: number) => (1 - bend) + (bend * Math.tan(r * corner)) / Math.tan(corner) / r;
+    return new Vector2(across * kept((across * aspect) / diagonal), up * kept(up / diagonal));
   }
 
   private corner(aspect: number) {

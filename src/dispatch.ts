@@ -212,6 +212,13 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   lure: "it getting that close",
   alone: "where it goes",
   search: "it looking for you",
+  tend: "things being moved",
+  thread: "your threads",
+  tie: "threads you didn't tie",
+  answer: "it knocking back",
+  parrot: "your own voice asking",
+  photo: "those pictures",
+  snap: "that camera",
 };
 
 const TOLD_TWICE = (what: string) => [
@@ -258,6 +265,13 @@ const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afr
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
+  tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
+  thread: ["Then something walks, and it's got a leg to break a thread with.", "Which doorway? Never mind. Tie it again.", "And you were nowhere near it. Copy."],
+  tie: ["Don't touch it. ...Or don't walk into it, anyway.", "It's copying you, then. I don't care for that."],
+  answer: ["You're talking to it? ...And it's talking back.", "It can lie, officer. Everything else in there does.", "One for yes? Who told it that?"],
+  parrot: ["I heard you ask that. Just now. I thought it was you.", "Then it's got your voice and your questions. Ask it less."],
+  photo: ["Keep it. Don't look at it too often.", "I want that one in the file. Face down.", "And there was nobody there. You're sure? ...All right."],
+  snap: ["Leave it where it is. ...No. Bring it.", "What was it of?"],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
   undo: ["Copy. You're sure? ...No, I believe you.", "Then something knows which way you leave them.", "Copy. Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
   deaden: ["Copy. Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
@@ -422,6 +436,10 @@ const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
+  tend: ["A caller kept putting a thing away in a drawer. Every morning it was out, in the same room.", "It says here it knows its own things. It doesn't say how anyone found out."],
+  tie: ["Somebody strung that house with bells, once. They counted more in the morning than they'd hung.", "There's hair listed here, under exhibits. Two yards of it, knotted."],
+  parrot: ["One of them held a seance in there. The house asked the questions.", "A caller says don't talk to it. Not because it won't answer."],
+  snap: ["There's a roll of film in evidence. Nobody's ever owned up to taking it.", "One of ours took a camera in. All the pictures were of one of ours."],
   search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
   mirror: ["They took all the mirrors down once. It says they were back up by the weekend.", "One caller wouldn't use the bathroom. Said it was crowded, in the mirror."],
   lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
@@ -509,7 +527,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -695,7 +713,7 @@ export class Dispatch {
 
   /** What they're there for. */
   goal() {
-    if (this.world.lesson.isNeeded) return "Three things I need for the file. Who it was, what happened to them, and which room. And don't put your name to anything you didn't say.";
+    if (this.world.lesson.isNeeded) return "Three things I need for the file. Who it was, what happened to them, and which room. And don't put your name to anything you didn't say. The last 12's things are still on the chest in the hall. Take what you can carry.";
     return vary("goal", ["Same three things. Who, what, and which room. Sign for nothing you didn't say.", "Who it was, what happened, and where. Bring me that, and only what's yours.", "I need who, what, and the room. Guess if you have to. I'd rather you didn't."]);
   }
 
@@ -975,7 +993,7 @@ export class Dispatch {
     const { known, missing } = this.world.log;
     const list = (pieces: typeof known) => pieces.map((p) => OPEN_QUESTIONS[p]).join(", or ");
     if (this.world.reading.isDone) return "That's everything, and it's been read. Come on out, 12.";
-    if (missing.length === 0) return `That's everything. You can come out now, 12. Or go and stand in the ${this.world.past.place.name}, and ask me to read it out. Nobody's ever stayed for that.`;
+    if (missing.length === 0) return `That's everything. You can come out now, 12. Or take something of theirs, and stand in the ${this.world.past.place.name}, and ask me to read it out. Nobody's ever stayed for that.`;
     if (known.length === 0) return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
     return `That's all that's new. So we know ${known.map((p) => OPEN_QUESTIONS[p]).join(" and ")}. We don't know ${list(missing)}.`;
   }

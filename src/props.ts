@@ -257,6 +257,13 @@ const KINDS: Record<string, Kind> = {
   doll: kind("cloth", 0.5, 0.1, 0.75, 4),
   "music box": kind("wood", 0.7, 0.16, 0.5, 3),
   "photo frame": kind("wood", 0.35, 0.2, 0.5, 3),
+  "tape recorder": kind("metal", 0.8, 0.15, 0.6, 4),
+  camera: kind("metal", 0.7, 0.15, 0.6, 4),
+  "spool of thread": kind("wood", 0.12, 0.3, 0.45, 1),
+  "child's shoe": kind("cloth", 0.25, 0.12, 0.7, 4),
+  "pocket watch": kind("metal", 0.15, 0.25, 0.5, 3),
+  latchkey: kind("metal", 0.12, 0.25, 0.5, 3),
+  "feeding cup": kind("glass", 0.3, 0.2, 0.45, 1.6),
 };
 
 /** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned. */
@@ -325,7 +332,7 @@ export class Item implements Interactable {
   private readonly swung = new Vector3();
 
   constructor(
-    private world: World,
+    protected world: World,
     readonly mesh: Mesh,
     position: Vector3,
   ) {
@@ -396,6 +403,30 @@ export class Item implements Interactable {
     this.mesh.position.copyFrom(on).y += this.body.hangs() + 0.006;
     this.launch(Vector3.Zero(), true);
   }
+
+  /** Put somewhere by nobody. */
+  moveTo(on: Vector3, yaw: number) {
+    Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, this.turned);
+    this.mesh.position.copyFrom(on).y += this.body.hangs() + 0.006;
+    this.launch(Vector3.Zero(), false);
+  }
+
+  /** Out of the middle of the view, for what they have to see past to use. */
+  get isHeldAside() {
+    return false;
+  }
+
+  /** What comes of putting it down, if anything does. */
+  get downNote() {
+    return "";
+  }
+
+  /** What using it does, with it in their hand. Nothing, for most. */
+  useLabel() {
+    return "";
+  }
+
+  use() {}
 
   /** Let go of, or thrown: light things go faster. */
   letGo(throwing: Vector3 | null) {
@@ -551,7 +582,7 @@ export class Item implements Interactable {
   }
 
   /** Null outdoors. Between rooms it's still in the last one: changing costs a moment, and a doorway would cost two. */
-  private get room() {
+  get room() {
     const { position: p } = this.mesh;
     const { house } = this.world;
     if (this.world.isIndoors(p)) this.lastRoom = this.world.roomAt(p);
@@ -574,9 +605,18 @@ export class Item implements Interactable {
   }
 }
 
+/** Draws something to carry around its own middle, all in one finish so it stays one mesh. */
+export function drawCarried(world: World, name: string, finish: Finish, draw: (k: Kit, finish: Finish) => void) {
+  const kit = new Kit(world.scene, world.house.finishes);
+  draw(kit, finish);
+  const [mesh] = kit.build([]);
+  mesh.name = name;
+  mesh.isPickable = true;
+  return mesh;
+}
+
 /** Places everything usable except doors. */
 export function buildProps(world: World) {
-  const { scene } = world;
   const rooms = world.house.rooms;
 
   const addSwitch = (room: Room | undefined, x: number, z: number) => {
@@ -598,14 +638,8 @@ export function buildProps(world: World) {
   world.frontDoor = new FrontDoor(world);
   world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
 
-  /** Draws something around its own middle, all in one finish so it stays one mesh. */
   const add = (name: string, finish: Finish, x: number, surface: number, z: number, draw: (k: Kit, finish: Finish) => void) => {
-    const kit = new Kit(scene, world.house.finishes);
-    draw(kit, finish);
-    const [mesh] = kit.build([]);
-    mesh.name = name;
-    mesh.isPickable = true;
-    world.items.push(new Item(world, mesh, new Vector3(x, surface, z)));
+    world.items.push(new Item(world, drawCarried(world, name, finish, draw), new Vector3(x, surface, z)));
   };
 
   add("can", "shiny", 0.8, 0.9, 4.36, (k, f) => {

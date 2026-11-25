@@ -99,7 +99,7 @@ export const TEMPERAMENTS: Temperament[] = [
 ];
 
 /** Things it does to the player, who'd know whether they happened. */
-const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off"]);
+const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "tie", "parrot", "snap"]);
 
 /** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
 const HEARS_HEART = 8;
@@ -357,6 +357,11 @@ export class Ghost {
     return this.manifested || this.glimpse !== null || this.pending !== null || this.search !== null;
   }
 
+  /** What's seen of it is in use. */
+  get hasFigure() {
+    return this.manifested || this.glimpse !== null;
+  }
+
   get isMoving() {
     return this.path.length > 0;
   }
@@ -581,6 +586,7 @@ export class Ghost {
       if (room.lit) w *= 0.5;
       w *= this.want.draws?.(this, room) ?? 1;
       w *= this.world.habits.draw(room);
+      w *= this.world.keepsakes.draw(room);
       if (room === this.world.player.room) w *= drawToThem(this);
       const isBeside = links.some((l) => l.rooms.includes(room) && l.rooms.includes(this.world.player.room));
       if (isBeside) w *= NEXT_DOOR;
@@ -835,6 +841,12 @@ export class Ghost {
     return hold.stage > 0 && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && this.playerDistance > 2;
   }
 
+  /** A flash went off in its face, if it's out looking for them and that's where they were pointing it. */
+  dazzle(within: number, facing: number) {
+    const { player } = this.world;
+    if (this.search && this.playerDistance < within && player.isFacing(this.head, facing) && player.hasLineOfSight(this.head)) this.search.dazzle();
+  }
+
   startSearch() {
     this.search = new Search(this.world, this);
   }
@@ -1062,6 +1074,7 @@ export class Ghost {
       const denied = this.want.denied(this);
       change += WANTS_BADLY * denied;
       this.longing += (denied - this.longing) * (1 - Math.exp(-dt / SINKS_IN));
+      change += this.world.keepsakes.mood;
     }
     // The more hold it has, the less it settles, unless it's given what it wants.
     const floor = (NEVER_BELOW[this.world.hold.stage] + Math.min(LENGTH_ADDS, (this.world.clock.time - this.started) / 3000)) * (1 + this.longing);

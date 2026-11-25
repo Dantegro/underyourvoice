@@ -52,6 +52,8 @@ const TOUCHED = 0.55;
 /** What a noise they make counts for, and how well it has to hear one to go and see. */
 const NOISE = 0.9;
 const GOES_TO = 0.12;
+/** How much longer it stops where its own thing has been left. */
+const LINGERS = 2.6;
 /** A noise made this near them is theirs. */
 const THEIRS = 1.6;
 
@@ -115,6 +117,7 @@ export class Search {
   /** When it'll be on them. */
   private arrivesAt: number | null = null;
   private wasCloseBy = false;
+  private isDazzled = false;
   /** It's on its way to look in there, or at it. */
   private checking: { spot: HideSpot; isThere: boolean; leaks: number } | null = null;
   private readonly checked = new Set<HideSpot>();
@@ -162,6 +165,13 @@ export class Search {
     }
   }
 
+  /** They've let off a flash at it. One that goes by light has them. Any other has had enough. */
+  dazzle() {
+    if (this.arrivesAt !== null) return;
+    if (this.ghost.sense === "light") this.notice = 1;
+    else this.isDazzled = true;
+  }
+
   /** False once it's over, whether or not it found them. */
   update(dt: number) {
     const { world, ghost } = this;
@@ -174,7 +184,8 @@ export class Search {
       return this.end();
     }
 
-    this.notice = Math.max(0, this.notice + (this.exposure() - FORGETS) * dt);
+    if (this.isDazzled) return this.giveUp();
+    this.notice = Math.max(0, this.notice + (this.exposure() + world.keepsakes.exposure(ghost.playerDistance) - FORGETS) * dt);
     if (this.notice >= 1) {
       this.find();
       return true;
@@ -208,7 +219,9 @@ export class Search {
     const { world, ghost } = this;
     const { audio, clock } = world;
     ghost.halt();
-    this.until = clock.time + seconds;
+    // Its own thing, lying there, is something to stop for.
+    const { own } = world.keepsakes;
+    this.until = clock.time + seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1);
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
     const at = ghost.head;
@@ -228,6 +241,9 @@ export class Search {
     const { room } = this.ghost;
     const joined = links.filter((l) => l.rooms.includes(room)).map((l) => (l.rooms[0] === room ? l.rooms[1] : l.rooms[0]));
     const fresh = joined.filter((r) => !this.looked.has(r));
+    const { own } = this.world.keepsakes;
+    const lies = fresh.find((r) => !own.held && own.isFound && own.isAt(r));
+    if (lies) return lies;
     const choices = fresh.length > 0 ? fresh : joined;
     return choices[Math.floor(Math.random() * choices.length)];
   }

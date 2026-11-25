@@ -78,6 +78,10 @@ const ENOUGH = 3;
 /** Milliseconds of each frame that may go on making them meanwhile. */
 const WARM_FOR = 6;
 
+/** What a recorder picks up. All of them are made at a place, which comes first. */
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "drip", "bolt", "swish"] as const satisfies readonly (keyof GameAudio)[];
+export type Taped = (typeof TAPED)[number] | "footstep";
+
 interface Voice {
   at: Vector3;
   expires: number;
@@ -116,6 +120,8 @@ export class GameAudio {
   private spaces: Record<Space, ConvolverNode>;
   /** How many of each sound there are, at least. */
   private warmed = 0;
+  /** Where everything that's made just now goes, in place of where it is. */
+  private speaker: AudioNode | null = null;
   private bank = new Map<string, { buffers: AudioBuffer[]; last: number }>();
   private ear = new Vector3();
   private right = new Vector3(1, 0, 0);
@@ -236,6 +242,89 @@ export class GameAudio {
         this.place(voice, 0.06);
       }
     }
+  }
+
+  /** Tells of everything made at a place, with how to make it again. */
+  listen(heard: (name: Taped, at: Vector3, again: () => void) => void) {
+    const made = this as unknown as Record<string, (at: Vector3, ...rest: unknown[]) => unknown>;
+    for (const name of TAPED) {
+      const make = made[name].bind(this);
+      made[name] = (at, ...rest) => {
+        // What's being played back isn't taken down again.
+        if (!this.speaker) {
+          const where = at.clone();
+          heard(name, where, () => make(where, ...rest));
+        }
+        return make(at, ...rest);
+      };
+    }
+    const footstep = this.footstep.bind(this);
+    this.footstep = (strength) => {
+      const boot = `boot ${this.floorAt(this.ear)}`;
+      heard("footstep", this.ear.clone(), () => this.speaker && this.play(boot, this.speaker, { strength }));
+      footstep(strength);
+    };
+  }
+
+  /** Makes it again, through a small speaker in the player's hand. */
+  playBack(again: () => void, strength: number) {
+    const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1250, Q: 0.55 });
+    tone.connect(new GainNode(this.ctx, { gain: 1.5 * strength })).connect(this.master);
+    const { onLoud } = this;
+    this.speaker = tone;
+    this.onLoud = () => {};
+    try {
+      again();
+    } finally {
+      this.speaker = null;
+      this.onLoud = onLoud;
+    }
+  }
+
+  /** One thump of a heart, on a tape. `strength` 0..1. */
+  thump(strength: number) {
+    const out = this.speaker ?? this.master;
+    this.burst(out, 0.11, 600, 1.5 * strength, 0.01);
+    this.drop(out, 180, 90, 0.12, 0.5 * strength);
+  }
+
+  /** A tape running. Returns how to stop it. */
+  startTape() {
+    const { hiss, level } = this.lineStatic();
+    level.setTargetAtTime(0.03, this.ctx.currentTime, 0.1);
+    return () => {
+      level.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+      hiss.stop(this.ctx.currentTime + 0.3);
+    };
+  }
+
+  /** A big button going in, or coming out. */
+  tapeKey(at: Vector3) {
+    const out = this.at(at);
+    this.play("wallSwitch", out, { strength: 1.5, pitch: 0.72 });
+    this.play("button", out, { strength: 0.8, pitch: 0.6, wait: 0.03 });
+  }
+
+  /** A bell the size of a thumbnail. */
+  threadBell(at: Vector3) {
+    const out = this.at(at);
+    for (let i = 0; i < 3; i++) this.play("servantBell", out, { strength: 0.5 - 0.12 * i, pitch: 1.9 + 0.1 * (i % 2), wait: i * 0.11 });
+  }
+
+  /** A shutter, and the print being pushed out. */
+  shutter(at: Vector3) {
+    const out = this.at(at);
+    this.play("button", out, { strength: 1.8, pitch: 1.25 });
+    const t = this.ctx.currentTime;
+    const motor = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: 92 });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    level.gain.setTargetAtTime(0.09, t + 0.25, 0.03);
+    level.gain.setTargetAtTime(0, t + 1.25, 0.05);
+    motor.frequency.setValueAtTime(92, t + 0.25);
+    motor.frequency.linearRampToValueAtTime(78, t + 1.3);
+    motor.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 900 })).connect(level).connect(out);
+    motor.start(t);
+    motor.stop(t + 1.6);
   }
 
   /** Over 1 is running. */
@@ -900,7 +989,8 @@ export class GameAudio {
     return this.voiceAt(p, lifetime).input;
   }
 
-  private voiceAt(p: Vector3, lifetime: number) {
+  private voiceAt(p: Vector3, lifetime: number): { input: AudioNode; voice: Voice } {
+    if (this.speaker) return { input: this.speaker, voice: { at: p.clone(), expires: 0, apply: () => {}, end: () => {} } };
     const filter = this.ctx.createBiquadFilter();
     const volume = this.ctx.createGain();
     const panner = new PannerNode(this.ctx, { panningModel: "HRTF", refDistance: 1, rolloffFactor: 0.8 });

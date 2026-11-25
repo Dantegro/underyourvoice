@@ -20,7 +20,8 @@ export class CaseFile {
     private element: HTMLElement,
     private number: string,
   ) {
-    controls.onPress.add(({ control, down }) => {
+    controls.onPress.add(({ control, down, index }) => {
+      if (control === "choose" && down && this.isOpen && !world.walkie.isInHand) return world.snapshots.show(index);
       if (control !== "file" || !down || !world.player.isActive || world.player.isOut || world.walkie.isSignedOff) return;
       if (element.hidden) this.open();
       else this.close();
@@ -32,12 +33,17 @@ export class CaseFile {
   }
 
   close() {
+    if (this.isOpen) this.world.snapshots.putAway();
     this.element.hidden = true;
+    // The pictures are taken back out of it.
+    this.element.replaceChildren();
   }
 
   private open() {
-    const { audio, finds, player } = this.world;
+    const { asking, audio, finds, player, snapshots } = this.world;
     finds.putDown();
+    asking.close();
+    snapshots.putAway();
     audio.paper(player.position);
     this.element.hidden = false;
     this.render();
@@ -45,12 +51,12 @@ export class CaseFile {
 
   update() {
     if (this.element.hidden) return;
-    const { player, finds } = this.world;
-    if (player.isOut || player.hiding || finds.isReading || this.world.walkie.isSignedOff) this.close();
+    const { asking, player, finds } = this.world;
+    if (player.isOut || player.hiding || finds.isReading || asking.isOpen || this.world.walkie.isSignedOff) this.close();
   }
 
   private render() {
-    const { finds, hold, log, past, reading, testimony, walkie } = this.world;
+    const { asking, finds, hold, keepsakes, log, past, reading, recorder, snapshots, testimony, walkie } = this.world;
     log.sync();
     const add = (tag: string, text: string, className = "") => {
       const child = document.createElement(tag);
@@ -63,7 +69,7 @@ export class CaseFile {
     this.element.classList.remove("full");
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
-    add("p", reading.isDone ? "It's been read out, and it's over. Come out by the front door." : log.missing.length > 0 ? "The Lane house. Find out what's being asked for, and sign for nothing you didn't say." : `That's all of it. Come out, or stand in the ${past.place.name} and have dispatch read it out.`, "goal");
+    add("p", reading.isDone ? "It's been read out, and it's over. Come out by the front door." : log.missing.length > 0 ? "The Lane house. Find out what's being asked for, and sign for nothing you didn't say." : `That's all of it. Come out, or take something of theirs to the ${past.place.name} and have dispatch read it out.`, "goal");
     for (const piece of PIECES) {
       const row = add("div", "", "piece");
       const name = document.createElement("span");
@@ -77,6 +83,17 @@ export class CaseFile {
     if (testimony.calls.length > 0 && log.caught.length > 0) add("p", `Calls in my voice, taken out: ${log.caught.length}.`);
     if (finds.found.length > 0) add("h3", "Read in the house");
     for (const { paper, added } of finds.found) add("p", `${paper.gist}${added ? " There's more on it now." : ""}`, "found");
+    const kept = keepsakes.all.filter((k) => k.isFound);
+    if (kept.length > 0) add("h3", "Left behind");
+    for (const { gist } of kept) add("p", gist);
+    if (asking.answers.size > 0) add("h3", "It knocked");
+    for (const { asked, answer } of asking.answers.values()) add("p", `${answer}, ${asked}.`);
+    if (recorder.wordsHeard.length > 0) add("h3", "On the recorder");
+    for (const words of recorder.wordsHeard) add("p", words, "told");
+    if (snapshots.prints.length > 0) {
+      add("h3", `Pictures. [1${snapshots.prints.length > 1 ? ` to ${snapshots.prints.length}` : ""}] Look at one`);
+      add("div", "", "pictures").append(...snapshots.prints.map((p) => p.canvas));
+    }
     if (walkie.told.length > 0) add("h3", "From dispatch's file");
     for (const line of walkie.told) add("p", line, "told");
     if (hold.stage >= 2 && finds.found.length > 0 && Math.random() < NOT_THEIRS) {
