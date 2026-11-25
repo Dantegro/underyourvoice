@@ -3,7 +3,9 @@ import type { SoundPath } from "./acoustics";
 import * as samples from "./samples";
 import type { Floor, Material } from "./samples";
 import { Score } from "./score";
-import { breathe, sniffle, sob, speak, SPOKEN_RATE, type Throat } from "./speech";
+import type { MadeSound, SoundOrder } from "./soundMaker";
+import { PIANO_KEYS, SOUNDS } from "./sounds";
+import { speak, SPOKEN_RATE, takes, utter, type Throat, type Utterance } from "./speech";
 
 /** Seconds a short sound keeps being tracked; longer than any of them lasts. */
 const SHORT_SOUND = 3;
@@ -37,66 +39,6 @@ const ECHOES: Record<Space, { make: Parameters<typeof samples.echo>; wet: number
 /** How much less of the echo is left a metre further away. */
 const WET_FADES = 0.3;
 
-const FLOORS: Floor[] = ["planks", "lino", "tiles", "concrete", "porch", "grass"];
-const MATERIALS: Material[] = ["metal", "glass", "paper", "rubber", "cloth", "wood"];
-/** Some of a piano's keys, in semitones from middle C. The rest are played by way of these. */
-const PIANO_KEYS = ["-22", "-12", "-2", "8", "18"];
-const each = <K extends string>(prefix: string, kinds: K[], make: (kind: K) => Float32Array<ArrayBuffer>, volume: (kind: K) => number) =>
-  Object.fromEntries(kinds.map((k) => [`${prefix} ${k}`, { make: () => make(k), volume: volume(k) }]));
-
-/**
- * What's played from samples, and how loud. The ranges at which things are noticed go by how loud they are, so when one of
- * these changes, `sound` on the actions that make it may have to as well.
- */
-const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; volume: number; rate?: number }> = {
-  doorOpen: { make: samples.doorOpen, volume: 0.72 },
-  doorClose: { make: samples.doorClose, volume: 0.65 },
-  doorShut: { make: samples.doorShut, volume: 0.53 },
-  doorRattle: { make: samples.doorRattle, volume: 0.55 },
-  doorSlam: { make: samples.doorSlam, volume: 2.3 },
-  doorGroan: { make: samples.doorGroan, volume: 0.32 },
-  doorCrack: { make: samples.doorCrack, volume: 0.13 },
-  doorThud: { make: samples.doorThud, volume: 0.6 },
-  drawer: { make: samples.drawer, volume: 0.42 },
-  cupboard: { make: samples.cupboard, volume: 0.3 },
-  cupboardShut: { make: samples.cupboardShut, volume: 0.36 },
-  pipes: { make: samples.pipes, volume: 0.5 },
-  ...each("piano", PIANO_KEYS, (k) => samples.pianoNote(Number(k)), () => 0.62),
-  bolt: { make: samples.bolt, volume: 0.89 },
-  sash: { make: samples.sash, volume: 0.8 },
-  sashShut: { make: samples.sashShut, volume: 0.41 },
-  sashSlam: { make: samples.sashSlam, volume: 2 },
-  tap: { make: samples.tap, volume: 0.6 },
-  curtain: { make: samples.curtain, volume: 0.56 },
-  knock: { make: samples.knock, volume: 0.84 },
-  shatter: { make: samples.shatter, volume: 0.8 },
-  struck: { make: samples.struck, volume: 0.67 },
-  bodyFall: { make: samples.bodyFall, volume: 0.81 },
-  wallSwitch: { make: samples.wallSwitch, volume: 0.185 },
-  button: { make: samples.button, volume: 0.26 },
-  deadSwitch: { make: samples.deadSwitch, volume: 0.09 },
-  drip: { make: samples.drip, volume: 0.4 },
-  rock: { make: samples.rock, volume: 0.17 },
-  servantBell: { make: samples.servantBell, volume: 0.6 },
-  bulbDies: { make: samples.bulbDies, volume: 0.42 },
-  key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
-  ...each("impact", MATERIALS, samples.impact, (m) => ({ metal: 0.83, glass: 0.62, paper: 0.47, rubber: 0.32, cloth: 0.42, wood: 0.49 })[m]),
-  ...each("boot", FLOORS, samples.bootStep, (f) => ({ planks: 0.28, lino: 0.29, tiles: 0.44, concrete: 0.29, porch: 0.28, grass: 0.245 })[f]),
-  // A little under the same boots standing up, going as softly, as each is heard. Nearer that in the house.
-  ...each("creep", FLOORS, samples.creepStep, (f) => ({ planks: 0.48, lino: 0.46, tiles: 1.15, concrete: 0.54, porch: 0.42, grass: 0.26 })[f]),
-  ...each("bare", FLOORS, samples.bareStep, (f) => ({ planks: 0.89, lino: 0.93, tiles: 0.96, concrete: 0.91, porch: 1.05, grass: 1.17 })[f]),
-  nails: { make: samples.nails, volume: 0.46 },
-  sheet: { make: samples.sheet, volume: 0.2 },
-  strings: { make: samples.strings, volume: 0.9 },
-  // Through a throat.
-  ghostIn: { make: () => breathe(true, 0.9 + 0.35 * Math.random(), 0.96, 0.5), volume: 0.5, rate: SPOKEN_RATE },
-  ghostOut: { make: () => breathe(false, 1.2 + 0.5 * Math.random(), 0.94, 0.75), volume: 0.55, rate: SPOKEN_RATE },
-  ownIn: { make: () => breathe(true, 0.8 + 0.2 * Math.random(), 1.02), volume: 0.16, rate: SPOKEN_RATE },
-  ownOut: { make: () => breathe(false, 1 + 0.25 * Math.random()), volume: 0.16, rate: SPOKEN_RATE },
-  gasp: { make: () => breathe(true, 0.42, 1.05, 0.15), volume: 0.4, rate: SPOKEN_RATE },
-  sniff: { make: sniffle, volume: 0.28, rate: SPOKEN_RATE },
-  sob: { make: sob, volume: 0.3, rate: SPOKEN_RATE },
-};
 /** Who talks, and how. The ghost says everything evenly, whoever it's being. */
 const THROATS = {
   whisper: { size: 1, pitch: 90, voiced: 0, uneven: 0.12, slow: 1.45 },
@@ -120,10 +62,8 @@ const COVERS = { wardrobe: [1250, 0.72], bed: [3400, 0.86], coats: [4800, 0.92] 
 const STINGS = [[0, 1, 7, 8, 25, 26], [0, 1, 6, 13, 24, 25], [0, 6, 11, 12, 23, 29], [0, 1, 2, 8, 27, 28]];
 /** How many of each are kept. The same one is never played twice running. */
 const VARIANTS = 7;
-/** With this many already there, no more are made in play. A door takes long enough to drop a frame. */
+/** How many are made as they're wanted where there are no workers. A door takes long enough to drop a frame. */
 const ENOUGH = 3;
-/** Milliseconds of each frame that may go on making them meanwhile. */
-const WARM_FOR = 6;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
 const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
@@ -180,8 +120,12 @@ export class GameAudio {
   insects = true;
   private crickets: GainNode;
   private spaces: Record<Space, ConvolverNode>;
-  /** How many of each sound there are, at least. */
-  private warmed = 0;
+  /** Makes sounds on a thread of its own. Null where that can't be had, and they're made here. */
+  private maker: Worker | null = null;
+  private lastOrder = 0;
+  /** What it's been asked for, and how to do without it. */
+  private orders = new Map<number, { then: (data: Float32Array<ArrayBuffer>) => void; here: () => Float32Array<ArrayBuffer> }>();
+  private isWarming = false;
   /** Where everything that's made just now goes, in place of where it is. */
   private speaker: AudioNode | null = null;
   private stream: AudioBuffer;
@@ -210,6 +154,7 @@ export class GameAudio {
       for (let i = 0; i < wide.length; i++) wide[i] = Math.random() * 2 - 1;
     }
     samples.setRate(this.ctx.sampleRate);
+    this.hire();
     const space = ({ make }: (typeof ECHOES)[Space]) => {
       const [left, right] = samples.echo(...make);
       const buffer = this.ctx.createBuffer(2, left.length, this.ctx.sampleRate);
@@ -243,18 +188,53 @@ export class GameAudio {
     this.openWalkie();
   }
 
-  /** Makes some more of what's going to be played, so that as little as possible is made in play. Call every frame. */
-  warm() {
-    const until = performance.now() + WARM_FOR;
-    // The first of everything, then the second.
-    for (; this.warmed < VARIANTS; this.warmed++) {
-      for (const [name, { make, rate }] of Object.entries(SOUNDS)) {
-        const kept = this.kept(name);
-        if (kept.buffers.length > this.warmed) continue;
-        this.keep(kept, make(), rate);
-        if (performance.now() > until) return;
-      }
+  private hire() {
+    const fire = () => {
+      this.maker?.terminate();
+      this.maker = null;
+      const left = [...this.orders.values()];
+      this.orders.clear();
+      for (const { then, here } of left) then(here());
+    };
+    try {
+      this.maker = new Worker(new URL("./soundMaker.ts", import.meta.url), { type: "module" });
+    } catch {
+      return;
     }
+    this.maker.onerror = fire;
+    this.maker.onmessage = ({ data: { id, data } }: MessageEvent<MadeSound>) => {
+      const order = this.orders.get(id);
+      this.orders.delete(id);
+      order?.then(data);
+    };
+  }
+
+  /** Has it made there, or `here` if it can't be. From there it's a moment late. */
+  private order(what: { name: string; rate: number } | { said: Utterance }, here: () => Float32Array<ArrayBuffer>, then: (data: Float32Array<ArrayBuffer>) => void) {
+    if (!this.maker) return then(here());
+    const id = ++this.lastOrder;
+    this.orders.set(id, { then, here });
+    this.maker.postMessage({ id, ...what } satisfies SoundOrder);
+  }
+
+  /** Begins making what's going to be played: the first of everything, then the second. */
+  warm() {
+    if (this.isWarming) return;
+    this.isWarming = true;
+    const names = Object.keys(SOUNDS);
+    // One at a time, so that nothing said waits behind all of them.
+    const next = (i: number): void => {
+      // Without it, they're made as they're wanted.
+      if (i === names.length * VARIANTS || !this.maker) return;
+      const name = names[i % names.length];
+      const { make, rate } = SOUNDS[name];
+      if (this.kept(name).buffers.length > Math.floor(i / names.length)) return next(i + 1);
+      this.order({ name, rate: this.ctx.sampleRate }, make, (data) => {
+        this.keep(this.kept(name), data, rate);
+        next(i + 1);
+      });
+    };
+    next(0);
   }
 
   private kept(name: string) {
@@ -277,10 +257,11 @@ export class GameAudio {
   private play(name: string, out: AudioNode, { strength = 1, pitch = 1, wait = 0 } = {}) {
     const { make, volume, rate: made } = SOUNDS[name];
     const kept = this.kept(name);
-    if (kept.buffers.length < ENOUGH) {
+    if (kept.buffers.length < (this.maker ? 1 : ENOUGH)) {
       this.keep(kept, make(), made);
       kept.last = kept.buffers.length - 1;
-    } else {
+    } else if (kept.buffers.length === 1) kept.last = 0;
+    else {
       const others = kept.buffers.map((_, i) => i).filter((i) => i !== kept.last);
       kept.last = others[Math.floor(Math.random() * others.length)];
     }
@@ -456,12 +437,16 @@ export class GameAudio {
 
   /** Somebody saying something. Returns how long it takes. */
   private say(out: AudioNode, line: string, throat: Throat, volume: number, seconds?: number, wait = 0) {
-    const buffer = this.bufferOf([speak(line, throat, seconds)], SPOKEN_RATE);
-    const source = new AudioBufferSourceNode(this.ctx, { buffer });
-    source.connect(new GainNode(this.ctx, { gain: volume })).connect(out);
-    source.start(this.ctx.currentTime + wait);
-    this.follow(out, wait + buffer.duration);
-    return buffer.duration;
+    const said = utter(line, throat, seconds);
+    const at = this.ctx.currentTime + wait;
+    const here = () => speak(said);
+    this.order({ said }, here, (data) => {
+      const source = new AudioBufferSourceNode(this.ctx, { buffer: this.bufferOf([data], SPOKEN_RATE) });
+      source.connect(new GainNode(this.ctx, { gain: volume })).connect(out);
+      source.start(Math.max(at, this.ctx.currentTime));
+    });
+    this.follow(out, wait + takes(said));
+    return takes(said);
   }
 
   /** For as long as it lasts, or its end would be cut off. */

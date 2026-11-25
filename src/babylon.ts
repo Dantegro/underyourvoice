@@ -4,6 +4,7 @@
 export { Camera } from "@babylonjs/core/Cameras/camera";
 export { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 export { BoundingBox } from "@babylonjs/core/Culling/boundingBox";
+export type { PickingInfo } from "@babylonjs/core/Collisions/pickingInfo";
 export { Ray } from "@babylonjs/core/Culling/ray";
 export { Constants } from "@babylonjs/core/Engines/constants";
 export { Engine } from "@babylonjs/core/Engines/engine";

@@ -44,6 +44,9 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Big textures are painted in workers: `textures.ts`, `wallpaper.ts`, `rugs.ts` and `paintings.ts` may not import Babylon, and what's drawn there is asked for by name (`recipes.ts`). Their canvases aren't kept, so they can't be drawn on again: use `drawTexture` with `isKept`.
 - A texture that isn't ready changes which shader Babylon asks for. Anything that does adds to loading (`drawn.ts`).
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
+- What's made in play needs its shader worked out while loading, or it holds the game up just as the ghost acts. `rehearsal.ts` does that for every `Kit` finish and whatever's hidden. A new material or kind of mesh made in play has to be added. Its stand-ins stay, since a shader goes with the last mesh it's for.
+- Sounds and speech are made in a worker: `sounds.ts`, `samples.ts` and `speech.ts` may not import Babylon.
+- Rays at walls and furniture go through `met` in `acoustics.ts`, with `world.solid`. Babylon's picking looks at every mesh.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
 - `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
 - How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.

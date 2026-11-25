@@ -45,11 +45,12 @@ import { Player } from "./player";
 import { buildProps } from "./props";
 import { Readback } from "./readback";
 import { Reading } from "./reading";
+import { Rehearsal } from "./rehearsal";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
 import { Overhead } from "./overhead";
-import { Pace } from "./pace";
+import { Pace, SHARES } from "./pace";
 import { Pictures } from "./pictures";
 import { Seep } from "./seep";
 import { Settling } from "./settling";
@@ -182,7 +183,7 @@ buildGlare(scene, torch);
 // It has to come before the rest of the lens, so it's only put on or left off at the start.
 const hasCorners = read("quality") !== "fast";
 if (hasCorners) {
-  const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
+  const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
   corners.radius = 0.9;
   corners.totalStrength = 0.95;
   corners.base = 0.05;
@@ -207,7 +208,8 @@ lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
 lens.bloomEnabled = true;
 lens.bloomThreshold = 0.62;
 lens.bloomWeight = 0.32;
-lens.bloomKernel = 72;
+const BLOOM = 72;
+lens.bloomKernel = BLOOM;
 lens.bloomScale = 0.5;
 // A little drained and a little warm, like a screen with its night light on low. The dark keeps some blue.
 const EXPOSURE = 1.6;
@@ -288,7 +290,6 @@ function simulate(dt: number) {
   world.hold.update(dt);
   updateGrade(dt);
   audio.insects = world.hold.stage < 2;
-  if (player.enteredAt === null) audio.warm();
   if (!hasEntered && player.enteredAt !== null) {
     hasEntered = true;
     audio.score.motif(0, 0.8);
@@ -546,6 +547,7 @@ document.addEventListener("visibilitychange", () => {
 // What the ghost shows of itself is there for less time than its shaders take to compile.
 const shown = [...figure.meshes, ghost.shade.mesh, ...(world.child?.runner.meshes ?? [])];
 for (const item of world.items) item.prepare();
+const rehearsal = new Rehearsal(scene, world, shown);
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
 /** Frames drawn before the shaders are asked for. Until then it isn't settled what they have to work out. */
@@ -575,7 +577,10 @@ function frame() {
       scene.render();
       if (--settling > 0) return;
       for (const mesh of scene.meshes) if (mesh.isEnabled() && mesh.visibility > 0) isLoaded(mesh);
-      shown.forEach(isLoaded);
+      void rehearsal.isReady;
+      // Drawn less finely, the glow has shaders of its own.
+      for (const share of SHARES) lens.bloomKernel = BLOOM * share;
+      lens.bloomKernel = BLOOM;
       for (const light of scene.lights) light.getShadowGenerator()?.getShadowMap()?.isReadyForRendering();
       return;
     }
@@ -583,7 +588,11 @@ function frame() {
     // Asking takes a while.
     if (!menu.isReady && began > nextCheck) {
       nextCheck = began + 150;
-      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && shown.every(isLoaded)) menu.ready();
+      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && rehearsal.isReady) {
+        // Before anything can be seen past the opening.
+        rehearsal.draw();
+        menu.ready();
+      }
     }
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
   }
@@ -642,7 +651,7 @@ const zoom = document.getElementById("zoom") as HTMLInputElement;
 /** How finely it's drawn, and how often at most. Where things meet (`hasCorners`) is only drawn darker above "fast". */
 const QUALITIES = {
   fast: { detail: 0.75, rate: 60 },
-  balanced: { detail: usualDetail(), rate: 90 },
+  balanced: { detail: usualDetail(), rate: 120 },
   best: { detail: 1.4 * usualDetail(), rate: 1000 },
 };
 const quality = document.getElementById("quality") as HTMLSelectElement;
@@ -661,6 +670,16 @@ remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Numbe
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
 remember("music", (input) => (audio.score.volume = Number(input.value)));
+
+// Laptops often have a fast graphics card and a slow one, and the browser may pick the slow one whatever it's asked for.
+const { renderer } = engine.getGlInfo();
+if (/intel(?!.*\barc.* [ab]\d{3})|radeon(?!.*\b(rx|pro|vii|r9|hd)\b)|swiftshader|llvmpipe|basic render/i.test(renderer)) {
+  // As in "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)".
+  const [, card] = /(?:ANGLE \([^,]*, )?(.*?)(?: \(0x| Direct3D|,|$)/.exec(renderer.replace(/\((tm|r)\)/gi, ""))!;
+  const note = document.getElementById("slow-card")!;
+  note.hidden = false;
+  note.firstElementChild!.textContent = `The browser is using a slow graphics card, ${card}. If the computer has a faster one, choose it for the browser in the system's graphics settings.`;
+}
 
 const fullScreen = document.getElementById("full-screen") as HTMLInputElement;
 fullScreen.addEventListener("input", () => void (fullScreen.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}));

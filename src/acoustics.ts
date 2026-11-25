@@ -1,4 +1,4 @@
-import { Ray, Vector3, type AbstractMesh } from "./babylon";
+import { Ray, Vector3, type AbstractMesh, type PickingInfo } from "./babylon";
 import type { Door } from "./door";
 import type { HouseWindow } from "./window";
 import type { Link, Room } from "./house";
@@ -48,6 +48,49 @@ export function between(from: Vector3, to: Vector3) {
     return min.x <= high.x && max.x >= low.x && min.y <= high.y && max.y >= low.y && min.z <= high.z && max.z >= low.z;
   };
 }
+
+/** How near a line has to come to a mesh's box, in metres, to be looked at more closely. */
+const GRAZES = 0.001;
+
+/** Whether a line gets to a mesh's box. Written out, since it's asked thousands of times a frame. */
+function passing({ origin, direction, length }: Ray) {
+  const [ox, oy, oz] = [origin.x, origin.y, origin.z];
+  // Never none at all, so that there's no dividing by it.
+  const [dx, dy, dz] = [direction.x || 1e-12, direction.y || 1e-12, direction.z || 1e-12];
+  return (m: AbstractMesh) => {
+    const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
+    const x1 = (min.x - GRAZES - ox) / dx;
+    const x2 = (max.x + GRAZES - ox) / dx;
+    let enters = x1 < x2 ? x1 : x2;
+    let leaves = x1 < x2 ? x2 : x1;
+    if (enters > length || leaves < 0) return false;
+    const z1 = (min.z - GRAZES - oz) / dz;
+    const z2 = (max.z + GRAZES - oz) / dz;
+    enters = Math.max(enters, z1 < z2 ? z1 : z2);
+    leaves = Math.min(leaves, z1 < z2 ? z2 : z1);
+    if (enters > leaves || enters > length || leaves < 0) return false;
+    const y1 = (min.y - GRAZES - oy) / dy;
+    const y2 = (max.y + GRAZES - oy) / dy;
+    enters = Math.max(enters, y1 < y2 ? y1 : y2);
+    leaves = Math.min(leaves, y1 < y2 ? y2 : y1);
+    return enters <= leaves && enters <= length && leaves >= 0;
+  };
+}
+
+/** Where a line meets these. Babylon would go through every mesh there is, most of which are only for show. */
+export function met(ray: Ray, meshes: AbstractMesh[], isWanted: (m: AbstractMesh) => boolean) {
+  const out: PickingInfo[] = [];
+  const passes = passing(ray);
+  for (const m of meshes) {
+    if (!passes(m) || !isWanted(m)) continue;
+    const info = ray.intersectsMesh(m, false, undefined, false, m.computeWorldMatrix());
+    if (info.hit) out.push(info);
+  }
+  return out;
+}
+
+/** The first of those. */
+export const firstMet = (...asked: Parameters<typeof met>) => met(...asked).reduce<PickingInfo | null>((first, hit) => (first && first.distance <= hit.distance ? first : hit), null);
 
 /** A way between indoors and out. */
 interface Way {
@@ -99,8 +142,7 @@ export class Acoustics {
     if (reach <= 0) return 0;
     const { losses } = this.now;
     const ray = new Ray(ear.clone(), toSource.normalize(), reach);
-    const isNear = between(ear, source);
-    const hits = this.world.scene.multiPickWithRay(ray, (m) => (m.name === "wall" || (losses.get(m) ?? 0) > 0) && isNear(m)) ?? [];
+    const hits = met(ray, this.world.solid, (m) => m.name === "wall" || (losses.get(m) ?? 0) > 0);
     return hits.reduce((sum, h) => sum + (losses.get(h.pickedMesh!) ?? WALL_LOSS), 0);
   }
 

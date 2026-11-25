@@ -1,6 +1,6 @@
 import { Color3, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { controls } from "./controls";
-import { between } from "./acoustics";
+import { between, firstMet } from "./acoustics";
 import { Flicker } from "./clock";
 import { Door } from "./door";
 import { drawTexture } from "./drawn";
@@ -230,8 +230,7 @@ export class Player {
     const toPoint = point.subtract(this.position);
     // Stops short, so a shut door doesn't hide itself. Walls are thicker than that.
     const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
-    const isNear = between(ray.origin, point);
-    const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
+    const hit = firstMet(ray, this.world.solid, blocksSight);
     return hit?.pickedMesh ? { mesh: hit.pickedMesh, gap: toPoint.length() - hit.distance } : null;
   }
 
@@ -462,15 +461,13 @@ export class Player {
   /** In front of the player, pulled back so it never ends up inside a wall. */
   private holdPoint() {
     const ray = this.camera.getForwardRay(0.95);
-    const isNear = along(ray);
-    const hit = this.world.scene.pickWithRay(ray, (m) => (blocksSight(m) || m.name === "window") && isNear(m));
-    const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
+    const hit = firstMet(ray, this.world.solid, (m) => blocksSight(m) || m.name === "window");
+    const distance = hit ? Math.max(0, hit.distance - 0.25) : 0.7;
     const point = this.position.add(ray.direction.scale(distance));
     // Below the middle of the view, but not down into a table.
     const down = new Ray(point.clone(), Vector3.Down(), 0.25);
-    const isUnder = along(down);
-    const under = this.world.scene.pickWithRay(down, (m) => blocksSight(m) && isUnder(m));
-    point.y -= under?.hit ? Math.max(0, Math.min(0.15, under.distance - 0.1)) : 0.15;
+    const under = firstMet(down, this.world.solid, blocksSight);
+    point.y -= under ? Math.max(0, Math.min(0.15, under.distance - 0.1)) : 0.15;
     return point;
   }
 
@@ -517,9 +514,8 @@ export class Player {
   private findBounce() {
     if (this.flashlight.intensity > 0) {
       const ray = this.camera.getForwardRay(BOUNCE_REACH);
-      const isNear = along(ray);
-      const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
-      return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit?.hit ? 1 - hit.distance / BOUNCE_REACH : 0);
+      const hit = firstMet(ray, this.world.solid, blocksSight);
+      return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit ? 1 - hit.distance / BOUNCE_REACH : 0);
     }
     return 0;
   }

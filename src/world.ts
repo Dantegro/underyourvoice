@@ -15,7 +15,7 @@ import type { Habits } from "./habits";
 import type { Heart } from "./heart";
 import type { HideSpot } from "./hide";
 import type { Hold } from "./hold";
-import { DECOR, type House, type Room, type RoomName } from "./house";
+import { BARRIER, DECOR, type House, type Room, type RoomName } from "./house";
 import type { Keepsakes } from "./keepsakes";
 import type { Leading } from "./leading";
 import type { Lesson } from "./lesson";
@@ -137,6 +137,7 @@ export class World {
   private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];
 
   readonly rooms: Room[];
+  private solids: AbstractMesh[] | null = null;
   private moving: { time: number; obstacles: Required<Obstacle>[] } = { time: -1, obstacles: [] };
   /** What's covering other sounds at the moment, and where it comes from. */
   private cover: { time: number; sounds: { at: Vector3; level: number }[] } = { time: -1, sounds: [] };
@@ -149,6 +150,9 @@ export class World {
     readonly notebook: Notebook,
   ) {
     this.rooms = Object.values(house.rooms);
+    const forget = () => void (this.solids = null);
+    scene.onNewMeshAddedObservable.add(forget);
+    scene.onMeshRemovedObservable.add(forget);
     const acoustics = new Acoustics(this);
     audio.onLoud = (at, loudness, seconds) => {
       const now = clock.time;
@@ -160,6 +164,12 @@ export class World {
     audio.spaceAt = (at) => (this.isIndoors(at) ? SPACES[this.roomAt(at).name] : null);
     // The radio is built before the player.
     audio.tracePath = (at) => (this.player ? acoustics.pathFrom(at) : { from: at, distance: 1, loss: 0 });
+  }
+
+  /** Everything that could be in the way of a look or a sound, if not just now: doors let go of people they swing into. */
+  get solid() {
+    const { scene, doors, frontDoor } = this;
+    return (this.solids ??= scene.meshes.filter((m) => (m.checkCollisions && m.name !== BARRIER) || m.name === "window" || m === frontDoor?.mesh || doors.some((d) => d.mesh === m)));
   }
 
   get interactables(): Interactable[] {

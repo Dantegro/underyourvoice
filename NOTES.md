@@ -493,7 +493,7 @@ Beautiful first, and wrong second. Not realistic: shapes stay simple and a littl
 - **Quality**: fast, balanced or best, one setting in place of sharpness, frame rate and contact shadows. It's how much finer than the window the picture is drawn (bending it makes the far middle soft otherwise), how often, and whether things are darker where they meet, which changes from the next visit. Balanced is sharper on a smaller screen. Drawn less finely by itself where the machine can't keep up (`Pace`).
 - **Less flashing**: a setting. Lamps dim where they'd stutter and lightning comes once. It and no camera movement are what somebody gets whose system asks for less motion, until they choose otherwise.
 - **Text** is as big for its window on any screen, so there's no setting for it.
-- **Frame rate** is at most 60, 90 or the screen's, by quality, and always an even share of the screen's (72 of 144), since drawing 144 only made laptops loud. 60 on the title. Paused, nothing is drawn.
+- **Frame rate** is about 60, 120 or the screen's at most, by quality, and always an even share of the screen's. So 144 Hz gets 72 on fast and 144 on balanced. It was 48 and 72, to keep laptops quiet, which is what fast is for now. A machine that can't keep up is drawn less finely, and then half as often if that's still 60. About 60 on the title. Paused, nothing is drawn.
 - **Only what could be seen is drawn** (`sight.ts`): the room the player's in, and others through open doors, arches and windows with their curtains open. Before, the whole house was drawn every frame, walls or no walls.
 
 Where: `src/lens.ts`, `src/viewMotion.ts`, `src/dust.ts`, `emboss` and `drawBeam` in `src/textures.ts`.

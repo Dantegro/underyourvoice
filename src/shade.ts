@@ -71,6 +71,8 @@ export class Shade {
     this.mesh = MeshBuilder.CreatePlane("shade", { width: WIDTH, height: HEIGHT }, scene);
     this.mesh.material = mat;
     this.mesh.isPickable = false;
+    // Swaying, it's a little out of shape, which has a shader of its own.
+    this.mesh.scaling.y = 0.99;
     this.mesh.setEnabled(false);
   }
 

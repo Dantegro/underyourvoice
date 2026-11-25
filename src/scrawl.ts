@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, type Vector3 } from "./babylon";
+import { Color3, MeshBuilder, StandardMaterial, type Texture, type Vector3 } from "./babylon";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { wrap } from "./papers";
@@ -32,16 +32,7 @@ function write(world: World, room: Room, lines: string[], width: number) {
     (k) =>
       k.place([0, 1.5, 0], 0, () => {
         const { scene } = world;
-        const mat = new StandardMaterial("scrawl", scene);
-        mat.diffuseTexture = drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h), true);
-        mat.useAlphaFromDiffuseTexture = true;
-        mat.specularColor = new Color3(0.12, 0.1, 0.1);
-        mat.zOffset = -2;
-        const mesh = MeshBuilder.CreatePlane("scrawl", { width, height }, scene);
-        mesh.material = mat;
-        mesh.isPickable = false;
-        mesh.receiveShadows = true;
-        room.light.includedOnlyMeshes.push(mesh);
+        const mesh = plane(room, width, height, drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h), true));
         k.place([0, 0, 0.006], Math.PI, () => k.pose(mesh));
         mesh.computeWorldMatrix(true);
         // Starts on its shader, or it would only appear a moment after it's first in view.
@@ -55,6 +46,24 @@ function write(world: World, room: Room, lines: string[], width: number) {
   );
   return at;
 }
+
+function plane({ light }: Room, width: number, height: number, texture: Texture) {
+  const scene = light.getScene();
+  const mat = new StandardMaterial("scrawl", scene);
+  mat.diffuseTexture = texture;
+  mat.useAlphaFromDiffuseTexture = true;
+  mat.specularColor = new Color3(0.12, 0.1, 0.1);
+  mat.zOffset = -2;
+  const mesh = MeshBuilder.CreatePlane("scrawl", { width, height }, scene);
+  mesh.material = mat;
+  mesh.isPickable = false;
+  mesh.receiveShadows = true;
+  light.includedOnlyMeshes.push(mesh);
+  return mesh;
+}
+
+/** One with nothing on it, for its shaders. */
+export const blankScrawl = (room: Room) => plane(room, 0.02, 0.02, drawTexture(room.light.getScene(), "blank", 4, 4, () => {}, true));
 
 function draw(c: CanvasRenderingContext2D, lines: string[], width: number, height: number) {
   c.clearRect(0, 0, width, height);

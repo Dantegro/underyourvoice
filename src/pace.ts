@@ -17,6 +17,12 @@ const PROCESSOR = 0.75;
 /** Each step down, the least that's left, and how many good stretches before trying a step up. A step that failed takes longer. */
 const STEP = 0.86;
 const LEAST = 0.55;
+/** Every share there may be. */
+export const SHARES = [1];
+while (SHARES[SHARES.length - 1] > LEAST) SHARES.push(Math.max(LEAST, SHARES[SHARES.length - 1] * STEP));
+/** Where half as many frames would still be this many, they're halved sooner than draw less finely than this. */
+const ENOUGH = 60;
+const LEAST_FAST = 0.7;
 const RECOVERS = 12;
 const RECOVERS_AGAIN = 80;
 
@@ -25,11 +31,10 @@ const middle = (sorted: number[], at = 0.5) => sorted[Math.min(sorted.length - 1
 /**
  * How often a frame is drawn, and how finely. A fast screen would have the game draw as often as the machine can, which makes it
  * hot and loud for nothing. It draws on every screen refresh, or every second, third and so on, so that frames stay even. Where
- * even that's too much, the picture is drawn a little less finely until it isn't.
+ * even that's too much, the picture is drawn a little less finely until it isn't, or half as often if that's still smooth.
  */
 export class Pace {
-  /** Player setting: the most frames a second. */
-  most = 90;
+  private limit = 120;
   private refreshes: number[] = [];
   private lastRefresh = 0;
   /** Milliseconds between the screen's refreshes. */
@@ -44,6 +49,9 @@ export class Pace {
   private recovers = RECOVERS;
   /** The last step was up. */
   private tried = false;
+  /** Every other one of the frames there could be. Once that's been undone for nothing, it stays. */
+  private isHalved = false;
+  private hasReturned = false;
 
   constructor(
     engine: Engine,
@@ -63,10 +71,25 @@ export class Pace {
     };
   }
 
-  /** Refreshes for each frame. Some slack, so that 100 isn't halved to 50 for being a little over 90. */
+  /** Player setting: the most frames a second. */
+  set most(rate: number) {
+    if (rate === this.limit) return;
+    this.limit = rate;
+    this.isHalved = this.hasReturned = false;
+  }
+
+  /** Refreshes for each frame. Some slack, so that 144 isn't cut to 48 for 72 being a little over 60. */
+  private get unhalved() {
+    const most = this.isTitle() ? Math.min(TITLE, this.limit) : this.limit;
+    return Math.max(1, Math.ceil(1000 / this.refresh / most - 0.45));
+  }
+
   private get every() {
-    const most = this.isTitle() ? Math.min(TITLE, this.most) : this.most;
-    return Math.max(1, Math.ceil(1000 / this.refresh / most - 0.3));
+    return this.unhalved * (this.isHalved && !this.isTitle() ? 2 : 1);
+  }
+
+  private get couldHalve() {
+    return !this.isHalved && !this.isTitle() && 1000 / (this.refresh * this.unhalved * 2) >= ENOUGH;
   }
 
   private count(now: number) {
@@ -104,6 +127,10 @@ export class Pace {
       this.good = 0;
       if (++this.slow < PATIENCE || this.share <= LEAST) return;
       this.slow = 0;
+      if (this.couldHalve && this.share * STEP < LEAST_FAST) {
+        this.isHalved = true;
+        return this.draw(1);
+      }
       if (this.tried) this.recovers = RECOVERS_AGAIN;
       this.tried = false;
       this.draw(Math.max(LEAST, this.share * STEP));
@@ -115,6 +142,10 @@ export class Pace {
       this.good = 0;
       this.tried = true;
       this.draw(Math.min(1, this.share / STEP));
+    } else if (this.share === 1 && this.isHalved && !this.hasReturned && ++this.good > RECOVERS_AGAIN) {
+      this.good = 0;
+      this.hasReturned = true;
+      this.isHalved = false;
     }
   }
 

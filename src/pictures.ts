@@ -30,6 +30,8 @@ const ALL = 0.7;
 const MOST = 4;
 /** Pictures looked at each step. Checking what's in the way is slow. */
 const CHECKED = 3;
+/** Seconds from some being looked at to the next, however many frames there are in that. */
+const CHECK_EVERY = 0.016;
 /** How likely a change still is that it could have made one or two stages ago. */
 const OUTGROWN = [1, 0.2, 0.04];
 
@@ -164,6 +166,7 @@ class Hung {
 export class Pictures {
   readonly all: Hung[] = [];
   private next = 0;
+  private nextCheck = 0;
   private hasTakenAll = false;
   private altered = 0;
 
@@ -177,6 +180,9 @@ export class Pictures {
   }
 
   update() {
+    const now = this.world.clock.time;
+    if (now < this.nextCheck) return;
+    this.nextCheck = now + CHECK_EVERY;
     for (let i = 0; i < CHECKED; i++) this.check(this.all[this.next++ % this.all.length]);
   }
 

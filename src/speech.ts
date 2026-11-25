@@ -188,8 +188,19 @@ class Resonator {
   }
 }
 
-/** The line, said. `seconds` is how long it should take, if it matters. */
-export function speak(line: string, throat: Throat, seconds?: number): Sample {
+/** What a throat does, step by step. */
+export interface Utterance {
+  throat: Throat;
+  steps: number;
+  track: Record<"f1" | "f2" | "f3" | "voice" | "breath" | "hiss" | "at" | "wide" | "pitch", Float32Array>;
+}
+
+const PER_STEP = Math.round(STEP * SPOKEN_RATE);
+/** Seconds. */
+export const takes = ({ steps }: Utterance) => (steps * PER_STEP) / SPOKEN_RATE;
+
+/** How the line will be said, which is little work. `seconds` is how long it should take, if it matters. */
+export function utter(line: string, throat: Throat, seconds?: number): Utterance {
   const moments = plan(line, throat);
   if (moments.length === 0) moments.push({ ...REST, seconds: 0.2, pitch: 1 });
   const natural = moments.reduce((sum, m) => sum + m.seconds, 0);
@@ -212,9 +223,12 @@ export function speak(line: string, throat: Throat, seconds?: number): Sample {
   }
   for (const name of ["f1", "f2", "f3", "pitch"] as const) smooth(track[name], MOVES);
   for (const name of ["voice", "breath", "hiss"] as const) smooth(track[name], OPENS);
+  return { throat, steps, track };
+}
 
-  const perStep = Math.round(STEP * SPOKEN_RATE);
-  const out: Sample = new Float32Array(steps * perStep);
+/** It, said, which is a lot. */
+export function speak({ throat, steps, track }: Utterance): Sample {
+  const out: Sample = new Float32Array(steps * PER_STEP);
   const { size, voiced, uneven, rough = 0 } = throat;
   const mouth = [0, 1, 2, 3, 4].map(() => new Resonator());
   const teeth = [new Resonator(), new Resonator()];
@@ -237,7 +251,7 @@ export function speak(line: string, throat: Throat, seconds?: number): Sample {
     const f0 = throat.pitch * track.pitch[i] * (1 + 0.035 * uneven * flutter - 0.35 * catches * rough);
     const voice = track.voice[i] * voiced * (1 - 0.5 * catches * rough);
     const air = track.breath[i] + track.voice[i] * (0.14 + 0.86 * breathy);
-    for (let n = 0; n < perStep; n++) {
+    for (let n = 0; n < PER_STEP; n++) {
       phase += f0 / SPOKEN_RATE;
       if (phase >= 1) phase -= 1 + rand(-0.012, 0.012) * (0.4 + uneven);
       const p = Math.max(0, phase) / OPEN;
@@ -254,7 +268,7 @@ export function speak(line: string, throat: Throat, seconds?: number): Sample {
       const sharp = hissed - lastHiss;
       lastHiss = hissed;
       soft += (y + HISSES * sharp - soft) * 0.8;
-      out[i * perStep + n] = soft;
+      out[i * PER_STEP + n] = soft;
     }
   }
   return evened(out);
