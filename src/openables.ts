@@ -167,10 +167,12 @@ export class Openable implements Interactable {
     this.pose();
   }
 
-  /** What loose things bump into, if it's a door that's open. */
+  /** What loose things bump into, if it's a door or drawer that's open. A flap tips forward instead, and is left out. */
   get obstacle(): Required<Obstacle> | null {
     const { kind, from, to, by } = this.spec;
-    if (kind !== "door" || this.open < AJAR) return null;
+    if (kind === "flap" || this.open < AJAR) return null;
+    // A drawer slides straight out, so there's no turning to carry anything along.
+    if (kind === "drawer") return { min: new Vector3(from[0], from[1], BACK), max: new Vector3(to[0], to[1], this.reach(this.open)), hinge: { at: this.root.position, angle: this.yaw, turning: 0 } };
     return { min: new Vector3(from[0], from[1], BACK), max: new Vector3(to[0], to[1], FACE), hinge: { at: this.root.position, angle: this.yaw + by * this.open, turning: this.turning } };
   }
 

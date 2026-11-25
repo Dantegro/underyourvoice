@@ -5,6 +5,7 @@ import { Kit, type Vec } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
 import { paper, SHEET, wrap, type Paper } from "./papers";
+import { floorAt } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
 import type { World } from "./world";
@@ -309,11 +310,11 @@ const LEFT_THERE: Record<Household, (s: Scene, room: Room) => void> = {
   // One small shoe, and blocks.
   family: (s, room) => {
     s.onFloor(room, 0.25, (k, p) => {
-      k.place([p.x, 0.02, p.z], rand(0, 6), () => {
+      k.place([p.x, floorAt(p.x, p.z), p.z], rand(0, 6), () => {
         k.box("shiny", [-0.026, 0, -0.072], [0.026, 0.034, 0.072], "#4a2620");
         k.box("shiny", [-0.024, 0.03, -0.066], [0.024, 0.068, 0], "#4a2620");
       });
-      for (let i = 0; i < 4; i++) k.place([p.x + rand(-0.24, 0.24), 0.018, p.z + rand(-0.24, 0.24)], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a"])));
+      for (let i = 0; i < 4; i++) k.place([p.x + rand(-0.24, 0.24), floorAt(p.x, p.z), p.z + rand(-0.24, 0.24)], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a"])));
     });
   },
   // Glasses, trodden on, and a stick.
@@ -349,8 +350,9 @@ const LEFT_THERE: Record<Household, (s: Scene, room: Room) => void> = {
 function bottles(k: Kit, count: number, [x, z]: [number, number], spread: number) {
   for (let i = 0; i < count; i++) {
     const [bx, bz] = [x + rand(-spread, spread), z + rand(-spread * 0.6, spread * 0.6)];
-    k.cylinder("shiny", [bx, 0.012, bz], 0.16, 0.07, "#3c4a2c");
-    k.cylinder("shiny", [bx, 0.172, bz], 0.09, 0.05, "#3c4a2c", 0.025);
+    const floor = floorAt(bx, bz);
+    k.cylinder("shiny", [bx, floor, bz], 0.16, 0.07, "#3c4a2c");
+    k.cylinder("shiny", [bx, floor + 0.16, bz], 0.09, 0.05, "#3c4a2c", 0.025);
   }
 }
 
@@ -532,9 +534,9 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
       // Bedding on the floor, and a plate.
       for (let i = 0; i < 3; i++) rumpled(k, p.x + rand(-0.25, 0.25), p.z, 0.6, "#57504a");
       k.ball("cloth", [p.x - 0.3, 0.08, p.z], [0.35, 0.14, 0.4], "#6b655a");
-      k.cylinder("shiny", [p.x + 0.3, 0.018, p.z + 0.36], 0.015, 0.14, WHITE, 0.2);
-      k.cylinder("shiny", [p.x + 0.12, 0.018, p.z + 0.4], 0.08, 0.06, "#7d6f52", 0.07);
-    });
+      k.cylinder("shiny", [p.x + 0.3, floorAt(p.x, p.z), p.z + 0.36], 0.015, 0.14, WHITE, 0.2);
+      k.cylinder("shiny", [p.x + 0.12, floorAt(p.x, p.z), p.z + 0.4], 0.08, 0.06, "#7d6f52", 0.07);
+    }, (p) => s.clearOfDoors(p, 0.75));
   },
   vanished: (s, room) => {
     s.onFloor(room, 0.4, (k, p) => {
@@ -543,12 +545,12 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
       for (const side of [-1, 1]) {
         k.rod("cloth", [p.x + side * 0.18, 0.04, p.z + 0.2], [p.x + side * 0.46, 0.03, p.z + 0.05], 0.1, "#3c4650", 0.08);
         k.rod("cloth", [p.x + side * 0.1, 0.04, p.z - 0.25], [p.x + side * 0.16, 0.03, p.z - 0.75], 0.13, "#2a2622", 0.1);
-        k.place([p.x + side * 0.17, 0.018, p.z - 0.9], Math.PI + side * 0.2, () => {
+        k.place([p.x + side * 0.17, floorAt(p.x, p.z), p.z - 0.9], Math.PI + side * 0.2, () => {
           k.box("shiny", [-0.045, 0, -0.13], [0.045, 0.06, 0.13], "#1d1714");
           k.box("shiny", [-0.042, 0.05, -0.12], [0.042, 0.12, 0], "#1d1714");
         });
       }
-    }, (p) => [0.45, 0.8].every((legs) => room.isClear(p.add(new Vector3(0, 0, -legs)), 0.25)));
+    }, (p) => [0.45, 0.8].every((legs) => room.isClear(p.add(new Vector3(0, 0, -legs)), 0.25)) && [0, 0.9].every((legs) => s.clearOfDoors(p.add(new Vector3(0, 0, -legs)), 0.5)));
     footprints(s, room);
     // All along the wall, getting higher.
     for (const y of [0.6, 1.2, 1.7, 2.2]) if (Math.random() < 0.6) wallMark(s, room, y > 1.5 ? MARK.smear : MARK.hand, 0.26, y, rand(-0.4, 0.4));
@@ -566,7 +568,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     for (let i = 0; i < 2; i++) {
       s.onWall(room, 0.4, 0.4, 1.4, (k) => {
         k.picture("mark", MARK.dent, [0, 1.4, 0.004], 0.4, 0.4, rand(0, 6));
-        shards(k, 0.08, 0.5, 0.3);
+        shards(k, room, 0.08, 0.5, 0.3);
       });
     }
   },
@@ -590,7 +592,11 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     s.onFloor(hall, 0.25, (k, p) => rumpled(k, p.x, p.z, 0.4, "#3c4650"));
     // Salt, all the way around the edge of the room. It didn't help.
     const k = s.kit(room);
-    for (let x = room.minX + 0.2; x < room.maxX - 0.2; x += 0.14) for (const z of [room.minZ + 0.14, room.maxZ - 0.14]) if (Math.random() < 0.7) k.ball("matte", [x, 0.012, z], [rand(0.08, 0.16), 0.012, rand(0.03, 0.06)], "#b5b2a8");
-    for (let z = room.minZ + 0.2; z < room.maxZ - 0.2; z += 0.14) for (const x of [room.minX + 0.14, room.maxX - 0.14]) if (Math.random() < 0.7) k.ball("matte", [x, 0.012, z], [rand(0.03, 0.06), 0.012, rand(0.08, 0.16)], "#b5b2a8");
+    // Not under the furniture: it was poured around that.
+    const salt = (x: number, z: number, [w, d]: number[]) => {
+      if (Math.random() < 0.7 && room.isClear(new Vector3(x, 0, z), 0.03)) k.ball("matte", [x, floorAt(x, z) + 0.006, z], [w, 0.012, d], "#b5b2a8");
+    };
+    for (let x = room.minX + 0.2; x < room.maxX - 0.2; x += 0.14) for (const z of [room.minZ + 0.14, room.maxZ - 0.14]) salt(x, z, [rand(0.08, 0.16), rand(0.03, 0.06)]);
+    for (let z = room.minZ + 0.2; z < room.maxZ - 0.2; z += 0.14) for (const x of [room.minX + 0.14, room.maxX - 0.14]) salt(x, z, [rand(0.03, 0.06), rand(0.08, 0.16)]);
   },
 };

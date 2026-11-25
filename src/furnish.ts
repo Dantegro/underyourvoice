@@ -286,7 +286,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       for (let i = 0; i < 4; i++) k.rod("wood", [-0.25, 0.1 + i * 0.03, 0.12 + i * 0.05], [0.25, 0.08 + i * 0.05, 0.24 - i * 0.04], 0.07, "#0f0c0a");
       for (const x of [-0.18, 0, 0.18]) k.box("shiny", [x - 0.012, 0.012, 0.08], [x + 0.012, 0.064, 0.32], "#17171a");
       for (const x of [-0.28, 0.28]) k.rod("shiny", [x, 0, 0.3], [x, 0.28, 0.3], 0.025, "#17171a");
-      k.picture("mark", MARK.soot, [0, 0.95, 0.345], 0.8, 0.36);
+      k.picture("mark", MARK.soot, [0, 0.95, 0.338], 0.8, 0.36);
       k.place([0, 0, 0.25], 0, () => framed(k, portrait(), 0, 1.82, 0.5, 0.64, "art", GILT));
       for (const [x, h] of [[-0.55, 0.16], [-0.44, 0.09], [0.5, 0.2]]) {
         k.lathe("shiny", [x, 1.2, 0.32], [[0, 0.09], [0.008, 0.095], [0.014, 0.06], [0.022, 0.03], [0.03, 0.028], [0.038, 0.05], [0.044, 0.04]], BRASS, 14);
@@ -546,7 +546,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.box("matte", [-0.17, 1.33, 0.095], [0.17, 1.82, 0.102], "#17181a");
       for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) k.box("shiny", [-0.13 + i * 0.07, 1.4 + row * 0.13, 0.1], [-0.09 + i * 0.07, 1.48 + row * 0.13, 0.115], "#3a3631");
       k.solid("fuse-box", [-0.2, 1.3, 0], [0.2, 1.85, 0.1]);
-      k.place([0.2, 0, 0.1], -0.9, () => k.block("shiny", "fuse-box", [0, 1.3, 0], [0.4, 1.85, 0.012], "#5d6058"));
+      // Not solid: square to the walls, its box would fill the space it's swung across at head height.
+      k.place([0.2, 0, 0.1], -0.9, () => k.box("shiny", [0, 1.3, 0], [0.4, 1.85, 0.012], "#5d6058"));
       k.rod("shiny", [0, 1.85, 0.05], [0, HEIGHT, 0.05], 0.03, "#3c3a36");
     });
     k.place([1.4, 0, 10.66], 0, () => {
@@ -831,7 +832,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     west(8.65, () => chest(k, "nightstand", 0.5, 0.5, 0.55, DARK, 1, 2));
     k.place([-7.6, 0, 5.175], Math.PI / 2, () => {
       k.solid("wardrobe", [-0.575, 0, 0], [0.575, 2, 0.6]);
-      k.box("wood", [-0.575, 0, 0], [0.575, 2, 0.56], DARK);
+      k.box("wood", [-0.575, 0, 0], [0.575, 1.99, 0.56], DARK);
       k.box("wood", [-0.64, 1.97, -0.02], [0.64, 2, 0.655], shade(DARK, 1.25));
       k.box("wood", [-0.615, 1.935, -0.02], [0.615, 1.97, 0.63], shade(DARK, 1.05));
       k.box("wood", [-0.6, 0, -0.004], [0.6, 0.09, 0.6], shade(DARK, 0.85));

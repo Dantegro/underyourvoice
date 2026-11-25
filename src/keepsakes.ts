@@ -3,6 +3,7 @@ import { PASSAGES, type Room } from "./house";
 import type { Finish, Kit } from "./kit";
 import type { Household, Past } from "./past";
 import { drawCarried, Item } from "./props";
+import { floorAt } from "./rugs";
 import { Scene } from "./signs";
 import { shuffled } from "./vary";
 import type { World } from "./world";
@@ -290,7 +291,7 @@ export class Keepsakes {
   private unseen(room: Room, at: () => Vector3) {
     for (let i = 0; i < 20; i++) {
       const p = at();
-      p.y = 0;
+      p.y = floorAt(p.x, p.z);
       if (room.isClear(p, 0.2) && !this.world.player.canSee(p.add(new Vector3(0, 0.06, 0)))) return p;
     }
     return null;

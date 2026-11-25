@@ -4,6 +4,7 @@ import { Door } from "./door";
 import { FENCE } from "./exterior";
 import { lightIn, type Room } from "./house";
 import { bevelled, Kit, type Finish } from "./kit";
+import { RUG_TOP, RUGS } from "./rugs";
 import type { Material } from "./samples";
 import { ART } from "./textures";
 import type { Interactable, World } from "./world";
@@ -214,7 +215,7 @@ export class FrontDoor extends Door {
 /** Seconds the front door stays open for someone who's still on their way to it. */
 const WAITS_FOR_THEM = 8;
 const DARK_WOOD = "#2a1d14";
-/** The floors, in a piece for each part of the house: one for each room would leave seams for things to trip on. */
+/** The floors, in a piece for each part of the house: one for each room would leave seams for things to trip on. And the rugs on them. */
 let floors: BoundingBox[] | undefined;
 /** The ground outside. */
 const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
@@ -276,7 +277,11 @@ function obstaclesNear(world: World, at: Vector3, within: number) {
   };
   for (const mesh of world.house.solids) if (mesh.name !== "floor") add(mesh.getBoundingInfo().boundingBox);
   for (const window of world.windows) add(window.mesh.getBoundingInfo().boundingBox);
-  floors ??= Object.values(world.house.outline).map((r) => new BoundingBox(new Vector3(r.minX, -0.6, r.minZ), new Vector3(r.maxX, 0, r.maxZ)));
+  floors ??= [
+    ...Object.values(world.house.outline).map((r) => new BoundingBox(new Vector3(r.minX, -0.6, r.minZ), new Vector3(r.maxX, 0, r.maxZ))),
+    // Not solids of their own: those would also stop the player walking onto them.
+    ...RUGS.map((r) => new BoundingBox(new Vector3(r.minX, 0, r.minZ), new Vector3(r.maxX, RUG_TOP, r.maxZ))),
+  ];
   for (const box of [...floors, LAWN]) add(box);
   for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
   for (const { obstacle } of world.openables) if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle);
@@ -285,6 +290,23 @@ function obstaclesNear(world: World, at: Vector3, within: number) {
 
 /** Where a loose thing could get to in a moment, so that what's in its way is only looked for once. */
 const roams = (body: Body, dt: number) => body.reach + 0.05 + (body.velocity.length() + 9.8 * dt) * dt;
+
+/** A door is swinging into something this far around there. */
+function isSwept(world: World, p: Vector3, r: number, dt: number) {
+  return world.swinging.some(({ min, max, hinge }) => {
+    const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
+    // All of the way it has just come, which for a slam is a long one.
+    const came = hinge.turning * dt;
+    const looks = Math.max(1, Math.ceil(Math.abs(came) / 0.1));
+    for (let i = 0; i < looks; i++) {
+      const angle = hinge.angle - (came * i) / looks;
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+      const [across, along] = [x * cos - z * sin, x * sin + z * cos];
+      if (across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && along > min.z - r && along < max.z + r) return true;
+    }
+    return false;
+  });
+}
 
 /** A piece of something that broke. Nothing can be done with it. */
 class Shard {
@@ -305,6 +327,10 @@ class Shard {
   }
 
   update(dt: number) {
+    if (this.resting && isSwept(this.world, this.mesh.position, this.body.reach + 0.02, dt)) {
+      this.resting = false;
+      this.body.wake();
+    }
     if (this.resting) return;
     const { body, mesh, world } = this;
     this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(body, dt)));
@@ -477,21 +503,7 @@ export class Item implements Interactable {
 
   /** A door is swinging into it. */
   private isSwept(dt: number) {
-    const { position: p } = this.mesh;
-    const r = this.body.reach + 0.02;
-    return this.world.swinging.some(({ min, max, hinge }) => {
-      const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
-      // All of the way it has just come, which for a slam is a long one.
-      const came = hinge.turning * dt;
-      const looks = Math.max(1, Math.ceil(Math.abs(came) / 0.1));
-      for (let i = 0; i < looks; i++) {
-        const angle = hinge.angle - (came * i) / looks;
-        const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-        const [across, along] = [x * cos - z * sin, x * sin + z * cos];
-        if (across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && along > min.z - r && along < max.z + r) return true;
-      }
-      return false;
-    });
+    return isSwept(this.world, this.mesh.position, this.body.reach + 0.02, dt);
   }
 
   /** Walked into. */

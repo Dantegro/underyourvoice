@@ -86,6 +86,8 @@ export function buildFinishes(scene: Scene): Finishes {
   mark.backFaceCulling = false;
   mark.twoSidedLighting = true;
   mark.zOffset = -2;
+  // Marks overlap. Writing depth, even where they're clear, would cut one out of another or make them flicker.
+  mark.disableDepthWrite = true;
   return {
     wood: make("wood", paintTexture(scene, "grain", 1024, 1024, ["grain"]), 0.025, 1.5),
     matte: make("matte", wear, 0, 0.9),
@@ -117,6 +119,8 @@ export interface Picture {
   height: number;
   /** Its shapes, around its own middle, if it can be moved. They're built by `Pictures`. */
   own: Kit | null;
+  /** How far what's carved on top of its frame stands over the picture. */
+  crest?: number;
   /** The ghost had already done something to it, or hung it the wrong way up. */
   isSign?: boolean;
   upsideDown?: boolean;
@@ -196,8 +200,8 @@ export class Kit {
   }
 
   /** Remembers the picture at the origin, for something to be done to it. */
-  notePicture(finish: Picture["finish"], cell: number, width: number, height: number) {
-    this.pictures.push({ at: this.base, finish, cell, width, height, own: null });
+  notePicture(finish: Picture["finish"], cell: number, width: number, height: number, crest?: number) {
+    this.pictures.push({ at: this.base, finish, cell, width, height, own: null, crest });
   }
 
   /** Hangs a picture at the origin that can be moved later. */
@@ -222,6 +226,11 @@ export class Kit {
     draw(own);
     for (const { min, max } of own.shapes) this.shapes.push(this.around(min, max));
     this.openables.push({ ...spec, at: this.base, own });
+  }
+
+  /** Where a point drawn here is in the world. */
+  toWorld(at: Vec) {
+    return Vector3.TransformCoordinates(Vector3.FromArray(at), this.base);
   }
 
   /** The box around the shape, so always square to the world even when placed at an angle. */

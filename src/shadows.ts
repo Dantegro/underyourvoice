@@ -57,6 +57,8 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
 
 /** Milliseconds between redrawing the moon's shadows while things keep moving, as the swing does in the wind: it's the whole house. */
 const MOON_EVERY = 90;
+/** Metres from the eye within which something moving gets its moon shadow redrawn every frame. */
+const MOON_NEAR = 4;
 /** How much further than the house its shadow reaches on the ground, in metres the way the light goes. */
 const GROUND_PAST = 6;
 
@@ -70,14 +72,18 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   scene.getEngine().onContextRestoredObservable.add(() => drawn.clear());
   let next = 0;
   let sawBefore = 0;
+  const hasMoved = (m: AbstractMesh) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
+    // Every frame for something moving close by, such as a door being opened: a shadow a few frames old falls across it, and flickers.
+    const eye = scene.activeCamera?.globalPosition;
+    const isNear = (m: AbstractMesh) => !!eye && Vector3.Distance(eye, m.getBoundingInfo().boundingSphere.centerWorld) < MOON_NEAR;
     // At once for a room that has just come into view, since what's in it may have moved out of sight.
-    if (now < next && sight.seen.size <= sawBefore) return;
+    if (now < next && sight.seen.size <= sawBefore && !movable.some((m) => hasMoved(m) && isNear(m))) return;
     sawBefore = sight.seen.size;
     next = now + MOON_EVERY;
     // Only for what may be seen to have moved: the swing outside moves in any wind.
-    if (!movable.some((m) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m))) return;
+    if (!movable.some(hasMoved)) return;
     // Drawing it before its shaders have compiled would leave it empty.
     if (!map.isReadyForRendering()) return;
     for (const m of movable) drawn.set(m, m.getWorldMatrix().updateFlag);

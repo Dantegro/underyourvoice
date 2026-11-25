@@ -236,7 +236,8 @@ export function ironBed(k: Kit, width: number, length: number) {
   }
   k.rod("cloth", [-w + 0.06, 0.52, 0.3], [w - 0.06, 0.52, 0.3], 0.32, "#8a8370", 0.32, 16);
   for (const x of [-0.2, 0.2]) k.rod("cloth", [x - 0.02, 0.52, 0.3], [x + 0.02, 0.52, 0.3], 0.335, "#4d4636", 0.335, 16);
-  k.picture("mark", MARK.stain, [0.05, 0.52, 0.47], 0.4, 0.24);
+  // Only as high as the roll is near enough flat, or its edges would stand off it.
+  k.picture("mark", MARK.stain, [0.05, 0.52, 0.465], 0.4, 0.1);
 }
 
 /** Domed lid, iron bands, and a padlock. */

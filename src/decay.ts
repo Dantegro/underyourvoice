@@ -1,5 +1,6 @@
 import type { Room, RoomName, Rooms } from "./house";
 import type { Kit, Vec } from "./kit";
+import { floorAt } from "./rugs";
 import { MARK, shade } from "./textures";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -89,17 +90,26 @@ export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
 
 /** Strips of wallpaper come away from the top, and curling. Above the doors and most of the furniture. */
 function peel(k: Kit, room: Room, count: number, color: string) {
-  for (let i = 0; i < count; i++) {
+  for (let i = 0, tries = 0; i < count && tries < 40; tries++) {
     const side = pick(["south", "north", "west", "east"] as const);
     const alongX = side === "south" || side === "north";
     const at = alongX ? rand(room.minX + 0.3, room.maxX - 0.3) : rand(room.minZ + 0.3, room.maxZ - 0.3);
     const face = { south: room.minZ, north: room.maxZ, west: room.minX, east: room.maxX }[side];
     const yaw = { south: 0, north: Math.PI, west: Math.PI / 2, east: -Math.PI / 2 }[side];
     const [w, length, curl] = [rand(0.08, 0.22), rand(0.16, HEIGHT - 0.1 - DOOR_TOP), rand(0.06, 0.16)];
+    // Clear of curtain rails, pelmets and whatever else is up there, which it would curl through.
+    const inward = side === "south" || side === "west" ? 1 : -1;
+    const across = [face + inward * 0.002, face + inward * (curl + 0.03)].sort((a, b) => a - b);
+    const [lo, hi]: Vec[] = [
+      alongX ? [at - w / 2, HEIGHT - 0.1 - length, across[0]] : [across[0], HEIGHT - 0.1 - length, at - w / 2],
+      alongX ? [at + w / 2, HEIGHT - 0.1, across[1]] : [across[1], HEIGHT - 0.1, at + w / 2],
+    ];
+    if (k.shapes.some((s) => [0, 1, 2].every((n) => s.max[n] > lo[n] && s.min[n] < hi[n]))) continue;
+    i++;
     k.place(alongX ? [at, 0, face] : [face, 0, at], yaw, () => {
       const rows = Array.from({ length: 7 }, (_, r) => {
         const t = r / 6;
-        const out = 0.012 + curl * t * t;
+        const out = 0.003 + curl * t * t;
         const y = HEIGHT - 0.1 - length * t + curl * 0.5 * t * t * t;
         return Array.from({ length: 4 }, (_, j): Vec => [(j / 3 - 0.5) * w * (1 - 0.35 * t), y + rand(-0.006, 0.006), out + (j === 1 || j === 2 ? 0.006 : 0)]);
       });
@@ -118,7 +128,7 @@ function hole(k: Kit, x: number, z: number, size: number) {
   }
   for (let i = 0; i < 18; i++) {
     const [a, r, s] = [rand(0, 6.3), size * 1.1 * Math.sqrt(Math.random()), rand(0.015, 0.07)];
-    k.place([x + Math.sin(a) * r, 0.012, z + Math.cos(a) * r], rand(0, 6), () => k.box("matte", [-s, 0, -s * 0.7], [s, s * rand(0.2, 0.5), s * 0.7], shade("#7c786d", rand(0.7, 1))), rand(-0.3, 0.3), rand(-0.3, 0.3));
+    k.place([x + Math.sin(a) * r, floorAt(x + Math.sin(a) * r, z + Math.cos(a) * r), z + Math.cos(a) * r], rand(0, 6), () => k.box("matte", [-s, 0, -s * 0.7], [s, s * rand(0.2, 0.5), s * 0.7], shade("#7c786d", rand(0.7, 1))), rand(-0.3, 0.3), rand(-0.3, 0.3));
   }
 }
 

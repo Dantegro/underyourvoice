@@ -5,6 +5,7 @@ import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
 import { Kit, type Picture, type Vec } from "./kit";
+import { floorAt } from "./rugs";
 import { ART, MARK } from "./textures";
 import type { World } from "./world";
 
@@ -175,11 +176,14 @@ export class Scene {
   }
 }
 
-/** Broken bits, scattered around the origin. */
-export function shards(k: Kit, from: number, to: number, spread: number) {
+/** Broken bits, scattered on the floor around the origin, and not under the furniture in the room. */
+export function shards(k: Kit, room: Room, from: number, to: number, spread: number) {
   for (let i = 0; i < 14; i++) {
     const [w, d] = [rand(0.02, 0.07), rand(0.02, 0.06)];
-    k.place([rand(-spread, spread), 0.018, rand(from, to)], rand(0, 6), () => k.box("shiny", [0, 0, 0], [w, 0.006, d], "#a8a597"), rand(-0.2, 0.2));
+    const [x, z] = [rand(-spread, spread), rand(from, to)];
+    const p = k.toWorld([x, 0, z]);
+    if (!room.isClear(p, 0.04)) continue;
+    k.place([x, floorAt(p.x, p.z), z], rand(0, 6), () => k.box("shiny", [0, 0, 0], [w, 0.006, d], "#a8a597"), rand(-0.2, 0.2));
   }
 }
 
@@ -219,9 +223,10 @@ const SIGNS: Sign[] = [
       const alongZ = shutAngle === 0;
       const dir = Math.sign(alongZ ? (room.minX + room.maxX) / 2 - x : (room.minZ + room.maxZ) / 2 - z);
       const kit = s.kit(room);
-      const draw = () => kit.picture("mark", MARK.split, [0, rand(1, 1.3), 0], 0.13, 0.8);
-      if (alongZ) kit.place([x + dir * 0.1325, 0, z + 1.05], (dir * Math.PI) / 2, draw);
-      else kit.place([x + 1.05, 0, z + dir * 0.1325], dir > 0 ? 0 : Math.PI, draw);
+      const draw = () => kit.picture("mark", MARK.split, [0, rand(1, 1.3), 0], 0.036, 0.8);
+      // Down the raised strip of the casing beyond the latch, which is all the width it has.
+      if (alongZ) kit.place([x + dir * 0.1325, 0, z + 1.045], (dir * Math.PI) / 2, draw);
+      else kit.place([x + 1.045, 0, z + dir * 0.1325], dir > 0 ? 0 : Math.PI, draw);
       return true;
     },
   },
@@ -251,7 +256,7 @@ const SIGNS: Sign[] = [
     leave: (s, room) =>
       s.onWall(room, 0.4, 0.4, 1.5, (k) => {
         k.picture("mark", MARK.dent, [0, 1.5, 0.004], 0.4, 0.4, rand(0, 6));
-        shards(k, 0.08, 0.5, 0.35);
+        shards(k, room, 0.08, 0.5, 0.35);
       }),
   },
   {
@@ -262,7 +267,7 @@ const SIGNS: Sign[] = [
         const size = 0.075;
         const height = Math.round(rand(4, 7));
         for (let i = 0; i < height; i++) {
-          k.place([p.x + rand(-0.012, 0.012), 0.014 + i * size, p.z + rand(-0.012, 0.012)], rand(0, 2), () => k.box("wood", [-size / 2, 0, -size / 2], [size / 2, size, size / 2], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a", "#5a6b4a"])));
+          k.place([p.x + rand(-0.012, 0.012), floorAt(p.x, p.z) + i * size, p.z + rand(-0.012, 0.012)], rand(0, 2), () => k.box("wood", [-size / 2, 0, -size / 2], [size / 2, size, size / 2], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a", "#5a6b4a"])));
         }
       }),
   },
@@ -283,7 +288,7 @@ const SIGNS: Sign[] = [
         const count = Math.round(rand(6, 9));
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2;
-          k.cylinder("shiny", [p.x + Math.sin(a) * 0.36, 0.014, p.z + Math.cos(a) * 0.36], 0.08, 0.06, pick(["#a8a597", "#6f7a6a", "#7d6f52"]), 0.075);
+          k.cylinder("shiny", [p.x + Math.sin(a) * 0.36, floorAt(p.x, p.z), p.z + Math.cos(a) * 0.36], 0.08, 0.06, pick(["#a8a597", "#6f7a6a", "#7d6f52"]), 0.075);
         }
       }),
   },
@@ -302,7 +307,8 @@ const SIGNS: Sign[] = [
     fits: { shy: 3 },
     leave: (s, room) =>
       s.onPicture(room, "mirror", (k, p) => {
-        const [w, h] = [p.width / 2 + 0.07, p.height / 2 + 0.06];
+        // Over the crest too, if the frame has one.
+        const [w, h] = [p.width / 2 + 0.07, p.height / 2 + Math.max(0.06, (p.crest ?? 0) + 0.01)];
         k.box("cloth", [-w, h, 0], [w, h + 0.015, 0.07], SHEET);
         k.place([0, 0, 0.07], 0, () => k.pleats(-w, w, h + 0.01, -h, SHEET, 0.014));
       }),

@@ -725,7 +725,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   furnish(rooms, kits);
   decay(rooms, kits);
   buildShutters(outdoors, windows, outline);
-  buildExterior(outdoors, outline);
+  buildExterior(outdoors, outline, [...windows, { x: doorway.x, z: doorway.z, width: frontDoor.width }]);
   // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
   const fence = new Kit(scene, finishes, hiddenBox);
   buildFence(fence);

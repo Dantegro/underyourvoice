@@ -85,7 +85,8 @@ export function buildYard(k: Kit) {
 
   // A barrow left where it was put down, and a spade.
   k.place([8.2, GROUND, 8.4], 0.8, () => {
-    k.solid("barrow", [-0.3, 0, -0.6], [0.3, 0.8, 0.6]);
+    // In slices along it, since it's at an angle: one box would be twice its size.
+    for (let z = -0.6; z < 0.59; z += 0.3) k.solid("barrow", [-0.3, 0, z], [0.3, 0.8, z + 0.3]);
     k.place([0, 0.35, 0], 0, () => k.box("shiny", [-0.3, 0, -0.45], [0.3, 0.2, 0.4], "#3f3630"), 0.2);
     k.rod("shiny", [-0.04, 0.18, 0.6], [0.04, 0.18, 0.6], 0.36, "#191919", 0.36, 18);
     for (const x of [-0.24, 0.24]) k.rod("wood", [x, 0.2, 0.55], [x, 0.5, -0.95], 0.045, "#4d4030");
@@ -130,10 +131,16 @@ export function buildShutters(k: Kit, windows: WindowSpec[], { main, rear, wing 
   // lo..hi is the stretch of wall along the axis, so a vine never grows past a corner into the air.
   const vine = (along: "x" | "z", face: number, out: number, start: number, lo: number, hi: number) => {
     const at = (p: number, y: number, d = 0.015): Vec => (along === "x" ? [p, y, face + out * d] : [face + out * d, y, p]);
+    // It stops short of the windows in this wall and their shutters, where there's nothing to climb.
+    const gaps = windows
+      .filter((w) => (along === "x" ? w.inward.z !== 0 && Math.abs(w.z - face) < 0.4 : w.inward.x !== 0 && Math.abs(w.x - face) < 0.4))
+      .map((w) => ({ middle: along === "x" ? w.x : w.z, half: w.width / 2 + 0.5, sill: w.sill - 0.12, top: w.top + 0.12 }));
+    const isOver = (p: number, y: number) => gaps.some((g) => Math.abs(p - g.middle) < g.half && y > g.sill && y < g.top);
     const grow = (p: number, y: number, aim: number, left: number, width: number) => {
       while (left > 0 && y < 2.8) {
         aim += rand(-0.5, 0.5);
         const [p2, y2] = [Math.min(hi, Math.max(lo, p + Math.sin(aim) * 0.13)), y + Math.cos(aim) * 0.13];
+        if (isOver(p2, y2)) break;
         k.rod("matte", at(p, y), at(p2, Math.min(2.85, y2)), width, "#1d1a14", width * 0.95, 4);
         // Flat, since there are hundreds of them.
         if (Math.random() < 0.7) {

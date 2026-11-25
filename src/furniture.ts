@@ -259,7 +259,9 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   const w = width / 2;
   const arm = 0.16;
   k.solid(name, [-w, 0, 0], [w, 0.42, depth]);
-  k.solid(name, [-w, 0.42, 0], [w, 0.8, 0.22]);
+  // The back in slices, so that turned at an angle its box doesn't reach out over the seat.
+  const slices = Math.ceil(width / 0.2);
+  for (let i = 0; i < slices; i++) k.solid(name, [-w + (width * i) / slices, 0.42, 0], [-w + (width * (i + 1)) / slices, 0.8, 0.22]);
   for (const x of [-w, w - arm]) k.solid(name, [x, 0.42, 0.22], [x + arm, 0.6, depth]);
   // Inset from the arms and each other, so no two faces share a plane and flicker.
   k.box("cloth", [-w + 0.02, 0.12, 0.02], [w - 0.02, 0.3, depth - 0.02], shade(color, 0.75));
@@ -317,7 +319,7 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
   k.box("wood", [-w + 0.002, 0.5, 0.015], [w - 0.002, 1.1, 0.05], "#3d2a1e");
   k.box("wood", [-w, 1.08, 0], [w, 1.15, 0.065], "#4a3425");
   k.box("wood", [-w + 0.002, 0.3, length - 0.05], [w - 0.002, 0.68, length - 0.02], "#3d2a1e");
-  for (const x of [-w, w - 0.03]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.054], "#3d2a1e");
+  for (const x of [-w + 0.003, w - 0.033]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.054], "#3d2a1e");
   k.box("cloth", [-w + 0.03, 0.28, 0.06], [w - 0.03, height, length - 0.06], "#8f8873");
   // Covers thrown back, showing the sheet and what's on it.
   k.flat("mark", MARK.stain, [0.1, height + 0.004, length * 0.3], 0.7, 0.5);
@@ -418,7 +420,7 @@ export function framed(k: Kit, cell: number, x: number, y: number, width: number
     };
     if (finish === "art") return k.hang(finish, cell, width, height, draw);
     draw(k);
-    k.notePicture(finish, cell, width, height);
+    k.notePicture(finish, cell, width, height, finish === "mirror" && isGilt ? b + 0.13 : undefined);
   }, 0, Math.random() < 0.3 ? rand(-0.09, 0.09) : rand(-0.015, 0.015));
 }
 

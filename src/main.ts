@@ -262,9 +262,10 @@ function simulate(dt: number) {
   for (const door of world.doors) door.update(dt);
   world.frontDoor.update(dt);
   for (const window of world.windows) window.update(dt);
+  // Before the items, which expect whatever's hinged to be where it is this frame.
+  for (const openable of world.openables) openable.update(dt);
   for (const item of world.items) item.update(dt);
   for (const lamp of world.switches) lamp.update(dt);
-  for (const openable of world.openables) openable.update(dt);
   weather.update(dt);
   movers.update(dt);
   ghost.update(dt);

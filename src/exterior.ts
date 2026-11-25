@@ -22,7 +22,7 @@ export const FENCE = { minX: -18.15, maxX: 15.15, minZ: -8.65, maxZ: 22.65 };
 export const ATTIC = { x: 0, y: 3.32, z: -0.345, width: 0.86, height: 1.05 };
 
 /** The outside of the house, and what stands close to it. */
-export function buildExterior(k: Kit, { main, rear, wing }: Outline) {
+export function buildExterior(k: Kit, { main, rear, wing }: Outline, openings: { x: number; z: number; width: number }[]) {
   /**
    * Gabled roof over a middle point, its ridge along local x. `gables` are the ends that show, as 1 and -1, and `eaves` the sides
    * that hang over, with +z first. One that meets another roof mustn't, or it would come through the ceiling there.
@@ -91,14 +91,18 @@ export function buildExterior(k: Kit, { main, rear, wing }: Outline) {
     for (const [y, roll] of [[0.14, 0.12], [-0.1, -0.2]]) k.place([0, y, 0.06], 0, () => k.box("wood", [-0.44, -0.07, 0], [0.44, 0.07, 0.025], "#5c5548"), 0, roll);
   });
 
-  // Damp, up from the ground.
-  for (let i = 0; i < 26; i++) {
+  // Damp, up from the ground. Never across a doorway or window, where there's no wall for it to be on, nor under shutters.
+  const isOnWall = (x: number, z: number, size: number) =>
+    openings.every((o) => Math.hypot(o.x - x, o.z - z) > o.width / 2 + 0.5 + size / 2);
+  for (let i = 0, tries = 0; i < 26 && tries < 200; tries++) {
     const size = rand(0.7, 1.5);
     const [x, z, yaw] = pick([
       [rand(-4.4, 6), -0.205, Math.PI], [rand(rear.minX + 0.8, rear.maxX - 0.8), rear.maxZ + 0.005, 0], [6.705, rand(0.7, 9.6), Math.PI / 2],
       [-9.605, rand(5.2, wing.maxZ - 0.8), -Math.PI / 2], [-5.205, rand(0.7, 3.7), -Math.PI / 2],
     ]);
+    if (!isOnWall(x, z, size)) continue;
     k.place([x, 0, z], yaw, () => k.picture("mark", MARK.mold, [0, GROUND + size * 0.4, 0], size, size, rand(-0.4, 0.4)));
+    i++;
   }
 
   // Boards over the corners and along the eaves.

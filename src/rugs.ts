@@ -152,8 +152,16 @@ export function drawRugs(c: Ctx, w: number, h: number) {
   });
 }
 
+/** The top of a rug, what's put down on one rests on. */
+export const RUG_TOP = 0.0118;
+/** Where every rug lies, in the world. Rugs are only ever laid square to the walls. */
+export const RUGS: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+/** How high the floor is here: a rug's thickness over bare boards. */
+export const floorAt = (x: number, z: number) => (RUGS.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) ? RUG_TOP : 0);
+
 /** Lies on the floor between two corners, its ends fringed. Its pattern runs along its longer side. */
 export function rug(k: Kit, style: RugStyle, [x1, z1]: [number, number], [x2, z2]: [number, number]) {
+  RUGS.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2 });
   const [mx, mz] = [(x1 + x2) / 2, (z1 + z2) / 2];
   const turned = x2 - x1 > z2 - z1;
   const [w, d] = turned ? [(z2 - z1) / 2, (x2 - x1) / 2] : [(x2 - x1) / 2, (z2 - z1) / 2];
@@ -164,7 +172,7 @@ export function rug(k: Kit, style: RugStyle, [x1, z1]: [number, number], [x2, z2
     const pieces = style === "runner" ? Math.max(1, Math.round((d * 2) / REPEATS)) : 1;
     for (let i = 0; i < pieces; i++) {
       const from = -d + (d * 2 * i) / pieces;
-      k.sheet("rug", [-w, 0.0118, from], [w, 0.0118, from + (d * 2) / pieces], [u + 0.0012, 0.0012], [u + 0.2488, 0.9988]);
+      k.sheet("rug", [-w, RUG_TOP, from], [w, RUG_TOP, from + (d * 2) / pieces], [u + 0.0012, 0.0012], [u + 0.2488, 0.9988]);
     }
     for (const side of [-1, 1]) {
       for (let x = -w + 0.01; x < w - 0.005; x += 0.028) {

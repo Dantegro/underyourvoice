@@ -94,8 +94,8 @@ export class Runner {
     const swing = Math.sin(this.time * STRIDES) * SWINGS;
     this.legs[0].rotation.x = swing;
     this.legs[1].rotation.x = -swing;
-    if (!at) return;
-    const room = this.world.roomAt(at.position);
+    // Still lit by where it is while it fades, which may be past a doorway.
+    const room = this.world.roomAt(this.root.position);
     for (const mesh of this.meshes) lightIn(room, this.world.rooms, mesh);
   }
 }

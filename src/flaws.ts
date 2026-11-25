@@ -36,5 +36,6 @@ function addFlaw(s: Scene, room: Room, kind: Kind) {
   // Water comes in at the top, under the moulding.
   const y = kind === "tide" ? 2.61 - size / 2 : kind === "bare" ? pick([rand(0.7, 1), rand(1.9, 2.1)]) : rand(1.6, 1.9);
   const mark = kind === "bare" ? pick([MARK.bare, MARK.torn, MARK.torn]) : MARK[kind];
-  s.onWall(room, size * 0.7, size * 0.7, y, (k) => k.picture("mark", mark, [0, y, 0.0035], size, size, kind === "crack" ? rand(0, 6) : 0));
+  // As much room as the mark takes, turned: past 0.45 of its size from the middle there's nothing drawn.
+  s.onWall(room, size * 0.9, size * 0.9, y, (k) => k.picture("mark", mark, [0, y, 0.0035], size, size, kind === "crack" ? rand(0, 6) : 0));
 }
