@@ -1,6 +1,6 @@
 import type { Room, RoomName, Rooms } from "./house";
 import type { Kit, Vec } from "./kit";
-import { MARK, shade } from "./textures";
+import { shade } from "./textures";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -25,16 +25,12 @@ const PAPERS: Partial<Record<RoomName, string>> = {
 export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
   for (const room of Object.values(rooms)) {
     const k = kits.get(room)!;
-    if (room.name in PAPERS) peel(k, room, 7, PAPERS[room.name]!);
-    for (let i = 0; i < 3; i++) k.place([rand(room.minX + 0.6, room.maxX - 0.6), HEIGHT - 0.003 - i * 0.0006, rand(room.minZ + 0.6, room.maxZ - 0.6)], 0, () => k.picture("mark", pick([MARK.crack, MARK.mold, MARK.ring]), [0, 0, 0], 1.1, 1.1), Math.PI / 2);
+    if (room.name in PAPERS) peel(k, room, 2, PAPERS[room.name]!);
   }
 
-  hole(kits.get(rooms["back hall"])!, -3.9, 6.1, 0.42);
-  hole(kits.get(rooms["living room"])!, 5.5, 4.0, 0.5);
-  hole(kits.get(rooms.study)!, -2.0, 1.3, 0.45);
-  hole(kits.get(rooms.bedroom)!, -6.1, 9.3, 0.5);
+  // In two rooms, so that it's noticed in them.
+  hole(kits.get(rooms.study)!, -2.6, 1.3, 0.45);
   if (rooms["spare room"]) hole(kits.get(rooms["spare room"])!, -2.1, 14, 0.4);
-  if (rooms["dining room"]) hole(kits.get(rooms["dining room"])!, 3.9, 11, 0.34);
 
   // Leaves blown in under the front door.
   const hall = kits.get(rooms.hallway)!;
@@ -55,9 +51,8 @@ export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
   for (const [x, tall] of [[-7.5, 0.26], [-7.33, 0.2], [-7.05, 0.23]]) bedroom.place([x, 0.9, 9.86], Math.PI + rand(0.2, 0.5), () => doll(bedroom, tall));
 
   const kitchen = kits.get(rooms.kitchen)!;
-  for (const [x, z, drop] of [[2.65, 8.6, 0.62], [3.05, 8.85, 0.5], [2.75, 9.25, 0.7]]) hook(kitchen, x, z, drop);
   // Flies, where there was something.
-  for (let i = 0; i < 40; i++) kitchen.place([6.1 + rand(-0.25, 0.2), 0.901, 7.2 + rand(-1, 1)], rand(0, 3), () => kitchen.box("matte", [-0.0035, 0, -0.0025], [0.0035, 0.004, 0.0025], "#0a0908"));
+  for (let i = 0; i < 14; i++) kitchen.place([6.1 + rand(-0.25, 0.2), 0.901, 7.2 + rand(-1, 1)], rand(0, 3), () => kitchen.box("matte", [-0.0035, 0, -0.0025], [0.0035, 0.004, 0.0025], "#0a0908"));
 
   // Over the side of the tub, and long.
   const bath = kits.get(rooms.bathroom)!;
@@ -73,7 +68,6 @@ export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
 
   if (rooms["utility room"]) {
     const utility = kits.get(rooms["utility room"])!;
-    hole(utility, 2, 11.5, 0.28);
     for (let i = 0; i < 4; i++) {
       let from: Vec = [1.9 + i * 0.07, HEIGHT, 11.5 + rand(-0.1, 0.1)];
       for (let y = HEIGHT - 0.15; y > 2.0 + i * 0.1; y -= 0.15) {
@@ -203,20 +197,4 @@ export function doll(k: Kit, u: number, dress = pick(["#2d3340", "#40302f", "#3a
       if (Math.random() < 0.7) k.rod("cloth", [sx * 1.1, u * 0.2, sz * 1.1], [sx * 1.25 + rand(-0.01, 0.01), u * rand(-0.08, 0.08), sz * 1.2], u * 0.028, hair, u * 0.012, 5);
     }
   }, rand(-0.1, 0.15), rand(-0.3, 0.3));
-}
-
-/** A chain with a hook on the end. */
-function hook(k: Kit, x: number, z: number, drop: number) {
-  for (let y = HEIGHT; y > HEIGHT - drop; y -= 0.045) {
-    const turned = Math.round((HEIGHT - y) / 0.045) % 2;
-    for (const side of [-0.009, 0.009]) k.rod("shiny", [x + (turned ? side : 0), y, z + (turned ? 0 : side)], [x + (turned ? side : 0), y - 0.05, z + (turned ? 0 : side)], 0.006, "#3a3432", 0.006, 4);
-  }
-  const base = HEIGHT - drop;
-  let from: Vec = [x, base, z];
-  for (let i = 1; i <= 7; i++) {
-    const a = (i / 7) * Math.PI * 1.35;
-    const to: Vec = [x + 0.05 - Math.cos(a) * 0.05, base - 0.07 - Math.sin(a) * 0.05, z];
-    k.rod("shiny", from, to, 0.014, "#4a4340", 0.013 - i * 0.0012, 5);
-    from = to;
-  }
 }

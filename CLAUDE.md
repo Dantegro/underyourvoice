@@ -39,6 +39,8 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `?case=12345` makes the same house, ghost and past again. What's random while the visit is built comes from it, so nothing there may depend on timing. `?dev` shows the testing settings in a build.
 - Keys are only known to `controls.ts`. Use `controls.onPress` and `controls.label`, never a key's code or its letter in a prompt.
 - Static meshes have frozen world matrices. Anything built by a room's kit that should move has to be built on its own.
+- Big textures are painted in workers: `textures.ts`, `wallpaper.ts`, `rugs.ts` and `paintings.ts` may not import Babylon, and what's drawn there is asked for by name (`recipes.ts`). Their canvases aren't kept, so they can't be drawn on again: use `drawTexture` with `isKept`.
+- A texture that isn't ready changes which shader Babylon asks for. Anything that does adds to loading (`drawn.ts`).
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

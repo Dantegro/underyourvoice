@@ -252,5 +252,7 @@ export class Crossing implements Glimpse {
 /** The player has a clear look: near the middle of their view, and lit. */
 export function isLookedAt(world: World, head: Vector3, needsLight = true) {
   const { player } = world;
+  // Something held up to read is in the way.
+  if (world.finds.isReading) return false;
   return player.isFacing(head, SURE) && (!needsLight || world.roomAt(head).lit || player.isLighting(head)) && player.canSee(head);
 }

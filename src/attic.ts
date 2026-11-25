@@ -74,12 +74,12 @@ export class Attic {
   }
 
   update(dt: number) {
-    const { player, testimony, log } = this.world;
+    const { player, reading, testimony, log } = this.world;
     const indoors = this.world.isIndoors(player.position);
     if (this.wasIndoors && !indoors) {
       // Out again. If something they said in there was never theirs, it sees them off.
       const isStanding = testimony.calls.length > log.caught.length;
-      this.comesOn = this.roll(isStanding ? 1 : LEAVING, isStanding ? 0.2 : 1);
+      this.comesOn = reading.isDone ? Infinity : this.roll(isStanding ? 1 : LEAVING, isStanding ? 0.2 : 1);
       this.outside = 0;
     }
     this.wasIndoors = indoors;

@@ -1,7 +1,8 @@
-import { DynamicTexture, Scene, Texture, type StandardMaterial } from "./babylon";
+import { CELL, landscape, portrait, print } from "./paintings";
+import { bare, patch, torn } from "./wallpaper";
 
 type Ctx = CanvasRenderingContext2D;
-type Draw = (c: Ctx, w: number, h: number) => void;
+export type Draw = (c: Ctx, w: number, h: number) => void;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -11,54 +12,6 @@ export function shade(hex: string, by: number) {
   const part = (i: number) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * by)));
   return `#${[1, 3, 5].map((i) => part(i).toString(16).padStart(2, "0")).join("")}`;
 }
-
-export function drawTexture(scene: Scene, name: string, width: number, height: number, draw: Draw, alpha = false) {
-  const texture = new DynamicTexture(name, { width, height }, scene, true);
-  draw(texture.getContext() as Ctx, width, height);
-  texture.update();
-  texture.hasAlpha = alpha;
-  texture.wrapU = texture.wrapV = alpha ? Texture.CLAMP_ADDRESSMODE : Texture.WRAP_ADDRESSMODE;
-  texture.anisotropicFilteringLevel = 8;
-  return texture;
-}
-
-const BUMP_SIZE = 512;
-const SMALL_BUMP = 256;
-
-/** Gives a material's surface the relief its picture suggests: dark is low. */
-export function emboss(material: StandardMaterial, strength: number, n = BUMP_SIZE) {
-  const flat = material.diffuseTexture as DynamicTexture;
-  const source = flat.getContext().canvas as HTMLCanvasElement;
-  const scratch = new OffscreenCanvas(n, n).getContext("2d", { willReadFrequently: true })!;
-  scratch.drawImage(source, 0, 0, n, n);
-  const pixels = scratch.getImageData(0, 0, n, n);
-  const heights = new Float32Array(n * n);
-  for (let i = 0; i < heights.length; i++) heights[i] = (pixels.data[i * 4] * 0.3 + pixels.data[i * 4 + 1] * 0.6 + pixels.data[i * 4 + 2] * 0.1) / 255;
-  for (let y = 0; y < n; y++) {
-    const [row, above, below] = [y * n, ((y + n - 1) % n) * n, ((y + 1) % n) * n];
-    for (let x = 0; x < n; x++) {
-      const dx = (heights[row + ((x + 1) % n)] - heights[row + ((x + n - 1) % n)]) * strength;
-      const dy = (heights[below + x] - heights[above + x]) * strength;
-      const size = Math.sqrt(dx * dx + dy * dy + 1);
-      const i = (row + x) * 4;
-      pixels.data[i] = 127.5 - (dx / size) * 127.5;
-      pixels.data[i + 1] = 127.5 + (dy / size) * 127.5;
-      pixels.data[i + 2] = 127.5 + 127.5 / size;
-      pixels.data[i + 3] = 255;
-    }
-  }
-  const bump = new DynamicTexture(`${material.name}-bump`, { width: n, height: n }, material.getScene(), true);
-  (bump.getContext() as Ctx).putImageData(pixels, 0, 0);
-  bump.update();
-  bump.wrapU = bump.wrapV = Texture.WRAP_ADDRESSMODE;
-  bump.uScale = flat.uScale;
-  bump.vScale = flat.vScale;
-  bump.anisotropicFilteringLevel = 8;
-  material.bumpTexture = bump;
-}
-
-/** The same for what's only seen small, or has little to it. */
-export const embossLightly = (material: StandardMaterial, strength: number) => emboss(material, strength, SMALL_BUMP);
 
 /** A flashlight's beam as it falls on a wall: a hot middle, a ring where the reflector doubles up, and spill with flaws in it. */
 export function drawBeam(c: Ctx, w: number, h: number) {
@@ -81,7 +34,7 @@ export function drawBeam(c: Ctx, w: number, h: number) {
 }
 
 /** A soft round patch. Drawn again past the side edges, so the texture still tiles sideways. */
-function blotch(c: Ctx, w: number, x: number, y: number, rx: number, ry: number, rgb: string, strength: number) {
+export function blotch(c: Ctx, w: number, x: number, y: number, rx: number, ry: number, rgb: string, strength: number) {
   for (const dx of [-w, 0, w]) {
     c.save();
     c.translate(x + dx, y);
@@ -95,14 +48,14 @@ function blotch(c: Ctx, w: number, x: number, y: number, rx: number, ry: number,
   }
 }
 
-function speckle(c: Ctx, w: number, h: number, count: number, strength: number, size = 2) {
+export function speckle(c: Ctx, w: number, h: number, count: number, strength: number, size = 2) {
   for (let i = 0; i < count; i++) {
     c.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${rand(0, strength)})` : `rgba(255,255,255,${rand(0, strength * 0.7)})`;
     c.fillRect(rand(0, w), rand(0, h), rand(1, size), rand(1, size));
   }
 }
 
-function crack(c: Ctx, x: number, y: number, angle: number, length: number, width: number, color: string) {
+export function crack(c: Ctx, x: number, y: number, angle: number, length: number, width: number, color: string) {
   c.strokeStyle = color;
   c.lineWidth = width;
   c.beginPath();
@@ -125,176 +78,76 @@ function crack(c: Ctx, x: number, y: number, angle: number, length: number, widt
   c.stroke();
 }
 
-/** One motif of an old woven paper: an urn of leaves inside a frame of stems, around the origin. */
-function damask(c: Ctx, w: number, h: number, dark: string, light: string) {
-  const leaf = (x: number, y: number, angle: number, length: number, width: number, color: string) => {
-    c.save();
-    c.translate(x * w, y * h);
-    c.rotate(angle);
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(width * w, -length * h * 0.45, 0, -length * h);
-    c.quadraticCurveTo(-width * w, -length * h * 0.45, 0, 0);
-    c.fill();
-    c.restore();
-  };
-  c.strokeStyle = dark;
-  c.lineWidth = Math.max(1.5, w * 0.022);
-  for (const side of [-1, 1]) {
-    c.beginPath();
-    c.moveTo(0, h * 0.62);
-    c.bezierCurveTo(side * w * 0.52, h * 0.4, side * w * 0.5, -h * 0.34, 0, -h * 0.62);
-    c.stroke();
-    for (const [y, x] of [[0.34, 0.31], [0, 0.39], [-0.34, 0.31]]) {
-      leaf(side * x, y, side * 0.7, 0.17, 0.07, dark);
-      leaf(side * x, y, side * 2.3, 0.13, 0.055, dark);
-    }
-    leaf(0, 0.2, side * 1.15, 0.32, 0.1, dark);
-    leaf(0, 0.12, side * 0.62, 0.36, 0.09, dark);
-    leaf(0, 0.26, side * 1.95, 0.2, 0.08, dark);
-  }
-  leaf(0, 0.14, 0, 0.5, 0.13, dark);
-  leaf(0, 0.06, 0, 0.3, 0.06, light);
-  leaf(0, 0.3, Math.PI, 0.18, 0.08, dark);
-}
-
-export type WallStyle = "stripes" | "damask" | "floral" | "paint" | "plaster" | "tile";
-
-/** Covers 3 m along the wall and its whole height, so damp can rise from the floor and run down from the ceiling. */
-export function drawWall(style: WallStyle, base: string): Draw {
-  return (c, w, h) => {
-    c.fillStyle = base;
-    c.fillRect(0, 0, w, h);
-    if (style === "stripes") {
-      const step = w / 24;
-      for (let i = 0; i < 24; i++) {
-        c.fillStyle = shade(base, i % 2 ? 0.8 : 1.04);
-        c.fillRect(i * step, 0, step, h);
-        c.fillStyle = shade(base, 0.62);
-        c.fillRect(i * step, 0, 2, h);
-      }
-    }
-    if (style === "damask" || style === "floral") {
-      const [cols, rows] = style === "damask" ? [9, 6] : [12, 12];
-      const size = w / cols;
-      for (let row = -1; row <= rows; row++) {
-        for (let col = -1; col <= cols; col++) {
-          c.save();
-          c.translate((col + 0.5 + (row % 2 ? 0.5 : 0)) * size, (row + 0.5) * (h / rows));
-          if (style === "damask") {
-            damask(c, size, h / rows, shade(base, 0.8), shade(base, 1.08));
-          } else {
-            const petal = pick([shade(base, 0.72), "#7a5a56", "#66604c"]);
-            for (let i = 0; i < 5; i++) {
-              c.rotate((Math.PI * 2) / 5);
-              c.fillStyle = petal;
-              c.globalAlpha = 0.6;
-              c.beginPath();
-              c.ellipse(0, size * 0.1, size * 0.06, size * 0.1, 0, 0, 7);
-              c.fill();
-            }
-            c.globalAlpha = 0.5;
-            c.strokeStyle = "#4d5442";
-            c.lineWidth = 2;
-            c.beginPath();
-            c.moveTo(0, 0);
-            c.quadraticCurveTo(size * 0.2, size * 0.2, size * 0.1, size * 0.45);
-            c.stroke();
-          }
-          c.restore();
-        }
-      }
-    }
-    if (style === "tile") {
-      const top = h * 0.46;
-      const size = w / 20;
-      c.fillStyle = "#4b4a42";
-      c.fillRect(0, top, w, h);
-      for (let y = top; y < h; y += size) {
-        for (let x = 0; x < w; x += size) {
-          c.fillStyle = Math.random() < 0.03 ? "#3f3d36" : shade("#98a096", rand(0.84, 1.04));
-          c.fillRect(x + 1.5, y + 1.5, size - 3, size - 3);
-        }
-      }
-      c.fillStyle = "#3d4c48";
-      c.fillRect(0, top - 14, w, 14);
-    }
-    if (style === "plaster" || style === "paint" || style === "tile") {
-      for (let i = 0; i < 4; i++) crack(c, rand(0, w), rand(0, h * 0.4), rand(0.6, 2.5), rand(120, 380), 1.8, "rgba(25,22,18,0.6)");
-    }
-
-    // Seams and lifted strips of paper.
-    if (style === "stripes" || style === "damask" || style === "floral") {
-      for (let x = w / 6; x <= w; x += w / 6) {
-        c.fillStyle = "rgba(20,16,12,0.25)";
-        c.fillRect(x - 1, 0, 2, h);
-      }
-      for (let i = 0; i < 3; i++) {
-        const x = (Math.floor(rand(0, 6)) * w) / 6;
-        const y = pick([0, rand(h * 0.1, h * 0.5)]);
-        const length = rand(60, 260);
-        const width = rand(14, 46);
-        c.fillStyle = "#5d574c";
-        c.beginPath();
-        c.moveTo(x, y);
-        for (let t = 0; t <= 1; t += 0.12) c.lineTo(x + width * (1 - t) + rand(-6, 6), y + t * length);
-        c.lineTo(x, y + length);
-        c.fill();
-        c.strokeStyle = "rgba(230,220,200,0.3)";
-        c.stroke();
-      }
-    }
-
-    for (let i = 0; i < 14; i++) blotch(c, w, rand(0, w), rand(0, h), rand(60, 240), rand(60, 240), "22,18,12", rand(0.04, 0.16));
-    // Runs from the ceiling.
-    for (let i = 0; i < 16; i++) {
-      const x = rand(0, w);
-      const length = rand(0.08, 0.5) * h;
-      const g = c.createLinearGradient(0, 0, 0, length);
-      g.addColorStop(0, `rgba(34,24,12,${rand(0.15, 0.45)})`);
-      g.addColorStop(1, "rgba(34,24,12,0)");
-      c.fillStyle = g;
-      c.fillRect(x, 0, rand(3, 26), length);
-    }
-    // Damp at the bottom, grime at the top.
-    for (let i = 0; i < 12; i++) blotch(c, w, rand(0, w), h, rand(80, 200), rand(40, 190), "16,18,12", rand(0.2, 0.5));
-    for (let i = 0; i < 8; i++) blotch(c, w, rand(0, w), 0, rand(80, 260), rand(20, 100), "18,14,8", rand(0.2, 0.5));
-    speckle(c, w, h, 5000, 0.12);
-  };
-}
-
 /** 2 m square. */
 export function drawPlanks(base: string): Draw {
   return (c, w, h) => {
-    const rows = 16;
+    const rows = 14;
     const size = h / rows;
     for (let row = 0; row < rows; row++) {
       let x = -rand(0, w * 0.5);
       const start = x;
+      const top = row * size;
       while (x < start + w) {
         const length = Math.min(rand(0.35, 0.6) * w, start + w - x);
-        const tone = shade(base, rand(0.74, 1.12));
+        const tone = shade(base, rand(0.83, 1.08));
+        // Its grain: lines that bend around a knot, if there is one.
+        const knots = Math.random() < 0.45 ? [[rand(0.15, 0.85) * length, rand(0.25, 0.75) * size, rand(5, 11)]] : [];
+        const lines = Array.from({ length: 15 }, (_, i) => ({ y: ((i + rand(0.1, 0.9)) / 15) * size, color: `rgba(${pick(["0,0,0", "0,0,0", "255,214,160"])},${rand(0.03, 0.13)})`, thick: rand(0.6, 2.2), sway: rand(-3, 3), turn: rand(0, 6) }));
         for (const dx of [0, w]) {
-          c.fillStyle = tone;
-          c.fillRect(x + dx, row * size, length, size);
-          c.fillStyle = "rgba(0,0,0,0.65)";
-          c.fillRect(x + dx, row * size, 2, size);
-          for (const end of [8, length - 8]) {
-            for (const side of [0.25, 0.75]) c.fillRect(x + dx + end, (row + side) * size, 3, 3);
+          c.save();
+          c.beginPath();
+          c.rect(x + dx, top, length, size);
+          c.clip();
+          const g = c.createLinearGradient(0, top, 0, top + size);
+          g.addColorStop(0, shade(tone, 0.86));
+          g.addColorStop(0.2, tone);
+          g.addColorStop(0.85, shade(tone, 1.04));
+          g.addColorStop(1, shade(tone, 0.78));
+          c.fillStyle = g;
+          c.fillRect(x + dx, top, length, size);
+          for (const { y, color, thick, sway, turn } of lines) {
+            c.strokeStyle = color;
+            c.lineWidth = thick;
+            c.beginPath();
+            for (let p = 0; p <= length; p += 14) {
+              let off = Math.sin(p * 0.012 + turn) * sway;
+              for (const [kx, ky, r] of knots) off += Math.sign(y - ky || 1) * r * 1.5 * Math.exp(-(((p - kx) / (r * 3.4)) ** 2)) * Math.exp(-Math.abs(y - ky) / (r * 2));
+              c.lineTo(x + dx + p, top + y + off);
+            }
+            c.stroke();
+          }
+          for (const [kx, ky, r] of knots) for (let k = 4; k > 0; k--) blotch(c, w * 9, x + dx + kx, top + ky, r * 0.42 * k, r * 0.3 * k, "12,7,4", 0.4);
+          c.fillStyle = "rgba(0,0,0,0.75)";
+          c.fillRect(x + dx, top, 2.5, size);
+          c.restore();
+          // Nails, and what they've bled.
+          for (const end of [9, length - 11]) {
+            for (const side of [0.24, 0.76]) {
+              blotch(c, w * 9, x + dx + end + 1.5, top + side * size + 1.5, 7, 5, "20,10,6", 0.28);
+              c.fillStyle = "rgba(6,5,4,0.9)";
+              c.fillRect(x + dx + end, top + side * size, 3, 3);
+            }
           }
         }
         x += length;
       }
-      for (let i = 0; i < 22; i++) {
-        c.fillStyle = `rgba(${pick(["0,0,0", "255,220,170"])},${rand(0.02, 0.12)})`;
-        c.fillRect(rand(-100, w), (row + rand(0.05, 0.9)) * size, rand(80, 420), rand(1, 2));
-      }
-      c.fillStyle = "rgba(0,0,0,0.7)";
-      c.fillRect(0, row * size, w, 2);
+      c.fillStyle = "rgba(0,0,0,0.8)";
+      c.fillRect(0, top, w, 2.5);
+      c.fillStyle = "rgba(255,225,180,0.07)";
+      c.fillRect(0, top + 2.5, w, 1.5);
     }
-    for (let i = 0; i < 9; i++) blotch(c, w, rand(0, w), rand(0, h), rand(50, 200), rand(50, 200), "10,7,4", rand(0.1, 0.35));
-    speckle(c, w, h, 3000, 0.16);
+    for (let i = 0; i < 11; i++) blotch(c, w, rand(0, w), rand(0, h), rand(50, 200), rand(50, 200), "10,7,4", rand(0.1, 0.35));
+    // Scuffed.
+    for (let i = 0; i < 26; i++) {
+      c.strokeStyle = `rgba(${pick(["210,190,150", "12,8,5"])},${rand(0.03, 0.14)})`;
+      c.lineWidth = rand(0.6, 1.8);
+      const [x, y] = [rand(0, w), rand(0, h)];
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + rand(-30, 30), y + rand(-30, 30), x + rand(-90, 90), y + rand(-60, 60));
+      c.stroke();
+    }
+    speckle(c, w, h, 3000, 0.14);
   };
 }
 
@@ -306,8 +159,32 @@ export function drawFloorTiles(count: number, a: string, b: string): Draw {
     c.fillRect(0, 0, w, h);
     for (let y = 0; y < count; y++) {
       for (let x = 0; x < count; x++) {
+        const [left, top] = [x * size, y * size];
+        c.save();
+        c.beginPath();
+        c.rect(left + 1.5, top + 1.5, size - 3, size - 3);
+        c.clip();
         c.fillStyle = Math.random() < 0.02 ? "#2b2822" : shade((x + y) % 2 ? a : b, rand(0.85, 1.08));
-        c.fillRect(x * size + 1.5, y * size + 1.5, size - 3, size - 3);
+        c.fillRect(left, top, size, size);
+        // Marbled, in places, and worn pale in the middle.
+        for (let i = 0; i < 3; i++) crack(c, left + rand(0, size), top + rand(0, size), rand(0, 6), size * rand(0.5, 1.2), rand(0.5, 0.8), `rgba(${pick(["0,0,0", "235,225,200"])},${rand(0.04, 0.16)})`);
+        blotch(c, w * 9, left + size / 2, top + size / 2, size * 0.5, size * 0.5, "220,210,185", 0.07);
+        for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) blotch(c, w * 9, left + cx * size, top + cy * size, size * 0.4, size * 0.4, "14,11,7", 0.2);
+        c.restore();
+        c.fillStyle = "rgba(255,250,235,0.1)";
+        c.fillRect(left + 2, top + 2, size - 4, 1.4);
+        c.fillStyle = "rgba(0,0,0,0.3)";
+        c.fillRect(left + 2, top + size - 4, size - 4, 1.6);
+        // A corner gone.
+        if (Math.random() < 0.025) {
+          c.fillStyle = "#1a1814";
+          c.beginPath();
+          c.moveTo(left, top);
+          c.lineTo(left + size * rand(0.15, 0.4), top);
+          c.lineTo(left + size * rand(0.05, 0.15), top + size * rand(0.05, 0.15));
+          c.lineTo(left, top + size * rand(0.15, 0.4));
+          c.fill();
+        }
       }
     }
     for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(60, 260), 1.6, "rgba(10,8,6,0.7)");
@@ -338,12 +215,31 @@ export function drawSiding(base: string): Draw {
       g.addColorStop(1, shade(base, rand(1, 1.1)));
       c.fillStyle = g;
       c.fillRect(0, row * size, w, size);
-      // Flaked paint.
-      for (let i = 0; i < 10; i++) {
-        c.fillStyle = `rgba(60,48,36,${rand(0.2, 0.7)})`;
+      // Flaked paint, and the wood under it.
+      for (let i = 0; i < 6; i++) {
+        const [x, y, rx, ry] = [rand(0, w), (row + rand(0.2, 1)) * size, rand(3, 34), rand(1.5, 7)];
+        c.fillStyle = `rgba(62,54,44,${rand(0.2, 0.6)})`;
         c.beginPath();
-        c.ellipse(rand(0, w), (row + rand(0.2, 1)) * size, rand(3, 40), rand(1, 6), 0, 0, 7);
+        c.ellipse(x, y, rx, ry, 0, 0, 7);
         c.fill();
+        c.fillStyle = "rgba(96,84,66,0.5)";
+        for (let k = 0; k < 3; k++) c.fillRect(x - rx * rand(0.2, 0.7), y + rand(-ry, ry) * 0.6, rx * rand(0.4, 1), 1);
+      }
+      for (let i = 0; i < 26; i++) {
+        c.fillStyle = `rgba(0,0,0,${rand(0.03, 0.1)})`;
+        c.fillRect(rand(0, w), row * size + rand(0, size), rand(20, 160), rand(0.6, 1.4));
+      }
+      // Where each length of board ends, and its nails, weeping.
+      const joint = rand(0, w);
+      c.fillStyle = "rgba(0,0,0,0.6)";
+      c.fillRect(joint, row * size, 2, size);
+      for (const x of [joint - 7, joint + 7, joint + w / 2]) {
+        const at = ((x % w) + w) % w;
+        const g = c.createLinearGradient(0, (row + 0.7) * size, 0, (row + 2) * size);
+        g.addColorStop(0, "rgba(74,38,18,0.6)");
+        g.addColorStop(1, "rgba(74,38,18,0)");
+        c.fillStyle = g;
+        c.fillRect(at, (row + 0.7) * size, 3, size * 1.2);
       }
     }
     for (let i = 0; i < 12; i++) blotch(c, w, rand(0, w), rand(0.2, 0.8) * h, rand(60, 200), rand(30, 130), "30,32,26", rand(0.06, 0.16));
@@ -381,10 +277,21 @@ export function drawShingles(c: Ctx, w: number, h: number) {
   const rows = 16;
   for (let row = 0; row < rows; row++) {
     for (let i = -1; i < 12; i++) {
-      c.fillStyle = shade("#3c3d42", rand(0.6, 1.1));
-      c.fillRect((i + (row % 2 ? 0.5 : 0)) * (w / 12) + 1, (row * h) / rows + 2, w / 12 - 2, h / rows - 2);
+      const [x, y, tall] = [(i + (row % 2 ? 0.5 : 0)) * (w / 12) + 1, (row * h) / rows + 2, h / rows - 2 + rand(-3, 2)];
+      c.fillStyle = shade("#3c3d42", rand(0.55, 1.15));
+      c.fillRect(x, y, w / 12 - 2, tall);
+      c.fillStyle = "rgba(255,255,255,0.06)";
+      c.fillRect(x, y + tall - 3, w / 12 - 2, 1.5);
+      c.fillStyle = "rgba(0,0,0,0.3)";
+      c.fillRect(x, y, w / 12 - 2, 4);
+      if (Math.random() < 0.05) {
+        c.fillStyle = "#0b0b0d";
+        c.fillRect(x, y, w / 12 - 2, tall);
+      }
     }
   }
+  // Moss, where the water sits.
+  for (let i = 0; i < 20; i++) blotch(c, w, rand(0, w), rand(0, h), rand(8, 40), rand(5, 18), pick(["38,46,24", "28,34,20", "14,14,16"]), rand(0.3, 0.7));
   speckle(c, w, h, 4000, 0.25);
 }
 
@@ -394,8 +301,21 @@ export function drawBricks(c: Ctx, w: number, h: number) {
   const rows = 14;
   for (let row = 0; row < rows; row++) {
     for (let i = -1; i < 5; i++) {
-      c.fillStyle = shade("#6b4236", rand(0.55, 1.1));
-      c.fillRect((i + (row % 2 ? 0.5 : 0)) * (w / 5) + 3, (row * h) / rows + 3, w / 5 - 6, h / rows - 6);
+      const [x, y, bw, bh] = [(i + (row % 2 ? 0.5 : 0)) * (w / 5) + 3, (row * h) / rows + 3, w / 5 - 6, h / rows - 6];
+      const tone = shade(pick(["#6b4236", "#6b4236", "#5a3a34", "#74503e"]), rand(0.55, 1.1));
+      const g = c.createLinearGradient(0, y, 0, y + bh);
+      g.addColorStop(0, shade(tone, 1.14));
+      g.addColorStop(0.7, tone);
+      g.addColorStop(1, shade(tone, 0.7));
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(x, y, bw, bh, 4);
+      c.fill();
+      for (let k = 0; k < 7; k++) {
+        c.fillStyle = `rgba(${pick(["0,0,0", "190,150,120"])},${rand(0.06, 0.25)})`;
+        c.fillRect(x + rand(0, bw - 6), y + rand(0, bh - 4), rand(2, 12), rand(1, 5));
+      }
+      if (Math.random() < 0.12) crack(c, x + rand(0, bw), y + rand(0, bh), rand(0, 6), rand(20, 60), 1, "rgba(10,8,6,0.8)");
     }
   }
   for (let i = 0; i < 6; i++) blotch(c, w, rand(0, w), rand(0, h), rand(40, 140), rand(40, 140), "0,0,0", 0.4);
@@ -456,10 +376,10 @@ export function drawWear(c: Ctx, w: number, h: number) {
 }
 
 /** Pictures and printed things. Cells are numbered across, then down. */
-export const ART_GRID = { columns: 8, rows: 4 };
+export const ART_GRID = { columns: 8, rows: 6 };
 export const ART = {
-  portraits: [0, 1, 2, 3, 4, 5],
-  landscapes: [6, 7],
+  portraits: [0, 1, 2, 3, 4, 5, 28, 29],
+  landscapes: [6, 7, 30, 31, 32, 33],
   drawings: [8, 9, 10, 11],
   papers: [12, 13],
   map: 14,
@@ -471,130 +391,33 @@ export const ART = {
   typed: 20,
   ash: 21,
   /** Each portrait with nobody in it. */
-  empties: [22, 23, 24, 25, 26, 27],
+  empties: [22, 23, 24, 25, 26, 27, 34, 35],
+  /** Prints, and what's kept under glass. */
+  prints: [36, 37, 38, 39, 40, 41, 42, 43],
 };
 
-/** Those who sat for the portraits. One's was spoiled by damp. */
-const SITTERS = [
-  { kind: "man", skin: "#8d7a62", hair: "#1d1712", clothes: "#14120f" },
-  { kind: "woman", skin: "#97866f", hair: "#241a12", clothes: "#1b1620" },
-  { kind: "old", skin: "#8a7a68", hair: "#6a665c", clothes: "#17130f" },
-  { kind: "widow", skin: "#8f8474", hair: "#141210", clothes: "#0d0c0c" },
-  { kind: "spoiled", skin: "#8d7a62", hair: "#2a2118", clothes: "#1a140f" },
-  { kind: "child", skin: "#9a8a74", hair: "#3a2a1a", clothes: "#2a2320" },
-] as const;
+/** What a cell is drawn in, however large it's shown. */
+const DRAWN = 256;
 
-/** One of them, lit from the left. */
-function sitter(c: Ctx, size: number, n: number) {
-  const { kind, skin, hair, clothes } = SITTERS[n];
-  const at = (x: number, y: number, rx: number, ry: number, rgb: string, strength: number) => blotch(c, size * 4, x * size, y * size, rx * size, ry * size, rgb, strength);
-  const shape = (points: [number, number][], color: string) => {
-    c.fillStyle = color;
-    c.beginPath();
-    points.forEach(([x, y], i) => {
-      if (i === 0) return c.moveTo(x * size, y * size);
-      const [px, py] = points[i - 1];
-      c.quadraticCurveTo(px * size, py * size, ((px + x) / 2) * size, ((py + y) / 2) * size);
-    });
-    c.closePath();
-    c.fill();
-  };
-  const oval = (x: number, y: number, rx: number, ry: number, color: string) => {
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(x * size, y * size, rx * size, ry * size, 0, 0, 7);
-    c.fill();
-  };
-  const isChild = kind === "child";
-  const isMan = kind === "man" || kind === "old" || kind === "spoiled";
-  const scale = isChild ? 0.86 : 1;
-  const [x0, y0] = [0.5 + rand(-0.012, 0.012), isChild ? 0.53 : 0.45];
-  /** Around the middle of the face. */
-  const X = (x: number) => x0 + x * scale;
-  const Y = (y: number) => y0 + y * scale;
+/** What's in the papers, and in letters. None of it says who, what or where. */
+const COLUMNS = "in the matter of the lane the council has nothing to add and will not be drawn further a correspondent writes that the lamps were lit again though none had been paid for the weather is expected to hold the weather did not hold it was said to have been heard as far as the road and by those who were asleep nobody has come forward nobody was asked the usual service will be held on the usual day for the usual reasons".split(" ");
+const HEADLINES = ["NO CHANGE AT THE LANE", "LAMPS SEEN AGAIN", "COUNCIL SAYS NOTHING", "ROAD TO STAY SHUT"];
+const TYPED = ["Sir,", "I write again about the noise.", "You say there can be none.", "I have moved my bed.", "It has been moved back.", "I enclose the last of it.", "Please do not send anyone", "after dark. They are let in,", "and then we have to", "explain. I have not slept", "and am told that I have.", "I remain", "I remain", "I remain"];
 
-  const wide = kind === "woman" || isChild ? 0.3 : 0.37;
-  shape([[X(-0.08), Y(0.2)], [X(-0.2), Y(0.28)], [X(-wide), Y(0.36)], [X(-wide - 0.06), 1.1], [X(wide + 0.06), 1.1], [X(wide + 0.02), Y(0.4)], [X(0.22), Y(0.29)], [X(0.08), Y(0.2)], [X(-0.08), Y(0.2)]], clothes);
-  at(X(-0.2), Y(0.46), 0.14, 0.2, "150,130,100", 0.16);
-  at(X(0.25), Y(0.5), 0.2, 0.3, "0,0,0", 0.5);
-  if (kind === "woman" || kind === "widow") oval(X(0), Y(0.04), 0.168 * scale, 0.2 * scale, hair);
-  oval(X(0), Y(0.18), 0.062 * scale, 0.12 * scale, shade(skin, 0.5));
-
-  // Head, then its planes.
-  shape([[X(0), Y(-0.21)], [X(-0.11), Y(-0.19)], [X(-0.135), Y(-0.06)], [X(-0.125), Y(0.06)], [X(-0.085), Y(0.155)], [X(0), Y(0.205)], [X(0.085), Y(0.155)], [X(0.125), Y(0.06)], [X(0.135), Y(-0.06)], [X(0.11), Y(-0.19)], [X(0), Y(-0.21)]], skin);
-  at(X(0.1), Y(0.02), 0.11, 0.24, "14,9,6", 0.75);
-  at(X(-0.055), Y(-0.1), 0.06, 0.06, "236,216,178", 0.3);
-  at(X(-0.07), Y(0.06), 0.045, 0.05, "226,196,156", 0.24);
-  at(X(0), Y(0.2), 0.11, 0.05, "12,8,5", 0.6);
-  for (const side of [-1, 1]) {
-    // Sunk, with hardly an eye in it.
-    at(X(side * 0.052), Y(-0.012), 0.048, 0.04, "12,8,6", 0.85);
-    at(X(side * 0.052), Y(-0.008), 0.034, 0.026, "8,5,4", 0.6);
-    oval(X(side * 0.052), Y(-0.006), 0.021 * scale, 0.0105 * scale, shade(skin, side < 0 ? 0.62 : 0.36));
-    oval(X(side * 0.051), Y(-0.006), 0.0105 * scale, 0.0105 * scale, "#070504");
-    at(X(side * 0.055), Y(-0.048), 0.045, 0.014, "16,11,7", 0.7);
-    at(X(side * 0.075), Y(0.085), 0.03, 0.06, "16,10,7", isChild ? 0.15 : 0.4);
-  }
-  oval(X(-0.0485), Y(-0.0095), 0.0024, 0.0024, "#8d8676");
-  at(X(0.018), Y(0.035), 0.02, 0.065, "14,9,6", 0.5);
-  at(X(-0.008), Y(0.03), 0.009, 0.05, "230,206,166", 0.3);
-  at(X(0.004), Y(0.074), 0.032, 0.014, "14,8,6", 0.6);
-  c.strokeStyle = "rgba(34,16,12,0.85)";
-  c.lineWidth = 0.008 * size * scale;
-  c.beginPath();
-  c.moveTo(X(-0.047) * size, Y(0.122) * size);
-  c.quadraticCurveTo(X(0) * size, Y(0.112) * size, X(0.047) * size, Y(isChild ? 0.114 : 0.128) * size);
-  c.stroke();
-  at(X(0), Y(0.136), 0.034, 0.013, "20,10,8", 0.5);
-
-  const lock = (x1: number, y1: number, x2: number, y2: number) => {
-    c.strokeStyle = shade(hair, rand(0.55, 1.5));
-    c.lineWidth = rand(0.8, 2.2);
-    c.beginPath();
-    c.moveTo(X(x1) * size, Y(y1) * size);
-    c.quadraticCurveTo(X((x1 + x2) / 2 + 0.02 * Math.sign(x2)) * size, Y(Math.min(y1, y2) - 0.01) * size, X(x2) * size, Y(y2) * size);
-    c.stroke();
-  };
-  const top = kind === "old" ? -0.17 : -0.2;
-  for (let i = 0; i < 90; i++) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const t = Math.random();
-    // Gone thin on top.
-    if (kind === "old" && t < 0.45) continue;
-    lock(side * rand(0, 0.05), top + rand(-0.03, 0.02), side * (0.09 + 0.055 * t), top + 0.04 + 0.2 * t);
-  }
-  if (kind === "woman") oval(X(0.01), Y(-0.235), 0.075, 0.05, hair);
-  if (isMan) {
-    // A beard, from the jaw down, and a moustache. The mouth's left clear.
-    for (let i = 0; i < 150; i++) {
-      const x = rand(-0.11, 0.11);
-      const jaw = 0.175 - 5 * x * x;
-      lock(x, jaw - 0.02, x * 0.72, jaw + rand(0.03, kind === "old" ? 0.13 : 0.08));
-    }
-    for (let i = 0; i < 24; i++) lock(rand(-0.01, 0.01), 0.1, (i % 2 ? 1 : -1) * rand(0.03, 0.06), rand(0.108, 0.13));
-    shape([[X(-0.06), Y(0.22)], [X(-0.11), Y(0.27)], [X(-0.02), Y(0.36)], [X(0), Y(0.28)], [X(0.02), Y(0.36)], [X(0.11), Y(0.27)], [X(0.06), Y(0.22)], [X(-0.06), Y(0.22)]], "#7a7464");
-    at(X(0.06), Y(0.28), 0.08, 0.08, "0,0,0", 0.6);
-  } else if (kind === "widow") {
-    // A veil, put back. There's no hair to see, and not much face.
-    for (const side of [-1, 1]) {
-      shape([[X(0), Y(-0.28)], [X(side * 0.2), Y(-0.22)], [X(side * 0.23), Y(0.1)], [X(side * 0.3), Y(0.4)], [X(side * 0.12), Y(0.3)], [X(side * 0.135), Y(0)], [X(side * 0.1), Y(-0.17)], [X(0), Y(-0.2)], [X(0), Y(-0.28)]], "#0b0a0a");
-      at(X(side * 0.052), Y(-0.005), 0.05, 0.044, "3,2,2", 0.95);
-    }
-  } else {
-    for (let i = 0; i < 9; i++) oval(X(-0.08 + i * 0.02), Y(0.235 + 0.018 * Math.sin((i / 8) * Math.PI)), 0.013, 0.017, shade("#7d7665", rand(0.7, 1.1)));
-  }
-  // The damp took the face.
-  if (kind === "spoiled") for (let i = 0; i < 16; i++) at(rand(0.4, 0.6), rand(0.3, 0.6), rand(0.04, 0.16), rand(0.06, 0.2), "58,48,38", 0.55);
-}
-
-export function drawArt(c: Ctx, w: number, h: number) {
-  const size = w / ART_GRID.columns;
+/** One part of so many. Nothing is drawn where the others' are. */
+export function drawArt(c: Ctx, w: number, h: number, part: number, of: number) {
+  let count = 0;
+  const isMine = () => count++ % of === part;
+  const size = DRAWN;
+  const place = (index: number): [number, number] => [(index % ART_GRID.columns) * (w / ART_GRID.columns), Math.floor(index / ART_GRID.columns) * (h / ART_GRID.rows)];
   const cell = (index: number, draw: () => void) => {
+    if (!isMine()) return;
     c.save();
-    c.translate((index % ART_GRID.columns) * size, Math.floor(index / ART_GRID.columns) * (h / ART_GRID.rows));
+    c.translate(...place(index));
     c.beginPath();
-    c.rect(0, 0, size, size);
+    c.rect(0, 0, CELL, CELL);
     c.clip();
+    c.scale(CELL / size, CELL / size);
     draw();
     c.restore();
   };
@@ -615,165 +438,332 @@ export function drawArt(c: Ctx, w: number, h: number) {
     points.forEach(([x, y], i) => (i ? c.lineTo(x * size, y * size) : c.moveTo(x * size, y * size)));
     c.stroke();
   };
+  const soft = (x: number, y: number, rx: number, ry: number, rgb: string, strength: number) => blotch(c, size * 9, x * size, y * size, rx * size, ry * size, rgb, strength);
   const age = () => {
     for (let i = 0; i < 6; i++) blotch(c, size * 4, rand(0, size), rand(0, size), rand(20, 90), rand(20, 90), "30,20,8", rand(0.1, 0.35));
     speckle(c, size, size, 500, 0.2);
   };
+  /** Folded once, and browned at the edges. */
+  const worn = () => {
+    for (const [x, y] of [[0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]]) soft(x, y, x % 1 ? 0.6 : 0.14, y % 1 ? 0.6 : 0.14, "70,46,18", 0.35);
+    c.fillStyle = "rgba(60,44,24,0.28)";
+    c.fillRect(0, size * 0.5, size, 1.2);
+    c.fillStyle = "rgba(255,245,215,0.16)";
+    c.fillRect(0, size * 0.5 + 1.2, size, 1);
+    age();
+  };
+  /** A wax crayon, pressed hard. */
+  const crayon = (points: [number, number][], color: string, width: number) => {
+    c.lineCap = "round";
+    for (let pass = 0; pass < 4; pass++) {
+      c.globalAlpha = rand(0.35, 0.7);
+      line(points.map(([x, y]): [number, number] => [x + rand(-0.007, 0.007), y + rand(-0.007, 0.007)]), color, width * rand(0.3, 0.7));
+    }
+    c.globalAlpha = 1;
+  };
 
   ART.portraits.forEach((index, n) => {
-    const ground = pick(["#241d15", "#1d211a", "#2a1c18"]);
-    const back = () => {
-      fill(ground);
-      blotch(c, size * 4, size * 0.36, size * 0.36, size * 0.55, size * 0.55, "112,92,62", 0.4);
-      for (let i = 0; i < 120; i++) blotch(c, size * 4, rand(0, size), rand(0, size), rand(6, 34), rand(3, 14), pick(["0,0,0", "120,100,70"]), rand(0.02, 0.08));
-    };
-    // Varnish gone brown, and cracked all over.
-    const varnish = () => {
-      blotch(c, size * 4, size / 2, size / 2, size * 0.75, size * 0.75, "60,40,12", 0.14);
-      for (let i = 0; i < 26; i++) crack(c, rand(0, size), rand(0, size), rand(0, 6.3), rand(14, 60), 0.5, `rgba(${pick(["10,8,5", "150,130,95"])},${rand(0.12, 0.3)})`);
-      age();
-    };
-    cell(ART.empties[n], () => {
-      back();
-      varnish();
-    });
-    cell(index, () => {
-      back();
-      sitter(c, size, n);
-      varnish();
-    });
+    if (!isMine()) return;
+    const { empty, full } = portrait(n);
+    c.drawImage(full.canvas, ...place(index));
+    c.drawImage(empty.canvas, ...place(ART.empties[n]));
   });
-  ART.landscapes.forEach((index) =>
-    cell(index, () => {
-      const sky = c.createLinearGradient(0, 0, 0, size);
-      sky.addColorStop(0, "#3c4044");
-      sky.addColorStop(0.6, "#7d7560");
-      c.fillStyle = sky;
-      c.fillRect(0, 0, size, size);
-      c.fillStyle = "#2a2c22";
-      c.fillRect(0, size * 0.62, size, size);
-      for (let i = 0; i < 8; i++) oval(rand(0, 1), 0.62, rand(0.05, 0.16), rand(0.05, 0.2), "#1d2119");
-      c.fillStyle = "#14120f";
-      c.fillRect(size * 0.4, size * 0.48, size * 0.2, size * 0.15);
-      line([[0.37, 0.49], [0.5, 0.36], [0.63, 0.49]], "#14120f", 12);
-      oval(0.5, 0.55, 0.012, 0.018, "#b08d4c");
-      age();
-    }),
-  );
+  ART.landscapes.forEach((index, n) => isMine() && c.drawImage(landscape(n).canvas, ...place(index)));
+  ART.prints.forEach((index, n) => isMine() && c.drawImage(print(n).canvas, ...place(index)));
+
   ART.drawings.forEach((index, n) =>
     cell(index, () => {
       fill("#b5ab94");
-      const person = (x: number, top: number, color: string, width = 4) => {
-        oval(x, top, 0.045, 0.05, color);
-        line([[x, top], [x, 0.72]], color, width);
-        line([[x - 0.1, top + 0.28], [x, top + 0.12], [x + 0.1, top + 0.28]], color, width);
-        line([[x - 0.07, 0.9], [x, 0.72], [x + 0.07, 0.9]], color, width);
+      const person = (x: number, top: number, color: string, width = 5, face = true) => {
+        crayon(Array.from({ length: 11 }, (_, i): [number, number] => [x + Math.cos(i * 0.63) * 0.045, top + Math.sin(i * 0.63) * 0.05]), color, width);
+        if (face) for (const side of [-1, 1]) oval(x + side * 0.016, top - 0.006, 0.006, 0.008, "#17130f");
+        crayon([[x, top + 0.05], [x, 0.72]], color, width);
+        crayon([[x - 0.1, top + 0.28], [x, top + 0.12], [x + 0.1, top + 0.28]], color, width);
+        crayon([[x - 0.07, 0.9], [x, 0.72], [x + 0.07, 0.9]], color, width);
       };
-      line([[0, 0.91], [1, 0.9]], "#4c6b3c", 6);
+      for (let i = 0; i < 30; i++) crayon([[i / 30, 0.93], [i / 30 + rand(-0.02, 0.02), rand(0.87, 0.9)]], "#4c6b3c", 5);
+      if (n !== 3) {
+        crayon(Array.from({ length: 12 }, (_, i): [number, number] => [0.87 + Math.cos(i * 0.58) * 0.06, 0.12 + Math.sin(i * 0.58) * 0.06]), n === 2 ? "#151310" : "#a67c2a", 6);
+        for (let i = 0; i < 8; i++) crayon([[0.87 + Math.cos(i * 0.79) * 0.08, 0.12 + Math.sin(i * 0.79) * 0.08], [0.87 + Math.cos(i * 0.79) * 0.12, 0.12 + Math.sin(i * 0.79) * 0.12]], n === 2 ? "#151310" : "#a67c2a", 4);
+      }
       if (n === 0) {
-        line([[0.2, 0.9], [0.2, 0.5], [0.5, 0.25], [0.8, 0.5], [0.8, 0.9]], "#7a3128", 5);
-        for (const x of [0.3, 0.6]) c.strokeRect(x * size, 0.58 * size, 0.12 * size, 0.12 * size);
-        oval(0.66, 0.64, 0.03, 0.045, "#111111");
+        crayon([[0.2, 0.9], [0.2, 0.5], [0.5, 0.25], [0.8, 0.5], [0.8, 0.9]], "#7a3128", 6);
+        crayon([[0.2, 0.5], [0.8, 0.5]], "#7a3128", 6);
+        for (const x of [0.28, 0.6]) crayon([[x, 0.58], [x + 0.13, 0.58], [x + 0.13, 0.71], [x, 0.71], [x, 0.58]], "#34507a", 4);
+        crayon([[0.45, 0.9], [0.45, 0.72], [0.55, 0.72], [0.55, 0.9]], "#3a2a1c", 5);
+        for (let i = 0; i < 40; i++) crayon([[0.665 + rand(-0.04, 0.04), 0.645 + rand(-0.05, 0.05)], [0.665 + rand(-0.04, 0.04), 0.645 + rand(-0.05, 0.05)]], "#111111", 3);
+        for (const side of [-1, 1]) oval(0.665 + side * 0.014, 0.635, 0.008, 0.01, "#b5ab94");
       }
       if (n === 1) [0.2, 0.42, 0.62].forEach((x, i) => person(x, 0.5 + i * 0.06, ["#34507a", "#7a3128", "#57703c"][i]));
       if (n === 2) {
         person(0.3, 0.62, "#34507a");
-        for (let i = 0; i < 5; i++) person(0.68 + rand(-0.015, 0.015), 0.16, "#141210", 7);
+        for (let i = 0; i < 5; i++) person(0.68 + rand(-0.015, 0.015), 0.16, "#141210", 9, false);
+        crayon([[0.4, 0.76], [0.58, 0.55]], "#141210", 7);
       }
       if (n === 3) {
-        for (let i = 0; i < 160; i++) line([[rand(0.1, 0.9), rand(0.1, 0.85)], [rand(0.1, 0.9), rand(0.1, 0.85)]], "#151310", 2);
+        for (let i = 0; i < 130; i++) crayon([[rand(0.1, 0.9), rand(0.08, 0.86)], [rand(0.1, 0.9), rand(0.08, 0.86)]], "#151310", 3);
         for (const x of [0.4, 0.58]) oval(x, 0.42, 0.045, 0.045, "#b5ab94");
+        for (const x of [0.4, 0.58]) oval(x + 0.006, 0.425, 0.014, 0.014, "#151310");
       }
-      age();
+      worn();
     }),
   );
-  ART.papers.forEach((index) =>
+  ART.papers.forEach((index, n) =>
     cell(index, () => {
       fill("#a89f88");
       c.fillStyle = "#1e1b17";
-      c.fillRect(size * 0.08, size * 0.06, size * 0.84, size * 0.08);
-      c.fillStyle = "#3b372f";
-      c.fillRect(size * 0.56, size * 0.22, size * 0.36, size * 0.3);
-      c.fillStyle = "#4f4a40";
-      for (const x of [0.08, 0.32, 0.56]) {
-        for (let y = x > 0.5 ? 0.56 : 0.22; y < 0.94; y += 0.035) c.fillRect(x * size, y * size, rand(0.16, 0.2) * size, 3);
+      c.textAlign = "center";
+      c.font = "bold 22px 'Old English Text MT', Georgia, serif";
+      c.fillText("The County Record", size / 2, 24, size * 0.9);
+      for (const y of [30, 32.5, 42]) c.fillRect(size * 0.06, y, size * 0.88, 0.9);
+      c.font = "6px Georgia, serif";
+      c.fillText("LATE EDITION                     TWO PENCE                     No. 4,112", size / 2, 39.5, size * 0.84);
+      c.font = "bold 17px Georgia, serif";
+      c.fillText(HEADLINES[n % HEADLINES.length], size / 2, 60, size * 0.88);
+      // A photograph of the road, at night, with a lamp at the end of it.
+      const [x, y, pw, ph] = [size * 0.37, size * 0.28, size * 0.57, size * 0.33];
+      const sky = c.createLinearGradient(0, y, 0, y + ph);
+      sky.addColorStop(0, "#1b1a18");
+      sky.addColorStop(0.6, "#4a473f");
+      sky.addColorStop(1, "#24221e");
+      c.fillStyle = sky;
+      c.fillRect(x, y, pw, ph);
+      c.save();
+      c.beginPath();
+      c.rect(x, y, pw, ph);
+      c.clip();
+      c.fillStyle = "#58544a";
+      c.beginPath();
+      c.moveTo(x + pw * 0.47, y + ph * 0.55);
+      c.lineTo(x + pw * 0.2, y + ph);
+      c.lineTo(x + pw * 0.8, y + ph);
+      c.lineTo(x + pw * 0.53, y + ph * 0.55);
+      c.fill();
+      for (let i = 0; i < 12; i++) line([[(x + rand(0, pw)) / size, (y + ph * 0.6) / size], [(x + rand(0, pw)) / size, (y + rand(0, ph * 0.3)) / size]], "#100f0e", rand(0.8, 2.6));
+      blotch(c, size * 9, x + pw * 0.5, y + ph * 0.5, 13, 13, "230,224,200", 0.95);
+      for (let px = 0; px < pw; px += 2) for (let py = 0; py < ph; py += 2) if ((px + py) % 4) {
+        c.fillStyle = "rgba(0,0,0,0.13)";
+        c.fillRect(x + px, y + py, 1, 1);
       }
-      age();
+      c.restore();
+      c.textAlign = "left";
+      c.fillStyle = "#39352d";
+      c.font = "5.4px Georgia, serif";
+      let word = Math.floor(rand(0, COLUMNS.length));
+      for (const left of [0.06, 0.37, 0.67]) {
+        for (let at = left > 0.3 ? 0.67 : 0.28; at < 0.965; at += 0.0262) {
+          let text = "";
+          while (text.length < 24) text += `${COLUMNS[word++ % COLUMNS.length]} `;
+          c.fillText(text, left * size, at * size, 0.28 * size);
+        }
+      }
+      for (const left of [0.355, 0.658]) c.fillRect(left * size, size * (left > 0.5 ? 0.65 : 0.27), 0.5, size * (left > 0.5 ? 0.32 : 0.7));
+      worn();
     }),
   );
   cell(ART.map, () => {
     fill("#9a8f70");
-    for (let i = 0; i < 9; i++) line(Array.from({ length: 9 }, (_, j): [number, number] => [j / 8, i / 9 + rand(-0.06, 0.06)]), "#6d6246", 2);
-    line([[0.1, 1], [0.3, 0.6], [0.6, 0.5], [0.7, 0]], "#4c5d66", 9);
-    for (let i = 0; i < 9; i++) oval(rand(0.1, 0.9), rand(0.1, 0.9), 0.014, 0.014, "#7a2a20");
-    age();
+    for (let i = 0; i < 12; i++) {
+      const [x, y, reach] = [rand(0, 1), rand(0, 1), rand(0.06, 0.2)];
+      for (let ring = 1; ring < 5; ring++) line(Array.from({ length: 31 }, (_, j): [number, number] => {
+        const a = (j / 30) * Math.PI * 2;
+        const r = reach * (ring / 4) * (1 + 0.2 * Math.sin(a * 3 + i));
+        return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+      }), "rgba(96,78,44,0.45)", 0.9);
+    }
+    for (let i = 0; i < 4; i++) line(Array.from({ length: 12 }, (_, j): [number, number] => [j / 11, (i + 0.5) / 4 + 0.07 * Math.sin(j * 0.9 + i * 2)]), "#5c5138", 1.6);
+    line([[0.1, 1], [0.24, 0.72], [0.42, 0.6], [0.6, 0.5], [0.66, 0.25], [0.7, 0]], "#4c5d66", 8);
+    line([[0.1, 1], [0.24, 0.72], [0.42, 0.6], [0.6, 0.5], [0.66, 0.25], [0.7, 0]], "#6d808a", 4);
+    for (let i = 0; i < 70; i++) {
+      const [x, y] = [rand(0.02, 0.4), rand(0.06, 0.42)];
+      line([[x, y], [x + 0.008, y - 0.02], [x + 0.016, y]], "#3f4a2e", 1.1);
+    }
+    for (let i = 0; i < 22; i++) {
+      c.fillStyle = "#3a3226";
+      c.fillRect(rand(0.5, 0.95) * size, rand(0.55, 0.95) * size, rand(2, 5), rand(2, 5));
+    }
+    c.fillStyle = "#2c261c";
+    c.font = "italic 9px Georgia, serif";
+    for (const [text, x, y] of [["Lane Wood", 0.08, 0.28], ["Mere End", 0.6, 0.72], ["the Hollow", 0.34, 0.5]] as const) c.fillText(text, x * size, y * size);
+    // Gone around so many times that it's nearly through.
+    for (let i = 0; i < 7; i++) {
+      c.strokeStyle = "rgba(120,30,20,0.6)";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.ellipse(0.47 * size + rand(-2, 2), 0.36 * size + rand(-2, 2), 13 + rand(-2, 2), 11 + rand(-2, 2), rand(0, 3), 0, 6.5);
+      c.stroke();
+    }
+    for (let i = 0; i < 8; i++) oval(rand(0.1, 0.9), rand(0.1, 0.9), 0.012, 0.012, "#7a2a20");
+    worn();
   });
   cell(ART.clock, () => {
     fill("#2c2018");
-    oval(0.5, 0.5, 0.47, 0.47, "#a69b80");
+    oval(0.5, 0.5, 0.485, 0.485, "#5f4d28");
+    oval(0.5, 0.5, 0.47, 0.47, "#2a2015");
+    oval(0.5, 0.5, 0.455, 0.455, "#a69b80");
+    oval(0.5, 0.5, 0.24, 0.24, "#988d72");
+    c.strokeStyle = "rgba(40,30,16,0.8)";
+    for (const [r, width] of [[0.44, 1], [0.32, 0.8], [0.24, 1]]) {
+      c.lineWidth = width;
+      c.beginPath();
+      c.arc(size / 2, size / 2, r * size, 0, 7);
+      c.stroke();
+    }
+    c.fillStyle = "#191510";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"].forEach((text, i) => {
+      c.save();
+      c.translate(size / 2, size / 2);
+      c.rotate((i / 12) * Math.PI * 2);
+      c.font = "bold 21px Georgia, 'Times New Roman', serif";
+      c.fillText(text, 0, -0.38 * size);
+      c.restore();
+    });
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      line([[0.5 + Math.sin(a) * 0.425, 0.5 - Math.cos(a) * 0.425], [0.5 + Math.sin(a) * 0.44, 0.5 - Math.cos(a) * 0.44]], "#191510", i % 5 ? 1 : 3);
+    }
+    c.textBaseline = "alphabetic";
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      line([[0.5 + Math.sin(a) * 0.36, 0.5 - Math.cos(a) * 0.36], [0.5 + Math.sin(a) * 0.43, 0.5 - Math.cos(a) * 0.43]], "#191510", i % 3 ? 4 : 9);
+      c.strokeStyle = "rgba(60,46,22,0.5)";
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.ellipse(size / 2 + Math.cos(a) * 34, size / 2 + Math.sin(a) * 34, 17, 7, a, 0, 7);
+      c.stroke();
     }
     const hour = rand(0, Math.PI * 2);
     const minute = (hour * 12) % (Math.PI * 2);
-    line([[0.5, 0.5], [0.5 + Math.sin(hour) * 0.22, 0.5 - Math.cos(hour) * 0.22]], "#0e0c0a", 9);
-    line([[0.5, 0.5], [0.5 + Math.sin(minute) * 0.34, 0.5 - Math.cos(minute) * 0.34]], "#0e0c0a", 5);
+    const hand = (a: number, length: number, width: number) => {
+      c.save();
+      c.translate(size / 2, size / 2);
+      c.rotate(a);
+      c.fillStyle = c.strokeStyle = "#0e0c0a";
+      c.fillRect(-width / 2, -length * size * 0.7, width, length * size * 0.78);
+      c.lineWidth = width * 0.7;
+      c.beginPath();
+      c.arc(0, -length * size * 0.72, width * 1.7, 0, 7);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(-width, -length * size * 0.8);
+      c.lineTo(0, -length * size);
+      c.lineTo(width, -length * size * 0.8);
+      c.fill();
+      c.restore();
+    };
+    hand(hour, 0.23, 6);
+    hand(minute, 0.36, 4);
+    oval(0.5, 0.5, 0.026, 0.026, "#3f3218");
+    crack(c, size * 0.3, size * 0.16, 1.1, 150, 1, "rgba(30,22,12,0.6)");
     age();
   });
   for (const index of [ART.mirror, ART.crackedMirror]) {
     cell(index, () => {
       const g = c.createLinearGradient(0, 0, size, size);
-      g.addColorStop(0, "#39413f");
-      g.addColorStop(0.5, "#1e2423");
-      g.addColorStop(1, "#2d3432");
+      g.addColorStop(0, "#3d4644");
+      g.addColorStop(0.45, "#1b2120");
+      g.addColorStop(0.55, "#222928");
+      g.addColorStop(1, "#303836");
       c.fillStyle = g;
       c.fillRect(0, 0, size, size);
-      for (let i = 0; i < 26; i++) {
+      // The silver's going, from the edges in.
+      for (let i = 0; i < 46; i++) {
         const a = rand(0, 6.3);
-        blotch(c, size * 4, size * (0.5 + Math.cos(a) * 0.5), size * (0.5 + Math.sin(a) * 0.5), rand(10, 60), rand(10, 60), pick(["8,6,4", "90,88,76"]), rand(0.2, 0.6));
+        const r = rand(0.42, 0.62);
+        blotch(c, size * 4, size * (0.5 + Math.cos(a) * r), size * (0.5 + Math.sin(a) * r), rand(8, 46), rand(8, 46), pick(["8,6,4", "8,6,4", "96,88,70"]), rand(0.2, 0.6));
+      }
+      for (let i = 0; i < 160; i++) {
+        const a = rand(0, 6.3);
+        const r = Math.max(rand(0.15, 0.7), rand(0.15, 0.7));
+        oval(0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, rand(0.002, 0.009), rand(0.002, 0.009), pick(["rgba(6,5,4,0.75)", "rgba(92,74,48,0.5)"]));
+      }
+      for (let i = 0; i < 14; i++) {
+        const x = rand(0.05, 0.95);
+        line([[x, rand(0, 0.3)], [x + rand(-0.01, 0.01), rand(0.4, 1)]], "rgba(150,150,138,0.06)", rand(1, 5));
       }
       if (index === ART.crackedMirror) {
-        for (let i = 0; i < 13; i++) crack(c, size * 0.6, size * 0.4, (i / 13) * 6.3, rand(90, 220), 1.6, "rgba(190,200,196,0.75)");
+        for (let i = 0; i < 15; i++) {
+          const a = (i / 15) * 6.3;
+          crack(c, size * 0.6, size * 0.4, a, rand(90, 220), 1.6, "rgba(6,6,6,0.85)");
+          crack(c, size * 0.603, size * 0.403, a, rand(90, 220), 1.1, "rgba(200,210,206,0.7)");
+        }
+        for (const r of [0.06, 0.13, 0.2]) line(Array.from({ length: 16 }, (_, i): [number, number] => [0.6 + Math.cos(i * 0.42) * r * rand(0.8, 1.2), 0.4 + Math.sin(i * 0.42) * r * rand(0.8, 1.2)]), "rgba(190,200,196,0.4)", 1);
+        oval(0.6, 0.4, 0.018, 0.02, "#050505");
       }
-      speckle(c, size, size, 600, 0.2);
+      speckle(c, size, size, 600, 0.16);
     });
   }
   cell(ART.calendar, () => {
     fill("#a8a08c");
     c.fillStyle = "#5a2a24";
     c.fillRect(0, 0, size, size * 0.2);
+    c.fillStyle = "rgba(0,0,0,0.2)";
+    for (let i = 0; i < 60; i++) c.fillRect(rand(0, size), rand(0, size * 0.2), rand(4, 30), 1);
+    c.font = "6px Georgia, serif";
+    c.textAlign = "left";
     for (let i = 0; i < 35; i++) {
       const x = 0.06 + (i % 7) * 0.13;
       const y = 0.28 + Math.floor(i / 7) * 0.14;
       c.strokeStyle = "#5c5546";
       c.lineWidth = 1;
       c.strokeRect(x * size, y * size, 0.12 * size, 0.12 * size);
-      if (i < 24) line([[x, y], [x + 0.12, y + 0.12]], "#6d211a", 3);
+      if (i < 30) {
+        c.fillStyle = "#3a342a";
+        c.fillText(String(i + 1), (x + 0.012) * size, (y + 0.032) * size);
+      }
+      if (i < 24) for (const [a, b] of [[0.01, 0.11], [0.11, 0.01]]) line([[x + a, y + 0.01], [x + b, y + 0.11]], "rgba(109,33,26,0.8)", rand(1.6, 2.6));
     }
-    age();
+    worn();
   });
   cell(ART.dial, () => {
     fill("#14100c");
+    oval(0.5, 0.5, 0.47, 0.42, "#3a2f1c");
     oval(0.5, 0.5, 0.45, 0.4, "#6b5c3c");
+    soft(0.4, 0.4, 0.3, 0.26, "190,168,110", 0.35);
     for (let i = 0; i < 20; i++) line([[0.12 + i * 0.04, 0.45], [0.12 + i * 0.04, i % 5 ? 0.52 : 0.58]], "#15110c", 3);
+    c.fillStyle = "#15110c";
+    c.font = "bold 17px Georgia, serif";
+    c.textAlign = "center";
+    ["55", "70", "90", "120"].forEach((text, i) => c.fillText(text, (0.2 + i * 0.2) * size, 0.4 * size));
     line([[0.62, 0.2], [0.62, 0.8]], "#8a2a1c", 4);
   });
   cell(ART.typed, () => {
     fill("#b3ab97");
     c.fillStyle = "#2c2822";
-    for (let y = 0.08; y < 0.95; y += 0.05) c.fillRect(0.1 * size, y * size, rand(0.3, 0.8) * size, 3);
-    age();
+    c.textAlign = "left";
+    c.font = "bold 10.5px 'Courier New', monospace";
+    TYPED.forEach((text, i) => {
+      [...text].forEach((letter, j) => {
+        c.globalAlpha = rand(0.6, 1);
+        c.fillText(letter, 0.1 * size + j * 6.6 + rand(-0.2, 0.2), (0.12 + i * 0.058) * size + rand(-0.4, 0.4));
+      });
+    });
+    c.globalAlpha = 1;
+    c.fillRect(0.1 * size, 0.955 * size, 0.2 * size, 1);
+    worn();
   });
   cell(ART.ash, () => {
     fill("#0b0a09");
+    for (let i = 0; i < 60; i++) soft(rand(0, 1), rand(0, 1), rand(0.03, 0.14), rand(0.02, 0.08), pick(["70,66,60", "30,28,26", "6,5,5"]), rand(0.2, 0.6));
     speckle(c, size, size, 3000, 0.35, 5);
+    // What the papers in it said has gone.
+    for (let i = 0; i < 9; i++) {
+      c.save();
+      c.translate(rand(0.1, 0.9) * size, rand(0.1, 0.9) * size);
+      c.rotate(rand(0, 6));
+      c.fillStyle = pick(["#1b1815", "#26211c", "#3a3026"]);
+      c.beginPath();
+      for (let k = 0; k < 9; k++) c.lineTo(Math.cos(k * 0.7) * rand(8, 22), Math.sin(k * 0.7) * rand(6, 15));
+      c.fill();
+      c.restore();
+    }
   });
 }
 
 /** Marks with see-through backgrounds. */
-export const MARK_GRID = { columns: 4, rows: 5 };
-export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16, thread: 17 };
+export const MARK_GRID = { columns: 4, rows: 6 };
+export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16, thread: 17, bare: 18, tide: 19, gone: 20 };
 
 export function drawMarks(c: Ctx, w: number, h: number) {
   const size = w / MARK_GRID.columns;
@@ -797,15 +787,40 @@ export function drawMarks(c: Ctx, w: number, h: number) {
     points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
     c.stroke();
   };
-  /** Fingers are longer than they should be. */
+  /** Fingers are longer than they should be. Only what would have touched: the pads, the heel, and each joint of them. */
   const hand = (fade: number) => {
-    const color = `rgba(24,10,8,${fade})`;
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(0.5, 0.72, 0.13, 0.15, 0, 0, 7);
-    c.fill();
-    for (const [x, y, dx] of [[0.4, 0.62, -0.1], [0.47, 0.58, -0.035], [0.54, 0.58, 0.035], [0.6, 0.63, 0.1]]) line([[x, y], [x + dx * 0.6, 0.35], [x + dx, 0.16]], color, 0.04);
-    line([[0.6, 0.78], [0.78, 0.6]], color, 0.05);
+    const dab = (x: number, y: number, rx: number, ry: number, turn: number, strength = 1) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(turn);
+      c.fillStyle = `rgba(24,10,8,${fade * strength})`;
+      c.beginPath();
+      c.ellipse(0, 0, rx, ry, 0, 0, 7);
+      c.fill();
+      // Wet at the edges, and thin in the middle.
+      c.strokeStyle = `rgba(10,3,2,${fade * 0.5 * strength})`;
+      c.lineWidth = 0.008;
+      c.stroke();
+      c.restore();
+    };
+    dab(0.46, 0.8, 0.06, 0.085, 0.2);
+    dab(0.565, 0.79, 0.05, 0.095, -0.35);
+    dab(0.43, 0.66, 0.045, 0.04, 0.2, 0.9);
+    dab(0.5, 0.635, 0.045, 0.036, 0, 0.9);
+    dab(0.57, 0.65, 0.04, 0.036, -0.2, 0.9);
+    dab(0.5, 0.73, 0.08, 0.05, 0, 0.5);
+    for (const [x, y, dx, reach] of [[0.395, 0.6, -0.11, 0.36], [0.465, 0.575, -0.04, 0.45], [0.545, 0.575, 0.035, 0.44], [0.615, 0.61, 0.1, 0.34]]) {
+      const turn = Math.atan2(dx, reach);
+      for (const [t, length, width] of [[0.14, 0.055, 0.024], [0.42, 0.06, 0.022], [0.7, 0.06, 0.021], [0.96, 0.045, 0.023]]) dab(x + dx * t, y - reach * t, width, length * (reach / 0.42), turn, rand(0.75, 1));
+    }
+    for (const [t, length] of [[0.1, 0.06], [0.5, 0.06], [0.95, 0.05]]) dab(0.625 + 0.15 * t, 0.74 - 0.16 * t, 0.026, length, 0.75, rand(0.75, 1));
+    for (let i = 0; i < 46; i++) dab(rand(0.36, 0.64), rand(0.2, 0.9), rand(0.002, 0.007), rand(0.002, 0.007), 0, rand(0.2, 0.6));
+    c.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 240; i++) {
+      c.fillStyle = `rgba(0,0,0,${rand(0.1, 0.6)})`;
+      c.fillRect(rand(0.25, 0.8), rand(0.1, 0.95), rand(0.004, 0.02), 0.004);
+    }
+    c.globalCompositeOperation = "source-over";
   };
 
   cell(MARK.hand, () => hand(0.8));
@@ -859,19 +874,42 @@ export function drawMarks(c: Ctx, w: number, h: number) {
     for (let i = 0; i < 16; i++) soft(rand(0.3, 0.7), rand(0.3, 0.7), rand(0.08, 0.3), rand(0.08, 0.3), "26,9,6", rand(0.3, 0.6));
   });
   cell(MARK.drips, () => {
-    for (let i = 0; i < 18; i++) {
-      const x = rand(0.1, 0.9);
-      line([[x, 0], [x + rand(-0.02, 0.02), rand(0.2, 0.9)]], `rgba(30,12,8,${rand(0.3, 0.7)})`, rand(0.008, 0.026));
+    for (let i = 0; i < 22; i++) {
+      const [x, end, width, strength] = [rand(0.1, 0.9), rand(0.2, 0.92), rand(0.007, 0.02), rand(0.3, 0.7)];
+      line([[x, 0], [x + rand(-0.012, 0.012), end * 0.5], [x + rand(-0.016, 0.016), end]], `rgba(30,12,8,${strength})`, width);
+      // It gathers at the end of each before it dries.
+      soft(x, end, width * 1.5, width * 2.6, "24,9,6", strength);
+      line([[x - width * 0.3, 0.02], [x - width * 0.3, end * 0.9]], `rgba(70,30,20,${strength * 0.3})`, width * 0.2);
     }
     soft(0.5, 0, 0.5, 0.2, "30,12,8", 0.8);
   });
   cell(MARK.web, () => {
     // Anchored along the top, sagging to a point.
     const strand = (a: number, r: number): [number, number] => [0.5 + Math.sin(a) * r, 0.02 + Math.cos(a) * r * 0.9];
-    const angles = [-1.5, -1.1, -0.7, -0.3, 0.1, 0.5, 0.9, 1.5];
-    for (const a of angles) line([strand(a, 0), strand(a, rand(0.4, 0.95) * (1 - Math.abs(a) * 0.3))], "rgba(190,190,180,0.5)", 0.004);
-    for (let r = 0.08; r < 0.5; r += 0.06) line(angles.map((a) => strand(a, r * (1 - Math.abs(a) * 0.15) + rand(-0.015, 0.015))), "rgba(190,190,180,0.35)", 0.003);
-    soft(0.5, 0.05, 0.4, 0.3, "160,160,150", 0.2);
+    const angles = [-1.5, -1.22, -0.95, -0.66, -0.36, -0.06, 0.24, 0.52, 0.84, 1.14, 1.5];
+    const reach = angles.map((a) => rand(0.5, 0.95) * (1 - Math.abs(a) * 0.3));
+    angles.forEach((a, i) => line([strand(a, 0), strand(a + rand(-0.02, 0.02), reach[i] * 0.5), strand(a, reach[i])], "rgba(186,184,172,0.34)", 0.0032));
+    for (let r = 0.05; r < 0.62; r += 0.034) {
+      for (let i = 0; i < angles.length - 1; i++) {
+        // Each sags between the two it's hung from, and some have gone.
+        if (Math.random() < 0.12 + r * 0.4) continue;
+        const [a, b] = [strand(angles[i], r * (1 - Math.abs(angles[i]) * 0.15)), strand(angles[i + 1], r * (1 - Math.abs(angles[i + 1]) * 0.15))];
+        c.strokeStyle = "rgba(186,184,172,0.24)";
+        c.lineWidth = 0.0024;
+        c.beginPath();
+        c.moveTo(...a);
+        c.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.014 + r * 0.05, ...b);
+        c.stroke();
+      }
+    }
+    // Dust on it, what's been caught, and what's hanging off it.
+    for (let i = 0; i < 24; i++) soft(0.5 + rand(-0.35, 0.35) * Math.random(), rand(0.02, 0.4), rand(0.004, 0.012), rand(0.004, 0.012), "170,166,150", rand(0.2, 0.6));
+    for (let i = 0; i < 4; i++) soft(rand(0.35, 0.65), rand(0.12, 0.4), 0.016, 0.026, "26,22,18", 0.9);
+    for (let i = 0; i < 7; i++) {
+      const [x, y] = [rand(0.25, 0.75), rand(0.1, 0.4)];
+      line([[x, y], [x + rand(-0.02, 0.02), y + rand(0.1, 0.3)]], "rgba(180,178,166,0.35)", 0.003);
+    }
+    soft(0.5, 0.05, 0.4, 0.3, "160,160,150", 0.1);
   });
   cell(MARK.crack, () => {
     c.scale(1 / size, 1 / size);
@@ -925,6 +963,45 @@ export function drawMarks(c: Ctx, w: number, h: number) {
       soft(x, y, r * 0.8, r * 0.7, "8,14,18", 0.6);
     }
     for (let i = 0; i < 4; i++) soft(rand(0.4, 0.6), rand(0.4, 0.6), rand(0.05, 0.12), 0.02, "150,170,180", 0.35);
+  });
+  cell(MARK.bare, () => {
+    // The paper's come away, and the plaster with it.
+    c.scale(1 / size, 1 / size);
+    const at = size / 2;
+    torn(c, patch(at, at, size * 0.32, size * 0.34, 0.05), () => bare(c, at, at, size * 0.36, size * 0.36));
+  });
+  cell(MARK.tide, () => {
+    // Come through and dried, once. The line's where it stopped.
+    c.scale(1 / size, 1 / size);
+    const outline = patch(size / 2, size / 2, size * 0.33, size * 0.3);
+    const path = () => {
+      c.beginPath();
+      outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.closePath();
+    };
+    path();
+    c.fillStyle = "rgba(48,33,15,0.2)";
+    c.fill();
+    for (const [width, strength] of [[16, 0.05], [8, 0.08], [3, 0.16]]) {
+      path();
+      c.lineWidth = width;
+      c.strokeStyle = `rgba(44,28,12,${strength})`;
+      c.stroke();
+    }
+    blotch(c, size * 9, size * 0.5, size * 0.46, size * 0.26, size * 0.2, "40,27,12", 0.2);
+  });
+  cell(MARK.gone, () => {
+    // Where one hung for years: the paper under it never faded.
+    c.fillStyle = "rgba(226,214,184,0.13)";
+    c.fillRect(0.16, 0.1, 0.68, 0.84);
+    for (const [x, y, w, h] of [[0.15, 0.09, 0.7, 0.012], [0.15, 0.938, 0.7, 0.012], [0.15, 0.09, 0.012, 0.86], [0.838, 0.09, 0.012, 0.86]]) {
+      c.fillStyle = "rgba(18,13,8,0.38)";
+      c.fillRect(x, y, w, h);
+    }
+    c.fillStyle = "rgba(8,6,5,0.95)";
+    c.fillRect(0.492, 0.035, 0.016, 0.02);
+    c.fillStyle = "rgba(70,36,16,0.4)";
+    c.fillRect(0.497, 0.055, 0.006, 0.05);
   });
   cell(MARK.thread, () => {
     c.fillStyle = "#4a1414";

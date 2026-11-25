@@ -2,6 +2,10 @@ import { ShadowGenerator, Vector3, type AbstractMesh, type DirectionalLight, typ
 import type { Room } from "./house";
 import type { Sight } from "./sight";
 
+/** Flat against something or under everything, so the flashlight gets no shadow from them that could be told. */
+const FLAT = ["floor", "ceiling", "detail-rug", "detail-art", "detail-mirror"];
+/** How small something may look from the flashlight, in radians, before its shadow is left out. */
+const TINY = 0.012;
 /** Walls, floors and ceilings surround a lamp, so they've nothing to cast a shadow on. */
 const SHELL = ["detail-wall", "floor", "ceiling"];
 const MAP_SIZE = 2048;
@@ -21,19 +25,25 @@ function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[]) {
 
 /** Shadows of what's in reach of the flashlight and in front of it, not behind walls, and none while it's off. */
 export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight) {
-  const map = sharp(light, casters);
+  const map = sharp(light, casters.filter((m) => !FLAT.includes(m.name)));
   const reached: AbstractMesh[] = [];
   const toward = new Vector3();
   map.getCustomRenderList = (_, list) => {
     reached.length = 0;
     const at = light.getAbsolutePosition();
     const aim = light.getShadowDirection();
+    const [sin, cos] = [Math.sin(light.angle / 2), Math.cos(light.angle / 2)];
     for (const mesh of list ?? []) {
       // It's held next to the eyes, so it's the same walls that are in the way.
       if (!sight.couldShow(mesh)) continue;
       const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
       centerWorld.subtractToRef(at, toward);
-      if (toward.length() - radiusWorld < light.range && Vector3.Dot(toward, aim) > -radiusWorld) reached.push(mesh);
+      const away = toward.length();
+      if (away - radiusWorld > light.range || radiusWorld < TINY * away) continue;
+      // Outside the cone of it.
+      const ahead = Vector3.Dot(toward, aim);
+      const aside = Math.sqrt(Math.max(0, away * away - ahead * ahead));
+      if (aside * cos - ahead * sin < radiusWorld && ahead > -radiusWorld) reached.push(mesh);
     }
     return reached;
   };
@@ -49,20 +59,23 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
 const MOON_EVERY = 90;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
-export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[]) {
+export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight) {
   const map = sharp(light, casters);
   map.refreshRate = 0;
   const movable = casters.filter((m) => !m.isWorldMatrixFrozen);
-  let drawn = NaN;
+  const drawn = new Map<AbstractMesh, number>();
+  // Lost with everything else on the graphics card.
+  scene.getEngine().onContextRestoredObservable.add(() => drawn.clear());
   let next = 0;
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
     if (now < next) return;
     next = now + MOON_EVERY;
-    const state = stateOf(movable, 0);
+    // Only for what may be seen to have moved: the swing outside moves in any wind.
+    if (!movable.some((m) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m))) return;
     // Drawing it before its shaders have compiled would leave it empty.
-    if (state === drawn || !map.isReadyForRendering()) return;
-    drawn = state;
+    if (!map.isReadyForRendering()) return;
+    for (const m of movable) drawn.set(m, m.getWorldMatrix().updateFlag);
     map.resetRefreshCounter();
   });
   // How far it has to reach is worked out from everything it's of, for every frame. Once will do: the house stays where it is.
@@ -71,6 +84,9 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
     light.autoCalcShadowZBounds = false;
   });
 }
+
+/** The same for a lamp's, which are smaller. */
+const LAMP_EVERY = 22;
 
 /**
  * Shadows of what each lamp lights. They're drawn again only when something in the room has moved, or the lamp has, since
@@ -83,7 +99,8 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     // Past the globe it hangs in, and as far as it reaches.
     light.shadowMinZ = 0.15;
     light.shadowMaxZ = light.range;
-    const shadows = new ShadowGenerator(768, light, true, null, true);
+    // Half as fine is plenty over eight metres, and half the memory.
+    const shadows = new ShadowGenerator(768, light, false, null, true);
     shadows.usePoissonSampling = true;
     shadows.blurScale = 1; // wider, its four samples show as separate edges
     shadows.bias = 0.0025;
@@ -97,14 +114,19 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     map.renderList = inRoom();
 
     let drawn = NaN;
+    let next = 0;
+    scene.getEngine().onContextRestoredObservable.add(() => void (drawn = NaN));
     scene.onBeforeRenderObservable.add(() => {
       if (light.intensity === 0 || !sight.seen.has(room)) return;
+      const now = performance.now();
+      if (now < next) return;
       const meshes = inRoom();
       const state = stateOf(meshes, Math.round(light.position.x * 5000) * 31 + Math.round(light.position.z * 5000));
       if (state === drawn) return;
       map.renderList = meshes;
       if (!map.isReadyForRendering()) return;
       drawn = state;
+      next = now + LAMP_EVERY;
       map.resetRefreshCounter();
     });
   }

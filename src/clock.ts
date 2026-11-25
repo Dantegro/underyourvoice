@@ -31,14 +31,19 @@ export class Clock {
 
   update(dt: number) {
     this.time += dt;
+    if (!this.pending.some((p) => p.at <= this.time)) return;
     const due = this.pending.filter((p) => p.at <= this.time);
     this.pending = this.pending.filter((p) => p.at > this.time);
     for (const p of due.sort((a, b) => a.at - b.at)) p.run();
   }
 }
 
+const GENTLY = 0.35;
+
 /** Brightness multiplier for a lamp that can stutter and cut out. */
 export class Flicker {
+  /** Player setting: dims instead of flashing. */
+  static isGentle = false;
   level = 1;
   private run = 0;
 
@@ -54,7 +59,7 @@ export class Flicker {
     const step = () => {
       if (id !== this.run) return;
       if (this.clock.time < end) {
-        this.set(Math.random() < 0.5 ? 0 : 0.2 + Math.random() * 0.5);
+        this.set(Flicker.isGentle ? GENTLY : Math.random() < 0.5 ? 0 : 0.2 + Math.random() * 0.5);
         this.clock.after(0.04 + Math.random() * 0.1, step);
         return;
       }

@@ -13,6 +13,7 @@ export class ScareWarning {
     const { scareIn } = this.ghost;
     const show = this.world.warnsOfScares && scareIn !== null;
     this.element.classList.toggle("show", show);
-    if (show) this.element.textContent = scareIn > 0 ? `Jump scare in ${Math.ceil(scareIn)}` : "Jump scare any moment";
+    const text = show && (scareIn > 0 ? `Jump scare in ${Math.ceil(scareIn)}` : "Jump scare any moment");
+    if (text && this.element.textContent !== text) this.element.textContent = text;
   }
 }

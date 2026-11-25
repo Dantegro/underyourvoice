@@ -15,7 +15,7 @@ import { Reflection, type ReflectionPlan } from "./mirror";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import { Vigil } from "./vigil";
 import { WANTS } from "./wants";
 import type { World } from "./world";
@@ -345,6 +345,11 @@ export class Ghost {
     return this.world.player.flashlightOn ? dark : dark * 1.4;
   }
 
+  /** Right in front of them, or about to be. Nobody goes on reading then. */
+  get isInTheirFace() {
+    return this.manifested || this.glimpse instanceof Caught || this.search?.scareIn != null;
+  }
+
   get isWalkingAloud() {
     return this.audible && this.isMoving;
   }
@@ -373,7 +378,7 @@ export class Ghost {
     }
     this.updateMood(dt);
     this.learnHeart(dt);
-    this.updateUnnoticed();
+    if (!player.isOut) this.updateUnnoticed();
     const showing = this.manifested || this.glimpse !== null || this.shade.isShowing;
     // However it was shown, even if no action says so, it's then a while until the next.
     if (showing && !this.wasShowing) this.rollShowsAgain();
@@ -417,6 +422,8 @@ export class Ghost {
       }
       this.waiting = null;
     }
+    // They'd know nothing of it.
+    if (player.isOut) return;
     if (this.lure) {
       // It does nothing else meanwhile, and goes nowhere else.
       this.dwell = Math.max(this.dwell, 1);
@@ -426,7 +433,7 @@ export class Ghost {
     }
     // Not on the frame something has just begun, which isn't counted as shown until the next.
     if (!this.pending && !this.manifested && !this.glimpse) this.takeChances();
-    if (!this.pending && !this.manifested && !this.glimpse && clock.time >= this.nextDecision) this.decide();
+    if (!this.pending && !this.manifested && !this.glimpse && !this.shade.isShowing && clock.time >= this.nextDecision) this.decide();
   }
 
   /** Whatever it's in the middle of, it isn't any more. */
@@ -471,7 +478,7 @@ export class Ghost {
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
   get scareIn() {
     if (this.manifested || this.glimpse instanceof Behind) return 0;
-    if (this.search?.scareIn != null) return this.search.scareIn;
+    if (this.search?.scareIn != null && this.world.visibility > 0) return this.search.scareIn;
     return this.pending ? Math.max(0, this.pending.at - this.world.clock.time) : null;
   }
 
@@ -633,9 +640,11 @@ export class Ghost {
     if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
     this.nextChance = now + CHANCE_EVERY;
     const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a));
-    const usual = ready.filter((a) => !a.fleeting).sort(() => Math.random() - 0.5);
+    const usual = shuffled(ready.filter((a) => !a.fleeting));
     for (const action of [...ready.filter((a) => a.fleeting), ...usual.slice(0, CHANCES_AT_ONCE)]) {
-      if (Math.random() >= TAKE_CHANCE * action.score(this) * this.taste(action)) continue;
+      // Working out whether it could takes a while, so whether it would is settled first. No score here is above 1.
+      const roll = Math.random() / (TAKE_CHANCE * this.taste(action));
+      if (!(roll < 1) || roll >= action.score(this)) continue;
       if (action.startles && this.world.warnsOfScares) this.pending = { action, at: now + WARNING };
       else this.perform(action);
       return;
@@ -694,7 +703,7 @@ export class Ghost {
   }
 
   planPane() {
-    const window = this.world.windows.filter((w) => w.spec.room === this.room).sort(() => Math.random() - 0.5);
+    const window = shuffled(this.world.windows.filter((w) => w.spec.room === this.room));
     return (this.panePlan = window.map((w) => planPane(this.world, w)).find((p) => p) ?? null);
   }
 
@@ -886,6 +895,8 @@ export class Ghost {
     this.glimpse = null;
     if (glimpse.kind === "audience") return;
     if (glimpse instanceof Crossing) this.position.set(glimpse.end.x, 0, glimpse.end.z);
+    const { player } = this.world;
+    if (glimpse instanceof Vigil && glimpse.wasDisturbed && player.hiding) this.tryTo("search");
     if (glimpse.seenFor < SURE_GLIMPSE) return;
     // Outside there's nothing written. They're on their own with it.
     if (!this.world.isIndoors(this.world.player.position)) return this.world.heart.frighten(OUTSIDE_FRIGHT);
@@ -894,15 +905,13 @@ export class Ghost {
       const { place } = this.world.past;
       if (glimpse.wasFollowed) {
         const isHere = place === this.world.player.room;
-        const text = isHere ? vary("note vigil here", [`It came into the ${place.name} and stood there, by itself. It didn't know I was watching`, `It thought it was alone in the ${place.name}. It hung its head`]) : vary("note vigil", [`It went to the ${place.name} by itself, and stood there. It didn't know I was watching`, `Watched it go into the ${place.name}. It hung its head`, `It thought it was alone. It went and stood in the ${place.name}`]);
+        const text = glimpse.wasDisturbed ? vary("note vigil disturbed", [`It stood in the ${place.name} with its head down. Then it looked around`, `It went to the ${place.name} by itself, and stood there, until it heard me`]) : isHere ? vary("note vigil here", [`It came into the ${place.name} and stood there, by itself. It didn't know I was watching`, `It thought it was alone in the ${place.name}. It hung its head`]) : vary("note vigil", [`It went to the ${place.name} by itself, and stood there. It didn't know I was watching`, `Watched it go into the ${place.name}. It hung its head`, `It thought it was alone. It went and stood in the ${place.name}`]);
         this.noteSight(text, "alone", 3, 0.3);
       } else {
-        const text = vary("note vigil past", ["It went right by me. It thought it was alone", "It walked past, with its head down. It didn't know I was there", "Watched it go by. It wasn't looking for anyone"]);
+        const text = vary("note vigil past", glimpse.wasDisturbed ? ["It went right by me, and stopped, and looked around", "It walked past with its head down. Then it heard me"] : ["It went right by me. It thought it was alone", "It walked past, with its head down. It didn't know I was there", "Watched it go by. It wasn't looking for anyone"]);
         this.noteSight(text, "figure", 3, 0.3, undefined, true);
       }
-      if (glimpse.wasDisturbed && this.world.player.hiding) this.tryTo("search");
     } else if (glimpse instanceof Caught) {
-      const { player } = this.world;
       const text = glimpse.wasWaiting ? vary("note waiting", [
         "It was in there already",
         "Went to hide. It was hiding there",

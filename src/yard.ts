@@ -1,7 +1,8 @@
 import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3, VertexData, type Scene } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Outline, WindowSpec } from "./house";
 import type { Kit, Vec } from "./kit";
-import { drawTexture, shade } from "./textures";
+import { shade } from "./textures";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];

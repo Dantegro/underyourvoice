@@ -1,5 +1,6 @@
 import { Color3, Constants, Effect, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, Texture, VertexData, type DirectionalLight, type HemisphericLight } from "./babylon";
-import { drawTexture } from "./textures";
+import { Flicker } from "./clock";
+import { drawTexture } from "./drawn";
 import type { World } from "./world";
 
 export type Sky = "clear" | "fog" | "rain" | "storm";
@@ -299,7 +300,7 @@ export class Weather {
   /** A bolt somewhere out there: a few quick flashes now, and the sound of it when it gets here. */
   strike(power = Math.random()) {
     const { clock } = this.world;
-    const flashes = 2 + Math.floor(Math.random() * 3);
+    const flashes = Flicker.isGentle ? 1 : 2 + Math.floor(Math.random() * 3);
     let wait = 0;
     for (let i = 0; i < flashes; i++) {
       clock.after(wait, () => (this.flash = (0.35 + 0.65 * power) * (0.6 + Math.random() * 0.4)));

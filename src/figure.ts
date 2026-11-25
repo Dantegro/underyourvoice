@@ -1,6 +1,6 @@
 import { Color3, Effect, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3, Vector4 } from "./babylon";
 import type { Clock } from "./clock";
-import { drawTexture } from "./textures";
+import { drawTexture } from "./drawn";
 
 /** How high its head is above its feet, standing. */
 export const HEAD_HEIGHT = 1.6;

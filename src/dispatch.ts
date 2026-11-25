@@ -10,7 +10,7 @@ import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
 import { OPEN_QUESTIONS, type Piece } from "./testimony";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
 /** Something dispatch has asked for. Optional, and noticed without reporting back. */
@@ -355,7 +355,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   echo: ["Copy. Then it's keeping up with you.", "How many more? One? ...Copy.", "Walk, and stop, and tell me if it does it again. No. Don't."],
   hold: ["In the walls. And it goes when yours goes? ...Come out of there. Slowly.", "I've been hearing it on your mic. I thought it was you. Listen to it. If it goes wrong, it's in the room.", "Whose does it sound like? ...Then you'll know when it isn't."],
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
-  phone: ["That line was cut off in the seventies, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
+  phone: ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
   scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Copy. Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
   attic: ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop? Copy.", "Nobody's been up there since they built it. Copy."],
   rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
@@ -646,7 +646,7 @@ export class Dispatch {
       vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
       vary("clue house", HOUSE_CLUES),
     ];
-    this.clues.sort(() => Math.random() - 0.5);
+    this.clues = shuffled(this.clues);
     // Who lived there comes up first, and what happened somewhere after.
     const { lived, happened } = world.past;
     this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
@@ -974,6 +974,7 @@ export class Dispatch {
   afterLog() {
     const { known, missing } = this.world.log;
     const list = (pieces: typeof known) => pieces.map((p) => OPEN_QUESTIONS[p]).join(", or ");
+    if (this.world.reading.isDone) return "That's everything, and it's been read. Come on out, 12.";
     if (missing.length === 0) return `That's everything. You can come out now, 12. Or go and stand in the ${this.world.past.place.name}, and ask me to read it out. Nobody's ever stayed for that.`;
     if (known.length === 0) return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
     return `That's all that's new. So we know ${known.map((p) => OPEN_QUESTIONS[p]).join(" and ")}. We don't know ${list(missing)}.`;

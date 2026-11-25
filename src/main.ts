@@ -1,17 +1,18 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
 import { Attic } from "./attic";
 import { GameAudio } from "./audio";
 import { Car } from "./car";
 import { CaseFile } from "./caseFile";
 import { caseNumber, rollFreely, rollFromCase } from "./caseNumber";
 import { Claim } from "./claim";
-import { Clock } from "./clock";
+import { Clock, Flicker } from "./clock";
 import { controls } from "./controls";
 import { DebugOverlay } from "./debug";
+import { drawAgain, drawNow, drawSome } from "./drawn";
 import { buildDust } from "./dust";
-import { describeVisit } from "./details";
 import { Door } from "./door";
 import { Figure } from "./figure";
+import { addFlaws } from "./flaws";
 import { Finds } from "./finds";
 import { Ghost } from "./ghost";
 import { Guises } from "./guise";
@@ -62,16 +63,17 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
 const aggressive = document.getElementById("aggressive") as HTMLInputElement;
-const reveal = document.getElementById("reveal") as HTMLInputElement;
-const details = document.getElementById("details")!;
 /** For testing, and not for players: it gives things away. `?dev` in a build. */
 const isDev = import.meta.env.DEV || new URLSearchParams(location.search).has("dev");
 document.getElementById("dev")!.hidden = !isDev;
 
 // Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
 const engine = new Engine(canvas, false);
+if (engine.webGLVersion < 2) throw new Error("WebGL 2 is needed");
 const scene = new Scene(engine);
 scene.collisionsEnabled = true;
+// Babylon would look for what's under the mouse at every click. The game looks for itself.
+scene.skipPointerMovePicking = scene.skipPointerDownPicking = scene.skipPointerUpPicking = true;
 scene.gravity = new Vector3(0, -0.15, 0);
 
 const ambient = new HemisphericLight("ambient", Vector3.Up(), scene);
@@ -118,10 +120,13 @@ world.finds = new Finds(world, ghost, document.getElementById("read")!);
 leaveTraces(world, world.past);
 rollFromCase(4);
 const attic = new Attic(world, ghost);
-const signs = leaveSigns(world, ghost);
+leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
 world.finds.leave();
+// That takes more rolls the more earlier visits left standing.
+rollFromCase(6);
+addFlaws(world);
 buildAdditions(house);
 world.pictures = new Pictures(world, ghost);
 world.guises = new Guises(world);
@@ -154,7 +159,7 @@ buildDust(scene, world, () => ({ at: player.flashlight.getAbsolutePosition(), ai
 
 // Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
 // It has to come before the rest of the lens, so it's only put on or left off at the start.
-const hasCorners = read("corners") !== "false";
+const hasCorners = read("quality") !== "fast";
 if (hasCorners) {
   const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
   corners.radius = 0.9;
@@ -275,32 +280,21 @@ function simulate(dt: number) {
 // The game runs only while it has the mouse: Escape or switching windows pauses everything, sound included.
 let playing = false;
 let ended = false;
-function updateDetails() {
-  details.hidden = !reveal.checked;
-  if (reveal.checked) details.textContent = describeVisit(world, ghost, walkie.dispatch, signs);
-}
-reveal.checked = isDev && read("reveal") === "true";
-reveal.addEventListener("change", () => {
-  updateDetails();
-  write("reveal", String(reveal.checked));
-});
+/** They've chosen to go, so there's nothing to ask. */
+let isGoing = false;
 function setPlaying(value: boolean) {
   if (value && menu.isTitle) goIn();
   playing = controls.isPlaying = value;
+  document.body.classList.toggle("playing", playing && !noLock);
+  if (playing) menu.say("");
   if (playing || ended) menu.hide();
   else menu.show();
   // Keys only reach the game while it has the focus, which the menu took.
   if (playing) canvas.focus();
-  updateDetails();
   player.setActive(playing);
   void (playing ? audio.resume() : audio.suspend());
 }
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
-controls.onPause = () => {
-  if (ended) return;
-  if (playing && document.pointerLockElement) document.exitPointerLock();
-  else if (menu.isReady && menu.hasOpened) setPlaying(!playing);
-};
 
 const menu = new Menu({
   statement: world.statement,
@@ -308,21 +302,16 @@ const menu = new Menu({
   pulse: () => world.heart.pulse,
   timeOfNight: () => clock.timeOfNight(),
   onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
-  // A controller has no need of the mouse.
-  play: () => (noLock || controls.isPad ? setPlaying(true) : void resume()),
-  leave: () => location.reload(),
+  play: () => (noLock ? setPlaying(true) : void resume()),
+  leave: () => {
+    isGoing = true;
+    location.reload();
+  },
 });
-controls.onMenu = (press) => {
-  if (!ended) return menu.press(press);
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>("#report button")];
-  const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-  if (press === "press") buttons[at]?.click();
-  else if (press !== "back") buttons[(at + 1) % buttons.length]?.focus();
-};
 player.setActive(false);
-updateDetails();
 
 // The title looks at the house from the yard, with the flashlight off. What was left standing is still in there.
+drawNow(player.flashlight.projectionTexture as Texture);
 const doorstep = { position: player.camera.position.clone(), rotation: player.camera.rotation.clone() };
 const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
 const TITLE_AT = new Vector3(-5, 2.9, 0);
@@ -401,7 +390,7 @@ world.frontDoor.onUse = () => {
     world.heart.frighten(0.4);
     return;
   }
-  if (world.lesson.wouldMiss() && !walkie.isBusy && !walkie.isOff) return walkie.say({ line: walkie.dispatch.tooSoon() });
+  if (!walkie.isBusy && !walkie.isOff && world.lesson.wouldMiss()) return walkie.say({ line: walkie.dispatch.tooSoon() });
   world.frontDoor.letOut();
 };
 /** They're out, or something is out in their place. */
@@ -433,12 +422,21 @@ scene.onBeforeRenderObservable.add(() => {
 });
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters, sight);
-castMoonShadows(scene, moon, casters);
+castMoonShadows(scene, moon, casters, sight);
 castLampShadows(scene, world.rooms, casters, sight);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
-window.addEventListener("keydown", (e) => e.code === "Escape" && playing && !document.pointerLockElement && setPlaying(false));
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || !playing) return;
+  // Full screen, the key may come to the game and not to the browser.
+  if (document.pointerLockElement) document.exitPointerLock();
+  else setPlaying(false);
+});
+// Ctrl and W close the page, and one of them is how to walk.
+window.addEventListener("beforeunload", (e) => {
+  if (!import.meta.env.DEV && !menu.isTitle && !ended && !isGoing) e.preventDefault();
+});
 
 // Mouse sensitivity, remembered between visits. 1 is the default speed.
 sensitivity.value = read("sensitivity") ?? "1";
@@ -449,12 +447,15 @@ sensitivity.addEventListener("input", () => {
   write("sensitivity", sensitivity.value);
 });
 
+// For testing.
 const visibility = document.getElementById("visibility") as HTMLInputElement;
-visibility.value = read("visibility") ?? "1";
+visibility.value = (isDev && read("visibility")) || "1";
 const applyVisibility = () => (world.visibility = Number(visibility.value));
 applyVisibility();
 visibility.addEventListener("input", () => {
   applyVisibility();
+  // Whatever's on its way isn't any more.
+  if (world.visibility === 0 && !world.reading.isOn) ghost.leaveOff();
   write("visibility", visibility.value);
 });
 
@@ -487,7 +488,7 @@ async function resume() {
     await captureMouse();
   } catch {
     await new Promise((done) => setTimeout(done, TRY_AGAIN));
-    if (!playing && !ended) await captureMouse().catch(() => {});
+    if (!playing && !ended) await captureMouse().catch(() => menu.say("The browser won't give up the mouse. Click the picture to try again."));
   }
 }
 
@@ -508,20 +509,43 @@ document.addEventListener("visibilitychange", redraw);
 document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
-// With the mouse, losing that pauses it. A controller plays without.
-window.addEventListener("blur", () => playing && !noLock && !document.pointerLockElement && setPlaying(false));
 // What the ghost shows of itself is there for less time than its shaders take to compile.
 const shown = [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes];
+for (const item of world.items) item.prepare();
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
+/** Frames drawn before the shaders are asked for. Until then it isn't settled what they have to work out. */
+let settling = 2;
+/** Milliseconds of each frame that go on drawing pictures, while there's nothing to see. */
+const DRAWS_FOR = 60;
 /** Frames of the whole house once its shaders are ready, behind the opening. */
 let toLoad = 8;
 const pace = new Pace(engine, view, () => menu.isTitle);
-engine.runRenderLoop(() => {
-  controls.update();
+engine.onContextLostObservable.add(() => {
+  if (playing && document.pointerLockElement) document.exitPointerLock();
+  else if (playing) setPlaying(false);
+  menu.say("The graphics driver stopped. If the picture doesn't come back, reload the page.");
+});
+engine.onContextRestoredObservable.add(() => {
+  drawAgain();
+  menu.say("The graphics driver restarted. If anything looks wrong, leave and go in again.");
+  redraw();
+});
+
+function frame() {
   if (ended) return;
   const began = performance.now();
   if (menu.isTitle) {
+    // They're worked out while the pictures are drawn. Asked after in between, each would be waited for.
+    if (settling > 0) {
+      scene.render();
+      if (--settling > 0) return;
+      for (const mesh of scene.meshes) if (mesh.isEnabled() && mesh.visibility > 0) isLoaded(mesh);
+      shown.forEach(isLoaded);
+      for (const light of scene.lights) light.getShadowGenerator()?.getShadowMap()?.isReadyForRendering();
+      return;
+    }
+    if (!drawSome(DRAWS_FOR)) return;
     // Asking takes a while.
     if (!menu.isReady && began > nextCheck) {
       nextCheck = began + 150;
@@ -529,16 +553,32 @@ engine.runRenderLoop(() => {
     }
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
   }
+  // All of it has to be drawn again if the graphics card loses it.
+  else drawSome(DRAWS_FOR);
   if (!playing && !menu.isTitle && began > drawUntil) return;
   scene.render();
   // Loading is slow whatever the picture's size.
   if (!sight.isLoading) pace.drew(performance.now() - began);
   // In play too, in case they went in before it was done.
   else if (menu.isReady && toLoad-- <= 0) sight.isLoading = false;
+}
+let lastError = "";
+engine.runRenderLoop(() => {
+  // Left to itself, Babylon never draws again after an error. What it's about may be over by the next frame.
+  try {
+    frame();
+  } catch (error) {
+    if (String(error) !== lastError) console.error(error);
+    lastError = String(error);
+  }
 });
+/** Text is as big for its window whatever the screen. */
+const fitText = () => document.documentElement.style.setProperty("--text", String(Math.max(0.9, Math.min(1.7, innerHeight / 900))));
+fitText();
 window.addEventListener("resize", () => {
   engine.resize();
   view.measure();
+  fitText();
 });
 
 /** A setting in the menu, remembered between visits. */
@@ -550,28 +590,52 @@ function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElemen
     if (checkbox) checkbox.checked = stored === "true";
     else input.value = stored;
   }
+  // What was kept may not be one of them any more.
+  if (input instanceof HTMLSelectElement && input.selectedIndex < 0) input.selectedIndex = [...input.options].findIndex((o) => o.defaultSelected);
   apply(input);
   input.addEventListener("input", () => {
     apply(input);
     write(id, String(checkbox ? checkbox.checked : input.value));
   });
 }
+// Somebody who has asked their system for less of it gets less, until they say otherwise.
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  (document.getElementById("motion") as HTMLInputElement).value = "0";
+  (document.getElementById("gentle") as HTMLInputElement).checked = true;
+}
 const look = document.getElementById("look") as HTMLSelectElement;
 const zoom = document.getElementById("zoom") as HTMLInputElement;
-const detail = document.getElementById("detail") as HTMLInputElement;
-detail.value = String(usualDetail());
-const applyLook = () => view.set(look.value as Look, Number(zoom.value) || 1, Number(detail.value) || 1);
+/** How finely it's drawn, and how often at most. Where things meet (`hasCorners`) is only drawn darker above "fast". */
+const QUALITIES = {
+  fast: { detail: 0.75, rate: 60 },
+  balanced: { detail: usualDetail(), rate: 90 },
+  best: { detail: 1.4 * usualDetail(), rate: 1000 },
+};
+const quality = document.getElementById("quality") as HTMLSelectElement;
+const applyLook = () => {
+  const { detail, rate } = QUALITIES[quality.value as keyof typeof QUALITIES];
+  pace.most = rate;
+  view.set(look.value as Look, Number(zoom.value) || 1, detail);
+};
 remember("look", applyLook);
 remember("zoom", applyLook);
-remember("detail", applyLook);
+remember("quality", applyLook);
 remember("motion", (input) => (motion.amount = Number(input.value)));
-remember("corners", () => {});
+remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
 remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
-remember("text", (input) => document.documentElement.style.setProperty("--text", String(Number(input.value) || 1)));
-remember("rate", (input) => (pace.most = Number(input.value)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("music", (input) => (audio.score.volume = Number(input.value)));
+
+const fullScreen = document.getElementById("full-screen") as HTMLInputElement;
+fullScreen.addEventListener("input", () => void (fullScreen.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}));
+document.addEventListener("fullscreenchange", () => {
+  fullScreen.checked = document.fullscreenElement !== null;
+  // Escape pauses and stays in full screen, and Ctrl with W no longer closes anything, where that's allowed.
+  const { keyboard } = navigator as Navigator & { keyboard?: { lock?(keys: string[]): Promise<void>; unlock?(): void } };
+  if (fullScreen.checked) keyboard?.lock?.(["Escape", "KeyW", "KeyN", "KeyT"]).catch(() => {});
+  else keyboard?.unlock?.();
+});
 
 // Dev-console access.
 if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate });

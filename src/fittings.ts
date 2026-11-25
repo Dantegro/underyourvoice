@@ -1,4 +1,4 @@
-import { carcass, clutter, leaf, table } from "./furniture";
+import { carcass, clutter, leaf, table, turned } from "./furniture";
 import type { Kit } from "./kit";
 import { ART, MARK, shade } from "./textures";
 
@@ -11,6 +11,81 @@ const BRASS = "#6f5c33";
 const METAL = "#6d7073";
 const DARK = "#2a1d14";
 
+/** China, with a band around it and a chip or two. */
+export function plate(k: Kit, at: [number, number, number], size: number, color: string) {
+  k.lathe("shiny", at, [[0, size * 0.55], [0.003, size * 0.6], [0.006, size * 0.68], [0.013, size * 0.98], [0.016, size], [0.015, size * 0.96], [0.009, size * 0.7], [0.007, size * 0.62], [0.006, 0.002]], color, 26);
+  k.lathe("shiny", [at[0], at[1] + 0.0008, at[2]], [[0.0148, size * 0.955], [0.0138, size * 0.91], [0.0122, size * 0.86]], "#3a3f4c", 26);
+}
+
+/** On a saucer. */
+export function cup(k: Kit, [x, y, z]: [number, number, number], color: string) {
+  k.lathe("shiny", [x, y, z], [[0, 0.05], [0.004, 0.09], [0.01, 0.11], [0.011, 0.1], [0.006, 0.05]], color, 16);
+  k.lathe("shiny", [x, y + 0.006, z], [[0, 0.03], [0.008, 0.034], [0.014, 0.05], [0.04, 0.072], [0.058, 0.078], [0.058, 0.07], [0.02, 0.05], [0.015, 0.002]], color, 16);
+  k.lathe("matte", [x, y + 0.03, z], [[0, 0.056], [0.001, 0.002]], "#17100b", 12);
+  for (const [a, b] of [[[0.037, 0.052], [0.056, 0.046]], [[0.056, 0.046], [0.054, 0.03]], [[0.054, 0.03], [0.03, 0.024]]]) k.rod("shiny", [x + a[0], y + a[1], z], [x + b[0], y + b[1], z], 0.007, color, 0.007, 5);
+}
+
+/** Stood on its foot, or on its rim. */
+export function glass(k: Kit, [x, y, z]: [number, number, number], isOver: boolean, color = "#6d7470") {
+  const profile: [number, number][] = [[0, 0.002], [0.0005, 0.06], [0.004, 0.058], [0.008, 0.016], [0.05, 0.01], [0.062, 0.02], [0.075, 0.05], [0.1, 0.066], [0.13, 0.064], [0.13, 0.058], [0.1, 0.06], [0.075, 0.042], [0.066, 0.002]];
+  k.place([x, y, z], 0, () => k.lathe("shiny", [0, 0, 0], profile, color, 14), isOver ? Math.PI : 0);
+}
+
+/** Stuffed, on a stand, and looking down at whoever's there. */
+export function crow(k: Kit) {
+  const black = "#0d0d10";
+  k.lathe("wood", [0, 0, 0], [[0, 0.16], [0.012, 0.17], [0.02, 0.12], [0.03, 0.06]], "#2a1d14", 18);
+  k.rod("wood", [0.05, 0.02, 0], [-0.02, 0.1, 0.02], 0.03, "#33261a", 0.024, 7);
+  k.place([0, 0.2, 0], 0.3, () => {
+    // Hunched, its neck out, and a beak as long as its head.
+    k.ball("cloth", [0, 0, -0.01], [0.125, 0.15, 0.2], black);
+    k.rod("cloth", [0, 0.04, 0.03], [0, 0.135, 0.085], 0.11, black, 0.075, 12);
+    k.ball("cloth", [0, 0.145, 0.1], [0.078, 0.074, 0.11], black);
+    k.rod("shiny", [0, 0.142, 0.14], [0, 0.126, 0.24], 0.04, "#141416", 0.004, 8);
+    k.rod("shiny", [0, 0.128, 0.14], [0, 0.108, 0.215], 0.028, "#141416", 0.004, 8);
+    for (const side of [-1, 1]) {
+      k.ball("shiny", [side * 0.034, 0.155, 0.124], 0.013, "#8d7a44");
+      k.ball("shiny", [side * 0.037, 0.155, 0.126], 0.009, "#020202");
+      // Wings, let down a little.
+      k.place([side * 0.062, 0.02, -0.02], side * 0.1, () => {
+        k.ball("cloth", [0, 0.01, 0.02], [0.036, 0.12, 0.17], "#111116");
+        for (let i = 0; i < 5; i++) k.rod("cloth", [0, 0.02 - i * 0.012, 0], [side * 0.004, -0.06 - i * 0.012, -0.2 + i * 0.022], 0.034, i % 2 ? "#0c0c0f" : "#131318", 0.01, 5);
+      });
+      k.rod("matte", [side * 0.026, -0.05, 0.02], [side * 0.03, -0.11, 0.03], 0.012, "#1c1a18", 0.01, 5);
+      for (const d of [-0.02, 0, 0.02]) k.rod("matte", [side * 0.03, -0.11, 0.03], [side * 0.03 + d, -0.118, 0.066], 0.009, "#1c1a18", 0.004, 4);
+    }
+    for (let i = -2; i <= 2; i++) k.rod("cloth", [i * 0.014, 0, -0.08], [i * 0.022, -0.1, -0.26], 0.04, black, 0.014, 5);
+    for (let i = 0; i < 26; i++) {
+      const [x, y] = [rand(-0.045, 0.045), rand(0.0, 0.1)];
+      k.rod("cloth", [x, y + 0.02, 0.085], [x * 1.2, y - 0.02, 0.1], 0.012, "#16161b", 0.003, 4);
+    }
+  }, 0.32);
+}
+
+/** Hanging on a chain from `drop` above it. What was in it still is. */
+export function birdcage(k: Kit, drop: number) {
+  const wire = "#4a3f2a";
+  k.rod("shiny", [0, 0.5, 0], [0, 0.5 + drop, 0], 0.007, wire, 0.007, 5);
+  k.lathe("shiny", [0, 0, 0], [[0, 0.3], [0.012, 0.31], [0.03, 0.31], [0.034, 0.29]], "#5a4a2c", 22);
+  k.lathe("shiny", [0, 0.46, 0], [[0, 0.04], [0.02, 0.05], [0.036, 0.02], [0.046, 0.03], [0.06, 0.004]], "#5a4a2c", 12);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    // Two have been bent apart, from inside.
+    const bent = i === 4 ? 0.35 : i === 5 ? -0.35 : 0;
+    const [s2, c2] = [Math.sin(a - bent * 0.5), Math.cos(a - bent * 0.5)];
+    const points: [number, number, number][] = [[s * 0.145, 0.03, c * 0.145], [s2 * 0.15, 0.17, c2 * 0.15], [s * 0.145, 0.3, c * 0.145], [s * 0.11, 0.4, c * 0.11], [s * 0.015, 0.47, c * 0.015]];
+    for (let j = 0; j < 4; j++) k.rod("shiny", points[j], points[j + 1], 0.005, wire, 0.005, 4);
+  }
+  k.rod("wood", [-0.12, 0.17, 0], [0.12, 0.17, 0], 0.012, "#33261a", 0.012, 6);
+  for (let i = 0; i < 9; i++) {
+    const [x, z, a] = [rand(-0.08, 0.08), rand(-0.08, 0.08), rand(0, 6)];
+    k.rod("matte", [x, 0.04, z], [x + Math.sin(a) * 0.04, 0.043, z + Math.cos(a) * 0.04], 0.005, "#8d8672", 0.003, 4);
+  }
+  k.ball("matte", [0.03, 0.05, 0.04], [0.03, 0.026, 0.034], "#968f7a");
+  k.rod("matte", [0.03, 0.05, 0.055], [0.034, 0.042, 0.085], 0.012, "#8d8672", 0.002, 5);
+}
+
 /** Upright piano, against z = 0, its lid up. Some of the keys have gone. */
 export function piano(k: Kit, color: string) {
   k.solid("piano", [-0.72, 0, 0], [0.72, 1.2, 0.62]);
@@ -19,13 +94,23 @@ export function piano(k: Kit, color: string) {
   k.box("wood", [-0.715, 0.58, 0.3], [0.715, 0.655, 0.615], color);
   k.box("wood", [-0.62, 0.05, 0.315], [0.62, 0.56, 0.325], shade(color, 0.75));
   for (const x of [-0.72, 0.66]) {
-    k.box("wood", [x, 0, 0.5], [x + 0.06, 0.6, 0.58], shade(color, 0.85));
+    turned(k, [x + 0.03, 0, 0.54], 0.6, 0.085, shade(color, 1.1));
     k.box("wood", [x, 0.58, 0.3], [x + 0.06, 0.76, 0.62], color);
   }
   // Fretwork, with what's left of the silk behind it.
   for (const x of [-0.6, 0.06]) {
     k.box("cloth", [x, 0.78, 0.321], [x + 0.54, 1.1, 0.323], "#3a1f1c");
-    for (let i = 0; i < 6; i++) k.box("wood", [x + 0.03 + i * 0.09, 0.78, 0.323], [x + 0.045 + i * 0.09, 1.1, 0.333], color);
+    for (const [a, b] of [[[0, 0.78], [0.54, 0.78]], [[0, 1.1], [0.54, 1.1]], [[0, 0.78], [0, 1.1]], [[0.54, 0.78], [0.54, 1.1]]]) k.rod("wood", [x + a[0], a[1], 0.328], [x + b[0], b[1], 0.328], 0.02, shade(color, 1.35), 0.02, 8);
+    // A fan of it, around a sunk middle.
+    for (let i = 0; i <= 12; i++) {
+      const a = (i / 12) * Math.PI;
+      const reach = Math.min(0.26 / Math.max(0.01, Math.abs(Math.cos(a))), 0.3 / Math.max(0.01, Math.sin(a)));
+      k.rod("wood", [x + 0.27 + Math.cos(a) * 0.05, 0.79 + Math.sin(a) * 0.05, 0.328], [x + 0.27 + Math.cos(a) * reach, 0.79 + Math.sin(a) * reach, 0.328], 0.011, color, 0.011, 5);
+    }
+    for (const r of [0.05, 0.16]) for (let i = 0; i < 10; i++) {
+      const [a, b] = [(i / 10) * Math.PI, ((i + 1) / 10) * Math.PI];
+      k.rod("wood", [x + 0.27 + Math.cos(a) * r, 0.79 + Math.sin(a) * r, 0.329], [x + 0.27 + Math.cos(b) * r, 0.79 + Math.sin(b) * r, 0.329], 0.011, shade(color, 1.2), 0.011, 5);
+    }
   }
   k.box("matte", [-0.65, 0.654, 0.33], [0.65, 0.662, 0.58], "#0c0a08");
   for (let i = 0; i < 40; i++) {
@@ -40,6 +125,8 @@ export function piano(k: Kit, color: string) {
   k.place([-0.12, 0.86, 0.37], 0, () => k.picture("art", ART.typed, [0, 0, 0], 0.22, 0.28, rand(-0.06, 0.06)), -0.16);
   for (const x of [-0.6, 0.6]) {
     k.rod("shiny", [x, 1, 0.33], [x, 1.02, 0.45], 0.014, BRASS);
+    k.rod("shiny", [x, 1, 0.322], [x, 1, 0.332], 0.07, BRASS, 0.07, 16);
+    k.lathe("shiny", [x, 1.005, 0.45], [[0, 0.012], [0.006, 0.05], [0.014, 0.056], [0.016, 0.03], [0.03, 0.032]], BRASS, 12);
     k.cylinder("matte", [x, 1.02, 0.45], rand(0.05, 0.12), 0.026, "#948b70", 0.022);
   }
 }
@@ -64,16 +151,16 @@ export function laidTable(k: Kit, width: number, depth: number, height: number, 
 
 /** Branching, with the candles burnt down. */
 export function candelabra(k: Kit, x: number, y: number, z: number) {
-  k.cylinder("shiny", [x, y, z], 0.02, 0.13, BRASS, 0.08);
-  k.rod("shiny", [x, y, z], [x, y + 0.3, z], 0.022, BRASS);
+  k.lathe("shiny", [x, y, z], [[0, 0.13], [0.008, 0.135], [0.014, 0.1], [0.024, 0.06], [0.034, 0.03], [0.06, 0.024], [0.075, 0.046], [0.09, 0.026], [0.14, 0.022], [0.16, 0.042], [0.175, 0.05], [0.19, 0.03], [0.24, 0.02], [0.28, 0.034], [0.3, 0.02]], BRASS, 16);
   for (const side of [-1, 0, 1]) {
     const top = y + (side ? 0.27 : 0.32);
     const at = x + side * 0.12;
     if (side) {
-      k.rod("shiny", [x, y + 0.17, z], [x + side * 0.1, y + 0.18, z], 0.014, BRASS);
-      k.rod("shiny", [x + side * 0.1, y + 0.18, z], [at, top, z], 0.014, BRASS);
+      // Curling down, out, and up.
+      const points = [[0.01, 0.175], [0.04, 0.15], [0.075, 0.155], [0.105, 0.19], [0.118, 0.23], [0.12, 0.27]].map(([out, up]): [number, number, number] => [x + side * out, y + up, z]);
+      for (let i = 0; i < 5; i++) k.rod("shiny", points[i], points[i + 1], 0.013, BRASS, 0.012, 7);
     }
-    k.cylinder("shiny", [at, top, z], 0.015, 0.05, BRASS);
+    k.lathe("shiny", [at, top - 0.012, z], [[0, 0.012], [0.006, 0.03], [0.014, 0.056], [0.018, 0.05], [0.018, 0.03], [0.03, 0.032]], BRASS, 12);
     k.cylinder("matte", [at, top + 0.01, z], rand(0.02, 0.12), 0.024, "#948b70", 0.02);
     for (let i = 0; i < 2; i++) k.rod("matte", [at + 0.01, top, z + 0.008], [at + rand(0.008, 0.02), top - rand(0.03, 0.09), z + 0.012], 0.011, "#948b70", 0.004, 5);
   }
@@ -206,11 +293,19 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
     // Shut in below, with boards.
     k.box("wood", [x, 0, 0.02], [x + run, y - 0.02, 0.04], shade(color, rand(0.55, 0.72)));
     // Two of the banisters have been broken out.
-    if (i !== 4 && i !== 8 && i < count - 1) k.rod("wood", [x + run / 2, y, 0.05], [x + run / 2, Math.min(top, y + 0.88), 0.05], 0.03, shade(color, 0.85), 0.024, 8);
+    if (i !== 4 && i !== 8 && i < count - 1) {
+      const high = Math.min(top, y + 0.88) - y;
+      k.lathe("wood", [x + run / 2, y, 0.05], [[0, 0.036], [0.08, 0.036], [0.09, 0.022], [0.11, 0.04], [0.13, 0.024], [0.2, 0.03], [0.34, 0.042], [0.48, 0.026], [0.53, 0.02], [0.55, 0.036], [0.57, 0.022], [0.8, 0.026], [1, 0.03]].map(([up, d]): [number, number] => [up * high, d]), shade(color, 0.85), 8);
+    }
+    // A rod to keep the carpet down.
+    k.rod("shiny", [x - 0.012, y - rise + 0.014, width * 0.26], [x - 0.012, y - rise + 0.014, width * 0.8], 0.013, "#6f5c33", 0.013, 6);
   }
   k.box("wood", [length - 0.04, 0, 0.02], [length, top - 0.02, width], shade(color, 0.6));
-  k.box("wood", [-0.09, 0, 0], [0.01, 1.12, 0.1], shade(color, 0.8));
-  k.ball("wood", [-0.04, 1.18, 0.05], 0.15, color);
+  turned(k, [-0.04, 0, 0.05], 0.36, 0.1, shade(color, 0.8));
+  k.box("wood", [-0.095, 0, -0.005], [0.015, 0.2, 0.105], shade(color, 0.75));
+  k.lathe("wood", [-0.04, 0.36, 0.05], [[0, 0.1], [0.02, 0.124], [0.04, 0.07], [0.1, 0.066], [0.3, 0.1], [0.42, 0.086], [0.52, 0.06], [0.55, 0.1], [0.57, 0.11], [0.59, 0.07]], shade(color, 0.85), 18);
+  k.box("wood", [-0.09, 0.94, 0], [0.01, 1.1, 0.1], shade(color, 0.8));
+  k.lathe("wood", [-0.04, 1.1, 0.05], [[0, 0.12], [0.015, 0.13], [0.03, 0.06], [0.05, 0.07], [0.08, 0.125], [0.12, 0.15], [0.16, 0.13], [0.185, 0.06], [0.2, 0.05], [0.22, 0.002]], color, 20);
   // The rail goes on up through the hatch.
   k.rod("wood", [-0.04, 1.02, 0.05], [((top - 0.88) / top) * length, top, 0.05], 0.055, shade(color, 1.1), 0.055, 8);
   // The hatch, in two leaves that don't quite meet, as dark between them as whatever's above.
@@ -269,13 +364,15 @@ export function chinaCabinet(k: Kit, width: number, color: string) {
   }
   k.box("wood", [-w, 0.8, 0], [w, 2, 0.015], shade(color, 0.55));
   for (const x of [-w, w - 0.035]) k.box("wood", [x, 0.8, 0], [x + 0.035, 2, 0.36], color);
-  k.box("wood", [-w - 0.03, 1.98, 0], [w + 0.03, 2.05, 0.42], shade(color, 1.1));
+  k.box("wood", [-w - 0.03, 2.02, 0], [w + 0.03, 2.05, 0.43], shade(color, 1.1));
+  k.box("wood", [-w - 0.015, 1.98, 0], [w + 0.015, 2.02, 0.4], shade(color, 0.9));
+  for (const x of [-w + 0.02, w - 0.02]) turned(k, [x, 0.8, 0.385], 1.2, 0.05, shade(color, 1.1));
   for (const y of [1.18, 1.56]) k.box("wood", [-w + 0.03, y, 0.015], [w - 0.03, y + 0.02, 0.33], color);
   for (const y of [0.8, 1.2, 1.58]) {
     for (let x = -w + 0.14; x < w - 0.1; x += 0.2) {
       if (Math.random() < 0.3) continue;
-      k.place([x, y + 0.1, 0.07], 0, () => k.cylinder("shiny", [0, 0, 0], 0.012, 0.18, "#9d998a", 0.15), Math.PI / 2 - 0.2);
-      if (Math.random() < 0.4) k.cylinder("shiny", [x + 0.06, y, 0.24], 0.07, 0.05, "#8d897a", 0.08);
+      k.place([x, y + 0.08, 0.07], 0, () => plate(k, [0, 0, 0], 0.18, "#9d998a"), Math.PI / 2 - 0.2);
+      if (Math.random() < 0.4) cup(k, [x + 0.06, y, 0.24], "#8d897a");
     }
   }
   // The doors' bars. The glass has gone out of them.

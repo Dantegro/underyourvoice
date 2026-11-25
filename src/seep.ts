@@ -1,3 +1,4 @@
+import { Vector3 } from "./babylon";
 import type { Room } from "./house";
 import type { Happening } from "./past";
 import { keepIn, Scene } from "./signs";
@@ -22,7 +23,11 @@ const floor = (s: Scene, room: Room, mark: number, size: number) =>
   s.onFloor(room, 0.25, (k, found) => {
     const p = keepIn(room, found, size);
     k.flat("mark", mark, [p.x, 0.0188, p.z], size, size, rand(0, 6));
-  }, (p) => !s.world.player.canSee(p));
+  }, (found) => {
+    const { x, y, z } = keepIn(room, found, size);
+    const r = size / 2;
+    return ![[0, 0], [-r, 0], [r, 0], [0, -r], [0, r]].some(([a, b]) => s.world.player.canSee(new Vector3(x + a, y + 0.03, z + b)));
+  });
 
 /** What there's more of. `n` is how many times it has been. */
 const MORE: Record<Happening, (s: Scene, room: Room, n: number) => boolean> = {
@@ -46,8 +51,8 @@ export class Seep {
   constructor(private world: World) {}
 
   update(dt: number) {
-    const { past, player, hold, house } = this.world;
-    if (player.enteredAt === null || this.grown >= MOST) return;
+    const { past, player, hold, house, reading } = this.world;
+    if (player.enteredAt === null || this.grown >= MOST || reading.isDone) return;
     this.due -= dt * (1 + HURRIES * hold.stage);
     if (this.due > 0) return;
     const { place, happening } = past;

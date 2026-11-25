@@ -104,7 +104,7 @@ export class Readback {
     if (!log.isSignedForIt) {
       return this.say(vary("readback clear", ["That's all of it. And it's only you on here now. Come home.", "Log's closed. Nobody on this channel but us. Come home."]), () => this.end());
     }
-    this.say(vary("readback signed", ["That's all of it, then. All yours. Closing the log.", "Good. I've got your name under all of it."]), () => this.stillInside(), 2.5);
+    this.say(vary("readback signed", ["That's all of it, then. All yours. Closing the log.", "Good. I've got your name under all of it."]), () => (this.world.reading.isDone ? this.end() : this.stillInside()), 2.5);
   }
 
   /** Dispatch says good night to it, and the player hears that over their radio. */

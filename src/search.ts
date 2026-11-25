@@ -4,7 +4,7 @@ import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import type { Hiding, HideSpot } from "./hide";
 import type { Room } from "./house";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
 /** What it goes by most, when it's looking for them. Only dispatch's file says which. */
@@ -69,7 +69,7 @@ const HEARD_THERE = 0.6;
 /** Seconds it's at it, and how soon that gives them away, per second, more for each time. */
 const AT_IT = [2.6, 3.6];
 const LEAKS = 0.2;
-const LEAKS_KNOWN = 0.6;
+const LEAKS_KNOWN = 0.85;
 /** How often it sits down on the bed, for how long, and how soon that does. */
 const SITS = 0.4;
 const SITS_FOR = [6, 9];
@@ -181,7 +181,7 @@ export class Search {
     if (this.until === 0) {
       ghost.openDoors();
       if (this.checking && !ghost.isMoving) this.lookIn(this.checking);
-      else if (this.notice > SUSPECTS && ghost.playerDistance < SEES) this.stop(STOPS_FOR);
+      else if (!this.checking && this.notice > SUSPECTS && ghost.playerDistance < SEES) this.stop(STOPS_FOR);
       else if (!ghost.isMoving) this.stop(between(LOOKS_FOR));
       return true;
     }
@@ -235,7 +235,7 @@ export class Search {
   private startChecking() {
     const { ghost } = this;
     const onto = this.notice > SUSPECTS / 2 ? ONTO : 0;
-    const spots = this.world.hides.filter((s) => s.room === ghost.room && !this.checked.has(s)).sort((a, b) => b.known - a.known || Math.random() - 0.5);
+    const spots = shuffled(this.world.hides.filter((s) => s.room === ghost.room && !this.checked.has(s))).sort((a, b) => b.known - a.known);
     const spot = spots.find((s) => s === this.onto || Math.random() < LOOKS_IN + KNOWN * s.known + onto);
     if (!spot) return false;
     this.onto = null;
@@ -253,10 +253,10 @@ export class Search {
     checking.isThere = true;
     const sits = spot.kind === "bed" && Math.random() < SITS;
     checking.leaks = sits ? SITTING : LEAKS * (1 + LEAKS_KNOWN * spot.known);
+    // Over them.
+    if (sits) this.ghost.position.set(spot.eye.x - 0.2, 0, spot.eye.z);
     this.stop(between(sits ? SITS_FOR : AT_IT));
     if (sits) {
-      // Over them.
-      this.ghost.position.set(spot.eye.x - 0.2, 0, spot.eye.z);
       audio.groan(spot.eye);
       clock.after(0.5, () => audio.rock(spot.eye, 1));
     } else if (spot.kind === "wardrobe") {
@@ -329,7 +329,6 @@ export class Search {
     ghost.agitation = Math.max(0, ghost.agitation - CALMS);
     testimony.heartKnown = Math.min(1, testimony.heartKnown + LEARNS);
     hold.add("found");
-    if (player.hiding) player.hiding.spot.known++;
     world.lost.begin();
     if (ghost.catchInFront()) return;
     // Nowhere to be seen from, so only at their ear.
@@ -352,7 +351,7 @@ export class Search {
     if (!this.wasCloseBy) return;
     this.wasCloseBy = false;
     const { hiding } = this.world.player;
-    const text = hiding && this.checking?.spot === hiding.spot ? vary("note looked in", [
+    const text = hiding && this.checking?.isThere && this.checking.spot === hiding.spot ? vary("note looked in", [
       "It was right there. It didn't find me",
       `It came up to where I was, ${hiding.spot.place.where}. It went away again`,
       "I kept still, and it stood there, and it left",

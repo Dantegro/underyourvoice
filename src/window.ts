@@ -1,4 +1,5 @@
-import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer } from "./babylon";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, type Texture } from "./babylon";
+import { paintTexture } from "./drawn";
 import type { WindowSpec } from "./house";
 import type { Interactable, World } from "./world";
 
@@ -180,6 +181,10 @@ export class HouseWindow implements Interactable {
   }
 }
 
+/** How far the draft leans a curtain in, in radians, with something right in front of it and with nothing, and how far from the wall it hangs, its pleats included. */
+const LEANS = [0.05, 0.22];
+const HANGS_OUT = 0.21;
+
 /** Slides along its rail, and billows when the window is open. */
 export class Curtain implements Interactable {
   readonly mesh: Mesh;
@@ -199,6 +204,8 @@ export class Curtain implements Interactable {
   private readonly height: number;
   private rippled = 0;
   private brushed = 0;
+  /** How far the draft leans it into the room, in radians. */
+  private readonly leans: number;
 
   constructor(
     private world: World,
@@ -208,6 +215,7 @@ export class Curtain implements Interactable {
     const width = (this.width = spec.width + 0.3);
     // Ends just above the sill, clear of any furniture under the window.
     const height = spec.top - spec.sill + 0.15;
+    this.leans = Math.max(LEANS[0], Math.min(LEANS[1], (this.room(spec) - HANGS_OUT) / height));
     this.center = new Vector3(spec.x + spec.inward.x * 0.2, (spec.sill + spec.top) / 2, spec.z + spec.inward.z * 0.2);
     const along = new Vector3(spec.inward.z, 0, -spec.inward.x).scaleInPlace(width * 0.45);
     this.outline = [this.center, this.center.add(along), this.center.subtract(along)];
@@ -227,8 +235,7 @@ export class Curtain implements Interactable {
     this.mesh.position.set(-width / 2, (spec.top - spec.sill) / 2 + 0.12, 0.17);
     this.mesh.receiveShadows = true;
     const cloth = new StandardMaterial("curtain", world.scene);
-    cloth.diffuseColor = Color3.FromHexString("#6b5d50");
-    cloth.diffuseTexture = world.house.finishes.cloth.diffuseTexture;
+    cloth.diffuseTexture = (world.scene.getTextureByName("brocade") as Texture | null) ?? paintTexture(world.scene, "brocade", 512, 512, ["brocade"]);
     cloth.specularColor = Color3.Black();
     this.mesh.material = cloth;
     spec.room.light.includedOnlyMeshes.push(this.mesh);
@@ -240,6 +247,22 @@ export class Curtain implements Interactable {
     // Different every visit.
     this.target = Math.random() < 0.6 ? BUNCHED : 1;
     this.mesh.scaling.x = this.target;
+  }
+
+  /** How far it is to what stands nearest in front of it, from the wall. */
+  private room({ room, x, z, inward, sill, top }: WindowSpec) {
+    const aside = this.width / 2;
+    let nearest = Infinity;
+    for (const { min, max } of this.world.house.kits.get(room)!.shapes) {
+      // Over it there's only what hides the rail.
+      if (max[1] < sill || min[1] > top - 0.2) continue;
+      const [from, to, left, right] = inward.x !== 0 ? [min[0] - x, max[0] - x, min[2] - z, max[2] - z] : [min[2] - z, max[2] - z, min[0] - x, max[0] - x];
+      if (right < -aside || left > aside) continue;
+      const away = Math.min(from * (inward.x + inward.z), to * (inward.x + inward.z));
+      // Nearer than it hangs, it's part of the window.
+      if (away > HANGS_OUT) nearest = Math.min(nearest, away);
+    }
+    return nearest;
   }
 
   get isOpen() {
@@ -298,7 +321,7 @@ export class Curtain implements Interactable {
     const t = this.world.clock.time + this.swayFrom;
     const gust = 0.5 + 0.35 * Math.sin(t * 0.9) + 0.15 * Math.sin(t * 2.3);
     // Negative leans into the room.
-    const lean = draft > 0 ? -0.22 * draft * gust * this.exposed : 0;
+    const lean = draft > 0 ? -this.leans * draft * gust * this.exposed : 0;
     if (lean !== this.mesh.rotation.x) this.mesh.rotation.x = lean;
 
     const { position, pace } = this.world.player;

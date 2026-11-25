@@ -3,7 +3,7 @@ import { ALL, CROOKED, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
 /** Seconds between one line and the next, and that they can be out of the room before it's broken off. */
@@ -255,7 +255,7 @@ export class Reading {
       this.ghost.rest();
       heart.settle();
       audio.score.motif(0, 1.1);
-      const order = [...this.world.rooms].sort((a, b) => (a === past.place ? -1 : b === past.place ? 1 : Math.random() - 0.5));
+      const order = [past.place, ...shuffled(this.world.rooms.filter((r) => r !== past.place))];
       order.forEach((room, i) =>
         clock.after(1 + i * LAMP_GAP, () => {
           room.dead = false;

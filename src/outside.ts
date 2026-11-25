@@ -1,6 +1,6 @@
 import { Color3, DirectionalLight, MeshBuilder, Scene, StandardMaterial, Vector3 } from "./babylon";
+import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
-import { drawGrass, drawTexture, emboss } from "./textures";
 import { buildPlants } from "./yard";
 
 /** Roughly the middle of the house. */
@@ -22,7 +22,7 @@ export function buildOutside(scene: Scene, outline: Outline) {
   const ground = MeshBuilder.CreateGround("ground", { width: 120, height: 120 }, scene);
   ground.position.set(CENTER.x, -0.15, CENTER.z);
   const grass = material("ground", "#ffffff");
-  const blades = drawTexture(scene, "grass", 1024, 1024, drawGrass("#3c4436"));
+  const blades = paintTexture(scene, "grass", 1024, 1024, ["grass", "#3c4436"]);
   blades.uScale = blades.vScale = 24; // 5 m to the tile
   grass.diffuseTexture = blades;
   emboss(grass, 1.2);

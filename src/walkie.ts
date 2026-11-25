@@ -256,6 +256,8 @@ export class Walkie {
   /** What they've been read of the file. */
   readonly told: string[] = [];
   /** Waiting for the player to choose one of these. */
+  /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
+  private callId = 0;
   private asking: { heading: string; labels: string[] } | null = null;
   private roomReady = 0;
   /** When each room was last answered for. */
@@ -275,8 +277,6 @@ export class Walkie {
   private signedOff = false;
   /** A tape is playing, and this is all that the keys do now. */
   private keys: Keys | null = null;
-  /** Which choice a controller has picked out. */
-  private picked = 0;
   /** The player's log, being played to them during the visit. */
   private tape: Tape | null = null;
   private logReady = 0;
@@ -333,19 +333,15 @@ export class Walkie {
 
     controls.onPress.add(({ control, down, index }) => {
       if (!down || !world.player.isActive || world.player.isOut) return;
-      if (control === "up" || control === "down") this.picked = Math.max(0, this.picked + (control === "up" ? -1 : 1));
       if (this.keys) {
         if (control === "radio") this.keys.object?.();
         if (control === "choose") this.keys.choose?.(index);
-        // With a controller there's only what's picked out.
-        if (control === "use" && controls.isPad) this.keys.choose?.(this.picked);
         return;
       }
       if (this.signedOff) return;
       if (control === "radio") this.toggle();
       if (control === "power") this.switchPower();
       if (control === "choose" && this.open) this.choose(index);
-      if (control === "use" && controls.isPad && this.open) this.choose(this.picked);
     });
   }
 
@@ -366,6 +362,7 @@ export class Walkie {
   private hearHeart(then: (bpm: number) => void, second: Imitation | null = null) {
     const { audio, clock, heart } = this.world;
     const { bpm, strength } = heart.pulse;
+    const id = this.callId;
     const line = audio.openLine();
     heart.hushed = this.isTaping = true;
     let at = CHECK_PAUSE;
@@ -388,8 +385,8 @@ export class Walkie {
       this.isTaping = false;
       // The readback has its own use for it.
       if (this.signedOff) return;
-      heart.hushed = false;
-      then(counted);
+      if (!this.world.lost.isOn) heart.hushed = false;
+      if (id === this.callId) then(counted);
     });
   }
 
@@ -530,6 +527,7 @@ export class Walkie {
   }
 
   private switchOff() {
+    this.callId++;
     if (this.speech && !this.speech.reply.inHouse) this.cutOff(this.speech);
     if (this.listening) this.stopListening(this.listening);
     this.reaction = this.unclear = this.watching = null;
@@ -619,7 +617,6 @@ export class Walkie {
 
   private toggle() {
     this.open = !this.open;
-    this.picked = 0;
     this.menu.hidden = !this.open;
     if (this.open) {
       this.world.audio.squelch();
@@ -638,8 +635,7 @@ export class Walkie {
     const { isOpen } = this.world.claim;
     const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
     const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
-    this.picked = Math.min(this.picked, Math.max(0, this.choices.length - 1));
-    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label), this.picked, (i) => this.choices[i].disabled ?? false);
+    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label), (i) => this.choices[i].disabled ?? false);
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
     const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\n${controls.label("radio")}  Put away`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
@@ -988,6 +984,7 @@ export class Walkie {
     }
 
     this.inCall = true;
+    const id = ++this.callId;
     const talking = this.utter(choice.say());
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
@@ -997,7 +994,7 @@ export class Walkie {
     const gotThrough = this.canSend;
     const answering = this.isAsked;
     clock.after(talking + wait, () => {
-      if (this.signedOff || this.isOff) return;
+      if (id !== this.callId || this.signedOff || this.isOff) return;
       if (this.isAway) return this.unanswered();
       if (!gotThrough) {
         const line = vary("breaking up", ["you're breaking up. Say again?", "I'm only getting static. Try again?", "couldn't read that. You there?"]);
@@ -1213,7 +1210,7 @@ export class Walkie {
   callIn(text: string) {
     if (this.isOff) {
       this.hasAnswered = true;
-      this.sayInHouse(text);
+      this.sayInHouse(text, { always: true });
       return KEYED_FOR;
     }
     this.keyItself();
@@ -1278,6 +1275,7 @@ export class Walkie {
 
   /** They've lost hold of it. */
   drop() {
+    this.callId++;
     if (this.tape) this.closeLog();
     if (this.open) this.toggle();
     if (this.listening) this.stopListening(this.listening);
@@ -1322,7 +1320,6 @@ export class Walkie {
 
   /** Puts something to the player, who has to choose. */
   ask(heading: string, labels: string[], done: (index: number) => void) {
-    this.picked = 0;
     this.asking = { heading, labels };
     this.menu.hidden = false;
     this.takeKeys({
@@ -1336,14 +1333,8 @@ export class Walkie {
   }
 
   private renderAsking({ heading, labels }: NonNullable<Walkie["asking"]>) {
-    this.picked = Math.min(this.picked, labels.length - 1);
-    const text = `${heading}\n\n${numbered(labels, this.picked)}`;
+    const text = `${heading}\n\n${numbered(labels)}`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
-  }
-
-  /** A controller's A goes to the radio. */
-  get isChoosing() {
-    return this.open || this.keys !== null;
   }
 
   private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), panel = `Dispatch is playing your log\n\n${controls.label("radio")}  That's not right\n1  Hang up`, after?: (caught: number) => void) {
@@ -1611,9 +1602,9 @@ export class Walkie {
   }
 }
 
-/** Choices as they're listed, with the key for each, or a mark by the one a controller has picked out. */
-export function numbered(labels: string[], picked: number, isOff: (i: number) => boolean = () => false) {
-  return labels.map((label, i) => `${controls.isPad ? (i === picked ? ">" : " ") : isOff(i) ? "-" : i + 1}  ${label}`).join("\n");
+/** Choices as they're listed, with the key for each. */
+function numbered(labels: string[], isOff: (i: number) => boolean = () => false) {
+  return labels.map((label, i) => `${isOff(i) ? "-" : i + 1}  ${label}`).join("\n");
 }
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);

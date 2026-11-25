@@ -1,6 +1,7 @@
 import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { Acoustics } from "./acoustics";
 import type { GameAudio, Space } from "./audio";
+import type { Obstacle } from "./body";
 import type { Car } from "./car";
 import type { Claim } from "./claim";
 import type { Clock } from "./clock";
@@ -125,6 +126,7 @@ export class World {
   private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];
 
   readonly rooms: Room[];
+  private moving: { time: number; obstacles: Required<Obstacle>[] } = { time: -1, obstacles: [] };
   /** What's covering other sounds at the moment, and where it comes from. */
   private cover: { time: number; sounds: { at: Vector3; level: number }[] } = { time: -1, sounds: [] };
 
@@ -152,6 +154,24 @@ export class World {
   get interactables(): Interactable[] {
     const windows = this.windows.flatMap((w) => [w, w.curtain]);
     return [...this.doors, ...windows, ...this.switches, ...this.items, ...this.openables, ...this.taps, this.piano, ...this.hides, this.radio, this.frontDoor];
+  }
+
+  /** Every door that's moving, of a room or a cupboard, as loose things bump into it. */
+  get swinging() {
+    const { time } = this.clock;
+    if (this.moving.time !== time) {
+      const obstacles: Required<Obstacle>[] = [];
+      const add = (thing: { isMoving: boolean; obstacle: Obstacle | null }) => {
+        if (!thing.isMoving) return;
+        const { obstacle } = thing;
+        if (obstacle?.hinge) obstacles.push({ ...obstacle, hinge: obstacle.hinge });
+      };
+      for (const door of this.doors) add(door);
+      add(this.frontDoor);
+      for (const openable of this.openables) add(openable);
+      this.moving = { time, obstacles };
+    }
+    return this.moving.obstacles;
   }
 
   roomAt(p: Vector3) {

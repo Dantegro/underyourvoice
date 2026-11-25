@@ -107,7 +107,7 @@ export class Hold {
     const { stage } = this;
     if (stage === 3 || this.world.aggressive || this.level < REACHED_AT[stage + 1]) return;
     if (stage < 2) this.stage = (stage + 1) as Stage;
-    else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing) this.takeHold();
+    else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing && !this.world.lost.isOn && !this.world.reading.isOn) this.takeHold();
   }
 
   /** The lamps go, and the sounds outside. Then a heart, from where it happened, and every door opens a hand's width. */

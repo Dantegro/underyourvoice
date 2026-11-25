@@ -2,6 +2,7 @@ import { Vector3 } from "./babylon";
 import { CROWN, HEAD_FORWARD, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
 import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
+import { shuffled } from "./vary";
 import type { HouseWindow } from "./window";
 import type { World } from "./world";
 
@@ -119,7 +120,7 @@ export function planPane(world: World, window: HouseWindow): EmergePlan | null {
       return { ...common, way: "above", out, from, to, lean: [Math.PI, Math.PI], crane: between(-0.35, 0.35) };
     },
   ];
-  for (const way of ways.sort(() => Math.random() - 0.5)) {
+  for (const way of shuffled(ways)) {
     const plan = way();
     if (plan) return plan;
   }
@@ -136,10 +137,25 @@ function besideSomething({ obstacles }: Room) {
 }
 
 /** Behind something in a room, hidden by it from where the player is, with somewhere to look out from. */
+/** Through one of its windows with the curtain open. Cloth stops nothing else that looks. */
+function isThroughGlass({ player, windows }: World, room: Room, point: Vector3) {
+  const from = player.position;
+  return windows.some(({ spec, curtain }) => {
+    if (spec.room !== room || !curtain.isOpen) return false;
+    const beyond = (p: Vector3) => (p.x - spec.x) * spec.inward.x + (p.z - spec.z) * spec.inward.z;
+    const [a, b] = [beyond(from), beyond(point)];
+    if (a * b >= 0) return false;
+    const { x, y, z } = Vector3.Lerp(from, point, a / (a - b));
+    const along = Math.abs((x - spec.x) * spec.inward.z - (z - spec.z) * spec.inward.x);
+    return along < spec.width / 2 && y > spec.sill && y < spec.top;
+  });
+}
+
 export function planLurk(world: World, room: Room): EmergePlan | null {
   const { player, doors } = world;
   const isOutside = !world.isIndoors(player.position);
   if (isOutside && !world.windows.some((w) => w.spec.room === room && w.curtain.isOpen && player.hasLineOfSight(w.center))) return null;
+  const isShown = (point: Vector3) => player.hasLineOfSight(point) && (!isOutside || isThroughGlass(world, room, point));
   const isFurniture = (point: Vector3) => {
     const blocker = player.blockerTo(point);
     return blocker !== null && blocker.gap < LURK_BEHIND && blocker.mesh.name !== "wall" && (isOutside || !THIN.has(blocker.mesh.name)) && !doors.some((d) => d.mesh === blocker.mesh);
@@ -160,13 +176,13 @@ export function planLurk(world: World, room: Room): EmergePlan | null {
     const low = between(0.2, 1.1);
     if (isFurniture(at(low)) && isFurniture(at(low + CROWN - HEAD_HEIGHT))) {
       const out = at(low + LURK_RISES);
-      if (player.hasLineOfSight(out)) return { ...common, way: "over", out, from: root(low), to: root(low + LURK_RISES), lean: [0, 0], crane: between(-0.4, 0.4) };
+      if (isShown(out)) return { ...common, way: "over", out, from: root(low), to: root(low + LURK_RISES), lean: [0, 0], crane: between(-0.4, 0.4) };
     }
     const high = between(0.8, 1.6);
     if (!isFurniture(at(high)) || player.hasLineOfSight(at(high - 0.35))) continue;
     for (const side of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
       const out = at(high - 0.06, side * REACH);
-      if (player.hasLineOfSight(out)) return { ...common, way: "side", out, from: root(high), to: root(high), lean: [0, side * LEAN], crane: side * CRANE };
+      if (isShown(out)) return { ...common, way: "side", out, from: root(high), to: root(high), lean: [0, side * LEAN], crane: side * CRANE };
     }
   }
   return null;

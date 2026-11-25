@@ -18,8 +18,14 @@ export let isFromCase = false;
  */
 export function rollFromCase(part: number) {
   isFromCase = true;
-  let state = (caseNumber * 7919 + part * 104729) >>> 0;
-  Math.random = () => {
+  Math.random = rollOf(seedOf(part));
+}
+
+export const seedOf = (part: number) => (caseNumber * 7919 + part * 104729) >>> 0;
+
+export function rollOf(seed: number) {
+  let state = seed;
+  return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);

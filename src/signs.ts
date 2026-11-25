@@ -33,14 +33,8 @@ interface Sign {
   leave(s: Scene, room: Room): boolean;
 }
 
-export interface LeftSign {
-  name: string;
-  room: Room;
-}
-
 /** What's left of what the ghost has been doing here. Likelier to fit this ghost than not, and different every visit. */
 export function leaveSigns(world: World, ghost: Ghost) {
-  const signs: LeftSign[] = [];
   const { house } = world;
   const scene = new Scene(world);
   const near = new Set([ghost.favorite, ...house.links.filter((l) => l.rooms.includes(ghost.favorite)).flatMap((l) => l.rooms)]);
@@ -55,9 +49,7 @@ export function leaveSigns(world: World, ghost: Ghost) {
     if (!sign.leave(scene, room)) continue;
     weights[index] *= REPEAT;
     left--;
-    signs.push({ name: sign.name, room });
   }
-  return signs;
 }
 
 function weighted(weights: number[]) {
@@ -105,7 +97,7 @@ export class Scene {
       const taken = kit.shapes.some((s) => [0, 1, 2].every((n) => s.max[n] > Math.min(a[n], b[n]) && s.min[n] < Math.max(a[n], b[n])));
       if (taken) continue;
       const middle = Vector3.FromArray(at(along, y, 0));
-      if (unless(Vector3.FromArray(at(along, y, 0.05)))) continue;
+      if ([-0.5, 0, 0.5].some((a) => unless(Vector3.FromArray(at(along + a * width, y, 0.05))))) continue;
       const { windows, switches } = this.world;
       const crowded =
         windows.some((w) => w.spec.room === room && Vector3.Distance(w.center, middle) < w.spec.width / 2 + width / 2 + 0.45) ||
@@ -211,8 +203,8 @@ const SIGNS: Sign[] = [
       const dir = Math.sign(alongZ ? (room.minX + room.maxX) / 2 - x : (room.minZ + room.maxZ) / 2 - z);
       const kit = s.kit(room);
       const draw = () => kit.picture("mark", MARK.split, [0, rand(1, 1.3), 0], 0.13, 0.8);
-      if (alongZ) kit.place([x + dir * 0.125, 0, z + 1.05], (dir * Math.PI) / 2, draw);
-      else kit.place([x + 1.05, 0, z + dir * 0.125], dir > 0 ? 0 : Math.PI, draw);
+      if (alongZ) kit.place([x + dir * 0.1325, 0, z + 1.05], (dir * Math.PI) / 2, draw);
+      else kit.place([x + 1.05, 0, z + dir * 0.1325], dir > 0 ? 0 : Math.PI, draw);
       return true;
     },
   },

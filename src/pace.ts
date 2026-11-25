@@ -63,10 +63,10 @@ export class Pace {
     };
   }
 
-  /** Refreshes for each frame. A little slack, so that 144 is taken as 144 and not just over. */
+  /** Refreshes for each frame. Some slack, so that 100 isn't halved to 50 for being a little over 90. */
   private get every() {
     const most = this.isTitle() ? Math.min(TITLE, this.most) : this.most;
-    return Math.max(1, Math.ceil(1000 / this.refresh / most - 0.1));
+    return Math.max(1, Math.ceil(1000 / this.refresh / most - 0.3));
   }
 
   private count(now: number) {

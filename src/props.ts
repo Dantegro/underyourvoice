@@ -318,6 +318,7 @@ export class Item implements Interactable {
   private readonly turned = new Quaternion();
   private readonly kind: Kind;
   private shards: Shard[] = [];
+  private lastRoom: Room | null = null;
   private nextKnock = 0;
   private rolled = 0;
   /** Where the hand was, and how fast it's going, while it's carried. */
@@ -441,10 +442,7 @@ export class Item implements Interactable {
   private isSwept() {
     const { position: p } = this.mesh;
     const r = this.body.reach + 0.02;
-    return [...this.world.doors, this.world.frontDoor, ...this.world.openables].some((door) => {
-      const obstacle = door.isMoving ? door.obstacle : null;
-      if (!obstacle?.hinge) return false;
-      const { min, max, hinge } = obstacle;
+    return this.world.swinging.some(({ min, max, hinge }) => {
       const [sin, cos] = [Math.sin(hinge.angle), Math.cos(hinge.angle)];
       const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
       const [across, along] = [x * cos - z * sin, x * sin + z * cos];
@@ -551,10 +549,20 @@ export class Item implements Interactable {
     lightIn(this.room, this.world.rooms, this.mesh);
   }
 
-  /** Null outdoors. */
+  /** Null outdoors. Between rooms it's still in the last one: changing costs a moment, and a doorway would cost two. */
   private get room() {
-    const { position } = this.mesh;
-    return this.world.isIndoors(position) ? this.world.roomAt(position) : null;
+    const { position: p } = this.mesh;
+    const { house } = this.world;
+    if (this.world.isIndoors(p)) this.lastRoom = this.world.roomAt(p);
+    else if (!Object.values(house.outline).some((r) => p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ)) this.lastRoom = null;
+    return this.lastRoom;
+  }
+
+  /** Starts on the shader it needs outdoors, or it would take a moment when it's first thrown out of a window. */
+  prepare() {
+    lightIn(null, this.world.rooms, this.mesh);
+    this.mesh.isReady(true);
+    this.updateLighting();
   }
 
   /** Come to rest where the player can't go, or fallen out of the world. */
@@ -599,7 +607,7 @@ export function buildProps(world: World) {
     world.items.push(new Item(world, mesh, new Vector3(x, surface, z)));
   };
 
-  add("can", "shiny", 0.8, 0.9, 4, (k, f) => {
+  add("can", "shiny", 0.8, 0.9, 4.36, (k, f) => {
     k.cylinder(f, [0, -0.065, 0], 0.13, 0.095, "#7d3b33");
     for (const y of [-0.07, 0.06]) k.cylinder(f, [0, y, 0], 0.01, 0.1, "#8a8c8c");
   });

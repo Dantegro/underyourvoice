@@ -191,7 +191,7 @@ export class Mirrors {
   }
 
   /** Its eyes, and a little above and below them, would be seen in the glass. */
-  private isFramed(glass: Glass, at: Vector3) {
+  isFramed(glass: Glass, at: Vector3) {
     return [EYES + SHOWS * 0.5, EYES - SHOWS].every((y) => {
       const { x, y: up } = Vector3.TransformCoordinates(this.onGlass(glass, at, y), glass.toLocal);
       return Math.abs(x) < glass.halfWidth - 0.06 && Math.abs(up) < glass.halfHeight - 0.02;
@@ -248,7 +248,7 @@ export class Reflection implements Glimpse {
     const { world, plan, room } = this;
     const { player, audio } = world;
     this.age += dt;
-    if (looking && this.age > COMES / 2) this.seenFor += dt;
+    if (looking && this.age > COMES / 2 && world.mirrors.isFramed(plan.glass, plan.at)) this.seenFor += dt;
     const hasTurned = !player.isFacing(plan.glass.center, TURNED);
     if (hasTurned) {
       // Only its breath is.

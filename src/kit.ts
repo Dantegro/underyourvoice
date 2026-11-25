@@ -1,9 +1,11 @@
 import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "./babylon";
+import { embossLightly, paintArt, paintTexture } from "./drawn";
 import type { Room } from "./house";
-import { ART_GRID, drawArt, drawBricks, drawGrain, drawMarks, drawShingles, drawTexture, drawWear, embossLightly, MARK, MARK_GRID } from "./textures";
+import { RUG_SHEET } from "./rugs";
+import { ART_GRID, MARK, MARK_GRID } from "./textures";
 
 export type Vec = [number, number, number];
-export type Finish = "wood" | "matte" | "cloth" | "shiny" | "art" | "mirror" | "mark" | "brick" | "shingle" | "wall" | "siding";
+export type Finish = "wood" | "matte" | "cloth" | "shiny" | "art" | "mirror" | "mark" | "rug" | "brick" | "shingle" | "wall" | "siding";
 export type Finishes = Record<Exclude<Finish, "wall" | "siding">, StandardMaterial>;
 
 /** How far in an edge is cut: sharp ones catch no light, which is what makes a box look like a box. Cushions are softer. */
@@ -74,26 +76,27 @@ export function buildFinishes(scene: Scene): Finishes {
     if (relief) embossLightly(m, relief);
     return m;
   };
-  const wear = drawTexture(scene, "wear", 512, 512, drawWear);
-  const art = drawTexture(scene, "art", 2048, 1024, drawArt);
+  const wear = paintTexture(scene, "wear", 512, 512, ["wear"]);
+  const art = paintArt(scene);
   const cloth = make("cloth", wear, 0, 0.6);
   cloth.backFaceCulling = false;
   cloth.twoSidedLighting = true;
-  const mark = make("mark", drawTexture(scene, "marks", 1024, 1280, drawMarks, true));
+  const mark = make("mark", paintTexture(scene, "marks", 1536, 2304, ["marks"], true));
   mark.useAlphaFromDiffuseTexture = true;
   mark.backFaceCulling = false;
   mark.twoSidedLighting = true;
   mark.zOffset = -2;
   return {
-    wood: make("wood", drawTexture(scene, "grain", 1024, 1024, drawGrain), 0.025, 1.5),
+    wood: make("wood", paintTexture(scene, "grain", 1024, 1024, ["grain"]), 0.025, 1.5),
     matte: make("matte", wear, 0, 0.9),
     cloth,
     shiny: make("shiny", wear, 0.35),
     art: make("art", art),
     mirror: make("mirror", art, 0.6),
     mark,
-    brick: make("brick", drawTexture(scene, "bricks", 512, 512, drawBricks), 0, 2.6),
-    shingle: make("shingle", drawTexture(scene, "shingles", 512, 512, drawShingles), 0.02, 2.4),
+    rug: make("rug", paintTexture(scene, "rugs", RUG_SHEET.width, RUG_SHEET.height, ["rugs"])),
+    brick: make("brick", paintTexture(scene, "bricks", 512, 512, ["bricks"]), 0, 2.6),
+    shingle: make("shingle", paintTexture(scene, "shingles", 512, 512, ["shingles"]), 0.02, 2.4),
   };
 }
 
@@ -303,7 +306,8 @@ export class Kit {
 
   ball(finish: Finish, center: Vec, size: Vec | number, color: string) {
     const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
-    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: Math.max(x, y, z) > 0.25 ? 16 : Math.max(x, y, z) > 0.08 ? 10 : 6 }), center, color);
+    const across = Math.max(x, y, z);
+    this.add(finish, VertexData.CreateSphere({ diameterX: x, diameterY: y, diameterZ: z, segments: across > 0.25 ? 13 : across > 0.12 ? 9 : across > 0.05 ? 5 : 3 }), center, color);
   }
 
   /** Surface through rows of points. Use a finish that shows both sides. Its front is up if the points run toward -x and the rows toward +z; the back takes shadows badly. */
@@ -325,6 +329,19 @@ export class Kit {
     data.normals = normals;
     data.uvs = rows.flatMap((row, r) => row.map((_, i) => [(i / across) * 2, r / rows.length]).flat());
     this.add(finish, data, [0, 0, 0], color);
+  }
+
+  /** A hollow thing's inside or outside, from rings: how high, half its width, and half its depth. `square` is how near to a box it is. */
+  shell(finish: Finish, rings: [number, number, number][], color: string, square = 0.5, isInside = false) {
+    const around = 40;
+    const rows = rings.map(([y, rx, rz]) =>
+      Array.from({ length: around + 1 }, (_, i): Vec => {
+        const a = ((i % around) / around) * Math.PI * 2;
+        const bow = (v: number) => Math.sign(v) * Math.abs(v) ** (1 - square);
+        return [bow(Math.cos(a)) * rx, y, bow(Math.sin(a)) * rz];
+      }),
+    );
+    this.surface(finish, isInside ? rows.map((row) => row.slice().reverse()) : rows, color);
   }
 
   /** Cloth hanging over something. Each ring is [height, half width, half depth, how deep its folds are]. */
@@ -377,6 +394,44 @@ export class Kit {
     data.uvs = corners.flatMap(([x, y]) => [u + (0.5 - x * (1 - inset * 2)) / grid.columns, v + (0.5 + y * (1 - inset * 2)) / grid.rows]);
     data.indices = [0, 2, 1, 0, 3, 2];
     this.add(finish, data, center, color, 0);
+  }
+
+  /** Lies flat, face up, with some of a texture on it. */
+  sheet(finish: Finish, [x1, y, z1]: Vec, [x2, , z2]: Vec, [u1, v1]: [number, number], [u2, v2]: [number, number]) {
+    const data = new VertexData();
+    data.positions = [x1, y, z1, x2, y, z1, x2, y, z2, x1, y, z2];
+    data.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
+    data.uvs = [u1, v1, u2, v1, u2, v2, u1, v2];
+    data.indices = [0, 1, 2, 0, 2, 3];
+    this.add(finish, data, [0, 0, 0], "#ffffff", 0);
+  }
+
+  /** Turned, as on a lathe: how far up from `bottom`, and how wide it is there, from the foot of it. */
+  lathe(finish: Finish, bottom: Vec, profile: [up: number, diameter: number][], color: string, sides = roundness(Math.max(...profile.map(([, d]) => d)))) {
+    const data = new VertexData();
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    profile.forEach(([up, d], r) => {
+      const [before, after] = [profile[Math.max(0, r - 1)], profile[Math.min(profile.length - 1, r + 1)]];
+      // Square to the slope of it.
+      const [rise, out] = [after[0] - before[0], (after[1] - before[1]) / 2];
+      const size = Math.hypot(rise, out) || 1;
+      for (let i = 0; i <= sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const [x, z] = [Math.cos(a), Math.sin(a)];
+        positions.push((x * d) / 2, up, (z * d) / 2);
+        normals.push((x * rise) / size, -out / size, (z * rise) / size);
+        uvs.push(up, i / sides / 2);
+        if (r === 0 || i === sides) continue;
+        const at = r * (sides + 1) + i;
+        const under = at - sides - 1;
+        indices.push(under, under + 1, at, under + 1, at + 1, at);
+      }
+    });
+    Object.assign(data, { positions, normals, uvs, indices });
+    this.add(finish, data, bottom, color);
   }
 
   /** Picture lying flat, its top toward local +z. */

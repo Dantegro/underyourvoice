@@ -341,7 +341,9 @@ function waitable({ world, room, playerInRoom }: Ghost) {
   return world.hides.find((s) => s.room === room && s.known >= WAITS_AFTER && !player.canSee(s.eye));
 }
 
+/** And one more for each of these many seconds they stay, or a long visit would have nothing left to fear. */
 const MAX_SEARCHES = 3;
+const SEARCHES_MORE = 900;
 let searches = 0;
 
 const MAX_PHONED = 3;
@@ -545,7 +547,10 @@ export const ACTIONS: Action[] = [
         return null;
       }
       const { text } = testimony.call(g);
+      const { isOff } = walkie;
       const duration = walkie.callIn(text);
+      // It's said in the house instead, and nothing of theirs was keyed.
+      if (isOff) return null;
       const heard = note(
         g,
         "call",
@@ -585,7 +590,8 @@ export const ACTIONS: Action[] = [
     cooldown: 170,
     score: (g) => {
       const { walkie, player, notebook } = g.world;
-      if (searches >= MAX_SEARCHES || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
+      const most = MAX_SEARCHES + Math.floor((g.world.clock.time - (player.enteredAt ?? Infinity)) / SEARCHES_MORE);
+      if (searches >= most || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
       if (walkie.isBusy || walkie.isTaping || notebook.isWriting) return 0;
       return (0.9 + 1.8 * g.agitation) * g.world.wakefulness;
     },
@@ -1256,12 +1262,15 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { notebook, clock, testimony } = g.world;
       const said = [...notebook.entries.slice(-8), ...testimony.calls.slice(-1)];
-      const { text } = said[Math.floor(Math.random() * said.length)];
+      const which = said[Math.floor(Math.random() * said.length)];
+      const { text } = which;
+      // It may be one of its own calls, which they'd never heard the words of.
+      const isTheirs = which !== testimony.calls.at(-1);
       const at = scrawl(g.world, g.room, text);
       if (!at) return null;
       scrawls++;
       const since = clock.time;
-      const seen = note(g, "scrawl", "scrawl", ["What I told dispatch is on the wall. Word for word", "Somebody's written down what I said. On the wall", "That's my note. It's on the wall, in something wet"], ["Another of mine, on the wall"]);
+      const seen = !isTheirs ? note(g, "scrawl", "scrawl call", ["There's writing on the wall, in something wet. It's put as if I'd said it", "Somebody's written on the wall. It sounds like me. I never said it"], ["More on the wall that I never said"]) : note(g, "scrawl", "scrawl", ["What I told dispatch is on the wall. Word for word", "Somebody's written down what I said. On the wall", "That's my note. It's on the wall, in something wet"], ["Another of mine, on the wall"]);
       return { at, seen, sight: 1.6, jolt: 0.3, lasts: () => clock.time - since < REMEMBERED, ending: { after: 0.6 } };
     },
   },

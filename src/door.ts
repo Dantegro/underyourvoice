@@ -38,9 +38,8 @@ const GIVES_UP = 0.6;
 /** How far open it's left, mostly, as a share of all the way, and how often it's all the way. */
 const LEFT_OPEN = [0.42, 0.84];
 const ALL_THE_WAY = 0.1;
-/** Open this far it can be walked through. Less than this it's as good as shut. */
+/** Open this far it can be walked through. */
 const WIDE = 0.6;
-const CRACK = 0.3;
 /** Opened a crack, and slowly wide: how far, and how fast. */
 const CRACKED = [0.045, 0.085];
 const CRACK_SPEED = 0.11;
@@ -52,6 +51,8 @@ const lerp = ([min, max]: number[], t: number) => min + (max - min) * t;
 /** Player radius plus half the door's thickness, with a little slack. */
 const CLEARANCE = 0.345;
 const PUSH_SPEED = 1.2;
+/** Nearer than this they're in the door itself, as they may be when they come out of hiding or come around. */
+const INSIDE = 0.26;
 
 /** The door itself, hanging from its hinge. */
 const LEAF_MIN = new Vector3(-0.035, 0, 0);
@@ -118,8 +119,23 @@ export class Door implements Interactable {
         strip(-0.39, -0.055, y1, y2);
         strip(0.055, 0.39, y1, y2);
       }
-      kit.box("shiny", [side > 0 ? 0.03 : -0.038, -0.14, 0.415], [side > 0 ? 0.038 : -0.03, 0.06, 0.475], "#5c4d2c");
-      kit.ball("shiny", [side * 0.07, -0.04, 0.445], 0.055, "#7a6538");
+      // Each panel is raised in the middle, inside a moulding.
+      for (const [z1, z2] of [[-0.39, -0.055], [0.055, 0.39]]) {
+        for (const [y1, y2] of [[-0.83, -0.12], [0.03, 0.92]]) {
+          const face = side * 0.031;
+          kit.box("wood", [side > 0 ? 0.02 : -0.03, y1 + 0.06, z1 + 0.05], [side > 0 ? 0.03 : -0.02, y2 - 0.06, z2 - 0.05], "#564332");
+          kit.box("wood", [side > 0 ? 0.02 : -0.034, y1 + 0.085, z1 + 0.075], [side > 0 ? 0.034 : -0.02, y2 - 0.085, z2 - 0.075], "#5f4a37");
+          for (const y of [y1, y2]) kit.rod("wood", [face, y, z1], [face, y, z2], 0.016, "#6a533e", 0.016, 6);
+          for (const z of [z1, z2]) kit.rod("wood", [face, y1, z], [face, y2, z], 0.016, "#6a533e", 0.016, 6);
+        }
+      }
+      kit.box("shiny", [side > 0 ? 0.03 : -0.038, -0.15, 0.418], [side > 0 ? 0.038 : -0.03, 0.07, 0.472], "#5c4d2c");
+      for (const y of [-0.155, 0.075]) kit.rod("shiny", [side * 0.03, y, 0.445], [side * 0.038, y, 0.445], 0.054, "#5c4d2c", 0.054, 14);
+      kit.box("matte", [side > 0 ? 0.037 : -0.0395, -0.115, 0.4415], [side > 0 ? 0.0395 : -0.037, -0.085, 0.4485], "#060505");
+      kit.rod("matte", [side * 0.037, -0.083, 0.445], [side * 0.0395, -0.083, 0.445], 0.014, "#060505", 0.014, 10);
+      kit.rod("shiny", [side * 0.036, -0.01, 0.445], [side * 0.06, -0.01, 0.445], 0.026, "#6a5730", 0.022, 12);
+      kit.ball("shiny", [side * 0.075, -0.01, 0.445], [0.04, 0.056, 0.056], "#7a6538");
+      kit.ball("shiny", [side * 0.093, -0.01, 0.445], [0.01, 0.02, 0.02], "#8a7342");
     }
     for (const mesh of kit.build([...new Set(this.spec.rooms)])) mesh.parent = this.mesh;
   }
@@ -144,7 +160,7 @@ export class Door implements Interactable {
 
   /** Neither one thing nor the other, so that they'd sooner push it than shut it. */
   private get isHalfOpen() {
-    return this.openness >= CRACK && this.openness < WIDE;
+    return this.isOpen && this.openness < WIDE;
   }
 
   /** It's being held shut, and only rattles. */
@@ -289,6 +305,10 @@ export class Door implements Interactable {
     const from = this.hinge.rotation.y;
     this.move(dt);
     this.turning = dt > 0 ? (this.hinge.rotation.y - from) / dt : 0;
+    // Or they'd be stuck in it.
+    const { x, z } = this.world.player.position;
+    const isInside = Math.abs(x - this.spec.x) < 1.5 && Math.abs(z - this.spec.z) < 1.5 && this.playerDistance < INSIDE;
+    if (this.mesh.checkCollisions === isInside) this.mesh.checkCollisions = !isInside;
   }
 
   private move(dt: number) {
@@ -328,7 +348,7 @@ export class Door implements Interactable {
       const step = Math.min(left, FREE_STEP);
       speed += (-PULL * (open - goal) - FRICTION * speed) * step;
       const next = open + speed * step;
-      if (this.isStopped(shutAngle + next * turn, step)) {
+      if (this.isStopped(shutAngle + next * turn, dt)) {
         speed *= -0.2;
         stopped = true;
         break;

@@ -1,10 +1,9 @@
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const between = (min: number, max: number) => Math.round(min + Math.random() * (max - min));
-const shuffled = <T>(options: T[]) => [...options].sort(() => Math.random() - 0.5);
 
 /** How often it happened in the ghost's favorite room. Otherwise it was somewhere close by, so finding where isn't proof. */
 const SAME_PLACE = 1 / 2;
@@ -61,6 +60,9 @@ const HOMES: Record<Household, Home> = {
   lodger: { people: "a landlord and one lodger", victim: "the lodger", listed: "a landlord and a lodger" },
   nurse: { people: "a patient and a live-in nurse", victim: "the patient", listed: "somebody sick, and a live-in nurse" },
 };
+
+/** All of them, for when it was never one of them. */
+export const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
 
 export const VICTIMS = Object.fromEntries(Object.entries(HOMES).map(([h, { victim }]) => [h, victim])) as Record<Household, string>;
 
@@ -175,7 +177,7 @@ export function rollPast(ghost: Ghost): Past {
     cuttings: distinct(events, HEADLINES, (h) => h.text, "headline").map((headline, i) => ({ year: events[i].year, headline })),
     pages: [...distinct(events, PAGES, (p) => p.lines, "page"), vary("page house", HOUSE_PAGES)],
     stopped: pick(homes).year,
-    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened there in ${other.year} happened to somebody else, and it's over.`,
+    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened in the house in ${other.year} happened to somebody else, and it's over.`,
   };
 }
 
@@ -209,9 +211,12 @@ const SAID: Record<Happening, string> = {
   left: "something that drove them out",
 };
 
+/** Who it could have been. When it drove them out, it was all of them. */
+const whose = ({ happening }: Past) => (happening === "left" ? OF : VICTIMS);
+
 /** As it's put in their case file. */
 export function established(past: Past, piece: "who" | "what" | "where") {
-  return { who: VICTIMS[past.household], what: SAID[past.happening], where: `the ${past.place.name}` }[piece];
+  return { who: whose(past)[past.household], what: SAID[past.happening], where: `the ${past.place.name}` }[piece];
 }
 
 /** What the player could say it was: what it was, what's over, and something it never was. */
@@ -221,7 +226,7 @@ export function guesses(past: Past, rooms: Room[]): Record<"who" | "what" | "whe
   const neither = pick(ANY.filter((h) => h !== past.happening && h !== other.happening));
   const elsewhere = pick(rooms.filter((r) => r !== past.place && r !== other.place && !PASSAGES.includes(r.name)));
   return {
-    who: asked(VICTIMS[past.household], VICTIMS[other.household], VICTIMS[third.household]),
+    who: asked(whose(past)[past.household], whose(past)[other.household], whose(past)[third.household]),
     what: asked(SAID[past.happening], SAID[other.happening], SAID[neither]),
     where: asked(`the ${past.place.name}`, `the ${other.place.name}`, `the ${elsewhere.name}`),
   };

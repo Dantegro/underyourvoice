@@ -1,10 +1,9 @@
+import { caseNumber } from "./caseNumber";
 import type { Event, Happening, Household, Past } from "./past";
-import { VICTIMS } from "./past";
+import { OF, VICTIMS } from "./past";
 import type { Standing } from "./statement";
-import { vary } from "./vary";
-
-const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
-const shuffled = <T>(options: T[]) => [...options].sort(() => Math.random() - 0.5);
+import { sentence } from "./tape";
+import { shuffled } from "./vary";
 
 export type Hand = "written" | "typed" | "printed" | "photograph" | "notebook";
 
@@ -113,7 +112,7 @@ const NOTICE = ({ household, happening, year, place }: Event): Paper => ({
   name: "notice",
   hand: "printed",
   lines: ["THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`Last let to ${OF[household]}.`, 24), "", ...wrap(`The ${place.name} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, at home, in the ${place.name}.`, 24), "", "No flowers.", "No callers."])],
-  gist: `${cap(VICTIMS[household])}, in the ${place.name}, ${year}.`,
+  gist: happening === "left" ? `Last let to ${OF[household]}. The ${place.name} wasn't to be shown, ${year}.` : `${cap(VICTIMS[household])}, in the ${place.name}, ${year}.`,
 });
 
 /** Nothing happened to these. */
@@ -129,7 +128,6 @@ const LEFT_WELL: Record<Household, string> = {
   lodger: "Our lodger says the same.",
   nurse: "My nurse says the same.",
 };
-const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
 
 const PEOPLE: Record<Household, number[]> = { family: [1, 0.93, 0.6], elderly: [0.9, 0.95], lodger: [1, 1.04], nurse: [0.95, 0.75] };
 const PHOTOGRAPH = (household: Household, year: number): Paper => ({
@@ -154,8 +152,8 @@ const NOTEBOOK: string[][] = [
 const YOURS = ({ text, from, at }: Standing): Paper => ({
   name: "notebook page",
   hand: "notebook",
-  lines: [`${at}. The ${from}.`, "", ...wrap(`${text}.`, 24), "", "This is my writing.", "I don't remember it."],
-  gist: `A page in my own handwriting. "${text}."`,
+  lines: [`${at}. The ${from}.`, "", ...wrap(sentence(text), 24), "", "This is my writing.", "I don't remember it."],
+  gist: `A page in my own handwriting. "${sentence(text)}"`,
 });
 
 /** More that turns out to be written on something they've already read, once it's working against them. */
@@ -173,14 +171,16 @@ export const ADDED = [
 export function writePapers(past: Past, third: { household: Household; year: number }, standing: readonly Standing[]): Paper[] {
   const events: Event[] = [past, past.other];
   const ofEvents = events.flatMap((e) => [...WHO[e.household](e.year), ...WHAT[e.happening](e.year), NOTICE(e), PHOTOGRAPH(e.household, e.year)]);
-  const pages = shuffled(NOTEBOOK).slice(0, standing.length > 0 ? 2 : 3);
-  return [
+  const pages = shuffled(NOTEBOOK).slice(0, 3);
+  const left: Paper[] = [
     ...ofEvents,
     NOTHING(third.household, third.year),
     PHOTOGRAPH(third.household, third.year),
     ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lines.filter(Boolean).slice(-2).join(" ")}"` })),
-    ...(standing.length > 0 ? [YOURS(vary("own page", [...standing])), ...(standing.length > 2 ? [YOURS(pick([...standing]))] : [])] : []),
   ];
+  // Theirs come last and take no rolls, so that what's kept in the browser doesn't move the rest about.
+  const own = [0, 1].slice(0, standing.length > 2 ? 2 : Math.min(1, standing.length)).map((i) => YOURS(standing[(caseNumber + i) % standing.length]));
+  return [...shuffled(left), ...own];
 }
 
 /** Breaks it into lines at most this long. */

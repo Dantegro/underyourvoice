@@ -117,6 +117,7 @@ export class Hiding {
   private inward = true;
   private leavingFor: number | null = null;
   private readonly from: Vector3;
+  private hasGotIn = false;
   private readonly fromYaw: number;
   private readonly fromPitch: number;
   private readonly element = document.getElementById("hide")!;
@@ -167,7 +168,8 @@ export class Hiding {
     if (this.leavingFor !== null) return;
     this.letGo();
     this.count();
-    this.leavingFor = 0;
+    // From wherever they've got to.
+    this.leavingFor = Math.max(0, GETS_IN - this.age);
     this.rustle();
   }
 
@@ -175,10 +177,11 @@ export class Hiding {
     if (this.isIn && this.winded <= 0) this.isHolding = true;
   }
 
-  letGo() {
+  /** `quietly` is when it's only the game being paused. */
+  letGo(quietly = false) {
     if (!this.isHolding) return;
     this.isHolding = false;
-    if (this.air < SHORT) this.gasp(CATCHES);
+    if (this.air < SHORT && !quietly) this.gasp(CATCHES);
   }
 
   /** At once, however far they've got. */
@@ -206,7 +209,8 @@ export class Hiding {
     if (this.leavingFor === null && t < 1) {
       camera.rotation.y = this.fromYaw + (heading - this.fromYaw) * eased;
       camera.rotation.x = this.fromPitch * (1 - eased);
-    } else {
+    } else if (this.hasGotIn || t >= 1) {
+      this.hasGotIn = true;
       camera.rotation.y = Math.min(heading + turn, Math.max(heading - turn, camera.rotation.y));
       camera.rotation.x = Math.min(down, Math.max(-up, camera.rotation.x));
     }

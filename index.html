@@ -3,13 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <title>Under Your Voice</title>
+    <meta name="description" content="A first-person horror game. Find out who it was, what happened to them, and in which room. Sign for nothing you didn't say." />
+    <meta name="author" content="Dantegro" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060503'/%3E%3Cpath d='M2 17h8l2-3 3 10 4-19 3 14 2-2h6' fill='none' stroke='%23b4432f' stroke-width='2'/%3E%3C/svg%3E" />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
       /* What's on a radio's screen: a warm green, and a little glow. Told apart by how bright it is, not only by its colour. */
       :root { --text: 1; --set: #c3c987; --lit: 0 0 7px #a8b83a59; }
+      body.playing { cursor: none; }
       canvas { width: 100%; height: 100%; display: block; outline: none; }
       #menu {
-        --bone: #e3d3ae; --dim: #b59f74; --faint: #8d7a56; --beat: 0;
+        --bone: #e3d3ae; --dim: #b59f74; --faint: #8d7a56;
         position: fixed; inset: 0; z-index: 10; color: var(--dim); font: 15px/1.55 ui-monospace, Consolas, Menlo, monospace; pointer-events: none;
         background: #000b;
       }
@@ -24,7 +28,7 @@
       #trace { display: block; width: 100%; height: 74px; margin-top: 2px; }
       /* What's under it. */
       #below {
-        height: clamp(34px, 5vw, 68px); margin-top: -20px; overflow: hidden; color: #b4432f; font: clamp(64px, 10vw, 138px)/0.98 Georgia, "Times New Roman", serif;
+        --beat: 0; height: clamp(34px, 5vw, 68px); margin-top: -20px; overflow: hidden; color: #b4432f; font: clamp(64px, 10vw, 138px)/0.98 Georgia, "Times New Roman", serif;
         letter-spacing: 0.08em; text-transform: uppercase; filter: blur(1.6px); opacity: calc(0.05 + 0.75 * var(--beat));
         -webkit-mask-image: linear-gradient(#000, #0000); mask-image: linear-gradient(#000, #0000);
       }
@@ -39,11 +43,13 @@
       #choices button::before { content: ""; position: absolute; left: 0; top: 50%; width: 0; height: 1px; background: #b4432f; transition: width 0.25s; }
       #choices button:is(:hover, :focus-visible) { color: var(--bone); padding-left: 34px; outline: none; }
       #choices button:is(:hover, :focus-visible)::before { width: 22px; }
-      #menu.title [data-open="leave"], #menu:not(.title) [data-open="record"] { display: none; }
+      #menu.title [data-open="leave"], #menu:not(.title) :is([data-open="record"], [data-open="credits"]) { display: none; }
       #file { margin: 34px 0 0; max-width: 46ch; min-height: 3.2em; font-size: 13px; color: var(--faint); }
       #file span { display: block; }
       #file span + span { margin-top: 4px; color: #b08a76; }
 
+      #trouble { margin: 10px 0 0; max-width: 46ch; color: #d9a441; }
+      #trouble:empty { display: none; }
       #menu .panel {
         position: absolute; right: clamp(16px, 6vw, 110px); top: 50%; transform: translateY(-50%); width: min(470px, calc(100vw - 32px)); max-height: 88vh; overflow: auto;
         box-sizing: border-box; padding: 24px 28px 20px; background: #090807ee; border: 1px solid #2b2822; pointer-events: auto; scrollbar-color: #3a352c #0000; animation: panel 0.25s;
@@ -68,20 +74,23 @@
       #menu .panel .row { display: flex; gap: 22px; margin-top: 20px; }
       #menu .panel .row button { padding: 6px 0; border-bottom: 1px solid #0000; }
       #menu .panel .row button:hover { color: var(--bone); border-color: #b4432f; }
+      #menu .panel a { color: var(--bone); text-underline-offset: 3px; }
+      #menu .by { font: 20px Georgia, "Times New Roman", serif; color: var(--bone); }
+      #menu .by b { font-weight: normal; letter-spacing: 0.06em; }
       #menu dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 20px; margin: 0; }
       #menu dt { color: var(--bone); }
       #menu dd { margin: 0; }
-      #details { max-height: 34vh; overflow: auto; margin: 8px 0 0; padding: 10px 12px; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Consolas, monospace; background: #000a; border: 1px solid #2b2822; user-select: text; }
 
       /* Black until it's loaded and they've pressed something, which browsers want before any sound. */
       #gate { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #000; pointer-events: auto; transition: opacity 2.6s 0.4s, visibility 0s 3s; }
       #gate p { margin: 0; }
       #gate .first { color: var(--bone); font: italic 21px Georgia, "Times New Roman", serif; }
-      #cue { margin-top: 10px !important; color: var(--faint); font-size: 13px; animation: cue 2.4s infinite; }
+      #gate .small { margin-top: 12px; color: var(--faint); font-size: 14px; }
+      #cue { margin-top: 22px !important; color: var(--faint); font-size: 13px; animation: cue 2.4s infinite; }
       @keyframes cue { 50% { opacity: 0.35; } }
       #menu.opened.ready #gate { opacity: 0; visibility: hidden; pointer-events: none; }
-      #menu.opened #gate p { opacity: 0; animation: none; transition: opacity 0.4s; }
-      #menu.quick #gate p { visibility: hidden; }
+      #menu.opened.ready #gate p { opacity: 0; animation: none; transition: opacity 0.4s; }
+      #menu.quick #gate .first { visibility: hidden; }
       #menu.title :where(h1, #trace, #below, #choices, #file) { animation: rise 1.6s both paused; }
       #menu.title.opened.ready :is(h1, #trace, #below, #choices, #file) { animation-play-state: running; }
       #menu.title h1 { animation-delay: 2.4s; }
@@ -113,7 +122,7 @@
       @media (max-height: 640px) { #file { display: none; } #menu h1 .voice, #below { font-size: 72px; } }
       @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } #cue { animation: none; } }
       #prompt {
-        position: fixed; left: 0; right: 0; bottom: 30%; text-align: center;
+        position: fixed; left: 0; right: 0; bottom: calc(30% + (var(--text) - 1) * 14vh); text-align: center;
         color: var(--set); font: calc(18px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none;
       }
       #debug {
@@ -128,23 +137,23 @@
       #note.show { opacity: 1; }
       #note time { margin-right: 10px; color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
       #walkie {
-        position: fixed; right: 24px; bottom: 24px; margin: 0; max-width: 360px; white-space: pre-wrap;
+        position: fixed; right: 24px; bottom: 24px; margin: 0; max-width: min(calc(360px * var(--text)), 45vw); max-height: calc(100vh - 80px); overflow: hidden; white-space: pre-wrap;
         padding: 12px 16px; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 3px), #0c0e07d9; border: 1px solid #4c5230;
         color: var(--set); font: calc(15px * var(--text))/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
       }
       #comms {
-        position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); margin: 0; max-width: 620px; width: 60%;
+        position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); margin: 0; max-width: calc(620px * var(--text)); width: 60%;
         text-align: center; color: #d6d694; font: calc(16px * var(--text))/1.4 monospace; text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
         opacity: 0; transition: opacity 0.4s;
       }
       #comms.show { opacity: 1; }
       /* Only lift the message when the walkie panel would sit under it. */
-      @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { bottom: 290px; } }
+      @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { left: 24px; right: calc(min(360px * var(--text), 45vw) + 48px); width: auto; max-width: none; transform: none; } }
       /* Hide what's on screen in play while the menu is up. */
       body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #read, #case, #hint) { visibility: hidden; }
       #room {
         position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
-        color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; pointer-events: none;
+        color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 1px 3px #000; pointer-events: none;
         opacity: 0; transition: opacity 0.8s;
       }
       #room.show { opacity: 1; }
@@ -158,7 +167,8 @@
       #read canvas { width: auto; height: min(74vh, 720px); filter: brightness(0.82) sepia(0.15); box-shadow: 0 18px 60px #000; transform: rotate(-1.1deg); }
       #read p { position: absolute; bottom: 5vh; margin: 0; color: var(--set); font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); }
       body:has(#read:not([hidden])) #prompt { bottom: 5%; }
-      body:has(#read:not([hidden])) #room { visibility: hidden; }
+      body:has(#read:not([hidden])) :is(#room, #hint) { visibility: hidden; }
+      body:has(#read:not([hidden])) #comms { bottom: 10%; padding: 8px 16px; background: #0c0e07e6; box-sizing: border-box; }
       @keyframes held { from { opacity: 0; transform: translateY(40px); } }
       #case {
         position: fixed; left: 24px; top: 50%; transform: translateY(-50%); width: min(430px, calc(100vw - 48px)); max-height: 82vh; overflow: hidden; box-sizing: border-box;
@@ -177,7 +187,7 @@
       #case .wrong { color: #9c3a28; font-family: "Segoe Print", "Bradley Hand", cursive; }
       #case .keys { margin-top: 14px; color: var(--set); font: 13px monospace; }
       #hint {
-        position: fixed; left: 50%; top: 7%; transform: translateX(-50%); margin: 0; padding: 7px 16px; background: #0c0e07b0; color: var(--set);
+        position: fixed; left: 50%; top: calc(12% + 46px); transform: translateX(-50%); margin: 0; padding: 7px 16px; width: max-content; max-width: 90vw; box-sizing: border-box; text-align: center; background: #0c0e07b0; color: var(--set);
         font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none; opacity: 0; transition: opacity 0.6s;
       }
       #hint.show { opacity: 1; }
@@ -221,6 +231,15 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+    <script>
+      // Nothing else would say why it never loads.
+      addEventListener("error", () => {
+        const menu = document.getElementById("menu");
+        if (!menu || menu.classList.contains("ready")) return;
+        menu.classList.remove("quick");
+        document.getElementById("cue").textContent = "It can't start. It needs an up-to-date browser with WebGL 2 and hardware acceleration on.";
+      });
+    </script>
     <div id="hide"></div>
     <div id="veil"></div>
     <div id="menu" class="title" data-panel="">
@@ -243,8 +262,10 @@
           <button data-open="record">Record</button>
           <button data-open="settings">Settings</button>
           <button data-open="controls">Controls</button>
+          <button data-open="credits">Credits</button>
           <button data-open="leave">Leave the house</button>
         </nav>
+        <p id="trouble" role="status"></p>
         <p id="file"></p>
       </div>
       <section id="panel-settings" class="panel" hidden>
@@ -262,14 +283,13 @@
           </select></label>
         <label>Brightness <input id="bright" type="range" min="0.6" max="2" step="0.05" value="1" /> <output></output></label>
         <label>Field of view <input id="zoom" type="range" min="0.8" max="1.3" step="0.01" value="1" /> <output></output></label>
-        <label>Sharpness <input id="detail" type="range" min="0.75" max="2" step="0.05" value="1.25" /> <output></output></label>
-        <label>Frame rate
-          <select id="rate">
-            <option value="60">Up to 60, quietest</option>
-            <option value="90" selected>Up to 90</option>
-            <option value="1000">As fast as the screen</option>
+        <label>Quality
+          <select id="quality">
+            <option value="fast">Fast, for laptops</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="best">Best</option>
           </select></label>
-        <label class="check"><span>Contact shadows <small>Changes from the next visit</small></span> <input id="corners" type="checkbox" checked /></label>
+        <label class="check"><span>Full screen</span> <input id="full-screen" type="checkbox" /></label>
         <h3>The house</h3>
         <label>How it takes to you
           <select id="wakefulness">
@@ -278,16 +298,13 @@
             <option value="1.35">Wide awake</option>
           </select></label>
         <h3>Comfort</h3>
-        <label>Text size <input id="text" type="range" min="0.8" max="1.8" step="0.05" value="1" /> <output></output></label>
         <label>Camera movement <input id="motion" type="range" min="0" max="1.5" step="0.05" value="1" /> <output></output></label>
-        <label>Ghost sightings <input id="visibility" type="range" min="0" max="6" step="0.1" value="1" /> <output></output></label>
+        <label class="check"><span>Less flashing <small>Lights dim where they'd stutter, and lightning comes once</small></span> <input id="gentle" type="checkbox" /></label>
         <label class="check"><span>Warn me before jump scares <small>A 3 second countdown, and half as loud</small></span> <input id="warn-scares" type="checkbox" /></label>
         <div id="dev">
         <h3>Testing</h3>
         <label class="check"><span>Aggressive ghost <small>Hostile, worked up and already working against you. Changes from the next visit</small></span> <input id="aggressive" type="checkbox" /></label>
-        <h3>Spoilers</h3>
-        <label class="check"><span>Reveal this visit <small>Who the ghost is, what it wants and what happened</small></span> <input id="reveal" type="checkbox" /></label>
-        <pre id="details" hidden></pre>
+        <label>Ghost sightings <input id="visibility" type="range" min="0" max="6" step="0.1" value="1" /> <output></output></label>
         </div>
         <div class="row"><button class="back" data-open="">Back</button></div>
       </section>
@@ -300,12 +317,22 @@
           <dt>1 to 9</dt><dd>Choose on the walkie-talkie</dd>
           <dt>Escape</dt><dd>Pause</dd>
         </dl>
-        <p><small>Click a key to change it. A controller works too: sticks to walk and look, A to use, X for the radio, Y for the flashlight, B to hold your breath, RT to run, RB to throw, LB for the radio's switch, View for your case file, Start to pause.</small></p>
+        <p><small>Click a key to change it.</small></p>
         <div class="row"><button class="back" data-open="">Back</button><button id="reset-keys">Put them all back</button></div>
       </section>
       <section id="panel-record" class="panel" hidden>
         <h2>Record</h2>
         <div id="record" class="list"></div>
+        <div class="row"><button class="back" data-open="">Back</button><button id="forget">Forget all of it</button></div>
+      </section>
+      <section id="panel-credits" class="panel" hidden>
+        <h2>Credits</h2>
+        <p class="by">A game by <b>Dantegro</b></p>
+        <p>Design, writing, code, art, sound and music.</p>
+        <p>Nothing in the house was photographed or recorded. All of it is made while it loads.</p>
+        <p>Drawn with <a href="https://www.babylonjs.com" target="_blank" rel="noopener">Babylon.js</a>. <a href="./licenses.txt" target="_blank" rel="noopener">Licenses</a></p>
+        <p><small>&copy; 2026 Dantegro. All rights reserved.</small></p>
+        <p><small>The house, and everybody who ever had it, are made up.</small></p>
         <div class="row"><button class="back" data-open="">Back</button></div>
       </section>
       <section id="panel-leave" class="panel" hidden>
@@ -313,7 +340,7 @@
         <p>This visit ends here, and nothing from it is filed. To sign a statement, walk out by the front door.</p>
         <div class="row"><button class="back" data-open="">Stay</button><button id="leave">Leave</button></div>
       </section>
-      <div id="gate"><p class="first">Wear headphones.</p><p id="cue">Loading</p></div>
+      <div id="gate"><p class="first">Wear headphones.</p><p class="first small">It has flashing lights and sudden sounds. Settings has gentler ones.</p><p id="cue">Loading</p></div>
     </div>
     <div id="read" hidden><canvas></canvas></div>
     <div id="case" hidden></div>

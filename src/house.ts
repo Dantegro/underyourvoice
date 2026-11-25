@@ -1,11 +1,14 @@
 import { Color3, FresnelParameters, Mesh, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh } from "./babylon";
 import { Flicker, type Clock } from "./clock";
+import { emboss, paintTexture } from "./drawn";
 import { buildExterior, buildFence } from "./exterior";
 import { decay } from "./decay";
 import { furnish } from "./furnish";
 import { buildFinishes, Kit, mapFlat, type AddSolid, type Finishes, type Vec } from "./kit";
+import { type Recipe } from "./recipes";
 import { buildShutters, buildYard } from "./yard";
-import { drawConcrete, drawFloorTiles, drawPlanks, drawSiding, drawTexture, drawWall, emboss, type WallStyle } from "./textures";
+import { type WallStyle } from "./wallpaper";
+import { shade } from "./textures";
 
 const HEIGHT = 2.7;
 const DOOR_HEIGHT = 2.1;
@@ -17,6 +20,7 @@ const HANGS = 0.3;
 const SWAY_SPEED = 4.6;
 const SWAY_SETTLES = 6;
 const SWAY_STARTS = 4;
+const BRASS_LIT = new Color3(0.3, 0.22, 0.11);
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
 const GLOW = new Color3(1, 0.85, 0.62);
@@ -83,6 +87,54 @@ function rollLayout() {
   return options.find((l) => (left -= l.odds) <= 0) ?? options[0];
 }
 
+type Lamp = "bare" | "globe" | "arms";
+const LAMPS: Partial<Record<RoomName, Lamp>> = { "utility room": "bare", study: "arms", "living room": "arms", "dining room": "arms", bedroom: "arms", "sewing room": "arms" };
+
+/** Hung from y = 0, its light coming from as far down as they all do. */
+function lampParts(scene: Scene, kind: Lamp) {
+  const turned = (points: [number, number][], at: [number, number, number] = [0, 0, 0], tessellation = 24) => {
+    const mesh = MeshBuilder.CreateLathe("lamp-part", { shape: points.map(([r, y]) => new Vector3(r, y, 0)), tessellation, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    mesh.position.set(...at);
+    mesh.bakeCurrentTransformIntoVertices();
+    return mesh;
+  };
+  const tube = (points: [number, number][], turn: number, radius: number) => {
+    const path = points.map(([out, y]) => new Vector3(Math.sin(turn) * out, y, Math.cos(turn) * out));
+    return MeshBuilder.CreateTube("lamp-part", { path, radius, tessellation: 8, cap: Mesh.CAP_ALL }, scene);
+  };
+  if (kind === "bare") {
+    const globe = MeshBuilder.CreateSphere("lamp-part", { diameter: 0.1, segments: 12 }, scene);
+    globe.position.y = -HANGS;
+    globe.bakeCurrentTransformIntoVertices();
+    return { glass: [globe], metal: [turned([[0.008, 0], [0.008, -HANGS + 0.06], [0.022, -HANGS + 0.055], [0.024, -HANGS + 0.03], [0.01, -HANGS + 0.03]])] };
+  }
+  const canopy: [number, number][] = [[0.085, 0], [0.085, -0.012], [0.06, -0.026], [0.03, -0.034], [0.012, -0.044]];
+  if (kind === "globe") {
+    const y = -HANGS;
+    return {
+      // Opal glass, in steps.
+      glass: [turned([[0.055, y + 0.1], [0.06, y + 0.085], [0.085, y + 0.07], [0.118, y + 0.035], [0.13, y], [0.126, y - 0.035], [0.1, y - 0.07], [0.06, y - 0.092], [0.002, y - 0.1]], [0, 0, 0], 28)],
+      metal: [turned([...canopy, [0.009, -0.06], [0.009, y + 0.15], [0.02, y + 0.145], [0.024, y + 0.13], [0.05, y + 0.12], [0.066, y + 0.104], [0.066, y + 0.09], [0.05, y + 0.09]]), turned([[0.002, y - 0.135], [0.012, y - 0.126], [0.006, y - 0.114], [0.02, y - 0.106], [0.024, y - 0.096], [0.002, y - 0.094]], [0, 0, 0], 12)],
+    };
+  }
+  // Three arms, which were for gas.
+  const glass: Mesh[] = [];
+  const metal = [turned([...canopy, [0.008, -0.06], [0.008, -0.18], [0.026, -0.19], [0.034, -0.21], [0.02, -0.23], [0.03, -0.25], [0.046, -0.28], [0.04, -0.31], [0.018, -0.33], [0.024, -0.345], [0.012, -0.365], [0.002, -0.38]])];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    metal.push(tube([[0.03, -0.28], [0.08, -0.335], [0.14, -0.35], [0.2, -0.335], [0.235, -0.3], [0.24, -0.27]], a, 0.0075));
+    const at: [number, number, number] = [Math.sin(a) * 0.24, 0, Math.cos(a) * 0.24];
+    metal.push(turned([[0.004, -0.275], [0.03, -0.268], [0.042, -0.255], [0.04, -0.248], [0.01, -0.25]], at, 14));
+    // Like something about to open.
+    glass.push(turned([[0.03, -0.252], [0.052, -0.235], [0.068, -0.205], [0.066, -0.18], [0.054, -0.155], [0.058, -0.138], [0.072, -0.125]], at, 20));
+    const bulb = MeshBuilder.CreateSphere("lamp-part", { diameterX: 0.04, diameterY: 0.07, diameterZ: 0.04, segments: 8 }, scene);
+    bulb.position.set(at[0], -0.205, at[2]);
+    bulb.bakeCurrentTransformIntoVertices();
+    glass.push(bulb);
+  }
+  return { glass, metal };
+}
+
 /** A stretch of the ground, seen from above. */
 export interface Rect {
   minX: number;
@@ -108,6 +160,7 @@ export class Room {
   readonly light: PointLight;
   readonly flicker: Flicker;
   private readonly bulb: StandardMaterial;
+  private readonly brass: StandardMaterial;
   private readonly hook: TransformNode;
   /** The lamp itself. Its own light doesn't light it. */
   readonly fittings: Mesh[];
@@ -139,28 +192,23 @@ export class Room {
     this.light.range = 8;
     this.bulb = new StandardMaterial("bulb", scene);
     this.bulb.diffuseColor = Color3.FromHexString(GLASS);
-    const globe = MeshBuilder.CreateSphere("bulb", { diameter: name === "utility room" ? 0.1 : 0.22, segments: 12 }, scene);
-    globe.material = this.bulb;
-    globe.isPickable = false;
     // Frosted: it's brightest straight through.
     this.bulb.emissiveFresnelParameters = new FresnelParameters({ leftColor: new Color3(0.62, 0.5, 0.36), rightColor: Color3.White(), power: 1.4, bias: 0.05 });
-    const rod = MeshBuilder.CreateCylinder("lamp-rod", { height: HANGS, diameter: 0.02, tessellation: 8 }, scene);
-    const metal = new StandardMaterial("lamp-rod", scene);
-    metal.diffuseColor = Color3.FromHexString("#4c463a");
-    metal.specularColor = Color3.Black();
-    rod.material = metal;
+    this.brass = new StandardMaterial("lamp-rod", scene);
+    this.brass.diffuseColor = Color3.FromHexString("#57492e");
+    this.brass.specularColor = new Color3(0.2, 0.17, 0.1);
     this.hook = new TransformNode("lamp-hook", scene);
     this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
-    const collar = MeshBuilder.CreateCylinder("lamp-rod", { height: 0.05, diameterTop: 0.035, diameterBottom: name === "utility room" ? 0.045 : 0.115, tessellation: 20 }, scene);
-    collar.material = metal;
-    collar.position.y = -HANGS + (name === "utility room" ? 0.06 : 0.105);
-    rod.position.y = -HANGS / 2;
-    const hanger = Mesh.MergeMeshes([rod, collar])!;
-    hanger.name = "lamp-rod";
-    hanger.isPickable = false;
-    globe.position.y = -HANGS;
-    this.fittings = [globe, hanger];
-    for (const part of this.fittings) part.parent = this.hook;
+    const { glass, metal } = lampParts(scene, LAMPS[name] ?? "globe");
+    const join = (parts: Mesh[], name: string, material: StandardMaterial) => {
+      const mesh = Mesh.MergeMeshes(parts)!;
+      mesh.name = name;
+      mesh.material = material;
+      mesh.isPickable = false;
+      mesh.parent = this.hook;
+      return mesh;
+    };
+    this.fittings = [join(glass, "bulb", this.bulb), join(metal, "lamp-rod", this.brass)];
     this.flicker = new Flicker(clock, () => this.applyLight());
     this.applyLight();
   }
@@ -254,6 +302,8 @@ export class Room {
     if (!isOn) this.light.diffuse.copyFrom(EMBER);
     this.light.intensity = LAMP_INTENSITY * level;
     (isOn ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
+    // Its own lamp doesn't light it.
+    (isOn ? BRASS_LIT : EMBER).scaleToRef(0.35 * level, this.brass.emissiveColor);
   }
 }
 
@@ -354,23 +404,23 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     m.specularColor = Color3.Black();
     return m;
   };
-  const textured = (name: string, draw: Parameters<typeof drawTexture>[4], relief: number, shine = 0) => {
+  const textured = (name: string, recipe: Recipe, relief: number, shine = 0) => {
     const m = material(name, "#ffffff");
-    m.diffuseTexture = drawTexture(scene, name, 1024, 1024, draw);
+    m.diffuseTexture = paintTexture(scene, name, 1024, 1024, recipe);
     emboss(m, relief);
     m.specularColor = new Color3(shine, shine, shine);
     m.specularPower = 40;
     return m;
   };
   const floors: Record<FloorStyle, StandardMaterial> = {
-    planks: textured("planks", drawPlanks("#6b543c"), 2.2, 0.07),
-    "dark planks": textured("dark-planks", drawPlanks("#533d2b"), 2.2, 0.09),
-    lino: textured("lino", drawFloorTiles(6, "#8a8066", "#4b3a31"), 0.7, 0.13),
-    tiles: textured("tiles", drawFloorTiles(14, "#7f8580", "#767c77"), 1.6, 0.16),
-    concrete: textured("concrete", drawConcrete("#5f5c56"), 1.6),
+    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.07),
+    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.09),
+    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.13),
+    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.16),
+    concrete: textured("concrete", ["concrete", "#5f5c56"], 1.6),
   };
-  const ceilingMat = textured("ceiling", drawConcrete("#8b877b"), 1.4);
-  const sidingMat = textured("siding", drawSiding("#77766c"), 1.8);
+  const ceilingMat = textured("ceiling", ["ceiling", "#8b877b"], 1.2);
+  const sidingMat = textured("siding", ["siding", "#77766c"], 1.8);
   const porchMat = material("porch", "#6e6a62");
   const finishes = buildFinishes(scene);
 
@@ -483,13 +533,19 @@ export function buildHouse(scene: Scene, clock: Clock): House {
         if (end - start > 0.005) kit.box("wood", ...slab(start, end, bottom, top, 0, depth), color);
       };
       const { trim, wainscot } = DECOR[room.name];
-      if (y1 === 0) board(trim, from, to, 0, 0.14, 0.02);
-      if (y2 === HEIGHT) board(trim, from, to, HEIGHT - 0.08, HEIGHT, 0.03);
+      if (y1 === 0) for (const [bottom, top, depth] of [[0, 0.112, 0.02], [0.108, 0.128, 0.015], [0.124, 0.14, 0.009]]) board(trim, from, to, bottom, top, depth);
+      if (y2 === HEIGHT) for (const [bottom, top, depth] of [[0.08, 0.054, 0.014], [0.058, 0.026, 0.036], [0.03, 0, 0.062]]) board(trim, from, to, HEIGHT - bottom, HEIGHT - top, depth);
       if (wainscot && y1 === 0) {
         const top = Math.min(y2 - 0.002, WAINSCOT);
         board(wainscot, from, to, 0.1, top - 0.02, 0.008);
-        board(trim, from, to, top - 0.05, top, 0.022);
-        for (let p = from; p < to; p += 0.45) board(trim, p, Math.min(p + 0.07, to), 0.1, top - 0.03, 0.016);
+        board(trim, from, to, top - 0.05, top - 0.003, 0.022);
+        for (let p = from; p < to; p += 0.45) {
+          board(trim, p, Math.min(p + 0.07, to), 0.1, top - 0.03, 0.016);
+          if (p + 0.45 > to || top < 0.5) continue;
+          // A panel.
+          board(shade(wainscot, 1.12), p + 0.115, p + 0.405, 0.21, top - 0.11, 0.013);
+        }
+        board(shade(trim, 1.15), from, to, top - 0.014, top, 0.03);
       }
     }
   };
@@ -503,6 +559,22 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     board(from - CASING, from, sill, DOOR_HEIGHT + CASING);
     board(to, to + CASING, sill, DOOR_HEIGHT + CASING);
     board(from, to, DOOR_HEIGHT, DOOR_HEIGHT + CASING);
+    // Raised down the middle, with a block at each corner and at each foot, and a shelf over it all.
+    const tint = shade(color, 1.14);
+    const raised = (a: number, b: number, bottom: number, top: number, depth: number, color = tint) => {
+      const [q1, q2] = dir > 0 ? [face, face + depth] : [face - depth, face];
+      kit.box("wood", corner(along, a, bottom, q1), corner(along, b, top, q2), color);
+    };
+    for (const [a, b] of [[from - CASING, from], [to, to + CASING]]) {
+      raised(a + 0.026, b - 0.026, sill + (sill > 0 ? 0 : 0.2), DOOR_HEIGHT, CASING_DEPTH + 0.008);
+      raised(a - 0.004, b + 0.004, DOOR_HEIGHT - 0.004, DOOR_HEIGHT + CASING + 0.004, CASING_DEPTH + 0.01, color);
+      const [middle, size] = [(a + b) / 2, dir * (CASING_DEPTH + 0.01)];
+      kit.ball("wood", corner(along, middle, DOOR_HEIGHT + CASING / 2, face + size), along === "x" ? [0.06, 0.06, 0.018] : [0.018, 0.06, 0.06], tint);
+      if (sill === 0) raised(a - 0.006, b + 0.002, 0, 0.2, CASING_DEPTH + 0.01, color);
+    }
+    raised(from, to, DOOR_HEIGHT + 0.026, DOOR_HEIGHT + CASING - 0.026, CASING_DEPTH + 0.008);
+    raised(from - CASING - 0.012, to + CASING + 0.012, DOOR_HEIGHT + CASING, DOOR_HEIGHT + CASING + 0.018, CASING_DEPTH + 0.014, color);
+    raised(from - CASING - 0.028, to + CASING + 0.028, DOOR_HEIGHT + CASING + 0.018, DOOR_HEIGHT + CASING + 0.036, CASING_DEPTH + 0.032);
     // Lines its half of the opening.
     const lining = (a: number, b: number, bottom: number, top: number) => {
       const [q1, q2] = dir > 0 ? [face - THICK / 2, face] : [face, face + THICK / 2];
@@ -523,7 +595,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     mapFlat(floor, 2);
     mapFlat(ceiling, 3);
     const { x, z } = r.light.position;
-    kits.get(r)!.cylinder("shiny", [x, HEIGHT - 0.03, z], 0.03, 0.16, "#4c463a");
+    ceilingRose(kits.get(r)!, x, z, LAMPS[r.name] === "arms");
   }
 
   const links: Link[] = [];
@@ -595,6 +667,10 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     const ends = [railAt(gap.from - 0.25), railAt(gap.to + 0.25)];
     kit.rod("shiny", ends[0], ends[1], 0.022, "#2a2620");
     for (const end of ends) kit.ball("shiny", end, 0.05, "#2a2620");
+    if (CURTAINED[room.name]) {
+      const half = (gap.to - gap.from) / 2 + 0.26;
+      kit.place(corner(along, middle, 0, across + into * 0.1), Math.atan2(inward.x, inward.z), () => pelmet(kit, half, CURTAINED[room.name]!, trimOf(room)));
+    }
     windows.push({ room, x, z, width: gap.to - gap.from, sill, top: DOOR_HEIGHT, inward });
   };
 
@@ -652,7 +728,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const yard = fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];
-    const built = kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color), walls === "tile" ? 1.5 : 0.9, walls === "tile" ? 0.14 : 0) });
+    const built = kit.build([room], { wall: textured(`${room.name}-wall`, ["wall", walls, color], walls === "tile" ? 1.5 : 0.6, walls === "tile" ? 0.14 : 0) });
     for (const mesh of built) mesh.freezeWorldMatrix();
     meshes.push(...built.filter((m) => m.material !== finishes.mark)); // marks would cast the shadow of their whole square
   }
@@ -662,6 +738,48 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   for (const mesh of yard) mesh.freezeWorldMatrix();
 
   return { rooms, outline, links, doors, frontDoor, windows, meshes, yard, solids, finishes, kits, addSolid: hiddenBox };
+}
+
+/** Plaster, around where a lamp hangs. The plain ones are only a plate. */
+function ceilingRose(k: Kit, x: number, z: number, isFine: boolean) {
+  if (!isFine) return k.cylinder("shiny", [x, HEIGHT - 0.03, z], 0.03, 0.16, "#4c463a");
+  const color = "#7d796c";
+  k.lathe("matte", [x, HEIGHT - 0.05, z], [[0, 0.13], [0.008, 0.2], [0.02, 0.23], [0.026, 0.3], [0.03, 0.46], [0.038, 0.5], [0.04, 0.6], [0.05, 0.64]], color, 40);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const [c, s] = [Math.sin(a), Math.cos(a)];
+    k.place([x + c * 0.18, HEIGHT - 0.026, z + s * 0.18], a, () => k.ball("matte", [0, 0, 0], [0.05, 0.016, 0.11], color));
+  }
+}
+
+/** What hangs over the curtains, by the room it's in. */
+const CURTAINED: Partial<Record<RoomName, string>> = { "living room": "#4e2b26", "dining room": "#3c2024", bedroom: "#54454a" };
+
+/** A board over a window with cloth hung from it in swags, and a fringe. Its back's at z = 0. */
+function pelmet(k: Kit, half: number, color: string, trim: string) {
+  k.box("wood", [-half - 0.03, 2.295, 0], [half + 0.03, 2.335, 0.16], trim);
+  k.box("wood", [-half - 0.045, 2.33, 0], [half + 0.045, 2.35, 0.18], shade(trim, 1.15));
+  const count = Math.max(2, Math.round(half / 0.36));
+  for (let i = 0; i < count; i++) {
+    const [from, to] = [-half + (half * 2 * i) / count, -half + (half * 2 * (i + 1)) / count];
+    const across = 11;
+    const rows = Array.from({ length: 6 }, (_, r) =>
+      Array.from({ length: across }, (_, j): Vec => {
+        const t = j / (across - 1);
+        const sag = 4 * t * (1 - t);
+        return [to + (from - to) * t, 2.298 - (r / 5) * (0.09 + 0.15 * sag), 0.148 + 0.02 * Math.sin((r / 5) * Math.PI * 3) * sag + 0.012];
+      }),
+    );
+    k.surface("cloth", rows, color);
+    for (let j = 1; j < 16; j++) {
+      const t = j / 16;
+      const y = 2.208 - 0.15 * 4 * t * (1 - t);
+      k.rod("cloth", [from + (to - from) * t, y + 0.006, 0.16], [from + (to - from) * t, y - 0.028, 0.16], 0.009, shade("#6a5a36", 0.7 + 0.3 * Math.random()), 0.004, 4);
+    }
+    if (i === 0) continue;
+    k.lathe("cloth", [from, 2.03, 0.165], [[0, 0.034], [0.04, 0.036], [0.09, 0.02], [0.1, 0.03], [0.115, 0.03], [0.13, 0.012]], "#6a5a36", 10);
+    k.rod("cloth", [from, 2.16, 0.165], [from, 2.295, 0.16], 0.008, "#5a4a2c", 0.008, 5);
+  }
 }
 
 /** Makes meshes of what's been drawn since the house was built. */

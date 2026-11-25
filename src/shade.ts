@@ -1,6 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3, type Mesh } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Room } from "./house";
-import { drawTexture } from "./textures";
 import type { World } from "./world";
 
 const WIDTH = 1.7;

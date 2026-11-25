@@ -1,15 +1,15 @@
 import { Color3, MeshBuilder, StandardMaterial, type Vector3 } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { wrap } from "./papers";
 import { Scene } from "./signs";
-import { drawTexture } from "./textures";
 import type { World } from "./world";
 
 /** How wide it is where there's room, and where there isn't so much. */
 const WIDTHS = [1.5, 0.95, 0.65];
 const SHAPE = 0.6;
 const PIXELS = 512;
-const MOST_LINES = 3;
+const MOST_LINES = 5;
 
 /** Writes on a bare wall where nobody can see, as if with something wet. Where it is, or null if there's nowhere. */
 export function scrawl(world: World, room: Room, text: string): Vector3 | null {
@@ -43,6 +43,12 @@ function write(world: World, room: Room, lines: string[], width: number) {
         mesh.receiveShadows = true;
         room.light.includedOnlyMeshes.push(mesh);
         k.place([0, 0, 0.006], Math.PI, () => k.pose(mesh));
+        mesh.computeWorldMatrix(true);
+        // Starts on its shader, or it would only appear a moment after it's first in view.
+        mesh.isReady(true);
+        // Or something else could be put on top of it.
+        const { minimumWorld: min, maximumWorld: max } = mesh.getBoundingInfo().boundingBox;
+        k.shapes.push({ min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] });
         at = mesh.position.clone();
       }),
     { unless: (p) => world.player.canSee(p) },

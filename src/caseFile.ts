@@ -50,7 +50,7 @@ export class CaseFile {
   }
 
   private render() {
-    const { finds, hold, log, past, testimony, walkie } = this.world;
+    const { finds, hold, log, past, reading, testimony, walkie } = this.world;
     log.sync();
     const add = (tag: string, text: string, className = "") => {
       const child = document.createElement(tag);
@@ -63,7 +63,7 @@ export class CaseFile {
     this.element.classList.remove("full");
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
-    add("p", log.missing.length > 0 ? "The Lane house. Find out what's being asked for, and sign for nothing you didn't say." : `That's all of it. Come out, or stand in the ${past.place.name} and have dispatch read it out.`, "goal");
+    add("p", reading.isDone ? "It's been read out, and it's over. Come out by the front door." : log.missing.length > 0 ? "The Lane house. Find out what's being asked for, and sign for nothing you didn't say." : `That's all of it. Come out, or stand in the ${past.place.name} and have dispatch read it out.`, "goal");
     for (const piece of PIECES) {
       const row = add("div", "", "piece");
       const name = document.createElement("span");

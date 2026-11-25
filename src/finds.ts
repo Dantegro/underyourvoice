@@ -1,10 +1,10 @@
 import { Color3, MeshBuilder, StandardMaterial, type DynamicTexture, type Mesh } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { ADDED, drawPaper, SHEET, writePapers, type Paper } from "./papers";
 import { Scene } from "./signs";
-import { drawTexture } from "./textures";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import type { Interactable, World } from "./world";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -77,13 +77,13 @@ export class Finds {
     const { world } = this;
     const { past, statement, rooms } = world;
     const s = new Scene(world);
-    const papers = writePapers(past, past.third, statement.standing).sort(() => Math.random() - 0.5);
+    const papers = writePapers(past, past.third, statement.standing);
     const used = new Set<unknown>();
     const count = new Map<Room, number>(rooms.map((r) => [r, 0]));
     for (const paper of papers) {
-      const order = [...rooms].sort((a, b) => count.get(a)! - count.get(b)! || Math.random() - 0.5);
+      const order = shuffled(rooms).sort((a, b) => count.get(a)! - count.get(b)!);
       for (const room of order) {
-        const keeps = world.openables.filter((o) => o.room === room && KEEPS.includes(o.name) && !used.has(o)).sort(() => Math.random() - 0.5)[0];
+        const [keeps] = shuffled(world.openables.filter((o) => o.room === room && KEEPS.includes(o.name) && !used.has(o)));
         // Out of sight where it can be, though not always.
         if (keeps && Math.random() < 0.75) {
           used.add(keeps);
@@ -126,7 +126,7 @@ export class Finds {
   private sheet(room: Room, paper: Paper, width = 0.2, height = 0.25) {
     const { scene } = this.world;
     const mat = new StandardMaterial("find", scene);
-    const texture = drawTexture(scene, "find", SHEET.width / COARSE, SHEET.height / COARSE, (c) => drawSmall(c, { paper, looks: 0 }));
+    const texture = drawTexture(scene, "find", SHEET.width / COARSE, SHEET.height / COARSE, (c) => drawSmall(c, { paper, looks: 0 }), false, true);
     mat.diffuseTexture = texture;
     mat.specularColor = Color3.Black();
     mat.backFaceCulling = false;
@@ -182,6 +182,6 @@ export class Finds {
     const { player } = this.world;
     const away = player.position.subtract(reading.mesh.getAbsolutePosition()).length() > PUT_DOWN;
     // Nobody goes on reading with it in front of them.
-    if (away || player.isOut || player.hiding || this.ghost.manifested) this.putDown();
+    if (away || player.isOut || player.hiding || this.ghost.isInTheirFace) this.putDown();
   }
 }

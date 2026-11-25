@@ -2,7 +2,7 @@ import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import type { Happening, Household } from "./past";
 import type { Standing } from "./statement";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
 /** What the ghost has to say: who it was, what happened and where. */
@@ -115,14 +115,14 @@ export class Testimony {
   interrupted = false;
   /** 0..1, how well it knows what the player's heart sounds like. */
   heartKnown = 0;
-  private left = [...PIECES].sort(() => Math.random() - 0.5);
+  private left = shuffled(PIECES);
   /** Where the player has been. */
   private stays: { room: Room; from: number; until: number }[] = [];
   /** What earlier visits left standing that it hasn't repeated yet. */
   private carried: Standing[];
 
   constructor(private world: World) {
-    this.carried = [...world.statement.standing].sort(() => Math.random() - 0.5);
+    this.carried = shuffled(world.statement.standing);
     this.heartKnown = Math.min(MOST_KNOWN, KNOWN_FROM_EACH * this.carried.length);
   }
 

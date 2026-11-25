@@ -153,7 +153,7 @@ Where: `src/habits.ts`, `lasts` on an omen.
 
 ## When it looks for them
 
-It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most three times a visit, it loses them and goes to find them (`search`). It's the danger that comes of a moment, and the reason light isn't always a comfort.
+It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most three times a visit (one more for each quarter of an hour they stay), it loses them and goes to find them (`search`). It's the danger that comes of a moment, and the reason light isn't always a comfort.
 
 - **How it's known**: it goes quiet outside, the lamps stutter, and steps go from room to room, opening doors and stopping to breathe. Never announced, and the note comes afterwards.
 - **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and only dispatch's file says which. So where light calms them, it may also show them.
@@ -201,7 +201,8 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 - **Disowning their own** line strikes something true. The third time in a visit, dispatch stops listening and files the rest.
 - **Verdicts are plain**: dispatch used to doubt right and wrong objections alike, and players couldn't tell which they'd made. Now a right one is agreed with and the other voice comes through. After a wrong one the tape plays their heart alone. The panel and the report say it too, and dispatch explains the heart after the first of each. One of their own lines comes first, so they've heard it before it's missing.
 - **What's left standing** goes into the statement as theirs, and dispatch answers one more call from inside the house. The report says how many calls there were and how many were caught, but never which were missed.
-- **The report** no longer gives the truth away, or the ghost's temperament and room. It lists what was never established, and ends on what came of it.
+- **Laid to rest**, a call left standing is still signed for, but nothing answers from inside: there's nobody there.
+- **The report** no longer gives the truth away, or the ghost's temperament and room, the last words included. It lists what was never established, and ends on what came of it.
 
 ### Carried over
 
@@ -377,8 +378,8 @@ The house used to be looked at more than touched: things were balls in a world o
 
 - **Loose things** (`body.ts`) have weight and a shape. They tip off edges, roll, come to lie on whichever side they land on, and knock each other over. Walking into one kicks it, and a door shoves it.
 - **Glass and china break** when thrown hard, and the pieces stay. Three of fifteen things can, so the ghost isn't left with nothing to throw.
-- **E puts things down** on whatever's looked at, upright. Otherwise it lets go of them.
-- **Doors** have weight. Held, E eases one open and stops where it's let go, which is nearly silent: for looking around one, and for being looked for. So a tap acts as the key comes up. Not the front door. Found half open, a tap pushes it on and holding pulls it shut.
+- **E puts things down** on whatever's looked at, upright. With a door, a switch or a place to hide looked at, it uses that and they keep hold of it (hiding, they drop it). Otherwise it lets go.
+- **Doors** have weight. Held, E eases one open and stops where it's let go, which is nearly silent: for looking around one, and for being looked for. So a tap acts as the key comes up. Not the front door. Found half open, or only a crack, a tap pushes it on and holding pulls it shut. A crack used to take two presses to walk through.
 - **The ghost's doors don't move like the player's.** Theirs are opened by a hand, smoothly and all the way. Its are flung: they fly, come off their stop, swing to and fro, and hang, all the way open only one time in ten. Shut, they may come back off the frame before the latch gets them. The harder for how nasty it is.
   - **A crack** (`crack`): 8 to 15 cm, with hardly a click. Only noted if it's within about 3.5 m, lit, and looked straight at for half a second while it moves. If they'd shut it themselves it can be found for a while afterwards, after a second's look from as near. Never by ear.
   - **Slowly wide** (`gape`): five or six seconds, creaking, to between 60 and 86%. From the second stage.
@@ -392,6 +393,19 @@ The ghost uses them: `rummage` opens or shuts one it's near, `water` sets a tap 
 
 How it all feels needs playing: the weight of things, how loud easing a door should be, and whether kicking things is a nuisance.
 
+## What it's made to look like
+
+Beautiful first, and wrong second. Not realistic: shapes stay simple and a little large, the colours few, and the detail is in edges, wear and pattern. The ghost, the hand and the walkie-talkie are left as they are.
+
+- **Paintings** (`paintings.ts`): portraits are modelled as distance fields, lit from high on the left as in a Rembrandt, and then painted over in strokes from large to small along the edges in the picture. So they look painted and not drawn, and the faces are a little off without trying. Each landscape has something in it that's only found by going up to it. `EYES` is where `pictures.ts` puts the holes.
+- **Prints**: moths, a heart, nightshade, a sampler, silhouettes, staff outside, a wreath of hair. Nothing written on any of them says who, what or where.
+- **Quiet walls, one thing wrong.** A first go had tears, laths, tide lines, runs, mould and curling strips on every wall, and it looked like trying. It also came around again every 3 m, and hid the marks that mean something. Now a texture that repeats has nothing in it that would be noticed twice, and each wall that has a flaw has one (`flaws.ts`). Ceilings are plain, with one mark at most. The hooks over the kitchen table went too. If something's added to a room, something else probably has to go.
+- **Wallpaper** (`wallpaper.ts`): the damask has two buds in an urn of leaves, shut. In one repeat out of fifteen or so they're open, and it's a face, at the height of one. Tone on tone, so that it can be missed for a whole visit.
+- **What's left out**: a picture is missing from the row in the passage, and the paper where it hung never faded. The crow is on the wardrobe, where it sees the bed, and isn't where anybody would look for it.
+- **Rugs** (`rugs.ts`): worked out knot by knot, and worn through where feet went.
+- **Turned wood and china** use `Kit.lathe`, and hollow things `Kit.shell`. What's in the way is unchanged.
+- **Cost**: about two seconds longer to load on an integrated graphics card. The paintings are most of that. Small balls (`Kit.ball`) were half of all the triangles, so they're coarse now: spend them on what's seen large.
+
 ## How it's seen
 
 - **Colour**: a little warm, like a night light on low, with some blue left in the dark. 5% grain. The hold still drains it.
@@ -402,9 +416,10 @@ How it all feels needs playing: the weight of things, how loud easing a door sho
 - **Camera**: flat, natural or bodycam, in the menu. The last two bend the picture as a real lens does, and what the bending crops doesn't count as seen. Bodycam is the default. It began wider, darker at the edges and shakier, which looked best but made the player queasy after a while, so it was brought halfway back toward natural.
 - **Camera movement**: steps, leaning, breathing, and shaking with fear. It can be turned down to nothing, for motion sickness.
 - **Flashlight**: held at chest height and a little behind the view, with a real beam's pattern. Light that comes back off a near surface fills in the room.
-- **Sharpness**: how much finer than the window the picture is drawn. Bending it makes the far middle soft otherwise. It's a setting, which starts lower on a bigger screen, and the picture is drawn less finely by itself where the machine can't keep up (`Pace`).
-- **Contact shadows** can be turned off for slower machines, from the next visit.
-- **Frame rate** is at most 90 unless set otherwise, and always an even share of the screen's (72 of 144), since drawing 144 only made laptops loud. 60 on the title. Paused, nothing is drawn.
+- **Quality**: fast, balanced or best, one setting in place of sharpness, frame rate and contact shadows. It's how much finer than the window the picture is drawn (bending it makes the far middle soft otherwise), how often, and whether things are darker where they meet, which changes from the next visit. Balanced is sharper on a smaller screen. Drawn less finely by itself where the machine can't keep up (`Pace`).
+- **Less flashing**: a setting. Lamps dim where they'd stutter and lightning comes once. It and no camera movement are what somebody gets whose system asks for less motion, until they choose otherwise.
+- **Text** is as big for its window on any screen, so there's no setting for it.
+- **Frame rate** is at most 60, 90 or the screen's, by quality, and always an even share of the screen's (72 of 144), since drawing 144 only made laptops loud. 60 on the title. Paused, nothing is drawn.
 - **Only what could be seen is drawn** (`sight.ts`): the room the player's in, and others through open doors, arches and windows with their curtains open. Before, the whole house was drawn every frame, walls or no walls.
 
 Where: `src/lens.ts`, `src/viewMotion.ts`, `src/dust.ts`, `emboss` and `drawBeam` in `src/textures.ts`.
@@ -424,15 +439,25 @@ Where: `src/menu.ts`, `updateTitle` in `src/main.ts`, `index.html`.
 
 A setting for testing, made up with the visit: a hostile ghost that wants to be looked at (`vanished`), never settles below 0.6, and keeps the hold at stage 2 throughout, so the last stage is never reached. The lulls stay.
 
-Ghost sightings go to 600%. Above 100% the sightings' cooldowns shorten too, since by then the chance alone is mostly used up. The lulls still limit it.
+Ghost sightings go to 600%, a setting for testing. Players always have them at 100%. Above 100% the sightings' cooldowns shorten too, since by then the chance alone is mostly used up. The lulls still limit it.
 
 ### For testing only
 
-The aggressive ghost, what gives the visit away, and the overlay (G) only show in dev, or with `?dev`.
+The aggressive ghost, ghost sightings and the overlay (G) only show in dev, or with `?dev`. What gave the visit away in the menu went, since the overlay says it.
 
 ### Case numbers
 
+What's in the browser, or how a browser draws, may not decide how many rolls something takes without starting a part of its own after it (`rollFromCase`). Never shuffle with `sort`, which each browser does its own way: `shuffled`.
+
 Everything made up for a visit (house, ghost, past, papers, weather) comes from its case number, which is on the report (`caseNumber.ts`). `?case=` asks for one, and the record links to them. Play itself is all chance.
+
+### Loading
+
+About half of it is the graphics card's driver working out shaders, which it does on threads of its own. So they're asked for as soon as the house is built, and the big textures are painted by workers meanwhile (`drawn.ts`, `recipes.ts`, `painter.ts`). Asked after while they're being worked out, each is waited for in turn. So is one whose textures weren't ready: it's worked out again. Nothing is kept of a painted texture outside the graphics card, and it's painted again if that loses it. Without workers it's all done on the one thread.
+
+### Left out
+
+It's for a PC with a mouse and keyboard. Controllers, inverted looking, sound captions, plain text for the papers and a toggle for running were tried or thought of, and left out to keep it light.
 
 ### Toward multiplayer
 

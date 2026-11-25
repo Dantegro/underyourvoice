@@ -4,6 +4,7 @@ import type { Ghost, Temperament } from "./ghost";
 import type { Stage } from "./hold";
 import type { Room } from "./house";
 import { Kit, type Picture } from "./kit";
+import { EYES } from "./paintings";
 import { ART } from "./textures";
 import type { World } from "./world";
 
@@ -64,7 +65,7 @@ const CHANGES: Change[] = [
       for (const side of [-1, 1]) {
         const eye = Array.from({ length: 14 }, (_, i): [number, number] => {
           const a = (i / 14) * Math.PI * 2;
-          return [(side * 0.055 + Math.cos(a) * 0.045) * p.width, (0.04 + Math.sin(a) * 0.042) * p.height];
+          return [(side * EYES.x + Math.cos(a) * 0.05) * p.width, (EYES.y + Math.sin(a) * 0.044) * p.height];
         });
         k.place([0, 0, 0.016], 0, () => k.polygon("matte", eye, "#020202"));
       }

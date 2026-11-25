@@ -1,10 +1,12 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit, type Vec } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
 import { paper, SHEET, wrap, type Paper } from "./papers";
-import { ART, drawTexture, MARK, shade } from "./textures";
+import { ART, MARK, shade } from "./textures";
+import { shuffled } from "./vary";
 import type { World } from "./world";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -18,7 +20,7 @@ const DARK = "#3a281c";
 export function leaveTraces(world: World, past: Past) {
   const s = new Scene(world);
   // The two it happened to left as much behind as each other, and neither where they did by rule.
-  const events = [past, past.other].sort(() => Math.random() - 0.5);
+  const events = shuffled([past, past.other]);
   shoes(s, events.flatMap((e) => SHOES[e.household]));
   ([world.house.rooms.bedroom, world.house.rooms["spare room"] ?? world.house.rooms["living room"]] as const).forEach((room, i) => HOMES[events[i].household](s, room));
   ON_FRIDGE[pick(events).household](s);
@@ -30,7 +32,7 @@ export function leaveTraces(world: World, past: Past) {
   hangPlan(s, past);
 
   // Never where either happened, so that they don't point to it.
-  const elsewhere = world.rooms.filter((r) => r !== past.place && r !== past.other.place).sort(() => Math.random() - 0.5);
+  const elsewhere = shuffled(world.rooms.filter((r) => r !== past.place && r !== past.other.place));
   const hang = (paper: Paper, draw: (c: CanvasRenderingContext2D) => void) => elsewhere.some((room, i) => pinUp(s, room, paper, draw) && elsewhere.splice(i, 1));
   for (const cutting of past.cuttings) {
     const { year, headline } = cutting;
@@ -250,7 +252,7 @@ const SHOES: Record<Household, [number, string][]> = {
 
 const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
   family: (s, where) => {
-    const drawings = [...ART.drawings].sort(() => Math.random() - 0.5);
+    const drawings = shuffled(ART.drawings);
     overCorner(s, where, (k) => {
       k.picture("art", drawings[0], [-0.3, 1.75, 0.004], 0.34, 0.34, 0.07);
       k.picture("art", drawings[1], [0.2, 1.65, 0.005], 0.3, 0.3, -0.1);

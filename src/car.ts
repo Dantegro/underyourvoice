@@ -1,6 +1,6 @@
 import { Color3, Constants, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexData } from "./babylon";
+import { drawTexture } from "./drawn";
 import { Kit, type Vec } from "./kit";
-import { drawTexture } from "./textures";
 import type { World } from "./world";
 
 const GROUND = -0.15;

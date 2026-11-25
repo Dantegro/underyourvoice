@@ -1,7 +1,8 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Mesh } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit } from "./kit";
-import { drawTexture } from "./textures";
+import { shuffled } from "./vary";
 import type { World } from "./world";
 
 /** Where the board hangs, on the passage's wall: how high, and where its middle is. */
@@ -34,7 +35,7 @@ export class Bells {
   constructor(private world: World) {
     const { scene, house, rooms } = world;
     const { passage } = house.rooms;
-    const named = [...rooms.filter((r) => r !== passage), null].sort(() => Math.random() - 0.5);
+    const named = shuffled([...rooms.filter((r) => r !== passage), null]);
     const length = named.length * APART + 0.1;
     const board = house.kits.get(passage)!;
     board.place([passage.minX, HEIGHT, MIDDLE], Math.PI / 2, () => {

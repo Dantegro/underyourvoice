@@ -3,6 +3,7 @@ import { rightOf } from "./emerge";
 import { ALL, CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Glimpse } from "./glimpse";
 import type { Room, WindowSpec } from "./house";
+import { shuffled } from "./vary";
 import type { HouseWindow } from "./window";
 import type { World } from "./world";
 
@@ -199,7 +200,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
     }
     return { side, reach: Math.min(least, most), most, isHidden: false };
   });
-  const [start] = ends.filter((e) => e.isHidden).sort(() => Math.random() - 0.5);
+  const [start] = shuffled(ends.filter((e) => e.isHidden));
   if (!start) return null;
   const end = ends.find((e) => e !== start)!;
   return { window, from: point(start.side * start.reach), to: point(end.side * Math.min(end.most, end.reach + PASS_ON)) };
@@ -239,7 +240,7 @@ export class Pass implements Glimpse {
 
   update(dt: number, looking: boolean) {
     const { figure, plan, direction } = this;
-    if (looking) this.seenFor += dt;
+    if (looking && plan.window.curtain.isOpen) this.seenFor += dt;
     this.age += dt;
     this.gone += this.speed * (1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
     if (this.gone >= this.length) {

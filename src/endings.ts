@@ -42,15 +42,17 @@ export function endingOf({ log, reading }: World, wasTaken: boolean): Ending {
 }
 
 /** The last thing on the page. */
-export function lastWords(ending: Ending, { past, clock }: World) {
-  const place = past.place.name;
+export function lastWords(ending: Ending, { past, clock, log, testimony }: World) {
+  // It isn't for the report to say, if they never found out.
+  const place = log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
+  const tookOut = testimony.calls.length === 0 ? "You signed for nothing you didn't say, and left the rest blank." : "You took out what wasn't yours, and left the rest blank.";
   const words: Record<Ending, string[]> = {
-    rest: [`You read it out in the ${place}, with it standing there, and then there was nobody standing there.`, "The power company calls in the morning. The meter has stopped."],
+    rest: [`You stood in ${place} while it was read out, with it standing there, and then there was nobody standing there.`, "The power company calls in the morning. The meter has stopped."],
     closed: ["It's all on paper now, and none of it is in your voice by mistake.", "That isn't the same as it being over. It knows what you know."],
-    open: ["You took out what wasn't yours, and left the rest blank.", `There's still a light on in the ${place}. It comes and goes, as if somebody's walking past it.`],
+    open: [tookOut, `There's still a light on in ${place}. It comes and goes, as if somebody's walking past it.`],
     wrong: ["You put your name to it, and it wasn't so.", "It will be by the time you go back. The house has been told, and it's very obliging."],
     signed: ["Something in the Lane house can say it was you, and has the paper to prove it.", "Dispatch rang you at home, to thank you for calling in. You hadn't."],
-    taken: [`It got in at ${clock.timeOfNight()}, and said it was a nice night.`, "It knew which drawer the keys were in. It's sleeping on your side of the bed.", `You're in the ${place}. Somebody will be sent.`],
+    taken: [`It got in at ${clock.timeOfNight()}, and said it was a nice night.`, "It knew which drawer the keys were in. It's sleeping on your side of the bed.", `You're in ${place}. Somebody will be sent.`],
   };
   return words[ending];
 }

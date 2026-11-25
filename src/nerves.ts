@@ -1,4 +1,4 @@
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 
 /** Below this, 0..1, the officer talks as anyone would. */
 const STEADY = 0.2;
@@ -93,14 +93,14 @@ export function falter(line: string, level: number, aloud: boolean) {
   const isRepeating = new Set(words.map(bare)).size < words.length * 0.75;
   const kinds: Slip[] = isRepeating ? ["stutter"] : ["stutter", "stutter", "repeat", "restart", "lost"];
   if (level > SLURS_ABOVE) kinds.push("slur", "slur");
-  const spots = words.map((_, i) => i).sort(() => Math.random() - 0.5);
+  const spots = shuffled(words.map((_, i) => i));
   const taken: number[] = [];
   const done = new Set<Slip>();
   let stutters = 0;
   for (const i of spots) {
     if (left <= 0) break;
     if (taken.some((t) => Math.abs(t - i) < 2)) continue;
-    for (const kind of kinds.sort(() => Math.random() - 0.5)) {
+    for (const kind of shuffled(kinds)) {
       // The same thing twice in a line is a habit, and not nerves.
       if (kind === "stutter" ? stutters >= MOST_STUTTERS : done.has(kind)) continue;
       const slip = slipAt(words, i, kind, shaken, aloud);

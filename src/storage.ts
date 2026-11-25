@@ -1,9 +1,14 @@
 type Kept = "localStorage" | "sessionStorage";
 
+/** Other games may be kept by the same site. */
+const OURS = "under-your-voice.";
+
 /** Null if there's nothing there, or it isn't allowed. */
 export function read(key: string, from: Kept = "localStorage") {
   try {
-    return window[from].getItem(key);
+    const kept = window[from].getItem(OURS + key);
+    // From before they had it.
+    return kept ?? (import.meta.env.DEV ? window[from].getItem(key) : null);
   } catch {
     return null;
   }
@@ -12,9 +17,18 @@ export function read(key: string, from: Kept = "localStorage") {
 /** Keeps it in the browser, if there's room and it's allowed. */
 export function write(key: string, value: string, to: Kept = "localStorage") {
   try {
-    window[to].setItem(key, value);
+    window[to].setItem(OURS + key, value);
   } catch {
     // It only lasts the visit, then.
+  }
+}
+
+export function forget(key: string) {
+  try {
+    window.localStorage.removeItem(OURS + key);
+    window.localStorage.removeItem(key);
+  } catch {
+    // It was never kept.
   }
 }
 

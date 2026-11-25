@@ -85,12 +85,12 @@ export class Telephone implements Interactable {
 
   private answer() {
     const { audio, clock, heart, hold, walkie } = this.world;
+    // It would cut off whoever's on the radio, so it rings on.
+    if (!walkie.isFree) return audio.deadClick(AT);
     this.until = 0;
     audio.deadClick(AT);
     heart.frighten(0.25);
     hold.add("noticed");
-    // It would cut off whoever's on the radio.
-    if (!walkie.isFree) return;
     const options = (Object.keys(TO_COME) as ActionName[]).filter((a) => a !== "flashlight" || this.world.player.flashlightOn);
     const action = options[Math.floor(Math.random() * options.length)];
     if (Math.random() > FORETELLS) return walkie.overPhone(vary("phone own", ITS_OWN), true);

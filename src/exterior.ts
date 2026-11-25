@@ -43,6 +43,15 @@ export function buildExterior(k: Kit, { main, rear, wing }: Outline) {
         }, slope);
       }
       for (const side of gables) k.place([side * (length / 2 - 0.005), 0, 0], Math.PI / 2, () => k.polygon("siding", [[-half, 0], [half, 0], [0, rise]], "#ffffff"));
+      for (const side of gables) if (half > 1) bargeboards(k, end(side) - side * 0.02, side, half + 0.1, rise, slope);
+      // Along the top of it. Some of the spikes have rusted through.
+      for (let x = end(-1) + 0.12; x < end(1) - 0.1; x += 0.17) {
+        if (Math.random() < 0.16) continue;
+        const tall = rand(0.16, 0.22);
+        k.rod("shiny", [x, rise + 0.05, 0], [x + rand(-0.02, 0.02), rise + 0.07 + tall, rand(-0.01, 0.01)], 0.02, "#17171a", 0.006, 5);
+        k.ball("shiny", [x, rise + 0.16, 0], [0.07, 0.07, 0.02], "#17171a");
+      }
+      k.rod("shiny", [end(-1) + 0.05, rise + 0.1, 0], [end(1) - 0.05, rise + 0.1, 0], 0.022, "#17171a", 0.022, 5);
     });
   };
   roof(0.75, 5.1, 0, main.maxX - main.minX, HALF, EAVE, RISE, [1, -1], [false, true]);
@@ -120,13 +129,26 @@ export function buildExterior(k: Kit, { main, rear, wing }: Outline) {
 
   // Porch.
   for (const x of [-1.2, 1.2]) {
-    k.block("wood", "post", [x - 0.06, 0, -1.6], [x + 0.06, 2.5, -1.48], TRIM);
+    k.solid("post", [x - 0.06, 0, -1.6], [x + 0.06, 2.5, -1.48]);
     k.box("wood", [x - 0.09, 0, -1.63], [x + 0.09, 0.12, -1.45], shade(TRIM, 0.8));
+    k.box("wood", [x - 0.07, 0.12, -1.61], [x + 0.07, 0.86, -1.47], TRIM);
+    k.lathe("wood", [x, 0.86, -1.54], [[0, 0.13], [0.03, 0.16], [0.06, 0.1], [0.12, 0.12], [0.3, 0.15], [0.6, 0.12], [0.85, 0.085], [0.9, 0.14], [0.94, 0.15], [0.97, 0.09], [1.1, 0.1]], TRIM, 14);
+    k.box("wood", [x - 0.07, 1.96, -1.61], [x + 0.07, 2.5, -1.47], TRIM);
+    // Brackets, sawn into curls.
+    for (const way of [1, -1]) {
+      if (x * way > 0) continue;
+      for (let i = 0; i < 7; i++) {
+        const at = (t: number): Vec => [x + way * (0.07 + 0.42 * Math.sin(t * 1.57)), 2.42 - 0.42 * Math.cos(t * 1.57), -1.54];
+        k.rod("wood", at(i / 7), at((i + 1) / 7), 0.045, TRIM, 0.045, 6);
+      }
+      for (const [dx, dy, r] of [[0.15, 0.13, 0.13], [0.29, 0.06, 0.09], [0.11, 0.28, 0.08]]) k.rod("wood", [x + way * dx, 2.42 - dy, -1.555], [x + way * dx, 2.42 - dy, -1.525], r, TRIM, r, 14);
+    }
     k.solid("railing", [x - 0.04, 0, -1.5], [x + 0.04, 0.9, -0.22]);
     for (const y of [0.12, 0.84]) k.box("wood", [x - 0.035, y, -1.5], [x + 0.035, y + 0.06, -0.22], TRIM);
     for (let z = -1.38; z < -0.28; z += 0.14) if (Math.random() > 0.12) k.box("wood", [x - 0.018, 0.15, z], [x + 0.018, 0.86, z + 0.036], TRIM);
   }
   k.box("wood", [-1.35, 2.42, -1.64], [1.35, 2.54, -1.44], TRIM);
+  for (let x = -1.28; x <= 1.28; x += 0.16) if (Math.random() > 0.1) k.lathe("wood", [x, 2.3, -1.54], [[0, 0.004], [0.02, 0.04], [0.04, 0.05], [0.06, 0.02], [0.08, 0.03], [0.13, 0.03]], TRIM, 8);
   k.place([0, 2.86, -0.2], Math.PI, () => k.box("shingle", [-1.55, 0, 0], [1.55, 0.06, 1.75], "#ffffff"), 0.2);
   for (let x = -1.28; x < 1.28; x += 0.16) k.box("wood", [x, 0, -1.7], [x + 0.15, 0.008, -0.1], "#57503f");
   k.box("cloth", [-0.4, 0.008, -0.85], [0.4, 0.02, -0.35], "#3a3226");
@@ -155,6 +177,28 @@ export function buildExterior(k: Kit, { main, rear, wing }: Outline) {
   // A bough held out level, for the swing (`movers.ts`).
   const bough: Vec = [root[0] + 1.9, 2.75, root[2] - 0.9];
   k.rod("wood", [root[0] + 0.1, 2.1, root[2]], bough, 0.18, BARK, 0.09);
+}
+
+/** Cut like lace along the edges of a gable, with a spike over the point of it and another hanging under. */
+function bargeboards(k: Kit, x: number, side: number, half: number, rise: number, slope: number) {
+  const reach = Math.hypot(half, rise);
+  for (const way of [1, -1]) {
+    k.place([x, rise - 0.06, 0], way > 0 ? 0 : Math.PI, () => {
+      for (let d = 0.16; d < reach - 0.05; d += 0.2) {
+        if (Math.random() < 0.06) continue;
+        k.rod("wood", [-0.012, -0.05, d], [0.012, -0.05, d], 0.19, TRIM, 0.19, 12);
+        k.rod("matte", [-0.014, -0.07, d], [0.014, -0.07, d], 0.07, "#0b0c0d", 0.07, 8);
+      }
+    }, slope);
+  }
+  // Across it, high up, with a ring in the middle.
+  const y = rise * 0.7;
+  const w = half * 0.3;
+  k.box("wood", [x - 0.025, y - 0.04, -w], [x + 0.025, y + 0.04, w], TRIM);
+  k.rod("wood", [x, y, 0], [x, rise, 0], 0.07, TRIM, 0.07, 8);
+  for (const way of [1, -1]) k.rod("wood", [x, y + 0.02, way * w * 0.9], [x, rise - 0.12, way * w * 0.12], 0.045, TRIM, 0.045, 6);
+  k.lathe("wood", [x, y - 0.3, 0], [[0, 0.004], [0.05, 0.05], [0.09, 0.08], [0.13, 0.05], [0.16, 0.1], [0.2, 0.06], [0.3, 0.07]], TRIM, 12);
+  k.lathe("wood", [x, rise + 0.02, 0], [[0, 0.12], [0.06, 0.09], [0.14, 0.06], [0.18, 0.12], [0.24, 0.13], [0.3, 0.05], [0.4, 0.07], [0.5, 0.04], [0.85, 0.006]], side > 0 ? TRIM : shade(TRIM, 0.9), 12);
 }
 
 /** Boards around a window that isn't one, and the bars of its sashes, facing local +z with its foot at the origin. */

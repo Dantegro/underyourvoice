@@ -3,15 +3,16 @@ import { controls } from "./controls";
 import { between } from "./acoustics";
 import { Flicker } from "./clock";
 import { Door } from "./door";
+import { drawTexture } from "./drawn";
 import { Hiding, type HideSpot } from "./hide";
 import { BARRIER } from "./house";
-import { FrontDoor, type Item } from "./props";
-import { drawBeam, drawTexture } from "./textures";
+import { FrontDoor, Item } from "./props";
+import { drawBeam } from "./textures";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
 /** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
-const EASES_AFTER = 0.2;
+const EASES_AFTER = 0.28;
 const EASES_WITHIN = 2.4;
 const STRIDE = 1.05;
 const WALK_SPEED = 0.35;
@@ -38,9 +39,8 @@ const CARRIED_TREMBLES = 0.018;
 /** Light that comes back off what the beam is on, and fills in the room. */
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
+const BOUNCE_EVERY = 0.06;
 const along = (ray: Ray) => between(ray.origin, ray.origin.add(ray.direction.scale(ray.length)));
-/** Radians a second, with a controller's stick pushed all the way. */
-const STICK_TURNS = 3.4;
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -59,6 +59,10 @@ export class Player {
   /** Where they're hidden, if they are. */
   hiding: Hiding | null = null;
   private held: Item | null = null;
+  /** What they're holding is what using anything would be about: there's nothing else there, or somewhere to put it. */
+  private putsDown = false;
+  /** What there is to walk on. */
+  private grounds: AbstractMesh[] = [];
   /** The door they have by the handle, since when, and whether they've begun to ease it. */
   private grip: { door: Door; since: number; easing: boolean } | null = null;
   private aimedAt: Interactable | undefined;
@@ -74,6 +78,8 @@ export class Player {
   private wasAt: Vector3 | null = null;
   /** Light coming back off what the flashlight is on. */
   bounce = 0;
+  private bounceTo = 0;
+  private bounceDue = 0;
   private handYaw = 0;
   private handPitch = 0;
   private lastYaw = 0;
@@ -127,8 +133,7 @@ export class Player {
       if (control === "use" && !down) this.letGoOfDoor();
       if (!down) return;
       if (control === "flashlight") this.toggleFlashlight();
-      // On a controller it's also how something's chosen on the radio.
-      if (control === "use" && !(controls.isPad && this.world.walkie.isChoosing)) this.takeHold();
+      if (control === "use") this.takeHold();
       if (control === "throw") this.throwHeld();
       if (control === "breath") this.hiding?.holdBreath();
     });
@@ -148,17 +153,6 @@ export class Player {
     camera.inputs.rebuildInputCheck();
   }
 
-  /** By the stick of a controller. The mouse is Babylon's. */
-  private lookAbout(dt: number) {
-    const { x, y } = controls.look;
-    if (x === 0 && y === 0) return;
-    const { rotation } = this.camera;
-    const turn = (STICK_TURNS * dt * 500) / this.camera.angularSensibility;
-    // Finer near the middle.
-    rotation.y += x * Math.abs(x) * turn;
-    rotation.x = Math.max(-1.5, Math.min(1.5, rotation.x + 0.7 * y * Math.abs(y) * turn));
-  }
-
   get isActive() {
     return this.active;
   }
@@ -167,7 +161,7 @@ export class Player {
   setActive(active: boolean) {
     this.active = active;
     this.sprinting = false;
-    this.hiding?.letGo();
+    this.hiding?.letGo(true);
     if (!active) controls.release();
     if (this.grip?.easing) this.letGoOfDoor();
     this.grip = null;
@@ -269,7 +263,6 @@ export class Player {
   update(dt: number) {
     const { scene, audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
-    this.lookAbout(dt);
     this.camera.speed = (this.sprinting ? SPRINT_SPEED : WALK_SPEED) * slowed;
     if (this.hiding) {
       this.camera.speed = 0;
@@ -289,11 +282,14 @@ export class Player {
 
     const aim = this.camera.getForwardRay(REACH);
     const isNear = along(aim);
-    const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && m.isEnabled() && isNear(m))?.pickedMesh;
+    const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && isNear(m) && m.isEnabled())?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     if (this.grip) this.easeDoor(this.grip);
-    const label = this.held ? `${this.surfaceAimedAt() ? "Put down" : "Drop"}   [${controls.label("throw")}] Throw` : this.aimedAt?.label();
-    const isEasable = !this.held && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
+    const surface = this.held ? this.surfaceAimedAt() : null;
+    this.putsDown = this.held !== null && (surface !== null || !this.aimedAt || this.aimedAt instanceof Item);
+    const throws = this.held ? `   [${controls.label("throw")}] Throw` : "";
+    const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
+    const isEasable = !this.putsDown && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
     const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
     if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
     if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
@@ -306,7 +302,7 @@ export class Player {
       this.held.carry(target, yaw, dt);
     }
 
-    if (this.hiding) this.lastStep.copyFrom(this.camera.position);
+    if (this.hiding || this.isOut) this.lastStep.copyFrom(this.camera.position);
     if (Vector3.Distance(this.camera.position, this.lastStep) > STRIDE) {
       this.lastStep.copyFrom(this.camera.position);
       audio.footstep(this.sprinting);
@@ -318,9 +314,9 @@ export class Player {
   private followGround(dt: number) {
     const { camera } = this;
     const down = new Ray(camera.position.clone(), Vector3.Down(), 3);
-    const under = this.world.scene.pickWithRay(down, (m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
-    const height = under?.pickedPoint?.y;
-    if (height === undefined) return;
+    if (this.grounds.length === 0) this.grounds = this.world.scene.meshes.filter((m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
+    const height = this.grounds.reduce((highest, m) => Math.max(highest, down.intersectsMesh(m).pickedPoint?.y ?? -Infinity), -Infinity);
+    if (height === -Infinity) return;
     const before = this.standing ?? 0;
     this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));
     const change = this.standing - before;
@@ -341,9 +337,12 @@ export class Player {
 
   comeAround() {
     this.isOut = false;
+    this.sprinting = controls.isHeld("run");
   }
 
   hide(spot: HideSpot) {
+    // It wouldn't go in with them.
+    this.putDown();
     this.hiding ??= new Hiding(this.world, spot, this.camera);
   }
 
@@ -354,7 +353,7 @@ export class Player {
   /** A door may only be wanted open a little, so it waits to see how long the key is held. */
   private takeHold() {
     if (this.world.finds.isReading) this.world.finds.putDown();
-    else if (!this.hiding && !this.held && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
+    else if (!this.hiding && !this.putsDown && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
     else this.use();
   }
 
@@ -380,7 +379,7 @@ export class Player {
 
   private use() {
     if (this.hiding) this.hiding.leave();
-    else if (this.held) this.putDown();
+    else if (this.putsDown) this.putDown();
     else if (this.aimedAt) {
       this.used.set(this.aimedAt, this.world.clock.time);
       this.aimedAt.interact();
@@ -435,14 +434,23 @@ export class Player {
   }
 
   private updateBounce(dt: number) {
-    let target = 0;
+    // Eased toward, so it needn't be looked for every frame.
+    this.bounceDue -= dt;
+    if (this.bounceDue <= 0) {
+      this.bounceDue = BOUNCE_EVERY;
+      this.bounceTo = this.findBounce();
+    }
+    this.bounce += (this.bounceTo - this.bounce) * (1 - Math.exp(-dt * 10));
+  }
+
+  private findBounce() {
     if (this.flashlight.intensity > 0) {
       const ray = this.camera.getForwardRay(BOUNCE_REACH);
       const isNear = along(ray);
       const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
-      target = (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit?.hit ? 1 - hit.distance / BOUNCE_REACH : 0);
+      return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit?.hit ? 1 - hit.distance / BOUNCE_REACH : 0);
     }
-    this.bounce += (target - this.bounce) * (1 - Math.exp(-dt * 10));
+    return 0;
   }
 
   private applyFlashlight() {

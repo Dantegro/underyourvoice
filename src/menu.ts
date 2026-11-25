@@ -2,9 +2,11 @@ import type { GameAudio } from "./audio";
 import { controls, type Control } from "./controls";
 import { ENDINGS, record } from "./endings";
 import type { Statement } from "./statement";
-import { read, write } from "./storage";
+import { forget, read, write } from "./storage";
 import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
 
+/** What's kept of their visits. Settings and keys stay. */
+const KEPT = ["statement", "cases", "wordings", "hinted", "taught"];
 /** The opening has been seen since the browser was opened. */
 const OPENED = "opened";
 /** How well the ghost does the player's heart in the title, for each line left standing. */
@@ -58,6 +60,7 @@ export class Menu {
 
     this.listKeys();
     this.listRecord();
+    this.forgetting(byId("forget") as HTMLButtonElement);
     byId("reset-keys").addEventListener("click", () => {
       controls.reset();
       this.listKeys();
@@ -139,39 +142,66 @@ export class Menu {
   private open(panel: string) {
     controls.stopRebinding();
     const last = this.root.dataset.panel;
+    // What's printed on them may only be known by now.
+    if (panel === "controls") this.listKeys();
     this.root.dataset.panel = panel;
     for (const section of this.root.querySelectorAll<HTMLElement>(".panel")) section.hidden = section.id !== `panel-${panel}`;
     const focus = panel ? this.root.querySelector<HTMLElement>(`#panel-${panel} .back`) : last ? this.root.querySelector<HTMLElement>(`#choices [data-open="${last}"]`) : this.go;
     focus?.focus({ preventScroll: true });
   }
 
-  /** On a controller: up and down between whatever there is, and left to the browser what that does. */
-  press(press: "up" | "down" | "press" | "back") {
-    if (!this.isShowing || !this.hasOpened) return;
-    if (press === "back") return this.open("");
-    if (press === "press") return (document.activeElement as HTMLElement | null)?.click();
+  /** To the next thing in the menu or the panel, or the one before. */
+  private step(by: 1 | -1) {
+    if (!this.hasOpened) return;
     const within = this.root.dataset.panel ? byId(`panel-${this.root.dataset.panel}`) : byId("choices");
     const all = [...within.querySelectorAll<HTMLElement>("button, input, select, a")].filter((b) => b.offsetParent);
     const at = all.indexOf(document.activeElement as HTMLElement);
-    all[(at + (press === "down" ? 1 : all.length - 1)) % all.length]?.focus();
+    // On none of them, it's the first or the last.
+    const next = at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length;
+    all[next]?.focus();
   }
 
   /** Each with its key, which can be pressed to change it. */
-  private listKeys(waiting?: Control) {
+  private listKeys(waiting?: Control, focused?: Control) {
     byId("keys").replaceChildren(
       ...controls.list.flatMap((control) => {
         const key = document.createElement("button");
-        key.textContent = control === waiting ? "Press a key" : controls.keyLabel(control);
+        key.textContent = control === waiting ? "Press a key" : controls.label(control);
         key.addEventListener("click", () => {
           controls.stopRebinding();
           this.listKeys(control);
-          controls.rebind(control, () => this.listKeys());
+          controls.rebind(
+            control,
+            () => this.listKeys(undefined, control),
+            () => (byId("keys").querySelector(".waiting")!.textContent = "Not that one"),
+          );
         });
+        key.classList.toggle("waiting", control === waiting);
+        if (control === waiting || control === focused) requestAnimationFrame(() => key.focus());
         const dt = document.createElement("dt");
         dt.append(key);
         return [dt, Object.assign(document.createElement("dd"), { textContent: controls.name(control) })];
       }),
     );
+  }
+
+  /** Asks once more before it's all gone. */
+  private forgetting(button: HTMLButtonElement) {
+    const { textContent: text } = button;
+    button.addEventListener("blur", () => (button.textContent = text));
+    button.addEventListener("click", () => {
+      if (button.textContent === text) {
+        button.textContent = "Press again: everything you signed, too";
+        return;
+      }
+      for (const key of KEPT) forget(key);
+      this.hooks.leave();
+    });
+  }
+
+  /** Something went wrong that they should know of. */
+  say(text: string) {
+    byId("trouble").textContent = text;
   }
 
   /** Every visit that came to an end, the latest first. */
@@ -205,9 +235,7 @@ export class Menu {
     if (e.code !== "ArrowDown" && e.code !== "ArrowUp") return;
     // Arrows change sliders and lists when they're on one.
     if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement) return;
-    const choices = [...this.root.querySelectorAll<HTMLButtonElement>("#choices button")].filter((b) => b.offsetParent);
-    const at = choices.indexOf(document.activeElement as HTMLButtonElement);
-    choices[(at + (e.code === "ArrowDown" ? 1 : choices.length - 1)) % choices.length]?.focus();
+    this.step(e.code === "ArrowDown" ? 1 : -1);
     e.preventDefault();
   }
 
@@ -257,7 +285,7 @@ export class Menu {
     this.thumps = this.thumps.filter((t) => t.at > now - SPAN);
     this.glow *= Math.exp(-Math.min(0.1, now - this.drawnAt) / FADES);
     this.drawnAt = now;
-    this.root.style.setProperty("--beat", this.glow.toFixed(3));
+    this.below.style.setProperty("--beat", this.glow.toFixed(3));
     this.drawTrace(now);
     this.slip(now);
   }

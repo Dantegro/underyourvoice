@@ -17,7 +17,7 @@ interface Hint {
 const HINTS: Hint[] = [
   { control: "flashlight", text: "Flashlight", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
   { control: "radio", text: "Walkie-talkie. Dispatch is listening", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0 },
-  { control: "use", text: "Drawers and cupboards open. Some have been left something", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
+  { control: "use", text: "Drawers and cupboards open. Some have something left in them", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
   { control: "file", text: "Your case file", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "breath", text: "Hold your breath. It listens for it", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
 ];
