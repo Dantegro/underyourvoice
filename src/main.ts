@@ -1,4 +1,5 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, KeyboardEventTypes, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
+import { Attic } from "./attic";
 import { GameAudio } from "./audio";
 import { Car } from "./car";
 import { Claim } from "./claim";
@@ -17,7 +18,7 @@ import { buildHides } from "./hide";
 import { Hold } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
-import { Lens, type Look } from "./lens";
+import { Lens, usualDetail, type Look } from "./lens";
 import { Log } from "./log";
 import { Menu } from "./menu";
 import { Mirrors } from "./mirror";
@@ -31,14 +32,15 @@ import { buildProps } from "./props";
 import { Readback } from "./readback";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
+import { Pace } from "./pace";
 import { Pictures } from "./pictures";
 import { Seep } from "./seep";
+import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
 import { Statement } from "./statement";
 import { read, write } from "./storage";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
-import { Upstairs } from "./upstairs";
 import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
@@ -91,7 +93,7 @@ world.habits = new Habits(world, ghost);
 world.claim = new Claim(world, ghost);
 world.log = new Log(world);
 leaveTraces(world, world.past);
-const upstairs = new Upstairs(world, ghost);
+const attic = new Attic(world, ghost);
 const signs = leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
@@ -103,16 +105,19 @@ const roomNames = new RoomNames(world, document.getElementById("room")!);
 const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
 const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
 
-const moon = buildOutside(scene);
+const outdoors = scene.meshes.length;
+const moon = buildOutside(scene, house.outline);
 // Dev only: ?weather=storm and so on.
 const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("weather") : null;
 const weather = new Weather(world, moon, ambient, (forced as Sky | null) ?? undefined);
+const yard = scene.meshes.slice(outdoors).filter((m) => m.name !== "wet-glass");
 world.weather = weather;
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 world.car = new Car(world);
+const sight = new Sight(world, [...house.yard, ...yard, ...world.car.meshes, ...movers.yard], weather.dome);
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
 const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
@@ -209,7 +214,7 @@ function simulate(dt: number) {
   world.habits.update(dt);
   world.claim.update(dt);
   world.seep.update(dt);
-  upstairs.update(dt);
+  attic.update(dt);
   world.hold.update(dt);
   updateGrade(dt);
   audio.insects = world.hold.stage < 2;
@@ -269,7 +274,7 @@ updateDetails();
 // The title looks at the house from the yard, with the flashlight off. What was left standing is still in there.
 const doorstep = { position: player.camera.position.clone(), rotation: player.camera.rotation.clone() };
 const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
-const TITLE_AT = new Vector3(-5.4, 3.7, 0);
+const TITLE_AT = new Vector3(-5, 2.9, 0);
 let titleBeat = 0;
 let titleGlow = 0;
 let titleTime = 0;
@@ -372,9 +377,9 @@ scene.onBeforeRenderObservable.add(() => {
   if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
 });
 // After everything has moved, so that shadows aren't a frame behind.
-castBeamShadows(scene, player.flashlight, casters);
+castBeamShadows(scene, player.flashlight, casters, sight);
 castMoonShadows(scene, moon, casters);
-castLampShadows(scene, world.rooms, casters);
+castLampShadows(scene, world.rooms, casters, sight);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
@@ -448,18 +453,30 @@ document.addEventListener("visibilitychange", redraw);
 document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
-let shadersReady = false;
+// What the ghost shows of itself is there for less time than its shaders take to compile.
+const shown = [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes];
+const isLoaded = (m: AbstractMesh) => m.isReady(true);
+let nextCheck = 0;
+/** Frames of the whole house once its shaders are ready, behind the opening. */
+let toLoad = 8;
+const pace = new Pace(engine, view, () => menu.isTitle);
 engine.runRenderLoop(() => {
   if (ended) return;
-  shadersReady ||= scene.isReady();
+  const began = performance.now();
   if (menu.isTitle) {
-    // Not the scene as a whole: the handset's screen is only ready once it has been drawn, which is in play.
-    // What the ghost shows of itself is there for less time than its shaders take to compile.
-    const isLoaded = (m: AbstractMesh) => m.isReady(true);
-    if (!menu.isReady && scene.meshes.every((m) => !m.isEnabled() || isLoaded(m)) && [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes].every(isLoaded)) menu.ready();
+    // Asking takes a while.
+    if (!menu.isReady && began > nextCheck) {
+      nextCheck = began + 150;
+      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && shown.every(isLoaded)) menu.ready();
+    }
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
   }
-  if (playing || menu.isTitle || !shadersReady || performance.now() < drawUntil) scene.render();
+  if (!playing && !menu.isTitle && began > drawUntil) return;
+  scene.render();
+  // Loading is slow whatever the picture's size.
+  if (!sight.isLoading) pace.drew(performance.now() - began);
+  // In play too, in case they went in before it was done.
+  else if (menu.isReady && toLoad-- <= 0) sight.isLoading = false;
 });
 window.addEventListener("resize", () => {
   engine.resize();
@@ -484,14 +501,16 @@ function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElemen
 const look = document.getElementById("look") as HTMLSelectElement;
 const zoom = document.getElementById("zoom") as HTMLInputElement;
 const detail = document.getElementById("detail") as HTMLInputElement;
+detail.value = String(usualDetail());
 const applyLook = () => view.set(look.value as Look, Number(zoom.value) || 1, Number(detail.value) || 1);
 remember("look", applyLook);
 remember("zoom", applyLook);
 remember("detail", applyLook);
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("corners", () => {});
+remember("rate", (input) => (pace.most = Number(input.value)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("music", (input) => (audio.score.volume = Number(input.value)));
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, weather, view, motion, audio, world, ghost, walkie, figure, simulate });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate });

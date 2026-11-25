@@ -24,6 +24,7 @@ export { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 export { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 export { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 export { Mesh } from "@babylonjs/core/Meshes/mesh";
+export { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 export { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 export { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 export { TransformNode } from "@babylonjs/core/Meshes/transformNode";

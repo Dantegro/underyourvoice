@@ -12,6 +12,11 @@ const LOOKS: Record<Look, { fov: number; bend: number; fringe: number; dark: num
   bodycam: { fov: 78.75, bend: 0.9, fringe: 0.0026, dark: 0.45, shake: 1.1 },
 };
 
+/** How sharp it is unless they've chosen: less on a big screen, whose pixels are many and small enough. `AMPLE` is pixels drawn. */
+const DETAIL = [0.75, 1.25];
+const AMPLE = 4.1e6;
+export const usualDetail = () => Math.max(DETAIL[0], Math.min(DETAIL[1], Math.sqrt(AMPLE / (screen.width * screen.height))));
+
 Effect.ShadersStore.bentLensFragmentShader = `
   precision highp float;
   varying vec2 vUV;
@@ -61,6 +66,16 @@ const eased = ShadersStore.defaultPixelShader
 if (eased.includes("vec3 easeOff") && eased.includes("finalDiffuse=easeOff")) ShadersStore.defaultPixelShader = eased;
 else console.warn("Babylon's shader has changed, so bright light will band again");
 
+/** A light that's out is worked out like any other, shadows included, and most lamps are. This skips it. */
+const { IncludesShadersStore } = Effect;
+const START = "#ifdef LIGHT{X}\n";
+const before = IncludesShadersStore.lightFragment;
+if (before.startsWith(START) && before.trimEnd().endsWith("#endif")) {
+  const body = before.trimEnd().slice(START.length, -"#endif".length);
+  const unlessDark = (code: string) => `#ifndef HEMILIGHT{X}\n${code}\n#endif\n`;
+  IncludesShadersStore.lightFragment = `${START}${unlessDark("if (light{X}.vLightDiffuse.r+light{X}.vLightDiffuse.g+light{X}.vLightDiffuse.b>0.0001) {")}${body}${unlessDark("}")}#endif\n`;
+} else console.warn("Babylon's shader has changed, so lights that are out will cost as much as any");
+
 /** What the picture is seen through. */
 export class Lens {
   /** How much of the unbent picture is left at the middle of the sides and of the top, 0..1. */
@@ -70,7 +85,9 @@ export class Lens {
   /** How hard the heart is pounding, 0..1. */
   pulse = 0;
   private look: Look = "bodycam";
-  private detail = 1.5;
+  private detail = DETAIL[1];
+  /** What's left of that where the machine can't keep up (`Pace`). */
+  private relief = 1;
   private post: PostProcess | null = null;
 
   constructor(private camera: UniversalCamera) {}
@@ -93,6 +110,13 @@ export class Lens {
     this.measure();
   }
 
+  /** Draws this share of the sharpness that was asked for. */
+  set ease(share: number) {
+    if (share === this.relief) return;
+    this.relief = share;
+    this.measure();
+  }
+
   /** For when the look or the window changes. Works out what the bending crops, so that nothing is counted as seen that isn't. */
   measure() {
     const aspect = this.camera.getEngine().getAspectRatio(this.camera);
@@ -103,7 +127,7 @@ export class Lens {
     this.visible.set(kept(aspect / diagonal), kept(1 / diagonal));
     // Bending blows up the middle of the picture, so it's drawn finer to begin with, or whatever's far off goes soft.
     const enlarged = 1 / (1 - bend + (bend * corner) / Math.tan(corner));
-    this.camera.getEngine().setHardwareScalingLevel(1 / Math.min(this.detail, enlarged * window.devicePixelRatio));
+    this.camera.getEngine().setHardwareScalingLevel(1 / (this.relief * Math.min(this.detail, enlarged * window.devicePixelRatio)));
   }
 
   private corner(aspect: number) {

@@ -1,4 +1,4 @@
-import type { Room, RoomName } from "./house";
+import type { Room, RoomName, Rooms } from "./house";
 import type { Kit, Vec } from "./kit";
 import { MARK, shade } from "./textures";
 
@@ -22,7 +22,7 @@ const PAPERS: Partial<Record<RoomName, string>> = {
 };
 
 /** What years of nobody have done to every room. It's the house's, and says nothing about the ghost. Nothing here is in the way. */
-export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
+export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
   for (const room of Object.values(rooms)) {
     const k = kits.get(room)!;
     if (room.name in PAPERS) peel(k, room, 7, PAPERS[room.name]!);
@@ -33,9 +33,8 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
   hole(kits.get(rooms["living room"])!, 5.5, 4.0, 0.5);
   hole(kits.get(rooms.study)!, -2.0, 1.3, 0.45);
   hole(kits.get(rooms.bedroom)!, -6.1, 9.3, 0.5);
-  hole(kits.get(rooms["utility room"])!, 2, 11.5, 0.28);
-  hole(kits.get(rooms["spare room"])!, -2.1, 14, 0.4);
-  hole(kits.get(rooms["dining room"])!, 3.9, 11, 0.34);
+  if (rooms["spare room"]) hole(kits.get(rooms["spare room"])!, -2.1, 14, 0.4);
+  if (rooms["dining room"]) hole(kits.get(rooms["dining room"])!, 3.9, 11, 0.34);
 
   // Leaves blown in under the front door.
   const hall = kits.get(rooms.hallway)!;
@@ -72,13 +71,16 @@ export function decay(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     }
   }
 
-  const utility = kits.get(rooms["utility room"])!;
-  for (let i = 0; i < 4; i++) {
-    let from: Vec = [1.9 + i * 0.07, HEIGHT, 11.5 + rand(-0.1, 0.1)];
-    for (let y = HEIGHT - 0.15; y > 2.0 + i * 0.1; y -= 0.15) {
-      const to: Vec = [from[0] + rand(-0.04, 0.04), y, from[2] + rand(-0.04, 0.04)];
-      utility.rod("shiny", from, to, 0.009, pick(["#1a1a1c", "#3a1512", "#22262b"]), 0.009, 4);
-      from = to;
+  if (rooms["utility room"]) {
+    const utility = kits.get(rooms["utility room"])!;
+    hole(utility, 2, 11.5, 0.28);
+    for (let i = 0; i < 4; i++) {
+      let from: Vec = [1.9 + i * 0.07, HEIGHT, 11.5 + rand(-0.1, 0.1)];
+      for (let y = HEIGHT - 0.15; y > 2.0 + i * 0.1; y -= 0.15) {
+        const to: Vec = [from[0] + rand(-0.04, 0.04), y, from[2] + rand(-0.04, 0.04)];
+        utility.rod("shiny", from, to, 0.009, pick(["#1a1a1c", "#3a1512", "#22262b"]), 0.009, 4);
+        from = to;
+      }
     }
   }
 

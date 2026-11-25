@@ -38,10 +38,10 @@ During the visit the ghost leaves more of them (`print`): hands and scratches, o
 
 ## The house
 
-Twelve rooms, joined in two loops, so that it can always come from either way. From the front door there's one line of sight, past the stairs, to a window at the far end.
+Nine or ten rooms most visits, now and then eleven or twelve. Twelve every time was too much to learn and to draw. Eight are always there; the utility, dining, spare and sewing rooms along the back each come and go (`LAYOUTS`), and where one's missing there's yard. There's always a loop, so that it can come from either way. From the front door there's one line of sight, past the stairs, to a window at the far end. `?rooms=9` to `12` picks in dev.
 
-- **It doesn't add up**, and nobody says why. From the yard there are two floors. Inside there's one, and a stair that goes up into boards. Seen from the hall it's only a wall: what it is shows from beyond it, looking back.
-- **Upstairs** (`upstairs.ts`): the window over the front door. Not quite every other visit there's a light in it from the yard, with somebody at the glass, out once it's been looked at for a moment or they're under it. It comes on behind their back. Seen again on the way out, always if a call was left standing. Never noted, and it isn't the ghost. With sightings at 0 there's only the light.
+- **One floor and an attic.** It used to have two floors outside and one inside. The stairs now go up to the attic's hatch, which is padlocked and nailed, and nobody gets up there. Seen from the hall they're only a wall: what they are shows from beyond them, looking back.
+- **Attic** (`attic.ts`): the window in the gable over the front door. Not quite every other visit there's a light in it from the yard, with somebody at the glass, out once it's been looked at for a moment or they're under it. It comes on behind their back. Seen again on the way out, always if a call was left standing. Never noted, and it isn't the ghost. With sightings at 0 there's only the light.
 - **Bells** (`bells.ts`, `ring`): a board in the passage, one for each room and one with its name scratched out. The ghost rings the one for the room it's in, so whoever gets there while it still swings knows where it was. In the last two stages it may be the one for no room. From the first stage of the hold.
 - **The plan** in the study is short of a room: one of the two that something happened in, as often the one that's over.
 - **In the file** there's one more entry about the house. About the same house every visit, whatever happened in it.
@@ -62,7 +62,7 @@ Every visit makes up a past: who lived there, what happened, in which room and w
 | two pages | what it was like, for several things. A third is about the house |
 | the calendar | the year any of the three was gone |
 | in each of the two rooms | what happened there, not all of it every time, and one thing of whoever it happened to |
-| bedroom and spare room, shoes, fridge | who the two were, not in which order |
+| bedroom and spare room (or living room, without one), shoes, fridge | who the two were, not in which order |
 
 **What tells them apart is that it's still going on.** Where it happened, there's more of it each time they come back (`Seep`): while nobody's looking, at most six times in a visit, hurried by the hold. The other room stays as it was. What it wants, its calls, its vigil and the house's heart say so too. None of it is needed, and nothing asks.
 
@@ -334,7 +334,7 @@ Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`, `src/pictures.ts`. Deca
 
 `Heart.nerves` follows fright smoothly, comes on within a second or so and outlasts the pounding. So it can show before the heart is heard, and after.
 
-- **Heart**: what they notice frightens them by what it is, how near and sudden it was (`jolt`), whether they watched it, and how soon it came after something else. A slam right by them is most of a full fright, and the same slam across the house isn't heard in the pulse at all. It used to be a flat amount each, heard only from 0.6, so eight minutes with a shy ghost could pass without a beat. Now it's heard from 0.3, climbs over some six seconds instead of starting near its fastest, stays there a little, and takes half a minute or more to settle. The more frightened they are, the less more adds.
+- **Heart**: what they notice frightens them by what it is, how near and sudden it was (`jolt`), whether they watched it, and how soon it came after something else. A slam right by them is most of a full fright, and the same slam across the house isn't heard in the pulse at all. It used to be a flat amount each, heard only from 0.6, so eight minutes with a shy ghost could pass without a beat. Now it's heard from 0.3, climbs over some six seconds instead of starting near its fastest, stays there a little, and takes half a minute or more to settle. The more frightened they are, the less more adds. Running keeps it going, and being out of breath slows it after they stop: without that, a run while frightened hardly cost anything.
 - **Light**: what they have to see by decides how fast the heart settles, and never how hard it's scared. After a full fright, standing still, that's about 25 seconds under a lamp, 35 by flashlight and a minute in pitch dark. A flashlight only counts for half, since it leaves everything behind them.
   - **The dark keeps some of it**: with no light at all, the heart goes on quietly and doesn't stop until there's light or somebody on the line, and the next scare starts from there. It keeps only fright they already have, so the dark alone never sets it off.
   - **Trust is slow**: a light that fails takes the comfort with it within a second, and has to burn steadily for several to give it back. So a stuttering lamp is little better than a flashlight, with no rule of its own.
@@ -378,8 +378,10 @@ How it all feels needs playing: the weight of things, how loud easing a door sho
 - **Camera**: flat, natural or bodycam, in the menu. The last two bend the picture as a real lens does, and what the bending crops doesn't count as seen. Bodycam is the default. It began wider, darker at the edges and shakier, which looked best but made the player queasy after a while, so it was brought halfway back toward natural.
 - **Camera movement**: steps, leaning, breathing, and shaking with fear. It can be turned down to nothing, for motion sickness.
 - **Flashlight**: held at chest height and a little behind the view, with a real beam's pattern. Light that comes back off a near surface fills in the room.
-- **Sharpness**: how much finer than the window the picture is drawn. Bending it makes the far middle soft otherwise. It's most of what a frame costs, so it's a setting.
+- **Sharpness**: how much finer than the window the picture is drawn. Bending it makes the far middle soft otherwise. It's a setting, which starts lower on a bigger screen, and the picture is drawn less finely by itself where the machine can't keep up (`Pace`).
 - **Contact shadows** can be turned off for slower machines, from the next visit.
+- **Frame rate** is at most 90 unless set otherwise, and always an even share of the screen's (72 of 144), since drawing 144 only made laptops loud. 60 on the title. Paused, nothing is drawn.
+- **Only what could be seen is drawn** (`sight.ts`): the room the player's in, and others through open doors, arches and windows with their curtains open. Before, the whole house was drawn every frame, walls or no walls.
 
 Where: `src/lens.ts`, `src/viewMotion.ts`, `src/dust.ts`, `emboss` and `drawBeam` in `src/textures.ts`.
 
@@ -413,5 +415,5 @@ Seed the randomness, take the seed from the URL, and show it in the incident rep
 - A reason to be there, and something to do beyond exploring
 - Danger: the hold and the ghost leaving as the player. How often that comes off needs tuning by playing
 - Real art in place of the grey boxes
-- Something for the house's upper floor, beyond a light in it
+- Something in the attic, beyond a light in it
 - Saving

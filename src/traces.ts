@@ -1,6 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
 import type { Room } from "./house";
-import { Kit } from "./kit";
+import { Kit, type Vec } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
 import { ART, drawTexture, MARK, shade } from "./textures";
@@ -19,7 +19,7 @@ export function leaveTraces(world: World, past: Past) {
   // The two it happened to left as much behind as each other, and neither where they did by rule.
   const events = [past, past.other].sort(() => Math.random() - 0.5);
   shoes(s, events.flatMap((e) => SHOES[e.household]));
-  (["bedroom", "spare room"] as const).forEach((where, i) => HOMES[events[i].household](s, where));
+  ([world.house.rooms.bedroom, world.house.rooms["spare room"] ?? world.house.rooms["living room"]] as const).forEach((room, i) => HOMES[events[i].household](s, room));
   ON_FRIDGE[pick(events).household](s);
   for (const { happening, place, household } of events) {
     EVENTS[happening](s, place);
@@ -182,19 +182,17 @@ function hangPlan(s: Scene, past: Past) {
       const { passage } = rooms;
       for (let i = 0; i < 9; i++) c.strokeRect(left + passage.maxX * scale - 26, bottom - 9 * scale - i * 9 - 9, 26, 9);
       c.font = "italic 13px Georgia, serif";
-      c.fillText("up", left + passage.maxX * scale - 13, bottom - 12.3 * scale);
+      c.fillText("attic", left + passage.maxX * scale - 13, bottom - 12.3 * scale);
       c.font = "bold 24px Georgia, serif";
-      c.fillText("GROUND FLOOR", SHEET.width / 2, 562);
+      c.fillText("PLAN OF THE HOUSE", SHEET.width / 2, 562);
       c.font = "italic 17px Georgia, serif";
-      c.fillText("as built, 1907. Upper floor not surveyed.", SHEET.width / 2, 590);
+      c.fillText("as built, 1907. Attic not surveyed.", SHEET.width / 2, 590);
       c.fillText("The bells are to be wired before the walls are closed.", SHEET.width / 2, 614, SHEET.width - 40);
     }, 0.006);
   });
 }
 
 // ---- Who lived there ----
-
-type Corner = "bedroom" | "spare room";
 
 /** Along the hall under the coats. Sizes are 1 for a grown-up's. */
 function shoes(s: Scene, pairs: [size: number, color: string][]) {
@@ -209,22 +207,27 @@ function shoes(s: Scene, pairs: [size: number, color: string][]) {
   });
 }
 
-/** Past the bed in the bedroom, or between the trunk and the door in the spare room. Everything put there takes up the same space. */
-function corner(s: Scene, where: Corner, name: string, height: number, draw: (k: Kit) => void) {
-  const room = s.world.house.rooms[where];
-  const k = s.kit(room);
-  k.place(where === "bedroom" ? [-8.75, 0, 9.65] : [-4.62, 0, 12.42], where === "bedroom" ? 0 : Math.PI / 2, () => {
-    k.solid(name, [-0.55, 0, -0.35], [0.55, height, 0.35]);
-    draw(k);
-  });
+/**
+ * Past the bed in the bedroom, or between the trunk and the door in the spare room. Everything put there takes up the same
+ * space. In a house without a spare room they had to make do with a corner of the living room, wherever there's space.
+ */
+function corner(s: Scene, room: Room, name: string, height: number, draw: (k: Kit) => void) {
+  const put = (k: Kit, at: Vec, yaw: number) =>
+    k.place(at, yaw, () => {
+      k.solid(name, [-0.55, 0, -0.35], [0.55, height, 0.35]);
+      draw(k);
+    });
+  if (room.name === "bedroom") put(s.kit(room), [-8.75, 0, 9.65], 0);
+  else if (room.name === "spare room") put(s.kit(room), [-4.62, 0, 12.42], Math.PI / 2);
+  else s.onFloor(room, 0.75, (k, p) => put(k, [p.x, 0, p.z], pick([0, 1, 2, 3]) * (Math.PI / 2)));
 }
 
 /** On the wall over that. */
-function overCorner(s: Scene, where: Corner, draw: (k: Kit) => void) {
-  const room = s.world.house.rooms[where];
+function overCorner(s: Scene, room: Room, draw: (k: Kit) => void) {
   const k = s.kit(room);
-  if (where === "bedroom") k.place([-8.8, 0, room.maxZ], Math.PI, () => draw(k));
-  else k.place([room.minX, 0, 12.42], Math.PI / 2, () => draw(k));
+  if (room.name === "bedroom") k.place([-8.8, 0, room.maxZ], Math.PI, () => draw(k));
+  else if (room.name === "spare room") k.place([room.minX, 0, 12.42], Math.PI / 2, () => draw(k));
+  else s.onWall(room, 0.9, 0.6, 1.7, draw);
 }
 
 /** On one of its doors, whose lower left corner is the origin. */
@@ -236,11 +239,10 @@ function onFridge(s: Scene, door: "fridge" | "freezer", draw: (k: Kit) => void) 
 }
 
 /** On the nightstand, beside the music box, for whoever had the bedroom. */
-function nightstand(s: Scene, where: Corner, draw: (k: Kit) => void) {
-  if (where !== "bedroom") return;
-  const { bedroom } = s.world.house.rooms;
-  const k = s.kit(bedroom);
-  k.place([bedroom.minX, 0.55, 8.65], Math.PI / 2, () => draw(k));
+function nightstand(s: Scene, room: Room, draw: (k: Kit) => void) {
+  if (room.name !== "bedroom") return;
+  const k = s.kit(room);
+  k.place([room.minX, 0.55, 8.65], Math.PI / 2, () => draw(k));
 }
 
 const pills = (k: Kit, x: number, y: number, z: number) => {
@@ -256,7 +258,7 @@ const SHOES: Record<Household, [number, string][]> = {
   nurse: [[0.9, "#8f8b7e"], [0.95, "#3a322c"]],
 };
 
-const HOMES: Record<Household, (s: Scene, where: Corner) => void> = {
+const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
   family: (s, where) => {
     const drawings = [...ART.drawings].sort(() => Math.random() - 0.5);
     overCorner(s, where, (k) => {
@@ -283,7 +285,8 @@ const HOMES: Record<Household, (s: Scene, where: Corner) => void> = {
       suitcase(k, 0.04, 0.28, 0.02, 0.8, 0.24, "#33302a");
       suitcase(k, -0.06, 0.52, -0.02, 0.6, 0.2, "#5a4026");
     });
-    bottles(s.kit(s.world.house.rooms[where]), 6, where === "bedroom" ? [-8.25, 9.08] : [-3.9, 12.75], 0.2);
+    if (where.name === "living room") s.onFloor(where, 0.3, (k, p) => bottles(k, 6, [p.x, p.z], 0.2));
+    else bottles(s.kit(where), 6, where.name === "bedroom" ? [-8.25, 9.08] : [-3.9, 12.75], 0.2);
     nightstand(s, where, (k) => k.flat("art", ART.typed, [-0.12, 0.004, 0.36], 0.14, 0.18, 0.3));
   },
   nurse: (s, where) => {

@@ -131,7 +131,7 @@ const MAX_LURES = 2;
 const ENOUGH_HEARD = 3;
 
 /** How often it's the bell for no room that rings. */
-const UPSTAIRS_RINGS = 0.22;
+const NO_ROOM_RINGS = 0.22;
 
 /** How far off it has to be, so that its own nearness doesn't jam what they need to hear. */
 const SIGNS_OFF_FROM = 4.5;
@@ -826,7 +826,7 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { bells } = g.world.movers;
       // Now and then, once it has hold of them, the one that isn't for any room.
-      const room = g.world.hold.stage > 1 && Math.random() < UPSTAIRS_RINGS ? null : g.room;
+      const room = g.world.hold.stage > 1 && Math.random() < NO_ROOM_RINGS ? null : g.room;
       bells.ring(room);
       const seen = room
         ? note(g, "ring", "bell seen", [`The bell for the ${room.name} was ringing. By itself`, `Saw a bell swinging in the passage. The ${room.name} one`, `Somebody rang from the ${room.name}`])

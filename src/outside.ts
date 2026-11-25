@@ -1,4 +1,5 @@
 import { Color3, DirectionalLight, MeshBuilder, Scene, StandardMaterial, Vector3 } from "./babylon";
+import type { Outline } from "./house";
 import { drawGrass, drawTexture, emboss } from "./textures";
 import { buildPlants } from "./yard";
 
@@ -10,7 +11,7 @@ const YARD_X = 17;
 const YARD_Z = 16;
 
 /** The yard and night sky. Returns the moonlight. */
-export function buildOutside(scene: Scene) {
+export function buildOutside(scene: Scene, outline: Outline) {
   const material = (name: string, color: string) => {
     const m = new StandardMaterial(name, scene);
     m.diffuseColor = Color3.FromHexString(color);
@@ -50,7 +51,7 @@ export function buildOutside(scene: Scene) {
     edge.checkCollisions = true;
   }
 
-  buildPlants(scene, CENTER);
+  buildPlants(scene, CENTER, outline);
 
   // Low in the southwest, so it reaches in through the study, bedroom and living room windows.
   const direction = new Vector3(0.55, -0.6, 0.6).normalize();

@@ -34,3 +34,6 @@ MAKE EVEYRHTIGN APEPAR MORE LIKE ON YOUR 2ND MONITOR - night light filter (more 
 
 
 make the model of the ghost for when ghost is in the corner of your eyes white / walking through corridor quickly - it should be white and not too solid but trnaspatent enough,
+
+
+add it so that the the piano is also anotehr habit the ghost can learn from the plahyers

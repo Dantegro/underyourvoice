@@ -27,6 +27,8 @@ const DIN_OUTDOORS = 0.2;
 
 const DROPS = 2600;
 const SPLASHES = 700;
+/** How far the roofs hang over. */
+const EAVES = 0.4;
 /** What rain falls in, around the player. */
 const BOX = 18;
 
@@ -90,6 +92,7 @@ Effect.ShadersStore.rainVertexShader = `
   uniform float time;
   uniform float wind;
   uniform float rain;
+  uniform vec4 roofs[3];
   varying vec2 vUv;
   varying float vAlpha;
   varying float vSplash;
@@ -124,7 +127,7 @@ Effect.ShadersStore.rainVertexShader = `
     }
     vAlpha *= step(uv2.y, rain);
     // Nothing falls through the roof or the porch, or into the ground.
-    bool dry = under(p.xz, vec4(-5.65, 7.15, -0.65, 15.45)) || under(p.xz, vec4(-10.05, -5.0, 3.95, 15.45)) || under(p.xz, vec4(-1.6, 1.6, -2.05, 0.0));
+    bool dry = under(p.xz, roofs[0]) || under(p.xz, roofs[1]) || under(p.xz, roofs[2]) || under(p.xz, vec4(-1.6, 1.6, -2.05, 0.0));
     if (dry || p.y < -0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     else gl_Position = viewProjection * vec4(p + corner, 1.0);
   }`;
@@ -155,6 +158,7 @@ export class Weather {
   private lampBounce = 0;
   private swell = Math.random() * 100;
   private sky: ShaderMaterial;
+  readonly dome: Mesh;
   private drops: ShaderMaterial;
   private rainMesh: Mesh;
   private wet: StandardMaterial;
@@ -175,7 +179,7 @@ export class Weather {
     this.sky.backFaceCulling = false;
     this.sky.disableDepthWrite = true;
     this.sky.setVector3("moon", moon.direction.scale(-1).normalize());
-    const dome = MeshBuilder.CreateSphere("sky", { diameter: 400, segments: 24 }, scene);
+    const dome = (this.dome = MeshBuilder.CreateSphere("sky", { diameter: 400, segments: 24 }, scene));
     dome.material = this.sky;
     dome.infiniteDistance = true;
     dome.isPickable = false;
@@ -184,12 +188,13 @@ export class Weather {
 
     this.drops = new ShaderMaterial("rain", scene, "rain", {
       attributes: ["position", "uv", "uv2"],
-      uniforms: ["viewProjection", "eye", "time", "wind", "rain", "glow"],
+      uniforms: ["viewProjection", "eye", "time", "wind", "rain", "glow", "roofs"],
       needAlphaBlending: true,
     });
     this.drops.backFaceCulling = false;
     this.drops.alphaMode = Constants.ALPHA_ONEONE;
     this.drops.disableDepthWrite = true;
+    this.drops.setArray4("roofs", Object.values(world.house.outline).flatMap((r) => [r.minX - EAVES, r.maxX + EAVES, r.minZ - EAVES, r.maxZ + EAVES]));
     this.rainMesh = buildDrops(scene);
     this.rainMesh.material = this.drops;
 

@@ -16,10 +16,11 @@ const OVERHEAD = 1.4;
 /** How far it reaches behind its face and in front of it. */
 const BACK = -0.03;
 const FACE = 0.02;
-/** The player's radius, with a little slack and without, and how fast it nudges them along. */
+/** The player's radius, with a little slack, and how fast it nudges them along. */
 const CLEARANCE = 0.32;
-const INSIDE = 0.29;
 const NUDGES = 1.2;
+/** The player's body is an ellipsoid this wide and half this tall, centred this high, so it's narrower near the top. */
+const BODY = { radius: 0.3, half: 0.85, centre: 0.9 };
 
 /** A drawer, or the door of something too small to walk through. */
 export class Openable implements Interactable {
@@ -38,6 +39,8 @@ export class Openable implements Interactable {
   /** What the player bumps into. */
   private readonly barrier: Mesh;
   private readonly isOverhead: boolean;
+  /** Nearer than this, the player is in it already: the body can't get this close at its height. */
+  private readonly inside: number;
   /** Radians a second, for what it runs into. */
   private turning = 0;
   private readonly glow: StandardMaterial | null = null;
@@ -67,6 +70,8 @@ export class Openable implements Interactable {
     const [bottom, top] = [root.position.y + from[1], root.position.y + to[1]];
     const [low, high] = [bottom < CLIMBABLE ? 0 : bottom, Math.max(top, CLIMBABLE)];
     this.isOverhead = bottom > OVERHEAD;
+    const off = Math.max(0, low - BODY.centre, BODY.centre - high);
+    this.inside = BODY.radius * Math.sqrt(Math.max(0, 1 - (off / BODY.half) ** 2)) - 0.03;
     this.barrier = MeshBuilder.CreateBox(BARRIER, { width: to[0] - from[0], height: high - low, depth: 1 }, scene);
     this.barrier.position.set(this.mesh.position.x, (low + high) / 2 - root.position.y, 0);
     this.barrier.parent = spec.kind === "door" ? this.moving : root;
@@ -147,7 +152,7 @@ export class Openable implements Interactable {
   update(dt: number) {
     this.turning = 0;
     // Not with them already in it, as they may be when they come out of hiding, or they'd be stuck.
-    this.barrier.checkCollisions = this.open >= AJAR && !this.isOverhead && this.playerGap(this.open).length() > INSIDE;
+    this.barrier.checkCollisions = this.open >= AJAR && !this.isOverhead && this.playerGap(this.open).length() > this.inside;
     if (!this.isMoving) return;
     const { target } = this;
     const step = dt / TAKES[this.spec.kind];
@@ -228,6 +233,8 @@ export class Tap implements Interactable {
     this.mesh = MeshBuilder.CreateBox("tap", { width: 0.22, height: 0.34, depth: 0.28 }, scene);
     this.mesh.position.copyFrom(at);
     this.mesh.visibility = 0;
+    // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
+    this.mesh.computeWorldMatrix(true);
     this.stream = MeshBuilder.CreateCylinder("tap-water", { height: drop, diameterTop: 0.016, diameterBottom: 0.009, tessellation: 10 }, scene);
     this.stream.position.copyFrom(at).y -= drop / 2;
     this.stream.isPickable = false;
@@ -286,6 +293,8 @@ export class Piano implements Interactable {
     // In front of the piano, which is solid up to its top.
     this.mesh.position.copyFrom(at).addInPlaceFromFloats(0, 0.2, -0.17);
     this.mesh.visibility = 0;
+    // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
+    this.mesh.computeWorldMatrix(true);
   }
 
   label() {

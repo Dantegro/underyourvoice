@@ -1,5 +1,5 @@
 import { Color3, Mesh, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
-import { UPSTAIRS } from "./exterior";
+import { ATTIC } from "./exterior";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 
@@ -22,10 +22,10 @@ const LIT = new Color3(0.5, 0.33, 0.13);
 const DARK = new Color3(0.012, 0.014, 0.018);
 
 /**
- * The window over the front door, on a floor there's no way up to. Now and then there's a light on in it, from the yard, and
- * somebody at it, until it's looked at. Never noted.
+ * The attic window, in the gable over the front door. Its hatch is nailed shut. Now and then there's a light on in it, from the
+ * yard, and somebody at it, until it's looked at. Never noted.
  */
-export class Upstairs {
+export class Attic {
   private readonly pane: StandardMaterial;
   private readonly somebody: Mesh;
   private level = 0;
@@ -41,32 +41,32 @@ export class Upstairs {
     private ghost: Ghost,
   ) {
     const { scene } = world;
-    const { x, y, width, height } = UPSTAIRS;
-    const middle = new Vector3(x, y + height / 2, -0.206);
-    this.pane = new StandardMaterial("upstairs", scene);
+    const { x, y, z, width, height } = ATTIC;
+    const middle = new Vector3(x, y + height / 2, z - 0.006);
+    this.pane = new StandardMaterial("attic", scene);
     this.pane.diffuseColor = Color3.Black();
     this.pane.specularColor = Color3.Black();
     this.pane.emissiveColor = DARK.clone();
-    const pane = MeshBuilder.CreatePlane("upstairs", { width, height }, scene);
+    const pane = MeshBuilder.CreatePlane("attic", { width, height }, scene);
     pane.position.copyFrom(middle);
     pane.material = this.pane;
     pane.isPickable = false;
 
-    const black = new StandardMaterial("upstairs-somebody", scene);
+    const black = new StandardMaterial("attic-somebody", scene);
     black.diffuseColor = black.specularColor = Color3.Black();
     black.emissiveColor = new Color3(0.008, 0.006, 0.004);
-    const head = MeshBuilder.CreateDisc("upstairs-somebody", { radius: 0.095, tessellation: 24 }, scene);
+    const head = MeshBuilder.CreateDisc("attic-somebody", { radius: 0.095, tessellation: 24 }, scene);
     head.scaling.y = 1.3;
     head.position.set(0.02, 0.16, 0);
-    const neck = MeshBuilder.CreatePlane("upstairs-somebody", { width: 0.09, height: 0.16 }, scene);
+    const neck = MeshBuilder.CreatePlane("attic-somebody", { width: 0.09, height: 0.16 }, scene);
     neck.position.set(0, 0.04, 0);
-    const shoulders = MeshBuilder.CreateDisc("upstairs-somebody", { radius: 0.23, tessellation: 24, arc: 0.5 }, scene);
+    const shoulders = MeshBuilder.CreateDisc("attic-somebody", { radius: 0.23, tessellation: 24, arc: 0.5 }, scene);
     shoulders.scaling.y = 0.62;
     shoulders.position.set(0, -0.15, 0);
-    const body = MeshBuilder.CreatePlane("upstairs-somebody", { width: 0.46, height: height / 2 - 0.15 }, scene);
+    const body = MeshBuilder.CreatePlane("attic-somebody", { width: 0.46, height: height / 2 - 0.15 }, scene);
     body.position.set(0, -0.15 - (height / 2 - 0.15) / 2, 0);
     this.somebody = Mesh.MergeMeshes([head, neck, shoulders, body])!;
-    this.somebody.name = "upstairs-somebody";
+    this.somebody.name = "attic-somebody";
     this.somebody.material = black;
     this.somebody.isPickable = false;
     this.somebody.position.copyFrom(middle).addInPlaceFromFloats(-0.12, 0, -0.004);

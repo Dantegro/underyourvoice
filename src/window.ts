@@ -33,6 +33,8 @@ export class HouseWindow implements Interactable {
   /** Head height just outside. */
   readonly outside: Vector3;
   readonly curtain: Curtain;
+  /** All there is to see of it hangs off this. */
+  readonly root: TransformNode;
   /** The ghost opened it, and hasn't shown itself there since. Until it's shut. */
   openedByGhost = false;
   private lower: Mesh;
@@ -56,7 +58,7 @@ export class HouseWindow implements Interactable {
     this.outside = new Vector3(spec.x - inward.x * STANDOFF, 1.6, spec.z - inward.z * STANDOFF);
 
     // Everything hangs off this: x along the wall, z into the room, origin at the middle of the opening.
-    const root = new TransformNode("window", scene);
+    const root = (this.root = new TransformNode("window", scene));
     root.position.copyFrom(opening);
     root.rotation.y = Math.atan2(inward.x, inward.z);
 

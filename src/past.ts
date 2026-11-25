@@ -133,8 +133,8 @@ const PAGES: { fits: Happening[]; lines: string[] }[] = [
 /** About the house itself, whoever had it. */
 const HOUSE_PAGES = [
   ["I have counted the rooms", "from outside, and then", "from in here.", "", "It is not the same."],
-  ["There is nobody to ring it.", "The wire goes up", "and through the ceiling", "and they say there is", "nothing over us."],
-  ["They took the stairs out", "of the deeds. They did", "not take them out of", "the house.", "", "It uses them."],
+  ["There is nobody to ring it.", "The wire goes up", "and through the ceiling", "and there is only", "the attic over us."],
+  ["We nailed the hatch", "to the attic shut.", "That night we heard it", "being nailed again,", "", "from above."],
   ["Every one of us has slept", "in every room by now.", "", "It likes us better", "in some than in others."],
 ];
 

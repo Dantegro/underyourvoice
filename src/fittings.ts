@@ -190,10 +190,10 @@ export function range(k: Kit) {
 }
 
 /**
- * Stairs up into a ceiling that's been boarded over. Local x runs up them from the foot, and they're `width` across, with
- * the wall they're against on the far side in z.
+ * Stairs up to a hatch in the ceiling, which is nailed shut. Local x runs up them from the foot, and they're `width` across,
+ * with the wall they're against on the far side in z.
  */
-export function stairsToNowhere(k: Kit, length: number, width: number, top: number, color: string) {
+export function atticStairs(k: Kit, length: number, width: number, top: number, color: string) {
   const count = 13;
   const [run, rise] = [length / count, top / count];
   for (let i = 0; i < count; i++) {
@@ -211,16 +211,33 @@ export function stairsToNowhere(k: Kit, length: number, width: number, top: numb
   k.box("wood", [length - 0.04, 0, 0.02], [length, top - 0.02, width], shade(color, 0.6));
   k.box("wood", [-0.09, 0, 0], [0.01, 1.12, 0.1], shade(color, 0.8));
   k.ball("wood", [-0.04, 1.18, 0.05], 0.15, color);
-  // The rail goes on up through the boards.
+  // The rail goes on up through the hatch.
   k.rod("wood", [-0.04, 1.02, 0.05], [((top - 0.88) / top) * length, top, 0.05], 0.055, shade(color, 1.1), 0.055, 8);
-  // Where it used to open, as dark as whatever's above.
+  // The hatch, in two leaves that don't quite meet, as dark between them as whatever's above.
   const from = length * 0.36;
+  const middle = (from + length) / 2;
+  const iron = "#2b2a28";
   k.box("matte", [from, top - 0.008, 0.005], [length, top - 0.003, width], "#020202");
-  for (let x = from; x < length - 0.05; x += 0.17) {
-    const wide = Math.min(length - 0.01 - x, 0.17 - rand(0.01, 0.06));
-    k.place([x, top - 0.032, 0], 0, () => k.box("wood", [0, 0, -0.06], [wide, 0.022, width - 0.005], shade("#5c4a34", rand(0.6, 1))), 0, rand(-0.008, 0.008));
+  for (const x of [from - 0.03, length - 0.04]) k.box("wood", [x, top - 0.05, 0], [x + 0.05, top - 0.004, width], shade(color, 0.7));
+  for (const [x1, x2] of [[from + 0.03, middle - 0.012], [middle + 0.012, length - 0.05]]) {
+    for (let x = x1; x < x2 - 0.04; x += 0.15) {
+      k.box("wood", [x, top - 0.03, 0.02], [Math.min(x2, x + 0.146), top - 0.008, width - 0.005], shade("#5c4a34", rand(0.75, 1)));
+    }
+    for (const z of [0.16, width - 0.18]) k.box("shiny", [x1 + 0.01, top - 0.036, z - 0.02], [x2 - 0.01, top - 0.029, z + 0.02], iron);
   }
-  for (const middle of [0.52, 0.8]) k.place([length * middle, top - 0.056, width / 2 - 0.02], pick([1, -1]) * rand(0.25, 0.5), () => k.box("wood", [-0.45, 0, -0.06], [0.45, 0.022, 0.06], "#4f402d"));
+  // A ring to pull it by, and a padlock. Somebody put two boards across as well.
+  for (let i = 0; i < 10; i++) {
+    const [a, b] = [i, i + 1].map((n) => (n / 10) * Math.PI * 2);
+    k.rod("shiny", [middle + 0.11 + Math.cos(a) * 0.04, top - 0.05 + Math.sin(a) * 0.012, width / 2 + Math.sin(a) * 0.04], [middle + 0.11 + Math.cos(b) * 0.04, top - 0.05 + Math.sin(b) * 0.012, width / 2 + Math.sin(b) * 0.04], 0.012, iron, 0.012, 5);
+  }
+  k.box("shiny", [middle - 0.06, top - 0.04, width / 2 - 0.02], [middle + 0.06, top - 0.03, width / 2 + 0.02], iron);
+  k.box("shiny", [middle - 0.03, top - 0.11, width / 2 - 0.013], [middle + 0.03, top - 0.05, width / 2 + 0.013], "#6f5c33");
+  for (const x of [middle - 0.32, middle + 0.38]) {
+    k.place([x, top - 0.056, width / 2], rand(-0.12, 0.12), () => {
+      k.box("wood", [-0.06, 0, -width / 2 + 0.04], [0.06, 0.022, width / 2 - 0.04], "#4f402d");
+      for (const z of [-0.24, 0.24]) for (const at of [-0.03, 0.03]) k.box("shiny", [at - 0.006, -0.004, z - 0.006], [at + 0.006, 0, z + 0.006], iron);
+    });
+  }
 }
 
 /** Cloth on rolls, stood against z = 0. */

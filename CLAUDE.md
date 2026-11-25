@@ -34,7 +34,9 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `ViewMotion` moves the camera only while a frame is drawn. Nothing may keep a camera position or rotation read during rendering.
 - What's aimed at in furniture has to reach out past its invisible solid, or the solid is hit first.
 - `easeOff` in `lens.ts` rewrites a line of Babylon's standard shader. If an update changes that line, it warns in the console.
-- `?weather=clear|fog|rain|storm` picks the weather in dev.
+- `sight.ts` draws a mesh only when a room whose lamp lights it can be seen, so what's lit by a room has to be in it. What's lit by none is always drawn, unless it's in the yard's list. Call `lightIn` for anything that changes rooms.
+- `?weather=clear|fog|rain|storm` picks the weather in dev, and `?rooms=9|10|11|12` how many rooms. The four back rooms may not exist: `rooms["spare room"]` can be undefined.
+- Static meshes have frozen world matrices. Anything built by a room's kit that should move has to be built on its own.
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

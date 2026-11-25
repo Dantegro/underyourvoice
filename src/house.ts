@@ -1,4 +1,4 @@
-import { Color3, FresnelParameters, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh, type Mesh } from "./babylon";
+import { Color3, FresnelParameters, Mesh, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh } from "./babylon";
 import { Flicker, type Clock } from "./clock";
 import { buildExterior, buildFence } from "./exterior";
 import { decay } from "./decay";
@@ -55,6 +55,49 @@ export type RoomName =
   | "spare room"
   | "sewing room";
 
+/** Rooms along the back, which not every house has. */
+export type Extra = "utility room" | "dining room" | "spare room" | "sewing room";
+export type Rooms = Record<Exclude<RoomName, Extra>, Room> & Partial<Record<Extra, Room>>;
+
+/** Which of them it has, besides the eight it always does. Mostly one or two. A dining room has to have the utility room beside it. */
+const LAYOUTS: { odds: number; extras: Extra[] }[] = [
+  { odds: 22, extras: ["utility room"] },
+  { odds: 20, extras: ["spare room"] },
+  { odds: 14, extras: ["utility room", "dining room"] },
+  { odds: 13, extras: ["utility room", "spare room"] },
+  { odds: 12, extras: ["spare room", "sewing room"] },
+  { odds: 8, extras: ["utility room", "sewing room"] },
+  { odds: 2, extras: ["utility room", "dining room", "spare room"] },
+  { odds: 2, extras: ["utility room", "dining room", "sewing room"] },
+  { odds: 2, extras: ["utility room", "spare room", "sewing room"] },
+  { odds: 5, extras: ["utility room", "dining room", "spare room", "sewing room"] },
+];
+const ALWAYS = 8;
+
+/** Dev only: ?rooms=12 and so on. */
+function rollLayout() {
+  const wanted = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("rooms")) : 0;
+  const some = LAYOUTS.filter((l) => l.extras.length + ALWAYS === wanted);
+  const options = some.length > 0 ? some : LAYOUTS;
+  let left = Math.random() * options.reduce((sum, l) => sum + l.odds, 0);
+  return options.find((l) => (left -= l.odds) <= 0) ?? options[0];
+}
+
+/** A stretch of the ground, seen from above. */
+export interface Rect {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** What the house stands on, to the outside of its walls: the main part, what was built on behind it, and the wing to the west. */
+export interface Outline {
+  main: Rect;
+  rear: Rect;
+  wing: Rect;
+}
+
 /** Ways from one room to another, where nobody would stay. */
 export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage"];
 
@@ -66,6 +109,8 @@ export class Room {
   readonly flicker: Flicker;
   private readonly bulb: StandardMaterial;
   private readonly hook: TransformNode;
+  /** The lamp itself. Its own light doesn't light it. */
+  readonly fittings: Mesh[];
   /** How far its lamp is swinging, in radians, and which way. */
   private swing = 0;
   private swingTo = 0;
@@ -104,16 +149,18 @@ export class Room {
     metal.diffuseColor = Color3.FromHexString("#4c463a");
     metal.specularColor = Color3.Black();
     rod.material = metal;
-    rod.isPickable = false;
     this.hook = new TransformNode("lamp-hook", scene);
     this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
     const collar = MeshBuilder.CreateCylinder("lamp-rod", { height: 0.05, diameterTop: 0.035, diameterBottom: name === "utility room" ? 0.045 : 0.115, tessellation: 20 }, scene);
     collar.material = metal;
-    collar.isPickable = false;
-    for (const part of [globe, rod, collar]) part.parent = this.hook;
     collar.position.y = -HANGS + (name === "utility room" ? 0.06 : 0.105);
-    globe.position.y = -HANGS;
     rod.position.y = -HANGS / 2;
+    const hanger = Mesh.MergeMeshes([rod, collar])!;
+    hanger.name = "lamp-rod";
+    hanger.isPickable = false;
+    globe.position.y = -HANGS;
+    this.fittings = [globe, hanger];
+    for (const part of this.fittings) part.parent = this.hook;
     this.flicker = new Flicker(clock, () => this.applyLight());
     this.applyLight();
   }
@@ -242,7 +289,8 @@ export interface WindowSpec {
 }
 
 export interface House {
-  rooms: Record<RoomName, Room>;
+  rooms: Rooms;
+  outline: Outline;
   links: Link[];
   doors: DoorSpec[];
   /** Kept out of `doors` and `links`: it doesn't join two rooms, and the ghost doesn't use it. */
@@ -250,6 +298,8 @@ export interface House {
   windows: WindowSpec[];
   /** What's seen, and casts shadows. */
   meshes: Mesh[];
+  /** What's only outdoors. */
+  yard: Mesh[];
   /** What's in the way. Mostly invisible boxes, standing in for the shapes drawn over them. */
   solids: Mesh[];
   finishes: Finishes;
@@ -277,7 +327,7 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
 };
 
 /**
- * The outline is also in `weather.ts`, to keep the rain out, and in `yard.ts` and `exterior.ts`.
+ * The sewing, spare, utility and dining rooms are each only in some houses, and where one's missing there's yard.
  *
  * Units are metres. Seen from above, with +z up and +x right; "d" is a door:
  *
@@ -297,6 +347,7 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
  *               +----------+--front--+------------------+
  */
 export function buildHouse(scene: Scene, clock: Clock): House {
+  const { extras } = rollLayout();
   const material = (name: string, color: string) => {
     const m = new StandardMaterial(name, scene);
     m.diffuseColor = Color3.FromHexString(color);
@@ -329,25 +380,32 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const study = new Room(scene, clock, "study", -5, -1.2, 0, 5);
   const living = new Room(scene, clock, "living room", 1.2, 6.5, 0, 5);
   const kitchen = new Room(scene, clock, "kitchen", 1.2, 6.5, 5.2, 10.2);
-  const dining = new Room(scene, clock, "dining room", 3, 6.5, 10.4, 14.8);
-  const utility = new Room(scene, clock, "utility room", 1.2, 2.8, 10.4, 14.8);
+  const extra = (name: Extra, minX: number, maxX: number) => (extras.includes(name) ? new Room(scene, clock, name, minX, maxX, 10.4, 14.8) : undefined);
+  const dining = extra("dining room", 3, 6.5);
+  const utility = extra("utility room", 1.2, 2.8);
   const bath = new Room(scene, clock, "bathroom", -5, -1.2, 7.2, 10.2);
   const bed = new Room(scene, clock, "bedroom", -9.4, -5.2, 4.6, 10.2);
-  const spare = new Room(scene, clock, "spare room", -5, -1.2, 10.4, 14.8);
-  const sewing = new Room(scene, clock, "sewing room", -9.4, -5.2, 10.4, 14.8);
-  const rooms = {
+  const spare = extra("spare room", -5, -1.2);
+  const sewing = extra("sewing room", -9.4, -5.2);
+  const rooms: Rooms = {
     hallway: hall,
     "back hall": back,
     passage,
     study,
     "living room": living,
     kitchen,
-    "dining room": dining,
-    "utility room": utility,
+    ...(dining && { "dining room": dining }),
+    ...(utility && { "utility room": utility }),
     bathroom: bath,
     bedroom: bed,
-    "spare room": spare,
-    "sewing room": sewing,
+    ...(spare && { "spare room": spare }),
+    ...(sewing && { "sewing room": sewing }),
+  };
+  const BACK = 15;
+  const outline: Outline = {
+    main: { minX: -5.2, maxX: 6.7, minZ: -0.2, maxZ: 10.4 },
+    rear: { minX: spare ? -5.2 : -1.2, maxX: dining ? 6.7 : utility ? 3 : 1.2, minZ: 10.4, maxZ: BACK },
+    wing: { minX: -9.6, maxX: -5.2, minZ: 4.4, maxZ: sewing ? BACK : 10.4 },
   };
 
   const meshes: Mesh[] = [];
@@ -359,6 +417,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     mesh.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
     mesh.checkCollisions = true;
     mesh.computeWorldMatrix(true); // item physics reads these bounds, possibly before the first render
+    mesh.freezeWorldMatrix();
     solids.push(mesh);
     return mesh;
   };
@@ -498,12 +557,9 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   divider("z", -1.2, 0, 5.1, [hall, study], { from: 1.5, to: 2.5, door: { name: "study door", turn: -1 } });
   divider("z", -1.2, 5.1, 7.1, [hall, back], { from: 5.4, to: 6.8 });
   divider("z", -1.2, 7.1, 10.3, [bath, passage]);
-  divider("z", -1.2, 10.3, 14.8, [spare, passage], { from: 12.4, to: 13.4, door: { name: "spare room door", turn: -1 } });
   divider("z", 1, 0, 5.1, [hall, living], { from: 2, to: 3, door: { name: "living room door", turn: 1 } });
   divider("z", 1, 5.1, 7.1, [hall, kitchen], { from: 5.6, to: 6.6, door: { name: "kitchen door", turn: 1 } });
   divider("z", 1, 7.1, 10.3, [kitchen, passage]);
-  divider("z", 1, 10.3, 14.8, [utility, passage], { from: 12.55, to: 13.55 });
-  divider("z", 2.8, 10.4, 14.8, [utility, dining]);
   divider("z", -5.2, 4.4, 5.1, [study, bed]);
   divider("z", -5.2, 5.1, 7.1, [back, bed], { from: 5.6, to: 6.6, door: { name: "bedroom door", turn: -1 } });
   divider("z", -5.2, 7.1, 10.3, [bath, bed], {
@@ -511,15 +567,10 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     to: 9,
     door: { name: "door between the bedroom and bathroom", turn: -1 },
   });
-  divider("z", -5.2, 10.3, 14.8, [spare, sewing], { from: 13.2, to: 14.2, door: { name: "door between the spare room and sewing room", turn: -1 } });
   divider("x", 5, -5, -1.2, [study, back]);
   divider("x", 5, 1.2, 6.5, [living, kitchen], { from: 3.3, to: 4.5 });
   divider("x", 7, -5, -1.2, [back, bath], { from: -2.6, to: -1.6, door: { name: "bathroom door", turn: -1 } });
   divider("x", 7, -1, 1, [hall, passage], { from: -0.7, to: 0.7 });
-  divider("x", 10.2, -5, -1.2, [bath, spare]);
-  divider("x", 10.2, -9.4, -5.2, [bed, sewing], { from: -6.4, to: -5.4, door: { name: "sewing room door", turn: -1 } });
-  divider("x", 10.2, 1.2, 2.9, [kitchen, utility], { from: 1.6, to: 2.6, door: { name: "utility room door", turn: 1 } });
-  divider("x", 10.2, 2.9, 6.5, [kitchen, dining], { from: 4.3, to: 5.3, door: { name: "dining room door", turn: -1 } });
 
   const windows: WindowSpec[] = [];
   /** Outside wall of one room, with at most one window. `at` is its low face, as for dividers. */
@@ -555,15 +606,32 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, OUTSIDE_TRIM);
   outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
   outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
-  outer("z", 6.5, 5.1, 10.3, kitchen, { from: 6.4, to: 7.8 });
-  outer("z", 6.5, 10.3, 15, dining, { from: 11.9, to: 13.3 });
-  outer("x", 14.8, 2.9, 6.5, dining, { from: 4.1, to: 5.4 });
-  outer("x", 14.8, 1.1, 2.9, utility);
+  outer("z", 6.5, 5.1, dining ? 10.3 : 10.4, kitchen, { from: 6.4, to: 7.8 });
   outer("x", 14.8, -1.1, 1.1, passage, { from: -0.8, to: 0.1 });
-  outer("x", 14.8, -5.1, -1.1, spare, { from: -3.7, to: -2.5 });
-  outer("x", 14.8, -9.6, -5.1, sewing, { from: -8.2, to: -7 });
-  outer("z", -9.6, 10.3, 14.8, sewing, { from: 11.6, to: 12.9 });
-  outer("z", -9.6, 4.4, 10.3, bed, { from: 4.95, to: 6.15 });
+  outer("z", -9.6, 4.4, sewing ? 10.3 : 10.4, bed, { from: 4.95, to: 6.15 });
+  if (dining) {
+    outer("z", 6.5, 10.3, BACK, dining, { from: 11.9, to: 13.3 });
+    outer("x", 14.8, 2.9, 6.5, dining, { from: 4.1, to: 5.4 });
+  }
+  if (utility) outer("x", 14.8, 1.1, 2.9, utility);
+  if (spare) outer("x", 14.8, -5.1, -1.1, spare, { from: -3.7, to: -2.5 });
+  if (sewing) {
+    outer("x", 14.8, -9.6, -5.1, sewing, { from: -8.2, to: -7 });
+    outer("z", -9.6, 10.3, 14.8, sewing, { from: 11.6, to: 12.9 });
+  }
+  /** Between two rooms that may not be there. With only one of them it's the outside of the house, and reaches its corner. */
+  const between = (along: Axis, at: number, from: number, to: number, a: Room | undefined, b: Room | undefined, opening?: Opening) => {
+    if (a && b) divider(along, at, from, to, [a, b], opening);
+    else if (a ?? b) outer(along, at, from, along === "z" && to > 14 ? BACK : to, (a ?? b)!);
+  };
+  between("z", -1.2, 10.3, 14.8, spare, passage, { from: 12.4, to: 13.4, door: { name: "spare room door", turn: -1 } });
+  between("z", 1, 10.3, 14.8, utility, passage, { from: 12.55, to: 13.55 });
+  between("z", 2.8, utility && dining ? 10.4 : 10.3, 14.8, utility, dining);
+  between("z", -5.2, 10.3, 14.8, spare, sewing, { from: 13.2, to: 14.2, door: { name: "door between the spare room and sewing room", turn: -1 } });
+  between("x", 10.2, spare ? -5 : -5.2, -1.2, bath, spare);
+  between("x", 10.2, sewing ? -9.4 : -9.6, -5.2, bed, sewing, { from: -6.4, to: -5.4, door: { name: "sewing room door", turn: -1 } });
+  between("x", 10.2, 1.2, 2.9, kitchen, utility, { from: 1.6, to: 2.6, door: { name: "utility room door", turn: 1 } });
+  between("x", 10.2, 2.9, 6.5, kitchen, dining, { from: 4.3, to: 5.3, door: { name: "dining room door", turn: -1 } });
   outer("x", 4.4, -9.4, -5.2, bed, { from: -6.7, to: -5.7 });
   outer("z", -5.2, 0, 4.4, study, { from: 1.1, to: 2.3 });
 
@@ -575,27 +643,39 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   furnish(rooms, kits);
   decay(rooms, kits);
-  buildShutters(outdoors, windows);
-  buildExterior(outdoors);
+  buildShutters(outdoors, windows, outline);
+  buildExterior(outdoors, outline);
   // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
   const fence = new Kit(scene, finishes, hiddenBox);
   buildFence(fence);
   buildYard(fence);
-  fence.build([]);
+  const yard = fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];
     const built = kit.build([room], { wall: textured(`${room.name}-wall`, drawWall(walls, color), walls === "tile" ? 1.5 : 0.9, walls === "tile" ? 0.14 : 0) });
+    for (const mesh of built) mesh.freezeWorldMatrix();
     meshes.push(...built.filter((m) => m.material !== finishes.mark)); // marks would cast the shadow of their whole square
   }
-  meshes.push(...outdoors.build([], { siding: sidingMat }));
+  const outside = outdoors.build([], { siding: sidingMat });
+  yard.push(...outside, ...meshes.filter((m) => m.name === "porch"));
+  meshes.push(...outside);
+  for (const mesh of yard) mesh.freezeWorldMatrix();
 
-  return { rooms, links, doors, frontDoor, windows, meshes, solids, finishes, kits, addSolid: hiddenBox };
+  return { rooms, outline, links, doors, frontDoor, windows, meshes, yard, solids, finishes, kits, addSolid: hiddenBox };
 }
 
 /** Makes meshes of what's been drawn since the house was built. */
 export function buildAdditions(house: House) {
-  for (const [room, kit] of house.kits) house.meshes.push(...kit.build([room]).filter((m) => m.material !== house.finishes.mark));
+  for (const [room, kit] of house.kits) {
+    const built = kit.build([room]);
+    for (const mesh of built) mesh.freezeWorldMatrix();
+    house.meshes.push(...built.filter((m) => m.material !== house.finishes.mark));
+  }
 }
+
+let changes = 0;
+/** Goes up whenever something has changed rooms. */
+export const lightChanges = () => changes;
 
 /**
  * Lights something movable with the lamp of the room it's in, or none outdoors. Call again whenever it may have
@@ -606,7 +686,9 @@ export function lightIn(current: Room | null, rooms: Room[], mesh: AbstractMesh)
   for (const room of rooms) {
     const { light } = room;
     const index = light.includedOnlyMeshes.indexOf(mesh);
-    if (room === current && index < 0) light.includedOnlyMeshes.push(mesh);
-    if (room !== current && index >= 0) light.includedOnlyMeshes.splice(index, 1);
+    if ((room === current) === index >= 0) continue;
+    changes++;
+    if (index < 0) light.includedOnlyMeshes.push(mesh);
+    else light.includedOnlyMeshes.splice(index, 1);
   }
 }

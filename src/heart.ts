@@ -53,6 +53,8 @@ const WINDED_AFTER = 5.5;
 const EXHAUSTED_AFTER = 12;
 const RECOVER_STILL = 14;
 const RECOVER_WALKING = 22;
+/** Out of breath, and no longer running, how much slower fright wears off. */
+const WINDED_SLOWS = 2;
 
 /** Metres per second. Below this they're standing still, whatever keys are held. */
 const MOVING = 0.5;
@@ -179,7 +181,7 @@ export class Heart {
     this.updateSpeed(dt);
     const still = this.isStill;
 
-    const calm = this.isRunning ? CALM_RUNNING : still ? CALM_STILL : CALM_WALKING;
+    const calm = this.isRunning ? CALM_RUNNING : (still ? CALM_STILL : CALM_WALKING) * (1 + WINDED_SLOWS * this.exertion);
     this.updateLight(dt);
     if (this.steadied || this.world.clock.time >= this.lingersUntil) {
       const sooner = (IN_DARK + (IN_LIGHT - IN_DARK) * this.trusted) * (this.steadied ? STEADIED : 1);

@@ -64,7 +64,7 @@ const WHERE = (place: string) => [`Stood in the ${place} for a while. It's quiet
 /** Could be anyone's, except that they aren't the player's. */
 const ODD: Record<Ghost["temperament"]["name"], string[]> = {
   shy: ["Nobody here. I'm sure of it", "I'd like to stay a little longer", "Please don't shout", "I stayed very still and it passed me"],
-  playful: ["Footsteps upstairs", "The phone rang. It's off the hook", "Heard my own voice from the next room", "Something laughed, so I laughed"],
+  playful: ["Footsteps in the attic", "The phone rang. It's off the hook", "Heard my own voice from the next room", "Something laughed, so I laughed"],
   hostile: ["Don't send anyone else", "Turned my light off. It's better like this", "Checked every room. I'm alone in here", "I let myself in. I can let myself out"],
 };
 

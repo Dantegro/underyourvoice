@@ -289,6 +289,11 @@ export class Movers {
     return [...this.rocker.meshes, ...this.swing.meshes, ...this.bells.meshes];
   }
 
+  /** What's only outdoors. */
+  get yard() {
+    return [...this.swing.meshes, ...this.scarecrow.root.getChildMeshes()];
+  }
+
   update(dt: number) {
     const { wind } = this.world.weather;
     // The wind has the swing, as does whoever walks into it. Nothing but the ghost has the chair.

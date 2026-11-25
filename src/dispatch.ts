@@ -486,10 +486,10 @@ const SENSE_CLUES: Record<Sense, string[]> = {
 
 /** About the house and not who's in it. It doesn't add up, and nobody says why. */
 const HOUSE_CLUES = [
-  "County has it down as two floors. You'll only find the one. Nobody's filed for taking stairs out.",
+  "There's an attic on the drawings, with a stair up to it. It says here the hatch was nailed. Both sides.",
   "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
   "Man who built it lived in it alone and had bells put in every room. Then one more bell.",
-  "Power company reads that meter as occupied. All night, every night. Upstairs.",
+  "Power company reads that meter as occupied. All night, every night. It's the attic.",
   "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
 ];
 

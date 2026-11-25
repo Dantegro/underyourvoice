@@ -1,12 +1,12 @@
 import { MeshBuilder, Vector3, type AbstractMesh, type UniversalCamera } from "./babylon";
-import type { Room, RoomName } from "./house";
+import type { Room } from "./house";
 import type { Interactable, World } from "./world";
 
 export type HideKind = "wardrobe" | "bed" | "coats";
 
 /** Where they are while they're in it, and what they can see from there. */
 interface Place {
-  room: RoomName;
+  room: "bedroom" | "hallway";
   /** Of the box that stands in for it, if it has one of its own. */
   solid?: string;
   /** Their eyes, and which way they look out. */
@@ -98,6 +98,8 @@ export function buildHides(world: World) {
       mesh = MeshBuilder.CreateBox("hide", { width: 0.28, height: 1, depth: 1.1 }, scene);
       mesh.position.set(eye[0] - 0.16, 1.15, eye[2]);
       mesh.visibility = 0;
+      // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
+      mesh.computeWorldMatrix(true);
     }
     world.hides.push(new HideSpot(world, kind, mesh));
   }

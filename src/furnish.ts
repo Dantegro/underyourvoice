@@ -1,6 +1,6 @@
-import type { Room, RoomName } from "./house";
+import type { Room, Rooms } from "./house";
 import { doll } from "./decay";
-import { candelabra, chinaCabinet, dressForm, ironBed, laidTable, piano, range, rolls, sewingMachine, stairsToNowhere, stool, trunk } from "./fittings";
+import { candelabra, chinaCabinet, dressForm, ironBed, laidTable, piano, range, rolls, sewingMachine, atticStairs, stool, trunk } from "./fittings";
 import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, drawer, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
 import type { Kit } from "./kit";
 import { ART, MARK, shade } from "./textures";
@@ -27,7 +27,7 @@ const GILT = "#4a3a1d";
 const HEIGHT = 2.7;
 
 /** Fills every room. Anything solid keeps clear of the doors' swing, the switches and the windows. */
-export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
+export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
   const portrait = deal(ART.portraits);
   const landscape = deal(ART.landscapes);
 
@@ -436,7 +436,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     web(room, "maxX", "maxZ");
   }
 
-  {
+  if (rooms["utility room"]) {
     const room = rooms["utility room"];
     const { k, north, east, west } = inside(room);
     for (const [name, x, glass] of [["washer", 1.56, "#15171a"], ["dryer", 2.26, "#2a2c2e"]] as const) {
@@ -509,8 +509,8 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     const { k, north, east, west } = inside(room);
     k.box("cloth", [-0.74, 0, 7.9], [0.02, 0.008, 14.3], "#33211f");
     for (const x of [-0.742, -0.04]) k.box("cloth", [x, 0, 7.898], [x + 0.06, 0.01, 14.302], "#4d4128");
-    // Rising back toward the front of the house, so they're only seen for what they are from beyond them.
-    k.place([0.12, 0, 11.9], Math.PI / 2, () => stairsToNowhere(k, 2.95, room.maxX - 0.12, HEIGHT, OAK));
+    // Rising back toward the front of the house, so they're only seen for what they are from beyond them. The hatch at the top is nailed.
+    k.place([0.12, 0, 11.9], Math.PI / 2, () => atticStairs(k, 2.95, room.maxX - 0.12, HEIGHT, OAK));
     k.place([0.56, 0, 8.95], Math.PI, () => {
       // Cupboard under them. Painted shut.
       k.box("wood", [-0.36, 0.04, 0], [0.36, 1.8, 0.022], shade(OAK, 0.75));
@@ -534,7 +534,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     web(room, "maxX", "minZ");
   }
 
-  {
+  if (rooms["dining room"]) {
     const room = rooms["dining room"];
     const { k, north, east, west } = inside(room);
     k.box("cloth", [3.75, 0, 11.15], [6.05, 0.009, 14.25], "#231a1c");
@@ -597,7 +597,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     web(room, "maxX", "minZ");
   }
 
-  {
+  if (rooms["spare room"]) {
     const room = rooms["spare room"];
     const { k, south, east, west } = inside(room);
     k.box("cloth", [-3.9, 0, 12.5], [-2.3, 0.009, 13.9], "#2f3436");
@@ -621,7 +621,7 @@ export function furnish(rooms: Record<RoomName, Room>, kits: Map<Room, Kit>) {
     web(room, "maxX", "maxZ");
   }
 
-  {
+  if (rooms["sewing room"]) {
     const room = rooms["sewing room"];
     const { k, north, south, east, west } = inside(room);
     k.box("cloth", [-8.5, 0, 11.6], [-6.3, 0.009, 13.7], "#35332b");

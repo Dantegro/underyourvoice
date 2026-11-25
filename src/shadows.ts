@@ -1,5 +1,6 @@
 import { ShadowGenerator, Vector3, type AbstractMesh, type DirectionalLight, type Scene, type SpotLight } from "./babylon";
 import type { Room } from "./house";
+import type { Sight } from "./sight";
 
 /** Walls, floors and ceilings surround a lamp, so they've nothing to cast a shadow on. */
 const SHELL = ["detail-wall", "floor", "ceiling"];
@@ -11,23 +12,27 @@ const stateOf = (meshes: AbstractMesh[], from: number) => meshes.reduce((sum, m)
 function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[]) {
   const shadows = new ShadowGenerator(MAP_SIZE, light);
   shadows.usePercentageCloserFiltering = true;
+  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
   shadows.bias = 0.0005;
   shadows.normalBias = 0.01;
   for (const mesh of casters) shadows.addShadowCaster(mesh, false);
   return shadows.getShadowMap()!;
 }
 
-/** Shadows of what's in reach of the flashlight and in front of it, and none while it's off. */
-export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[]) {
+/** Shadows of what's in reach of the flashlight and in front of it, not behind walls, and none while it's off. */
+export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight) {
   const map = sharp(light, casters);
   const reached: AbstractMesh[] = [];
+  const toward = new Vector3();
   map.getCustomRenderList = (_, list) => {
     reached.length = 0;
     const at = light.getAbsolutePosition();
     const aim = light.getShadowDirection();
     for (const mesh of list ?? []) {
+      // It's held next to the eyes, so it's the same walls that are in the way.
+      if (!sight.couldShow(mesh)) continue;
       const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
-      const toward = centerWorld.subtract(at);
+      centerWorld.subtractToRef(at, toward);
       if (toward.length() - radiusWorld < light.range && Vector3.Dot(toward, aim) > -radiusWorld) reached.push(mesh);
     }
     return reached;
@@ -40,23 +45,30 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
   });
 }
 
-/** Frames between redrawing the moon's shadows while things keep moving, as the swing does in the wind. */
-const MOON_EVERY = 3;
+/** Milliseconds between redrawing the moon's shadows while things keep moving, as the swing does in the wind: it's the whole house. */
+const MOON_EVERY = 90;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
 export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[]) {
   const map = sharp(light, casters);
   map.refreshRate = 0;
+  const movable = casters.filter((m) => !m.isWorldMatrixFrozen);
   let drawn = NaN;
-  let wait = 0;
+  let next = 0;
   scene.onBeforeRenderObservable.add(() => {
-    if (wait-- > 0) return;
-    const state = stateOf(casters, 0);
+    const now = performance.now();
+    if (now < next) return;
+    next = now + MOON_EVERY;
+    const state = stateOf(movable, 0);
     // Drawing it before its shaders have compiled would leave it empty.
     if (state === drawn || !map.isReadyForRendering()) return;
     drawn = state;
-    wait = MOON_EVERY - 1;
     map.resetRefreshCounter();
+  });
+  // How far it has to reach is worked out from everything it's of, for every frame. Once will do: the house stays where it is.
+  map.onAfterUnbindObservable.addOnce(() => {
+    light.autoUpdateExtends = false;
+    light.autoCalcShadowZBounds = false;
   });
 }
 
@@ -64,7 +76,7 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
  * Shadows of what each lamp lights. They're drawn again only when something in the room has moved, or the lamp has, since
  * each takes six passes over the room.
  */
-export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[]) {
+export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[], sight: Sight) {
   const able = new Set(casters.filter((m) => !SHELL.includes(m.name)));
   for (const room of rooms) {
     const { light } = room;
@@ -86,7 +98,7 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
 
     let drawn = NaN;
     scene.onBeforeRenderObservable.add(() => {
-      if (light.intensity === 0) return;
+      if (light.intensity === 0 || !sight.seen.has(room)) return;
       const meshes = inRoom();
       const state = stateOf(meshes, Math.round(light.position.x * 5000) * 31 + Math.round(light.position.z * 5000));
       if (state === drawn) return;

@@ -1,5 +1,5 @@
 import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3, VertexData, type Scene } from "./babylon";
-import type { WindowSpec } from "./house";
+import type { Outline, WindowSpec } from "./house";
 import type { Kit, Vec } from "./kit";
 import { drawTexture, shade } from "./textures";
 
@@ -10,17 +10,17 @@ const GROUND = -0.15;
 const STONE = "#5d5f5a";
 const IRON = "#141517";
 
-/** Where nothing grows: the house, the porch and the path, with a little room around them. */
+/** Where nothing grows, besides the house: the porch and the path, with a little room around them. */
 const BARE = [
-  [-5.5, 7, -0.5, 15.3],
-  [-9.9, -5, 4.1, 15.3],
   [-1.7, 1.7, -2.3, 0],
   [-0.75, 0.75, -10, -2],
   [-30, 30, -13, -9.1],
 ];
 /** The road past the gate, where the car is (`car.ts`). */
 const ROAD = { z: -10.9, halfWidth: 1.9 };
-const isBare = (x: number, z: number) => BARE.some(([x1, x2, z1, z2]) => x > x1 && x < x2 && z > z1 && z < z2);
+const isBare = (outline: Outline, x: number, z: number) =>
+  BARE.some(([x1, x2, z1, z2]) => x > x1 && x < x2 && z > z1 && z < z2) ||
+  Object.values(outline).some((r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3);
 
 /** What stands in the yard, out of reach of the moon's shadows. */
 export function buildYard(k: Kit) {
@@ -105,7 +105,7 @@ export function buildYard(k: Kit) {
 }
 
 /** Shutters beside every window, some hanging by one hinge, and vines up the walls. Close to the house, so they cast shadows. */
-export function buildShutters(k: Kit, windows: WindowSpec[]) {
+export function buildShutters(k: Kit, windows: WindowSpec[], { main, rear, wing }: Outline) {
   for (const spec of windows) {
     const { inward, width, sill, top } = spec;
     k.place([spec.x - inward.x * 0.1, 0, spec.z - inward.z * 0.1], Math.atan2(-inward.x, -inward.z), () => {
@@ -147,15 +147,15 @@ export function buildShutters(k: Kit, windows: WindowSpec[]) {
   };
   for (const start of [-4.9, -4.5]) vine("x", -0.2, -1, start, -5.1, 6.6);
   vine("x", -0.2, -1, 6.4, -5.1, 6.6);
-  vine("z", 6.7, 1, 5.3, -0.1, 14.9);
-  vine("z", 6.7, 1, 11.2, -0.1, 14.9);
-  vine("x", 15, 1, -1.5, -9.5, 6.6);
+  vine("z", 6.7, 1, 5.3, -0.1, main.maxZ - 0.1);
+  if (rear.maxX === main.maxX) vine("z", 6.7, 1, 11.2, -0.1, 14.9);
+  vine("x", 15, 1, rear.minX === -5.2 ? -1.5 : -0.95, rear.minX + 0.1, rear.maxX - 0.1);
   vine("x", 4.4, -1, -9.1, -9.5, -5.3);
-  vine("z", -9.6, -1, 8.6, 4.5, 14.9);
+  vine("z", -9.6, -1, 8.6, 4.5, wing.maxZ - 0.1);
 }
 
 /** Firs, dead trees and long grass, as thin instances of a few meshes each. */
-export function buildPlants(scene: Scene, center: Vector3) {
+export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
   const bark = new StandardMaterial("tree", scene);
   bark.diffuseColor = Color3.White();
   bark.specularColor = Color3.Black();
@@ -204,7 +204,7 @@ export function buildPlants(scene: Scene, center: Vector3) {
     const [x, z] = [rand(-19, 16.5), rand(-10, 24)];
     // Longest against the walls and the fence, where nobody could mow.
     const byWall = Math.min(Math.abs(x + 18.15), Math.abs(x - 15.15), Math.abs(z + 8.65), Math.abs(z - 22.65)) < 0.8;
-    if (isBare(x, z) || (!byWall && Math.random() < 0.35)) continue;
+    if (isBare(outline, x, z) || (!byWall && Math.random() < 0.35)) continue;
     const size = byWall ? rand(0.9, 1.7) : rand(0.4, 1.1);
     places.push(Matrix.Compose(new Vector3(size, size * rand(0.7, 1.4), size), Quaternion.RotationYawPitchRoll(rand(0, 6.3), 0, 0), new Vector3(x, GROUND, z)));
   }

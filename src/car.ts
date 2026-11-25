@@ -139,6 +139,10 @@ export class Car {
     this.light();
   }
 
+  get meshes() {
+    return this.root.getChildMeshes();
+  }
+
   /** Dispatch has seen who they took for the player to it. */
   driveOff() {
     if (this.leavesAt !== null) return;

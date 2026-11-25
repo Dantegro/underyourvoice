@@ -191,7 +191,9 @@ export class Handset {
       // Drawn after the house, so it never pokes into walls.
       mesh.renderingGroupId = 1;
     }
-    this.root.setEnabled(false);
+    // Drawn out of view until the first update. Left until it's raised, its shaders would hold up the game as they compile.
+    this.digits.drawText("", null, 50, "bold 52px monospace", "#9fd06a", "#1c2811");
+    this.root.position.y = -20;
   }
 
   /** How much of the picture the lens leaves at the middle of the sides and the top. */

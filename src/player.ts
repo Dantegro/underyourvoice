@@ -37,6 +37,7 @@ const CARRIED_TREMBLES = 0.018;
 /** Light that comes back off what the beam is on, and fills in the room. */
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
+const along = (ray: Ray) => between(ray.origin, ray.origin.add(ray.direction.scale(ray.length)));
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -236,7 +237,9 @@ export class Player {
   }
 
   private surfaceAimedAt() {
-    const hit = this.world.scene.pickWithRay(this.camera.getForwardRay(REACH), (m) => m.isPickable && blocksSight(m));
+    const ray = this.camera.getForwardRay(REACH);
+    const isNear = along(ray);
+    const hit = this.world.scene.pickWithRay(ray, (m) => m.isPickable && blocksSight(m) && isNear(m));
     const normal = hit?.hit ? hit.getNormal(true) : null;
     return normal && normal.y > 0.7 ? hit!.pickedPoint : null;
   }
@@ -266,14 +269,16 @@ export class Player {
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
 
-    const hit = scene.pickWithRay(this.camera.getForwardRay(REACH))?.pickedMesh;
+    const aim = this.camera.getForwardRay(REACH);
+    const isNear = along(aim);
+    const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && m.isEnabled() && isNear(m))?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     if (this.grip) this.easeDoor(this.grip);
     const label = this.held ? `${this.surfaceAimedAt() ? "Put down" : "Drop"}   [Click] Throw` : this.aimedAt?.label();
     const isEasable = !this.held && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
     const prompt = this.hiding ? this.hiding.prompt : label && `[E] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
-    this.prompt.hidden = !prompt;
-    if (prompt) this.prompt.textContent = prompt;
+    if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
+    if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
 
     if (this.held) {
       const target = this.holdPoint();
@@ -357,7 +362,8 @@ export class Player {
   /** In front of the player, pulled back so it never ends up inside a wall. */
   private holdPoint() {
     const ray = this.camera.getForwardRay(0.95);
-    const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) || m.name === "window");
+    const isNear = along(ray);
+    const hit = this.world.scene.pickWithRay(ray, (m) => (blocksSight(m) || m.name === "window") && isNear(m));
     const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
     const point = this.position.add(ray.direction.scale(distance));
     point.y -= 0.15;
@@ -397,7 +403,9 @@ export class Player {
   private updateBounce(dt: number) {
     let target = 0;
     if (this.flashlight.intensity > 0) {
-      const hit = this.world.scene.pickWithRay(this.camera.getForwardRay(BOUNCE_REACH), blocksSight);
+      const ray = this.camera.getForwardRay(BOUNCE_REACH);
+      const isNear = along(ray);
+      const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
       target = (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit?.hit ? 1 - hit.distance / BOUNCE_REACH : 0);
     }
     this.bounce += (target - this.bounce) * (1 - Math.exp(-dt * 10));

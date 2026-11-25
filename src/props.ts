@@ -211,8 +211,8 @@ export class FrontDoor extends Door {
 /** Seconds the front door stays open for someone who's still on their way to it. */
 const WAITS_FOR_THEM = 8;
 const DARK_WOOD = "#2a1d14";
-/** The floors, in two pieces: one piece for each room would leave seams for things to trip on. */
-const FLOORS = [new BoundingBox(new Vector3(-9.6, -0.6, 4.4), new Vector3(6.7, 0, 15)), new BoundingBox(new Vector3(-5.2, -0.6, -0.2), new Vector3(6.7, 0, 4.4))];
+/** The floors, in a piece for each part of the house: one for each room would leave seams for things to trip on. */
+let floors: BoundingBox[] | undefined;
 /** The ground outside. */
 const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
 /** Anything that comes to rest above this is on the roof. */
@@ -267,7 +267,8 @@ function obstaclesNear(world: World, at: Vector3, within: number) {
   };
   for (const mesh of world.house.solids) if (mesh.name !== "floor") add(mesh.getBoundingInfo().boundingBox);
   for (const window of world.windows) add(window.mesh.getBoundingInfo().boundingBox);
-  for (const box of [...FLOORS, LAWN]) add(box);
+  floors ??= Object.values(world.house.outline).map((r) => new BoundingBox(new Vector3(r.minX, -0.6, r.minZ), new Vector3(r.maxX, 0, r.maxZ)));
+  for (const box of [...floors, LAWN]) add(box);
   for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
   for (const { obstacle } of world.openables) if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle);
   return near;
@@ -569,8 +570,9 @@ export function buildProps(world: World) {
   const { scene } = world;
   const rooms = world.house.rooms;
 
-  const addSwitch = (room: Room, x: number, z: number) =>
-    world.switches.push(new LightSwitch(world, room, new Vector3(x, 1.2, z)));
+  const addSwitch = (room: Room | undefined, x: number, z: number) => {
+    if (room) world.switches.push(new LightSwitch(world, room, new Vector3(x, 1.2, z)));
+  };
   addSwitch(rooms.hallway, -0.98, 1.1);
   addSwitch(rooms["back hall"], -1.5, 5.22);
   addSwitch(rooms.passage, -0.98, 7.45);
@@ -637,24 +639,32 @@ export function buildProps(world: World) {
     k.ball(f, [0.022, 0.02, 0], [0.008, 0.06, 0.045], "#8f8270");
     k.ball(f, [0.022, -0.055, 0], [0.008, 0.08, 0.09], "#3a342c");
   });
-  add("paint tin", "shiny", 2.3, 0.85, 14.4, (k, f) => {
-    k.cylinder(f, [0, -0.09, 0], 0.18, 0.16, "#6f7378");
-    k.cylinder(f, [0, -0.06, 0], 0.11, 0.163, "#7a6a4a");
-    k.cylinder(f, [0, 0.08, 0], 0.012, 0.17, "#8a8c8c");
-  });
-  add("thimble tin", "shiny", -7.75, 0.82, 12.55, (k, f) => {
-    k.cylinder(f, [0, -0.05, 0], 0.08, 0.11, "#5a2a2c", 0.11, 16);
-    k.cylinder(f, [0, 0.03, 0], 0.02, 0.115, "#7a6a4a", 0.115, 16);
-  });
-  add("goblet", "shiny", 4.72, 0.765, 13.1, (k, f) => {
-    k.cylinder(f, [0, -0.08, 0], 0.012, 0.07, "#7a7466");
-    k.cylinder(f, [0, -0.07, 0], 0.07, 0.016, "#7a7466");
-    k.cylinder(f, [0, 0, 0], 0.08, 0.04, "#7a7466", 0.075);
-  });
-  add("bell", "shiny", -4.72, 0.65, 11, (k, f) => {
-    k.cylinder(f, [0, -0.06, 0], 0.07, 0.11, "#6f5c33", 0.06, 16);
-    k.cylinder(f, [0, 0.01, 0], 0.06, 0.02, DARK_WOOD);
-  });
+  if (rooms["utility room"]) {
+    add("paint tin", "shiny", 2.3, 0.85, 14.4, (k, f) => {
+      k.cylinder(f, [0, -0.09, 0], 0.18, 0.16, "#6f7378");
+      k.cylinder(f, [0, -0.06, 0], 0.11, 0.163, "#7a6a4a");
+      k.cylinder(f, [0, 0.08, 0], 0.012, 0.17, "#8a8c8c");
+    });
+  }
+  if (rooms["sewing room"]) {
+    add("thimble tin", "shiny", -7.75, 0.82, 12.55, (k, f) => {
+      k.cylinder(f, [0, -0.05, 0], 0.08, 0.11, "#5a2a2c", 0.11, 16);
+      k.cylinder(f, [0, 0.03, 0], 0.02, 0.115, "#7a6a4a", 0.115, 16);
+    });
+  }
+  if (rooms["dining room"]) {
+    add("goblet", "shiny", 4.72, 0.765, 13.1, (k, f) => {
+      k.cylinder(f, [0, -0.08, 0], 0.012, 0.07, "#7a7466");
+      k.cylinder(f, [0, -0.07, 0], 0.07, 0.016, "#7a7466");
+      k.cylinder(f, [0, 0, 0], 0.08, 0.04, "#7a7466", 0.075);
+    });
+  }
+  if (rooms["spare room"]) {
+    add("bell", "shiny", -4.72, 0.65, 11, (k, f) => {
+      k.cylinder(f, [0, -0.06, 0], 0.07, 0.11, "#6f5c33", 0.06, 16);
+      k.cylinder(f, [0, 0.01, 0], 0.06, 0.02, DARK_WOOD);
+    });
+  }
   add("candlestick", "shiny", -2.8, 0.72, 5.36, (k, f) => {
     k.cylinder(f, [0, -0.12, 0], 0.02, 0.1, "#6f5c33", 0.08);
     k.cylinder(f, [0, -0.1, 0], 0.1, 0.025, "#6f5c33");
