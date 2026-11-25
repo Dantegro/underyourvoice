@@ -173,9 +173,10 @@ export class World {
     if (this.moving.time !== time) {
       const obstacles: Required<Obstacle>[] = [];
       const add = (thing: { isMoving: boolean; obstacle: Obstacle | null }) => {
-        if (!thing.isMoving) return;
         const { obstacle } = thing;
-        if (obstacle?.hinge) obstacles.push({ ...obstacle, hinge: obstacle.hinge });
+        // Its last bit of the way is still a push.
+        if (!obstacle?.hinge || (!thing.isMoving && obstacle.hinge.turning === 0)) return;
+        obstacles.push({ ...obstacle, hinge: obstacle.hinge });
       };
       for (const door of this.doors) add(door);
       add(this.frontDoor);

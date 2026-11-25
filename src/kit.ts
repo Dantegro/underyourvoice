@@ -256,8 +256,8 @@ export class Kit {
     const uvs: number[] = [];
     const shift = [Math.random(), Math.random()];
     for (let i = 0; i < positions.length; i += 3) {
-      // Metres across the face, with u along its longer side for wood grain. Bricks stay level.
-      const [a, b] = [0, 1, 2].filter((axis) => Math.abs(normals[i + axis]) < 0.5).sort((p, q) => (finish === "brick" ? +(p === 1) - +(q === 1) : size[q] - size[p]));
+      // Metres across the face, with u along its longer side for wood grain. Bricks stay level, and shingles along the ridge.
+      const [a, b] = [0, 1, 2].filter((axis) => Math.abs(normals[i + axis]) < 0.5).sort((p, q) => (finish === "brick" ? +(p === 1) - +(q === 1) : finish === "shingle" ? p - q : size[q] - size[p]));
       uvs.push(positions[i + a] + shift[0], positions[i + b] + shift[1]);
     }
     data.uvs = uvs;
@@ -283,6 +283,13 @@ export class Kit {
   /** Upright, standing on `bottom`. */
   cylinder(finish: Finish, bottom: Vec, height: number, diameter: number, color: string, top = diameter, sides = roundness(Math.max(diameter, top))) {
     const data = VertexData.CreateCylinder({ height, diameterBottom: diameter, diameterTop: top, tessellation: sides });
+    const [positions, normals, uvs] = [data.positions as number[], data.normals as number[], data.uvs as number[]];
+    // Metres, with the grain along it.
+    for (let i = 0; i < uvs.length / 2; i++) {
+      const isEnd = Math.abs(normals[i * 3 + 1]) > 0.95;
+      const [around, up] = [uvs[i * 2], uvs[i * 2 + 1]];
+      [uvs[i * 2], uvs[i * 2 + 1]] = isEnd ? [positions[i * 3], positions[i * 3 + 2]] : [up * height, around * Math.PI * Math.max(diameter, top)];
+    }
     this.add(finish, data, [bottom[0], bottom[1] + height / 2, bottom[2]], color);
   }
 

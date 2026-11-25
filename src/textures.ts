@@ -47,6 +47,11 @@ export function blotch(c: Ctx, w: number, x: number, y: number, rx: number, ry: 
   }
 }
 
+/** The same, where what's drawn repeats up and down as well. */
+function mottle(c: Ctx, w: number, h: number, x: number, y: number, rx: number, ry: number, rgb: string, strength: number) {
+  for (const dy of [-h, 0, h]) blotch(c, w, x, y + dy, rx, ry, rgb, strength);
+}
+
 export function speckle(c: Ctx, w: number, h: number, count: number, strength: number, size = 2) {
   for (let i = 0; i < count; i++) {
     c.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${rand(0, strength)})` : `rgba(255,255,255,${rand(0, strength * 0.7)})`;
@@ -164,7 +169,7 @@ export function drawPlanks(base: string): Draw {
       c.fillStyle = "rgba(255,225,180,0.07)";
       c.fillRect(0, top + 2.5, w, 1.5);
     }
-    for (let i = 0; i < 11; i++) blotch(c, w, rand(0, w), rand(0, h), rand(50, 200), rand(50, 200), "10,7,4", rand(0.1, 0.35));
+    for (let i = 0; i < 11; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(50, 200), rand(50, 200), "10,7,4", rand(0.1, 0.35));
     // Scuffed.
     for (let i = 0; i < 26; i++) {
       c.strokeStyle = `rgba(${pick(["210,190,150", "12,8,5"])},${rand(0.03, 0.14)})`;
@@ -216,7 +221,7 @@ export function drawFloorTiles(count: number, a: string, b: string): Draw {
       }
     }
     for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(60, 260), 1.6, "rgba(10,8,6,0.7)");
-    for (let i = 0; i < 14; i++) blotch(c, w, rand(0, w), rand(0, h), rand(40, 190), rand(40, 190), "20,15,8", rand(0.1, 0.4));
+    for (let i = 0; i < 14; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(40, 190), rand(40, 190), "20,15,8", rand(0.1, 0.4));
     speckle(c, w, h, 4000, 0.18);
   };
 }
@@ -225,7 +230,7 @@ export function drawConcrete(base: string): Draw {
   return (c, w, h) => {
     c.fillStyle = base;
     c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 30; i++) blotch(c, w, rand(0, w), rand(0, h), rand(40, 220), rand(40, 220), pick(["0,0,0", "160,150,130"]), rand(0.04, 0.2));
+    for (let i = 0; i < 30; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(40, 220), rand(40, 220), pick(["0,0,0", "160,150,130"]), rand(0.04, 0.2));
     for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(120, 420), 2, "rgba(0,0,0,0.6)");
     speckle(c, w, h, 12000, 0.22);
   };
@@ -304,22 +309,25 @@ export function drawShingles(c: Ctx, w: number, h: number) {
   c.fillRect(0, 0, w, h);
   const rows = 16;
   for (let row = 0; row < rows; row++) {
-    for (let i = -1; i < 12; i++) {
+    for (let i = 0; i < 12; i++) {
       const [x, y, tall] = [(i + (row % 2 ? 0.5 : 0)) * (w / 12) + 1, (row * h) / rows + 2, h / rows - 2 + rand(-3, 2)];
-      c.fillStyle = shade("#3c3d42", rand(0.55, 1.15));
-      c.fillRect(x, y, w / 12 - 2, tall);
-      c.fillStyle = "rgba(255,255,255,0.06)";
-      c.fillRect(x, y + tall - 3, w / 12 - 2, 1.5);
-      c.fillStyle = "rgba(0,0,0,0.3)";
-      c.fillRect(x, y, w / 12 - 2, 4);
-      if (Math.random() < 0.05) {
+      const [tone, isGone] = [shade("#3c3d42", rand(0.55, 1.15)), Math.random() < 0.05];
+      // What goes past one end comes in at the other.
+      for (const dx of x + w / 12 > w ? [0, -w] : [0]) {
+        c.fillStyle = tone;
+        c.fillRect(x + dx, y, w / 12 - 2, tall);
+        c.fillStyle = "rgba(255,255,255,0.06)";
+        c.fillRect(x + dx, y + tall - 3, w / 12 - 2, 1.5);
+        c.fillStyle = "rgba(0,0,0,0.3)";
+        c.fillRect(x + dx, y, w / 12 - 2, 4);
+        if (!isGone) continue;
         c.fillStyle = "#0b0b0d";
-        c.fillRect(x, y, w / 12 - 2, tall);
+        c.fillRect(x + dx, y, w / 12 - 2, tall);
       }
     }
   }
   // Moss, where the water sits.
-  for (let i = 0; i < 20; i++) blotch(c, w, rand(0, w), rand(0, h), rand(8, 40), rand(5, 18), pick(["38,46,24", "28,34,20", "14,14,16"]), rand(0.3, 0.7));
+  for (let i = 0; i < 20; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(8, 40), rand(5, 18), pick(["38,46,24", "28,34,20", "14,14,16"]), rand(0.3, 0.7));
   speckle(c, w, h, 4000, 0.25);
 }
 
@@ -328,25 +336,30 @@ export function drawBricks(c: Ctx, w: number, h: number) {
   c.fillRect(0, 0, w, h);
   const rows = 14;
   for (let row = 0; row < rows; row++) {
-    for (let i = -1; i < 5; i++) {
+    for (let i = 0; i < 5; i++) {
       const [x, y, bw, bh] = [(i + (row % 2 ? 0.5 : 0)) * (w / 5) + 3, (row * h) / rows + 3, w / 5 - 6, h / rows - 6];
+      // What goes past one end comes in at the other.
+      const places = x + bw > w ? [0, -w] : [0];
       const tone = shade(pick(["#6b4236", "#6b4236", "#5a3a34", "#74503e"]), rand(0.55, 1.1));
       const g = c.createLinearGradient(0, y, 0, y + bh);
       g.addColorStop(0, shade(tone, 1.14));
       g.addColorStop(0.7, tone);
       g.addColorStop(1, shade(tone, 0.7));
       c.fillStyle = g;
-      c.beginPath();
-      c.roundRect(x, y, bw, bh, 4);
-      c.fill();
+      for (const dx of places) {
+        c.beginPath();
+        c.roundRect(x + dx, y, bw, bh, 4);
+        c.fill();
+      }
       for (let k = 0; k < 7; k++) {
         c.fillStyle = `rgba(${pick(["0,0,0", "190,150,120"])},${rand(0.06, 0.25)})`;
-        c.fillRect(x + rand(0, bw - 6), y + rand(0, bh - 4), rand(2, 12), rand(1, 5));
+        const [px, py, pw, ph] = [x + rand(0, bw - 6), y + rand(0, bh - 4), rand(2, 12), rand(1, 5)];
+        for (const dx of places) c.fillRect(px + dx, py, pw, ph);
       }
       if (Math.random() < 0.12) crack(c, x + rand(0, bw), y + rand(0, bh), rand(0, 6), rand(20, 60), 1, "rgba(10,8,6,0.8)");
     }
   }
-  for (let i = 0; i < 6; i++) blotch(c, w, rand(0, w), rand(0, h), rand(40, 140), rand(40, 140), "0,0,0", 0.4);
+  for (let i = 0; i < 6; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(40, 140), rand(40, 140), "0,0,0", 0.4);
   speckle(c, w, h, 5000, 0.25);
 }
 
@@ -386,7 +399,7 @@ export function drawGrain(c: Ctx, w: number, h: number) {
     const [x, y] = [rand(0, w), rand(40, h - 40)];
     for (let r = 5; r > 0; r--) blotch(c, w, x, y, r * rand(5, 8), r * rand(3, 4.5), "0,0,0", 0.16);
   }
-  for (let i = 0; i < 10; i++) blotch(c, w, rand(0, w), rand(0, h), rand(40, 180), rand(16, 80), "0,0,0", rand(0.08, 0.3));
+  for (let i = 0; i < 10; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(40, 180), rand(16, 80), "0,0,0", rand(0.08, 0.3));
   // Pores.
   for (let i = 0; i < 5200; i++) {
     c.fillStyle = `rgba(0,0,0,${rand(0.08, 0.3)})`;
@@ -399,7 +412,7 @@ export function drawGrain(c: Ctx, w: number, h: number) {
 export function drawWear(c: Ctx, w: number, h: number) {
   c.fillStyle = "#e6e6e6";
   c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i++) blotch(c, w, rand(0, w), rand(0, h), rand(15, 90), rand(15, 90), "0,0,0", rand(0.03, 0.2));
+  for (let i = 0; i < 40; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(15, 90), rand(15, 90), "0,0,0", rand(0.03, 0.2));
   speckle(c, w, h, 6000, 0.22);
 }
 

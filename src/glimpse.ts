@@ -1,5 +1,6 @@
 import { Vector3 } from "./babylon";
 import { ALL, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
+import { rightOf } from "./emerge";
 import type { Link, Room } from "./house";
 import type { World } from "./world";
 
@@ -16,8 +17,9 @@ const HITCHES = 2.3;
 const HALTS_CHANCE = 0.3;
 const HALTS_FOR = 0.22;
 const CROSSING_GONE = 4.5;
-/** How far its neck bends, looking back. */
-const HALT_CRANE = 0.5;
+/** How far its neck turns, looking back, and how fast, per second. */
+const HALT_TURN = 1.35;
+const HALT_TURNS = 22;
 
 const PEEK_LEAN = 0.25;
 const PEEK_CRANE = 0.45;
@@ -127,7 +129,7 @@ export class Peek implements Glimpse {
     figure.root.position.copyFrom(feet);
     figure.face(opening.inward.scale(-1));
     const edge = at(opening, opening.inward.scale(0.04), opening.along, side * (opening.link.width / 2 - 0.02), feet.y + 1.05);
-    figure.holdEdge(edge, opening.inward);
+    figure.holdEdge(edge, opening.inward.scale(-1));
     this.tip();
     figure.show({ tail: ALL });
   }
@@ -195,6 +197,7 @@ export class Crossing implements Glimpse {
   private direction: Vector3;
   private speed = CROSSING_SPEED[0] + Math.random() * (CROSSING_SPEED[1] - CROSSING_SPEED[0]);
   private isLookingBack = false;
+  private turned = 0;
   private halting = Math.random() < HALTS_CHANCE ? HALTS_FOR : 0;
 
   constructor(
@@ -230,15 +233,16 @@ export class Crossing implements Glimpse {
       this.halting -= dt;
       if (this.halting <= 0) this.speed = CROSSING_GONE;
       const { figure, world } = this;
-      figure.face(world.player.position.subtract(figure.root.position));
-      figure.pose(0, HALT_CRANE);
+      const to = world.player.position.subtract(figure.root.position);
+      const turn = Math.atan2(Vector3.Dot(to, rightOf(this.direction)), Vector3.Dot(to, this.direction));
+      this.turned += (Math.max(-HALT_TURN, Math.min(HALT_TURN, turn)) - this.turned) * (1 - Math.exp(-HALT_TURNS * dt));
+      figure.pose(0, 0, this.turned, 0);
       this.isLookingBack = true;
       return true;
     }
     // It may have been left looking back.
     if (this.isLookingBack) {
       this.isLookingBack = false;
-      this.figure.face(this.direction);
       this.figure.pose();
     }
     this.gone += this.speed * (1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;

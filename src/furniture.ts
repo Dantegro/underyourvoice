@@ -161,11 +161,12 @@ export function books(k: Kit, from: number, to: number, y: number, depth: number
     }
     const thick = rand(0.02, 0.05);
     const height = Math.min(room - 0.03, rand(0.17, 0.29));
-    const lean = Math.random() < 0.07 ? rand(0.1, 0.22) : 0;
+    // Against what's before it, its foot further along. At the end there's no room to.
+    const lean = Math.random() < 0.07 && x + 0.12 < to ? rand(0.1, 0.22) : 0;
     const color = shade(pick(BOOKS), rand(0.7, 1.2));
     const front = rand(-0.02, 0);
     const bands = Math.random() < 0.45 ? pick([[0.14, 0.8], [0.1, 0.16, 0.84], [0.2, 0.5, 0.8]]) : [];
-    k.place([x, y, depth], 0, () => {
+    k.place([x + Math.sin(lean) * height, y, depth], 0, () => {
       k.box("matte", [0, 0, rand(-0.165, -0.155)], [thick, height, front], color);
       for (const at of bands) k.box("shiny", [0.001, height * at, front - 0.004], [thick - 0.001, height * at + 0.005, front + 0.001], "#7d6531");
     }, 0, lean);
@@ -227,7 +228,8 @@ export function table(k: Kit, name: string, width: number, depth: number, height
 export function chair(k: Kit, color: string, solid = true) {
   if (solid) {
     k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.47, 0.21]);
-    k.solid("chair", [-0.21, 0.47, -0.21], [0.21, 0.95, -0.17]);
+    // In pieces, since solids are square to the house: the box around all of a turned one would take up the seat.
+    for (let i = 0; i < 4; i++) k.solid("chair", [-0.21 + i * 0.105, 0.47, -0.21], [-0.105 + i * 0.105, 0.95, -0.17]);
   }
   k.box("wood", [-0.21, 0.43, -0.21], [0.21, 0.465, 0.21], color);
   k.box("wood", [-0.185, 0.395, -0.185], [0.185, 0.435, 0.185], shade(color, 0.8));
@@ -315,7 +317,7 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
   k.box("wood", [-w + 0.002, 0.5, 0.015], [w - 0.002, 1.1, 0.05], "#3d2a1e");
   k.box("wood", [-w, 1.08, 0], [w, 1.15, 0.065], "#4a3425");
   k.box("wood", [-w + 0.002, 0.3, length - 0.05], [w - 0.002, 0.68, length - 0.02], "#3d2a1e");
-  for (const x of [-w, w - 0.03]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.05], "#3d2a1e");
+  for (const x of [-w, w - 0.03]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.054], "#3d2a1e");
   k.box("cloth", [-w + 0.03, 0.28, 0.06], [w - 0.03, height, length - 0.06], "#8f8873");
   // Covers thrown back, showing the sheet and what's on it.
   k.flat("mark", MARK.stain, [0.1, height + 0.004, length * 0.3], 0.7, 0.5);
@@ -442,7 +444,7 @@ export function coat(k: Kit, x: number, top: number, length: number, color: stri
     const hem = top - length;
     k.drape([[top + 0.02, 0.035, 0.03, 0], [top - 0.02, 0.075, 0.05, 0.002], [top - 0.055, 0.15, 0.06, 0.002], [top - 0.1, 0.188, 0.07, 0.003], [top - 0.2, 0.192, 0.078, 0.006], [top - length * 0.5, 0.165, 0.08, 0.012], [hem + 0.1, 0.2, 0.09, 0.02], [hem, 0.205, 0.092, 0.024]], color, 7);
     // Collar, the edge it's fastened by, and buttons.
-    k.place([0, top - 0.03, 0.045], 0, () => k.polygon("cloth", [[-0.07, 0.07], [0.07, 0.07], [0.115, -0.05], [0.02, -0.2], [-0.02, -0.2], [-0.115, -0.05]], shade(color, 1.25)), 0.22);
+    k.place([0, top - 0.03, 0.045], 0, () => k.polygon("cloth", [[-0.115, -0.05], [-0.02, -0.2], [0.02, -0.2], [0.115, -0.05], [0.07, 0.07], [-0.07, 0.07]], shade(color, 1.25)), 0.22);
     k.box("cloth", [-0.006, hem + 0.02, 0.084], [0.006, top - 0.24, 0.098], shade(color, 0.45));
     for (let i = 0; i < 4; i++) k.ball("shiny", [0.032, top - 0.32 - i * 0.12, 0.093], [0.022, 0.022, 0.01], shade(color, 0.5));
     for (const side of [-1, 1]) {

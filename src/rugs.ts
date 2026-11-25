@@ -82,11 +82,14 @@ function knot(style: RugStyle, i: number, j: number, across: number, down: numbe
 }
 
 /** How worn it is there, 0..1: by the years, feet along the middle, and moths. */
-function wear(across: number, down: number) {
+function wear(across: number, down: number, repeats: boolean) {
   const spots = Array.from({ length: 9 }, () => [rand(0, across), rand(0, down), rand(4, 20), rand(0.3, 0.9)]);
   return (i: number, j: number) => {
     let worn = 0.12 + 0.16 * Math.exp(-(((i - across / 2) / (across * 0.2)) ** 2));
-    for (const [x, y, r, strength] of spots) worn = Math.max(worn, strength * (1 - Math.hypot(i - x, j - y) / r));
+    for (const [x, y, r, strength] of spots) {
+      const off = Math.abs(j - y);
+      worn = Math.max(worn, strength * (1 - Math.hypot(i - x, repeats ? Math.min(off, down - off) : off) / r));
+    }
     return worn;
   };
 }
@@ -97,7 +100,7 @@ export function drawRugs(c: Ctx, w: number, h: number) {
   (Object.keys(RUG) as RugStyle[]).forEach((style) => {
     const colors = PALETTES[style];
     const parts = Object.fromEntries(Object.entries(colors).map(([name, hex]) => [name, [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))])) as Record<keyof Palette, number[]>;
-    const worn = wear(ACROSS, DOWN);
+    const worn = wear(ACROSS, DOWN, style === "runner");
     // Three pixels to a knot, with its shadow along the bottom.
     const size = 3;
     const small = new OffscreenCanvas(ACROSS * size, DOWN * size).getContext("2d") as unknown as Ctx;
@@ -135,11 +138,15 @@ export function drawRugs(c: Ctx, w: number, h: number) {
     c.drawImage(small.canvas, 0, 0, EACH, h);
     for (let i = 0; i < 14; i++) {
       const [x, y, r] = [rand(0, EACH), rand(0, h), rand(20, 130)];
-      const g = c.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(${pick(["14,8,6", "24,10,8", "10,9,7"])},${rand(0.15, 0.45)})`);
-      g.addColorStop(1, "rgba(12,8,6,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, EACH, h);
+      const dark = `rgba(${pick(["14,8,6", "24,10,8", "10,9,7"])},${rand(0.15, 0.45)})`;
+      // A runner repeats, so what goes past one end of it comes in at the other.
+      for (const dy of style === "runner" ? [-h, 0, h] : [0]) {
+        const g = c.createRadialGradient(x, y + dy, 0, x, y + dy, r);
+        g.addColorStop(0, dark);
+        g.addColorStop(1, "rgba(12,8,6,0)");
+        c.fillStyle = g;
+        c.fillRect(0, 0, EACH, h);
+      }
     }
     c.restore();
   });

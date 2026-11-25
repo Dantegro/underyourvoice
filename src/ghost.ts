@@ -132,6 +132,8 @@ const WARNING = 3;
 const WARNING_HOLDS = 4;
 /** Seconds it waits in a place to hide. */
 const LIES_IN_WAIT = 75;
+/** How far in from the side of a bed it lies. */
+const BED_EDGE = 0.32;
 /** How loud something has to be to it, 0..1, for it to know it isn't alone. */
 const NOT_ALONE = 0.1;
 /** How often it answers when they call and dispatch isn't there. */
@@ -851,8 +853,15 @@ export class Ghost {
     this.waiting = null;
     this.agitation = Math.max(0, this.agitation - 0.3);
     this.world.hold.add("found");
-    const { x, y, z } = spot.eye;
-    const at = new Vector3(x, spot.kind === "bed" ? y - HEAD_HEIGHT : 0, z);
+    const at = new Vector3(spot.eye.x, 0, spot.eye.z);
+    if (spot.kind === "bed") {
+      // At the edge they've come to, or the mattress would hide it.
+      const { minimumWorld: min, maximumWorld: max } = spot.mesh.getBoundingInfo().boundingBox;
+      const { position } = this.world.player;
+      at.x = Math.min(max.x - BED_EDGE, Math.max(min.x + BED_EDGE, position.x));
+      at.y = spot.eye.y - HEAD_HEIGHT;
+      at.z = Math.min(max.z - BED_EDGE, Math.max(min.z + BED_EDGE, position.z));
+    }
     this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume, true));
     this.position.set(spot.front.x, 0, spot.front.z);
     return true;
@@ -1062,8 +1071,9 @@ export class Ghost {
   private lightFigure() {
     const { camera, player } = this.world;
     const at = this.figure.head;
-    const lamp = this.world.isIndoors(at) ? this.world.roomAt(at).shining * 0.7 : 0.35;
-    this.figure.lit = player.isLighting(at) ? 1 : Math.max(lamp, Math.min(1, 2 * camera.light));
+    const lamp = this.world.isIndoors(at) ? this.world.roomAt(at).shining * 0.7 : Math.min(1, 0.35 + this.world.weather.flash);
+    const beam = player.isLighting(at) ? Math.min(1, player.flicker.level) : 0;
+    this.figure.lit = Math.max(beam, lamp, Math.min(1, 2 * camera.light));
   }
 
   private updateShade(dt: number) {

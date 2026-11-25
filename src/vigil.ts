@@ -21,6 +21,8 @@ const BOWED = 0.55;
 /** Seconds it looks back for, once it knows. */
 const LOOKS = 0.85;
 const NECK = 1.2;
+/** Seconds it takes to raise its head and look around. */
+const RAISES = 0.25;
 /** Seconds since it was last seen that they'd still know which room it went into. */
 const FOLLOWED = 2.5;
 
@@ -61,7 +63,7 @@ export class Vigil implements Glimpse {
     private path: Vector3[],
   ) {
     figure.root.position.copyFrom(ghost.position);
-    figure.pose(0, BOWED);
+    figure.pose(0, 0, 0, BOWED);
     figure.show({ tail: FROM_GROUND, firm: FIRM });
     figure.fade(0);
     figure.eyesOpen = 0;
@@ -108,7 +110,8 @@ export class Vigil implements Glimpse {
       this.lookedBack += dt;
       const toThem = Math.atan2(player.position.x - ghost.position.x, player.position.z - ghost.position.z) - figure.root.rotation.y;
       const turn = Math.atan2(Math.sin(toThem), Math.cos(toThem));
-      figure.pose(0, 0, Math.max(-NECK, Math.min(NECK, turn)));
+      const raised = Math.min(1, this.lookedBack / RAISES);
+      figure.pose(0, 0, Math.max(-NECK, Math.min(NECK, turn)) * raised, BOWED * (1 - raised));
       figure.eyesOpen = 1;
       if (this.lookedBack < LOOKS) return true;
       player.flicker.start(0.1, 0.4);

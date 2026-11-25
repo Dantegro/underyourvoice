@@ -21,6 +21,8 @@ const REACH = 0.08;
 /** Where the button at its side is, and how far that goes in. */
 const BUTTON = -0.0415;
 const PRESSES = 0.003;
+/** Seconds between one moment of a bad signal and the next. */
+const NOISE_EVERY = 0.033;
 const WRIST_AT = new Vector3(-0.022, -0.117, 0.03);
 
 /** Each finger: how high it comes around the side, how thick it is, where on the front its tip is, and how much it slopes down to there. From the first. */
@@ -58,6 +60,8 @@ export class Handset {
   private light: DirectionalLight;
   private fill: DirectionalLight;
   private led: StandardMaterial;
+  private noise = [0.5, 0.5, 0.5, 0.5];
+  private nextNoise = 0;
   private screen: StandardMaterial;
   private button: Mesh;
   private palm: Mesh;
@@ -146,19 +150,25 @@ export class Handset {
     const halfWidth = fullHeight * this.visible.x * this.scene.getEngine().getAspectRatio(this.camera);
     // Half the width of the subtitles, as #comms in index.html sets it.
     const subtitles = Math.min(320, window.innerWidth * 0.32) * (halfHeight / (window.innerHeight / 2));
+    // As fast however many frames are drawn.
+    if (this.time >= this.nextNoise) {
+      this.nextNoise = this.time + NOISE_EVERY;
+      this.noise = [0, 1, 2, 3].map(() => Math.random());
+    }
+    const [aside, up, breaks, weak] = this.noise;
     // Brought toward the mouth to talk, and jittery when the signal is.
     const jitter = state.interference * 0.0015;
     this.root.position.set(
-      Math.max(-subtitles - REACH, 0.04 - halfWidth) + this.press * 0.01 + state.tremor.x * TREMBLES + (Math.random() - 0.5) * jitter,
-      -halfHeight + HEIGHT - DROP * (1 - this.raised) + this.press * 0.02 + Math.sin(this.time * 1.4) * 0.0015 + state.tremor.y * TREMBLES + (Math.random() - 0.5) * jitter,
+      Math.max(-subtitles - REACH, 0.04 - halfWidth) + this.press * 0.01 + state.tremor.x * TREMBLES + (aside - 0.5) * jitter,
+      -halfHeight + HEIGHT - DROP * (1 - this.raised) + this.press * 0.02 + Math.sin(this.time * 1.4) * 0.0015 + state.tremor.y * TREMBLES + (up - 0.5) * jitter,
       DISTANCE - this.press * 0.03,
     );
     this.root.rotation.set(HELD.x + state.tremor.y * TREMBLES_TURNING, HELD.y, HELD.z + state.tremor.x * TREMBLES_TURNING);
     this.button.position.x = BUTTON + this.press * PRESSES;
     this.bendThumb();
 
-    const breakingUp = state.interference > 0.2 && Math.random() < 0.35 + 0.4 * state.interference;
-    const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (Math.random() < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
+    const breakingUp = state.interference > 0.2 && breaks < 0.35 + 0.4 * state.interference;
+    const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (weak < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
     this.led.emissiveColor = Color3.FromHexString(color);
     this.readout.isVisible = !breakingUp && !state.off;
     if (state.clock !== this.shown) {

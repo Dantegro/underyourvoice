@@ -669,7 +669,8 @@ const SCENES: ((c: Ctx, n: ReturnType<typeof noise>) => void)[] = [
     soft(c, moon[0], moon[1], 0.16, 0.16, [206, 204, 178], 0.5);
     c.fillStyle = "#e2dcc0";
     c.beginPath();
-    c.arc(moon[0] * CELL, moon[1] * CELL, 0.042 * CELL, 0, 7);
+    // Round once it's in its frame, which is wider.
+    c.ellipse(moon[0] * CELL, moon[1] * CELL, 0.03 * CELL, 0.042 * CELL, 0, 0, 7);
     c.fill();
     c.fillStyle = "#0b100f";
     c.beginPath();

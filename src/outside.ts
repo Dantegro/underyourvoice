@@ -63,14 +63,6 @@ export function buildOutside(scene: Scene, outline: Outline) {
   // Without this its shadows use the camera's range, which is far too deep to be precise.
   light.autoCalcShadowZBounds = true;
 
-  const moon = MeshBuilder.CreateSphere("moon", { diameter: 4 }, scene);
-  moon.position = CENTER.subtract(direction.scale(80));
-  const glow = material("moon", "#000000");
-  glow.emissiveColor = Color3.FromHexString("#c9d2e0");
-  glow.disableLighting = true;
-  moon.material = glow;
-  moon.isPickable = false;
-  moon.applyFog = false;
-
+  // The moon itself is in the sky (`weather.ts`), where clouds go over it.
   return light;
 }

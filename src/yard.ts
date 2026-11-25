@@ -213,6 +213,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
   }))!;
   tuft.setVerticesData("normal", Array.from({ length: tuft.getTotalVertices() }, () => [0, 1, 0]).flat());
   tuft.material = blades;
+  tuft.receiveShadows = true;
   tuft.isPickable = false;
   const places: Matrix[] = [];
   while (places.length < 1650) {

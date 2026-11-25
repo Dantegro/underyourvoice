@@ -100,6 +100,9 @@ export class Radio implements Interactable {
     this.mesh.position.copyFrom(position);
     paint(world, this.mesh, "#3b2f2a");
     world.roomAt(position).light.includedOnlyMeshes.push(this.mesh);
+    // Loose things land on it.
+    this.mesh.computeWorldMatrix(true);
+    world.house.solids.push(this.mesh);
     const front = new Kit(world.scene, world.house.finishes);
     front.box("cloth", [-0.18, -0.09, 0.08], [0.02, 0.09, 0.086], "#4a3d2c");
     front.picture("art", ART.dial, [0.11, 0.03, 0.084], 0.13, 0.09);
@@ -328,6 +331,7 @@ export class Item implements Interactable {
   private nextKnock = 0;
   private rolled = 0;
   /** Where the hand was, and how fast it's going, while it's carried. */
+  private hand: Vector3 | null = null;
   private readonly swung = new Vector3();
 
   constructor(
@@ -380,16 +384,19 @@ export class Item implements Interactable {
   pickUp() {
     this.held = true;
     this.mesh.isPickable = false;
+    this.hand = null;
     this.swung.setAll(0);
   }
 
   /** Carried: it follows the hand, turns upright the way they face, and swings as they move. */
   carry(to: Vector3, yaw: number, dt: number) {
     const { position } = this.mesh;
-    const before = position.clone();
     // Heavier things lag.
     Vector3.LerpToRef(position, to, 1 - Math.exp((-15 * dt) / (0.8 + 0.4 * this.kind.mass)), position);
-    Vector3.LerpToRef(this.swung, position.subtract(before).scaleInPlace(1 / Math.max(0.001, dt)), 1 - Math.exp(-10 * dt), this.swung);
+    // The hand's, and not its own: dropped on its way up, it would be flung.
+    const going = to.subtract(this.hand ?? to).scaleInPlace(1 / Math.max(0.001, dt));
+    this.hand = to.clone();
+    Vector3.LerpToRef(this.swung, going, 1 - Math.exp(-10 * dt), this.swung);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     const lean = (v: number) => Math.max(-0.5, Math.min(0.5, v * 0.12));
     const upright = Quaternion.RotationYawPitchRoll(yaw, lean(-this.swung.x * sin - this.swung.z * cos), lean(this.swung.x * cos - this.swung.z * sin));
@@ -452,7 +459,7 @@ export class Item implements Interactable {
     if (this.broken) return;
     if (this.held) return this.updateLighting();
     this.underfoot();
-    if (this.resting && this.isSwept()) this.wake(false);
+    if (this.resting && this.isSwept(dt)) this.wake(false);
     if (this.resting) return;
     const { body, mesh } = this;
     this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(body, dt)));
@@ -469,14 +476,21 @@ export class Item implements Interactable {
   }
 
   /** A door is swinging into it. */
-  private isSwept() {
+  private isSwept(dt: number) {
     const { position: p } = this.mesh;
     const r = this.body.reach + 0.02;
     return this.world.swinging.some(({ min, max, hinge }) => {
-      const [sin, cos] = [Math.sin(hinge.angle), Math.cos(hinge.angle)];
       const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
-      const [across, along] = [x * cos - z * sin, x * sin + z * cos];
-      return across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && along > min.z - r && along < max.z + r;
+      // All of the way it has just come, which for a slam is a long one.
+      const came = hinge.turning * dt;
+      const looks = Math.max(1, Math.ceil(Math.abs(came) / 0.1));
+      for (let i = 0; i < looks; i++) {
+        const angle = hinge.angle - (came * i) / looks;
+        const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+        const [across, along] = [x * cos - z * sin, x * sin + z * cos];
+        if (across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && along > min.z - r && along < max.z + r) return true;
+      }
+      return false;
     });
   }
 

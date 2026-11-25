@@ -254,7 +254,7 @@ export function relief(c: CanvasRenderingContext2D, w: number, h: number, streng
   const height = (x: number, y: number) => heights[((x + w) % w) + ((y + h) % h) * w];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const [dx, dy] = [(height(x - 1, y) - height(x + 1, y)) * strength, (height(x, y + 1) - height(x, y - 1)) * strength];
+      const [dx, dy] = [(height(x + 1, y) - height(x - 1, y)) * strength, (height(x, y - 1) - height(x, y + 1)) * strength];
       const length = Math.hypot(dx, dy, 1);
       const i = (x + y * w) * 4;
       data[i] = 127.5 + (127.5 * dx) / length;

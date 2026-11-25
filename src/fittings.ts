@@ -300,7 +300,7 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
     // A rod to keep the carpet down.
     k.rod("shiny", [x - 0.012, y - rise + 0.014, width * 0.26], [x - 0.012, y - rise + 0.014, width * 0.8], 0.013, "#6f5c33", 0.013, 6);
   }
-  k.box("wood", [length - 0.04, 0, 0.02], [length, top - 0.02, width], shade(color, 0.6));
+  k.box("wood", [length - 0.04, 0, 0.042], [length, top - 0.02, width], shade(color, 0.6));
   turned(k, [-0.04, 0, 0.05], 0.36, 0.1, shade(color, 0.8));
   k.box("wood", [-0.095, 0, -0.005], [0.015, 0.2, 0.105], shade(color, 0.75));
   k.lathe("wood", [-0.04, 0.36, 0.05], [[0, 0.1], [0.02, 0.124], [0.04, 0.07], [0.1, 0.066], [0.3, 0.1], [0.42, 0.086], [0.52, 0.06], [0.55, 0.1], [0.57, 0.11], [0.59, 0.07]], shade(color, 0.85), 18);
@@ -362,7 +362,7 @@ export function chinaCabinet(k: Kit, width: number, color: string) {
       own.ball("shiny", [x < 0 ? w - 0.12 : 0.04, 0.37, 0.015], 0.03, BRASS);
     });
   }
-  k.box("wood", [-w, 0.8, 0], [w, 2, 0.015], shade(color, 0.55));
+  k.box("wood", [-w + 0.002, 0.8, 0], [w - 0.002, 2, 0.015], shade(color, 0.55));
   for (const x of [-w, w - 0.035]) k.box("wood", [x, 0.8, 0], [x + 0.035, 2, 0.36], color);
   k.box("wood", [-w - 0.03, 2.02, 0], [w + 0.03, 2.05, 0.43], shade(color, 1.1));
   k.box("wood", [-w - 0.015, 1.98, 0], [w + 0.015, 2.02, 0.4], shade(color, 0.9));

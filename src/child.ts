@@ -3,7 +3,7 @@ import type { Ghost } from "./ghost";
 import type { Thing } from "./guise";
 import type { HideSpot } from "./hide";
 import type { Room, RoomName } from "./house";
-import { Runner } from "./runner";
+import { Runner, RUNS_AT } from "./runner";
 import { shuffled, vary } from "./vary";
 import type { Interactable, World } from "./world";
 
@@ -51,7 +51,6 @@ const STIRS = [24, 60];
 const STIRS_WITHIN = 11;
 const NOTED = 0.55;
 /** Metres a second, and to a step. */
-const RUNS_AT = 3;
 const STEP = 0.42;
 /** How far behind them they keep, with hold of their coat, and how long they can keep up with somebody running. */
 const BEHIND = 0.7;

@@ -80,8 +80,7 @@ export function buildDust(scene: Scene, world: World, torch: () => { at: Vector3
     effect.setVector3("aim", aim);
     // Thicker in fog, and washed out of the air by rain.
     effect.setFloat("power", power * (world.isIndoors(camera.globalPosition) ? 1 : world.weather.kind === "fog" ? 1.6 : 0.25));
-    const { room } = world.player;
-    effect.setFloat("lit", world.isIndoors(camera.globalPosition) && room.lit ? room.flicker.level : 0);
+    effect.setFloat("lit", world.isIndoors(camera.globalPosition) ? world.player.room.shining : 0);
     effect.setFloat("time", world.clock.time);
   });
 }

@@ -186,7 +186,7 @@ if (hasCorners) {
   corners.radius = 0.9;
   corners.totalStrength = 0.95;
   corners.base = 0.05;
-  corners.samples = 12;
+  corners.samples = 16; // with fewer, its shader reads past the end of them
   corners.maxZ = 18;
   corners.minZAspect = 0.4;
   // The cheap one leaves smudges on plain walls.

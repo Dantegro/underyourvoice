@@ -59,7 +59,7 @@ const ARM: Along[] = [
   [0.015, -0.008, 0, 0.056],
   [-0.06, -0.024, 0.062, 0.056],
   [-0.13, -0.08, 0.13, 0.054],
-  [-0.21, -0.17, 0.2, 0.052],
+  [-0.26, -0.235, 0.235, 0.05],
 ];
 /** A jumper too big for them, over the heel of the hand, turned in at its end. How thick it is at each. */
 const CUFF: Along[] = [
@@ -267,7 +267,7 @@ function skinAt(p: Vector3, fingers: Field[]): Shade {
 
 /** The sleeve is bunched toward where it's held, and hangs in long folds away from there. */
 function creases(along: number, a: number) {
-  const held = Math.exp(-(((along - 0.55) / 0.11) ** 2));
+  const held = Math.exp(-(((along - 0.51) / 0.11) ** 2));
   const bunched = Math.sin(along * 95 + 2.4 * Math.sin(a * 2 + 0.7) + 1.4 * Math.sin(a * 3)) * 0.075 * held;
   const hung = 0.05 * Math.sin(along * 24 + 2.1 * Math.sin(a + 0.5)) + 0.024 * Math.sin(a * 4 + along * 13) + 0.014 * Math.sin(a * 7 - along * 31);
   return bunched + hung - 0.02 * held;

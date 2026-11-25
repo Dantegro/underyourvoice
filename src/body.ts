@@ -12,6 +12,8 @@ const FASTEST_SPIN = 32;
 const STEADY = 0.3;
 const STEADY_TURNING = 2.5;
 const STEADIES = 14;
+/** How fast a rolling ball slows down, in metres a second each second. */
+const ROLLS_OUT = 0.15;
 /** How far outside what it stands on its weight may be. */
 const BALANCE = 0.003;
 /** How deep something may stay in what it's on, so that it goes on touching it. */
@@ -53,8 +55,9 @@ interface Contact {
   carried: Vector3;
   /** Speed it should leave with. */
   leave: number;
-  /** How hard it has been pushed so far in this step. */
+  /** How hard it has been pushed so far in this step, and rubbed along what it touches. */
   push: number;
+  rub: Vector3;
 }
 
 /**
@@ -107,11 +110,13 @@ export class Body {
   /** Returns whether it has come to rest. */
   update(dt: number, obstacles: Obstacle[]) {
     this.impact = 0;
+    // A slammed door goes further in a frame than most things are wide.
+    const swing = Math.max(0, ...obstacles.map(({ min, max, hinge }) => (hinge ? Math.abs(hinge.turning) * Math.max(-min.x, max.x, max.z) : 0)));
     for (let left = dt; left > 1e-6; ) {
       const speed = this.velocity.length() + this.spin.length() * this.reach;
-      const step = Math.min(left, MAX_STEP, FURTHEST / Math.max(0.1, speed));
-      this.step(step, obstacles);
+      const step = Math.min(left, MAX_STEP, FURTHEST / Math.max(0.1, speed, swing));
       left -= step;
+      this.step(step, obstacles, left);
       const isStill = this.isTouching && this.isSteady && this.velocity.lengthSquared() < STILL ** 2 && this.spin.lengthSquared() < STILL_TURNING ** 2;
       this.still = isStill ? this.still + step : 0;
       this.wasFor += step;
@@ -130,7 +135,8 @@ export class Body {
     return false;
   }
 
-  private step(dt: number, obstacles: Obstacle[]) {
+  /** `ahead` is how much of the update is still to come after this. What's hinged is given as it is by the end of it. */
+  private step(dt: number, obstacles: Obstacle[], ahead: number) {
     const { velocity, spin, at, make } = this;
     velocity.y -= GRAVITY * dt;
     at.addInPlaceFromFloats(velocity.x * dt, velocity.y * dt, velocity.z * dt);
@@ -141,7 +147,7 @@ export class Body {
       this.turned.normalize();
     }
 
-    const contacts = this.contacts(obstacles);
+    const contacts = this.contacts(obstacles, ahead);
     this.isTouching = contacts.length > 0;
     for (const c of contacts) {
       const into = -Vector3.Dot(this.speedAt(c), c.normal);
@@ -164,6 +170,11 @@ export class Body {
     }
     at.addInPlace(out.scaleInPlace(0.7));
     spin.scaleInPlace(Math.exp(-make.drag * dt));
+    if (make.ball && contacts.some((c) => c.normal.y > 0.5)) {
+      const keep = Math.max(0, 1 - (ROLLS_OUT * dt) / Math.max(1e-6, velocity.length()));
+      velocity.scaleInPlace(keep);
+      spin.scaleInPlace(keep);
+    }
     this.isSteady = isSupported(contacts);
     if (!this.isSteady || make.ball || velocity.lengthSquared() > STEADY ** 2 || spin.lengthSquared() > STEADY_TURNING ** 2) return;
     const left = Math.exp(-STEADIES * dt);
@@ -186,7 +197,13 @@ export class Body {
     const sliding = slide.length();
     if (sliding < 1e-5) return;
     slide.scaleInPlace(-1 / sliding);
-    this.kick(c.arm, slide, Math.min(this.make.grip * c.push, sliding / this.give(c.arm, slide)));
+    // All the rubbing of the step together, or each pass would grip as hard as it can over again.
+    const rub = c.rub.add(slide.scale(sliding / this.give(c.arm, slide)));
+    const most = this.make.grip * c.push;
+    const hard = rub.length();
+    if (hard > most) rub.scaleInPlace(most / hard);
+    this.kick(c.arm, rub.subtract(c.rub), 1);
+    c.rub = rub;
   }
 
   /** How easily it's moved at a point, in a direction. */
@@ -199,14 +216,15 @@ export class Body {
     this.spin.addInPlace(Vector3.Cross(arm, direction).scaleInPlace(push / this.inertia));
   }
 
-  private contacts(obstacles: Obstacle[]) {
+  private contacts(obstacles: Obstacle[], ahead: number) {
     const { at, turn, points, arms, skin } = this;
     this.turned.toRotationMatrix(turn);
     points.forEach((p, i) => Vector3.TransformNormalToRef(p, turn, arms[i]));
     const found: Contact[] = [];
     for (const obstacle of obstacles) {
       const { min, max, hinge } = obstacle;
-      const [sin, cos] = hinge ? [Math.sin(hinge.angle), Math.cos(hinge.angle)] : [0, 1];
+      const angle = hinge ? hinge.angle - hinge.turning * ahead : 0;
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
       const inward = (v: Vector3) => {
         if (!hinge) return v;
         const [x, z] = [v.x - hinge.at.x, v.z - hinge.at.z];
@@ -218,9 +236,19 @@ export class Body {
       for (const arm of arms) {
         const p = inward(at.add(arm));
         if (p.x <= min.x - skin || p.x >= max.x + skin || p.y <= min.y - skin || p.y >= max.y + skin || p.z <= min.z - skin || p.z >= max.z + skin) continue;
-        // Out through the nearest face that its middle is on the outside of.
         let depth = Infinity;
         const normal = new Vector3();
+        // A ball is round, past an edge too.
+        if (skin) {
+          const gap = p.subtract(Vector3.Clamp(p, min, max));
+          const away = gap.length();
+          if (away >= skin) continue;
+          if (away > 1e-6) {
+            depth = skin - away;
+            normal.copyFrom(gap).scaleInPlace(1 / away);
+          }
+        }
+        // Out through the nearest face that its middle is on the outside of.
         for (const anyFace of [false, true]) {
           if (depth < Infinity) break;
           for (const axis of ["x", "y", "z"] as const) {
@@ -241,7 +269,7 @@ export class Body {
           carried.copyFromFloats(hinge.turning * (at.z + arm.z - hinge.at.z), 0, -hinge.turning * (at.x + arm.x - hinge.at.x));
         }
         const touch = skin ? arm.subtract(normal.scale(skin)) : arm.clone();
-        found.push({ arm: touch, normal, depth, carried, leave: 0, push: 0 });
+        found.push({ arm: touch, normal, depth, carried, leave: 0, push: 0, rub: Vector3.Zero() });
       }
     }
     return found;

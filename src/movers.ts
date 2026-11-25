@@ -21,8 +21,8 @@ export class Rocker {
   swing = 0;
   private phase = 0;
   private wasForward = false;
-  /** Something lying on it, which goes with it, and how it lay. */
-  private rider: { item: Item; at: Vector3; turned: Quaternion } | null = null;
+  /** What's lying on it, which goes with it, and how it lay. */
+  private riders: { item: Item; at: Vector3; turned: Quaternion }[] = [];
 
   constructor(
     scene: Scene,
@@ -62,7 +62,7 @@ export class Rocker {
     // From where it hangs, so that it doesn't jump.
     if (this.swing === 0) {
       this.phase = 0;
-      this.pickUpRider();
+      this.pickUpRiders();
     }
     this.swing = swing;
   }
@@ -74,33 +74,31 @@ export class Rocker {
     const s = Math.sin(this.phase);
     // Left alone when it's still: setting the same value again still counts as moving, and gets its shadows redrawn.
     if (s * this.swing !== this.root.rotation.x) this.root.rotation.x = s * this.swing;
-    this.carryRider();
+    this.carryRiders();
     const forward = s > 0;
     if (forward !== this.wasForward && this.isMoving) this.creak(this.center, Math.min(1, this.swing / this.kind.widest));
     this.wasForward = forward;
   }
 
-  private pickUpRider() {
+  private pickUpRiders() {
     const { position: root } = this.root;
-    const item = this.items().find(({ isResting, mesh }) => isResting && mesh.position.y > root.y + 0.4 && Math.hypot(mesh.position.x - root.x, mesh.position.z - root.z) < 0.3);
-    this.rider = item ? { item, at: item.mesh.position.subtract(root), turned: item.mesh.rotationQuaternion!.clone() } : null;
+    const on = this.items().filter(({ isResting, mesh }) => isResting && mesh.position.y > root.y + 0.4 && Math.hypot(mesh.position.x - root.x, mesh.position.z - root.z) < 0.3);
+    this.riders = on.map((item) => ({ item, at: item.mesh.position.subtract(root), turned: item.mesh.rotationQuaternion!.clone() }));
   }
 
-  private carryRider() {
-    const { rider, root } = this;
-    if (!rider) return;
-    if (!rider.item.isResting) {
-      this.rider = null;
-      return;
-    }
+  private carryRiders() {
+    this.riders = this.riders.filter(({ item }) => item.isResting);
+    if (this.riders.length === 0) return;
+    const { root } = this;
     const yaw = Quaternion.RotationYawPitchRoll(root.rotation.y, 0, 0);
     const lean = yaw.multiply(Quaternion.RotationYawPitchRoll(0, root.rotation.x, 0)).multiply(Quaternion.Inverse(yaw));
     const m = new Matrix();
     lean.toRotationMatrix(m);
-    const { mesh } = rider.item;
-    mesh.position.copyFrom(root.position).addInPlace(Vector3.TransformNormal(rider.at, m));
-    lean.multiplyToRef(rider.turned, mesh.rotationQuaternion!);
-    if (this.swing === 0) this.rider = null;
+    for (const { item, at, turned } of this.riders) {
+      item.mesh.position.copyFrom(root.position).addInPlace(Vector3.TransformNormal(at, m));
+      lean.multiplyToRef(turned, item.mesh.rotationQuaternion!);
+    }
+    if (this.swing === 0) this.riders = [];
   }
 }
 

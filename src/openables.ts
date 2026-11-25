@@ -90,6 +90,7 @@ export class Openable implements Interactable {
       this.glow.specularColor = Color3.Black();
       this.glow.backFaceCulling = false;
       bulb.material = this.glow;
+      bulb.receiveShadows = true;
       bulb.parent = root;
       bulb.position.set(spec.lit[2], spec.lit[3], spec.lit[4]);
       bulb.isPickable = false;
@@ -263,6 +264,7 @@ export class Tap implements Interactable {
     this.stream = MeshBuilder.CreateCylinder("tap-water", { height: drop, diameterTop: 0.016, diameterBottom: 0.009, tessellation: 10 }, scene);
     this.stream.position.copyFrom(at).y -= drop / 2;
     this.stream.isPickable = false;
+    this.stream.receiveShadows = true;
     const water = new StandardMaterial("tap-water", scene);
     water.diffuseColor = Color3.FromHexString("#4a4436");
     water.specularColor = new Color3(0.7, 0.7, 0.65);

@@ -205,6 +205,8 @@ export class Room {
       mesh.name = name;
       mesh.material = material;
       mesh.isPickable = false;
+      // It's what keeps the moon off it.
+      mesh.receiveShadows = true;
       mesh.parent = this.hook;
       return mesh;
     };
@@ -538,14 +540,15 @@ export function buildHouse(scene: Scene, clock: Clock): House {
       if (wainscot && y1 === 0) {
         const top = Math.min(y2 - 0.002, WAINSCOT);
         board(wainscot, from, to, 0.1, top - 0.02, 0.008);
-        board(trim, from, to, top - 0.05, top - 0.003, 0.022);
+        // Less deep than a door's casing, or they'd flicker where they cross.
+        board(trim, from, to, top - 0.05, top - 0.003, 0.0195);
         for (let p = from; p < to; p += 0.45) {
           board(trim, p, Math.min(p + 0.07, to), 0.1, top - 0.03, 0.016);
           if (p + 0.45 > to || top < 0.5) continue;
           // A panel.
           board(shade(wainscot, 1.12), p + 0.115, p + 0.405, 0.21, top - 0.11, 0.013);
         }
-        board(shade(trim, 1.15), from, to, top - 0.014, top, 0.03);
+        board(shade(trim, 1.15), from, to, top - 0.014, top, 0.028);
       }
     }
   };
@@ -667,6 +670,8 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     const ends = [railAt(gap.from - 0.25), railAt(gap.to + 0.25)];
     kit.rod("shiny", ends[0], ends[1], 0.022, "#2a2620");
     for (const end of ends) kit.ball("shiny", end, 0.05, "#2a2620");
+    // What holds it up.
+    for (const p of [gap.from - 0.2, gap.to + 0.2]) kit.rod("shiny", corner(along, p, DOOR_HEIGHT + 0.14, across + into * 0.1), railAt(p), 0.014, "#2a2620", 0.014, 6);
     if (CURTAINED[room.name]) {
       const half = (gap.to - gap.from) / 2 + 0.26;
       kit.place(corner(along, middle, 0, across + into * 0.1), Math.atan2(inward.x, inward.z), () => pelmet(kit, half, CURTAINED[room.name]!, trimOf(room)));

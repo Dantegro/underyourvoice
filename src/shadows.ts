@@ -57,6 +57,8 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
 
 /** Milliseconds between redrawing the moon's shadows while things keep moving, as the swing does in the wind: it's the whole house. */
 const MOON_EVERY = 90;
+/** How much further than the house its shadow reaches on the ground, in metres the way the light goes. */
+const GROUND_PAST = 6;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
 export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight) {
@@ -67,9 +69,12 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   // Lost with everything else on the graphics card.
   scene.getEngine().onContextRestoredObservable.add(() => drawn.clear());
   let next = 0;
+  let sawBefore = 0;
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
-    if (now < next) return;
+    // At once for a room that has just come into view, since what's in it may have moved out of sight.
+    if (now < next && sight.seen.size <= sawBefore) return;
+    sawBefore = sight.seen.size;
     next = now + MOON_EVERY;
     // Only for what may be seen to have moved: the swing outside moves in any wind.
     if (!movable.some((m) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m))) return;
@@ -82,6 +87,9 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   map.onAfterUnbindObservable.addOnce(() => {
     light.autoUpdateExtends = false;
     light.autoCalcShadowZBounds = false;
+    // What they fall on lies past everything they're of, and further than it reaches there are none.
+    light.shadowMaxZ! += GROUND_PAST;
+    map.resetRefreshCounter();
   });
 }
 

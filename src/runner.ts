@@ -7,6 +7,8 @@ const STRIDES = 13;
 const SWINGS = 0.75;
 /** Leaning into it. */
 const LEANS = 0.1;
+/** Metres a second. */
+export const RUNS_AT = 3;
 const COMES = 14;
 const GOES = 11;
 
@@ -64,11 +66,13 @@ export class Runner {
       mesh.name = "runner";
       mesh.material = dark;
       mesh.isPickable = false;
+      // It's what keeps the moon off them indoors.
+      mesh.receiveShadows = true;
     }
     this.root.setEnabled(false);
   }
 
-  /** Where they are and which way they're going, or null once there's nothing to see. */
+  /** Where they are and which way they're going, or null once there's nothing to see. They run on while they fade. */
   update(dt: number, at: { position: Vector3; heading: number } | null) {
     if (!at && this.level === 0) return;
     this.level += ((at ? 1 : 0) - this.level) * (1 - Math.exp(-(at ? COMES : GOES) * dt));
@@ -79,13 +83,18 @@ export class Runner {
     }
     this.root.setEnabled(true);
     for (const mesh of this.meshes) mesh.visibility = this.level;
-    if (!at) return;
     this.time += dt;
-    this.root.position.set(at.position.x, 0, at.position.z);
-    this.root.rotation.y = at.heading;
+    if (at) {
+      this.root.position.set(at.position.x, 0, at.position.z);
+      this.root.rotation.y = at.heading;
+    } else {
+      this.root.position.x += Math.sin(this.root.rotation.y) * RUNS_AT * dt;
+      this.root.position.z += Math.cos(this.root.rotation.y) * RUNS_AT * dt;
+    }
     const swing = Math.sin(this.time * STRIDES) * SWINGS;
     this.legs[0].rotation.x = swing;
     this.legs[1].rotation.x = -swing;
+    if (!at) return;
     const room = this.world.roomAt(at.position);
     for (const mesh of this.meshes) lightIn(room, this.world.rooms, mesh);
   }

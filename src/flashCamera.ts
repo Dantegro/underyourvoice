@@ -100,7 +100,7 @@ export class FlashCamera {
     if (player.room !== ghost.room && !player.hasLineOfSight(at)) return { at, glimpse: null };
     this.flash = FLASH;
     const distance = ghost.playerDistance;
-    const isInSight = distance > SHOWN_FROM[0] && distance < SHOWN_FROM[1] && player.canSee(ghost.head);
+    const isInSight = distance > SHOWN_FROM[0] && distance < SHOWN_FROM[1] && ghost.room.isClear(ghost.position, 0.25) && player.canSee(ghost.head);
     return { at, glimpse: isInSight && mayShow && visibility > 0 ? new Flashed(this.world, this.figure, ghost.room, ghost.position) : null };
   }
 

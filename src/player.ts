@@ -466,7 +466,11 @@ export class Player {
     const hit = this.world.scene.pickWithRay(ray, (m) => (blocksSight(m) || m.name === "window") && isNear(m));
     const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
     const point = this.position.add(ray.direction.scale(distance));
-    point.y -= 0.15;
+    // Below the middle of the view, but not down into a table.
+    const down = new Ray(point.clone(), Vector3.Down(), 0.25);
+    const isUnder = along(down);
+    const under = this.world.scene.pickWithRay(down, (m) => blocksSight(m) && isUnder(m));
+    point.y -= under?.hit ? Math.max(0, Math.min(0.15, under.distance - 0.1)) : 0.15;
     return point;
   }
 
