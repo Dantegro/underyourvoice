@@ -278,8 +278,8 @@ export class Tape {
     this.walkie.showPanel(isOld ? "NOT YOU. Struck from the log, and from the old statement." : "NOT YOU. Struck from the log.");
     this.say(agree, () => {
       this.answer(call);
-      this.world.audio.lineVoice(1.6);
-      this.after(1.8, () => this.say(`"${call.words}"`, () => this.say(why, next), 1.6, { speaker: "Your voice, on the tape" }));
+      const seconds = this.world.audio.lineVoice(1.6, call.words);
+      this.after(seconds + 0.2, () => this.say(`"${call.words}"`, () => this.say(why, next), 1.6, { speaker: "Your voice, on the tape" }));
     });
   }
 

@@ -300,6 +300,20 @@ Done:
 - Each room answers with its own echo (`ECHOES`), and there's none outside.
 - Indoors, what's outside is heard through the wall. It used to come in by the nearest doorway.
 - All at the loudness they were before, within about 3 dB, because the ranges at which things are noticed go by it.
+
+### Reworked on 2026-11-25
+
+Every sound was rendered offline and measured, for loudness as it's heard and for where it lies. What came of it:
+
+- **Talking** (`src/speech.ts`): breath and a throat through a mouth that moves from one sound of a word to the next, so it really says what's on screen, and nothing is recorded. It was a buzz through a wandering filter, which was the most annoying thing in the game. Mostly whispered, since that's what hides whose it is: **the child and the ghost being one are the same voice**, and all that differs is that somebody alive is uneven and stops to breathe. Windows' speech recognizer, choosing among 14 lines, gets the whispers right, which is how to check it after a change.
+- **Whispers** were noise swept through a filter, louder than a door slamming and as bright as the scratching, which is why they sounded like it. They're words now, 15 dB down, with another voice a little under them, and everything that's always there leans back so that they can be heard. Sometimes they're what the player has called out.
+- **Scratching** is nails catching on plaster, 9 dB down and an octave and more lower. Breath, sniffing and crying go through a throat and a nose, 8 to 12 dB down.
+- **Water and rain** are made of bubbles and drops. Wind, rain and crickets are in stereo, and the wind howls at the eaves once it's up. The noise under them was two seconds long, and could be heard going round.
+- **The sting** is bows pressed and let up and the low strings of a piano, with less boom. The music is strings: it was nearly all under 80 Hz, which laptops don't play.
+- **The player's boots** are 1.7 dB down, and each is a little to its own side.
+- **How sound gets about**: a door lets by as much as it's open, where a crack counted as wide open. Air takes the top off what's far away. The room the player's in answers sounds from elsewhere. Hiding shuts the rest out: the wardrobe most, the coats least. After something very loud and close, the quiet has a hole in it for a moment.
+
+Needs listening to: all of it, above all whether the whispers are too clear, the child's voice too soft and the music too present.
 - Crickets outside, which stop once the house is working against the player.
 
 ### Music
@@ -312,6 +326,7 @@ Later:
 
 - Furniture muffling sounds slightly
 - Recorded sounds in place of synthesized ones
+- A voice for dispatch, from `speech.ts` over the radio
 
 ## Feature ideas
 

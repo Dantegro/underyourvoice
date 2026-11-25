@@ -290,7 +290,7 @@ export class Recorder extends Item {
     this.said++;
     const words = this.wordsFor(beside === keepsakes.own, beside === keepsakes.other, isHome);
     const at = ghost.head;
-    this.put(0.9, () => audio.whisper(at), words);
+    this.put(0.9, () => audio.whisper(at, words), words);
   }
 
   private wordsFor(isOwn: boolean, isOther: boolean, isHome: boolean) {

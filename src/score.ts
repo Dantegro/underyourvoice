@@ -71,9 +71,9 @@ export class Score {
   update({ hold, stage, fear, indoors, isListening }: Mood) {
     const t = this.ctx.currentTime;
     this.duck.gain.setTargetAtTime(isListening ? DUCKED : 1, t, isListening ? 0.6 : 3);
-    this.dread.gain.setTargetAtTime(0.016 * fear * fear, t, fear > 0.5 ? 1.2 : 3);
+    this.dread.gain.setTargetAtTime(0.02 * fear * fear, t, fear > 0.5 ? 1.2 : 3);
     const loud = indoors ? 0.6 + 0.55 * hold : 0.4;
-    this.voices.forEach(({ level }, i) => level.gain.setTargetAtTime((i === 0 ? 0.031 : 0.021) * loud, t, 4));
+    this.voices.forEach(({ level }, i) => level.gain.setTargetAtTime((i === 0 ? 0.07 : 0.05) * loud, t, 4));
     if (t >= this.nextChange || stage !== this.stage) this.change(stage);
     if (this.nextBow === 0) this.nextBow = t + rand(12, 26);
     if (t >= this.nextBow) {
@@ -101,14 +101,17 @@ export class Score {
   private build(frequency: number, index: number): Voice {
     const { ctx } = this;
     const level = new GainNode(ctx, { gain: 0 });
-    const soft = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 210 + 70 * index, Q: 0.4 });
-    const oscillators = [-1, 1].map((side) => {
-      const osc = new OscillatorNode(ctx, { type: "triangle", frequency, detune: side * rand(2.5, 6) });
-      osc.connect(soft);
+    const soft = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 250 + 90 * index, Q: 0.4 });
+    // A few of them, that don't quite agree, from either side.
+    const oscillators = [-1, 0, 1].map((side) => {
+      const osc = new OscillatorNode(ctx, { type: "sawtooth", frequency, detune: side * rand(4, 8) + rand(-1.5, 1.5) });
+      const part = new GainNode(ctx, { gain: 0.36 });
+      osc.connect(part).connect(new StereoPannerNode(ctx, { pan: 0.55 * side })).connect(soft);
       osc.start();
       return osc;
     });
-    soft.connect(level);
+    // The very bottom of it only takes up room.
+    soft.connect(new BiquadFilterNode(ctx, { type: "highpass", frequency: 42, Q: 0.3 })).connect(level);
     // It breathes, each at its own pace.
     const breath = new OscillatorNode(ctx, { frequency: rand(0.035, 0.08) });
     const depth = new GainNode(ctx, { gain: 55 });
@@ -117,7 +120,7 @@ export class Score {
     // Something dragged across it, higher up, or small speakers would play nothing at all.
     const rosin = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
     const bow = new BiquadFilterNode(ctx, { type: "bandpass", frequency: frequency * 4, Q: 45 });
-    const bowed = new GainNode(ctx, { gain: 2.1 });
+    const bowed = new GainNode(ctx, { gain: 2.6 });
     const sway = new OscillatorNode(ctx, { frequency: rand(0.05, 0.11) });
     const swayed = new GainNode(ctx, { gain: 1.2 });
     sway.connect(swayed).connect(bowed.gain);
@@ -128,20 +131,27 @@ export class Score {
     return { oscillators, bow, level };
   }
 
-  /** Close together, high up and shaking. Silent unless the player is frightened. */
+  /** Violins a long way off, close together and shaking. Silent unless the player is frightened. */
   private buildDread() {
     const { ctx } = this;
     const level = new GainNode(ctx, { gain: 0 });
-    for (const frequency of [587, 622, 659, 698]) {
-      const osc = new OscillatorNode(ctx, { type: "triangle", frequency: frequency * rand(0.995, 1.005) });
-      const shake = new OscillatorNode(ctx, { frequency: rand(5.2, 7.4) });
-      const depth = new GainNode(ctx, { gain: 0.45 });
-      const part = new GainNode(ctx, { gain: 0.5 });
-      shake.connect(depth).connect(part.gain);
-      osc.connect(part).connect(level);
-      osc.start();
-      shake.start();
-    }
+    const far = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 1150, Q: 0.3 });
+    far.connect(new BiquadFilterNode(ctx, { type: "highpass", frequency: 240, Q: 0.3 })).connect(level);
+    [294, 311, 329.6, 349, 587, 622].forEach((frequency, i) => {
+      const part = new GainNode(ctx, { gain: i < 4 ? 0.42 : 0.16 });
+      // Two rates to each, or they'd all shake as one.
+      for (const [least, most, by] of [[8.5, 12.5, 0.17], [0.11, 0.27, 0.15]]) {
+        const shake = new OscillatorNode(ctx, { frequency: rand(least, most) });
+        shake.connect(new GainNode(ctx, { gain: i < 4 ? by : by * 0.35 })).connect(part.gain);
+        shake.start();
+      }
+      for (const detune of [-7, 6]) {
+        const osc = new OscillatorNode(ctx, { type: "sawtooth", frequency, detune: detune + rand(-4, 4) });
+        osc.connect(part);
+        osc.start();
+      }
+      part.connect(new StereoPannerNode(ctx, { pan: rand(-0.7, 0.7) })).connect(far);
+    });
     level.connect(this.duck);
     level.connect(new GainNode(ctx, { gain: 0.8 })).connect(this.space);
     return level;
@@ -178,8 +188,13 @@ export class Score {
       string.frequency.linearRampToValueAtTime(frequency * harmonic * up(rand(-0.3, 0.3)), ends);
       rosin.connect(string).connect(new GainNode(ctx, { gain })).connect(level);
     }
-    const tone = new OscillatorNode(ctx, { frequency });
-    tone.connect(new GainNode(ctx, { gain: 0.25 })).connect(level);
+    // A string and the box it's on, and a hand that isn't quite steady.
+    const tone = new OscillatorNode(ctx, { type: "sawtooth", frequency });
+    const sway = new OscillatorNode(ctx, { frequency: rand(4.2, 5.4) });
+    sway.connect(new GainNode(ctx, { gain: frequency * 0.0028 })).connect(tone.frequency);
+    for (const [body, gain] of [[280, 0.16], [520, 0.1], [1100, 0.035]]) tone.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: body, Q: 1.6 })).connect(new GainNode(ctx, { gain })).connect(level);
+    sway.start(t);
+    sway.stop(ends);
     this.place(level, rand(-0.7, 0.7), 0.6);
     rosin.start(t, rand(0, 1));
     tone.start(t);

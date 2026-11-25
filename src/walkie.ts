@@ -1263,8 +1263,9 @@ export class Walkie {
     };
     clock.after(KEYED_FOR, () => {
       if (this.signedOff) return;
-      audio.lineVoice(1.6);
-      this.receive({ line: this.dispatch.signingOff(), speaker: "Your voice", softly: true, ended: pause });
+      const line = this.dispatch.signingOff();
+      audio.lineVoice(speakingTime(line), line);
+      this.receive({ line, speaker: "Your voice", softly: true, ended: pause });
     });
   }
 
@@ -1316,7 +1317,7 @@ export class Walkie {
     this.keyItself();
     clock.after(KEYED_FOR, () => {
       if (this.signedOff) return;
-      audio.lineVoice(1.6);
+      audio.lineVoice(speakingTime(text), text);
       const answer = () => {
         this.busyUntil = this.now + CHECK_PAUSE + 0.1;
         clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.copy(), linger: 1, ended: then }));
@@ -1327,7 +1328,7 @@ export class Walkie {
 
   /** Out of the telephone, in the player's own voice, or nothing but the line. */
   overPhone(line: string, isVoice: boolean) {
-    if (isVoice) this.world.audio.lineVoice(Math.min(2.4, 0.06 * line.length));
+    if (isVoice) this.world.audio.lineVoice(speakingTime(line), line);
     this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5 });
   }
 
@@ -1567,8 +1568,8 @@ export class Walkie {
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     const cutStatic = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
-    if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration);
-    if (reply.from) audio.smallVoice(reply.from, duration);
+    if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration, reply.line);
+    if (reply.from) audio.smallVoice(reply.from, duration, reply.line, reply.isLiving ?? false);
     // The ghost doesn't come to its own voice.
     if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
 

@@ -135,6 +135,7 @@ export class Hiding {
     this.fromYaw = spot.place.heading + Math.atan2(Math.sin(off), Math.cos(off));
     camera.checkCollisions = camera.applyGravity = false;
     this.element.dataset.kind = spot.kind;
+    world.audio.hideIn(spot.kind);
     this.rustle();
   }
 
@@ -170,6 +171,7 @@ export class Hiding {
     this.count();
     // From wherever they've got to.
     this.leavingFor = Math.max(0, GETS_IN - this.age);
+    this.world.audio.hideIn(null);
     this.rustle();
   }
 
@@ -190,6 +192,7 @@ export class Hiding {
     camera.position.copyFrom(this.from);
     camera.checkCollisions = camera.applyGravity = true;
     this.element.style.opacity = "0";
+    this.world.audio.hideIn(null);
   }
 
   /** False once they're out again. */

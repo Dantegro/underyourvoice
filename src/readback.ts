@@ -1,6 +1,7 @@
 import { caseNumber } from "./caseNumber";
 import { controls } from "./controls";
 import type { Ghost } from "./ghost";
+import { speakingTime } from "./nerves";
 import { formatTime } from "./notebook";
 import { Tape } from "./tape";
 import { endingOf, ENDINGS, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
@@ -148,7 +149,7 @@ export class Readback {
     const farewell = vary("seen out", ["I see you out, 12. You look tired. Log's closed. Good night.", "There you are. I was starting to worry. That's the log closed. Go home, 12.", "I see you. Long night. I'm closing this one. Come home."]);
     const thanks = vary("seen out thanks", ["Nothing in there, dispatch. Good night.", "I'm glad to be out. Good night, dispatch.", "It's a nice night. I'd forgotten."]);
     this.say(farewell, () => {
-      audio.lineVoice(1.6);
+      audio.lineVoice(speakingTime(thanks), thanks);
       this.walkie.say({ line: thanks, speaker: "Your voice", ended: () => clock.after(BEAT, call) });
     });
   }
@@ -161,7 +162,7 @@ export class Readback {
       const at = player.position.subtract(player.forward.scale(0.4));
       clock.after(1.6, () => {
         this.world.leading.show();
-        audio.smallVoice(at, 1.4);
+        audio.smallVoice(at, 1.8, "Can we go home now?", false);
         heart.frighten(0.7);
       });
       clock.after(3.4, () => this.say(vary("followed again", ["I've got one heart on here. 12. I've got one.", "12. Don't turn round. I've only got the one heart."]), () => this.end()));

@@ -144,6 +144,11 @@ export class Door implements Interactable {
     return this.target !== this.spec.shutAngle;
   }
 
+  /** How far open it is at the moment, as a share of all the way. */
+  get gap() {
+    return Math.abs(this.hinge.rotation.y - this.spec.shutAngle) / OPEN_ANGLE;
+  }
+
   get isMoving() {
     return this.hinge.rotation.y !== this.target;
   }

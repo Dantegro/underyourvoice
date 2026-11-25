@@ -664,6 +664,98 @@ export function rock() {
   return level(out);
 }
 
+/** Nails drawn down plaster: each stroke catching and letting go, and the wall behind it. */
+export function nails() {
+  const out = blank(2.7);
+  let from = 0.02;
+  for (let i = 0, count = 2 + Math.floor(rand(0, 3)); i < count && from < 2.2; i++) {
+    const length = rand(0.24, 0.6);
+    const by = blank(length + 0.12);
+    const speed = rand(120, 210);
+    // More than one nail, and not quite together.
+    for (let n = 0; n < 3; n++) stickSlip(by, 0.012 * n * Math.random(), length * rand(0.85, 1), wander(speed * 0.6, speed * 1.3, speed * rand(0.8, 1.6), speed * 0.7), (t) => (0.35 + 0.65 * swell(0.5)(t)) * (n ? 0.5 : 1));
+    const stroke = ring(by, panel(rand(290, 400), 0.05));
+    add(out, level(stroke), from, rand(0.8, 1.1));
+    add(out, level(ring(by, modes(rand(1500, 1900), [1, 1.37, 1.9, 2.6], 0.012, 0.08))), from, 1.1);
+    add(out, noise(length, 900, 3600, (t) => swell(0.5)(t) * (0.5 + 0.5 * Math.sin(t * 61 + 4 * Math.sin(t * 17)))), from, 0.2);
+    from += length + rand(0.1, 0.5);
+  }
+  return level(out);
+}
+
+/** A sheet of paper, taken up: it's all small snaps. */
+export function sheet() {
+  const out = blank(0.5);
+  const about1 = rand(0.1, 0.2);
+  for (let i = 0; i < 46; i++) {
+    const t = Math.min(0.44, Math.max(0, about1 + rand(-0.1, 0.1) + (Math.random() < 0.35 ? rand(0, 0.24) : 0)));
+    add(out, noise(rand(0.003, 0.011), rand(700, 1500), rand(2600, 6500), fadeOut(2, 0.1)), t, Math.random() ** 2.2);
+  }
+  add(out, noise(0.4, 900, 3600, swell(1.2)), 0, 0.1);
+  return level(out);
+}
+
+/** Water falling into a basin: a little hiss, and all the bubbles it makes. Loops. */
+export function stream() {
+  const [seconds, over] = [4, 0.4];
+  const long = blank(seconds + over);
+  add(long, noise(seconds + over, 900, 5200, () => 1), 0, 0.16);
+  add(long, noise(seconds + over, 180, 600, (t) => 0.8 + 0.2 * Math.sin(t * 130)), 0, 0.2);
+  for (let i = 0; i < 620; i++) {
+    const start = at(rand(0, seconds + over - 0.05));
+    const length = at(rand(0.007, 0.026));
+    const [pitch, rises, loud] = [rand(380, 1700), rand(1.05, 1.5), 0.5 * Math.random() ** 1.6];
+    for (let n = 0, phase = rand(0, 6); n < length && start + n < long.length; n++) {
+      const t = n / length;
+      phase += (2 * Math.PI * pitch * (1 + (rises - 1) * t)) / rate;
+      long[start + n] += loud * Math.sin(phase) * (1 - t) ** 1.5 * Math.min(1, t * 10);
+    }
+  }
+  return level(looped(long, over));
+}
+
+/** Rain, left or right: what's far off is a hiss, and what's near is drops. `low` is for what falls on boards. Loops. */
+export function rainfall(drops: number, low: boolean) {
+  const [seconds, over] = [7, 0.5];
+  const long = blank(seconds + over);
+  add(long, noise(seconds + over, low ? 160 : 700, low ? 1100 : 7500, () => 1), 0, 0.22);
+  for (let i = 0; i < drops * seconds; i++) {
+    const start = at(rand(0, seconds + over - 0.03));
+    const length = at(low ? rand(0.006, 0.02) : rand(0.0015, 0.006));
+    const pitch = low ? rand(160, 900) : rand(1400, 6500);
+    const loud = 0.8 * Math.random() ** 3;
+    for (let n = 0; n < length && start + n < long.length; n++) {
+      const t = n / length;
+      long[start + n] += loud * (Math.sin((2 * Math.PI * pitch * n) / rate) * 0.7 + rand(-0.3, 0.3)) * (1 - t) ** 2 * Math.min(1, t * 20);
+    }
+  }
+  return level(looped(long, over));
+}
+
+/** Its end runs into its beginning. */
+function looped(long: Sample, over: number): Sample {
+  const out = long.slice(0, long.length - at(over));
+  for (let i = 0; i < at(over); i++) {
+    const t = i / at(over);
+    out[i] = out[i] * Math.sqrt(t) + long[out.length + i] * Math.sqrt(1 - t);
+  }
+  return out;
+}
+
+/** The lowest strings of a piano, dragged across with something. */
+export function strings() {
+  const seconds = 2.8;
+  const by = blank(seconds);
+  stickSlip(by, 0, 1.5, wander(760, 420, 210, 90), (t) => (1 - t) ** 0.7);
+  blow(by, 0, 0.004, 6);
+  const out = blank(seconds);
+  for (const base of [rand(35, 39), rand(42, 47)]) {
+    add(out, ring(by, Array.from({ length: 13 }, (_, i): Mode => [base * (i + 1) * Math.sqrt(1 + 0.0011 * (i + 1) ** 2), 2.6 / (1 + 0.12 * i), 1 / (1 + 0.12 * i)])), 0, 0.5);
+  }
+  for (let i = 0; i < out.length; i++) out[i] *= Math.min(1, (out.length - i) / at(0.9));
+  return level(out);
+}
+
 /** A bulb that's had too much. */
 export function bulbDies() {
   const out = blank(0.5);

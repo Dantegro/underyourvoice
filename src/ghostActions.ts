@@ -367,6 +367,7 @@ let stands = 0;
 const MAX_PRINTS = 6;
 let prints = 0;
 
+const WHISPERS_BACK = 0.3;
 const MAX_PARROTED = 4;
 let parroted = 0;
 
@@ -1087,9 +1088,11 @@ export const ACTIONS: Action[] = [
       return player.isFacing(g.head, 0.4) ? 0.3 : 1 + g.agitation;
     },
     run: (g) => {
-      const duration = g.world.audio.whisper(g.head);
+      const { audio, calling } = g.world;
+      // Sometimes it's what they've called out.
+      const duration = calling.said.length > 0 && Math.random() < WHISPERS_BACK ? audio.whisper(g.head, calling.said[Math.floor(Math.random() * calling.said.length)]) : audio.whisper(g.head);
       const heard = note(g, "whisper", "whisper", ["Something whispered", "Heard whispering. Close", "A whisper. Couldn't make out the words"], ["Whispering again", "It whispered again"]);
-      return { at: g.head, heard, sound: 1, jolt: 0.25, thin: true, sounding: () => true, ending: { after: duration } };
+      return { at: g.head, heard, sound: 0.8, jolt: 0.25, thin: true, sounding: () => true, ending: { after: duration } };
     },
   },
   {
@@ -1101,7 +1104,7 @@ export const ACTIONS: Action[] = [
       const at = nearestWall(g.room, g.head);
       const duration = g.world.audio.scratch(at);
       const heard = note(g, "scratch", "scratching", ["Scratching, inside the wall", "Something scratched at the wall", "Heard nails on plaster"], ["Scratching again"]);
-      return { at, heard, sound: 1, thin: true, sounding: () => true, ending: { after: duration } };
+      return { at, heard, sound: 0.85, thin: true, sounding: () => true, ending: { after: duration } };
     },
   },
   {

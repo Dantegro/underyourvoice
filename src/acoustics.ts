@@ -1,9 +1,12 @@
 import { Ray, Vector3, type AbstractMesh } from "./babylon";
+import type { Door } from "./door";
 import type { Link, Room } from "./house";
 import type { World } from "./world";
 
 const WALL_LOSS = 1.3;
 const SHUT_DOOR_LOSS = 1;
+/** Open this far, as a share of all the way, a door's hardly in the way of a sound. */
+const OUT_OF_THE_WAY = 0.4;
 /** Bending around a doorway. With a clear line through it, sound takes the direct path and loses nothing. */
 const DOORWAY_LOSS = 0.2;
 const MAX_LOSS = 2.5;
@@ -64,11 +67,11 @@ export class Acoustics {
     // Stop short, so a sound made on a wall or by a door isn't blocked by it.
     const reach = toSource.length() - 0.25;
     if (reach <= 0) return 0;
-    const shutDoors = new Set<AbstractMesh>([...this.world.doors, this.world.frontDoor].filter((d) => !d.isOpen && !d.isMoving).map((d) => d.mesh));
+    const doors = new Map<AbstractMesh, number>([...this.world.doors, this.world.frontDoor].map((d) => [d.mesh, SHUT_DOOR_LOSS * shutness(d)]));
     const ray = new Ray(ear.clone(), toSource.normalize(), reach);
     const isNear = between(ear, source);
-    const hits = this.world.scene.multiPickWithRay(ray, (m) => (m.name === "wall" || shutDoors.has(m)) && isNear(m)) ?? [];
-    return hits.reduce((sum, h) => sum + (h.pickedMesh!.name === "wall" ? WALL_LOSS : SHUT_DOOR_LOSS), 0);
+    const hits = this.world.scene.multiPickWithRay(ray, (m) => (m.name === "wall" || (doors.get(m) ?? 0) > 0) && isNear(m)) ?? [];
+    return hits.reduce((sum, h) => sum + (doors.get(h.pickedMesh!) ?? WALL_LOSS), 0);
   }
 
   private bestRoute(ear: Vector3, source: Vector3) {
@@ -110,9 +113,12 @@ export class Acoustics {
 
   private linkLoss(link: Link) {
     const door = this.world.doors.find((d) => d.spec === link);
-    return door && !door.isOpen && !door.isMoving ? SHUT_DOOR_LOSS : DOORWAY_LOSS;
+    return door ? DOORWAY_LOSS + (SHUT_DOOR_LOSS - DOORWAY_LOSS) * shutness(door) : DOORWAY_LOSS;
   }
 }
+
+/** 1 is shut, and 0 far enough open. A crack lets by a good deal. */
+const shutness = ({ gap }: Door) => 1 - Math.sqrt(Math.min(1, gap / OUT_OF_THE_WAY));
 
 /** Middle of the doorway, at about ear height. */
 const opening = (link: Link) => new Vector3(link.point.x, 1.4, link.point.z);
