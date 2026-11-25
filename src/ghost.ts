@@ -123,8 +123,6 @@ const MAX_REFUSALS_HELD = 4;
 /** It never settles below this, by stage, and how much the length of the visit adds. */
 const NEVER_BELOW = [0, 0.1, 0.22, 0.36];
 const LENGTH_ADDS = 0.1;
-/** Nor below this in aggressive mode, which is enough for anything it does. */
-const AGGRESSIVE_FLOOR = 0.6;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
 const WARNING = 3;
 const WARNING_HOLDS = 4;
@@ -299,7 +297,7 @@ export class Ghost {
   constructor(
     readonly world: World,
     private figure: Figure,
-    readonly temperament: Temperament = rollTemperament(world),
+    readonly temperament: Temperament = rollTemperament(),
   ) {
     const choices = world.rooms.filter((r) => !PASSAGES.includes(r.name));
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
@@ -1066,8 +1064,7 @@ export class Ghost {
       this.longing += (denied - this.longing) * (1 - Math.exp(-dt / SINKS_IN));
     }
     // The more hold it has, the less it settles, unless it's given what it wants.
-    const usual = (NEVER_BELOW[this.world.hold.stage] + Math.min(LENGTH_ADDS, (this.world.clock.time - this.started) / 3000)) * (1 + this.longing);
-    const floor = this.world.aggressive ? Math.max(AGGRESSIVE_FLOOR, usual) : usual;
+    const floor = (NEVER_BELOW[this.world.hold.stage] + Math.min(LENGTH_ADDS, (this.world.clock.time - this.started) / 3000)) * (1 + this.longing);
     this.agitation = Math.min(1, Math.max(floor, this.agitation + change * dt));
 
     this.pressure = Math.max(0, this.pressure - PRESSURE_DECAY * dt);
@@ -1378,9 +1375,8 @@ export class Ghost {
   }
 }
 
-function rollTemperament(world: World) {
-  const options = world.aggressive ? TEMPERAMENTS.filter((t) => t.name === "hostile") : TEMPERAMENTS;
-  return options[Math.floor(Math.random() * options.length)];
+function rollTemperament() {
+  return TEMPERAMENTS[Math.floor(Math.random() * TEMPERAMENTS.length)];
 }
 
 function weighted<T>(options: T[], weights: number[]): T | null {

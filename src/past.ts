@@ -149,9 +149,7 @@ export function rollPast(ghost: Ghost): Past {
   const { world, temperament, favorite } = ghost;
   const weights = ANY.map((n) => ACCOUNTS[n].suits[temperament.name] ?? UNLIKELY);
   let left = Math.random() * weights.reduce((a, b) => a + b, 0);
-  const rolled = ANY[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
-  // The one that wants to be looked at.
-  const happening = world.aggressive ? "vanished" : rolled;
+  const happening = ANY[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
 
   // Three households, one after the other. Nothing at all happened to one of them.
   let gone = between(FIRST_GONE[0], FIRST_GONE[1]);

@@ -303,7 +303,14 @@
         <label class="check"><span>Warn me before jump scares <small>A 3 second countdown, and half as loud</small></span> <input id="warn-scares" type="checkbox" /></label>
         <div id="dev">
         <h3>Testing</h3>
-        <label class="check"><span>Aggressive ghost <small>Hostile, worked up and already working against you. Changes from the next visit</small></span> <input id="aggressive" type="checkbox" /></label>
+        <label>Phase
+          <select id="stage">
+            <option value="" selected>As it goes</option>
+            <option value="0">0: Could be explained</option>
+            <option value="1">1: Has noticed you</option>
+            <option value="2">2: Working against you</option>
+            <option value="3">3: Has you</option>
+          </select></label>
         <label>Ghost sightings <input id="visibility" type="range" min="0" max="6" step="0.1" value="1" /> <output></output></label>
         </div>
         <div class="row"><button class="back" data-open="">Back</button></div>

@@ -21,7 +21,7 @@ import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { buildHides } from "./hide";
 import { Hints } from "./hints";
-import { Hold } from "./hold";
+import { Hold, type Stage } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { Lesson } from "./lesson";
@@ -58,11 +58,11 @@ import { Walkie } from "./walkie";
 import { Weather, type Sky } from "./weather";
 import { HouseWindow } from "./window";
 import { World } from "./world";
+import { TITLE_FROM } from "./yard";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
-const aggressive = document.getElementById("aggressive") as HTMLInputElement;
 /** For testing, and not for players: it gives things away. `?dev` in a build. */
 const isDev = import.meta.env.DEV || new URLSearchParams(location.search).has("dev");
 document.getElementById("dev")!.hidden = !isDev;
@@ -87,7 +87,6 @@ const clock = new Clock();
 const house = buildHouse(scene, clock);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
-aggressive.checked = world.aggressive = isDev && read("aggressive") === "true";
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 buildOpenables(world);
@@ -313,7 +312,6 @@ player.setActive(false);
 // The title looks at the house from the yard, with the flashlight off. What was left standing is still in there.
 drawNow(player.flashlight.projectionTexture as Texture);
 const doorstep = { position: player.camera.position.clone(), rotation: player.camera.rotation.clone() };
-const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
 const TITLE_AT = new Vector3(-5, 2.9, 0);
 let titleBeat = 0;
 let titleGlow = 0;
@@ -459,17 +457,20 @@ visibility.addEventListener("input", () => {
   write("visibility", visibility.value);
 });
 
+const stage = document.getElementById("stage") as HTMLSelectElement;
+stage.value = (isDev && read("stage")) || "";
+const applyStage = () => world.hold.keepAt(stage.value === "" ? null : (Number(stage.value) as Stage));
+applyStage();
+stage.addEventListener("change", () => {
+  applyStage();
+  write("stage", stage.value);
+});
+
 warnScares.checked = read("warnScares") === "true";
 world.warnsOfScares = warnScares.checked;
 warnScares.addEventListener("change", () => {
   world.warnsOfScares = warnScares.checked;
   write("warnScares", String(warnScares.checked));
-});
-
-// The visit is made up as the page loads. At the title nothing is lost by making up another.
-aggressive.addEventListener("change", () => {
-  write("aggressive", String(aggressive.checked));
-  if (menu.isTitle) location.reload();
 });
 
 /**

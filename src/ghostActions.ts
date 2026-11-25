@@ -1715,7 +1715,7 @@ export const ACTIONS: Action[] = [
       if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.plan();
       if (!plan) return 0;
-      return g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.25;
+      return g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.5;
     },
     run: (g) => {
       const { planned } = g.shade;

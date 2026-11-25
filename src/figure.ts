@@ -14,8 +14,9 @@ export const CROOKED = 0.16;
 const CRANE_REACH = 0.3;
 const CRANE_FROM = 1.15;
 const AROUND = 24;
-/** Where its neck turns, from and to. */
+/** Where its neck turns and bows, from and to, and how far forward it bows from. */
 const NECK = [1.38, 1.54];
+const NECK_FORWARD = 0.075;
 /** Its eyes, in linear light. */
 const WHITE = new Color3(0.82, 0.85, 0.8);
 const RED = new Color3(0.75, 0.035, 0.02);
@@ -158,6 +159,15 @@ Effect.ShadersStore.figureFragmentShader = `
     gl_FragColor = vec4(eyeColor * eyes, max(solid, min(1.0, eyes)));
   }`;
 
+/** Tipped forward about the base of its neck. */
+function bowed(height: number, forward: number, by: number) {
+  const [up, ahead] = [height - NECK[0], forward - NECK_FORWARD];
+  return {
+    height: NECK[0] + up * Math.cos(by) - ahead * Math.sin(by),
+    forward: NECK_FORWARD + ahead * Math.cos(by) + up * Math.sin(by),
+  };
+}
+
 /** The ghost's visible form: the shape of a person where the light doesn't reach. Hidden until the ghost shows itself. */
 export class Figure {
   readonly root: TransformNode;
@@ -171,6 +181,7 @@ export class Figure {
   private arms: TransformNode[] = [];
   private crane = 0;
   private turn = 0;
+  private bow = 0;
   /** 1 when it's being looked straight at, and has been for a moment. */
   private gaze = 0;
   /** How solid it is to its edges, 0..1, and how little it comes apart. */
@@ -368,27 +379,29 @@ export class Figure {
     this.root.rotation.y = Math.atan2(direction.x, direction.z);
   }
 
-  /** `lean` tips it sideways from the feet, `crane` bends its neck and `turn` turns its head on it, all toward its own right. */
-  pose(lean = 0, crane = 0, turn = 0) {
+  /** `lean` tips it sideways from the feet, `crane` bends its neck and `turn` turns its head on it, all toward its own right. `bow` hangs its head forward. */
+  pose(lean = 0, crane = 0, turn = 0, bow = 0) {
     this.root.rotation.z = -lean;
-    if (crane === this.crane && turn === this.turn) return;
+    if (crane === this.crane && turn === this.turn && bow === this.bow) return;
     this.crane = crane;
     this.turn = turn;
-    MeshBuilder.CreateRibbon("figure-body", { pathArray: this.paths(crane, turn), closePath: true, instance: this.body });
+    this.bow = bow;
+    MeshBuilder.CreateRibbon("figure-body", { pathArray: this.paths(crane, turn, bow), closePath: true, instance: this.body });
   }
 
   /** Where its head is. */
   get head() {
     const r = this.root.rotation;
     const x = this.crane * CRANE_REACH;
-    const height = HEAD_HEIGHT * this.stature;
+    const { height: headHeight, forward } = bowed(HEAD_HEIGHT, HEAD_FORWARD, this.bow);
+    const height = headHeight * this.stature;
     const right = Math.cos(r.z) * x - Math.sin(r.z) * height;
     const up = Math.sin(r.z) * x + Math.cos(r.z) * height;
     const p = this.root.position;
     return new Vector3(
-      p.x + Math.cos(r.y) * right + Math.sin(r.y) * HEAD_FORWARD,
+      p.x + Math.cos(r.y) * right + Math.sin(r.y) * forward,
       p.y + up,
-      p.z - Math.sin(r.y) * right + Math.cos(r.y) * HEAD_FORWARD,
+      p.z - Math.sin(r.y) * right + Math.cos(r.y) * forward,
     );
   }
 
@@ -411,8 +424,8 @@ export class Figure {
     this.gaze += (target - this.gaze) * (1 - Math.exp(-dt * (target > this.gaze ? DISSOLVES : GATHERS)));
   }
 
-  /** Rings up the body, the upper ones pushed sideways and tilted as it cranes, and the head's turned. */
-  private paths(crane: number, turn = 0) {
+  /** Rings up the body, the upper ones pushed sideways and tilted as it cranes, and the head's turned and bowed. */
+  private paths(crane: number, turn = 0, bow = 0) {
     return RINGS.map(([y, width, depth, forward]) => {
       const t = Math.max(0, (y - CRANE_FROM) / (HEAD_HEIGHT - CRANE_FROM));
       const aside = crane * CRANE_REACH * Math.min(1.2, t * t);
@@ -424,7 +437,8 @@ export class Figure {
         const [across, ahead] = [Math.cos(a) * width, -Math.sin(a) * depth];
         const x = across * cos + ahead * sin;
         const shrug = (x / SHOULDER[0]) * (UNEVEN / 2) * Math.max(0, 1 - Math.abs(y - 1.31) / 0.2);
-        return new Vector3(aside + x * Math.cos(tilt), y + shrug - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t, forward + ahead * cos - across * sin);
+        const point = bowed(y + shrug - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t, forward + ahead * cos - across * sin, bow * up);
+        return new Vector3(aside + x * Math.cos(tilt), point.height, point.forward);
       });
     });
   }

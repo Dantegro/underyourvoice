@@ -19,6 +19,8 @@ const BARE = [
 ];
 /** The road past the gate, where the car is (`car.ts`). */
 const ROAD = { z: -10.9, halfWidth: 1.9 };
+/** Where the title looks at the house from, among the trees. */
+export const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
 const isBare = (outline: Outline, x: number, z: number) =>
   BARE.some(([x1, x2, z1, z2]) => x > x1 && x < x2 && z > z1 && z < z2) ||
   Object.values(outline).some((r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3);
@@ -176,9 +178,15 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     const size = isDead ? rand(0.9, 1.5) : rand(0.8, 1.9);
     // Firs spread low, and the car has to get by.
     if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
+    if (Math.hypot(x - TITLE_FROM.x, z - TITLE_FROM.z) < (isDead ? 3 : 2.5) * size + 0.5) continue;
     plant(pick(isDead ? dead : firs), x, z, size);
   }
   for (const [mesh, places] of stands) {
+    // Without any, it would be drawn once by itself, in the front door.
+    if (places.length === 0) {
+      mesh.dispose();
+      continue;
+    }
     mesh.material = bark;
     mesh.isPickable = false;
     mesh.thinInstanceAdd(places);

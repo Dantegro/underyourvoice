@@ -12,8 +12,10 @@ const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v));
 interface Pose {
   /** How far its head comes above the top of the thing. */
   above: number;
-  /** How far over its neck is bent. */
+  /** How far over its neck is bent, to one side. */
   crane: number;
+  /** How far its head hangs forward instead, in radians, when it's come at from the side. */
+  bow?: number;
   /** How far its head can turn toward them, in radians. */
   turns: number;
   /** Faces the way the thing does, and not whoever's there. */
@@ -32,7 +34,7 @@ interface Pose {
 
 const POSES: Record<Likeness["kind"], Pose> = {
   coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true, stay: 0.75 },
-  gown: { above: 0.2, crane: 0.75, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
+  gown: { above: 0.2, crane: 0.75, bow: 0.9, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
   covered: { above: 0.02, crane: 0.25, turns: 0.5, fixed: false, pale: true, reaches: false },
   chair: { above: 0.66, crane: 0.4, turns: 0.5, fixed: true, pale: true, reaches: false, sits: true },
   form: { above: 0.2, crane: 0.35, turns: 0.6, fixed: true, pale: false, reaches: true },
@@ -47,6 +49,8 @@ const IN_REACH = 7;
 const CLEAR = 0.42;
 /** Cosine of looking right at it, when it would be seen to change. */
 const DIRECT = 0.94;
+/** Cosine from the way the thing faces, past which it's come at from the side. From the passage, for the nightgown, and not the kitchen. */
+const ASIDE = 0.94;
 /** A lamp dimmer than this shows nothing. */
 const DARK = 0.05;
 
@@ -64,7 +68,7 @@ const GLANCE_CHANCE = 0.4;
 const GLANCES_AFTER = [3, 8];
 const GLANCES_FOR = 1.8;
 const GLANCES = 0.4;
-/** How much of its neck's bend comes out as it looks. */
+/** How much of its neck's bend and bow comes out as it looks. */
 const STRAIGHTENS = 0.5;
 /** Seconds it stays once the light is back, and altogether. */
 const LINGERS = [5, 9];
@@ -195,7 +199,11 @@ export class Guise implements Glimpse {
   private eyes = 0;
   private leaving = false;
   private readonly home: number;
-  private readonly crane: number;
+  /** Its head hangs forward. Settled by where they are when it first comes into view. */
+  private bows = false;
+  private hasShown = false;
+  /** Its head is bent to this side, if it isn't hung forward, and that arm is held out. */
+  private readonly side = Math.random() < 0.5 ? 1 : -1;
   /** Its eyes are open and on them from the start, and it keeps still. */
   private readonly stares = Math.random() < STARES_CHANCE;
   /** How far round its head is, if it stares. */
@@ -220,7 +228,6 @@ export class Guise implements Glimpse {
     this.staredAt = STARED_AT * stay;
     this.stays = between(STAYS) * stay;
     this.home = pose.fixed ? Math.atan2(thing.facing.x, thing.facing.z) : this.towardPlayer;
-    this.crane = pose.crane * (Math.random() < 0.5 ? 1 : -1);
     figure.root.position.set(at.x, lift, at.z);
     figure.stature = thing.stature;
     this.turned = this.stares ? this.turnWithin(STARES_ROUND) : 0;
@@ -228,6 +235,7 @@ export class Guise implements Glimpse {
     const floor = Math.max(0, -lift);
     const tail: Tail = [floor, floor + THINS];
     figure.show({ tail, firm: FIRM, still: true });
+    this.settle();
     this.place();
     thing.isThere = false;
   }
@@ -241,6 +249,16 @@ export class Guise implements Glimpse {
     return Math.atan2(p.x - this.thing.at.x, p.z - this.thing.at.z);
   }
 
+  /** How its head hangs, for as long as it's yet to be in view. */
+  private settle() {
+    if (this.hasShown) return;
+    const { player } = this.world;
+    const { at, facing, pose } = this.thing;
+    const toPlayer = new Vector3(player.position.x - at.x, 0, player.position.z - at.z).normalize();
+    this.bows = pose.bow !== undefined && Vector3.Dot(toPlayer, facing) < ASIDE;
+    this.hasShown = player.canSee(this.head);
+  }
+
   /** From the way it faces round to them, no further than that. */
   private turnWithin(most: number) {
     const off = this.towardPlayer - this.home;
@@ -251,6 +269,7 @@ export class Guise implements Glimpse {
     const { player } = this.world;
     const { room, thing } = this;
     this.age += dt;
+    this.settle();
     const distance = Math.hypot(player.position.x - thing.at.x, player.position.z - thing.at.z);
     if (looking) {
       const isLit = room.lit || player.isLighting(this.head);
@@ -311,13 +330,15 @@ export class Guise implements Glimpse {
   }
 
   private place() {
-    const { crane, figure, glance, home, look, reach, thing, turned } = this;
+    const { bows, figure, glance, home, look, reach, side, thing, turned } = this;
+    const { crane, bow = 0, turns } = thing.pose;
     figure.eyesOpen = this.eyes;
     figure.root.rotation.y = home;
     const most = Math.max(look, GLANCES * Math.sin(Math.PI * glance) ** 2);
     const eased = most * most * (3 - 2 * most);
     // Only its head.
-    figure.pose(0, crane * (1 - STRAIGHTENS * eased), turned + this.turnWithin(thing.pose.turns) * eased);
-    figure.reach(crane > 0 ? REACH * reach : 0, crane > 0 ? 0 : REACH * reach);
+    const bent = 1 - STRAIGHTENS * eased;
+    figure.pose(0, bows ? 0 : side * crane * bent, turned + this.turnWithin(turns) * eased, bows ? bow * bent : 0);
+    figure.reach(side > 0 ? REACH * reach : 0, side > 0 ? 0 : REACH * reach);
   }
 }

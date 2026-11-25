@@ -328,7 +328,7 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
   - Both are more solid than elsewhere, and low enough for the head to show in the gap: against the trees, or thinned by being looked at, there was nothing to see.
 - **In place of something** (`guise`): a coat in the hallway, the nightgown, a sheet with something tall under it, a dressmaker's form, the covered chair in the study. They were already mistaken for it, so now and then one of them is. Only with the flashlight off or failing and no lamp on in that room, and it's only put back in the dark or out of sight. From the first stage of the hold, so that they learn the things first.
   - **As still as the thing was**: it doesn't breathe, sway, turn or come apart, with its head bowed and its eyes shut. All that's wrong is that it's too dark, too solid and too much like somebody, so they can't be sure. It used to turn to them and stir, which gave it away.
-  - **Solid, and all of it**: dark right through and down to the floor. Half transparent, or ending at the coat's hem, it wasn't frightening. Instead of the nightgown it's smaller, and stands on the washers. In the covered chair it sits, and the chair stays.
+  - **Solid, and all of it**: dark right through and down to the floor. Half transparent, or ending at the coat's hem, it wasn't frightening. Instead of the nightgown it's smaller, and stands on the washers. Come at from the front, from the kitchen, its head is bent to one side. From the passage that looked goofy, so there it hangs forward and down. In the covered chair it sits, and the chair stays.
   - **Some only stare**, about two in five: eyes open on them from the start, head already round, and it never moves at all.
   - **It looks, at the end**, if it doesn't stare: only its head, only as far as a neck goes, and its eyes open as it does. Then it's gone. Now and then it checks before that, a little way and back, and stops dead if they turn to it. Rarely, anyone passing the coats or the nightgown close by gets an arm held out.
   - It's there for about two seconds with light on it, the first one or so quite still, long enough to wonder. Then the light fails and the thing is back. It stays several seconds after the light returns, so that they can find it. The coat's times are all a quarter shorter: it was there a little too long.
@@ -441,15 +441,15 @@ Where: `src/menu.ts`, `updateTitle` in `src/main.ts`, `index.html`.
 
 ## Dev workflow
 
-### Aggressive ghost
+### Phase
 
-A setting for testing, made up with the visit: a hostile ghost that wants to be looked at (`vanished`), never settles below 0.6, and keeps the hold at stage 2 throughout, so the last stage is never reached. The lulls stay.
+A setting for testing, changed at any time: keeps the hold at one of its stages, as if just reached. It can go back, which it can't in play. The last still waits for its chance to take hold, indoors. "As it goes" carries on from where it is. The ghost's temperament, past and mood are left alone, where the aggressive ghost this replaced set them all.
 
 Ghost sightings go to 600%, a setting for testing. Players always have them at 100%. Above 100% the sightings' cooldowns shorten too, since by then the chance alone is mostly used up. The lulls still limit it.
 
 ### For testing only
 
-The aggressive ghost, ghost sightings and the overlay (G) only show in dev, or with `?dev`. What gave the visit away in the menu went, since the overlay says it.
+The phase, ghost sightings and the overlay (G) only show in dev, or with `?dev`. What gave the visit away in the menu went, since the overlay says it.
 
 ### Case numbers
 

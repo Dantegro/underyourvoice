@@ -116,8 +116,6 @@ export class World {
   warnsOfScares = false;
   /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. Above 1 it's also ready again that much sooner. */
   visibility = 1;
-  /** Testing setting, for the whole visit: a ghost that's hostile, worked up and wants to be seen, with the hold at stage 2 throughout. */
-  aggressive = false;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();

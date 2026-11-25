@@ -51,6 +51,8 @@ export class Hold {
   /** The visit is over, something was left standing, and it's still going. */
   goesOn = false;
   private isReleased = false;
+  /** For testing: the stage it's kept at. */
+  private keptAt: Stage | null = null;
   private beatsFrom = Infinity;
   private imitation: Imitation | null = null;
   private nextBeat = 0;
@@ -63,23 +65,30 @@ export class Hold {
     private ghost: Ghost,
   ) {
     this.level = ADDS.standing * world.statement.standing.length;
-    if (world.aggressive) {
-      this.stage = 2;
-      // As if just reached, whatever earlier visits left standing.
-      this.level = REACHED_AT[2];
-    }
     world.heart.onBeat = () => this.theirs();
   }
 
   add(what: Exclude<keyof typeof ADDS, "standing">, amount = 1) {
-    if (this.isReleased) return;
+    if (this.isReleased || this.keptAt !== null) return;
     const share = HELD_BACK.has(what) ? Math.min(1, Math.max(LEAST_SHARE, 1 + this.ghost.longing)) : 1;
     this.level = Math.min(1, this.level + ADDS[what] * amount * share * this.world.wakefulness);
   }
 
   /** Everything it had to say has come out. */
   complete() {
-    if (!this.isReleased) this.level = 1;
+    if (!this.isReleased && this.keptAt === null) this.level = 1;
+  }
+
+  /** For testing: goes to a stage and stays there, as if just reached. From null it goes on from where it is. */
+  keepAt(stage: Stage | null) {
+    if (this.isReleased) return;
+    this.keptAt = stage;
+    if (stage === null) return;
+    this.level = REACHED_AT[stage];
+    // The last has to take hold, which waits for its chance.
+    if (stage === 3) return;
+    this.stage = stage;
+    this.stopBeating();
   }
 
   /** It lets go of them. */
@@ -87,6 +96,10 @@ export class Hold {
     this.isReleased = true;
     this.stage = 0;
     this.level = 0;
+    this.stopBeating();
+  }
+
+  private stopBeating() {
     this.beatsFrom = Infinity;
     this.imitation = null;
     for (const room of this.world.rooms) room.setBeat(0, false);
@@ -105,7 +118,7 @@ export class Hold {
 
   private advance() {
     const { stage } = this;
-    if (stage === 3 || this.world.aggressive || this.level < REACHED_AT[stage + 1]) return;
+    if (stage === 3 || this.level < REACHED_AT[stage + 1]) return;
     if (stage < 2) this.stage = (stage + 1) as Stage;
     else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing && !this.world.lost.isOn && !this.world.reading.isOn) this.takeHold();
   }
