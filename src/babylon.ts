@@ -7,7 +7,6 @@ export { BoundingBox } from "@babylonjs/core/Culling/boundingBox";
 export { Ray } from "@babylonjs/core/Culling/ray";
 export { Constants } from "@babylonjs/core/Engines/constants";
 export { Engine } from "@babylonjs/core/Engines/engine";
-export { KeyboardEventTypes } from "@babylonjs/core/Events/keyboardEvents";
 export { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 export { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 export { PointLight } from "@babylonjs/core/Lights/pointLight";

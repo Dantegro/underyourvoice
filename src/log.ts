@@ -41,6 +41,8 @@ export class Log {
   learned = false;
   /** What they found out for themselves, and told dispatch. */
   readonly witnessed = new Set<Piece>();
+  /** What they put their name to at the end, and it wasn't so. */
+  readonly wrong = new Map<Piece, string>();
   private filed = new Map<Entry | Call, LogLine>();
 
   constructor(private world: World) {}

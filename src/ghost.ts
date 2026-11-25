@@ -105,7 +105,7 @@ const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "bec
 const HEARS_HEART = 8;
 const HEART_LEARNED_IN = 48;
 
-const GRACE = 20;
+const GRACE = 12;
 /** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
 const PILE_UP_CHANCE = 0.15;
 const MIN_PAUSE = 2;
@@ -238,6 +238,7 @@ export class Ghost {
   missed: { note: () => string; room: Room; time: number } | null = null;
   /** It's walking out as the player, and does nothing else. */
   private goingOut = false;
+  isAtRest = false;
   /** The visit is over. It still moves about, and can be seen from outside. */
   private settled = false;
   /** Debug overlay data. */
@@ -364,6 +365,7 @@ export class Ghost {
 
   update(dt: number) {
     const { player, clock } = this.world;
+    if (this.isAtRest) return;
     if (player.enteredAt === null) {
       // The visit starts when they come in.
       this.started = clock.time;
@@ -386,6 +388,8 @@ export class Ghost {
       this.updateManifestation(dt);
       return;
     }
+    // It only listens.
+    if (this.world.reading.isOn || this.world.reading.isDone) return;
     // It holds still while the player is being warned.
     if (this.pending) this.updatePending(this.pending);
     else this.move(dt);
@@ -425,19 +429,43 @@ export class Ghost {
     if (!this.pending && !this.manifested && !this.glimpse && clock.time >= this.nextDecision) this.decide();
   }
 
-  /** Does nothing more once the player is out. */
-  settle() {
-    this.settled = true;
+  /** Whatever it's in the middle of, it isn't any more. */
+  leaveOff() {
     this.pending = null;
     this.lure = null;
+    this.waiting = null;
     this.search?.stopNow();
     this.search = null;
-    this.unnoticed = [];
     if (this.glimpse) this.figure.hide();
     this.glimpse?.stop?.();
     this.glimpse = null;
     this.shade.hide();
     if (this.manifested) this.vanish();
+  }
+
+  /** Stands wherever it's put while it's being told, and does nothing else. With nothing to see of it, it only stays there. */
+  attend(audience: Glimpse | null, at: Vector3) {
+    this.halt();
+    this.position.set(at.x, 0, at.z);
+    this.dwell = Math.max(this.dwell, 2);
+    this.nextDecision = Math.max(this.nextDecision, this.world.clock.time + 12);
+    this.glimpse = audience;
+  }
+
+  /** It's over, and there's nobody there. */
+  rest() {
+    this.settle();
+    this.isAtRest = true;
+    this.agitation = this.longing = 0;
+    this.holdingExitUntil = 0;
+    this.position.set(0, 0, -300);
+  }
+
+  /** Does nothing more once the player is out. */
+  settle() {
+    this.settled = true;
+    this.unnoticed = [];
+    this.leaveOff();
   }
 
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
@@ -493,6 +521,14 @@ export class Ghost {
 
   halt() {
     this.path = [];
+  }
+
+  /** Time has passed, and it's in some other room. */
+  goElsewhere(than: Room) {
+    const rooms = this.world.rooms.filter((r) => r !== than);
+    this.halt();
+    this.position.copyFrom(rooms[Math.floor(Math.random() * rooms.length)].randomPoint());
+    this.nextDecision = this.world.clock.time + MAX_PAUSE + 4;
   }
 
   /** It's right behind them. It only breathes, and walks off. */
@@ -555,6 +591,7 @@ export class Ghost {
   /** An angry enough ghost holds the front door shut for a while when the player tries to leave. */
   refusesExit() {
     const now = this.world.clock.time;
+    if (this.isAtRest) return false;
     if (now < this.holdingExitUntil) return true;
     if (!this.canHoldExit) return false;
     // Once it has them, it has them by the heart. Calm, they can go.
@@ -847,6 +884,7 @@ export class Ghost {
     const needsLight = glimpse.kind === "peek" || glimpse.kind === "cross" || glimpse.kind === "lurk";
     if (glimpse.update(dt, isLookedAt(this.world, glimpse.head, needsLight))) return;
     this.glimpse = null;
+    if (glimpse.kind === "audience") return;
     if (glimpse instanceof Crossing) this.position.set(glimpse.end.x, 0, glimpse.end.z);
     if (glimpse.seenFor < SURE_GLIMPSE) return;
     // Outside there's nothing written. They're on their own with it.
@@ -1093,7 +1131,7 @@ export class Ghost {
   private decide() {
     const now = this.world.clock.time;
     const interval = 9 - 4.5 * this.agitation;
-    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / this.temperament.activity;
+    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / (this.temperament.activity * this.world.wakefulness);
     if (this.quiet) return;
 
     const temptation = this.temptationIn(this.room);

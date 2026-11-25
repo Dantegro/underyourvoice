@@ -1,12 +1,14 @@
-import { KeyboardEventTypes, type Vector3 } from "./babylon";
+import type { Vector3 } from "./babylon";
 import type { GameAudio } from "./audio";
 import { WAVERS_ABOVE } from "./claim";
+import { controls } from "./controls";
 import { Dispatch, type Order } from "./dispatch";
 import { STEP_LENGTH, type Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
 import { Delivery, speakingTime } from "./nerves";
+import type { LogLine } from "./log";
 import type { Entry } from "./notebook";
 import { imitationOf, SECOND_THUMP, sentence, Tape, type Imitation } from "./tape";
 import type { Call } from "./testimony";
@@ -173,6 +175,12 @@ export interface Reply {
   ended?: () => void;
 }
 
+/** What the keys do while something else has the radio. */
+export interface Keys {
+  object?(): void;
+  choose?(index: number): void;
+}
+
 /** Dispatch in the middle of saying something. */
 interface Speech {
   reply: Reply;
@@ -245,6 +253,10 @@ export class Walkie {
   private wondersAt: number | null = null;
   private hasWondered = false;
   private cluesTold = 0;
+  /** What they've been read of the file. */
+  readonly told: string[] = [];
+  /** Waiting for the player to choose one of these. */
+  private asking: { heading: string; labels: string[] } | null = null;
   private roomReady = 0;
   /** When each room was last answered for. */
   private askedAbout = new Map<Room, number>();
@@ -262,7 +274,9 @@ export class Walkie {
   /** The visit is over. */
   private signedOff = false;
   /** A tape is playing, and this is all that the keys do now. */
-  private keys: { object(): void; hangUp?(): void } | null = null;
+  private keys: Keys | null = null;
+  /** Which choice a controller has picked out. */
+  private picked = 0;
   /** The player's log, being played to them during the visit. */
   private tape: Tape | null = null;
   private logReady = 0;
@@ -317,18 +331,21 @@ export class Walkie {
       }),
     );
 
-    world.scene.onKeyboardObservable.add(({ type, event }) => {
-      if (type !== KeyboardEventTypes.KEYDOWN || event.repeat || !world.player.isActive) return;
+    controls.onPress.add(({ control, down, index }) => {
+      if (!down || !world.player.isActive || world.player.isOut) return;
+      if (control === "up" || control === "down") this.picked = Math.max(0, this.picked + (control === "up" ? -1 : 1));
       if (this.keys) {
-        if (event.code === "KeyT") this.keys.object();
-        if (event.code === "Digit1") this.keys.hangUp?.();
+        if (control === "radio") this.keys.object?.();
+        if (control === "choose") this.keys.choose?.(index);
+        // With a controller there's only what's picked out.
+        if (control === "use" && controls.isPad) this.keys.choose?.(this.picked);
         return;
       }
       if (this.signedOff) return;
-      if (event.code === "KeyT") this.toggle();
-      if (event.code === "KeyR") this.switchPower();
-      const digit = /^Digit([1-9])$/.exec(event.code);
-      if (digit && this.open) this.choose(Number(digit[1]) - 1);
+      if (control === "radio") this.toggle();
+      if (control === "power") this.switchPower();
+      if (control === "choose" && this.open) this.choose(index);
+      if (control === "use" && controls.isPad && this.open) this.choose(this.picked);
     });
   }
 
@@ -336,7 +353,11 @@ export class Walkie {
   private micCheck() {
     const { clock, frontDoor } = this.world;
     this.inCall = true;
-    const heard = () => this.hearHeart((counted) => this.receive({ line: this.dispatch.micHeard(counted), softly: true, linger: 2, ended: () => (frontDoor.unlocked = true) }));
+    const heard = () => this.hearHeart((counted) => this.receive({ line: this.dispatch.micHeard(counted), softly: true, ended: () => {
+      frontDoor.unlocked = true;
+      this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+      clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.goal(), linger: 2.5 }));
+    } }));
     this.busyUntil = this.now + CHECK_PAUSE + 0.1;
     clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
   }
@@ -407,7 +428,8 @@ export class Walkie {
 
   /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
   get interference() {
-    if (this.signedOff) return 0;
+    // It's listening.
+    if (this.signedOff || this.world.reading.isOn) return 0;
     if (this.ghost.manifested) return 1;
     const near = Math.min(1, Math.max(0, (4 - this.ghost.playerDistance) / 3));
     return near * (0.5 + 0.5 * this.ghost.agitation);
@@ -431,7 +453,8 @@ export class Walkie {
       if (this.world.player.enteredAt === null) this.nextContact = this.now + contactDelay();
       else this.makeContact();
     }
-    if (this.open) {
+    if (this.asking) this.renderAsking(this.asking);
+    else if (this.open) {
       this.render();
       this.hiss();
     }
@@ -472,6 +495,11 @@ export class Walkie {
 
   get isBusy() {
     return this.now < this.busyUntil || this.listening !== null || this.tape !== null;
+  }
+
+  /** Nobody's saying anything, or about to. */
+  get isFree() {
+    return !this.isBusy && this.speech === null && this.keys === null && !this.signedOff;
   }
 
   /** Only in the house, and not while something's being played to them. */
@@ -581,7 +609,7 @@ export class Walkie {
     const { notebook, heart } = this.world;
     const last = notebook.entries[notebook.entries.length - 1];
     const quiet = !notebook.isWriting && this.now - (last?.time ?? -Infinity) > CALM_AFTER;
-    return quiet && !this.isBusy && !this.isAway && !this.isOff && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
+    return quiet && !this.isBusy && !this.world.reading.isOn && !this.isAway && !this.isOff && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
   }
 
   /** R would do something. */
@@ -591,6 +619,7 @@ export class Walkie {
 
   private toggle() {
     this.open = !this.open;
+    this.picked = 0;
     this.menu.hidden = !this.open;
     if (this.open) {
       this.world.audio.squelch();
@@ -601,7 +630,7 @@ export class Walkie {
   private render() {
     if (this.isOff) {
       this.choices = [];
-      const off = `${CALL_SIGN}, off\n\nR  Switch on\nT  Put away`;
+      const off = `${CALL_SIGN}, off\n\n${controls.label("power")}  Switch on\n${controls.label("radio")}  Put away`;
       if (this.menu.textContent !== off) this.menu.textContent = off;
       return;
     }
@@ -609,9 +638,10 @@ export class Walkie {
     const { isOpen } = this.world.claim;
     const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
     const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
-    const list = this.isBusy ? "" : this.choices.map((c, i) => `${c.disabled ? "-" : i + 1}  ${c.label}`).join("\n");
+    this.picked = Math.min(this.picked, Math.max(0, this.choices.length - 1));
+    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label), this.picked, (i) => this.choices[i].disabled ?? false);
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
-    const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\nT  Put away`;
+    const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\n${controls.label("radio")}  Put away`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
   }
 
@@ -748,7 +778,12 @@ export class Walkie {
         send: () => {
           const index = this.cluesTold;
           // Only used up once it's actually heard.
-          this.receive({ line: this.dispatch.clue(index), heard: () => (this.cluesTold = index + 1) });
+          const line = this.dispatch.clue(index);
+          const heard = () => {
+            this.cluesTold = index + 1;
+            this.told.push(line);
+          };
+          this.receive({ line, heard });
         },
       },
       this.company(wait(this.companyReady)),
@@ -785,6 +820,16 @@ export class Walkie {
             this.talkedDownFrom = ghost.holdingExitUntil;
             this.receive({ line: dispatch.aboutLockedIn(), heard: () => (this.talkedDownUntil = this.now + TALKED_DOWN_FOR) });
           },
+        },
+      ];
+    }
+
+    if (world.reading.isOffered) {
+      return [
+        {
+          label: "have it read out, here",
+          say: () => this.speak("ask reading", ["Read it out. All of it. I'm standing where it was.", "I know who it was, dispatch. Say it. Out loud, in here."], ["Read it out. Read it, please.", "Say it. Say what happened. It's here."]),
+          send: () => world.reading.begin(),
         },
       ];
     }
@@ -1025,7 +1070,7 @@ export class Walkie {
       this.question = question;
       this.askedUntil = this.now + speakingTime(line) + ANSWER_WITHIN;
     };
-    this.receive({ line, heard }, "  [T to answer]");
+    this.receive({ line, heard }, `  [${controls.label("radio")} to answer]`);
   }
 
   private listen() {
@@ -1194,7 +1239,7 @@ export class Walkie {
     this.keyItself();
     const answer = () => {
       if (this.signedOff) return;
-      this.receive({ line: this.dispatch.signedOff(), linger: 2, ended: () => this.finishSignOff() }, "  [T to answer]");
+      this.receive({ line: this.dispatch.signedOff(), linger: 2, ended: () => this.finishSignOff() }, `  [${controls.label("radio")} to answer]`);
     };
     const pause = () => {
       this.busyUntil = this.now + CHECK_PAUSE + 0.1;
@@ -1216,11 +1261,96 @@ export class Walkie {
     clock.after(KEYED_FOR, () => audio.squelch());
   }
 
-  private playLog() {
+  /** Nothing's going on that reading the log back would break into. */
+  get canReadBack() {
+    return this.isCalm && this.canSend && !this.open && !this.keys && !this.isAsked;
+  }
+
+  /** The log is read back to somebody who has never asked for it. */
+  teach(lines: LogLine[], done: (caught: number) => void, isFirst = true) {
+    const label = controls.label("radio");
+    const panel = `Dispatch is reading your log back\n\nYour heart is under every line you said.\n\n${label}  I never said that\n1  Hang up`;
+    const play = () => this.playLog(lines, this.dispatch.lessonHow(isFirst), panel, done);
+    if (!isFirst) return play();
+    this.inCall = true;
+    this.receive({ line: this.dispatch.lesson(), ended: play });
+  }
+
+  /** They've lost hold of it. */
+  drop() {
+    if (this.tape) this.closeLog();
+    if (this.open) this.toggle();
+    if (this.listening) this.stopListening(this.listening);
+    if (this.speech) {
+      this.speech.reply.ended = undefined;
+      this.cutOff(this.speech);
+    }
+    this.reaction = this.watching = this.unclear = null;
+    this.inCall = false;
+    this.askedUntil = this.companyUntil = 0;
+    this.busyUntil = this.now;
+  }
+
+  /** The ghost calls in with nobody to stop it, for anyone to hear, and dispatch writes it down. */
+  callAsThem(text: string, then: () => void) {
+    const { audio, clock } = this.world;
+    if (this.isOff) return this.sayInHouse(text, { always: true, ended: then });
+    this.awayUntil = 0;
+    this.keyItself();
+    clock.after(KEYED_FOR, () => {
+      if (this.signedOff) return;
+      audio.lineVoice(1.6);
+      const answer = () => {
+        this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+        clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.copy(), linger: 1, ended: then }));
+      };
+      this.receive({ line: sentence(text), speaker: "Your voice", softly: true, linger: 1, ended: answer });
+    });
+  }
+
+  /** Out of the telephone, in the player's own voice, or nothing but the line. */
+  overPhone(line: string, isVoice: boolean) {
+    if (isVoice) this.world.audio.lineVoice(Math.min(2.4, 0.06 * line.length));
+    this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5 });
+  }
+
+  /** Something they could say wasn't them, if it's a moment to bring it up. */
+  remark(line: string) {
+    if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
+    this.receive({ line, heard: () => (this.denyUntil = this.now + DENY_WITHIN) });
+  }
+
+  /** Puts something to the player, who has to choose. */
+  ask(heading: string, labels: string[], done: (index: number) => void) {
+    this.picked = 0;
+    this.asking = { heading, labels };
+    this.menu.hidden = false;
+    this.takeKeys({
+      choose: (index) => {
+        if (index >= labels.length) return;
+        this.keys = this.asking = null;
+        this.showPanel(null);
+        done(index);
+      },
+    });
+  }
+
+  private renderAsking({ heading, labels }: NonNullable<Walkie["asking"]>) {
+    this.picked = Math.min(this.picked, labels.length - 1);
+    const text = `${heading}\n\n${numbered(labels, this.picked)}`;
+    if (this.menu.textContent !== text) this.menu.textContent = text;
+  }
+
+  /** A controller's A goes to the radio. */
+  get isChoosing() {
+    return this.open || this.keys !== null;
+  }
+
+  private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), panel = `Dispatch is playing your log\n\n${controls.label("radio")}  That's not right\n1  Hang up`, after?: (caught: number) => void) {
     const { log, clock } = this.world;
     const caught = log.caught.length;
-    const tape: Tape = new Tape(this.world, this, log, log.takeNew(), {
-      panel: "Dispatch is playing your log\n\nT  That's not right\n1  Hang up",
+    const tape: Tape = new Tape(this.world, this, log, lines, {
+      panel,
       caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
       done: () => {
         this.closeLog();
@@ -1229,6 +1359,7 @@ export class Walkie {
           this.busyUntil = this.now + CHECK_PAUSE + 0.1;
           clock.after(CHECK_PAUSE, () => this.signedOff || this.confide());
         };
+        if (after) return after(log.caught.length - caught);
         this.receive({ line: this.dispatch.afterLog(), ended });
       },
     });
@@ -1238,8 +1369,8 @@ export class Walkie {
       this.closeLog();
       this.world.audio.squelch();
     };
-    this.takeKeys({ object: () => tape.object(), hangUp });
-    tape.begin(this.dispatch.startLog());
+    this.takeKeys({ object: () => tape.object(), choose: (i) => void (i === 0 && hangUp()) });
+    tape.begin(intro);
   }
 
   private closeLog() {
@@ -1260,10 +1391,14 @@ export class Walkie {
     this.tape?.add(this.world.log.lineFor(call));
   }
 
-  takeKeys(keys: { object(): void; hangUp?(): void }) {
+  takeKeys(keys: Keys) {
     // Or its menu would go on being drawn over whatever took them.
     if (this.open) this.toggle();
     this.keys = keys;
+  }
+
+  giveBackKeys() {
+    this.keys = null;
   }
 
   /** The player's words would get through. */
@@ -1404,7 +1539,7 @@ export class Walkie {
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     const cutStatic = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
-    if (inHouse) audio.mutter(this.ghost.head, duration);
+    if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration);
     // The ghost doesn't come to its own voice.
     if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
 
@@ -1474,6 +1609,11 @@ export class Walkie {
     this.line.classList.add("show");
     this.world.clock.after(seconds, () => id === this.lineId && this.line.classList.remove("show"));
   }
+}
+
+/** Choices as they're listed, with the key for each, or a mark by the one a controller has picked out. */
+export function numbered(labels: string[], picked: number, isOff: (i: number) => boolean = () => false) {
+  return labels.map((label, i) => `${controls.isPad ? (i === picked ? ">" : " ") : isOff(i) ? "-" : i + 1}  ${label}`).join("\n");
 }
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);

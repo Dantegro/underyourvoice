@@ -1,25 +1,32 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, KeyboardEventTypes, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type AbstractMesh } from "./babylon";
 import { Attic } from "./attic";
 import { GameAudio } from "./audio";
 import { Car } from "./car";
+import { CaseFile } from "./caseFile";
+import { caseNumber, rollFreely, rollFromCase } from "./caseNumber";
 import { Claim } from "./claim";
 import { Clock } from "./clock";
+import { controls } from "./controls";
 import { DebugOverlay } from "./debug";
 import { buildDust } from "./dust";
 import { describeVisit } from "./details";
 import { Door } from "./door";
 import { Figure } from "./figure";
+import { Finds } from "./finds";
 import { Ghost } from "./ghost";
 import { Guises } from "./guise";
 import { Habits } from "./habits";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { buildHides } from "./hide";
+import { Hints } from "./hints";
 import { Hold } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
+import { Lesson } from "./lesson";
 import { Lens, usualDetail, type Look } from "./lens";
 import { Log } from "./log";
+import { LostTime } from "./lostTime";
 import { Menu } from "./menu";
 import { Mirrors } from "./mirror";
 import { Movers } from "./movers";
@@ -30,8 +37,10 @@ import { rollPast } from "./past";
 import { Player } from "./player";
 import { buildProps } from "./props";
 import { Readback } from "./readback";
+import { Reading } from "./reading";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
+import { Overhead } from "./overhead";
 import { Pace } from "./pace";
 import { Pictures } from "./pictures";
 import { Seep } from "./seep";
@@ -39,6 +48,7 @@ import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
 import { Statement } from "./statement";
 import { read, write } from "./storage";
+import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { vary } from "./vary";
@@ -54,6 +64,9 @@ const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
 const aggressive = document.getElementById("aggressive") as HTMLInputElement;
 const reveal = document.getElementById("reveal") as HTMLInputElement;
 const details = document.getElementById("details")!;
+/** For testing, and not for players: it gives things away. `?dev` in a build. */
+const isDev = import.meta.env.DEV || new URLSearchParams(location.search).has("dev");
+document.getElementById("dev")!.hidden = !isDev;
 
 // Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
 const engine = new Engine(canvas, false);
@@ -65,12 +78,14 @@ const ambient = new HemisphericLight("ambient", Vector3.Up(), scene);
 ambient.intensity = 0.04;
 ambient.groundColor = Color3.White();
 
-const clock = new Clock();
 const audio = new GameAudio();
+// The same case number makes the same house, with the same things in it, the same ghost and the same past.
+rollFromCase(1);
+const clock = new Clock();
 const house = buildHouse(scene, clock);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
-aggressive.checked = world.aggressive = read("aggressive") === "true";
+aggressive.checked = world.aggressive = isDev && read("aggressive") === "true";
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 buildOpenables(world);
@@ -82,6 +97,7 @@ world.heart = new Heart(world);
 notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
 notebook.nerves = () => world.heart.nerves;
 
+rollFromCase(2);
 const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
 world.past = rollPast(ghost);
@@ -92,18 +108,30 @@ world.hold = new Hold(world, ghost);
 world.habits = new Habits(world, ghost);
 world.claim = new Claim(world, ghost);
 world.log = new Log(world);
+world.lesson = new Lesson(world, ghost);
+world.lost = new LostTime(world, ghost, document.getElementById("under")!);
+world.reading = new Reading(world, ghost, figure);
+world.telephone = new Telephone(world, ghost);
+const overhead = new Overhead(world);
+rollFromCase(3);
+world.finds = new Finds(world, ghost, document.getElementById("read")!);
 leaveTraces(world, world.past);
+rollFromCase(4);
 const attic = new Attic(world, ghost);
 const signs = leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
+world.finds.leave();
 buildAdditions(house);
 world.pictures = new Pictures(world, ghost);
 world.guises = new Guises(world);
 world.mirrors = new Mirrors(world);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
 const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
-const debug = new DebugOverlay(world, ghost, document.getElementById("debug")!);
+const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!) : null;
+const hints = new Hints(world, document.getElementById("hint")!);
+const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
+rollFromCase(5);
 
 const outdoors = scene.meshes.length;
 const moon = buildOutside(scene, house.outline);
@@ -117,6 +145,7 @@ const handset = new Handset(scene, player.camera);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 world.car = new Car(world);
+rollFreely();
 const sight = new Sight(world, [...house.yard, ...yard, ...world.car.meshes, ...movers.yard], weather.dome);
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
@@ -154,7 +183,8 @@ lens.bloomWeight = 0.32;
 lens.bloomKernel = 72;
 lens.bloomScale = 0.5;
 // A little drained and a little warm, like a screen with its night light on low. The dark keeps some blue.
-lens.imageProcessing.exposure = 1.6;
+const EXPOSURE = 1.6;
+lens.imageProcessing.exposure = EXPOSURE;
 lens.imageProcessing.contrast = 1.1;
 lens.imageProcessing.colorCurvesEnabled = true;
 const curves = new ColorCurves();
@@ -190,10 +220,10 @@ const TRY_AGAIN = 1400;
 
 let readback: Readback | null = null;
 let hasEntered = false;
-// Pressing E while dispatch gives the opening words runs the clock faster, up to the mic check, which can't be hurried.
+// Using anything while dispatch gives the opening words runs the clock faster, up to the mic check, which can't be hurried.
 let hurrying = false;
-scene.onKeyboardObservable.add(({ type, event }) => {
-  if (type === KeyboardEventTypes.KEYDOWN && event.code === "KeyE" && playing && walkie.isOpening) hurrying = true;
+controls.onPress.add(({ control, down }) => {
+  if (control === "use" && down && playing && walkie.isOpening) hurrying = true;
 });
 function simulate(dt: number) {
   if (!walkie.isOpening) hurrying = false;
@@ -214,6 +244,14 @@ function simulate(dt: number) {
   world.habits.update(dt);
   world.claim.update(dt);
   world.seep.update(dt);
+  world.finds.update();
+  world.lesson.update();
+  world.lost.update();
+  world.reading.update(dt);
+  caseFile.update();
+  hints.update();
+  world.telephone.update();
+  overhead.update(dt);
   attic.update(dt);
   world.hold.update(dt);
   updateGrade(dt);
@@ -231,7 +269,7 @@ function simulate(dt: number) {
   readback?.update();
   roomNames.update();
   scareWarning.update();
-  debug.update();
+  debug?.update();
 }
 
 // The game runs only while it has the mouse: Escape or switching windows pauses everything, sound included.
@@ -241,14 +279,14 @@ function updateDetails() {
   details.hidden = !reveal.checked;
   if (reveal.checked) details.textContent = describeVisit(world, ghost, walkie.dispatch, signs);
 }
-reveal.checked = read("reveal") === "true";
+reveal.checked = isDev && read("reveal") === "true";
 reveal.addEventListener("change", () => {
   updateDetails();
   write("reveal", String(reveal.checked));
 });
 function setPlaying(value: boolean) {
   if (value && menu.isTitle) goIn();
-  playing = value;
+  playing = controls.isPlaying = value;
   if (playing || ended) menu.hide();
   else menu.show();
   // Keys only reach the game while it has the focus, which the menu took.
@@ -258,6 +296,11 @@ function setPlaying(value: boolean) {
   void (playing ? audio.resume() : audio.suspend());
 }
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
+controls.onPause = () => {
+  if (ended) return;
+  if (playing && document.pointerLockElement) document.exitPointerLock();
+  else if (menu.isReady && menu.hasOpened) setPlaying(!playing);
+};
 
 const menu = new Menu({
   statement: world.statement,
@@ -265,9 +308,17 @@ const menu = new Menu({
   pulse: () => world.heart.pulse,
   timeOfNight: () => clock.timeOfNight(),
   onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
-  play: () => (noLock ? setPlaying(true) : void resume()),
+  // A controller has no need of the mouse.
+  play: () => (noLock || controls.isPad ? setPlaying(true) : void resume()),
   leave: () => location.reload(),
 });
+controls.onMenu = (press) => {
+  if (!ended) return menu.press(press);
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>("#report button")];
+  const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (press === "press") buttons[at]?.click();
+  else if (press !== "back") buttons[(at + 1) % buttons.length]?.focus();
+};
 player.setActive(false);
 updateDetails();
 
@@ -350,12 +401,16 @@ world.frontDoor.onUse = () => {
     world.heart.frighten(0.4);
     return;
   }
+  if (world.lesson.wouldMiss() && !walkie.isBusy && !walkie.isOff) return walkie.say({ line: walkie.dispatch.tooSoon() });
   world.frontDoor.letOut();
 };
 /** They're out, or something is out in their place. */
 function closeVisit(taken: boolean) {
   player.hiding?.stop();
   player.hiding = null;
+  world.lost.stop();
+  world.finds.putDown();
+  caseFile.close();
   notebook.flush();
   const left = clock.time;
   const finish = () => {
@@ -383,7 +438,7 @@ castLampShadows(scene, world.rooms, casters, sight);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
-if (noLock) window.addEventListener("keydown", (e) => e.code === "Escape" && playing && setPlaying(false));
+window.addEventListener("keydown", (e) => e.code === "Escape" && playing && !document.pointerLockElement && setPlaying(false));
 
 // Mouse sensitivity, remembered between visits. 1 is the default speed.
 sensitivity.value = read("sensitivity") ?? "1";
@@ -437,7 +492,7 @@ async function resume() {
 }
 
 canvas.addEventListener("pointerdown", () => {
-  if (playing) player.throwHeld();
+  if (playing && (noLock || document.pointerLockElement)) player.throwHeld();
   else if (menu.isTitle) return;
   else if (noLock) setPlaying(true);
   else void resume();
@@ -453,6 +508,8 @@ document.addEventListener("visibilitychange", redraw);
 document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
+// With the mouse, losing that pauses it. A controller plays without.
+window.addEventListener("blur", () => playing && !noLock && !document.pointerLockElement && setPlaying(false));
 // What the ghost shows of itself is there for less time than its shaders take to compile.
 const shown = [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes];
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
@@ -461,6 +518,7 @@ let nextCheck = 0;
 let toLoad = 8;
 const pace = new Pace(engine, view, () => menu.isTitle);
 engine.runRenderLoop(() => {
+  controls.update();
   if (ended) return;
   const began = performance.now();
   if (menu.isTitle) {
@@ -508,6 +566,9 @@ remember("zoom", applyLook);
 remember("detail", applyLook);
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("corners", () => {});
+remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
+remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
+remember("text", (input) => document.documentElement.style.setProperty("--text", String(Number(input.value) || 1)));
 remember("rate", (input) => (pace.most = Number(input.value)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("music", (input) => (audio.score.volume = Number(input.value)));

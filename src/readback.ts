@@ -1,7 +1,11 @@
+import { caseNumber } from "./caseNumber";
+import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import { formatTime } from "./notebook";
 import { Tape } from "./tape";
-import { OPEN_QUESTIONS } from "./testimony";
+import { endingOf, ENDINGS, keep, lastWords, type Ending } from "./endings";
+import { guesses } from "./past";
+import { OPEN_QUESTIONS, type Piece } from "./testimony";
 import { vary } from "./vary";
 import { CALL_SIGN, type Walkie } from "./walkie";
 import type { World } from "./world";
@@ -40,7 +44,7 @@ export class Readback {
     if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all. Come home.`, () => this.end());
     if (log.isClosed) return this.say(`${CALL_SIGN}, I see you out. You've taken back enough of it tonight. I'm filing the rest as it stands.`, () => this.close());
     if (lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing left on your log to play.`, () => this.close());
-    const tape = new Tape(this.world, this.walkie, log, lines, { panel: "Dispatch is playing your log\n\nT  That's not right", done: () => this.close() });
+    const tape = new Tape(this.world, this.walkie, log, lines, { panel: `Dispatch is playing your log\n\n${controls.label("radio")}  That's not right`, done: () => this.close() });
     this.tape = tape;
     this.walkie.takeKeys({ object: () => tape.object() });
     const again = log.lines.some((l) => l.heard);
@@ -71,6 +75,29 @@ export class Readback {
   }
 
   private close() {
+    // Whatever isn't established, they're asked for.
+    const { log, past, rooms } = this.world;
+    const options = guesses(past, rooms);
+    const ask = ([piece, ...rest]: Piece[]): void => {
+      if (!piece) return this.sign();
+      const asked = this.walkie.dispatch.asks(piece);
+      const choices = [...options[piece], { text: "I can't say", isRight: false }];
+      this.say(asked, () =>
+        this.walkie.ask(`Dispatch asked:\n"${asked}"`, choices.map((c) => c.text), (i) => {
+          const isBlank = i === choices.length - 1;
+          const { text, isRight } = choices[i];
+          if (isRight) log.witnessed.add(piece);
+          else if (!isBlank) log.wrong.set(piece, text);
+          this.walkie.officerSays(isBlank ? vary("cant say", ["I can't say.", "I don't know. Leave it."]) : `${text[0].toUpperCase()}${text.slice(1)}.`, () =>
+            this.say(this.walkie.dispatch.putDown(isBlank), () => ask(rest)),
+          );
+        }),
+      );
+    };
+    ask(log.isClosed ? [] : [...log.missing]);
+  }
+
+  private sign() {
     const { log, testimony, statement } = this.world;
     statement.sign(this.world);
     if (testimony.calls.length === 0) return this.say("That's all of it. Log's closed. Come home.", () => this.end());
@@ -137,9 +164,13 @@ export class Readback {
       parent.append(child);
       return child;
     };
-    const { player, past, testimony, log, statement } = this.world;
+    const { player, past, testimony, log, statement, finds } = this.world;
+    const ending: Ending = endingOf(this.world, this.taken);
+    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round((left - (player.enteredAt ?? left)) / 60)), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length });
+    element.dataset.ending = ending;
     const page = add(element, "div", "");
-    add(page, "h1", "Incident report");
+    add(page, "div", ENDINGS[ending].stamp).className = "stamp";
+    add(page, "h1", `Incident report, case ${caseNumber}`);
     const inside = this.taken ? `Signed off at ${this.world.clock.timeOfNight(left)}. You are still inside.` : `Time inside: ${formatTime(left - (player.enteredAt ?? 0))}.`;
     add(page, "p", `Statement of ${CALL_SIGN}. ${inside}`);
 
@@ -149,10 +180,14 @@ export class Readback {
       add(row, "time", this.world.clock.timeOfNight(time));
       add(row, struck ? "s" : "span", text);
       if (struck) add(row, "em", call ? `Not you. "${call.words}"` : "This was you.");
+      else if (call && this.taken) add(row, "em", "Not you.");
     }
     if (log.lines.length === 0) add(page, "p", "Nothing to report.");
 
     if (testimony.calls.length > 0) add(page, "p", `Calls made in your voice: ${testimony.calls.length}. Caught: ${log.caught.length}.`);
+
+    if (finds.found.length > 0) add(page, "p", `Read in the house: ${finds.found.length} of ${finds.all.length}.`);
+    for (const text of log.wrong.values()) add(page, "p", `You put your name to this, and it wasn't so: ${text}.`);
 
     const { length: standing } = statement.standing;
     if (standing > 0) add(page, "p", `Standing under this call sign, from tonight and before: ${standing}.`);
@@ -160,13 +195,17 @@ export class Readback {
     const { missing } = log;
     if (missing.length === 0) {
       add(page, "p", past.truth);
-      add(page, "p", "Case closed.");
     } else {
       add(page, "p", `Never established: ${missing.map((p) => OPEN_QUESTIONS[p]).join(", ")}.`);
-      add(page, "p", this.taken ? "Case closed by dispatch." : "Case left open.");
     }
+    for (const text of lastWords(ending, this.world)) add(page, "p", text).className = "last";
+    // One after another.
+    [...page.children].forEach((child, i) => (child as HTMLElement).style.setProperty("--n", String(i)));
     // Reloading is the simplest clean slate: new ghost, house put back as it was.
-    add(page, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.reload());
+    const buttons = add(page, "nav", "");
+    add(buttons, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.assign(location.pathname));
+    add(buttons, "button", "The same house again").addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
     element.hidden = false;
+    buttons.querySelector("button")!.focus({ preventScroll: true });
   }
 }

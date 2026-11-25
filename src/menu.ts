@@ -1,4 +1,6 @@
 import type { GameAudio } from "./audio";
+import { controls, type Control } from "./controls";
+import { ENDINGS, record } from "./endings";
 import type { Statement } from "./statement";
 import { read, write } from "./storage";
 import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
@@ -54,6 +56,12 @@ export class Menu {
     this.imitation = standing > 0 ? imitationOf(Math.min(0.95, KNOWN_FROM_EACH * standing)) : null;
     byId("file").replaceChildren(...this.file().map((text) => Object.assign(document.createElement("span"), { textContent: text })));
 
+    this.listKeys();
+    this.listRecord();
+    byId("reset-keys").addEventListener("click", () => {
+      controls.reset();
+      this.listKeys();
+    });
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-open]")) button.addEventListener("click", () => this.open(button.dataset.open!));
     this.go.addEventListener("click", () => hooks.play());
     byId("leave").addEventListener("click", () => hooks.leave());
@@ -114,6 +122,7 @@ export class Menu {
   }
 
   hide() {
+    controls.stopRebinding();
     this.isTitle = false;
     this.root.hidden = true;
   }
@@ -128,11 +137,66 @@ export class Menu {
 
   /** One of the panels, or none. */
   private open(panel: string) {
+    controls.stopRebinding();
     const last = this.root.dataset.panel;
     this.root.dataset.panel = panel;
     for (const section of this.root.querySelectorAll<HTMLElement>(".panel")) section.hidden = section.id !== `panel-${panel}`;
     const focus = panel ? this.root.querySelector<HTMLElement>(`#panel-${panel} .back`) : last ? this.root.querySelector<HTMLElement>(`#choices [data-open="${last}"]`) : this.go;
     focus?.focus({ preventScroll: true });
+  }
+
+  /** On a controller: up and down between whatever there is, and left to the browser what that does. */
+  press(press: "up" | "down" | "press" | "back") {
+    if (!this.isShowing || !this.hasOpened) return;
+    if (press === "back") return this.open("");
+    if (press === "press") return (document.activeElement as HTMLElement | null)?.click();
+    const within = this.root.dataset.panel ? byId(`panel-${this.root.dataset.panel}`) : byId("choices");
+    const all = [...within.querySelectorAll<HTMLElement>("button, input, select, a")].filter((b) => b.offsetParent);
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    all[(at + (press === "down" ? 1 : all.length - 1)) % all.length]?.focus();
+  }
+
+  /** Each with its key, which can be pressed to change it. */
+  private listKeys(waiting?: Control) {
+    byId("keys").replaceChildren(
+      ...controls.list.flatMap((control) => {
+        const key = document.createElement("button");
+        key.textContent = control === waiting ? "Press a key" : controls.keyLabel(control);
+        key.addEventListener("click", () => {
+          controls.stopRebinding();
+          this.listKeys(control);
+          controls.rebind(control, () => this.listKeys());
+        });
+        const dt = document.createElement("dt");
+        dt.append(key);
+        return [dt, Object.assign(document.createElement("dd"), { textContent: controls.name(control) })];
+      }),
+    );
+  }
+
+  /** Every visit that came to an end, the latest first. */
+  private listRecord() {
+    const visits = record().reverse();
+    const list = byId("record");
+    if (visits.length === 0) {
+      list.textContent = "Nothing on file yet.";
+      return;
+    }
+    list.replaceChildren(
+      ...visits.map(({ number, ending, minutes, calls, caught, found, of }) => {
+        const row = document.createElement("a");
+        row.href = `?case=${number}`;
+        row.className = ending;
+        const name = document.createElement("b");
+        name.textContent = `${number}. ${ENDINGS[ending].stamp}`;
+        const about = document.createElement("span");
+        about.textContent = ENDINGS[ending].kept;
+        const small = document.createElement("small");
+        small.textContent = `${minutes} min. Calls taken out: ${caught} of ${calls}. Read: ${found} of ${of}.`;
+        row.append(name, about, small);
+        return row;
+      }),
+    );
   }
 
   private key(e: KeyboardEvent) {

@@ -312,6 +312,29 @@ export class GameAudio {
     this.play("cupboardShut", this.at(at), { pitch: this.voiceOf(at) });
   }
 
+  /** One ring, in two. */
+  telephone(at: Vector3) {
+    const out = this.at(at, 4);
+    const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 2300, Q: 0.7 });
+    tone.connect(out);
+    for (const from of [0, 0.75]) for (let i = 0; i < 9; i++) this.play("servantBell", tone, { strength: 0.34 + 0.1 * (i % 2), pitch: i % 2 ? 1.42 : 1.5, wait: from + i * 0.05 });
+  }
+
+  /** A boot on the boards over the ceiling. */
+  overhead(at: Vector3) {
+    const through = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 360, Q: 0.8 });
+    through.connect(new GainNode(this.ctx, { gain: 2.6 })).connect(this.at(at));
+    this.play("boot planks", through, { strength: 1.15, pitch: 0.7 });
+    if (Math.random() < 0.3) this.play("rock", through, { strength: 0.8, pitch: 0.8, wait: 0.12 });
+  }
+
+  /** A sheet of it, picked up. */
+  paper(at: Vector3) {
+    const out = this.at(at);
+    this.burst(out, 0.16, 4200, 0.16, 0.05);
+    this.burst(out, 0.3, 2900, 0.1, 0.12);
+  }
+
   /** A tap, with nothing coming. */
   pipes(at: Vector3) {
     this.play("pipes", this.at(at));

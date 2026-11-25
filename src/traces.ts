@@ -3,6 +3,7 @@ import type { Room } from "./house";
 import { Kit, type Vec } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
+import { paper, SHEET, wrap, type Paper } from "./papers";
 import { ART, drawTexture, MARK, shade } from "./textures";
 import type { World } from "./world";
 
@@ -30,19 +31,20 @@ export function leaveTraces(world: World, past: Past) {
 
   // Never where either happened, so that they don't point to it.
   const elsewhere = world.rooms.filter((r) => r !== past.place && r !== past.other.place).sort(() => Math.random() - 0.5);
-  const hang = (draw: (c: CanvasRenderingContext2D) => void) => elsewhere.some((room, i) => pinUp(s, room, draw) && elsewhere.splice(i, 1));
-  for (const cutting of past.cuttings) hang((c) => drawCutting(c, cutting));
-  for (const page of past.pages) hang((c) => drawPage(c, page));
+  const hang = (paper: Paper, draw: (c: CanvasRenderingContext2D) => void) => elsewhere.some((room, i) => pinUp(s, room, paper, draw) && elsewhere.splice(i, 1));
+  for (const cutting of past.cuttings) {
+    const { year, headline } = cutting;
+    hang({ name: "cutting", hand: "printed", lines: [String(year), "", ...wrap(headline, 20)], gist: `From a newspaper, ${year}. "${headline}."` }, (c) => drawCutting(c, cutting));
+  }
+  for (const page of past.pages) hang({ name: "page", hand: "written", lines: page, gist: `A page. "${page.filter(Boolean).join(" ")}"` }, (c) => drawPage(c, page));
 }
 
 // ---- Written things ----
 
-const SHEET = { width: 512, height: 640 };
-
 /** A sheet of its own, stuck to a wall at reading height. */
-function pinUp(s: Scene, room: Room, draw: (c: CanvasRenderingContext2D) => void) {
+function pinUp(s: Scene, room: Room, paper: Paper, draw: (c: CanvasRenderingContext2D) => void) {
   return s.onWall(room, 0.4, 0.5, 1.5, (k) => {
-    k.place([0, 1.5, 0], 0, () => addSheet(s, room, k, 0.32, 0.4, draw), 0, rand(-0.06, 0.06));
+    k.place([0, 1.5, 0], 0, () => s.world.finds.add(addSheet(s, room, k, 0.32, 0.4, draw), paper, room), 0, rand(-0.06, 0.06));
   }, { inReach: true });
 }
 
@@ -59,19 +61,7 @@ function addSheet(s: Scene, room: Room, k: Kit, width: number, height: number, d
   // Planes face -z.
   k.place([0, 0, out + 0.002], Math.PI, () => k.pose(mesh));
   k.box("matte", [-width / 2, -height / 2, out - 0.003], [width / 2, height / 2, out], "#8a836f");
-}
-
-function paper(c: CanvasRenderingContext2D, color: string) {
-  c.fillStyle = color;
-  c.fillRect(0, 0, SHEET.width, SHEET.height);
-  for (let i = 0; i < 26; i++) {
-    const [x, y, r] = [rand(0, SHEET.width), rand(0, SHEET.height), rand(30, 150)];
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(58,40,16,${rand(0.05, 0.2)})`);
-    g.addColorStop(1, "rgba(58,40,16,0)");
-    c.fillStyle = g;
-    c.fillRect(0, 0, SHEET.width, SHEET.height);
-  }
+  return mesh;
 }
 
 function drawCutting(c: CanvasRenderingContext2D, { year, headline }: Past["cuttings"][number]) {

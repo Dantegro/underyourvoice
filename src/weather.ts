@@ -17,6 +17,9 @@ const MOON = new Color3(0.6, 0.72, 1);
 const BOUNCED = new Color3(1, 0.88, 0.7);
 /** What a lamp's light does after it has landed: some of it goes on to the ceiling and into corners. */
 const LAMP_BOUNCE = 0.05;
+const SUN = new Color3(1, 0.82, 0.62);
+const DAYLIGHT = 1.9;
+const DAY_BREAKS_IN = 75;
 const BOLT = new Color3(0.85, 0.9, 1);
 /** Seconds between bolts at a storm's height. */
 const BOLTS = { min: 9, max: 38 };
@@ -49,6 +52,7 @@ Effect.ShadersStore.skyFragmentShader = `
   uniform float cloud;
   uniform float time;
   uniform float flash;
+  uniform float day;
   varying vec3 vDirection;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -79,6 +83,9 @@ Effect.ShadersStore.skyFragmentShader = `
     vec3 clouds = mix(vec3(0.0022, 0.0028, 0.0045), vec3(0.011, 0.0135, 0.0185), fbm(sheet * 2.2 + 4.0)) + vec3(0.05, 0.055, 0.065) * pow(near, 10.0) * (1.0 - 0.6 * cloud);
     clouds += vec3(0.75, 0.82, 1.0) * flash * (0.12 + 0.5 * fbm(sheet * 1.7 + 9.0));
     color = mix(color + vec3(0.1, 0.11, 0.14) * flash, clouds, cover * 0.92);
+    // Day comes up from the edges.
+    vec3 morning = mix(vec3(0.36, 0.27, 0.2), vec3(0.09, 0.13, 0.2), smoothstep(0.0, 0.6, up));
+    color = mix(color, morning * (1.0 - 0.35 * cover * cloud), day * (1.0 - 0.45 * smoothstep(0.0, 1.0, up) * (1.0 - day)));
     gl_FragColor = vec4(color, 1.0);
   }`;
 
@@ -155,6 +162,9 @@ export class Weather {
   private strikes: { at: number; power: number }[] = [];
   private nextBolt = 0;
   private time = 0;
+  private isBreaking = false;
+  /** 0..1, how far the morning has come. */
+  private day = 0;
   private lampBounce = 0;
   private swell = Math.random() * 100;
   private sky: ShaderMaterial;
@@ -175,7 +185,7 @@ export class Weather {
     this.moonMaterial = scene.getMaterialByName("moon") as StandardMaterial;
     this.nextBolt = 6 + Math.random() * 14;
 
-    this.sky = new ShaderMaterial("sky", scene, "sky", { attributes: ["position"], uniforms: ["worldViewProjection", "horizon", "moon", "cloud", "time", "flash"] });
+    this.sky = new ShaderMaterial("sky", scene, "sky", { attributes: ["position"], uniforms: ["worldViewProjection", "horizon", "moon", "cloud", "time", "flash", "day"] });
     this.sky.backFaceCulling = false;
     this.sky.disableDepthWrite = true;
     this.sky.setVector3("moon", moon.direction.scale(-1).normalize());
@@ -221,31 +231,39 @@ export class Weather {
     return (indoors ? DIN_INDOORS : DIN_OUTDOORS) * Math.max(this.rain, 0.6 * this.wind);
   }
 
+  /** The night's over, over the next minute or so. */
+  breakDay() {
+    this.isBreaking = true;
+  }
+
   update(dt: number) {
     const { scene, player, audio, clock } = this.world;
     this.time += dt;
+    if (this.isBreaking) this.day = Math.min(1, this.day + dt / DAY_BREAKS_IN);
+    const day = this.day * this.day * (3 - 2 * this.day);
     const sky = SKIES[this.kind];
     // Swells and slackens over minutes, with gusts on top.
     const swell = 0.72 + 0.28 * Math.sin(this.time / 47 + this.swell) * Math.cos(this.time / 113 + this.swell * 2);
     const gust = 0.75 + 0.25 * Math.sin(this.time * 0.41 + this.swell) + 0.2 * Math.sin(this.time * 1.13);
-    this.rain = sky.rain * swell;
-    this.wind = Math.min(1, sky.wind * swell * gust);
-    this.lightning(dt, this.kind === "storm" ? swell : 0);
+    this.rain = sky.rain * swell * Math.max(0, 1 - 2.5 * day);
+    this.wind = Math.min(1, sky.wind * swell * gust) * (1 - 0.7 * day);
+    this.lightning(dt, this.kind === "storm" && !this.isBreaking ? swell : 0);
 
     const bolt = Math.min(1, this.flash);
-    this.moon.intensity = MOONLIGHT * (1 - 0.72 * sky.cloud) + 2.4 * this.flash;
+    this.moon.intensity = MOONLIGHT * (1 - 0.72 * sky.cloud) * (1 - day) + DAYLIGHT * day + 2.4 * this.flash;
     Color3.LerpToRef(MOON, BOLT, bolt, this.moon.diffuse);
+    if (day > 0) Color3.LerpToRef(this.moon.diffuse, SUN, day, this.moon.diffuse);
     const lamp = this.world.isIndoors(player.position) ? LAMP_BOUNCE * player.room.shining : 0;
     this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
     const bounced = player.bounce + this.lampBounce;
-    this.ambient.intensity = 0.04 + 0.09 * bolt + bounced;
+    this.ambient.intensity = 0.04 + 0.09 * bolt + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
     Color3.LerpToRef(Color3.White(), BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
     // Most of a lamp's light comes back up off the floor.
     this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
     this.moonMaterial.emissiveColor.copyFrom(new Color3(0.62, 0.66, 0.72).scale(Math.max(0, 1 - 1.15 * sky.cloud)));
 
     const haze = 0.35 + (1.3 * Math.max(0, sky.fog - 0.011)) / 0.04;
-    const horizon = new Color3(0.0075, 0.0105, 0.0165).scale(haze).add(new Color3(0.05, 0.055, 0.07).scale(this.flash));
+    const horizon = new Color3(0.0075, 0.0105, 0.0165).scale(haze).add(new Color3(0.05, 0.055, 0.07).scale(this.flash)).add(new Color3(0.16, 0.135, 0.115).scale(day));
     scene.fogDensity = sky.fog;
     horizon.toGammaSpaceToRef(scene.fogColor);
     scene.clearColor.set(horizon.r, horizon.g, horizon.b, 1);
@@ -253,6 +271,7 @@ export class Weather {
     this.sky.setFloat("cloud", sky.cloud);
     this.sky.setFloat("time", this.time);
     this.sky.setFloat("flash", this.flash);
+    this.sky.setFloat("day", day);
 
     const raining = this.rain > 0.01;
     this.rainMesh.setEnabled(raining);

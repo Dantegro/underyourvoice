@@ -33,6 +33,8 @@ export interface Event {
  */
 export interface Past extends Event {
   other: Event;
+  /** Nothing happened to these. */
+  third: Pick<Event, "household" | "year">;
   /** On file. Neither says where, or which of them it was. */
   lived: string;
   happened: string;
@@ -59,6 +61,8 @@ const HOMES: Record<Household, Home> = {
   lodger: { people: "a landlord and one lodger", victim: "the lodger", listed: "a landlord and a lodger" },
   nurse: { people: "a patient and a live-in nurse", victim: "the patient", listed: "somebody sick, and a live-in nurse" },
 };
+
+export const VICTIMS = Object.fromEntries(Object.entries(HOMES).map(([h, { victim }]) => [h, victim])) as Record<Household, string>;
 
 interface Account {
   /** How well it explains each temperament. */
@@ -150,7 +154,7 @@ export function rollPast(ghost: Ghost): Past {
   // Three households, one after the other. Nothing at all happened to one of them.
   let gone = between(FIRST_GONE[0], FIRST_GONE[1]);
   const homes = shuffled(Object.keys(HOMES) as Household[]).slice(0, 3).map((household, i) => ({ household, year: (gone += i ? between(YEARS_LATER[0], YEARS_LATER[1]) : 0) }));
-  const [mine, theirs] = shuffled(homes);
+  const [mine, theirs, third] = shuffled(homes);
 
   const close = closeTo(ghost);
   const place = Math.random() < SAME_PLACE ? favorite : pick(close);
@@ -165,6 +169,7 @@ export function rollPast(ghost: Ghost): Past {
     happening,
     place,
     other,
+    third,
     lived: vary("file lived", LIVED(homes.map(({ household, year }) => [HOMES[household].listed, `'${year % 100}`]))),
     happened: vary("file happened", HAPPENED(events.map((e) => vary(`filed ${e.happening}`, ACCOUNTS[e.happening].filed)))),
     cuttings: distinct(events, HEADLINES, (h) => h.text, "headline").map((headline, i) => ({ year: events[i].year, headline })),
@@ -194,6 +199,33 @@ const HAPPENED = ([a, b]: string[]) => [
   `Two things on file. ${cap(a)}. And ${b}. It doesn't say which of them's still in there. ...It wouldn't, would it.`,
   `It's down for ${a}, and for ${b}. Different years, different people. Don't ask me which is yours.`,
 ];
+
+const SAID: Record<Happening, string> = {
+  fire: "a fire",
+  drowned: "a drowning",
+  "shut away": "somebody shut in and left",
+  vanished: "somebody who went missing indoors",
+  killed: "a killing",
+  left: "something that drove them out",
+};
+
+/** As it's put in their case file. */
+export function established(past: Past, piece: "who" | "what" | "where") {
+  return { who: VICTIMS[past.household], what: SAID[past.happening], where: `the ${past.place.name}` }[piece];
+}
+
+/** What the player could say it was: what it was, what's over, and something it never was. */
+export function guesses(past: Past, rooms: Room[]): Record<"who" | "what" | "where", { text: string; isRight: boolean }[]> {
+  const { other, third } = past;
+  const asked = (right: string, ...wrong: string[]) => shuffled([{ text: right, isRight: true }, ...[...new Set(wrong)].filter((w) => w !== right).map((text) => ({ text, isRight: false }))]);
+  const neither = pick(ANY.filter((h) => h !== past.happening && h !== other.happening));
+  const elsewhere = pick(rooms.filter((r) => r !== past.place && r !== other.place && !PASSAGES.includes(r.name)));
+  return {
+    who: asked(VICTIMS[past.household], VICTIMS[other.household], VICTIMS[third.household]),
+    what: asked(SAID[past.happening], SAID[other.happening], SAID[neither]),
+    where: asked(`the ${past.place.name}`, `the ${other.place.name}`, `the ${elsewhere.name}`),
+  };
+}
 
 /** Other rooms next to its favorite, or across a hall from it. */
 function closeTo(ghost: Ghost) {

@@ -3,6 +3,8 @@ export class Clock {
   time = 0;
   /** Minutes past midnight when the visit starts. */
   private readonly began = 65 + Math.floor(Math.random() * 130);
+  /** Minutes the player knows nothing of, and when. */
+  private skips: { at: number; minutes: number }[] = [];
   private pending: { at: number; run: () => void }[] = [];
 
   after(seconds: number, run: () => void) {
@@ -11,8 +13,20 @@ export class Clock {
 
   /** What a clock would say, then or now. */
   timeOfNight(time = this.time) {
-    const minutes = this.began + Math.floor(time / 60);
+    const skipped = this.skips.reduce((sum, s) => (s.at <= time ? sum + s.minutes : sum), 0);
+    const minutes = this.began + Math.floor(time / 60) + skipped;
     return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  }
+
+  /** The night goes on without them. Nothing else does. */
+  skip(minutes: number) {
+    this.skips.push({ at: this.time, minutes });
+  }
+
+  /** To this many minutes past midnight, if it isn't that late already. */
+  skipTo(minutes: number) {
+    const [hours, past] = this.timeOfNight().split(":").map(Number);
+    this.skip(Math.max(0, minutes - hours * 60 - past));
   }
 
   update(dt: number) {

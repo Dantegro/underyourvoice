@@ -6,7 +6,7 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
       /* What's on a radio's screen: a warm green, and a little glow. Told apart by how bright it is, not only by its colour. */
-      :root { --set: #c3c987; --lit: 0 0 7px #a8b83a59; }
+      :root { --text: 1; --set: #c3c987; --lit: 0 0 7px #a8b83a59; }
       canvas { width: 100%; height: 100%; display: block; outline: none; }
       #menu {
         --bone: #e3d3ae; --dim: #b59f74; --faint: #8d7a56; --beat: 0;
@@ -39,7 +39,7 @@
       #choices button::before { content: ""; position: absolute; left: 0; top: 50%; width: 0; height: 1px; background: #b4432f; transition: width 0.25s; }
       #choices button:is(:hover, :focus-visible) { color: var(--bone); padding-left: 34px; outline: none; }
       #choices button:is(:hover, :focus-visible)::before { width: 22px; }
-      #menu.title [data-open="leave"] { display: none; }
+      #menu.title [data-open="leave"], #menu:not(.title) [data-open="record"] { display: none; }
       #file { margin: 34px 0 0; max-width: 46ch; min-height: 3.2em; font-size: 13px; color: var(--faint); }
       #file span { display: block; }
       #file span + span { margin-top: 4px; color: #b08a76; }
@@ -114,7 +114,7 @@
       @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } #cue { animation: none; } }
       #prompt {
         position: fixed; left: 0; right: 0; bottom: 30%; text-align: center;
-        color: var(--set); font: 18px monospace; text-shadow: var(--lit); pointer-events: none;
+        color: var(--set); font: calc(18px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none;
       }
       #debug {
         position: fixed; left: 12px; top: 12px; margin: 0;
@@ -122,26 +122,26 @@
       }
       #note {
         position: fixed; left: 24px; bottom: 24px; margin: 0;
-        color: #c9a67c; font: italic 15px Georgia, serif; text-shadow: 0 1px 3px #000; pointer-events: none;
+        color: #c9a67c; font: italic calc(15px * var(--text)) Georgia, serif; text-shadow: 0 1px 3px #000; pointer-events: none;
         opacity: 0; transition: opacity 0.6s;
       }
       #note.show { opacity: 1; }
-      #note time { margin-right: 10px; color: #93a05a; font: 13px monospace; text-shadow: var(--lit); }
+      #note time { margin-right: 10px; color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
       #walkie {
         position: fixed; right: 24px; bottom: 24px; margin: 0; max-width: 360px; white-space: pre-wrap;
         padding: 12px 16px; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 3px), #0c0e07d9; border: 1px solid #4c5230;
-        color: var(--set); font: 15px/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
+        color: var(--set); font: calc(15px * var(--text))/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
       }
       #comms {
         position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); margin: 0; max-width: 620px; width: 60%;
-        text-align: center; color: #d6d694; font: 16px/1.4 monospace; text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
+        text-align: center; color: #d6d694; font: calc(16px * var(--text))/1.4 monospace; text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
         opacity: 0; transition: opacity 0.4s;
       }
       #comms.show { opacity: 1; }
       /* Only lift the message when the walkie panel would sit under it. */
       @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { bottom: 290px; } }
       /* Hide what's on screen in play while the menu is up. */
-      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie) { visibility: hidden; }
+      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #read, #case, #hint) { visibility: hidden; }
       #room {
         position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
         color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; pointer-events: none;
@@ -153,10 +153,58 @@
         color: #d9a441; font: 20px monospace; pointer-events: none; opacity: 0; transition: opacity 0.2s;
       }
       #warning.show { opacity: 1; }
+      /* Something held up to read. The house goes on behind it. */
+      #read { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(#0009 30%, #000c); pointer-events: none; animation: held 0.35s; }
+      #read canvas { width: auto; height: min(74vh, 720px); filter: brightness(0.82) sepia(0.15); box-shadow: 0 18px 60px #000; transform: rotate(-1.1deg); }
+      #read p { position: absolute; bottom: 5vh; margin: 0; color: var(--set); font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); }
+      body:has(#read:not([hidden])) #prompt { bottom: 5%; }
+      body:has(#read:not([hidden])) #room { visibility: hidden; }
+      @keyframes held { from { opacity: 0; transform: translateY(40px); } }
+      #case {
+        position: fixed; left: 24px; top: 50%; transform: translateY(-50%); width: min(430px, calc(100vw - 48px)); max-height: 82vh; overflow: hidden; box-sizing: border-box;
+        padding: 20px 24px; background: #0c0a07ec; border: 1px solid #38301f; color: #b59f74; font: calc(14px * var(--text))/1.45 Georgia, serif; pointer-events: none; animation: held 0.25s;
+      }
+      #case.full { width: min(860px, calc(100vw - 48px)); columns: 2; column-gap: 28px; }
+      #case.full :is(p, .piece) { break-inside: avoid; }
+      #case h2 { margin: 0 0 4px; color: #e3d3ae; font: 22px Georgia, serif; }
+      #case h3 { margin: 14px 0 4px; color: #8d7a56; font: 12px monospace; }
+      #case p { margin: 5px 0; }
+      #case .goal { color: #8d7a56; font-style: italic; margin-bottom: 12px; }
+      #case .piece { display: flex; justify-content: space-between; gap: 18px; padding: 5px 0; border-top: 1px solid #241e13; }
+      #case .piece b { font-weight: normal; color: #6f6046; font-style: italic; text-align: right; }
+      #case .piece b.known { color: #e3d3ae; font-style: normal; }
+      #case .told { color: #93a05a; font: calc(12px * var(--text))/1.4 monospace; }
+      #case .wrong { color: #9c3a28; font-family: "Segoe Print", "Bradley Hand", cursive; }
+      #case .keys { margin-top: 14px; color: var(--set); font: 13px monospace; }
+      #hint {
+        position: fixed; left: 50%; top: 7%; transform: translateX(-50%); margin: 0; padding: 7px 16px; background: #0c0e07b0; color: var(--set);
+        font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none; opacity: 0; transition: opacity 0.6s;
+      }
+      #hint.show { opacity: 1; }
+      #under { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+      #comms { z-index: 2; }
+      #panel-record .list a { display: block; padding: 9px 0; border-top: 1px solid #221f1a; color: inherit; text-decoration: none; }
+      #panel-record .list a:is(:hover, :focus-visible) { color: var(--bone); }
+      #panel-record .list :is(b, span) { display: block; }
+      #panel-record .list b { font: 17px Georgia, serif; color: var(--bone); }
+      #panel-record .list a:is(.taken, .signed, .wrong) b { color: #b4432f; }
+      #menu dt button { padding: 0 8px; border: 1px solid #38301f; color: var(--bone); }
+      #menu dt button:hover { border-color: #b4432f; }
       #report {
         position: fixed; inset: 0; overflow: auto; padding: 8vh 24px; box-sizing: border-box;
-        background: #0a0806; color: #c6b48e; font: 16px/1.6 Georgia, serif;
+        background: radial-gradient(#15110a, #060503 75%); color: #c6b48e; font: calc(16px * var(--text))/1.6 Georgia, serif;
       }
+      #report > div { position: relative; }
+      #report > div > * { animation: rise 1s both; animation-delay: calc(0.4s + 0.35s * var(--n, 0)); }
+      #report .stamp {
+        position: absolute; right: -20px; top: -18px; padding: 6px 16px; border: 3px solid #93a05a; color: #93a05a; font: bold 24px "Courier New", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+        rotate: 6deg; opacity: 0.8; animation: stamp 0.35s 1.6s both !important;
+      }
+      #report:is([data-ending="signed"], [data-ending="taken"], [data-ending="wrong"]) .stamp { border-color: #b4432f; color: #b4432f; }
+      @keyframes stamp { from { opacity: 0; scale: 2.4; } }
+      #report .last { color: #e3d3ae; font-size: 1.15em; font-style: italic; }
+      #report nav { display: flex; gap: 14px; }
+      #report button:is(:hover, :focus-visible) { border-color: #b4432f; color: #e3d3ae; outline: none; }
       #report > div { max-width: 560px; margin: 0 auto; }
       #report h1 { font-weight: normal; font-size: 26px; }
       #report li { list-style: none; }
@@ -192,6 +240,7 @@
         <div id="below" aria-hidden="true"><span>Voice</span></div>
         <nav id="choices">
           <button id="go">Go in</button>
+          <button data-open="record">Record</button>
           <button data-open="settings">Settings</button>
           <button data-open="controls">Controls</button>
           <button data-open="leave">Leave the house</button>
@@ -211,6 +260,7 @@
             <option value="natural">Natural</option>
             <option value="bodycam" selected>Bodycam</option>
           </select></label>
+        <label>Brightness <input id="bright" type="range" min="0.6" max="2" step="0.05" value="1" /> <output></output></label>
         <label>Field of view <input id="zoom" type="range" min="0.8" max="1.3" step="0.01" value="1" /> <output></output></label>
         <label>Sharpness <input id="detail" type="range" min="0.75" max="2" step="0.05" value="1.25" /> <output></output></label>
         <label>Frame rate
@@ -220,32 +270,42 @@
             <option value="1000">As fast as the screen</option>
           </select></label>
         <label class="check"><span>Contact shadows <small>Changes from the next visit</small></span> <input id="corners" type="checkbox" checked /></label>
+        <h3>The house</h3>
+        <label>How it takes to you
+          <select id="wakefulness">
+            <option value="0.75">Drowsy</option>
+            <option value="1" selected>Awake</option>
+            <option value="1.35">Wide awake</option>
+          </select></label>
         <h3>Comfort</h3>
+        <label>Text size <input id="text" type="range" min="0.8" max="1.8" step="0.05" value="1" /> <output></output></label>
         <label>Camera movement <input id="motion" type="range" min="0" max="1.5" step="0.05" value="1" /> <output></output></label>
         <label>Ghost sightings <input id="visibility" type="range" min="0" max="6" step="0.1" value="1" /> <output></output></label>
         <label class="check"><span>Warn me before jump scares <small>A 3 second countdown, and half as loud</small></span> <input id="warn-scares" type="checkbox" /></label>
+        <div id="dev">
         <h3>Testing</h3>
         <label class="check"><span>Aggressive ghost <small>Hostile, worked up and already working against you. Changes from the next visit</small></span> <input id="aggressive" type="checkbox" /></label>
         <h3>Spoilers</h3>
         <label class="check"><span>Reveal this visit <small>Who the ghost is, what it wants and what happened</small></span> <input id="reveal" type="checkbox" /></label>
         <pre id="details" hidden></pre>
+        </div>
         <div class="row"><button class="back" data-open="">Back</button></div>
       </section>
       <section id="panel-controls" class="panel" hidden>
         <h2>Controls</h2>
+        <dl id="keys"></dl>
         <dl>
-          <dt>W A S D</dt><dd>Walk</dd>
-          <dt>Shift</dt><dd>Run</dd>
           <dt>Mouse</dt><dd>Look</dd>
-          <dt>F</dt><dd>Flashlight</dd>
-          <dt>E</dt><dd>Use, pick up or put down. Hold it on a door to ease it open</dd>
           <dt>Click</dt><dd>Throw what you're holding</dd>
-          <dt>Space</dt><dd>Hidden, hold your breath</dd>
-          <dt>T</dt><dd>Walkie-talkie. While your log plays, say a line isn't right</dd>
-          <dt>R</dt><dd>Radio on or off</dd>
           <dt>1 to 9</dt><dd>Choose on the walkie-talkie</dd>
           <dt>Escape</dt><dd>Pause</dd>
         </dl>
+        <p><small>Click a key to change it. A controller works too: sticks to walk and look, A to use, X for the radio, Y for the flashlight, B to hold your breath, RT to run, RB to throw, LB for the radio's switch, View for your case file, Start to pause.</small></p>
+        <div class="row"><button class="back" data-open="">Back</button><button id="reset-keys">Put them all back</button></div>
+      </section>
+      <section id="panel-record" class="panel" hidden>
+        <h2>Record</h2>
+        <div id="record" class="list"></div>
         <div class="row"><button class="back" data-open="">Back</button></div>
       </section>
       <section id="panel-leave" class="panel" hidden>
@@ -255,6 +315,10 @@
       </section>
       <div id="gate"><p class="first">Wear headphones.</p><p id="cue">Loading</p></div>
     </div>
+    <div id="read" hidden><canvas></canvas></div>
+    <div id="case" hidden></div>
+    <div id="under"></div>
+    <p id="hint"></p>
     <div id="prompt" hidden>[E]</div>
     <pre id="debug" hidden></pre>
     <p id="note"></p>

@@ -9,7 +9,7 @@ import type { Sense } from "./search";
 import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
-import { OPEN_QUESTIONS } from "./testimony";
+import { OPEN_QUESTIONS, type Piece } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -189,6 +189,9 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   "sign off": "something signing off for you",
   hold: "that heartbeat",
   flashlight: "your flashlight",
+  phone: "that telephone",
+  scrawl: "what's written on the walls",
+  attic: "whoever's in the attic",
   window: "the windows",
   curtain: "the curtains",
   rock: "that chair",
@@ -352,6 +355,9 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   echo: ["Copy. Then it's keeping up with you.", "How many more? One? ...Copy.", "Walk, and stop, and tell me if it does it again. No. Don't."],
   hold: ["In the walls. And it goes when yours goes? ...Come out of there. Slowly.", "I've been hearing it on your mic. I thought it was you. Listen to it. If it goes wrong, it's in the room.", "Whose does it sound like? ...Then you'll know when it isn't."],
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
+  phone: ["That line was cut off in the seventies, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
+  scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Copy. Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
+  attic: ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop? Copy.", "Nobody's been up there since they built it. Copy."],
   rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
   ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Copy. Don't go because you're called."],
   rummage: ["Copy. Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
@@ -458,6 +464,8 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   "sign off": ["Somebody's marked one of these visits closed. Then somebody's crossed it out.", "Two people signed out of there the same night. One went in."],
   undo: ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
   deaden: ["A note here says: it's always the lamp you go for first.", "One caller said the lights worked fine for everyone but them."],
+  phone: ["That number's been dead since they left. We still get calls from it.", "One caller said the telephone told them what they'd had for breakfast. The day before they had it."],
+  scrawl: ["There's a photo here of a wall. It's the last unit's own report, word for word. From before he'd filed it.", "They painted the walls every year. It says they had to, to stop reading them."],
   stand: ["Caller used the phone in the same spot every night. They stopped when they looked at the floor.", "Complaint about bare footprints. Always behind the caller's own."],
   bare: ["One tenant pinned the curtains shut every night. They'd wake up to moonlight.", "Complaint about the curtains. They kept them drawn. Something didn't."],
   veil: ["Caller kept shutting the same window. Then they stopped going near the curtain. Wouldn't say why.", "One of these just says: if there's a draft, leave the curtain alone."],
@@ -501,7 +509,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "sign off" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -683,6 +691,62 @@ export class Dispatch {
 
   micHeard(bpm: number) {
     return vary("mic heard", MIC_HEARD(bpm));
+  }
+
+  /** What they're there for. */
+  goal() {
+    if (this.world.lesson.isNeeded) return "Three things I need for the file. Who it was, what happened to them, and which room. And don't put your name to anything you didn't say.";
+    return vary("goal", ["Same three things. Who, what, and which room. Sign for nothing you didn't say.", "Who it was, what happened, and where. Bring me that, and only what's yours.", "I need who, what, and the room. Guess if you have to. I'd rather you didn't."]);
+  }
+
+  /** Reading the log back without being asked to, the first time. */
+  lesson() {
+    return "12, stand still a second. I'm reading your log back to you while it's short.";
+  }
+
+  lessonHow(isFirst: boolean) {
+    return isFirst ? "You'll hear your heart under every line. That's the chest mic. If there's one you never said, you tell me." : "Listen under the words this time.";
+  }
+
+  lessonAgain() {
+    return "...That's everything? All right. I want you to hear two of those again.";
+  }
+
+  lessonCaught() {
+    return "So that's how it is. Whatever keys your radio goes down as you. Ask me for your log, any time, and we take out what isn't.";
+  }
+
+  lessonMissed() {
+    return "All right. It stays in, then, as yours. Ask me for your log whenever you want it played.";
+  }
+
+  /** They've come around, with no idea what they said meanwhile. */
+  lostTime(minutes: number) {
+    return vary("lost time", [
+      `You've been talkative, 12. ${minutes} minutes, I've hardly got a word in.`,
+      `That's better. You've been whispering for ${minutes} minutes.`,
+      `You're breathing hard again. You were so calm, the last ${minutes} minutes.`,
+    ]);
+  }
+
+  /** They want to go before they've been anywhere. */
+  tooSoon() {
+    return vary("too soon", ["You've hardly been in there, 12. Walk it through for me. Try the door again if you really want out."]);
+  }
+
+  /** For the statement, where nothing on the log says. */
+  asks(piece: Piece) {
+    const asked: Record<Piece, string[]> = {
+      who: ["I've got a blank here. Who was it?", "Before I close this. Who would you say it was?"],
+      what: ["What happened to them? Best you can say.", "I've nothing under what happened. What would you put?"],
+      where: ["And where? Which room?", "Which room do I put?"],
+    };
+    return vary(`asks ${piece}`, asked[piece]);
+  }
+
+  putDown(isBlank: boolean) {
+    if (isBlank) return vary("left blank", ["Then it stays blank. I'd rather that.", "All right. I'll leave the line empty."]);
+    return vary("put down", ["I'll put that down. It's your name under it.", "Written. I hope you're right.", "Copy. That goes in as yours."]);
   }
 
   /** The next part of what happened to the 12 before, if they've come to trust the player with it. */
@@ -910,7 +974,7 @@ export class Dispatch {
   afterLog() {
     const { known, missing } = this.world.log;
     const list = (pieces: typeof known) => pieces.map((p) => OPEN_QUESTIONS[p]).join(", or ");
-    if (missing.length === 0) return "That's everything. Who it was, what happened, and where. You can come out now, 12.";
+    if (missing.length === 0) return `That's everything. You can come out now, 12. Or go and stand in the ${this.world.past.place.name}, and ask me to read it out. Nobody's ever stayed for that.`;
     if (known.length === 0) return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
     return `That's all that's new. So we know ${known.map((p) => OPEN_QUESTIONS[p]).join(" and ")}. We don't know ${list(missing)}.`;
   }

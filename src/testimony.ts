@@ -133,6 +133,11 @@ export class Testimony {
     else this.stays.push({ room: player.room, from: clock.time, until: clock.time });
   }
 
+  /** None of them has been made yet, and it's how the player finds out that they are. */
+  get isFirst() {
+    return this.calls.length === 0 && this.world.lesson.isNeeded;
+  }
+
   get isOver() {
     return this.left.length === 0;
   }

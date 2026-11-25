@@ -7,13 +7,14 @@ import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
 import type { Happening } from "./past";
 import type { Item } from "./props";
+import { scrawl } from "./scrawl";
 import { Scene } from "./signs";
 import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "sign off" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -125,6 +126,8 @@ function emerging(g: Ghost, plan: ReturnType<Ghost["planPane"]>) {
 
 /** Seconds into the visit before it speaks for them, and before it speaks for dispatch. */
 const FIRST_CALL = 75;
+/** For somebody who has never found it out, and may not stay. */
+const FIRST_CALL_EVER = 45;
 const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
@@ -341,6 +344,12 @@ function waitable({ world, room, playerInRoom }: Ghost) {
 const MAX_SEARCHES = 3;
 let searches = 0;
 
+const MAX_PHONED = 3;
+let phoned = 0;
+
+const MAX_SCRAWLS = 4;
+let scrawls = 0;
+
 const MAX_STANDS = 3;
 let stands = 0;
 
@@ -522,12 +531,12 @@ export const ACTIONS: Action[] = [
     cooldown: 70,
     score: (g) => {
       const { walkie, testimony, past, player, clock } = g.world;
-      if (testimony.isOver || clock.time - (player.enteredAt ?? Infinity) < FIRST_CALL) return 0;
+      if (testimony.isOver || clock.time - (player.enteredAt ?? Infinity) < (testimony.isFirst ? FIRST_CALL_EVER : FIRST_CALL)) return 0;
       // While they listen to their log, it can put one more line on it.
       if (walkie.canAddToTape) return testimony.interrupted || g.agitation < 0.3 ? 0 : g.playerInRoom ? 8 : 3;
       if (!walkie.canCallIn) return 0;
       // It wants to be heard most when they're where it happened.
-      return (0.8 + 1.2 * g.agitation) * (player.room === past.place ? 2.5 : 1);
+      return (1.2 + 1.2 * g.agitation) * (player.room === past.place ? 2.5 : 1) * (testimony.isFirst ? 8 : 1);
     },
     run: (g) => {
       const { walkie, testimony } = g.world;
@@ -573,12 +582,12 @@ export const ACTIONS: Action[] = [
     name: "search",
     byStage: { 0: 0, 1: 0.6, 2: 1, 3: 1 },
     cost: 0.4,
-    cooldown: 210,
+    cooldown: 170,
     score: (g) => {
       const { walkie, player, notebook } = g.world;
-      if (searches >= MAX_SEARCHES || g.agitation < 0.4 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
+      if (searches >= MAX_SEARCHES || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
       if (walkie.isBusy || walkie.isTaping || notebook.isWriting) return 0;
-      return 0.6 + 1.8 * g.agitation;
+      return (0.9 + 1.8 * g.agitation) * g.world.wakefulness;
     },
     run: (g) => {
       searches++;
@@ -1216,6 +1225,44 @@ export const ACTIONS: Action[] = [
         ? note(g, "stand", "stand behind", ["Bare feet on the floor, right behind where I'd been standing", "Two footprints, just behind where I stood"], ["It's stood behind where I stood here, too"])
         : note(g, "stand", "stand facing", ["Bare feet on the floor, toes toward where I'd been standing", "Two footprints, facing the place where I stood"], ["It's stood facing my place here, too"]);
       return { at: feet.at, seen, sight: 0.6, lasts: () => clock.time - since < REMEMBERED, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // The line's been dead for years. It's from wherever it is to the hallway.
+    name: "phone",
+    byStage: NOTICING,
+    cost: 0.25,
+    cooldown: 170,
+    score: (g) => {
+      const { telephone, player, walkie } = g.world;
+      if (phoned >= MAX_PHONED || telephone.isRinging || walkie.isBusy || walkie.isTaping || g.lure || !g.world.isIndoors(player.position)) return 0;
+      return g.room === telephone.room ? 0 : 0.8 + 0.5 * g.agitation;
+    },
+    run: (g) => {
+      const { telephone } = g.world;
+      phoned++;
+      telephone.ring();
+      const heard = note(g, "phone", "phone", ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
+      return { at: telephone.at, heard, sound: 1.5, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
+    },
+  },
+  {
+    // Something they said, on a wall, for them to find.
+    name: "scrawl",
+    byStage: { 0: 0, 1: 0, 2: 1, 3: 1.6 },
+    cost: 0.2,
+    cooldown: 110,
+    score: (g) => (scrawls < MAX_SCRAWLS && !g.playerInRoom && g.world.notebook.entries.length > 2 ? 0.9 : 0),
+    run: (g) => {
+      const { notebook, clock, testimony } = g.world;
+      const said = [...notebook.entries.slice(-8), ...testimony.calls.slice(-1)];
+      const { text } = said[Math.floor(Math.random() * said.length)];
+      const at = scrawl(g.world, g.room, text);
+      if (!at) return null;
+      scrawls++;
+      const since = clock.time;
+      const seen = note(g, "scrawl", "scrawl", ["What I told dispatch is on the wall. Word for word", "Somebody's written down what I said. On the wall", "That's my note. It's on the wall, in something wet"], ["Another of mine, on the wall"]);
+      return { at, seen, sight: 1.6, jolt: 0.3, lasts: () => clock.time - since < REMEMBERED, ending: { after: 0.6 } };
     },
   },
   {

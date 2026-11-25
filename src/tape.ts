@@ -1,4 +1,5 @@
 import type { GameAudio } from "./audio";
+import { learned } from "./lesson";
 import { MAX_MISTAKES, type Log, type LogLine } from "./log";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
@@ -257,6 +258,7 @@ export class Tape {
 
   private caught(line: LogLine, call: Call) {
     const isFirst = !this.log.learned;
+    learned();
     this.log.learned = true;
     this.world.hold.add("caught");
     if (this.log.missing.length === 0) this.world.hold.complete();

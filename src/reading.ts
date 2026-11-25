@@ -1,0 +1,280 @@
+import { Vector3 } from "./babylon";
+import { ALL, CROOKED, type Figure } from "./figure";
+import type { Ghost } from "./ghost";
+import type { Glimpse } from "./glimpse";
+import type { Room } from "./house";
+import { vary } from "./vary";
+import type { World } from "./world";
+
+/** Seconds between one line and the next, and that they can be out of the room before it's broken off. */
+const GAP = 1.7;
+const STEPS_OUT = 2.2;
+/** Seconds before it can be tried again. */
+const AGAIN = 45;
+/** How near it stands, from one line to the next, and how much each frightens them. */
+const NEARER = [5, 3.1, 2.1, 1.35, 0.95];
+const FRIGHTENS = 0.28;
+/** Seconds of dark as it comes nearer, and for it to go. */
+const DARK = 0.45;
+const GOES = 4.5;
+const AGITATES = 0.3;
+/** Seconds between one lamp and the next, once it's over. */
+const LAMP_GAP = 0.55;
+/** Minutes past midnight that it's got to by then. */
+const MORNING = 5 * 60 + 41;
+
+/** It's heard what's being said, and stands there for it. */
+class Audience implements Glimpse {
+  readonly kind = "audience";
+  seenFor = 0;
+  isGoing = false;
+  private gone = 0;
+
+  constructor(
+    private world: World,
+    private figure: Figure,
+    readonly room: Room,
+    at: Vector3,
+  ) {
+    figure.root.position.copyFrom(at);
+    figure.pose(0, CROOKED * (Math.random() < 0.5 ? 1 : -1));
+    figure.show({ tail: ALL, firm: 0.15 });
+    this.turn();
+  }
+
+  get head() {
+    return this.figure.head;
+  }
+
+  get position() {
+    return this.figure.root.position;
+  }
+
+  turn() {
+    this.figure.face(this.world.player.position.subtract(this.position));
+  }
+
+  stand(at: Vector3) {
+    this.position.copyFrom(at);
+    this.turn();
+  }
+
+  update(dt: number) {
+    const { figure } = this;
+    figure.redEyes = false;
+    if (!this.isGoing) return true;
+    this.gone += dt;
+    figure.eyesOpen = Math.max(0, 1 - this.gone / (GOES * 0.4));
+    figure.fade(Math.max(0, 1 - Math.max(0, this.gone - GOES * 0.4) / (GOES * 0.6)));
+    if (this.gone < GOES) return true;
+    figure.hide();
+    return false;
+  }
+
+  stop() {
+    this.figure.hide();
+  }
+}
+
+/**
+ * The end of it, for somebody who has found out all of it: stand where it happened, and have dispatch read it out. It comes to
+ * listen, and nearer with every line. They have to stay, and stay calm. Never offered, only there to be asked for.
+ */
+export class Reading {
+  isDone = false;
+  private lines: string[] = [];
+  private at = -1;
+  private leftFor = 0;
+  /** Until their heart has come down. */
+  private isWaiting = false;
+  private ready = 0;
+  private audience: Audience | null = null;
+  private last = Vector3.Zero();
+
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+    private figure: Figure,
+  ) {}
+
+  get isOn() {
+    return this.at >= 0;
+  }
+
+  /** They have all of it, and they're standing where it was. */
+  get isOffered() {
+    const { claim, clock, log, past, player } = this.world;
+    return !this.isDone && !this.isOn && log.missing.length === 0 && player.room === past.place && clock.time > this.ready && !this.ghost.isShowing && !claim.isOpen;
+  }
+
+  begin() {
+    const { past, walkie } = this.world;
+    const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
+    // What was over already needn't be read.
+    const said = told.slice(0, -1);
+    this.lines = [
+      `This is for the record. ${said[0]}`,
+      ...said.slice(1),
+      "It was seen. It was written down, and nobody has put their own name to it.",
+      "That's the whole of it, and it's been read, and somebody stood there and heard. You can stop.",
+    ];
+    this.at = 0;
+    this.leftFor = 0;
+    this.ghost.leaveOff();
+    walkie.drop();
+    walkie.takeKeys({});
+    this.arrive();
+    this.say(vary("reading begins", ["Stand where you are. Don't talk. Whatever comes, keep it slow. I'm reading.", "All right. Don't run, and don't let your heart run. I'm going to read it out."]), () => this.next());
+  }
+
+  /** The lamp goes, and it's across the room. */
+  private arrive() {
+    const { audio, clock, past, player, visibility } = this.world;
+    const { place } = past;
+    if (place.lit) {
+      place.flicker.start(0.8);
+      clock.after(0.8, () => {
+        place.setLit(false);
+        audio.click(place.light.position);
+      });
+    }
+    player.flicker.start(0.8, DARK);
+    audio.hold(true);
+    this.last = this.far();
+    clock.after(0.9, () => {
+      if (!this.isOn) return;
+      audio.breath(new Vector3(this.last.x, 1.6, this.last.z), true);
+      if (visibility === 0) return this.ghost.attend(null, this.last);
+      this.audience = new Audience(this.world, this.figure, place, this.last);
+      this.ghost.attend(this.audience, this.last);
+    });
+  }
+
+  private far() {
+    const { past, player } = this.world;
+    let best = past.place.randomPoint();
+    for (let i = 0; i < 30; i++) {
+      const p = past.place.randomPoint();
+      if (!player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) continue;
+      if (Vector3.DistanceSquared(p, player.position) > Vector3.DistanceSquared(best, player.position)) best = p;
+    }
+    return best;
+  }
+
+  private say(line: string, ended: () => void) {
+    this.world.walkie.say({ line, pace: 1.18, linger: 1.2, ended: () => this.world.clock.after(GAP, () => this.isOn && ended()) });
+  }
+
+  private next() {
+    const { heart } = this.world;
+    if (heart.isScared) {
+      this.isWaiting = true;
+      const line = vary("reading waits", ["I won't read over that. Get your heart down. It's listening to it.", "Wait. Breathe. I'm not going on till that slows.", "Easy. Stand still. Let it settle."]);
+      this.world.walkie.say({ line });
+      return;
+    }
+    this.isWaiting = false;
+    const line = this.lines[this.at];
+    if (this.at > 0) this.come(this.at);
+    this.say(line, () => {
+      this.at++;
+      if (this.at >= this.lines.length) this.finish();
+      else this.next();
+    });
+  }
+
+  /** Nearer, in the dark. The house doesn't care for it. */
+  private come(step: number) {
+    const { audio, clock, doors, heart, past, player } = this.world;
+    player.flicker.start(0.35, DARK);
+    clock.after(0.45, () => {
+      if (!this.isOn) return;
+      const at = this.near(NEARER[Math.min(step, NEARER.length - 1)]);
+      this.last = at;
+      this.audience?.stand(at);
+      this.ghost.attend(this.audience, at);
+      const head = new Vector3(at.x, 1.6, at.z);
+      audio.breath(head, step % 2 === 0);
+      if (step > 2) audio.whisper(head);
+      heart.frighten(FRIGHTENS);
+    });
+    if (step === 1) for (const door of doors.filter((d) => d.rooms.includes(past.place) && d.isOpen)) door.slam();
+    if (step === 2) for (let i = 0; i < 5; i++) clock.after(1 + i * 0.5, () => this.isOn && audio.knock(new Vector3(past.place.minX + 0.2, 1.3, player.position.z)));
+    if (step === 3) {
+      for (const room of this.world.rooms) room.sway(0.5);
+      audio.scratch(new Vector3(past.place.maxX - 0.2, 1.1, player.position.z));
+    }
+  }
+
+  /** In front of them if it can be, and that far off. */
+  private near(distance: number) {
+    const { past, player } = this.world;
+    const ahead = Math.atan2(player.forward.x, player.forward.z);
+    for (const turn of [0, 0.35, -0.35, 0.8, -0.8, 1.4, -1.4, 2.2, -2.2, Math.PI]) {
+      const p = new Vector3(player.position.x + Math.sin(ahead + turn) * distance, 0, player.position.z + Math.cos(ahead + turn) * distance);
+      if (past.place.isClear(p, 0.22) && player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) return p;
+    }
+    return this.last;
+  }
+
+  update(dt: number) {
+    if (!this.isOn) return;
+    const { heart, past, player, walkie } = this.world;
+    this.leftFor = player.room === past.place && this.world.isIndoors(player.position) ? 0 : this.leftFor + dt;
+    if (this.leftFor > STEPS_OUT || player.isOut || walkie.isSignedOff) return this.breakOff();
+    if (this.isWaiting && !heart.isScared && !walkie.isBusy) this.next();
+  }
+
+  /** They've gone. Nothing's been lost but the place. */
+  private breakOff() {
+    const { audio, clock, walkie } = this.world;
+    this.at = -1;
+    this.isWaiting = false;
+    this.ready = clock.time + AGAIN;
+    this.ghost.attend(null, this.last);
+    this.audience?.stop();
+    this.audience = null;
+    audio.hold(false);
+    if (walkie.isSignedOff) return;
+    walkie.drop();
+    walkie.giveBackKeys();
+    this.ghost.agitation = Math.min(1, this.ghost.agitation + AGITATES);
+    walkie.say({ line: vary("reading broken", ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."]) });
+  }
+
+  private finish() {
+    const { audio, clock, heart, hold, notebook, past, player, walkie, weather } = this.world;
+    this.at = -1;
+    this.isDone = true;
+    if (this.audience) this.audience.isGoing = true;
+    audio.hold(false);
+    audio.hush(GOES);
+    hold.release();
+    clock.after(GOES + 0.2, () => {
+      this.audience = null;
+      this.ghost.rest();
+      heart.settle();
+      audio.score.motif(0, 1.1);
+      const order = [...this.world.rooms].sort((a, b) => (a === past.place ? -1 : b === past.place ? 1 : Math.random() - 0.5));
+      order.forEach((room, i) =>
+        clock.after(1 + i * LAMP_GAP, () => {
+          room.dead = false;
+          room.setLit(true);
+          audio.click(room.light.position);
+        }),
+      );
+      // It took all night.
+      clock.skipTo(MORNING + Math.floor(Math.random() * 8));
+      weather.breakDay();
+      const text = vary("note rest", ["It heard all of it. Then there was nobody there", "It shut its eyes, and it was gone. I can hear the birds", "There's only one heart in this house"]);
+      notebook.addOnceOver({ text, kind: "hold", room: past.place.name, weight: Infinity }, { after: 1.5 });
+      clock.after(6, () => {
+        // They may be out already, with their log being read back.
+        if (walkie.isSignedOff) return;
+        walkie.giveBackKeys();
+        walkie.say({ line: vary("reading over", ["...One heart. Just the one, and I'd know it anywhere. It's getting light. Come on out, 12.", "I've nothing on here but you. I've been reading for hours, haven't I? It's morning. Come out, 12."]), linger: 2 });
+      });
+      player.flicker.start(0);
+    });
+  }
+}

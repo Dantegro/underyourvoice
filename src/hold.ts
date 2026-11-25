@@ -50,6 +50,7 @@ export class Hold {
   level: number;
   /** The visit is over, something was left standing, and it's still going. */
   goesOn = false;
+  private isReleased = false;
   private beatsFrom = Infinity;
   private imitation: Imitation | null = null;
   private nextBeat = 0;
@@ -71,17 +72,29 @@ export class Hold {
   }
 
   add(what: Exclude<keyof typeof ADDS, "standing">, amount = 1) {
+    if (this.isReleased) return;
     const share = HELD_BACK.has(what) ? Math.min(1, Math.max(LEAST_SHARE, 1 + this.ghost.longing)) : 1;
-    this.level = Math.min(1, this.level + ADDS[what] * amount * share);
+    this.level = Math.min(1, this.level + ADDS[what] * amount * share * this.world.wakefulness);
   }
 
   /** Everything it had to say has come out. */
   complete() {
-    this.level = 1;
+    if (!this.isReleased) this.level = 1;
+  }
+
+  /** It lets go of them. */
+  release() {
+    this.isReleased = true;
+    this.stage = 0;
+    this.level = 0;
+    this.beatsFrom = Infinity;
+    this.imitation = null;
+    for (const room of this.world.rooms) room.setBeat(0, false);
   }
 
   update(dt: number) {
     const { player, past } = this.world;
+    if (this.isReleased) return;
     if (player.enteredAt !== null && this.world.isIndoors(player.position)) {
       this.add("denied", Math.max(0, this.ghost.longing) * dt);
       if (player.room === past.place) this.add("place", dt);

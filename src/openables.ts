@@ -6,6 +6,8 @@ import type { Interactable, World } from "./world";
 
 /** Seconds to open or shut, by hand and slowly enough not to be heard. */
 const TAKES = { door: 0.75, flap: 0.8, drawer: 0.55 };
+/** How much of its depth a drawer slides out. */
+const SLIDES = 0.72;
 /** How loud it is to the ghost. */
 const HEARD = 0.16;
 
@@ -44,6 +46,7 @@ export class Openable implements Interactable {
   /** Radians a second, for what it runs into. */
   private turning = 0;
   private readonly glow: StandardMaterial | null = null;
+  private held: Mesh | null = null;
 
   constructor(
     private world: World,
@@ -103,6 +106,27 @@ export class Openable implements Interactable {
   /** Puts something on it, which goes with it. */
   attach(kit: Kit) {
     for (const mesh of kit.build([this.room])) mesh.parent = this.moving;
+  }
+
+  /** Keeps a sheet of paper in it: lying in a drawer, or stuck to the inside of a door. */
+  hold(sheet: Mesh) {
+    const { kind, from, to, by } = this.spec;
+    const across = (from[0] + to[0]) / 2;
+    sheet.parent = this.moving;
+    if (kind === "drawer") {
+      const depth = by / SLIDES;
+      const fits = Math.min(1, (to[0] - from[0] - 0.08) / 0.2, (depth * 0.5) / 0.25);
+      sheet.scaling.setAll(fits);
+      sheet.position.set(across + (Math.random() - 0.5) * 0.04, 0.034, -depth * 0.42);
+      sheet.rotation.set(Math.PI / 2, Math.PI + (Math.random() - 0.5) * 0.5, 0);
+    } else {
+      const fits = Math.min(1, (to[0] - from[0] - 0.06) / 0.2, (to[1] - from[1] - 0.06) / 0.25);
+      sheet.scaling.setAll(fits);
+      sheet.position.set(across, (from[1] + to[1]) / 2 + 0.03, -0.034);
+      sheet.rotation.set(0, 0, (Math.random() - 0.5) * 0.14);
+    }
+    this.held = sheet;
+    this.pose();
   }
 
   get center() {
@@ -210,6 +234,7 @@ export class Openable implements Interactable {
     this.moving.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
     this.barrier.computeWorldMatrix(true);
+    this.held?.computeWorldMatrix(true);
   }
 }
 

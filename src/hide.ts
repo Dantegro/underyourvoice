@@ -1,4 +1,5 @@
 import { MeshBuilder, Vector3, type AbstractMesh, type UniversalCamera } from "./babylon";
+import { controls } from "./controls";
 import type { Room } from "./house";
 import type { Interactable, World } from "./world";
 
@@ -144,9 +145,9 @@ export class Hiding {
   get prompt() {
     if (!this.isIn) return "";
     const { walkie } = this.world;
-    const keys = ["[E] Get out"];
-    if (!this.isHolding) keys.push("[Space] Hold your breath");
-    if (walkie.canSwitchPower) keys.push(`[R] Radio ${walkie.isOff ? "on" : "off"}`);
+    const keys = [`[${controls.label("use")}] Get out`];
+    if (!this.isHolding) keys.push(`[${controls.label("breath")}] Hold your breath`);
+    if (walkie.canSwitchPower) keys.push(`[${controls.label("power")}] Radio ${walkie.isOff ? "on" : "off"}`);
     return keys.join("   ");
   }
 

@@ -330,6 +330,7 @@ export class Search {
     testimony.heartKnown = Math.min(1, testimony.heartKnown + LEARNS);
     hold.add("found");
     if (player.hiding) player.hiding.spot.known++;
+    world.lost.begin();
     if (ghost.catchInFront()) return;
     // Nowhere to be seen from, so only at their ear.
     audio.breath(player.position.subtract(player.forward.scale(0.3)), true);

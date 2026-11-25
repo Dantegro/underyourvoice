@@ -1,4 +1,5 @@
-import { Color3, KeyboardEventTypes, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
+import { Color3, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
+import { controls } from "./controls";
 import { between } from "./acoustics";
 import { Flicker } from "./clock";
 import { Door } from "./door";
@@ -38,6 +39,8 @@ const CARRIED_TREMBLES = 0.018;
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
 const along = (ray: Ray) => between(ray.origin, ray.origin.add(ray.direction.scale(ray.length)));
+/** Radians a second, with a controller's stick pushed all the way. */
+const STICK_TURNS = 3.4;
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -51,6 +54,8 @@ export class Player {
   enteredAt: number | null = null;
   private active = false;
   sprinting = false;
+  /** Unconscious. */
+  isOut = false;
   /** Where they're hidden, if they are. */
   hiding: Hiding | null = null;
   private held: Item | null = null;
@@ -91,10 +96,6 @@ export class Player {
     camera.inertia = 0.5;
     camera.movement.rotationInertia = 0; // smoothing the mouse only makes it late
     camera.angularSensibility = 1000;
-    camera.keysUp = [87]; // W
-    camera.keysLeft = [65]; // A
-    camera.keysDown = [83]; // S
-    camera.keysRight = [68]; // D
     this.camera = camera;
     this.walkLevel();
     this.lastStep = camera.position.clone();
@@ -119,16 +120,17 @@ export class Player {
 
     this.byMesh = new Map(world.interactables.map((i) => [i.mesh, i]));
 
-    scene.onKeyboardObservable.add(({ type, event }) => {
-      if (!this.active) return;
-      const down = type === KeyboardEventTypes.KEYDOWN;
-      if (event.code === "ShiftLeft") this.sprinting = down;
-      if (event.code === "Space" && !down) this.hiding?.letGo();
-      if (event.code === "KeyE" && !down) this.letGoOfDoor();
-      if (!down || event.repeat) return;
-      if (event.code === "KeyF") this.toggleFlashlight();
-      if (event.code === "KeyE") this.takeHold();
-      if (event.code === "Space") this.hiding?.holdBreath();
+    controls.onPress.add(({ control, down }) => {
+      if (!this.active || this.isOut) return;
+      if (control === "run") this.sprinting = down;
+      if (control === "breath" && !down) this.hiding?.letGo();
+      if (control === "use" && !down) this.letGoOfDoor();
+      if (!down) return;
+      if (control === "flashlight") this.toggleFlashlight();
+      // On a controller it's also how something's chosen on the radio.
+      if (control === "use" && !(controls.isPad && this.world.walkie.isChoosing)) this.takeHold();
+      if (control === "throw") this.throwHeld();
+      if (control === "breath") this.hiding?.holdBreath();
     });
   }
 
@@ -136,16 +138,25 @@ export class Player {
   private walkLevel() {
     const { camera } = this;
     const { keyboard } = camera.inputs.attached;
-    const walk = keyboard.checkInputs!.bind(keyboard);
     keyboard.checkInputs = () => {
-      const going = camera.cameraDirection;
-      const before = going.clone();
-      walk();
-      const step = Vector3.TransformNormal(going.subtract(before), camera.getViewMatrix());
+      if (!this.active || this.isOut) return;
+      const { x, z } = controls.going;
+      const speed = camera._computeLocalCameraSpeed();
       const [sin, cos] = [Math.sin(camera.rotation.y), Math.cos(camera.rotation.y)];
-      going.copyFrom(before).addInPlaceFromFloats(step.x * cos + step.z * sin, 0, step.z * cos - step.x * sin);
+      camera.cameraDirection.addInPlaceFromFloats((x * cos + z * sin) * speed, 0, (z * cos - x * sin) * speed);
     };
     camera.inputs.rebuildInputCheck();
+  }
+
+  /** By the stick of a controller. The mouse is Babylon's. */
+  private lookAbout(dt: number) {
+    const { x, y } = controls.look;
+    if (x === 0 && y === 0) return;
+    const { rotation } = this.camera;
+    const turn = (STICK_TURNS * dt * 500) / this.camera.angularSensibility;
+    // Finer near the middle.
+    rotation.y += x * Math.abs(x) * turn;
+    rotation.x = Math.max(-1.5, Math.min(1.5, rotation.x + 0.7 * y * Math.abs(y) * turn));
   }
 
   get isActive() {
@@ -157,6 +168,7 @@ export class Player {
     this.active = active;
     this.sprinting = false;
     this.hiding?.letGo();
+    if (!active) controls.release();
     if (this.grip?.easing) this.letGoOfDoor();
     this.grip = null;
     if (active) this.camera.attachControl(true);
@@ -210,6 +222,11 @@ export class Player {
     return this.flashlightOn && this.flicker.level > 0 && this.isFacing(point, 0.88) && this.hasLineOfSight(point);
   }
 
+  /** Something more that can be used. */
+  knowOf(thing: Interactable) {
+    this.byMesh.set(thing.mesh, thing);
+  }
+
   take(item: Item) {
     this.held = item;
     item.pickUp();
@@ -252,6 +269,7 @@ export class Player {
   update(dt: number) {
     const { scene, audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
+    this.lookAbout(dt);
     this.camera.speed = (this.sprinting ? SPRINT_SPEED : WALK_SPEED) * slowed;
     if (this.hiding) {
       this.camera.speed = 0;
@@ -274,9 +292,9 @@ export class Player {
     const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && m.isEnabled() && isNear(m))?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     if (this.grip) this.easeDoor(this.grip);
-    const label = this.held ? `${this.surfaceAimedAt() ? "Put down" : "Drop"}   [Click] Throw` : this.aimedAt?.label();
+    const label = this.held ? `${this.surfaceAimedAt() ? "Put down" : "Drop"}   [${controls.label("throw")}] Throw` : this.aimedAt?.label();
     const isEasable = !this.held && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
-    const prompt = this.hiding ? this.hiding.prompt : label && `[E] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
+    const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
     if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
     if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
 
@@ -310,6 +328,21 @@ export class Player {
     camera.ellipsoidOffset.y -= change;
   }
 
+  /** They pass out, and their light goes. */
+  goUnder() {
+    this.isOut = true;
+    this.sprinting = false;
+    if (this.grip?.easing) this.letGoOfDoor();
+    this.grip = null;
+    if (this.held) this.putDown();
+    this.flashlightOn = false;
+    this.applyFlashlight();
+  }
+
+  comeAround() {
+    this.isOut = false;
+  }
+
   hide(spot: HideSpot) {
     this.hiding ??= new Hiding(this.world, spot, this.camera);
   }
@@ -320,7 +353,8 @@ export class Player {
 
   /** A door may only be wanted open a little, so it waits to see how long the key is held. */
   private takeHold() {
-    if (!this.hiding && !this.held && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
+    if (this.world.finds.isReading) this.world.finds.putDown();
+    else if (!this.hiding && !this.held && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
     else this.use();
   }
 

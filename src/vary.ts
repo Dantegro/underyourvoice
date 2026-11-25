@@ -1,3 +1,4 @@
+import { isFromCase } from "./caseNumber";
 import { recall, remember } from "./storage";
 
 const STORED = "wordings";
@@ -9,6 +10,7 @@ const bags = new Map(recall<[string, { left: number[]; last: number }][]>(STORED
  * running. `key` names what's being said, since the wording itself may have names filled in.
  */
 export function vary<T>(key: string, options: T[]) {
+  if (isFromCase) return options[Math.floor(Math.random() * options.length)];
   const bag = bags.get(key) ?? { left: [], last: -1 };
   bags.set(key, bag);
   // The list can be shorter than last time, if some options depend on the situation.

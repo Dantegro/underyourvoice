@@ -1,0 +1,352 @@
+import type { Event, Happening, Household, Past } from "./past";
+import { VICTIMS } from "./past";
+import type { Standing } from "./statement";
+import { vary } from "./vary";
+
+const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+const shuffled = <T>(options: T[]) => [...options].sort(() => Math.random() - 0.5);
+
+export type Hand = "written" | "typed" | "printed" | "photograph" | "notebook";
+
+/** Something to read, and what's remembered of it afterwards. */
+export interface Paper {
+  /** As in "Read the letter". */
+  name: string;
+  hand: Hand;
+  lines: string[];
+  /** For their case file. */
+  gist: string;
+  /** Who's in it, by height, if it's a photograph. The last of them is whoever it happened to. */
+  people?: number[];
+}
+
+/** Who lived there, for somebody to put together. */
+const WHO: Record<Household, (year: number) => Paper[]> = {
+  family: (year) => [
+    {
+      name: "school report",
+      hand: "typed",
+      lines: [`LANE SCHOOL, ${year - 1}`, "", "Drawing: good. Always the", "same house. Always one", "more window than it has.", "", "Will not say who it is for."],
+      gist: `A school report from ${year - 1}. There was a child here.`,
+    },
+    {
+      name: "height chart",
+      hand: "written",
+      lines: ["Three foot one.", "Three foot two.", "Three foot two.", "", `We stopped measuring in ${year}.`, "", "Four foot. Four foot six."],
+      gist: `Somebody kept a child's height until ${year}. Then somebody went on keeping it.`,
+    },
+  ],
+  elderly: (year) => [
+    {
+      name: "pension book",
+      hand: "typed",
+      lines: [`JOINT PENSION, TO ${year}`, "", "Signed for by both", "until the spring.", "", "Signed for by both", "after that as well."],
+      gist: `An old couple's pension, to ${year}.`,
+    },
+    {
+      name: "letter",
+      hand: "written",
+      lines: ["He calls for me at night.", "I am in the bed with him.", "", "Forty years. He ought to", "know where I am.", "", "So who does he mean?"],
+      gist: "A letter from an old woman, about her husband.",
+    },
+  ],
+  lodger: (year) => [
+    {
+      name: "rent book",
+      hand: "typed",
+      lines: ["ROOM, WITH MEALS", "", "Week 39        paid", "Week 40        paid", "", `${year}. Paid to the end`, "of the month. Not seen."],
+      gist: `A rent book that stops in ${year}. They had a lodger.`,
+    },
+    {
+      name: "telegram",
+      hand: "printed",
+      lines: [String(year), "", "NO REPLY TO LAST THREE", "IS MY BROTHER STILL", "LODGING WITH YOU", "IF SO PLEASE STOP HIM", "TELEPHONING"],
+      gist: `A telegram about a lodger, ${year}.`,
+    },
+  ],
+  nurse: (year) => [
+    {
+      name: "chart",
+      hand: "typed",
+      lines: [`PATIENT, ${year}`, "", "4 am         asleep", "5 am         asleep", "6 am         asleep", "", "7 am  I don't think it is", "sleep. I don't think it", "was sleep at 4."],
+      gist: `A patient's chart, ${year}. Somebody was nursed here.`,
+    },
+    {
+      name: "agency's letter",
+      hand: "typed",
+      lines: [String(year), "", "We have now sent you four", "nurses. Each asks not to", "go back.", "", "None of them will tell us", "who the second bed is for."],
+      gist: `The nursing agency gave up on them in ${year}.`,
+    },
+  ],
+};
+
+/** What happened, but never to whom. */
+const WHAT: Record<Happening, (year: number) => Paper[]> = {
+  fire: (year) => [
+    { name: "insurer's letter", hand: "typed", lines: [`Claim refused, ${year}.`, "", "The heat was enough to", "melt a wedding ring.", "", "The chair it was found in", "is not marked."], gist: `Something burned in ${year}, and nothing around it did.` },
+    { name: "note", hand: "written", lines: ["It only smells of smoke", "where they used to sit.", "", "I have washed the wall.", "It was warm.", "", "It is warm every year."], gist: "A note about a warm wall, and smoke." },
+  ],
+  drowned: (year) => [
+    { name: "coroner's slip", hand: "typed", lines: [String(year), "", "Lungs:   full", "Clothes: dry", "Floor:   dry", "", "Nearest water: a tap,", "which was off."], gist: `A drowning in ${year}, with no water.` },
+    { name: "plumber's bill", hand: "printed", lines: [`LANE HOUSE, ${year}`, "", "To finding the leak      nil", "To looking again         nil", "", "To the wet feet on my own", "stairs, since          no charge"], gist: `A plumber found no leak here in ${year}. Something followed him home.` },
+  ],
+  "shut away": (year) => [
+    { name: "locksmith's bill", hand: "printed", lines: [String(year), "", "Two bolts, fitted to the", "OUTSIDE, as instructed.", "", "I did not like the job.", "I did not ask."], gist: `Two bolts, on the outside of a door, ${year}.` },
+    { name: "note", hand: "written", lines: ["Day 9. Stopped knocking.", "", "Day 10. Started again,", "lower down.", "", "Day 30. We must have", "counted wrong."], gist: "Somebody kept count of the days somebody else knocked." },
+  ],
+  vanished: (year) => [
+    { name: "notice", hand: "printed", lines: ["MISSING FROM HOME", String(year), "", "Last seen going into", "a room.", "", "The family were in", "the next one."], gist: `Somebody went missing indoors, in ${year}.` },
+    { name: "note", hand: "written", lines: ["We still hear the chair.", "We still set the place.", "", "If nobody looks straight", "at it, the food goes."], gist: "They went on setting a place for somebody they couldn't see." },
+  ],
+  killed: (year) => [
+    { name: "statement", hand: "typed", lines: [String(year), "", "I was asleep.", "I heard nothing.", "I was asleep.", "", "(One hand has signed for", "all three witnesses.)"], gist: `Three witnesses in ${year}, and one handwriting.` },
+    { name: "note", hand: "written", lines: ["It is under the board", "by the wall. I can feel", "it through the rug.", "", "I don't walk there.", "", "Somebody does."], gist: "Somebody hid what they did it with." },
+  ],
+  left: (year) => [
+    { name: "removal firm's letter", hand: "typed", lines: [String(year), "", "Our men won't go back for", "the rest of it.", "", "They say it had been", "brought to the door", "to meet them."], gist: `They moved out in ${year} without their things.` },
+    { name: "note", hand: "written", lines: ["Do not stop for the coats.", "Do not stop for the dog.", "", "It is only polite while", "we are sitting down."], gist: "Instructions for leaving in one night." },
+  ],
+};
+
+/** Who and where, but never what. */
+const NOTICE = ({ household, happening, year, place }: Event): Paper => ({
+  name: "notice",
+  hand: "printed",
+  lines: ["THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`Last let to ${OF[household]}.`, 24), "", ...wrap(`The ${place.name} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, at home, in the ${place.name}.`, 24), "", "No flowers.", "No callers."])],
+  gist: `${cap(VICTIMS[household])}, in the ${place.name}, ${year}.`,
+});
+
+/** Nothing happened to these. */
+const NOTHING = (household: Household, year: number): Paper => ({
+  name: "letter",
+  hand: "written",
+  lines: [String(year), "", "We were happy here.", "Nothing happened to us.", "", "I tell people that and", "they move their chairs.", "", `${LEFT_WELL[household]}`],
+  gist: `${cap(OF[household])} left in ${year}. Nothing happened to them.`,
+});
+const LEFT_WELL: Record<Household, string> = {
+  family: "All three of us. I counted.",
+  elderly: "He still asks to go back.",
+  lodger: "Our lodger says the same.",
+  nurse: "My nurse says the same.",
+};
+const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
+
+const PEOPLE: Record<Household, number[]> = { family: [1, 0.93, 0.6], elderly: [0.9, 0.95], lodger: [1, 1.04], nurse: [0.95, 0.75] };
+const PHOTOGRAPH = (household: Household, year: number): Paper => ({
+  name: "photograph",
+  hand: "photograph",
+  lines: [`${cap(OF[household])}, ${year - 1}`],
+  gist: `A photograph of ${OF[household]}, ${year - 1}.`,
+  people: PEOPLE[household],
+});
+
+/** Whoever had the call sign before, from in here. */
+const NOTEBOOK: string[][] = [
+  ["12. In at ten past one.", "Nobody home.", "Called it in.", "", "Dispatch said I already", "had."],
+  ["Found somewhere to sit,", "in with the coats.", "", "I can hear me in the", "kitchen. I'm telling them", "I'm fine."],
+  ["If you find this, and you", "had my number after me:", "", "it only answers when", "you can't."],
+  ["It has my heart by now.", "All but one part.", "", "I'm holding my breath so", "it can't hear the rest."],
+  ["I signed it. I was so tired", "and they were all things", "I could have said."],
+  ["There's somebody outside", "in my car, talking to", "dispatch about the", "weather."],
+];
+
+/** Something they once let stand, in their own hand. */
+const YOURS = ({ text, from, at }: Standing): Paper => ({
+  name: "notebook page",
+  hand: "notebook",
+  lines: [`${at}. The ${from}.`, "", ...wrap(`${text}.`, 24), "", "This is my writing.", "I don't remember it."],
+  gist: `A page in my own handwriting. "${text}."`,
+});
+
+/** More that turns out to be written on something they've already read, once it's working against them. */
+export const ADDED = [
+  "you read this already",
+  "he's reading it again",
+  "read it aloud",
+  "look up",
+  "I like it when you stand still",
+  "you breathe through your mouth when you read",
+  "put it back where I left it",
+];
+
+/** Everything left lying about for this visit. Both of those it happened to have left as much. */
+export function writePapers(past: Past, third: { household: Household; year: number }, standing: readonly Standing[]): Paper[] {
+  const events: Event[] = [past, past.other];
+  const ofEvents = events.flatMap((e) => [...WHO[e.household](e.year), ...WHAT[e.happening](e.year), NOTICE(e), PHOTOGRAPH(e.household, e.year)]);
+  const pages = shuffled(NOTEBOOK).slice(0, standing.length > 0 ? 2 : 3);
+  return [
+    ...ofEvents,
+    NOTHING(third.household, third.year),
+    PHOTOGRAPH(third.household, third.year),
+    ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lines.filter(Boolean).slice(-2).join(" ")}"` })),
+    ...(standing.length > 0 ? [YOURS(vary("own page", [...standing])), ...(standing.length > 2 ? [YOURS(pick([...standing]))] : [])] : []),
+  ];
+}
+
+/** Breaks it into lines at most this long. */
+export function wrap(text: string, most: number) {
+  const lines: string[] = [""];
+  for (const word of text.split(" ")) {
+    const last = lines[lines.length - 1];
+    if (last && last.length + word.length + 1 > most) lines.push(word);
+    else lines[lines.length - 1] = last ? `${last} ${word}` : word;
+  }
+  return lines;
+}
+
+const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+// ---- How they're drawn ----
+
+export const SHEET = { width: 512, height: 640 };
+const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+export function paper(c: CanvasRenderingContext2D, color: string) {
+  c.fillStyle = color;
+  c.fillRect(0, 0, SHEET.width, SHEET.height);
+  for (let i = 0; i < 26; i++) {
+    const [x, y, r] = [rand(0, SHEET.width), rand(0, SHEET.height), rand(30, 150)];
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(58,40,16,${rand(0.05, 0.2)})`);
+    g.addColorStop(1, "rgba(58,40,16,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, SHEET.width, SHEET.height);
+  }
+}
+
+const FONTS: Record<Exclude<Hand, "photograph">, { font: string; ink: string; color: string; left: number }> = {
+  written: { font: "italic 38px 'Segoe Script', 'Brush Script MT', cursive", ink: "#1d2230", color: "#b8b09c", left: 34 },
+  notebook: { font: "34px 'Segoe Print', 'Bradley Hand', cursive", ink: "#22345a", color: "#bdb9a6", left: 70 },
+  typed: { font: "bold 29px 'Courier New', monospace", ink: "#26221c", color: "#b3aa92", left: 40 },
+  printed: { font: "bold 33px Georgia, serif", ink: "#1c1814", color: "#aea58c", left: 40 },
+};
+
+/** `looks` is how many times it's been looked at, and `added` what's turned up on it since. */
+export function drawPaper(c: CanvasRenderingContext2D, { hand, lines, people }: Paper, looks = 0, added?: string) {
+  if (hand === "photograph") return drawPhotograph(c, lines[0], people ?? [], looks);
+  const { font, ink, color, left } = FONTS[hand];
+  paper(c, color);
+  if (hand === "written" || hand === "notebook") {
+    c.fillStyle = "rgba(70,90,110,0.35)";
+    for (let y = 80; y < SHEET.height; y += 56) c.fillRect(0, y, SHEET.width, 2);
+  }
+  if (hand === "notebook") {
+    c.fillStyle = "rgba(150,50,40,0.45)";
+    c.fillRect(52, 0, 2, SHEET.height);
+    c.fillStyle = "#1a1712";
+    for (let x = 30; x < SHEET.width; x += 46) c.fillRect(x, 8, 12, 20);
+  }
+  c.font = font;
+  c.fillStyle = ink;
+  c.textAlign = hand === "printed" ? "center" : "left";
+  const step = hand === "typed" || hand === "printed" ? 48 : 56;
+  lines.forEach((line, i) => {
+    c.save();
+    c.translate(hand === "printed" ? SHEET.width / 2 : left, 126 + i * step);
+    c.rotate(hand === "typed" || hand === "printed" ? 0 : rand(-0.012, 0.012));
+    c.globalAlpha = hand === "typed" ? rand(0.78, 1) : 1;
+    c.fillText(line, 0, 0, SHEET.width - left - 24);
+    c.restore();
+  });
+  if (!added) return;
+  c.save();
+  c.translate(SHEET.width / 2, SHEET.height - 48);
+  c.rotate(-0.04);
+  c.textAlign = "center";
+  c.font = "36px 'Segoe Print', 'Bradley Hand', cursive";
+  c.fillStyle = "#5c140e";
+  c.fillText(added, 0, 0, SHEET.width - 40);
+  c.restore();
+}
+
+/** Somebody stands behind them who isn't one of them, and is nearer each time. */
+function drawPhotograph(c: CanvasRenderingContext2D, caption: string, people: number[], looks: number) {
+  paper(c, "#a89d82");
+  const [x, y, w, h] = [40, 46, SHEET.width - 80, 450];
+  const sky = c.createLinearGradient(0, y, 0, y + h);
+  sky.addColorStop(0, "#6d6450");
+  sky.addColorStop(0.62, "#82765c");
+  sky.addColorStop(0.63, "#4c4433");
+  sky.addColorStop(1, "#37301f");
+  c.fillStyle = sky;
+  c.fillRect(x, y, w, h);
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  // The house, behind them.
+  c.fillStyle = "#4a412f";
+  c.fillRect(x + 60, y + 110, w - 120, 190);
+  c.beginPath();
+  c.moveTo(x + 40, y + 112);
+  c.lineTo(x + w / 2, y + 30);
+  c.lineTo(x + w - 40, y + 112);
+  c.fill();
+  c.fillStyle = "#1d1810";
+  for (const at of [100, 180, w - 200, w - 120]) c.fillRect(x + at, y + 150, 34, 54);
+  c.fillRect(x + w / 2 - 16, y + 62, 32, 36);
+  const person = (middle: number, floor: number, size: number, coat: string, face: string | null) => {
+    const at = (x: number, up: number): [number, number] => [middle + x * size, floor - up * size];
+    c.fillStyle = coat;
+    c.beginPath();
+    c.moveTo(...at(-0.12, 0));
+    c.bezierCurveTo(...at(-0.15, 0.3), ...at(-0.13, 0.5), ...at(-0.15, 0.62));
+    c.bezierCurveTo(...at(-0.15, 0.72), ...at(-0.07, 0.75), ...at(-0.035, 0.78));
+    c.lineTo(...at(0.035, 0.78));
+    c.bezierCurveTo(...at(0.07, 0.75), ...at(0.15, 0.72), ...at(0.15, 0.62));
+    c.bezierCurveTo(...at(0.13, 0.5), ...at(0.15, 0.3), ...at(0.12, 0));
+    c.fill();
+    // Arms, hanging. Its are too long.
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(...at(side * 0.155, face ? 0.46 : 0.38), size * 0.035, size * (face ? 0.2 : 0.31), side * -0.06, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = face ?? coat;
+    c.beginPath();
+    c.ellipse(...at(0, 0.87), size * 0.062, size * 0.085, 0, 0, Math.PI * 2);
+    c.fill();
+    if (!face) return;
+    c.fillStyle = "#241c12";
+    c.beginPath();
+    c.ellipse(...at(0, 0.915), size * 0.066, size * 0.05, 0, 0, Math.PI * 2);
+    c.fill();
+    for (const side of [-1, 1]) {
+      const [ex, ey] = at(side * 0.025, 0.875);
+      c.fillRect(ex - size * 0.012, ey - 2, size * 0.024, size * 0.016);
+    }
+    const [mx, my] = at(0, 0.825);
+    c.fillRect(mx - size * 0.018, my, size * 0.036, 2);
+  };
+  c.filter = "blur(1.2px)";
+  // It, from a window to over their shoulders.
+  const near = Math.min(4, looks);
+  if (near === 0) person(x + w - 103, y + 206, 70, "#0c0906", null);
+  else person(x + w / 2 + (near % 2 ? 70 : -60) / near, y + 300 + near * 30, 120 + near * 78, "#0c0906", null);
+  const gap = Math.min(120, 320 / people.length);
+  people.forEach((height, i) => person(x + w / 2 + (i - (people.length - 1) / 2) * gap, y + 420, 270 * height, i % 2 ? "#3a3122" : "#2e281d", "#b9a986"));
+  // Whoever it was has been gone over with a pin.
+  const last = x + w / 2 + ((people.length - 1) / 2) * gap;
+  const face = y + 420 - 270 * people[people.length - 1] * 0.87;
+  c.filter = "none";
+  c.strokeStyle = "rgba(205,195,170,0.9)";
+  c.lineWidth = 2;
+  for (let i = 0; i < 26; i++) {
+    c.beginPath();
+    c.moveTo(last + rand(-20, 20), face + rand(-27, 27));
+    c.lineTo(last + rand(-20, 20), face + rand(-27, 27));
+    c.stroke();
+  }
+  const edge = c.createRadialGradient(x + w / 2, y + h / 2, 120, x + w / 2, y + h / 2, 330);
+  edge.addColorStop(0, "rgba(10,7,3,0)");
+  edge.addColorStop(1, "rgba(10,7,3,0.75)");
+  c.fillStyle = edge;
+  c.fillRect(x, y, w, h);
+  c.fillStyle = "rgba(20,14,6,0.16)";
+  for (let i = 0; i < 900; i++) c.fillRect(x + rand(0, w), y + rand(0, h), 2, 2);
+  c.restore();
+  c.fillStyle = "#1d2230";
+  c.textAlign = "center";
+  c.font = "italic 25px 'Segoe Script', 'Brush Script MT', cursive";
+  c.fillText(caption, SHEET.width / 2, 556, SHEET.width - 50);
+}

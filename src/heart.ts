@@ -167,6 +167,11 @@ export class Heart {
     this.lingersUntil = Math.max(this.lingersUntil, this.world.clock.time + LINGERS * Math.min(1, amount));
   }
 
+  /** Nothing to be afraid of any more. */
+  settle() {
+    this.fright = this.felt = this.onEdge = 0;
+  }
+
   /** Something happened in the house, and they noticed. `jolt` is how much they'd jump with it right in front of them. */
   startle(amount: number, at: Vector3, jolt: number, watched: boolean) {
     const { player } = this.world;
