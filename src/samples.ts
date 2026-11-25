@@ -714,19 +714,33 @@ export function stream() {
   return level(looped(long, over));
 }
 
-/** Rain, left or right: what's far off is a hiss, and what's near is drops. `low` is for what falls on boards. Loops. */
-export function rainfall(drops: number, low: boolean) {
-  const [seconds, over] = [7, 0.5];
+/** What rain falls on: the hush under it as bands of noise, drops a second, how long each is, how bright, and how loud. */
+const RAIN = {
+  ground: { hush: [[420, 2000, 0.26], [1700, 4400, 0.13]], drops: 600, long: [0.0012, 0.0045], bright: [1200, 3600], loud: 0.4 },
+  roof: { hush: [[140, 650, 0.12]], drops: 200, long: [0.003, 0.009], bright: [600, 2200], loud: 0.5 },
+  glass: { hush: [[900, 3200, 0.05]], drops: 90, long: [0.0018, 0.005], bright: [1300, 3800], loud: 0.5 },
+};
+
+/**
+ * Rain: so many drops that hardly one is heard, and on the roof and the windows a patter. None has a pitch, or it's
+ * running water. Loops.
+ */
+export function rainfall(on: keyof typeof RAIN) {
+  const { hush, drops, long: [least, most], bright: [dull, sharp], loud: volume } = RAIN[on];
+  const [seconds, over] = [7, 0.6];
   const long = blank(seconds + over);
-  add(long, noise(seconds + over, low ? 160 : 700, low ? 1100 : 7500, () => 1), 0, 0.22);
-  for (let i = 0; i < drops * seconds; i++) {
-    const start = at(rand(0, seconds + over - 0.03));
-    const length = at(low ? rand(0.006, 0.02) : rand(0.0015, 0.006));
-    const pitch = low ? rand(160, 900) : rand(1400, 6500);
-    const loud = 0.8 * Math.random() ** 3;
+  for (const [low, high, strength] of hush) add(long, noise(seconds + over, low, high, () => 1), 0, strength);
+  for (let i = 0; i < drops * (seconds + over); i++) {
+    const start = at(rand(0, seconds + over - 0.02));
+    const length = at(rand(least, most));
+    const open = 1 - Math.exp((-2 * Math.PI * rand(dull, sharp)) / rate);
+    const loud = (volume * (0.25 + 0.75 * Math.random() ** 2.5)) / Math.sqrt(open);
+    let [a, b] = [0, 0];
     for (let n = 0; n < length && start + n < long.length; n++) {
       const t = n / length;
-      long[start + n] += loud * (Math.sin((2 * Math.PI * pitch * n) / rate) * 0.7 + rand(-0.3, 0.3)) * (1 - t) ** 2 * Math.min(1, t * 20);
+      a += (rand(-1, 1) - a) * open;
+      b += (a - b) * open;
+      long[start + n] += loud * b * Math.min(1, t * 6) * (1 - t) ** 1.5;
     }
   }
   return level(looped(long, over));

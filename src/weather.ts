@@ -28,6 +28,16 @@ const SPEED_OF_SOUND = 340;
 /** How much of it covers other sounds, under a roof and not. */
 const DIN_INDOORS = 0.07;
 const DIN_OUTDOORS = 0.2;
+/** How much gets in with everything shut, how much more by something wide open right there, and the most. */
+const SHUT_IN = 0.22;
+const OPENING = 0.46;
+const MOST_INDOORS = 0.8;
+/** How much rain on windows is heard with none of them near, how near one has to be to be all that's heard, and how far off they count. */
+const FAR_PANES = 0.4;
+const BY_PANE = 1.6;
+const PANES_WITHIN = 9;
+/** Seconds between one look at those and the next. */
+const EXPOSED_EVERY = 0.2;
 
 const DROPS = 2600;
 const SPLASHES = 700;
@@ -160,6 +170,11 @@ export class Weather {
   wind = 0;
   /** How bright lightning is just now. */
   flash = 0;
+  /** 1 is out in it. */
+  private exposure = 1;
+  /** How near the windows it beats on, 0..1. Out there, whatever else it does. */
+  private panes = 0;
+  private nextExposure = 0;
   private strikes: { at: number; power: number }[] = [];
   private nextBolt = 0;
   private time = 0;
@@ -287,14 +302,41 @@ export class Weather {
     }
 
     const indoors = this.world.isIndoors(player.position);
-    const open = indoors && this.world.windows.some((w) => w.isOpen && w.spec.room === player.room);
-    audio.setWeather(this.rain, this.wind, indoors ? (open ? 0.6 : 0.22) : 1);
+    if (clock.time >= this.nextExposure) {
+      this.nextExposure = clock.time + EXPOSED_EVERY;
+      this.exposure = indoors ? this.getsIn() : 1;
+      this.panes = indoors ? this.nearPanes() : FAR_PANES;
+    }
+    audio.setWeather(this.rain, this.wind, this.exposure, this.panes);
     this.strikes = this.strikes.filter((s) => {
       if (clock.time < s.at) return true;
-      audio.thunder(s.power, indoors);
+      audio.thunder(s.power, this.exposure);
       audio.onLoud(player.position, 0.9 * s.power, 2);
       return false;
     });
+  }
+
+  /** How much of the weather gets to where they are, by every window and door that's open, however many rooms off. */
+  private getsIn() {
+    const { audio, frontDoor, windows } = this.world;
+    const ways = [...windows.map((w) => ({ at: w.center, gap: w.gap })), { at: frontDoor.center, gap: frontDoor.gap }];
+    const through = ways.reduce((sum, { at, gap }) => {
+      if (gap < 0.02) return sum;
+      const { distance, loss } = audio.tracePath(at);
+      return sum + OPENING * Math.sqrt(Math.min(1, gap)) * Math.exp(-1.1 * loss) * Math.min(1, 2.5 / Math.max(1, distance));
+    }, SHUT_IN);
+    return Math.min(MOST_INDOORS, through);
+  }
+
+  /** The nearest window in hearing, less through a drawn curtain. It's the glass that's heard, so it needn't be open. */
+  private nearPanes() {
+    const { audio, player, windows } = this.world;
+    const near = windows.reduce((most, { center, curtain }) => {
+      if (center.subtract(player.position).length() > PANES_WITHIN) return most;
+      const { distance, loss } = audio.tracePath(center);
+      return Math.max(most, Math.exp(-1.2 * loss) * Math.min(1, BY_PANE / Math.max(0.1, distance)) * (curtain.isOpen ? 1 : 0.75));
+    }, 0);
+    return FAR_PANES + (1 - FAR_PANES) * near;
   }
 
   /** A bolt somewhere out there: a few quick flashes now, and the sound of it when it gets here. */

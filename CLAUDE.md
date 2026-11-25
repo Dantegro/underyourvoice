@@ -45,5 +45,5 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - A texture that isn't ready changes which shader Babylon asks for. Anything that does adds to loading (`drawn.ts`).
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
-- `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. Sudden ones tell `loud`, and never `onLoud`.
+- `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

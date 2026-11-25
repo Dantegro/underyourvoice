@@ -1,10 +1,16 @@
 import { Ray, Vector3, type AbstractMesh } from "./babylon";
 import type { Door } from "./door";
+import type { HouseWindow } from "./window";
 import type { Link, Room } from "./house";
 import type { World } from "./world";
 
 const WALL_LOSS = 1.3;
 const SHUT_DOOR_LOSS = 1;
+const GLASS_LOSS = 0.75;
+const DRAWN_CURTAIN_LOSS = 0.12;
+/** Getting in or out from around the side of an opening, and the least that has to be open for it to be a way. */
+const AROUND_LOSS = 0.6;
+const LEAST_OPEN = 0.03;
 /** Open this far, as a share of all the way, a door's hardly in the way of a sound. */
 const OUT_OF_THE_WAY = 0.4;
 /** Bending around a doorway. With a clear line through it, sound takes the direct path and loses nothing. */
@@ -43,15 +49,39 @@ export function between(from: Vector3, to: Vector3) {
   };
 }
 
+/** A way between indoors and out. */
+interface Way {
+  room: Room;
+  /** In the opening, and just inside it. */
+  at: Vector3;
+  inside: Vector3;
+  loss: number;
+}
+
 export class Acoustics {
+  /** What's shut, and how much each stops, as things are just now. */
+  private shut: { time: number; losses: Map<AbstractMesh, number>; ways: Way[] } = { time: -1, losses: new Map(), ways: [] };
+
   constructor(private world: World) {}
+
+  private get now() {
+    const { clock, doors, frontDoor, house, windows } = this.world;
+    if (this.shut.time !== clock.time) {
+      const losses = new Map<AbstractMesh, number>([...doors, frontDoor].map((d) => [d.mesh, SHUT_DOOR_LOSS * shutness(d)]));
+      for (const w of windows) losses.set(w.mesh, paneLoss(w));
+      const ways = windows.filter((w) => w.gap > LEAST_OPEN).map((w): Way => ({ room: w.spec.room, at: new Vector3(w.spec.x, w.center.y, w.spec.z), inside: w.center, loss: DOORWAY_LOSS + paneLoss(w) }));
+      if (frontDoor.gap > LEAST_OPEN) ways.push({ room: house.rooms.hallway, at: frontDoor.center, inside: frontDoor.center.add(new Vector3(0, 0, 0.3)), loss: DOORWAY_LOSS + SHUT_DOOR_LOSS * shutness(frontDoor) });
+      this.shut = { time: clock.time, losses, ways };
+    }
+    return this.shut;
+  }
 
   /** The easier of going straight through whatever is in between, or around through the doorways. */
   pathFrom(source: Vector3): SoundPath {
     const ear = this.world.player.position;
     const direct = { length: Vector3.Distance(ear, source), loss: this.directLoss(ear, source) };
-    // Doorways only join rooms, so nothing reaches outdoors through one.
-    const route = direct.loss > 0 && this.world.isIndoors(ear) && this.world.isIndoors(source) ? this.bestRoute(ear, source) : null;
+    const [isEarIn, isSourceIn] = [this.world.isIndoors(ear), this.world.isIndoors(source)];
+    const route = direct.loss === 0 || (!isEarIn && !isSourceIn) ? null : isEarIn && isSourceIn ? this.bestRoute(ear, source) : this.outsideRoute(ear, source, isEarIn);
     if (!route || cost(direct) <= cost(route)) {
       return { from: source.clone(), distance: direct.length, loss: Math.min(MAX_LOSS, direct.loss) };
     }
@@ -67,11 +97,26 @@ export class Acoustics {
     // Stop short, so a sound made on a wall or by a door isn't blocked by it.
     const reach = toSource.length() - 0.25;
     if (reach <= 0) return 0;
-    const doors = new Map<AbstractMesh, number>([...this.world.doors, this.world.frontDoor].map((d) => [d.mesh, SHUT_DOOR_LOSS * shutness(d)]));
+    const { losses } = this.now;
     const ray = new Ray(ear.clone(), toSource.normalize(), reach);
     const isNear = between(ear, source);
-    const hits = this.world.scene.multiPickWithRay(ray, (m) => (m.name === "wall" || (doors.get(m) ?? 0) > 0) && isNear(m)) ?? [];
-    return hits.reduce((sum, h) => sum + (doors.get(h.pickedMesh!) ?? WALL_LOSS), 0);
+    const hits = this.world.scene.multiPickWithRay(ray, (m) => (m.name === "wall" || (losses.get(m) ?? 0) > 0) && isNear(m)) ?? [];
+    return hits.reduce((sum, h) => sum + (losses.get(h.pickedMesh!) ?? WALL_LOSS), 0);
+  }
+
+  /** In or out by whatever's open: the front door, and windows. */
+  private outsideRoute(ear: Vector3, source: Vector3, isEarIn: boolean): Omit<Route, "link"> | null {
+    const [within, without] = isEarIn ? [ear, source] : [source, ear];
+    const room = this.world.roomAt(within);
+    const routes = this.now.ways.flatMap((way): Omit<Route, "link">[] => {
+      const indoors = way.room === room ? { points: [], length: Vector3.Distance(within, way.at), loss: 0 } : this.bestRoute(within, way.inside);
+      if (!indoors) return [];
+      const outward = way.at.subtract(way.inside);
+      const isAround = Vector3.Dot(without.subtract(way.at), outward) < 0;
+      const loss = indoors.loss + way.loss + (isAround ? AROUND_LOSS : 0);
+      return [{ points: isEarIn ? [...indoors.points, way.at] : [way.at], length: indoors.length + Vector3.Distance(way.at, without), loss }];
+    });
+    return routes.sort((a, b) => cost(a) - cost(b))[0] ?? null;
   }
 
   private bestRoute(ear: Vector3, source: Vector3) {
@@ -119,6 +164,8 @@ export class Acoustics {
 
 /** 1 is shut, and 0 far enough open. A crack lets by a good deal. */
 const shutness = ({ gap }: Door) => 1 - Math.sqrt(Math.min(1, gap / OUT_OF_THE_WAY));
+
+const paneLoss = ({ gap, curtain }: HouseWindow) => GLASS_LOSS * (1 - Math.sqrt(Math.min(1, gap))) + (curtain.isOpen ? 0 : DRAWN_CURTAIN_LOSS);
 
 /** Middle of the doorway, at about ear height. */
 const opening = (link: Link) => new Vector3(link.point.x, 1.4, link.point.z);

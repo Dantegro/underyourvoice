@@ -124,6 +124,11 @@ export class HouseWindow implements Interactable {
     return this.travel !== this.target;
   }
 
+  /** How far up it is at the moment, as a share of all the way. */
+  get gap() {
+    return this.travel / this.openHeight;
+  }
+
   label() {
     return this.isOpen ? "Close window" : "Open window";
   }
