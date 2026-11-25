@@ -295,7 +295,7 @@ function simulate(dt: number) {
     hasEntered = true;
     audio.score.motif(0, 0.8);
   }
-  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: walkie.isBusy || walkie.isTaping || world.recorder.isPlaying });
+  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: walkie.isBusy || walkie.isTaping || world.recorder.isPlaying, released: world.reading.isDone });
   notebook.update();
   world.testimony.update();
   walkie.update(dt);
@@ -357,7 +357,7 @@ function updateTitle(dt: number) {
   player.camera.setTarget(TITLE_AT);
   weather.update(dt);
   audio.warm();
-  audio.score.update({ hold: 0, stage: 0, fear: 0, indoors: true, isListening: false });
+  audio.score.update({ hold: 0, stage: 0, fear: 0, indoors: true, isListening: false, released: false });
   if (audio.ctx.state === "running") audio.score.title();
   titleBeat *= Math.exp(-dt / 0.17);
   titleGlow += (titleBeat - titleGlow) * (1 - Math.exp(-dt * 22));

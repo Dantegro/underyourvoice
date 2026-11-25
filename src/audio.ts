@@ -25,6 +25,8 @@ const ANSWERS = 0.5;
 const MADE_UP = 1.217;
 /** Seconds a sound is followed for after it's over. */
 const LINGERS = 0.3;
+/** Lower than this, something knocked is on the floor, or near enough, and the floor is heard too. */
+const LANDS_BELOW = 0.25;
 /** Output gain at full volume. */
 const FULL = 0.75;
 
@@ -36,6 +38,8 @@ const ECHOES: Record<Space, { make: Parameters<typeof samples.echo>; wet: number
   tiled: { make: [1.25, 7200, 0.026, 18], wet: 0.3 },
   hall: { make: [1, 3800, 0.045, 9], wet: 0.26 },
 };
+/** What of a sound outside the room they're in indoors answers, as if it were the echo of a room. */
+const COMES_IN = 0.2;
 /** How much less of the echo is left a metre further away. */
 const WET_FADES = 0.3;
 
@@ -497,8 +501,18 @@ export class GameAudio {
     this.say(this.at(at, duration + 2), line, THROATS.copied, 0.62, duration);
   }
 
-  impact(at: Vector3, strength: number, material: Material = "wood") {
-    this.play(`impact ${material}`, this.at(at), { strength, pitch: 1.06 - 0.1 * strength });
+  /**
+   * `strength` 0..1, and `mass` in kilograms: heavier things ring lower and are heard on the floor more. A soft knock touches
+   * for longer, so there's less high in it, and grass takes most of the ring out of anything.
+   */
+  impact(at: Vector3, strength: number, material: Material = "wood", mass = 0.5) {
+    const out = this.at(at);
+    const floor = at.y < LANDS_BELOW ? this.floorAt(at) : null;
+    const dull = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: floor === "grass" ? 1600 : 2500 + 16000 * Math.min(1, strength * 1.6), Q: 0.4 });
+    dull.connect(out);
+    const pitch = Math.min(1.25, Math.max(0.8, (0.5 / mass) ** 0.15));
+    this.play(`impact ${material}`, dull, { strength: floor === "grass" ? 0.5 * strength : strength, pitch });
+    if (floor) this.play(`landing ${floor}`, out, { strength: strength * Math.min(1.6, 0.4 + mass), pitch: Math.min(1.1, Math.max(0.85, pitch)) });
   }
 
   shatter(at: Vector3) {
@@ -875,9 +889,9 @@ export class GameAudio {
     const out = this.at(at, seconds + 1);
     const hum = 110 + 20 * Math.random();
     const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: hum });
-    osc.frequency.linearRampToValueAtTime(hum * 1.06, t + seconds);
+    osc.frequency.setValueAtTime(hum, t).linearRampToValueAtTime(hum * 1.06, t + seconds);
     const filter = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 900, Q: 1.5 });
-    filter.frequency.linearRampToValueAtTime(2600, t + seconds);
+    filter.frequency.setValueAtTime(900, t).linearRampToValueAtTime(2600, t + seconds);
     // It isn't steady.
     const fault = new GainNode(this.ctx);
     for (let s = 0; s < seconds; s += 0.03 + 0.06 * Math.random()) fault.gain.setTargetAtTime(Math.random() < 0.2 ? 0.25 : 0.8 + 0.4 * Math.random(), t + s, 0.008);
@@ -965,7 +979,7 @@ export class GameAudio {
     const pressed = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 9000, Q: 0.6 });
     pressed.frequency.setTargetAtTime(2600, t + 0.12, 0.35);
     const out = new GainNode(this.ctx, { gain: 0 });
-    out.gain.linearRampToValueAtTime(volume, t + 0.006);
+    out.gain.setValueAtTime(0, t).linearRampToValueAtTime(volume, t + 0.006);
     out.gain.setTargetAtTime(0.45 * volume, t + 0.1, 0.12);
     out.gain.setTargetAtTime(0, t + 0.7, 0.42);
     pressed.connect(out).connect(this.master);
@@ -984,7 +998,7 @@ export class GameAudio {
       bow.connect(new StereoPannerNode(this.ctx, { pan: (i / (cluster.length - 1) - 0.5) * 1.3 })).connect(pressed);
       for (const detune of [-11, 9]) {
         const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency, detune: detune + 12 * (Math.random() - 0.5) });
-        osc.frequency.linearRampToValueAtTime(frequency * glide, t + lasts);
+        osc.frequency.setValueAtTime(frequency, t).linearRampToValueAtTime(frequency * glide, t + lasts);
         osc.connect(bow);
         osc.start(t);
         osc.stop(t + lasts);
@@ -996,7 +1010,7 @@ export class GameAudio {
     const scrape = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
     const [from, to] = Math.random() < 0.5 ? [1800 + 1500 * Math.random(), 700] : [900, 2600 + 900 * Math.random()];
     const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: from, Q: 2.5 });
-    tone.frequency.linearRampToValueAtTime(to, t + 0.7);
+    tone.frequency.setValueAtTime(from, t).linearRampToValueAtTime(to, t + 0.7);
     scrape.connect(tone).connect(this.fade(0.7 * volume, 0.9, 0.006)).connect(this.master);
     scrape.start(t, Math.random());
     scrape.stop(t + 0.9);
@@ -1141,13 +1155,14 @@ export class GameAudio {
     filter.connect(volume).connect(panner).connect(stereo).connect(this.cover.tone);
     const space = this.spaceAt(p);
     const wet = new GainNode(this.ctx, { gain: 0 });
-    if (space) volume.connect(wet).connect(this.spaces[space]);
-    // From somewhere else, the room they're in answers it too, whichever that is by now.
+    volume.connect(wet);
+    if (space) wet.connect(this.spaces[space]);
+    // From somewhere else, the room they're in answers it too, whichever that is by now. From outside as well: it comes in.
     const answer = new GainNode(this.ctx, { gain: ANSWERS });
     wet.connect(answer);
     let answering: Space | null = null;
     const answerFrom = (here: Space | null) => {
-      const now = space && here !== space ? here : null;
+      const now = here !== space ? here : null;
       if (now === answering) return;
       answer.disconnect();
       if (now) answer.connect(this.spaces[now]);
@@ -1164,7 +1179,7 @@ export class GameAudio {
       expires: this.ctx.currentTime + lifetime,
       apply: ({ from, loss, distance }, pan, smoothing) => {
         answerFrom(this.spaceAt(this.ear));
-        if (space) set(wet.gain, ECHOES[space].wet / (1 + WET_FADES * Math.max(0, distance - 1)), smoothing);
+        set(wet.gain, (space ? ECHOES[space].wet : COMES_IN) / (1 + WET_FADES * Math.max(0, distance - 1)), smoothing);
         set(filter.frequency, (300 + 19700 * Math.exp(-DULLS * loss)) * Math.exp(-AIR * Math.max(0, distance - 2)), smoothing);
         set(volume.gain, Math.exp(-0.45 * loss), smoothing);
         set(panner.positionX, from.x, smoothing);

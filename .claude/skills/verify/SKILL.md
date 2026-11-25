@@ -24,6 +24,8 @@ Driving it:
 
 Launch Playwright's own Chromium with `headless: false`, without `?nolock`. It isn't a dependency of the project: use a copy whose browser is already in `ms-playwright`.
 
+Always launch it with `args: ["--mute-audio"]`. The user plays the game while sessions test it, and other instances' sound over theirs is annoying. Muted, the game's audio still runs and can be measured, it just isn't heard.
+
 - Click once for "Press anything", then "Go in". That captures the mouse for real, and mouse movement and held keys then work as in play.
 - If no window can be opened, hidden (headless) Chrome works at full speed too, with real held keys and mouse movement. It refuses mouse capture, so fake `requestPointerLock`, `exitPointerLock` and `pointerLockElement` before the page loads, and fire `pointerlockchange`. Bugs in capture itself won't show.
 - The game ignores the first mouse move after capture, on purpose.

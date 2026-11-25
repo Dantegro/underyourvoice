@@ -246,37 +246,37 @@ interface Kind extends Make {
 }
 const kind = (material: Material, mass: number, bounce: number, grip: number, drag: number, more: Partial<Kind> = {}): Kind => ({ material, mass, bounce, grip, drag, ...more });
 const KINDS: Record<string, Kind> = {
-  can: kind("metal", 0.3, 0.34, 0.35, 0.7),
-  "paint tin": kind("metal", 1.6, 0.2, 0.45, 1.2),
-  candlestick: kind("metal", 0.9, 0.25, 0.4, 1.2),
-  "thimble tin": kind("metal", 0.2, 0.36, 0.35, 0.8),
-  goblet: kind("metal", 0.35, 0.32, 0.35, 0.9),
-  bell: kind("metal", 0.4, 0.3, 0.35, 1),
-  kettle: kind("metal", 1.1, 0.22, 0.45, 1.6),
+  can: kind("tin", 0.3, 0.34, 0.35, 0.7),
+  "paint tin": kind("tin", 1.6, 0.2, 0.45, 1.2),
+  candlestick: kind("brass", 0.9, 0.25, 0.4, 1.2),
+  "thimble tin": kind("tin", 0.2, 0.36, 0.35, 0.8),
+  goblet: kind("brass", 0.35, 0.32, 0.35, 0.9),
+  bell: kind("bell", 0.4, 0.3, 0.35, 1),
+  kettle: kind("tin", 1.1, 0.22, 0.45, 1.6),
   bottle: kind("glass", 0.5, 0.3, 0.3, 0.6, { breaks: "#2c4d35" }),
   jar: kind("glass", 0.5, 0.28, 0.35, 0.8, { breaks: "#8d8464" }),
-  mug: kind("glass", 0.35, 0.25, 0.4, 1.2, { breaks: "#b5ad9a" }),
+  mug: kind("china", 0.35, 0.25, 0.4, 1.2, { breaks: "#b5ad9a" }),
   book: kind("paper", 0.6, 0.06, 0.7, 5),
   ball: kind("rubber", 0.3, 0.74, 0.75, 0.5, { ball: 0.11 }),
   doll: kind("cloth", 0.5, 0.1, 0.75, 4),
-  "music box": kind("wood", 0.7, 0.16, 0.5, 3),
-  "photo frame": kind("wood", 0.35, 0.2, 0.5, 3),
-  "tape recorder": kind("metal", 0.8, 0.15, 0.6, 4),
-  camera: kind("metal", 0.7, 0.15, 0.6, 4),
+  "music box": kind("box", 0.7, 0.16, 0.5, 3),
+  "photo frame": kind("frame", 0.35, 0.2, 0.5, 3),
+  "tape recorder": kind("recorder", 0.8, 0.15, 0.6, 4),
+  camera: kind("camera", 0.7, 0.15, 0.6, 4),
   "child's shoe": kind("cloth", 0.25, 0.12, 0.7, 4),
-  "pocket watch": kind("metal", 0.15, 0.25, 0.5, 3),
-  latchkey: kind("metal", 0.12, 0.25, 0.5, 3),
-  "feeding cup": kind("glass", 0.3, 0.2, 0.45, 1.6),
+  "pocket watch": kind("watch", 0.15, 0.25, 0.5, 3),
+  latchkey: kind("key", 0.12, 0.25, 0.5, 3),
+  "feeding cup": kind("china", 0.3, 0.2, 0.45, 1.6),
 };
 
 /** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned. */
 function obstaclesNear(world: World, at: Vector3, within: number) {
   const near: Obstacle[] = [];
-  const add = ({ minimumWorld: min, maximumWorld: max }: BoundingBox) => {
+  const add = ({ minimumWorld: min, maximumWorld: max }: Pick<BoundingBox, "minimumWorld" | "maximumWorld">) => {
     if (at.x > min.x - within && at.x < max.x + within && at.y > min.y - within && at.y < max.y + within && at.z > min.z - within && at.z < max.z + within) near.push({ min, max });
   };
   for (const mesh of world.house.solids) if (mesh.name !== "floor") add(mesh.getBoundingInfo().boundingBox);
-  for (const window of world.windows) add(window.mesh.getBoundingInfo().boundingBox);
+  for (const window of world.windows) add(window.obstacle);
   floors ??= [
     ...Object.values(world.house.outline).map((r) => new BoundingBox(new Vector3(r.minX, -0.6, r.minZ), new Vector3(r.maxX, 0, r.maxZ))),
     // Not solids of their own: those would also stop the player walking onto them.
@@ -557,7 +557,7 @@ export class Item implements Interactable {
     this.rolled += turning * dt;
     if (this.rolled < ROLL_STEP) return;
     this.rolled = 0;
-    this.world.audio.impact(mesh.position, Math.min(0.14, 0.012 * turning), this.material);
+    this.world.audio.impact(mesh.position, Math.min(0.14, 0.012 * turning), this.material, this.kind.mass);
   }
 
   private knock(speed: number) {
@@ -568,7 +568,7 @@ export class Item implements Interactable {
     if (world.clock.time < this.nextKnock || speed < HEARD_FROM) return;
     this.nextKnock = world.clock.time + KNOCK_GAP;
     if (speed > 3) this.room?.sway(0.025 * speed);
-    world.audio.impact(mesh.position, Math.min(1, speed / 6), this.material);
+    world.audio.impact(mesh.position, Math.min(1, speed / 6), this.material, this.kind.mass);
     if (this.thrownByPlayer) world.makeNoise(mesh.position, Math.min(0.8, speed / 6));
   }
 

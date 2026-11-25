@@ -3,7 +3,7 @@ import type { Floor, Material } from "./samples";
 import { breathe, sniffle, sob, SPOKEN_RATE } from "./speech";
 
 const FLOORS: Floor[] = ["planks", "lino", "tiles", "concrete", "porch", "grass"];
-const MATERIALS: Material[] = ["metal", "glass", "paper", "rubber", "cloth", "wood"];
+const MATERIALS: Material[] = ["tin", "brass", "bell", "watch", "key", "camera", "recorder", "china", "glass", "paper", "rubber", "cloth", "wood", "box", "frame"];
 /** Some of a piano's keys, in semitones from middle C. The rest are played by way of these. */
 export const PIANO_KEYS = ["-22", "-12", "-2", "8", "18"];
 const each = <K extends string>(prefix: string, kinds: K[], make: (kind: K) => Float32Array<ArrayBuffer>, volume: (kind: K) => number) =>
@@ -45,7 +45,9 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   servantBell: { make: samples.servantBell, volume: 0.6 },
   bulbDies: { make: samples.bulbDies, volume: 0.42 },
   key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
-  ...each("impact", MATERIALS, samples.impact, (m) => ({ metal: 0.83, glass: 0.62, paper: 0.47, rubber: 0.32, cloth: 0.42, wood: 0.49 })[m]),
+  // Small things are quieter. What they land on is on its own, and was a share of these.
+  ...each("impact", MATERIALS, samples.impact, (m) => ({ tin: 0.8, brass: 0.85, bell: 0.6, watch: 0.5, key: 0.5, camera: 0.62, recorder: 0.66, china: 0.6, glass: 0.58, paper: 0.42, rubber: 0.3, cloth: 0.38, wood: 0.45, box: 0.45, frame: 0.45 })[m]),
+  ...each("landing", FLOORS, samples.landing, (f) => ({ planks: 0.3, lino: 0.26, tiles: 0.3, concrete: 0.24, porch: 0.32, grass: 0.2 })[f]),
   ...each("boot", FLOORS, samples.bootStep, (f) => ({ planks: 0.28, lino: 0.29, tiles: 0.44, concrete: 0.29, porch: 0.28, grass: 0.245 })[f]),
   // A little under the same boots standing up, going as softly, as each is heard. Nearer that in the house.
   ...each("creep", FLOORS, samples.creepStep, (f) => ({ planks: 0.48, lino: 0.46, tiles: 1.15, concrete: 0.54, porch: 0.42, grass: 0.26 })[f]),

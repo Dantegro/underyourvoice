@@ -305,7 +305,7 @@ export class Reading {
       this.audience = null;
       this.ghost.rest();
       heart.settle();
-      audio.score.motif(0, 1.1);
+      audio.score.dawn();
       const order = [past.place, ...shuffled(this.world.rooms.filter((r) => r !== past.place))];
       order.forEach((room, i) =>
         clock.after(1 + i * LAMP_GAP, () => {

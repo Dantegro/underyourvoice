@@ -8,28 +8,57 @@ export interface Mood {
   indoors: boolean;
   /** Somebody's on the radio, or a tape is playing. */
   isListening: boolean;
+  /** It heard all of it, and it's at rest. Nothing goes on after that. */
+  released: boolean;
 }
 
 const LEVEL = 1;
 /** How much of it is left while there's something to listen to. */
 const DUCKED = 0.3;
 const ROOTS = [49, 51.9, 55, 58.3];
-/** Semitones over the root, by stage: an open fifth, then closer and closer to it. */
-const CHORDS = [[0, 7, 12], [0, 7, 13], [0, 6, 13], [0, 1, 6]];
+/**
+ * Semitones over the root, by stage: an open fifth, then closer and closer to it. A few ways of each, as alike as can be in how
+ * far from easy they are, so that it's never quite the same chord twice.
+ */
+const CHORDS = [
+  [[0, 7, 12], [0, 7, 14], [0, 12, 19]],
+  [[0, 7, 13], [0, 5, 13], [0, 8, 13]],
+  [[0, 6, 13], [0, 6, 11], [0, 6, 12]],
+  [[0, 1, 6], [0, 1, 13], [0, 6, 7]],
+];
 const CHANGES = { min: 24, max: 44 };
 /** Seconds from one bowed note to the next, by stage. */
 const BOWS = [[34, 60], [24, 44], [16, 32], [26, 46]];
-/** Semitones, a note for each word, or near enough: un-der your voice. The last never comes to rest. */
+/** Semitones over the root that they're played at. The last two only once it's working against them. */
+const BOWED = [12, 19, 24, 25, 30];
+/** Semitones, a note for each word, or near enough: un-der your voice. The last never comes to rest, but once. */
 const MOTIF = [0, 3, 2, -5];
 const NOTE = 1.9;
+/** Seconds between some of the tune coming back while they're in there, and how frightened is too frightened to hear it. */
+const FRAGMENTS = [140, 260];
+const FRAGMENT_FEAR = 0.45;
+/** How far off the tune has gone, in semitones, and how much slower it is, by stage. */
+const ASTRAY = [0, 0, 0.35, 0.9];
+const DRAGS = [1, 1.1, 1.25, 1.4];
+/** How much harder the bows bite into the strings, all of them at once, when the player is frightened. */
+const PRESSES = 1.3;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const up = (semitones: number) => 2 ** (semitones / 12);
 
 interface Voice {
   oscillators: OscillatorNode[];
   bow: BiquadFilterNode;
   level: GainNode;
+  pressure: GainNode;
+}
+
+/** How the tune is played: how much of it, how slowly, and how high. */
+interface Telling {
+  notes?: number;
+  pace?: number;
+  octave?: number;
 }
 
 /** The music: a low chord that closes in, and bowed notes that rise slowly out of it and go. Nothing in it starts suddenly. */
@@ -45,6 +74,8 @@ export class Score {
   private nextChange = 0;
   private nextBow = 0;
   private nextMotif = Infinity;
+  private nextFragment = 0;
+  private titles = 0;
 
   constructor(
     private ctx: BaseAudioContext,
@@ -59,7 +90,7 @@ export class Score {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 9, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    this.voices = CHORDS[0].map((semitones, i) => this.build(this.root * up(semitones), i));
+    this.voices = CHORDS[0][0].map((semitones, i) => this.build(this.root * up(semitones), i));
     this.dread = this.buildDread();
   }
 
@@ -68,34 +99,88 @@ export class Score {
     this.output.gain.value = LEVEL * level * level;
   }
 
-  update({ hold, stage, fear, indoors, isListening }: Mood) {
+  update({ hold, stage, fear, indoors, isListening, released }: Mood) {
     const t = this.ctx.currentTime;
     this.duck.gain.setTargetAtTime(isListening ? DUCKED : 1, t, isListening ? 0.6 : 3);
-    this.dread.gain.setTargetAtTime(0.02 * fear * fear, t, fear > 0.5 ? 1.2 : 3);
-    const loud = indoors ? 0.6 + 0.55 * hold : 0.4;
-    this.voices.forEach(({ level }, i) => level.gain.setTargetAtTime((i === 0 ? 0.07 : 0.05) * loud, t, 4));
+    this.dread.gain.setTargetAtTime(released ? 0 : 0.02 * fear * fear, t, fear > 0.5 ? 1.2 : 3);
+    // Once it's at rest the chord goes, slowly, and leaves the morning.
+    const loud = released ? 0 : indoors ? 0.6 + 0.55 * hold : 0.4;
+    this.voices.forEach(({ level, pressure }, i) => {
+      level.gain.setTargetAtTime((i === 0 ? 0.07 : 0.05) * loud, t, released ? 5 : 4);
+      pressure.gain.setTargetAtTime(1 + PRESSES * fear, t, fear > 0.5 ? 1 : 3);
+    });
     if (t >= this.nextChange || stage !== this.stage) this.change(stage);
+    if (released) return;
     if (this.nextBow === 0) this.nextBow = t + rand(12, 26);
     if (t >= this.nextBow) {
       const [least, most] = BOWS[stage];
       this.nextBow = t + rand(least, most);
-      if (indoors) this.bow(this.root * up([12, 19, 24, 25, 30][Math.floor(rand(0, stage > 1 ? 5 : 3))]), 0.02 + 0.02 * hold);
+      if (indoors) this.bowed(stage, 0.02 + 0.02 * hold);
+    }
+    if (this.nextFragment === 0) this.nextFragment = t + rand(90, 160);
+    if (t >= this.nextFragment) {
+      this.nextFragment = t + rand(FRAGMENTS[0], FRAGMENTS[1]);
+      if (indoors && !isListening && fear < FRAGMENT_FEAR && stage > 0) this.fragment(stage);
     }
   }
 
-  /** The title's music. Call every frame. */
+  /** The title's music. Call every frame. Mostly the same, but not always, so that it's never only something going round. */
   title() {
     const t = this.ctx.currentTime;
     if (this.nextMotif === Infinity) this.nextMotif = t + 5;
     if (t < this.nextMotif) return;
     this.nextMotif = t + rand(22, 30);
-    this.motif();
+    const other = this.titles++ > 0 ? Math.random() : 1;
+    if (other < 0.18) this.motif(0, 0.8, { octave: 0.5, pace: 1.15 });
+    else if (other < 0.32) this.motif(0, 0.9, { notes: 3 });
+    else this.motif();
   }
 
   /** The tune of the thing. `astray` is how far off it has gone, in semitones. */
-  motif(astray = 0, strength = 1) {
+  motif(astray = 0, strength = 1, { notes = MOTIF.length, pace = 1, octave = 1 }: Telling = {}) {
     const at = this.ctx.currentTime + 0.1;
-    MOTIF.forEach((semitones, i) => this.glass(220 * up(semitones + astray * rand(-0.6, 0.6)), at + i * NOTE * rand(0.96, 1.06), strength * (i === 3 ? 1.15 : 1)));
+    MOTIF.slice(0, notes).forEach((semitones, i) => this.glass(220 * octave * up(semitones + astray * rand(-0.6, 0.6)), at + i * NOTE * pace * rand(0.96, 1.06), strength * (i === MOTIF.length - 1 ? 1.15 : 1)));
+  }
+
+  /**
+   * Once, when it's at rest: the only time anything in the music is settled. Low strings under the tune, slowly, and this once
+   * it comes to rest. As it does, the chord under it turns from minor to major, and then all of it goes.
+   */
+  dawn() {
+    const t = this.ctx.currentTime + 1.5;
+    const pace = NOTE * 1.6;
+    const tune = t + 7;
+    const rests = tune + MOTIF.length * pace;
+    const root = 110;
+    for (const [semitones, strength, airy] of [[-12, 0.026, false], [0, 0.03, false], [7, 0.024, false], [15, 0.02, false], [24, 0.01, true]] as const) {
+      const from = t + rand(0, 1.5);
+      // Held until a little after the tune has come to rest, and let go of slowly.
+      const glide = this.string(root * up(semitones), from, 8, rests + 4 - from - 8, 20, strength, { airy, drifts: false, wet: 0.9 });
+      if (semitones === 15) glide(root * up(16), rests, 3.5);
+    }
+    [...MOTIF, 0].forEach((semitones, i) => this.glass(220 * up(semitones), tune + i * pace * rand(0.98, 1.03), i === MOTIF.length ? 1.05 : 0.85));
+  }
+
+  /** Some of the tune, now and then while they're in there: less of it, slower and further off, the more hold the house has. */
+  private fragment(stage: number) {
+    const notes = stage === 1 ? pick([2, 3]) : stage === 2 ? 3 : 4;
+    this.motif(ASTRAY[stage], 0.5, { notes, pace: DRAGS[stage], octave: stage > 1 && Math.random() < 0.5 ? 0.5 : 1 });
+  }
+
+  /** A long note, played one of a few ways. */
+  private bowed(stage: number, strength: number) {
+    const t = this.ctx.currentTime;
+    const frequency = this.root * up(pick(BOWED.slice(0, stage > 1 ? 5 : 3)));
+    const [rises, holds, falls] = [rand(4, 6.5), rand(1, 4), rand(5, 8)];
+    // High and thin, a finger only touching the string: oftener before the house has much hold.
+    if (Math.random() < (stage < 2 ? 0.3 : 0.12)) return void this.string(frequency * 2, t, rises + 1, holds, falls + 2, 0.8 * strength, { airy: true });
+    // Later on they sigh as they go, and another comes in against them.
+    const sighs = stage > 1 && Math.random() < 0.4 ? 1 : 0;
+    this.string(frequency, t, rises, holds, falls, strength, { sighs });
+    if (stage === 3 || (stage === 2 && Math.random() < 0.25)) {
+      const late = rand(1.5, 3);
+      this.string(frequency * up(1), t + late, rises, holds, Math.max(2, falls - late), 0.7 * strength);
+    }
   }
 
   private build(frequency: number, index: number): Voice {
@@ -124,11 +209,12 @@ export class Score {
     const sway = new OscillatorNode(ctx, { frequency: rand(0.05, 0.11) });
     const swayed = new GainNode(ctx, { gain: 1.2 });
     sway.connect(swayed).connect(bowed.gain);
-    rosin.connect(bow).connect(bowed).connect(level);
+    const pressure = new GainNode(ctx, { gain: 1 });
+    rosin.connect(bow).connect(bowed).connect(pressure).connect(level);
     rosin.start(0, rand(0, 1));
     sway.start();
     level.connect(this.duck);
-    return { oscillators, bow, level };
+    return { oscillators, bow, level, pressure };
   }
 
   /** Violins a long way off, close together and shaking. Silent unless the player is frightened. */
@@ -162,8 +248,8 @@ export class Score {
     const t = this.ctx.currentTime;
     this.nextChange = t + rand(CHANGES.min, CHANGES.max);
     this.stage = stage;
-    this.root = ROOTS[Math.floor(rand(0, ROOTS.length))];
-    CHORDS[stage].forEach((semitones, i) => {
+    this.root = pick(ROOTS);
+    pick(CHORDS[stage]).forEach((semitones, i) => {
       const { oscillators, bow } = this.voices[i];
       const frequency = this.root * up(semitones);
       for (const osc of oscillators) osc.frequency.setTargetAtTime(frequency, t, rand(3, 5.5));
@@ -171,36 +257,48 @@ export class Score {
     });
   }
 
-  /** One long note out of nothing and back. */
-  private bow(frequency: number, strength: number) {
+  /**
+   * One long note out of nothing from `at`, held, and back to nothing. `airy` is a harmonic, a finger only resting on the string,
+   * which is nearly all breath; `sighs` is how many semitones it falls as it goes. Returns how to slide it somewhere else.
+   */
+  private string(frequency: number, at: number, rises: number, holds: number, falls: number, strength: number, { airy = false, sighs = 0, drifts = true, wet = 0.6 } = {}) {
     const { ctx } = this;
-    const t = ctx.currentTime;
-    const [rises, stays, falls] = [rand(4, 6.5), rand(1, 4), rand(5, 8)];
-    const ends = t + rises + stays + falls;
+    const letsGo = at + rises + holds;
+    const ends = letsGo + falls;
     const level = new GainNode(ctx, { gain: 0 });
-    level.gain.setValueAtTime(0, t);
-    level.gain.linearRampToValueAtTime(strength, t + rises);
-    level.gain.setValueAtTime(strength, t + rises + stays);
+    level.gain.setValueAtTime(0, at);
+    level.gain.linearRampToValueAtTime(strength, at + rises);
+    level.gain.setValueAtTime(strength, letsGo);
     level.gain.linearRampToValueAtTime(0, ends);
+    /** What has to move with it when it moves, and how far up from it each one is. */
+    const pitched: [AudioParam, number][] = [];
     const rosin = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
-    for (const [harmonic, gain] of [[1, 5], [2, 3.5], [3, 1.5]]) {
-      const string = new BiquadFilterNode(ctx, { type: "bandpass", frequency: frequency * harmonic, Q: 70 });
-      string.frequency.linearRampToValueAtTime(frequency * harmonic * up(rand(-0.3, 0.3)), ends);
+    for (const [harmonic, gain] of airy ? [[1, 2.2]] : [[1, 5], [2, 3.5], [3, 1.5]]) {
+      const string = new BiquadFilterNode(ctx, { type: "bandpass", frequency: frequency * harmonic, Q: airy ? 120 : 70 });
+      if (drifts && !sighs) string.frequency.setValueAtTime(frequency * harmonic, at).linearRampToValueAtTime(frequency * harmonic * up(rand(-0.3, 0.3)), ends);
+      pitched.push([string.frequency, harmonic]);
       rosin.connect(string).connect(new GainNode(ctx, { gain })).connect(level);
     }
-    // A string and the box it's on, and a hand that isn't quite steady.
-    const tone = new OscillatorNode(ctx, { type: "sawtooth", frequency });
+    // A string and the box it's on, and a hand that isn't quite steady. A harmonic has hardly anything of the box in it.
+    const tone = new OscillatorNode(ctx, { type: airy ? "sine" : "sawtooth", frequency });
+    pitched.push([tone.frequency, 1]);
     const sway = new OscillatorNode(ctx, { frequency: rand(4.2, 5.4) });
-    sway.connect(new GainNode(ctx, { gain: frequency * 0.0028 })).connect(tone.frequency);
-    for (const [body, gain] of [[280, 0.16], [520, 0.1], [1100, 0.035]]) tone.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: body, Q: 1.6 })).connect(new GainNode(ctx, { gain })).connect(level);
-    sway.start(t);
+    sway.connect(new GainNode(ctx, { gain: frequency * (airy ? 0.0012 : 0.0028) })).connect(tone.frequency);
+    if (airy) tone.connect(new GainNode(ctx, { gain: 0.09 })).connect(level);
+    else for (const [body, gain] of [[280, 0.16], [520, 0.1], [1100, 0.035]]) tone.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: body, Q: 1.6 })).connect(new GainNode(ctx, { gain })).connect(level);
+    const glide = (to: number, from: number, over: number) => {
+      for (const [param, harmonic] of pitched) param.setValueAtTime(param.value, from).exponentialRampToValueAtTime(to * harmonic, from + over);
+    };
+    if (sighs) glide(frequency * up(-sighs), letsGo, falls);
+    sway.start(at);
     sway.stop(ends);
-    this.place(level, rand(-0.7, 0.7), 0.6);
-    rosin.start(t, rand(0, 1));
-    tone.start(t);
+    this.place(level, rand(-0.7, 0.7), wet);
+    rosin.start(at, rand(0, 1));
+    tone.start(at);
     rosin.stop(ends);
     tone.stop(ends);
     tone.onended = () => level.disconnect();
+    return glide;
   }
 
   private glass(frequency: number, at: number, strength: number) {

@@ -4,7 +4,8 @@
  */
 
 export type Floor = "planks" | "lino" | "tiles" | "concrete" | "porch" | "grass";
-export type Material = "metal" | "glass" | "paper" | "rubber" | "cloth" | "wood";
+/** What something sounds like when it's dropped: what it's made of, and for a few things what's in them or on them. */
+export type Material = "tin" | "brass" | "bell" | "watch" | "key" | "camera" | "recorder" | "china" | "glass" | "paper" | "rubber" | "cloth" | "wood" | "box" | "frame";
 type Sample = Float32Array<ArrayBuffer>;
 /** Frequency, seconds to fade by 60 dB, and strength. */
 type Mode = [number, number, number];
@@ -453,16 +454,81 @@ export function knock() {
   return level(out);
 }
 
+/** After the first blow, it comes down again and again, closer together and weaker. */
+function bounces(by: Sample, contact: number, first: number, gap: [number, number], weaker: number, least = 0.12) {
+  for (let t = first, f = 0.5; f > least; t += rand(...gap), f *= weaker) blow(by, t, contact, f * rand(0.8, 1.1));
+}
+
+/** Little knocks of something loose inside, ringing as `modes`, soon after it lands. */
+function loose(out: Sample, count: number, over: number, modes: () => Mode[], gain: number) {
+  const by = blank(over + 0.1);
+  for (let i = 0; i < count; i++) blow(by, rand(0.008, over) * (0.4 + (0.6 * i) / count), 0.0003, rand(0.3, 1) * (1 - (0.6 * i) / count));
+  add(out, ring(by, modes()), 0, gain);
+}
+
+/** A tine of a comb, struck: almost a sine, and long. Some notes of a minor scale, around the A over middle C. */
+function tine(out: Sample, from: number, gain: number) {
+  const pitch = 880 * 2 ** (pick([-5, -2, 0, 3, 5, 7]) / 12);
+  const by = blank(1.4);
+  blow(by, 0, 0.0004, 1);
+  add(out, ring(by, [[pitch, 1.3, 1], [pitch * 6.27, 0.12, 0.25], [pitch * 17.55, 0.03, 0.08]]), from, gain);
+}
+
+/** Dropped, or knocked into something: what it's made of rings, and some things have more to them. Not what it lands on. */
 export function impact(material: Material) {
-  const out = blank(0.7);
-  const by = blank(0.7);
-  if (material === "metal") {
+  const out = blank(material === "bell" ? 1.6 : material === "box" ? 1.4 : 0.7);
+  const by = blank(out.length / rate);
+  if (material === "tin") {
+    // A thin sheet of it, with air inside, and a lid or a seam that won't sit still.
+    blow(by, 0, 0.0008, 1);
+    bounces(by, 0.0008, rand(0.05, 0.09), [0.03, 0.08], 0.55);
+    add(out, ring(by, modes(rand(650, 1000), [1, 1.37, 1.93, 2.51, 3.12, 3.86, 4.73, 5.9], 0.14, 0.1)));
+    add(out, ring(by, [[rand(170, 240), 0.07, 1]]), 0, 0.25);
+    loose(out, 4, 0.12, () => iron(rand(2200, 3200), 0.02), 0.22);
+  } else if (material === "brass") {
+    // Solid and heavy for its size: it rings clear, and long.
+    blow(by, 0, 0.0004, 1);
+    bounces(by, 0.0004, rand(0.06, 0.1), [0.04, 0.1], 0.5);
+    add(out, ring(by, modes(rand(1100, 1600), [1, 2.32, 4.25, 6.63], 0.45, 0.03)));
+    add(out, ring(by, [[rand(300, 420), 0.05, 1]]), 0, 0.35);
+  } else if (material === "bell") {
+    // Its own clapper goes on striking it from inside after it's down.
     blow(by, 0, 0.0005, 1);
-    for (let t = rand(0.04, 0.08), f = 0.5; f > 0.12; t += rand(0.03, 0.09), f *= 0.6) blow(by, t, 0.0005, f);
-    add(out, ring(by, iron(rand(850, 1500), 0.22)));
+    for (let t = rand(0.05, 0.08), f = 0.7; f > 0.1; t += rand(0.06, 0.16), f *= 0.62) blow(by, t, 0.0004, f);
+    add(out, ring(by, modes(rand(900, 1200), [1, 1.19, 1.5, 2, 2.66, 3.36], 1.1, 0.01)));
+  } else if (material === "watch") {
+    // A small case that clicks on its hinge, and a glass over its face.
+    blow(by, 0, 0.0003, 1);
+    bounces(by, 0.0003, rand(0.025, 0.045), [0.02, 0.04], 0.45, 0.1);
+    add(out, ring(by, modes(rand(3000, 4000), [1, 1.62, 2.31, 3.08], 0.06, 0.05)));
+    const lid = blank(0.1);
+    blow(lid, rand(0.006, 0.016), 0.0002, 1);
+    add(out, ring(lid, panel(rand(4800, 6200), 0.008)), 0, 0.55);
+    add(out, ring(by, glass(rand(5200, 6800), 0.02)), 0, 0.25);
+  } else if (material === "key") {
+    // Bright and small, skittering a little.
+    blow(by, 0, 0.0003, 1);
+    bounces(by, 0.0003, rand(0.02, 0.04), [0.015, 0.04], 0.6, 0.08);
+    add(out, ring(by, iron(rand(2600, 3600), 0.12)));
+  } else if (material === "camera" || material === "recorder") {
+    // A hard case, hollow, and whatever's in it rattling: a lens and a shutter, or the reels.
+    blow(by, 0, 0.0018, 1);
+    blow(by, rand(0.05, 0.08), 0.0016, 0.3);
+    add(out, ring(by, panel(material === "camera" ? rand(620, 820) : rand(440, 600), 0.035)));
+    add(out, ring(by, [[rand(170, 230), 0.05, 1]]), 0, 0.5);
+    if (material === "camera") {
+      loose(out, 3, 0.07, () => glass(rand(2800, 3600), 0.02), 0.2);
+      loose(out, 1, 0.03, () => [[rand(3800, 4600), 0.12, 1]], 0.08);
+    } else loose(out, 7, 0.2, () => panel(rand(1300, 1800), 0.02), 0.3);
+  } else if (material === "china") {
+    // A clink, and the thick of it under that.
+    blow(by, 0, 0.0005, 1);
+    bounces(by, 0.0005, rand(0.05, 0.08), [0.03, 0.06], 0.45);
+    add(out, ring(by, modes(rand(1500, 2300), [1, 2.1, 3.3, 4.8], 0.08, 0.05)));
+    add(out, ring(by, [[rand(420, 560), 0.03, 1]]), 0, 0.5);
   } else if (material === "glass") {
     blow(by, 0, 0.0004, 1);
-    for (let t = rand(0.06, 0.1), f = 0.5; f > 0.1; t += rand(0.04, 0.1), f *= 0.55) blow(by, t, 0.0004, f);
+    bounces(by, 0.0004, rand(0.06, 0.1), [0.04, 0.1], 0.55, 0.1);
     add(out, ring(by, glass(rand(1300, 2100), 0.16)));
   } else if (material === "paper") {
     blow(by, 0, 0.004, 1);
@@ -485,13 +551,24 @@ export function impact(material: Material) {
     add(out, ring(head, glass(rand(700, 950), 0.05)), rand(0.02, 0.07), 0.35);
   } else {
     blow(by, 0, 0.0015, 1);
-    for (let t = rand(0.05, 0.09), f = 0.45; f > 0.12; t += rand(0.03, 0.07), f *= 0.55) blow(by, t, 0.0015, f);
-    add(out, ring(by, panel(rand(380, 560), 0.06)));
+    bounces(by, 0.0015, rand(0.05, 0.09), [0.03, 0.07], 0.55);
+    // A thin frame rings higher than a box, and the glass in it rattles.
+    add(out, ring(by, panel(material === "frame" ? rand(650, 850) : rand(380, 560), 0.06)));
+    if (material === "frame") loose(out, 3, 0.06, () => glass(rand(2400, 3200), 0.03), 0.3);
+    // Knocked, the comb inside sounds a note.
+    if (material === "box") tine(out, rand(0.004, 0.012), 0.22);
   }
-  // What it landed on.
-  const floor = blank(0.3);
-  blow(floor, 0, 0.004, 1);
-  add(out, ring(floor, panel(rand(95, 140), 0.12)), 0, 0.45);
+  return level(out);
+}
+
+/** What it came down on, by itself, so that it can be the floor that's there. */
+export function landing(floor: Floor) {
+  const { modes, contact, scuff } = FLOORS[floor];
+  const out = blank(0.3);
+  const by = blank(0.3);
+  blow(by, 0, contact * 1.3, 1);
+  add(out, ring(by, modes()));
+  add(out, noise(0.06, 0.5 * scuff[0], 0.5 * scuff[1], fadeOut(3)), 0, 0.15 * scuff[2]);
   return level(out);
 }
 

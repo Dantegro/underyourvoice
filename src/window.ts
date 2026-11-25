@@ -20,6 +20,16 @@ const RIPPLES = 0.055;
 const BRUSHED = 0.05;
 const BRUSH_SETTLES = 0.9;
 const BRUSHES_WITHIN = 0.75;
+/** It swings like what it is, cloth hung from a rail: how fast (radians a second) and how little that dies down, 0..1. */
+const SWINGS = 2.6;
+const SWING_DAMPS = 0.16;
+/** The furthest it swings back out toward the window, in radians. */
+const OUT_AS_FAR = 0.03;
+/** Seconds for the cloth's ripple to take hold of a draft, and to die down once it's gone. */
+const FLUTTER_RISES = 0.35;
+const FLUTTER_SETTLES = 1.8;
+/** How much the cloth ripples as it swings, per radian a second. */
+const SWING_RIPPLES = 0.12;
 /** How far outside the glass someone looking in would stand. */
 const STANDOFF = 0.9;
 
@@ -128,6 +138,14 @@ export class HouseWindow implements Interactable {
     return this.travel / this.openHeight;
   }
 
+  /** What stops a thrown thing: the opening, less the gap under the raised sash. */
+  get obstacle() {
+    const box = this.mesh.getBoundingInfo().boundingBox;
+    if (this.travel === 0) return box;
+    const { minimumWorld: min, maximumWorld } = box;
+    return { minimumWorld: new Vector3(min.x, this.spec.sill + this.travel, min.z), maximumWorld };
+  }
+
   label() {
     return this.isOpen ? "Close window" : "Open window";
   }
@@ -208,12 +226,17 @@ export class Curtain implements Interactable {
   private readonly height: number;
   private rippled = 0;
   private brushed = 0;
+  /** How far it's swung into the room (negative), and how fast it's going. */
+  private swing = 0;
+  private swingSpeed = 0;
+  /** How much the cloth ripples, lagging what drives it. */
+  private flutter = 0;
   /** How far the draft leans it into the room, in radians. */
   private readonly leans: number;
 
   constructor(
     private world: World,
-    spec: WindowSpec,
+    private spec: WindowSpec,
     root: TransformNode,
   ) {
     const width = (this.width = spec.width + 0.3);
@@ -324,13 +347,37 @@ export class Curtain implements Interactable {
     this.exposed = Math.min(1, Math.max(0, this.exposed + (this.isStilled ? -dt : dt) / STILLS));
     const t = this.world.clock.time + this.swayFrom;
     const gust = 0.5 + 0.35 * Math.sin(t * 0.9) + 0.15 * Math.sin(t * 2.3);
-    // Negative leans into the room.
+    // The draft pushes it toward a lean, negative into the room. It gets there, and back, by swinging.
     const lean = draft > 0 ? -this.leans * draft * gust * this.exposed : 0;
-    if (lean !== this.mesh.rotation.x) this.mesh.rotation.x = lean;
+    this.swingToward(lean, dt);
+    if (this.swing !== this.mesh.rotation.x) this.mesh.rotation.x = this.swing;
 
+    // Only from the room side, and in front of the cloth: not through the wall, nor where it's drawn aside.
     const { position, pace } = this.world.player;
-    if (Math.hypot(position.x - this.center.x, position.z - this.center.z) < BRUSHES_WITHIN) this.brushed = Math.max(this.brushed, Math.min(1, pace.length() / 2.5));
+    const { x, z, inward } = this.spec;
+    const into = (position.x - x) * inward.x + (position.z - z) * inward.z;
+    const across = (position.x - x) * inward.z - (position.z - z) * inward.x + this.width / 2;
+    const isNear = into > 0 && into < BRUSHES_WITHIN && across > -0.3 && across < this.width * this.mesh.scaling.x + 0.3;
+    if (isNear) this.brushed = Math.max(this.brushed, Math.min(1, pace.length() / 2.5));
     this.brushed *= Math.exp(-dt / BRUSH_SETTLES);
-    this.ripple(RIPPLES * draft * (0.4 + gust) * this.exposed + (this.brushed > 0.03 ? BRUSHED * this.brushed * this.exposed : 0) + (this.isMoving ? 0.02 : 0), t);
+
+    const drive = RIPPLES * draft * (0.4 + gust) * this.exposed + SWING_RIPPLES * Math.abs(this.swingSpeed);
+    this.flutter += (drive - this.flutter) * (1 - Math.exp(-dt / (drive > this.flutter ? FLUTTER_RISES : FLUTTER_SETTLES)));
+    if (this.flutter < 0.001 && drive === 0) this.flutter = 0;
+    this.ripple(this.flutter + (this.brushed > 0.03 ? BRUSHED * this.brushed * this.exposed : 0) + (this.isMoving ? 0.02 : 0), t);
+  }
+
+  /** A damped swing toward `lean`, in steps short enough to stay steady on a slow frame. */
+  private swingToward(lean: number, dt: number) {
+    if (lean === 0 && this.swing === 0 && this.swingSpeed === 0) return;
+    const steps = Math.ceil(dt / (1 / 60));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.swingSpeed += (SWINGS * SWINGS * (lean - this.swing) - 2 * SWING_DAMPS * SWINGS * this.swingSpeed) * h;
+      this.swing += this.swingSpeed * h;
+      // Swinging back out, it soon meets the sill and the glass.
+      if (this.swing > OUT_AS_FAR) [this.swing, this.swingSpeed] = [OUT_AS_FAR, Math.min(0, -0.3 * this.swingSpeed)];
+    }
+    if (lean === 0 && Math.abs(this.swing) < 1e-4 && Math.abs(this.swingSpeed) < 1e-3) this.swing = this.swingSpeed = 0;
   }
 }

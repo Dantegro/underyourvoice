@@ -321,6 +321,10 @@ Every sound was rendered offline and measured, for loudness as it's heard and fo
 - **Nothing is ever turned down to make room.** The wind, rain and music stepped back for loud sounds and whispers, which sounded like a fault, and so did the limiter, with several slams at once: so what's always there goes around it. Only the house itself stills what's outside, on purpose: when it comes looking, when it takes hold, in lost time and in the reading.
 - **In and out**: glass stops sound as much as it's shut, where a shut window was as good as a hole. Sounds go in and out by the front door and by open windows, and round corners to them. The weather gets in by all that's open, from however many rooms away, and not only by a window in the same room. A sound is followed until it's over, where some were cut off.
 
+- **Dropped things** each sound like what they are (`impact` in `samples.ts`, kinds in `KINDS` in `props.ts`): thin tins clank with a loose lid, brass rings long, a bell's clapper goes on inside it, a watch is a tiny case and a click of its lid, a key skitters, a camera or a tape recorder is a hollow case with something loose rattling in it, china clinks, a picture frame's glass rattles, and the music box sounds a note of its comb. They were all one of six, and every metal thing was the same clank. Heavier things ring lower. A soft knock is duller than a hard one, since it touches for longer.
+- **What they land on** is a sound of its own, by the floor that's there, and only near the floor. Grass takes most of the ring out of anything. It was always boards.
+- Sounds from outside are answered by the room the player's in, as everything from another room already was.
+
 Needs listening to: all of it, above all whether the whispers are too clear, the child's voice too soft and the music too present.
 - Crickets outside, which stop once the house is working against the player.
 
@@ -331,6 +335,15 @@ Every line on a tape is said out loud in the officer's electronic voice (`tapeVo
 ### Music
 
 A low chord that closes in as the house's hold grows, long bowed notes out of nowhere, and a shaking cluster that follows the player's own fright. It never follows the ghost, nothing in it starts suddenly, and it's mostly below what else there is to hear, so it can't be mistaken for anything in the house. It steps back while anyone's on the radio or a tape is playing. Four notes are the title's tune: there, on going in, and gone wrong in the last stage.
+
+Varied on 2026-11-25, without adding anything that starts suddenly:
+
+- **Each stage has three chords** about as uneasy as each other, so a long visit doesn't hear the same one over and over.
+- **The long notes are played four ways**: plainly; as a harmonic, high and nearly all breath, oftener early on; sighing down a semitone as they go, from the second stage; and with another coming in a semitone above, sometimes in the second stage and always in the last.
+- **Fright presses the bows harder** into the chord, so it gets rougher as well as the cluster coming in.
+- **The tune comes back in pieces** while they're in the house, every few minutes, only when they aren't frightened or listening to anything: two or three notes once it's noticed them, slower and off key as it gets hold of them, sometimes an octave down. It was only heard at the start and the end, and was the score's one recognisable thing.
+- **The title** plays it differently now and then: lower and slower, or missing its last note.
+- **Dawn** (`Score.dawn`), new, once, when it's been read to and is at rest: low strings in a minor chord under the tune played slowly, which for the only time comes to rest on its first note. As it does, the chord turns major. Then the chord and everything else in the music goes for good, and the morning is left. Most visits never hear it, which is the point of it.
 
 Where: `src/score.ts`. There's a setting for it.
 

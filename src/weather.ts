@@ -1,4 +1,20 @@
-import { Color3, Constants, Effect, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, Texture, VertexData, type DirectionalLight, type HemisphericLight } from "./babylon";
+import {
+  Color3,
+  Constants,
+  Effect,
+  MaterialPluginBase,
+  Mesh,
+  MeshBuilder,
+  Scene,
+  ShaderMaterial,
+  StandardMaterial,
+  Texture,
+  VertexData,
+  type DirectionalLight,
+  type HemisphericLight,
+  type MaterialDefines,
+  type UniformBuffer,
+} from "./babylon";
 import { Flicker } from "./clock";
 import { drawTexture } from "./drawn";
 import type { World } from "./world";
@@ -171,6 +187,79 @@ Effect.ShadersStore.rainFragmentShader = `
     gl_FragColor = vec4(vec3(0.55, 0.62, 0.75) * glow * a, a);
   }`;
 
+/**
+ * Rain arriving on a pane, on top of what's already there: drops landing and drying, and now and then one running down,
+ * stopping and going. Worked out where it's drawn, from the film's own texture coordinates, so it costs nothing per frame here.
+ */
+class RainOnGlass extends MaterialPluginBase {
+  time = 0;
+  /** 0..1, how hard it's raining. */
+  amount = 0;
+
+  constructor(material: StandardMaterial) {
+    super(material, "RainOnGlass", 200, { RAINGLASS: false });
+    this._enable(true);
+  }
+
+  override getClassName() {
+    return "RainOnGlass";
+  }
+
+  override prepareDefines(defines: MaterialDefines) {
+    defines.RAINGLASS = true;
+  }
+
+  override getUniforms() {
+    return { ubo: [{ name: "rainGlass", size: 2, type: "vec2" }], fragment: "#ifdef RAINGLASS\nuniform vec2 rainGlass;\n#endif" };
+  }
+
+  override bindForSubMesh(ubo: UniformBuffer) {
+    ubo.updateFloat2("rainGlass", this.time, this.amount);
+  }
+
+  override getCustomCode(shaderType: string) {
+    if (shaderType !== "fragment") return null;
+    // TILE: a tile of the film's texture is about this many metres across and down.
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `
+        float rainHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rainOnGlass(vec2 uv, float time, float amount) {
+          const vec2 TILE = vec2(0.45, 0.7);
+          // Landing: one in a cell, each at its own moment, then slowly drying.
+          const vec2 CELLS = vec2(30.0, 45.0);
+          vec2 cell = floor(uv * CELLS);
+          vec2 inCell = fract(uv * CELLS);
+          float a = rainHash(cell), b = rainHash(cell + 17.3), c = rainHash(cell + 41.9);
+          float life = fract(time / mix(2.5, 7.0, b) + a);
+          vec2 at = (inCell - 0.25 - 0.5 * vec2(b, c)) * TILE / CELLS;
+          float r = 0.0016 + 0.0016 * c;
+          float landed = step(c, amount * 0.85) * smoothstep(r, r * 0.45, length(at)) * pow(1.0 - life, 1.5);
+          // Running: one way down a column at a time, with stretches off the pane between.
+          const float COLUMNS = 9.0;
+          float column = floor(uv.x * COLUMNS);
+          float h = rainHash(vec2(column, 3.1));
+          float p = time * mix(0.6, 1.1, h) + h * 13.0;
+          // Stop and go, but never back up.
+          float run = p + 0.85 * sin(p * 2.4) / 2.4;
+          float head = 1.35 - fract(run * 0.12) * 1.7;
+          float down = fract(uv.y);
+          float x = (column + 0.3 + 0.4 * rainHash(vec2(column, 7.7)) + 0.012 * sin(down * 38.0 + h * 20.0)) / COLUMNS;
+          vec2 off = vec2(uv.x - x, down - head) * TILE;
+          float drop = smoothstep(0.0035, 0.0015, length(off * vec2(1.0, 0.75)));
+          float trail = step(0.0, off.y) * smoothstep(0.0011, 0.0003, abs(off.x)) * exp(-off.y / 0.09) * (0.55 + 0.45 * sin(off.y * 260.0));
+          float running = step(h, amount * 0.75) * max(drop, 0.6 * trail);
+          return clamp(max(landed, running), 0.0, 1.0);
+        }`,
+      CUSTOM_FRAGMENT_UPDATE_ALPHA: `
+        #ifdef RAINGLASS
+          float water = rainOnGlass(vDiffuseUV, rainGlass.x, rainGlass.y);
+          baseColor.rgb = mix(baseColor.rgb, vec3(0.88, 0.92, 0.96), water);
+          alpha = max(alpha, water * 0.85 * vDiffuseColor.a);
+        #endif`,
+    };
+  }
+}
+
 /** The sky, and what falls out of it. Rolled for each visit, and it comes and goes as the visit wears on. */
 export class Weather {
   /** Now, 0..1. */
@@ -196,6 +285,7 @@ export class Weather {
   private drops: ShaderMaterial;
   private rainMesh: Mesh;
   private wet: StandardMaterial;
+  private onGlass: RainOnGlass;
 
   constructor(
     private world: World,
@@ -235,13 +325,12 @@ export class Weather {
     this.wet.specularColor = new Color3(0.1, 0.1, 0.1);
     this.wet.backFaceCulling = false;
     this.wet.useAlphaFromDiffuseTexture = true;
-    // What's on the glass stays where it is. What moves is how much of it shows, which is all that's seen of a drop going down.
+    // What's been on the glass a while stays where it is. What's arriving and running down is `RainOnGlass`.
     const beads = drawTexture(scene, "beads", 512, 512, drawBeads, true);
-    const runs = drawTexture(scene, "runs", 128, 256, drawRuns, true);
-    for (const texture of [beads, runs]) texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
-    beads.uScale = runs.uScale = 2;
+    beads.wrapU = beads.wrapV = Texture.WRAP_ADDRESSMODE;
+    beads.uScale = 2;
     this.wet.diffuseTexture = beads;
-    this.wet.opacityTexture = runs;
+    this.onGlass = new RainOnGlass(this.wet);
     for (const pane of scene.meshes.filter((m) => m.name === "glass")) {
       const film = (pane as Mesh).clone("wet-glass", pane.parent);
       film.material = this.wet;
@@ -311,7 +400,8 @@ export class Weather {
       // How wide one is a metre off.
       this.drops.setFloat("pixel", (2 * Math.tan(player.camera.fov / 2)) / scene.getEngine().getRenderHeight());
       this.drops.setFloat("glow", 0.06 + 0.5 * bolt);
-      (this.wet.opacityTexture as Texture).vOffset = (this.time * 0.07) % 1;
+      this.onGlass.time = this.time;
+      this.onGlass.amount = this.rain;
       this.wet.alpha = 0.6 + 0.4 * this.rain;
     }
 
@@ -400,7 +490,7 @@ function buildDrops(scene: Scene) {
   return mesh;
 }
 
-/** The ways water runs down a pane, for `drawBeads` and `drawRuns`: how far across, and how far it strays. */
+/** The ways water has run down a pane, for `drawBeads`: how far across. */
 const WAYS = [0.04, 0.11, 0.17, 0.26, 0.34, 0.39, 0.48, 0.55, 0.63, 0.7, 0.78, 0.83, 0.91, 0.97];
 
 /** Water on a pane: beads, and the threads left behind by those that ran. Tiles. */
@@ -433,18 +523,4 @@ function drawBeads(c: CanvasRenderingContext2D, w: number, h: number) {
   }
   for (let i = 0; i < 900; i++) bead(Math.random() * w, Math.random() * h, 0.4 + 0.9 * Math.random() ** 2, 0.12 + Math.random() * 0.34);
   for (let i = 0; i < 90; i++) bead(Math.random() * w, Math.random() * h, 1 + 1.4 * Math.random() ** 2, 0.3 + Math.random() * 0.4);
-}
-
-/** How much shows of what's on a pane: a drop going down each way, now and then. Tiles downwards. */
-function drawRuns(c: CanvasRenderingContext2D, w: number, h: number) {
-  c.clearRect(0, 0, w, h);
-  c.fillStyle = "rgba(255,255,255,0.6)";
-  c.fillRect(0, 0, w, h);
-  for (const way of WAYS) {
-    const [top, length] = [Math.random() * h, 16 + Math.random() * 40];
-    for (let y = 0; y < length; y++) {
-      c.fillStyle = `rgba(255,255,255,${(y / length) ** 2})`;
-      c.fillRect(way * w - 1.5, (top + y) % h, 3, 1);
-    }
-  }
 }

@@ -16,7 +16,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
 - Test in Playwright's Chromium with a visible window (`headless: false`) first. Mouse capture, held keys and the graphics card are all real there.
 - Claude's preview pane is the fallback. It refuses mouse lock and can't hold a key, so use `localhost:5173/?nolock` there, and never make normal play depend on it.
-- 5173 is the main folder's server and may be in use. Run worktrees on another port.
+- Other agents may be testing at the same time. If a dev server is already listening (5173 or any other), don't use or restart it: start your own on a free port (`ghost-alt` in `.claude/launch.json` is 5180) and test there.
 - Whether something is scary, feels right or sounds good is the user's call. Say what needs a person to play it.
 
 ## Gotchas
