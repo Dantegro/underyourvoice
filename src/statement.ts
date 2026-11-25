@@ -58,12 +58,8 @@ export class Statement {
       if (!call || struck || this.standing.some((s) => s.text === text)) continue;
       this.saved.standing.push({ text, from, at: clock.timeOfNight(time) });
     }
-    for (const said of log.wrong.values()) {
-      const text = `It was ${said}. I'm sure of it`;
-      if (!this.standing.some((s) => s.text === text)) this.saved.standing.push({ text, from: "hallway", at: clock.timeOfNight() });
-    }
     this.saved.standing.splice(0, this.standing.length - MOST);
-    if (log.isSignedForIt || log.wrong.size > 0) {
+    if (log.isSignedForIt) {
       this.saved.out = clock.timeOfNight();
       this.saved.wasTaken = taken;
     }

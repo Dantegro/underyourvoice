@@ -360,7 +360,7 @@ export class Player {
     if (this.hiding || this.isOut) this.lastStep.copyFrom(this.camera.position);
     if (Vector3.Distance(this.camera.position, this.lastStep) > this.gait.stride) {
       this.lastStep.copyFrom(this.camera.position);
-      audio.footstep(this.gait.strength);
+      audio.footstep(this.gait.strength, this.isCrouched);
       this.world.makeNoise(this.position, this.gait.noise);
     }
   }

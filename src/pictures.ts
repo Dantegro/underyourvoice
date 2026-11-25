@@ -25,11 +25,13 @@ const UNFOUND = 90;
 const SLIPS = 0.25;
 const STAYS = 0.15;
 /** In the last stage, how often it's every one in the room, once a visit. */
-const ALL = 0.5;
+const ALL = 0.7;
+/** How many it changes in a visit, apart from that. */
+const MOST = 4;
 /** Pictures looked at each step. Checking what's in the way is slow. */
 const CHECKED = 3;
 /** How likely a change still is that it could have made one or two stages ago. */
-const OUTGROWN = [1, 0.35, 0.12];
+const OUTGROWN = [1, 0.2, 0.04];
 
 interface Change {
   name: string;
@@ -46,7 +48,7 @@ interface Change {
 }
 
 const CHANGES: Change[] = [
-  { name: "tilted", from: 1, turn: () => (Math.random() < 0.5 ? 1 : -1) * (0.13 + Math.random() * 0.1) },
+  { name: "hanging by a corner", from: 1, turn: () => (Math.random() < 0.5 ? 1 : -1) * (0.3 + Math.random() * 0.25) },
   { name: "upside down", from: 2, fits: { playful: 3 }, turn: () => Math.PI },
   { name: "turned to the wall", from: 2, fits: { shy: 3 }, draw: turnedToWall },
   { name: "scratched out", from: 3, fits: { hostile: 3 }, portraits: true, draw: scratchedOut },
@@ -163,6 +165,7 @@ export class Pictures {
   readonly all: Hung[] = [];
   private next = 0;
   private hasTakenAll = false;
+  private altered = 0;
 
   constructor(
     private world: World,
@@ -179,7 +182,7 @@ export class Pictures {
 
   /** There's one it could change now. */
   get canAlter() {
-    return this.choices().length > 0;
+    return this.altered < MOST && this.choices().length > 0;
   }
 
   alter() {
@@ -187,6 +190,7 @@ export class Pictures {
     const hung = choices[Math.floor(Math.random() * choices.length)];
     if (!hung) return;
     const change = this.pickChange(hung);
+    this.altered++;
     hung.apply(change);
     if (this.world.hold.stage < 3 || this.hasTakenAll || Math.random() > ALL) return;
     this.hasTakenAll = true;

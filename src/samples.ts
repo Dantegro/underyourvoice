@@ -570,6 +570,24 @@ export function bootStep(floor: Floor) {
   return level(out);
 }
 
+/** The same boot, crouching: let down on its edge, and then the weight goes onto it. */
+export function creepStep(floor: Floor) {
+  const f = FLOORS[floor];
+  const out = blank(0.75);
+  const by = blank(0.55);
+  const rolls = rand(0.12, 0.2);
+  const soft = (times: number) => Math.min(0.028, Math.max(0.009, f.contact * times));
+  blow(by, 0, soft(4), rand(0.35, 0.55));
+  blow(by, rolls, soft(5.5), 1);
+  add(out, ring(by, f.modes().map(([hz, fade, s]): Mode => [hz * 0.87, fade * 0.85, s])));
+  // The sole taking it, and no scrape.
+  const [low, high, scuff] = f.scuff;
+  add(out, noise(rand(0.13, 0.2), low * 0.6, high * 0.42, swell(1.5)), 0.01, scuff * rand(0.2, 0.36));
+  add(out, noise(rand(0.1, 0.16), low * 0.6, high * 0.36, swell(1.8)), rolls * 0.9, scuff * rand(0.12, 0.26));
+  if (Math.random() < 1.8 * f.creaks) boardCreak(out, rolls + rand(0, 0.08), rand(0.1, 0.24));
+  return level(out);
+}
+
 /** Not a boot. Heavier and slower, and it doesn't quite lift its feet. The higher part is what makes it possible to place. */
 export function bareStep(floor: Floor) {
   const f = FLOORS[floor];

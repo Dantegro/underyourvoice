@@ -83,7 +83,7 @@ const SHOWN_FROM = 2.4;
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** Only where it is does anybody speak of it. */
-const isWithIt = ({ isHaunted, reading }: World) => isHaunted && !reading.isDone;
+const isWithIt = ({ reading }: World) => !reading.isDone;
 
 /** What's said to somebody calling. The ghost has heard it, and says the same. */
 export function answers(world: World) {

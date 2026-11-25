@@ -6,48 +6,44 @@ The title is **Under Your Voice**. Nobody has checked yet whether it's taken.
 
 ## Keep
 
-- **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed.
+- **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed. What nobody needs telling they saw (a figure, a door slammed right by them) goes on file and isn't shown (`isPlain`, `PLAIN`).
 - **Flashlight recovery**: after "My flashlight died" it comes back by itself in 2-5 seconds. Intended, because losing it for good would be annoying.
 - **Arriving**: the player starts outside and can't open the front door until dispatch's opening call and mic check are over. The text may still be up. E hurries the opening words, though not the mic check. Once the door's unlocked, dispatch says what they're there for: who's in the house. The ghost's grace period (12 seconds) and the report's times start when they step in.
 - **Jump scare warnings**: an option in the menu, off by default. Before the ghost shows itself it holds still through a 3 second countdown, and its sting is half as loud. Only for the figure, inside or at a window. It may not be able to appear once the countdown ends, so a warning can come to nothing.
 - **Front door**: shuts behind the player, so that leaving always means using it and an angry ghost can still hold it. That's for the rules, not a scare.
-- **Room names**: each shows at the top of the screen on the first visit. The hallway's waits until they come back to it from another room, because it's where they come in.
+- **Room names**: each shows at the top of the screen on the first visit, since the log says where. The hallway's waits until they come back to it from another room, because it's where they come in.
 
 ## What there is to do
 
 Added on 2026-11-25, after a review as a first-time player: nothing said what the game was, and somebody who looked around and left had missed all of it.
 
-- **The goal**: who's in there (nobody, somebody living, or something else), and to sign for nothing they didn't say. If it's something else, who it was, what happened to them, and where. Said at the door, and kept in the case file (Tab), which the house goes on behind. From the third stage there's now and then a line in it that they never wrote.
-- **Teaching the log** (`lesson.ts`): until somebody has caught a call once, ever, dispatch doesn't wait to be asked. They read the log back soon after the first call, which comes sooner too, say what to listen for, and play two lines again if it was let by. Somebody who wants to leave before any of it is asked once to stay. After a first catch it's as it was: routine until there's cause.
-- **Hints** (`hints.ts`): each key once ever, when it first matters.
-- **Papers** (`papers.ts`, `finds.ts`): about two to a room, in drawers, inside cupboard doors and on the walls, E to read. They're about both of those it happened to, as much for each, and a third that nothing happened to. Put together they say who, what and where for both. Which of the two is still there they never say. That's still the seep, the wants, the calls and the vigil.
-  - In the photographs somebody who isn't one of them is nearer each time they're looked at. From the third stage, something read again may have a line more on it. Both were kept from being noted.
-  - The notebook pages are the 12 before's, or what the player really let stand, in their own hand.
-- **The verdict**: out by the car, dispatch asks who's still in there, before anything else. It's the same question whoever was. "I can't say" sends nobody in. The right answer about somebody living saves them without bringing them out.
-- **Conclusions**: then, if it's something else, dispatch asks for whatever isn't established. Three answers and "I can't say", which costs nothing. A wrong one goes into the statement and stands for next time. This is the one thing like a form. It's asked out loud, once, and guessing is against them.
-- **The reading** (`reading.ts`): the way to end it. With all three known, standing where it happened with something of theirs, they can have dispatch read it out. Asked without, dispatch says what's missing. With the other household's, it starts, and goes wrong. It comes to listen and is nearer with each line. They have to stay in the room, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. Not a fixed scare: they bring it about, and where, when and how it stands depend on the room.
-- **Endings** (`endings.ts`): laid to rest, brought out, second car, all clear, closed, left open, closed in error, signed, left behind, two came out, signed off. Each visit that ends is kept in the record on the title.
+- **The question**: is anybody alive in there, and what's using your voice? Said at the door in two sentences, and kept in the case file (Tab), which the house goes on behind and which says what there is to do now. From the third stage there's now and then a line in it that they never wrote.
+- **Teaching the log** (`lesson.ts`): until somebody has caught a call once, ever, dispatch doesn't wait to be asked. They read the log back soon after the first call, which comes sooner too, with a heart under every line, and play two again if it was let by. After that, hearts have to be asked for. Somebody who wants to leave before any of it is asked once to stay. After a first catch it's as it was: routine until there's cause.
+- **Hints** (`hints.ts`): each key once ever, when it first matters, small in the corner.
+- **Papers** (`papers.ts`, `finds.ts`): 12 or so in all, where there were 25, and only the best sort of each: who, what and the two together for both of those it happened to, a letter from whom nothing happened to, a photograph, and two pages of the 12 before's. Which of the two is still there they never say. That's still the seep, the wants, the calls and the vigil.
+  - In the photograph somebody who isn't one of them is nearer each time it's looked at. From the third stage, something read again may have a line more on it. Both were kept from being noted.
+  - A notebook page is the 12 before's, or what the player really let stand, in their own hand.
+- **The verdict**: out by the car, dispatch asks one thing: is anybody alive in there? Not at all, if the child's in the car. "I can't say" sends nobody in. The right answer about somebody living saves them without bringing them out. The quiz about who, what and where that came after it went: the reading is how that's proven.
+- **The reading** (`reading.ts`): the way to end it, and the proof of having worked it out. Dispatch says how, once something's been caught: something of theirs, in the room it happened in. From then on it can be asked for in any room with either keepsake. In the wrong room, or with the other household's thing, it starts, goes wrong, says which of the two was wrong, and brings on a search. It comes to listen and is nearer with each line. They have to stay in the room, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. If there's a child still in there, that's when dispatch can hear it.
+- **Endings** (`endings.ts`): laid to rest, brought out, second car, closed, left open, sent for nobody, signed, left behind, two came out, signed off. Each visit that ends is kept in the record on the title. The page is short and ends on one line.
 - **How it takes to you**: drowsy, awake or wide awake, a setting. It scales how often the ghost acts, how fast the hold grows and how readily it looks for them.
 
 ### Who's in the house
 
-Added on 2026-11-25. Everything that was heard was the ghost, so there was nothing to doubt. Now there may be somebody alive, or nobody at all, and what tells them apart is what always told the ghost from the player: a heart.
+Everything that was heard was the ghost, so there was nothing to doubt. Now there may be somebody alive as well, and what tells them apart is what always told the ghost from the player: a heart.
 
-- **Rolled, never announced** (`occupants.ts`): 60% the ghost, 20% the ghost and somebody living, 13% only somebody living, 7% nobody. It comes of the case number alone, so a case is always the same house, and which number a visit gets depends on the ones before. The first ever is the ghost's alone. It's always there until a call has been caught once, while anything stands in the player's name, and after a house without it. "Who's in it" in the settings asks for one kind.
-- **Without the ghost** the house, its past and its papers are all as they were, but it's over: no hold, no seep, nothing in the attic, nobody nearer in the photographs. The ghost is put far off and at rest.
+- **Rolled, never announced** (`occupants.ts`): always the ghost, and 38% of visits a child as well. It comes of the case number alone, so a case is always the same house. The first ever is the ghost's alone. Empty houses and houses with only a child were tried and cut: a night with no ghost in it was a let-down. So was the setting that asked for one kind, which gave the answer away.
 - **The child** (`child.ts`): hides in the places to hide or under a sheet, is heard, runs when the ghost's near, and is never seen whole. They keep behind whoever leads them. They breathe, their feet can be heard, they talk unevenly, they're warm, and dispatch, or the recorder, can hear their heart.
   - **Only ever pieces of them.** With nothing to see at all it looked unfinished. The sheet over them, or the coats, go in and out with their breath, stop when they hold it, and jump when they're touched. Running, a dark shape goes through a doorway (`runner.ts`), half a second at most, and never near or in light. Led, there's a hand on the player's sleeve (`grip.ts`), which shakes and pulls.
   - They won't come out for a voice, since the ghost does voices. They ask to hear a heart: near, still and not frightened. It's what dispatch asks of the player, the other way around.
   - Leading them they can be lost: by running, by hiding, by spinning round, or by it showing itself. They add to what gives the player away.
   - They only speak of "it" where it is, so what they say is evidence.
 - **The hand** (`leading.ts`): where it has answered as somebody alive, the ghost may come as them, and take hold of the player's coat in the same words. It never asks for a heart, makes no step, its hand keeps perfectly still, it can keep up with anyone running or spinning round, and it makes the radio crackle. Spun round on, it's still holding and there's nobody there, which is noted. At the front door dispatch counts hearts, with the radio on: "I've got your heart. Where's theirs?" Found out, its fingers get longer. It lets go if it's told to stay. Walked out of the door, it comes too.
-- **Settling** (`settling.ts`): boards, pipes and rats, in every house. This changes an old rule, that every sound indoors is the ghost's or the player's: an empty house would be told by its silence.
+- **Settling** (`settling.ts`): boards, pipes and rats, now and then, so that not every sound is the ghost's.
 
 Left out on purpose: money and replacing gear (a light lost for good would be annoying), any fight that can be won, and people who are easily seen. No gun so far. One would have to cost more than it's worth.
 
-Planned: **the mirror**. Led past one, the player sees a small shape behind them if it's the child, and nobody if it's the ghost, whose hand is on their sleeve all the same. It's a tell they'd have to go and look for, and the best scare of these. `mirror.ts` draws the ghost's reflection with a shader of its own, so it needs a child's shape there, or the same for `runner.ts`. Never noted, and covered mirrors show nothing.
-
-Needs playing: whether finding a heart under a sheet is tense, whether the hand on the sleeve looks right, how fast is too fast to turn, whether the child's easy enough to find, how often the ghost should come as them, whether an empty house is worth its few minutes, and how the voice sounds.
+Needs playing: whether finding a heart under a sheet is tense, whether the hand on the sleeve looks right, how fast is too fast to turn, whether the child's easy enough to find, how often the ghost should come as them, and how the voice sounds.
 
 Needs playing: whether the reading frightens, whether the papers are fair and not too many, and how often being found should happen.
 
@@ -55,20 +51,18 @@ Needs playing: whether the reading frightens, whether the papers are fair and no
 
 Added on 2026-11-25: there was plenty to take in and little to try. Which of the two is still there had to be waited for. Now there are ways of putting it to the house, and none of them is proof.
 
-- **One hand**: no inventory. The recorder, the camera and the thread are on the chest in the hallway, as the 12 before left them, and are carried one at a time like anything else. Taking one means leaving the others. Q uses what's in hand, and only says so when it would do something. The ghost can throw them.
+- **One hand**: no inventory. The recorder is on the chest in the hallway, as the 12 before left it, and is carried like anything else. Q uses what's in hand, and only says so when it would do something. The ghost can throw it.
 - **Keepsakes** (`keepsakes.ts`, `tend`): one small thing of each of the two, in rooms where neither happened. Put down and left, its own may be turned to face where it happened, moved that way, or carried there. The other's is moved anywhere, seldom, or thrown. Only what the player put down is touched, and only unseen.
   - Carrying its own costs: it comes to where they are, gets worked up, and finds them sooner. Leaving it somewhere helps: it draws the ghost, a search stops longer at it, and where it happened it settles.
   - The reading needs it, so the last of a visit is carrying it through the house.
-- **Thread** (`thread.ts`, `tie`): four lengths with a bell, tied across open doorways, and taken back whether broken or not. The ghost breaks one, sets it ringing or steps over, and steps over more as the hold grows, except while it's looking for them. The player breaks it too, unless they creep. Heard, the note never says which, unless only one is up. After two of theirs it ties one of its own.
 - **Recorder** (`recorder.ts`): put down or dropped it runs, thrown it doesn't. It keeps every sound made near it, as it was, with the gaps left out. No more than a third of a tape is the player's own heart and feet. It also hears what nobody can: bare feet that make no sound, breath, and hearts. Left alone with it the ghost may speak, oftener with something of somebody's beside the recorder, or where it happened. Beside its own, what it says is mostly about who it was. Once, from the third stage, a tape goes on after its end.
   - A new sound is only recorded if it's in `TAPED` in `audio.ts`, and its place has to come first.
 - **Calling out** (`calling.ts`, `parrot`): V. Three things an officer would say: is anybody there, come out, stay where you are. It was a list of questions with one knock for yes and two for no, which was every other ghost game's spirit box, and asked for the answers outright. Nothing is asked of the ghost now. It may knock, come nearer, lose patience, or answer as somebody alive would, and it calls the same words back in the player's voice from another room. After that a child has heard them too, and says so.
-- **Camera** (`snapshots.ts`, `snap`): eight pictures, to hold a room against later, since what seeps and what's altered is otherwise memory. The ghost may be in one when there was nothing to see. From the third stage somebody gets into those that had nobody, nearer each time: never noted, so even a photograph has to be remembered. Put down, it may go off by itself, and what's on it is what the player was looking at. A flash stops a search for a few seconds and loses it the player, unless it goes by light, and then it has them. It used to end one, which made it a weapon and hiding no use.
-  - What's left of "their memory against the house" (`alter`) is bought with film, and not for long.
+- **The camera and the thread** were the player's, and went: they're every ghost hunter's, and led away from the voice. What the ghost did with them stayed. It ties hair with a bell on it across doorways (`tie`, `thread.ts`), which rings if they walk through without creeping and tells it where they are. And the last 12's camera, which nobody can use, goes off by itself (`snap`, `flashCamera.ts`): where they can see in, somebody's standing by it for as long as the flash lasts.
 
-Nothing found out in any of these ways establishes anything. It's for the conclusions.
+Nothing found out in any of these ways establishes anything. It's for the reading.
 
-Needs playing: how soon `tend` gives its own away, whether eight pictures and four lengths are right, how loud the thread's bell and the tapes are, and whether carrying one thing is a nuisance.
+Needs playing: how soon `tend` gives its own away, how loud the tied bell and the tapes are, and whether carrying one thing is a nuisance.
 
 ## Witness notes are picky
 
@@ -147,7 +141,7 @@ The past used to choose the props and the lines only, so a drowning haunted like
 | left | them to stay | locks the front door in front of them (`latch`) |
 
 - **The player can give it or keep it from it.** Given it, the ghost settles right down. Kept from it, it goes on getting worse. Giving costs something: no light, a draft that covers sounds, shutting themselves in, looking, telling dispatch, standing still. Belief is what they tell dispatch, and is lost by "Nothing" and by taking back their own words.
-- **Never explained.** One more entry in dispatch's file hints at it, as somebody found out who lived with it. There's no meter and no goal.
+- **Shown, not explained** (`longing.ts`): given it for a few seconds, it lets its breath go, the house goes quiet, and the note says what they'd just done. Kept from it for half a minute, it does the one thing only it does. It had no reaction of its own before, and nobody could have told. One more entry in dispatch's file hints at it. There's no meter and no goal.
 - **It also leans** toward the ordinary things that suit it, and toward rooms where it might get it.
 - **Not proof of where**: what it does on its own account happens anywhere.
 
@@ -167,6 +161,16 @@ How far the house has got hold of the player, so that a visit builds instead of 
 - Not a scripted scare: it happens when they've brought it on, wherever they are, and some visits never get there. Bots that walked about for 12 minutes got there in about 4.5 minutes catching every call, 6.5 to 9 doing nothing in particular, or not at all.
 
 Where: `src/hold.ts`, `Walkie.challenge`, `Room.setBeat`.
+
+## When it leaves them alone
+
+Bots that walked about got two notes a minute and something to see every minute, evenly, from the first seconds on. It was busy and not tense. Now it goes in lulls, builds and peaks (`rhythm.ts`), none of them the same length twice and any of them cut short: a lull may end all at once, and what builds may come to nothing.
+
+- **It decides how ready, never what.** What's found later (a door changed, feet, a picture) goes on through lulls. What's heard is rare in them. What's seen is nearly all in peaks, and hardly any of it before the first stage.
+- **Nothing was taken out.** What it has done lately it does less, and a way of showing itself they've never had, in any visit, comes sooner. So new ones added to `ACTIONS` turn up by themselves.
+- **Searches** come of it too: one is due some time after each stage is reached, with seven to fourteen seconds of nothing at all first. Going wrong at the reading brings one on at once.
+
+Bots now get about one shown note a minute, a sighting every two to three minutes from the first stage on, and one or two searches by the tenth. Needs playing: whether the lulls are too long.
 
 ## What it learns of them
 
@@ -193,13 +197,14 @@ Where: `src/habits.ts`, `lasts` on an omen.
 
 ## When it looks for them
 
-It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most three times a visit (one more for each quarter of an hour they stay), it loses them and goes to find them (`search`). It's the danger that comes of a moment, and the reason light isn't always a comfort.
+It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most four times a visit (one more for each quarter of an hour they stay), it loses them and goes to find them (`search`). It's the danger that comes of a moment, and the reason light isn't always a comfort.
 
 - **How it's known**: it goes quiet outside, the lamps stutter, and steps go from room to room, opening doors and stopping to breathe. Never announced, and the note comes afterwards.
-- **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and only dispatch's file says which. So where light calms them, it may also show them.
+- **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and it shows in how it goes about it: one that goes by light has lamps glare as it comes, one that goes by sound clicks its tongue and listens, and one that goes by the heart beats in time with theirs. So where light calms them, it may also show them.
 - **What they can do**: put the light out, stand still and be calm. Leave before it comes in. Or throw something, and it goes to look at that.
 - **Dispatch can't help without giving them away**: the speaker is a noise like any other.
 - **Found costs time** (`lostTime.ts`): they go under, and come around on the floor of another room, as often as not the one where it happened, with 9 to 17 minutes gone off the clock. Meanwhile it had their radio, and they hear it make one of its calls, or answer for them if it has none left. It used to cost only their heart, which nobody could see.
+  - **Each time is worse.** The second, they come around where it happened with their flashlight dead, every lamp out, their radio off and something breathing behind them. The third, they come around as far from the door as can be, and it's signing off as them already.
 - **Found**: the light goes, and as it stutters back it's right in front of them, arms out, with red eyes. Three times in ten they hear it run at them first. Otherwise it's silent, since the steps gave it away when they always came. It learns a lot of their heart. Warned players get the countdown, and with sightings at 0 it's only a breath at their ear.
 - **Not found**: it settles down, as it does after finding them.
 - The rest of the time, too, it's likelier to come where they're giving themselves away like that, and less likely where they aren't.
@@ -237,11 +242,12 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 
 - **Its calls** are an action like any other (`call`), up to three in a visit, likelier when it's agitated and when the player is where it happened. The player hears only their radio keying itself and, mostly, dispatch answering something they never said. They can deny it, and dispatch won't believe them.
 - **Each call** hides one piece of the past (who, what, where) behind something that could pass for a note. Disowning it makes dispatch read out the rest, in the ghost's words, and the light comes on where the call was made. So staying longer, and going where it's worst, is how the truth gets told.
-- **The tape**: under each of their lines the player hears their own heart as it was then. Under the ghost's there's nothing. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. It's a step closer once it's working against them. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
+- **The tape**: the time and place in dispatch's voice, and then the line in the officer's, out loud (`tapeVoice`). What tells them apart is what was said, where from, and how: the officer breathes in first and talks unevenly, the more so frightened, and the ghost says everything at the one speed without a breath. A heart under every line made it a solved test once learned. Now dispatch can take the voice off one line each time (1), and then there's their heart, or nothing. The ghost learns a little of it from that. Once it's been caught it puts a heart on its next ones, but gets its rhythm wrong in one of several ways, so that it can't be learned once and for all. It's a step closer once it's working against them. The light on the radio beats along, for players who can't hear it. The player's real heartbeat is silent meanwhile, so the two aren't mixed up.
 - **Not a memory test**: memory alone was too hard after a busy visit. Only a few of the player's lines are played, one of each kind first and those that stood out most. Each says when and from where, because places are far easier to remember than sounds. When the radio keys itself, that can be noted like anything else, so the log may hold the player's own word against it.
 - **Time**: the radio has the only clock that works, on its screen. Notes show the time as they're written. The clocks in the house are stopped.
 - **Fair**: notes on screen during play are always the player's, so every line of theirs was shown once. Most of the ghost's lines are worded exactly as a note would be: something it really did that the player missed, or now and then a note of theirs again. Before, the fakes had wordings of their own, which repeat players would have learned. A line like that is always from a room the player wasn't in around then, checked again when it's first played, and the player's own lines from about that time are likelier to be played with it. Where no such room is left it uses wording that no note ever has (`src/testimony.ts`).
 - **During the visit** they can ask for it as often as they like, a minute apart so that the ghost has time to call in, but only for what's new: three lines or more, of which at most three of theirs and all of the ghost's. What's struck stays struck. Each catch tells them something while they can still use it, and dispatch sums up what's known out loud, in place of a checklist. The ending plays what's still on the log, so catching lines inside makes it shorter.
+- **At the end** it's two lines only, the last thing said for them if any's left and one of theirs, and the voice stays on. So what's caught is caught inside.
 - **What it costs inside**: half a minute of noise standing still. Near the ghost the tape breaks up and objections may not get through. The player's own heart isn't silenced there, so a frightened player can't make out the one on the tape, or see its light, until they calm down. A catch works the ghost up.
 - **The ghost can add a line** while it plays, once a visit, as another of its calls. It never changes the player's real lines or makes a heart that could be real: with nothing solid to go on, players would only guess.
 - **Disowning their own** line strikes something true. The third time in a visit, dispatch stops listening and files the rest.
@@ -264,8 +270,8 @@ Calls left standing follow the player into later visits, six at most, kept in th
 
 The danger. Dispatch can come to take the ghost for the player, and then it signs off as them and walks out of the front door. If it gets out, the player is left inside, with dispatch saying good night to it over the radio. There's no health and nothing that kills.
 
-- **Why they'd believe it** (`Claim.level`): calls nobody took back, how much of the player's heart it has heard, the player taking back their own words or failing to prove who they are, the stage of the hold, and a little for what earlier visits left. Catching a call works against it twice over, and so does proving who they are, for a while. All of it is the player's doing. It takes two calls left standing at least, so a player who catches two can't lose this way.
-- **It shows beforehand**: dispatch wavers when they call out of the blue, and wants to hear a heart more often before doing anything. Never company, power or help with the door.
+- **Why they'd believe it** (`Claim.level`): calls nobody took back, what earlier visits left, and how long they've been silent with the ghost answering for them. It went by nine things, which nobody could have told. Catching a call works against it twice over, and so does proving who they are, for a while. It takes two calls left standing at least.
+- **It shows beforehand**: dispatch says so twice, some way apart: that they've had calls they can't square with the player, and then that they no longer know who they're talking to. Either time the menu has "let them hear it's me", and the log can be played. Only some way after the second can it sign off. With the radio off they say so to nobody, and it counts all the same, or never switching it on would be safe. Switched on again, they say it to the player before anything comes of it. They also waver when they call out of the blue, and want to hear a heart more often before doing anything. Never company, power or help with the door.
 - **It's always heard**: the radio keys itself, and the player hears it in their own voice for the first time, and dispatch answering. Then its steps, going to the front door. It won't do it from close by, where the radio would be jammed.
 - **Two ways to stop it**, for a minute: tell dispatch they're still inside and prove it (still, calm, and away from it, as ever), or get out themselves. The first is away from the hallway and the second is in it. When the minute's up the door opens, and they can still run for it.
 - **An attempt that fails** costs it most of the ground it had.
@@ -310,13 +316,17 @@ Every sound was rendered offline and measured, for loudness as it's heard and fo
 - **Scratching** is nails catching on plaster, 9 dB down and an octave and more lower. Breath, sniffing and crying go through a throat and a nose, 8 to 12 dB down.
 - **Water** is made of bubbles. **Rain** is made of drops with no pitch, so many that hardly one is heard. They had one at first, as the bubbles do, and it sounded like a tap left running. Made duller and quieter after that, it lay under the music and couldn't be told from the wind. So it's kept above 1 kHz, where the music leaves room, and what's recognised is a soft patter: duller on the roof, brighter on the windows, and stronger near one. Wind, rain and crickets are in stereo, and the wind howls at the eaves once it's up. The noise under them was two seconds long, and could be heard going round.
 - **The sting** hits all at once: raw strings, a scrape either way and a boom, over the low strings of a piano, and then the chord shakes as it lets go. A softer one, with bows that swelled and little boom, didn't scare. The one before it was nearly all boom, and gone in half a second. The music is strings: it was nearly all under 80 Hz, which laptops don't play.
-- **The player's boots** are 1.7 dB down, and each is a little to its own side.
+- **The player's boots** are 1.7 dB down, then 5% again in the house and 27% outside, and each is a little to its own side. Crouching they have steps of their own (`creepStep`): let down on an edge and then leaned on, deeper and duller, and a little under standing ones before how softly they're going: about 1 dB in the house, where 3 was too quiet, and 4 dB outside.
 - **How sound gets about**: a door lets by as much as it's open, where a crack counted as wide open. Air takes the top off what's far away. The room the player's in answers sounds from elsewhere. Hiding shuts the rest out: the wardrobe most, the coats least.
 - **Nothing is ever turned down to make room.** The wind, rain and music stepped back for loud sounds and whispers, which sounded like a fault, and so did the limiter, with several slams at once: so what's always there goes around it. Only the house itself stills what's outside, on purpose: when it comes looking, when it takes hold, in lost time and in the reading.
 - **In and out**: glass stops sound as much as it's shut, where a shut window was as good as a hole. Sounds go in and out by the front door and by open windows, and round corners to them. The weather gets in by all that's open, from however many rooms away, and not only by a window in the same room. A sound is followed until it's over, where some were cut off.
 
 Needs listening to: all of it, above all whether the whispers are too clear, the child's voice too soft and the music too present.
 - Crickets outside, which stop once the house is working against the player.
+
+### Voices
+
+Every line on a tape is said out loud in the officer's electronic voice (`tapeVoice`), by `speech.ts`. The officer isn't heard as they talk: only played back, so that their own voice is something that comes from somewhere else. Dispatch can be, in the same voice (`dispatchVoice`), by a setting that's off at first. Electronic on purpose for now: it's more frightening than it has any right to be, and what's the officer's and what's copied from them can be told apart by the same rule everywhere, that nothing living talks evenly. Dispatch as the ghost does them is even too. Recorded voices can come later.
 
 ### Music
 
@@ -328,7 +338,6 @@ Later:
 
 - Furniture muffling sounds slightly
 - Recorded sounds in place of synthesized ones
-- A voice for dispatch, from `speech.ts` over the radio
 
 ## Feature ideas
 
@@ -338,7 +347,7 @@ Reinforces that the player is a police officer, which few if any ghost-hunting g
 
 Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
 
-Built: a handset in view while it's in use, four calls that are always there (listen in, check the file, stay on the line, play my log), a fifth that depends on the situation (look up the room they're in for a warning or a neighbor's sighting, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+Built: a handset in view while it's in use, two or three calls at a time, only ones that would do something now (whatever's pressing, then listening in or staying on the line, then the log or the file or the room they're in), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
 Holding it slows the player by a tenth, however they're going, and talking into it by a fifth.
 
@@ -373,9 +382,11 @@ Later:
 
 The aim is that it's hard to tell what's there. Its first two bodies were modeled in detail, and a good look at either made it a mannequin.
 
-- **Figure**: a person-shaped dark with no surface, soft edges and no feet, casting no shadow, with murk around it. Never quite the same height twice. Its arms hang too far, one shoulder sits higher, and now and then its head isn't where it was.
-- **Only whole in the corner of the eye**: there it's solid. Looked at, it thins to a stain, its eyes narrow, and its head shakes too fast to follow.
-- **No face, only eyes**: a face read as a mask. Two small points of white, never the same size, spacing or brightness twice. **Red** is for when it's far gone: holding the front door, once the house has them, or at its most worked up. From the yard, only if earlier visits left calls standing, as on the title. Not every time even then, and nothing explains it.
+- **What it's like**: somebody's photograph of a ghost, the kind that's passed around and probably faked, badly. Those frighten by being a little wrong and settling nothing. Never a film's ghost.
+- **Figure** (`shadowForm.ts`): somebody of ordinary build in something that hangs to the knee, with legs lost toward the floor. Dark without being black, so it doesn't belong to the dark behind it, coarser than the rest of the picture, with an uneven soft outline that has a pale line along some of it. It sways by steps, eight a second, and now and then is a little over. Walking, it goes on its feet, at ten. It isn't lit from any side. More solid than it was: there's somebody there, and it's who that can't be made out. Its arms are a hand too long and one shoulder sits higher, and that's all. It casts no shadow.
+- **What takes them** is the same one, quite solid, with its arms out and its eyes red. One black right through with glowing eyes, and one with wet hair, were tried for that, and both were a film's.
+- **Most itself in the corner of the eye**: looked at, its outline loosens a little, and it's gone soon after.
+- **A face, about half the time, and only a smear**: pale, with hollows in it, blurred and no finer than the rest, and less of one the nearer it is. A clear face read as a mask. Its eyes are two dull points, when it's dark or it's in place of something, and now and then otherwise. **Red** is for when it's far gone: holding the front door, once the house has them, or at its most worked up. From the yard, only if earlier visits left calls standing, as on the title. Not every time even then, and nothing explains it.
 - **Standing**: only beyond a doorway or at the far end of a passage, in corners and against walls, never in the open in the player's own room with any light on. Being found on the way into a room, or at a window, scared; turning around to it didn't. The lights fail almost at once when it's looked at, and it's gone when they come back. If they come back for a moment first, it's nearer, or its head is the other way, or an arm is out. It moves only while there's no light at all. About a second, dark included, and less the nearer it is: longer wore off. Sometimes it has its back turned, with no sting until it turns.
 - **Peeking** and **crossing** behind a doorway, and a **shadow** on a lit wall with nothing to cast it: no sting, so they aren't warned of, and they're noted only after a clear look. Peeking pulls back when looked at, with one footstep, and as often as not a little sooner. Crossing is uneven, and if watched it may stop, look, and be gone. The shadow keeps its distance, is mostly off to the side, and makes off when looked at.
 - **At a window**, always on the other side of it from the player, so outside when they're in and inside when they're out (`pane`): around the edge, fingers first, or up over the sill, or down from the top, upside down. **Behind furniture** (`lurk`): across the room, through a doorway, or through a window from the yard. Never more than a head, and silent. In the corner of the eye it comes out slowly, stops dead when they turn, and is gone in half a second. Where they're already looking it's there for half a second in all, and rarer.
@@ -389,14 +400,14 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
   - **Some only stare**, about two in five: eyes open on them from the start, head already round, and it never moves at all.
   - **It looks, at the end**, if it doesn't stare: only its head, only as far as a neck goes, and its eyes open as it does. Then it's gone. Now and then it checks before that, a little way and back, and stops dead if they turn to it. Rarely, anyone passing the coats or the nightgown close by gets an arm held out.
   - It's there for about two seconds with light on it, the first one or so quite still, long enough to wonder. Then the light fails and the thing is back. It stays several seconds after the light returns, so that they can find it. The coat's times are all a quarter shorter: it was there a little too long.
-- **In a mirror** (`mirror`): someone stands behind the player, and is only there in the glass. It really is where it's seen to stand, so its reflection is right from wherever they look, and now and then they hear it breathe as they turn around. Its eyes open once it's been seen, and it comes a little nearer. A second or two, with light on the glass, from the first stage of the hold. Covered mirrors are only ever that. No sting, so it isn't warned of.
+- **Not in mirrors.** The mirrors only look like mirrors, so somebody in one was a cut-out on a picture, as if it had been pasted there. Real reflections would mean drawing the room twice.
 - **At the far end of the dark** (`loom`): standing in a corner, at the end of a hall or against a wall, with no lamp on in that room and the flashlight off or out. The one time it stands in the open in the player's own room, since all there is of it is an outline and eyes. No sting, and never warned of. Looked at, it's gone in one or two seconds, and within seven anyway. A step nearer or any light, and it's gone at once, so that light is a way out. From the first stage of the hold.
 - **Far off** (`afar`): standing in another room, at least 5 m away and seen through open doors, turned to them as they go about. It's for the corner of the eye, so it never comes where they're already looking. There it stays two or three seconds. A steady look ends it in a tenth to a quarter of a second, while a glance that sweeps past or running by mostly doesn't. Nearer than 4 m, or hidden again, it's gone. With light in its room it's an outline, and otherwise mostly eyes. No sting, and never warned of. From the first stage of the hold. Shutting doors keeps it away.
 - **From the yard** too, before they go in and while the log is played at the end. About a third of visits have one before they go in. Nothing outside is ever noted, and dispatch can't be told.
 - **Never two at once**: once there's nothing of it left to see, its shadow included, it's 5 to 10 seconds before there can be again, now and then 2 to 5, and never under two. One right on top of another felt wrong. That made it a little too rare, so it's now a tenth likelier to show itself (`SEEN_MORE`).
-- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open, the one in a mirror and the one far off are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
+- Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open and the one far off are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
 
-Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/afar.ts`, `src/mirror.ts`, `src/shade.ts` and `Ghost.planAppearance`.
+Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/afar.ts`, `src/shade.ts` and `Ghost.planAppearance`.
 
 Later: the light under a shut door, blocked by feet.
 
@@ -405,7 +416,7 @@ Later: the light under a shut door, blocked by feet.
 - **Rocking chair and swing**, **lamps** that swing and take every shadow in the room with them, **doors that ease open** a hand's width, **scratching** in walls and **whispers** from where it stands.
 - **Turning**: the doll, and the scarecrow in the yard, face the player once nobody's looking. Never noted, so that it has to be noticed.
 - **Pictures** (`alter`): one the player has had a good look at is different when they look again. It takes 1.5 seconds of looking, near and with light on it, and off to the side counts for a third. Then it has to be wholly off screen for a moment, and they have to remember it still, about a minute.
-  - Tilted from the first stage of the hold, upside down or turned to the wall from the second, and from the third the face scratched out, the eyes gone, or nobody in it. Never before it has noticed them, so that they learn what's normal. In the last stage it may be every picture in the room, once.
+  - Four at most in a visit. Hanging by a corner from the first stage of the hold, upside down or turned to the wall from the second, and from the third the face scratched out, the eyes gone, or nobody in it. Never before it has noticed them, so that they learn what's normal. In the last stage it may be every picture in the room, once.
   - The temperament leans it the same way as the signs. One that hung upside down from the start may be the right way up.
   - Put back once they've found it and left the room. Sometimes as soon as they look away, and now and then never, so that there's no rule to learn.
   - Silent and never noted: it's their memory against the house. Only one at a time, and a chance and not a rule, or turning around becomes a trick.
@@ -446,7 +457,7 @@ The house used to be looked at more than touched: things were balls in a world o
 - **The ghost's doors don't move like the player's.** Theirs are opened by a hand, smoothly and all the way. Its are flung: they fly, come off their stop, swing to and fro, and hang, all the way open only one time in ten. Shut, they may come back off the frame before the latch gets them. The harder for how nasty it is.
   - **A crack** (`crack`): 8 to 15 cm, with hardly a click. Only noted if it's within about 3.5 m, lit, and looked straight at for half a second while it moves. If they'd shut it themselves it can be found for a while afterwards, after a second's look from as near. Never by ear.
   - **Slowly wide** (`gape`): five or six seconds, creaking, to between 60 and 86%. From the second stage.
-- **The walkie-talkie and hand stay blocky.** A rounded, textured version was tried: the fingers looked like bones, and it was neither cartoon nor real. Plain boxes with their edges taken off fell between the two as well, so every side is flat and every edge sharp. It leans left, toward the thumb, and the forearm leans right, as a left hand holds a phone.
+- **The walkie-talkie and the hands** (`handset.ts`, `grip.ts`, `limb.ts`): a worn handheld in a black leather glove, and a child's hand, thin and pale. They were kept blocky after a rounded version whose fingers looked like bones. The glove is what got around that: thick fingers run into each other, with seams.
 - **Cupboards, drawers, the fridge, the oven and the machines** open (`openables.ts`, `leaf` and `drawer` in `furniture.ts`). Some have a paper in them. Open ones are solid to the player, and moving ones wait for them and nudge them along. Loose things bump into the doors and not the drawers.
 - **Taps are dry**, as dispatch says the water's off. Trying one only knocks in the pipes. They run for the ghost alone, until somebody turns them off.
 - **Curtains** ripple in a draft and when walked past, and not at all for `behind`, which is how it's noticed.
@@ -458,7 +469,7 @@ How it all feels needs playing: the weight of things, how loud easing a door sho
 
 ## What it's made to look like
 
-Beautiful first, and wrong second. Not realistic: shapes stay simple and a little large, the colours few, and the detail is in edges, wear and pattern. The ghost, the hand and the walkie-talkie are left as they are.
+Beautiful first, and wrong second. Not realistic: shapes stay simple and a little large, the colours few, and the detail is in edges, wear and pattern. The same goes for what's held in front of the camera.
 
 - **Paintings** (`paintings.ts`): portraits are modelled as distance fields, lit from high on the left as in a Rembrandt, and then painted over in strokes from large to small along the edges in the picture. So they look painted and not drawn, and the faces are a little off without trying. Each landscape has something in it that's only found by going up to it. `EYES` is where `pictures.ts` puts the holes.
 - **Prints**: moths, a heart, nightshade, a sampler, silhouettes, staff outside, a wreath of hair. Nothing written on any of them says who, what or where.
@@ -472,7 +483,7 @@ Beautiful first, and wrong second. Not realistic: shapes stay simple and a littl
 ## How it's seen
 
 - **Colour**: a little warm, like a night light on low, with some blue left in the dark. 5% grain. The hold still drains it.
-- **Text** that could be the radio's is a warm green with a slight glow. Room names keep their own colour. Kinds of text differ in brightness and lettering too, not only in colour.
+- **Text**: what's said is in the lettering of an old machine, plain and pale, two lines at a time at most, with whoever says it in the radio's green with its glow. Glowing green for all of it looked like a terminal over the picture, and a modern face like a game.
 - **Edges** are all taken off a little (`bevelled`), so that they catch the light.
 - **Bright light** is eased off as a whole colour (`easeOff` in `lens.ts`). Babylon cuts off red, green and blue one at a time, which left rainbow rings where lamp and flashlight met.
 - **A lit lamp** lights the ceiling and corners a little as well, as light off the floor would.

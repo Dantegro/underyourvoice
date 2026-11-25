@@ -225,11 +225,16 @@ export class Weather {
     this.rainMesh.material = this.drops;
 
     this.wet = new StandardMaterial("wet", scene);
-    this.wet.diffuseColor = new Color3(0.4, 0.45, 0.5);
-    this.wet.specularColor = new Color3(0.5, 0.5, 0.5);
+    this.wet.diffuseColor = new Color3(0.5, 0.55, 0.6);
+    this.wet.specularColor = new Color3(0.1, 0.1, 0.1);
     this.wet.backFaceCulling = false;
-    const runs = drawTexture(scene, "runs", 256, 512, drawRuns, true);
-    runs.wrapU = runs.wrapV = Texture.WRAP_ADDRESSMODE;
+    this.wet.useAlphaFromDiffuseTexture = true;
+    // What's on the glass stays where it is. What moves is how much of it shows, which is all that's seen of a drop going down.
+    const beads = drawTexture(scene, "beads", 512, 512, drawBeads, true);
+    const runs = drawTexture(scene, "runs", 128, 256, drawRuns, true);
+    for (const texture of [beads, runs]) texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
+    beads.uScale = runs.uScale = 2;
+    this.wet.diffuseTexture = beads;
     this.wet.opacityTexture = runs;
     for (const pane of scene.meshes.filter((m) => m.name === "glass")) {
       const film = (pane as Mesh).clone("wet-glass", pane.parent);
@@ -272,7 +277,7 @@ export class Weather {
     const lamp = this.world.isIndoors(player.position) ? LAMP_BOUNCE * player.room.shining : 0;
     this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
     const bounced = player.bounce + this.lampBounce;
-    this.ambient.intensity = 0.04 + 0.09 * bolt + (this.world.snapshots?.light ?? 0) + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
+    this.ambient.intensity = 0.04 + 0.09 * bolt + (this.world.camera?.light ?? 0) + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
     Color3.LerpToRef(Color3.White(), BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
     // Most of a lamp's light comes back up off the floor.
     this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
@@ -297,8 +302,8 @@ export class Weather {
       this.drops.setFloat("wind", sky.wind);
       this.drops.setFloat("rain", this.rain);
       this.drops.setFloat("glow", 0.06 + 0.5 * bolt);
-      (this.wet.opacityTexture as Texture).vOffset = (this.time * 0.09) % 1;
-      this.wet.alpha = 0.35 + 0.4 * this.rain;
+      (this.wet.opacityTexture as Texture).vOffset = (this.time * 0.07) % 1;
+      this.wet.alpha = 0.6 + 0.4 * this.rain;
     }
 
     const indoors = this.world.isIndoors(player.position);
@@ -388,26 +393,51 @@ function buildDrops(scene: Scene) {
   return mesh;
 }
 
-/** Water running down a pane. Tiles downwards. */
+/** The ways water runs down a pane, for `drawBeads` and `drawRuns`: how far across, and how far it strays. */
+const WAYS = [0.04, 0.11, 0.17, 0.26, 0.34, 0.39, 0.48, 0.55, 0.63, 0.7, 0.78, 0.83, 0.91, 0.97];
+
+/** Water on a pane: beads, and the threads left behind by those that ran. Tiles. */
+function drawBeads(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.clearRect(0, 0, w, h);
+  const bead = (x: number, y: number, r: number, strength: number) => {
+    c.fillStyle = `rgba(150,160,168,${strength * 0.3})`;
+    c.beginPath();
+    c.ellipse(x, y, r, r * 1.15, 0, 0, 7);
+    c.fill();
+    // The light's upside down in it.
+    c.fillStyle = `rgba(255,255,255,${strength})`;
+    c.beginPath();
+    c.ellipse(x, y + r * 0.6, r * 0.6, r * 0.32, 0, 0, 7);
+    c.fill();
+  };
+  for (const way of WAYS) {
+    const [sway, turn, strength] = [1 + Math.random() * 2, Math.random() * 6, 0.18 + Math.random() * 0.2];
+    const across = (y: number) => way * w + sway * (Math.sin((y / h) * Math.PI * 4 + turn) + 0.4 * Math.sin((y / h) * Math.PI * 10 + turn * 2));
+    for (let y = 0; y < h; y++) {
+      // It breaks up behind.
+      const thread = Math.sin((y / h) * Math.PI * 6 + turn * 3) + Math.sin((y / h) * Math.PI * 22 + turn * 5) * 0.6;
+      c.fillStyle = `rgba(225,232,238,${strength * Math.max(0.12, Math.min(1, 0.4 + thread))})`;
+      c.fillRect(across(y) - 0.6, y, 1.3, 1);
+    }
+    for (let i = 0; i < 9; i++) {
+      const y = Math.random() * h;
+      bead(across(y), y, 1 + Math.random() * 1.6, 0.3 + Math.random() * 0.4);
+    }
+  }
+  for (let i = 0; i < 900; i++) bead(Math.random() * w, Math.random() * h, 0.4 + 0.9 * Math.random() ** 2, 0.12 + Math.random() * 0.34);
+  for (let i = 0; i < 90; i++) bead(Math.random() * w, Math.random() * h, 1 + 1.4 * Math.random() ** 2, 0.3 + Math.random() * 0.4);
+}
+
+/** How much shows of what's on a pane: a drop going down each way, now and then. Tiles downwards. */
 function drawRuns(c: CanvasRenderingContext2D, w: number, h: number) {
   c.clearRect(0, 0, w, h);
-  for (let i = 0; i < 26; i++) {
-    let x = Math.random() * w;
-    const [top, length] = [Math.random() * h, 60 + Math.random() * 260];
-    for (let y = 0; y < length; y += 3) {
-      x += (Math.random() - 0.5) * 2.2;
-      c.fillStyle = `rgba(255,255,255,${0.05 + 0.35 * (y / length)})`;
-      c.fillRect(x, (top + y) % h, 1 + 1.6 * (y / length), 4);
+  c.fillStyle = "rgba(255,255,255,0.6)";
+  c.fillRect(0, 0, w, h);
+  for (const way of WAYS) {
+    const [top, length] = [Math.random() * h, 16 + Math.random() * 40];
+    for (let y = 0; y < length; y++) {
+      c.fillStyle = `rgba(255,255,255,${(y / length) ** 2})`;
+      c.fillRect(way * w - 1.5, (top + y) % h, 3, 1);
     }
-    c.fillStyle = "rgba(255,255,255,0.6)";
-    c.beginPath();
-    c.ellipse(x + 1, (top + length) % h, 2.4, 4, 0, 0, 7);
-    c.fill();
-  }
-  for (let i = 0; i < 420; i++) {
-    c.fillStyle = `rgba(255,255,255,${0.08 + Math.random() * 0.3})`;
-    c.beginPath();
-    c.arc(Math.random() * w, Math.random() * h, 0.5 + Math.random() * 1.6, 0, 7);
-    c.fill();
   }
 }

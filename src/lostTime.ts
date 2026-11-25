@@ -1,6 +1,6 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
-import { PASSAGES } from "./house";
+import { PASSAGES, type Room } from "./house";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -14,6 +14,9 @@ const WAKES = 3;
 /** Minutes of the night that are gone, and how often they come to where it happened. */
 const MISSING = [9, 17];
 const THERE = 0.5;
+/** Seconds their flashlight is out, the second time, and before it goes, the third. */
+const DEAD_FOR = 24;
+const GOES_AFTER = 4;
 /** How high their eyes are on the floor, and which way they look. */
 const ON_FLOOR = 0.32;
 const LOOKING_UP = -0.95;
@@ -32,6 +35,8 @@ export class LostTime {
   private minutes = 0;
   private height = 0;
   private hasSpoken = false;
+  /** Times it has found them. Each is worse. */
+  private times = 0;
 
   constructor(
     private world: World,
@@ -93,6 +98,7 @@ export class LostTime {
   private goUnder() {
     const { audio, clock, finds, heart, player, walkie } = this.world;
     this.state = "under";
+    this.times++;
     this.at = clock.time;
     this.hasSpoken = false;
     this.minutes = Math.round(MISSING[0] + Math.random() * (MISSING[1] - MISSING[0]));
@@ -116,9 +122,14 @@ export class LostTime {
   }
 
   private move() {
-    const { clock, past, player, rooms } = this.world;
+    const { clock, house, past, player, rooms } = this.world;
     const options = rooms.filter((r) => r !== player.room && !PASSAGES.includes(r.name));
-    const room = past.place !== player.room && Math.random() < THERE ? past.place : options[Math.floor(Math.random() * options.length)];
+    const door = house.rooms.hallway.light.position;
+    const far = (r: Room) => Vector3.DistanceSquared(r.light.position, door);
+    const room =
+      this.times > 2 ? options.sort((a, b) => far(b) - far(a))[0]
+      : past.place !== player.room && (this.times === 2 || Math.random() < THERE) ? past.place
+      : options[Math.floor(Math.random() * options.length)];
     const to = room.randomPoint();
     const { camera } = player;
     camera.checkCollisions = camera.applyGravity = false;
@@ -127,7 +138,7 @@ export class LostTime {
     camera.rotation.set(LOOKING_UP, Math.random() * Math.PI * 2, 0);
     // It's been about, too.
     this.ghost.goElsewhere(room);
-    if (room.lit) room.setLit(false);
+    for (const lit of rooms) if (lit.lit && (lit === room || this.times > 1)) lit.setLit(false);
     clock.skip(this.minutes);
   }
 
@@ -137,8 +148,19 @@ export class LostTime {
     this.state = "waking";
     this.at = clock.time;
     heart.hushed = false;
+    if (this.times === 2) this.wakeInTheDark();
     const text = vary("note lost", ["I was on the floor. I don't remember coming in here", "I've lost some time. I was somewhere else", "Woke up on the floor. My radio was in my hand"]);
     notebook.addOnceOver({ text, kind: "search", room: player.room.name, weight: Infinity }, { after: WAKES + 0.6 });
+  }
+
+  /** Nothing to see by, nobody on the radio, and not alone. */
+  private wakeInTheDark() {
+    const { audio, clock, player, walkie } = this.world;
+    player.flicker.start(0.2, DEAD_FOR);
+    walkie.beOff();
+    const at = player.position.subtract(player.forward.scale(0.6));
+    clock.after(WAKES * 0.6, () => audio.breath(at, true));
+    clock.after(WAKES * 0.6 + 1.5, () => audio.breath(at, false));
   }
 
   private standUp() {
@@ -152,8 +174,15 @@ export class LostTime {
   }
 
   private remark() {
-    const { clock, walkie } = this.world;
+    const { claim, clock, reading, walkie } = this.world;
     const { minutes } = this;
+    // It has all of them it needs. It only waits for the radio.
+    const goes = () => {
+      if (walkie.isSignedOff || reading.isDone || this.isOn || claim.state !== null) return;
+      if (reading.isOn || this.ghost.isShowing || !walkie.canCallIn) return clock.after(1, goes);
+      claim.beginNow();
+    };
+    if (this.times > 2) return clock.after(GOES_AFTER, goes);
     clock.after(REMARKS, () => walkie.remark(walkie.dispatch.lostTime(minutes)));
   }
 }

@@ -11,6 +11,9 @@ const SHORT_SOUND = 3;
 const EXTRA_PAN = 0.5;
 /** How far each foot is to its own side. */
 const FOOT_PAN = 0.09;
+/** How loud the player's own steps are, in the house and out of it. */
+const STEPS_INSIDE = 0.95;
+const STEPS_OUTSIDE = 0.73;
 /** How fast walls take the top off a sound, and how fast the air does, a metre, past the first two. */
 const DULLS = 3.5;
 const AIR = 0.04;
@@ -79,6 +82,8 @@ const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; volume: nu
   key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
   ...each("impact", MATERIALS, samples.impact, (m) => ({ metal: 0.83, glass: 0.62, paper: 0.47, rubber: 0.32, cloth: 0.42, wood: 0.49 })[m]),
   ...each("boot", FLOORS, samples.bootStep, (f) => ({ planks: 0.28, lino: 0.29, tiles: 0.44, concrete: 0.29, porch: 0.28, grass: 0.245 })[f]),
+  // A little under the same boots standing up, going as softly, as each is heard. Nearer that in the house.
+  ...each("creep", FLOORS, samples.creepStep, (f) => ({ planks: 0.48, lino: 0.46, tiles: 1.15, concrete: 0.54, porch: 0.42, grass: 0.26 })[f]),
   ...each("bare", FLOORS, samples.bareStep, (f) => ({ planks: 0.89, lino: 0.93, tiles: 0.96, concrete: 0.91, porch: 1.05, grass: 1.17 })[f]),
   nails: { make: samples.nails, volume: 0.46 },
   sheet: { make: samples.sheet, volume: 0.2 },
@@ -98,6 +103,8 @@ const THROATS = {
   under: { size: 0.94, pitch: 80, voiced: 0, uneven: 0.3, slow: 1.7 },
   /** The player's own, copied. */
   copied: { size: 1, pitch: 104, voiced: 0.5, uneven: 0, rough: 0.12 },
+  /** The player's, on a tape, and dispatch's. */
+  officer: { size: 0.98, pitch: 106, voiced: 0.6, uneven: 0.5, rough: 0.18 },
   /** Over the air. */
   line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
   radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
@@ -322,10 +329,10 @@ export class GameAudio {
       };
     }
     const footstep = this.footstep.bind(this);
-    this.footstep = (strength) => {
-      const boot = `boot ${this.floorAt(this.ear)}`;
+    this.footstep = (strength, isCreeping) => {
+      const boot = this.ownStep(isCreeping);
       heard("footstep", this.ear.clone(), () => this.speaker && this.play(boot, this.speaker, { strength }));
-      footstep(strength);
+      footstep(strength, isCreeping);
     };
   }
 
@@ -390,14 +397,18 @@ export class GameAudio {
     motor.stop(t + 1.6);
   }
 
+  private ownStep(isCreeping: boolean) {
+    return `${isCreeping ? "creep" : "boot"} ${this.floorAt(this.ear)}`;
+  }
+
   /** Over 1 is running. */
-  footstep(strength: number) {
+  footstep(strength: number, isCreeping: boolean) {
     this.left = !this.left;
     const out = new StereoPannerNode(this.ctx, { pan: this.left ? -FOOT_PAN : FOOT_PAN });
     out.connect(this.master);
     const space = this.spaceAt(this.ear);
     if (space) out.connect(new GainNode(this.ctx, { gain: 1.4 * ECHOES[space].wet })).connect(this.spaces[space]);
-    this.play(`boot ${this.floorAt(this.ear)}`, out, { strength, pitch: strength > 1 ? 1.06 : 1 });
+    this.play(this.ownStep(isCreeping), out, { strength: strength * (space ? STEPS_INSIDE : STEPS_OUTSIDE), pitch: strength > 1 ? 1.06 : 1 });
   }
 
   /** Slower and heavier than the player's. */
@@ -681,6 +692,27 @@ export class GameAudio {
     this.drop(this.master, 95, 55, 0.13, 0.22 * strength);
   }
 
+  /** Player setting: dispatch is heard talking, and not only read. */
+  hearsDispatch = false;
+
+  /** Dispatch, over the radio. `uneven` is 0 if it isn't them. Call what it returns to cut it off. */
+  dispatchVoice(line: string, duration: number, uneven: number) {
+    if (!this.hearsDispatch) return () => {};
+    return this.sayUntilCut(line, duration, uneven);
+  }
+
+  /** A line on a tape, in the player's voice. `uneven` is 0 if it isn't. Call what it returns to cut it off. */
+  tapeVoice(line: string, duration: number, uneven: number) {
+    return this.sayUntilCut(line, duration, uneven);
+  }
+
+  private sayUntilCut(line: string, duration: number, uneven: number) {
+    const volume = new GainNode(this.ctx, { gain: 1 });
+    volume.connect(this.walkie);
+    this.say(volume, line, { ...THROATS.officer, uneven }, 0.8, duration);
+    return () => void volume.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
+  }
+
   /** The ghost's speech over the walkie-talkie. Anything, if it isn't to be made out. */
   lineVoice(duration: number, line = this.whispered()) {
     return this.say(this.walkie, line, THROATS.line, 0.85, duration);
@@ -713,6 +745,13 @@ export class GameAudio {
   rattle(at: Vector3) {
     this.play("doorRattle", this.at(at), { pitch: this.voiceOf(at) });
     this.onLoud(at, 0.6, 0.4);
+  }
+
+  /** A tongue, off the roof of a mouth. */
+  tick(at: Vector3) {
+    const out = this.at(at, 0.5);
+    this.burst(out, 0.018, 2600, 2.6, 0.001);
+    this.burst(out, 0.05, 900, 1.1, 0.002);
   }
 
   knock(at: Vector3) {

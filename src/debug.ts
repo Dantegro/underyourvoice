@@ -50,6 +50,7 @@ export class DebugOverlay {
       `hold ${this.world.hold.stage}    ${bar(this.world.hold.level)}`,
       `claim     ${bar(this.world.claim.level)}${this.world.claim.state ? ` ${this.world.claim.state}` : ""}`,
       `pressure  ${bar(g.pressure)}`,
+      `rhythm    ${g.rhythm.name}`,
       `habits    ${this.world.habits.summary}`,
       `boldness  ${g.boldness.toFixed(2)}`,
       `heart     ${bar(this.world.heart.intensity)} ${this.world.heart.bpm.toFixed(0)}bpm`,

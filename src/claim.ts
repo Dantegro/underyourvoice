@@ -5,33 +5,25 @@ import type { World } from "./world";
 /** What has dispatch taking the ghost for the player. 1 is enough for it to leave in their place. */
 const ADDS = {
   /** Each call of tonight's that nobody has taken back, and each line earlier visits left. */
-  standing: 0.22,
-  carried: 0.04,
-  /** Knowing the player's heart, all of it. */
-  heart: 0.4,
-  /** Each time the player took back their own words, or couldn't prove it was them. */
-  mistaken: 0.12,
-  unproven: 0.06,
-  stage: 0.1,
+  standing: 0.34,
+  carried: 0.05,
   /** Each time it answered for them while their radio was off, and each second that was. */
-  answered: 0.07,
+  answered: 0.08,
   silent: 0.0009,
 };
 const MOST_ANSWERED = 6;
-const MOST_SILENT = 0.25;
+const MOST_SILENT = 0.2;
 /** Answers that count for as much as a call left standing. */
 const ANSWERS_AS_CALL = 2;
 const MOST_CARRIED = 3;
-const MOST_UNPROVEN = 3;
 /** What catching a call takes off, on top of its no longer standing. */
 const CAUGHT = 0.1;
 /** What it's worth to have proven themselves, and to have beaten it at this, and how fast that's forgotten, per second. */
-const PROVEN = 0.15;
-const BEATEN = 0.5;
+const PROVEN = 0.3;
+const BEATEN = 0.6;
 const FORGETS = 0.002;
 /** However much they're believed otherwise. */
 const FEWEST_STANDING = 2;
-const LEAST_HEART = 0.3;
 /** Above this dispatch lets it show. */
 export const WAVERS_ABOVE = 0.5;
 
@@ -45,14 +37,13 @@ const OUTSIDE = new Vector3(0, 0, -3);
 const WORKED_UP = 0.2;
 
 /**
- * Which of them dispatch takes for the player. It comes of what the player lets stand and what they let it hear, and once
- * the ghost has enough, it signs off as them and walks out. They can still prove who they are, or get out first.
+ * Which of them dispatch takes for the player. It comes of what's been said in their name and how long they've been silent, and
+ * once that's enough, the ghost signs off as them and walks out. They can still prove who they are, or get out first.
  */
 export class Claim {
   /** "said": signing off. "open": on its way out. "door": the door is open for it. "taken": it's gone, as them. */
   state: "said" | "open" | "door" | "taken" | null = null;
   onTaken = () => {};
-  private unproven = 0;
   private answered = 0;
   private silent = 0;
   private trust = 0;
@@ -68,17 +59,16 @@ export class Claim {
   }
 
   get level() {
-    const { log, statement, testimony, hold } = this.world;
-    const against = ADDS.standing * this.standing + ADDS.carried * Math.min(MOST_CARRIED, statement.standing.length) + ADDS.heart * testimony.heartKnown;
-    const own = ADDS.mistaken * log.mistakes + ADDS.unproven * this.unproven + ADDS.stage * hold.stage;
+    const { log, statement } = this.world;
+    const said = ADDS.standing * this.standing + ADDS.carried * Math.min(MOST_CARRIED, statement.standing.length);
     const silence = ADDS.answered * this.answered + Math.min(MOST_SILENT, ADDS.silent * this.silent);
-    return Math.max(0, against + own + silence - CAUGHT * log.caught.length - this.trust);
+    return Math.max(0, said + silence - CAUGHT * log.caught.length - this.trust);
   }
 
   /** It could pass for them now. */
   get isReady() {
     const passed = this.standing + Math.floor(this.answered / ANSWERS_AS_CALL);
-    return this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.testimony.heartKnown >= LEAST_HEART;
+    return this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.walkie.wouldBelieve;
   }
 
   /** It's leaving in their place, and they can still do something about it. */
@@ -106,6 +96,13 @@ export class Claim {
     return true;
   }
 
+  /** It has been let off with its try at leaving: they're to see that coming, and there's nothing for it to wait for. */
+  beginNow() {
+    if (this.state !== null) return false;
+    this.begin();
+    return true;
+  }
+
   /** Dispatch took its word for how they are, with their radio off. */
   answeredForThem() {
     this.answered = Math.min(MOST_ANSWERED, this.answered + 1);
@@ -122,10 +119,6 @@ export class Claim {
 
   proven() {
     this.trust = Math.max(this.trust, PROVEN);
-  }
-
-  failed() {
-    this.unproven = Math.min(MOST_UNPROVEN, this.unproven + 1);
   }
 
   /** They got out themselves, or it was beaten. */

@@ -170,16 +170,18 @@ export const ADDED = [
 /** Everything left lying about for this visit. Both of those it happened to have left as much. */
 export function writePapers(past: Past, third: { household: Household; year: number }, standing: readonly Standing[]): Paper[] {
   const events: Event[] = [past, past.other];
-  const ofEvents = events.flatMap((e) => [...WHO[e.household](e.year), ...WHAT[e.happening](e.year), NOTICE(e), PHOTOGRAPH(e.household, e.year)]);
-  const pages = shuffled(NOTEBOOK).slice(0, 3);
+  const one = (of: Paper[]) => shuffled(of)[0];
+  const ofEvents = events.flatMap((e) => [one(WHO[e.household](e.year)), one(WHAT[e.happening](e.year)), NOTICE(e)]);
+  const [pictured] = shuffled(events);
+  const pages = shuffled(NOTEBOOK).slice(0, 2);
   const left: Paper[] = [
     ...ofEvents,
     NOTHING(third.household, third.year),
-    PHOTOGRAPH(third.household, third.year),
+    PHOTOGRAPH(pictured.household, pictured.year),
     ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lines.filter(Boolean).slice(-2).join(" ")}"` })),
   ];
   // Theirs come last and take no rolls, so that what's kept in the browser doesn't move the rest about.
-  const own = [0, 1].slice(0, standing.length > 2 ? 2 : Math.min(1, standing.length)).map((i) => YOURS(standing[(caseNumber + i) % standing.length]));
+  const own = standing.length > 0 ? [YOURS(standing[caseNumber % standing.length])] : [];
   return [...shuffled(left), ...own];
 }
 

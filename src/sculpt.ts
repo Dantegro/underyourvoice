@@ -3,20 +3,6 @@ import { Mesh, Vector3, VertexData, type Scene } from "./babylon";
 /** How far a point is from something's surface, in metres. Less than nothing inside it. */
 export type Field = (p: Vector3) => number;
 
-/** A limb through these points, so thick at each. */
-export function limb(points: [Vector3, number][]): Field {
-  return (p) => {
-    let nearest = Infinity;
-    for (let i = 0; i + 1 < points.length; i++) {
-      const [[a, from], [b, to]] = [points[i], points[i + 1]];
-      const [x, y, z] = [b.x - a.x, b.y - a.y, b.z - a.z];
-      const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / (x * x + y * y + z * z)));
-      nearest = Math.min(nearest, Math.hypot(p.x - a.x - x * t, p.y - a.y - y * t, p.z - a.z - z * t) - from - (to - from) * t);
-    }
-    return nearest;
-  };
-}
-
 /** One out of several, with no seam: each is run into the next over this far. */
 export function blend(fields: Field[], over: number): Field {
   return (p) =>

@@ -13,9 +13,10 @@ import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
+import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -134,9 +135,9 @@ function emerging(g: Ghost, plan: ReturnType<Ghost["planPane"]>) {
 }
 
 /** Seconds into the visit before it speaks for them, and before it speaks for dispatch. */
-const FIRST_CALL = 75;
+const FIRST_CALL = 110;
 /** For somebody who has never found it out, and may not stay. */
-const FIRST_CALL_EVER = 45;
+const FIRST_CALL_EVER = 60;
 const FIRST_LURE = 150;
 const MAX_LURES = 2;
 /** Things it has to have heard dispatch say, to sound like them. */
@@ -351,9 +352,14 @@ function waitable({ world, room, playerInRoom }: Ghost) {
 }
 
 /** And one more for each of these many seconds they stay, or a long visit would have nothing left to fear. */
-const MAX_SEARCHES = 3;
+const MAX_SEARCHES = 4;
 const SEARCHES_MORE = 900;
 let searches = 0;
+
+/** It hasn't gone looking for them as often as it would. */
+export function canSearchAgain({ clock, player }: World) {
+  return searches < MAX_SEARCHES + Math.floor((clock.time - (player.enteredAt ?? Infinity)) / SEARCHES_MORE);
+}
 
 const MAX_PHONED = 3;
 let phoned = 0;
@@ -371,15 +377,14 @@ const WHISPERS_BACK = 0.3;
 const MAX_PARROTED = 4;
 let parroted = 0;
 
-/** How many it ties, for how many the player has, and how far off they have to be. */
-const MAX_TIED = 2;
-const TIES_AFTER = 2;
+/** How many it ties, and how far off they have to be. */
+const MAX_TIED = 3;
 const TIES_FROM = 2.5;
 
 /** A doorway of its room to tie something across, where they aren't and can't see. */
 function tieable(g: Ghost) {
   const { house, player, threads } = g.world;
-  if (threads.tied < TIES_AFTER || threads.ghostTied >= MAX_TIED) return undefined;
+  if (threads.tied >= MAX_TIED) return undefined;
   return house.links.find((l) => {
     if (!l.rooms.includes(g.room) || threads.isAcross(l) || !threads.isOpen(l)) return false;
     const at = new Vector3(l.point.x, 0.3, l.point.z);
@@ -559,7 +564,7 @@ export const ACTIONS: Action[] = [
     // In the player's voice, which they can't hear. What they can notice is the radio keying itself, and dispatch answering.
     name: "call",
     cost: 0.2,
-    cooldown: 70,
+    cooldown: 150,
     score: (g) => {
       const { walkie, testimony, past, player, clock } = g.world;
       if (testimony.isOver || clock.time - (player.enteredAt ?? Infinity) < (testimony.isFirst ? FIRST_CALL_EVER : FIRST_CALL)) return 0;
@@ -616,13 +621,12 @@ export const ACTIONS: Action[] = [
     name: "search",
     byStage: { 0: 0, 1: 0.6, 2: 1, 3: 1 },
     cost: 0.4,
-    cooldown: 170,
+    cooldown: 150,
     score: (g) => {
       const { walkie, player, notebook } = g.world;
-      const most = MAX_SEARCHES + Math.floor((g.world.clock.time - (player.enteredAt ?? Infinity)) / SEARCHES_MORE);
-      if (searches >= most || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
+      if (!canSearchAgain(g.world) || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
       if (walkie.isBusy || walkie.isTaping || notebook.isWriting) return 0;
-      return (0.9 + 1.8 * g.agitation) * g.world.wakefulness;
+      return (0.5 + 0.9 * g.agitation) * g.world.wakefulness;
     },
     run: (g) => {
       searches++;
@@ -1164,7 +1168,7 @@ export const ACTIONS: Action[] = [
     byStage: NOTICING,
     opportune: true,
     cost: 0.05,
-    cooldown: 100,
+    cooldown: 170,
     score: (g) => (g.world.pictures.canAlter ? 0.6 : 0),
     run: (g) => {
       g.world.pictures.alter();
@@ -1332,7 +1336,7 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // It has seen how that's done.
+    // So that it hears where they go.
     name: "tie",
     byStage: { 0: 0, 1: 0.5, 2: 1.2, 3: 1.4 },
     cost: 0.2,
@@ -1342,9 +1346,9 @@ export const ACTIONS: Action[] = [
       const link = tieable(g);
       if (!link) return null;
       const { clock, threads } = g.world;
-      const at = threads.tieForThem(link);
+      const at = threads.tie(link);
       const since = clock.time;
-      const seen = note(g, "tie", "tie", ["There's something tied across the doorway. It isn't my thread", "Somebody's tied one of their own. It looks like hair", "One I didn't tie. With a bell on it"]);
+      const seen = note(g, "tie", "tie", ["There's something tied across the doorway. It looks like hair", "Somebody's strung hair across the doorway, with a bell on it", "I nearly walked into it. Hair, across the doorway, and a bell"], ["There's another one, across the doorway"]);
       return { at, seen, sight: 0.6, jolt: 0.2, lasts: () => threads.isUp(link) && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
     },
   },
@@ -1383,15 +1387,15 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // With their camera, wherever they've left it.
+    // With the last 12's camera, wherever it's lying.
     name: "snap",
     byStage: NOTICING,
     cost: 0.25,
     cooldown: 160,
-    score: (g) => (g.world.snapshots.canBeTaken && g.world.snapshots.camera.room === g.room ? (g.playerInRoom ? 0.4 : 1.1) : 0),
+    score: (g) => (g.world.camera.canGoOff(g) ? (g.world.player.canSee(g.head) ? 2 : 1) : 0),
     run: (g) => {
-      const at = g.world.snapshots.takeByItself();
-      const heard = note(g, "snap", "snap", ["My camera went off. I wasn't holding it", "Heard the camera. I'd put it down", "Something took a picture"], ["The camera again"]);
+      const at = g.flash();
+      const heard = note(g, "snap", "snap", ["The last 12's camera went off. By itself", "Something took a picture", "Heard a camera. Nobody's holding it"], ["The camera again"]);
       return { at, heard, sound: 1, jolt: 0.25, ending: { after: 1.6 } };
     },
   },
@@ -1775,21 +1779,6 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.planBehind() ? 0.35 : 0),
     run: (g) => {
       g.standBehind(); // noted if and when the player sees it
-      return null;
-    },
-  },
-  {
-    // Behind them, and only in the mirror.
-    name: "mirror",
-    byStage: NOTICING,
-    visible: true,
-    opportune: true,
-    fleeting: true,
-    cost: 0.35,
-    cooldown: 110,
-    score: (g) => g.planMirror()?.worth ?? 0,
-    run: (g) => {
-      g.reflect(); // noted if and when the player sees it
       return null;
     },
   },

@@ -1,6 +1,8 @@
 import { Color3, Mesh, StandardMaterial, TransformNode, Vector2, Vector3, VertexBuffer, VertexData, type Scene, type UniversalCamera } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Handset } from "./handset";
-import { blend, limb, lumps, sculpt, type Field } from "./sculpt";
+import { bone, drawWeave, shaded, smooth, sweep, type Along } from "./limb";
+import { blend, lumps, sculpt, type Field } from "./sculpt";
 import type { World } from "./world";
 
 const DISTANCE = 0.5;
@@ -17,44 +19,58 @@ const PULLS_EVERY = [3.5, 9];
 const PULL_FADES = 4;
 /** How much longer its fingers get once it has been found out, in how many seconds, and what becomes of their colour. */
 const LONGER = 2.05;
-const THINNER = 0.74;
+const THINNER = 0.62;
 const LENGTHENS = 2.6;
-const DRAINED = Color3.FromHexString("#6f8784");
+const DRAINED = Color3.FromHexString("#8aa5a3");
 
 type Shade = [number, number, number];
-/** Under a light that would burn out anything paler. */
-const SKIN: Shade = [0.25, 0.158, 0.1];
-const WOOL: Shade = [0.18, 0.066, 0.048];
-const CLOTH: Shade = [0.05, 0.06, 0.092];
+/** Under a light that would burn out anything paler: cold, and grey with it. */
+const SKIN: Shade = [0.285, 0.25, 0.24];
+const WOOL = "#1d0f0d";
+const CLOTH = "#12151c";
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const share = (n: number) => Math.max(0, Math.min(1, n));
-/** Each finger, short and round: where its knuckle is, how long and how thick, and how far it's splayed. From the one by the thumb. */
+/** Each finger: where its knuckle is, how long and how thick, and how far it's splayed. From the one by the thumb. */
 const FINGERS: [number, number, number, number][] = [
-  [-0.0095, 0.9, 0.0112, -0.005],
-  [0.0075, 1, 0.0115, -0.001],
-  [0.0245, 0.93, 0.0111, 0.0025],
-  [0.0395, 0.74, 0.0099, 0.0075],
+  [-0.0125, 0.93, 0.0078, -0.005],
+  [0.003, 1, 0.0079, -0.0015],
+  [0.018, 0.94, 0.0075, 0.0025],
+  [0.0312, 0.76, 0.0067, 0.008],
 ];
 const KNUCKLES = v(0, 0.06, 0.002);
-const WRIST = v(0.019, 0.046, -0.044);
-/** A finger around the sleeve, from its knuckle, and how thick it is at each. */
-const CURL = [v(0, 0, 0), v(0, 0.003, 0.016), v(0, -0.005, 0.032), v(0, -0.022, 0.042)];
-const TAPERS = [1, 0.98, 0.96, 0.84];
+const WRIST = [0.019, 0.046, -0.044];
+/** A finger around the sleeve, from its knuckle, and how thick it is at each: at its joints, and between them. */
+const CURL = [v(0, 0, 0), v(0, 0.0035, 0.009), v(0, 0.003, 0.0185), v(0, -0.001, 0.0275), v(0, -0.0075, 0.0355), v(0, -0.0155, 0.0405), v(0, -0.0225, 0.0435)];
+const TAPERS = [1.12, 0.93, 1.02, 0.88, 0.93, 0.86, 0.7];
+/** How far along they bend, where they stay as thick as they were. */
+const JOINTS = [0.0185, 0.0365];
+const THUMB: Along[] = [[0.008, 0.05, -0.034, 0.0125], [-0.013, 0.0525, -0.027, 0.0108], [-0.0275, 0.0525, -0.0125, 0.0086], [-0.0325, 0.0485, 0.003, 0.0082], [-0.0315, 0.0425, 0.0135, 0.0064]];
+/** How high it lies on the sleeve, and how much larger than life it is. */
+const LIES = 0.048;
+const LARGER = 1.15;
 /** It has come from the side, and a little behind. */
-const FROM = -1.25;
+const FROM = -1.12;
 /** The player's arm, bent, and how thick it is at each. */
-const ARM: [Vector3, number][] = [
-  [v(0.26, -0.28, -0.22), 0.068],
-  [v(0.17, -0.145, -0.135), 0.065],
-  [v(0.1, -0.062, -0.07), 0.062],
-  [v(0.015, -0.008, 0), 0.056],
-  [v(-0.06, -0.024, 0.062), 0.056],
-  [v(-0.13, -0.08, 0.13), 0.054],
-  [v(-0.21, -0.17, 0.2), 0.052],
+const ARM: Along[] = [
+  [0.26, -0.28, -0.22, 0.068],
+  [0.17, -0.145, -0.135, 0.065],
+  [0.1, -0.062, -0.07, 0.062],
+  [0.015, -0.008, 0, 0.056],
+  [-0.06, -0.024, 0.062, 0.056],
+  [-0.13, -0.08, 0.13, 0.054],
+  [-0.21, -0.17, 0.2, 0.052],
 ];
-/** A jumper too big for them, over the heel of the hand. */
-const CUFF = [v(0.019, 0.0475, -0.0445), v(0.0235, 0.036, -0.066), v(0.029, 0.004, -0.098), v(0.041, -0.1, -0.165)];
+/** A jumper too big for them, over the heel of the hand, turned in at its end. How thick it is at each. */
+const CUFF: Along[] = [
+  [0.0215, 0.04, -0.056, 0.0185],
+  [0.0185, 0.047, -0.0455, 0.0205],
+  [0.018, 0.0475, -0.043, 0.0228],
+  [0.0195, 0.0465, -0.046, 0.0243],
+  [0.0235, 0.038, -0.066, 0.0262],
+  [0.029, 0.004, -0.098, 0.028],
+  [0.041, -0.1, -0.165, 0.037],
+];
 
 /** Somebody's hand, on the player's sleeve: as much as they ever see of who's behind them. */
 export class Grip {
@@ -64,9 +80,9 @@ export class Grip {
   private readonly hand: TransformNode;
   private readonly flesh: Mesh;
   private readonly skin: StandardMaterial;
-  /** The hand as it's made, and which finger each point of it is on, and how much so. */
+  /** The hand as it's made, and which finger each point of it is on, what's under it in the middle of that, and how much so. */
   private readonly shape: Float32Array;
-  private readonly reach: { finger: number; out: number }[];
+  private readonly reach: { finger: number; inside: Vector3; out: number }[];
   private raised = 0;
   private pull = 0;
   private nextPull = 4;
@@ -83,31 +99,44 @@ export class Grip {
     this.hand = new TransformNode("grip-hand", scene);
     this.hand.parent = this.root;
     this.hand.rotation.y = FROM;
-    const material = (name: string) => {
+    this.hand.scaling.setAll(LARGER);
+    const material = (name: string, color: string, sheen: number) => {
       const mat = new StandardMaterial(name, scene);
-      mat.specularColor = Color3.Black();
+      mat.diffuseColor = Color3.FromHexString(color);
+      mat.specularColor = new Color3(sheen, sheen, sheen);
+      mat.specularPower = 16;
       return mat;
     };
-    this.skin = material("grip-skin");
-    const cloth = material("grip-cloth");
+    const cloth = material("grip-cloth", CLOTH, 0.02);
+    const wool = material("grip-wool", WOOL, 0);
+    cloth.bumpTexture = wool.bumpTexture = drawTexture(scene, "grip-weave", 128, 128, drawWeave);
+    // Clammy.
+    this.skin = material("grip-skin", "#ffffff", 0.05);
 
-    const sleeve = sculpt(scene, "grip-sleeve", sleeveField(), v(-0.28, -0.25, -0.3), v(0.34, 0.07, 0.27), 0.0115, (p) => tinted(CLOTH, 0.82 + 0.16 * lumps(p, 0.02) - 0.5 * creases(p) / DEEP));
-    const cuff = sculpt(scene, "grip-cuff", cuffField(), v(-0.03, -0.1, -0.2), v(0.09, 0.09, -0.02), 0.0046, (p) => tinted(WOOL, 0.8 + 0.35 * rib(p) + 0.12 * lumps(p, 0.012)));
     const { field, fingers } = handField();
-    this.flesh = sculpt(scene, "grip-skin", field, v(-0.055, 0.005, -0.085), v(0.07, 0.095, 0.065), 0.0033, (p) => skinAt(p, fingers));
+    const arm = bone(ARM);
+    const inCuff = bone(CUFF.slice(3));
+    const sleeve = sweep(scene, "grip-sleeve", doubled(smooth(ARM, 9)), v(0, 1, 0), { around: 40, density: 30, swell: creases, tint: (along, a) => 1 + 5 * Math.max(-0.12, Math.min(0.06, creases(along, a))) });
+    shaded(sleeve, (p) => field(fromHand(p)), 0.02, 0.75);
+    const cuff = sweep(scene, "grip-cuff", doubled(smooth(CUFF, 5)), v(1, 0, 0), { around: 68, density: 40, swell: (along, a) => 0.03 * share(along * 5) * rib(a) + 0.03 * Math.sin(a * 2 + along * 9) * along, tint: (along, a) => 0.85 + 0.3 * share(along * 5) * rib(a) });
+    this.flesh = sculpt(scene, "grip-skin", field, v(-0.047, 0.016, -0.078), v(0.054, 0.083, 0.062), 0.0024, (p) => skinAt(p, fingers));
+    shaded(this.flesh, (p) => Math.min(field(p), arm(toArm(p)), inCuff(p) + 0.006), 0.009, 0.85);
     this.shape = new Float32Array(this.flesh.getVerticesData(VertexBuffer.PositionKind)!);
+    const bones = FINGERS.map((_, i) => bonesOf(i));
     this.reach = Array.from({ length: this.shape.length / 3 }, (_, i) => {
       const p = Vector3.FromArray(this.shape, i * 3);
       const distances = fingers.map((f) => f(p));
+      const finger = distances.indexOf(Math.min(...distances));
       const t = share((p.z - KNUCKLES.z) / 0.014);
       // The thumb stays as it is.
-      const isThumb = p.x < -0.0245 && p.z < 0.024;
-      return { finger: distances.indexOf(Math.min(...distances)), out: isThumb ? 0 : t * t * (3 - 2 * t) };
+      const isThumb = p.x < -0.0225 && p.z < 0.024;
+      return { finger, inside: nearestOn(bones[finger], p), out: isThumb ? 0 : t * t * (3 - 2 * t) };
     });
 
     sleeve.parent = this.root;
     cuff.parent = this.flesh.parent = this.hand;
-    sleeve.material = cuff.material = cloth;
+    sleeve.material = cloth;
+    cuff.material = wool;
     this.flesh.material = this.skin;
     const meshes = [sleeve, cuff, this.flesh];
     for (const mesh of meshes) {
@@ -147,22 +176,25 @@ export class Grip {
     const shake = isLiving ? SHAKES : 0;
     const t = this.time;
     this.root.position.set(halfWidth * ACROSS + 0.4 * PULLS * this.pull, -halfHeight * this.visible.y + HEIGHT - DROP * (1 - this.raised) - PULLS * this.pull, DISTANCE - PULLS * this.pull);
-    this.hand.position.set(shake * (Math.sin(t * 31) + Math.sin(t * 19.3)), 0.6 * shake * Math.sin(t * 26.7), 0);
+    this.hand.position.set(shake * (Math.sin(t * 31) + Math.sin(t * 19.3)), 0.6 * shake * Math.sin(t * 26.7) - (LARGER - 1) * LIES, 0);
   }
 
   private close(to: number) {
     if (to === this.closed) return;
     this.closed = to;
     const positions = this.shape.slice();
-    for (const [i, { finger, out }] of this.reach.entries()) {
+    for (const [i, { finger, inside, out }] of this.reach.entries()) {
       if (out === 0) continue;
       // One after another.
       const own = out * share(to * 1.6 - finger * 0.2);
-      const [x] = FINGERS[finger];
+      const past = inside.z - KNUCKLES.z;
+      // Down to the bone, between its joints.
+      const atJoint = JOINTS.reduce((sum, at) => sum + Math.exp(-(((past - at * FINGERS[finger][1]) / 0.004) ** 2)), 0);
+      const thin = 1 - (1 - THINNER) * own * (1 - 0.8 * share(atJoint));
       const n = i * 3;
-      positions[n] = x + (positions[n] - x) * (1 - (1 - THINNER) * own) + 0.006 * own * (finger - 1.5);
-      positions[n + 1] += 0.2 * own * (positions[n + 1] - KNUCKLES.y);
-      positions[n + 2] = KNUCKLES.z + (positions[n + 2] - KNUCKLES.z) * (1 + (LONGER - 1) * own);
+      positions[n] = inside.x + (positions[n] - inside.x) * thin + 0.006 * own * (finger - 1.5);
+      positions[n + 1] = inside.y + (positions[n + 1] - inside.y) * thin + 0.5 * own * (inside.y - KNUCKLES.y);
+      positions[n + 2] = inside.z + (positions[n + 2] - inside.z) * thin + (LONGER - 1) * own * past;
     }
     const normals: number[] = [];
     VertexData.ComputeNormals(positions, this.flesh.getIndices()!, normals);
@@ -172,55 +204,74 @@ export class Grip {
   }
 }
 
-const tinted = ([r, g, b]: Shade, by: number): Shade => [r * by, g * by, b * by];
+/** As wide as deep. */
+const doubled = (points: Along[]): Along[] => points.map(([x, y, z, r]) => [x, y, z, r, r]);
+/** Where something of the hand's is on the arm, and the other way round. */
+const toArm = ({ x, y, z }: Vector3) => v(LARGER * (x * Math.cos(FROM) + z * Math.sin(FROM)), LIES + LARGER * (y - LIES), LARGER * (z * Math.cos(FROM) - x * Math.sin(FROM)));
+const fromHand = ({ x, y, z }: Vector3) => v((x * Math.cos(FROM) - z * Math.sin(FROM)) / LARGER, LIES + (y - LIES) / LARGER, (z * Math.cos(FROM) + x * Math.sin(FROM)) / LARGER);
 
-/** A child's: round, short-fingered and all of a piece, with nothing straight about it. */
+/** A finger's middle, from its knuckle. */
+function bonesOf(i: number) {
+  const [x, length, , splay] = FINGERS[i];
+  const knuckle = KNUCKLES.y - 0.0012 * Math.abs(i - 1.4);
+  return CURL.map((p, n) => v(x + (splay * n) / (CURL.length - 1), knuckle + p.y * length, KNUCKLES.z + p.z * length));
+}
+
+function nearestOn(points: Vector3[], p: Vector3) {
+  let best = points[0];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const along = points[i + 1].subtract(points[i]);
+    const on = points[i].add(along.scale(share(Vector3.Dot(p.subtract(points[i]), along) / along.lengthSquared())));
+    if (Vector3.DistanceSquared(on, p) < Vector3.DistanceSquared(best, p)) best = on;
+  }
+  return best;
+}
+
+/** A child's: small, thin-fingered and all of a piece, with nothing straight about it. */
 function handField() {
-  const knuckle = (i: number) => KNUCKLES.y - 0.0012 * Math.abs(i - 1.4);
-  const fingers = FINGERS.map(([x, length, thick, splay], i): Field => limb(CURL.map((p, n) => [v(x + (splay * n) / 3, knuckle(i) + p.y * length, KNUCKLES.z + p.z * length), thick * TAPERS[n]])));
-  const palm = FINGERS.map(([x, , thick], i) => limb([[WRIST, 0.0155], [v(x * 0.9 + 0.002, 0.056, -0.022), 0.0165], [v(x, knuckle(i), KNUCKLES.z), thick * 1.12]]));
-  const thumb = limb([[v(0.006, 0.05, -0.038), 0.0145], [v(-0.02, 0.0535, -0.03), 0.0122], [v(-0.035, 0.0535, -0.012), 0.0106], [v(-0.0385, 0.0465, 0.009), 0.0092]]);
-  const wrist = limb([[WRIST, 0.016], [v(0.026, 0.018, -0.09), 0.018]]);
-  const whole = blend([blend(fingers, 0.0035), blend([...palm, wrist, thumb], 0.014)], 0.009);
-  return { fingers, field: (p: Vector3) => whole(p) + 0.0007 * lumps(p, 0.011) };
+  const bones = FINGERS.map((_, i) => bonesOf(i));
+  const fingers = FINGERS.map(([, , thick], i) => bone(bones[i].map((p, n) => [...p.asArray(), thick * TAPERS[n]])));
+  const palm = FINGERS.map(([x, , thick], i) => bone([[...WRIST, 0.0125], [x * 0.85 + 0.003, 0.0545, -0.021, 0.0108], [...bones[i][0].subtractFromFloats(0, 0.001, 0.002).asArray(), thick * 1.12]]));
+  const thumb = bone(smooth(THUMB, 2));
+  const wrist = bone([[...WRIST, 0.0135], [0.026, 0.018, -0.09, 0.0145]]);
+  const whole = blend([blend(fingers, 0.0022), blend([...palm, wrist, thumb], 0.008)], 0.007);
+  return { fingers, field: (p: Vector3) => whole(p) + 0.0004 * lumps(p, 0.009) };
 }
 
-/** Pink where it's cold and where it's gripping, grubby in between. */
+/** Where each nail is, on the back of its last joint, and which way it points. */
+const NAILS = FINGERS.map(([x, length, , splay]) => {
+  const [a, b] = [CURL[5], CURL[6]];
+  const on = b.subtract(a).normalize();
+  return { at: v(x + splay, KNUCKLES.y + (a.y * 0.35 + b.y * 0.65) * length, KNUCKLES.z + (a.z * 0.35 + b.z * 0.65) * length).add(v(0, 0.0062 * on.z, -0.0062 * on.y)), on };
+});
+
+/** Raw at the knuckles and the fingertips, blue where the veins are, and dirty under the nails. */
 function skinAt(p: Vector3, fingers: Field[]): Shade {
-  const [nearest, next] = fingers.map((f) => f(p)).sort((a, b) => a - b);
+  const nearest = Math.min(...fingers.map((f) => f(p)));
   const past = p.z - KNUCKLES.z;
-  // Darker down between them.
-  const between = 1 - 0.42 * share(past / 0.02) * Math.max(0, 1 - next / 0.0075);
-  const grubby = 1 - 0.22 * Math.max(0, lumps(p.scale(1.4), 0.013) - 0.25);
-  const shade = between * grubby * (0.94 + 0.09 * lumps(p, 0.016));
-  const knuckle = nearest < 0.006 ? Math.exp(-((past / 0.008) ** 2)) : 0;
-  const pink = 0.2 * share((p.z - 0.03) / 0.014) + 0.14 * knuckle;
-  return [SKIN[0] * shade * (1 + pink), SKIN[1] * shade * (1 - 0.25 * pink), SKIN[2] * shade * (1 - 0.1 * pink)];
+  const grubby = 1 - 0.3 * Math.max(0, lumps(p.scale(1.4), 0.013) - 0.2);
+  const shade = grubby * (0.95 + 0.08 * lumps(p, 0.016));
+  const raw = (at: number, spread: number) => (nearest < 0.006 ? Math.exp(-(((past - at) / spread) ** 2)) : 0);
+  const pink = 0.55 * share((past - 0.033) / 0.012) + 0.4 * raw(0.001, 0.006) + 0.45 * raw(JOINTS[0], 0.005);
+  const blue = past < 0 ? 0.3 * share(1 - Math.abs(Math.sin(p.x * 210 + 14 * p.z + 1.1 * lumps(p, 0.02))) / 0.24) : 0.12;
+  let [r, g, b] = [SKIN[0] * (1 + 0.12 * pink - 0.35 * blue), SKIN[1] * (1 - 0.42 * pink - 0.12 * blue), SKIN[2] * (1 - 0.38 * pink + 0.05 * blue)];
+  for (const { at, on } of NAILS) {
+    const away = p.subtract(at);
+    const along = Vector3.Dot(away, on);
+    const aside = away.subtract(on.scale(along)).length();
+    const out = Math.hypot(along / 0.0058, aside / 0.0048);
+    if (out < 1) [r, g, b] = out < 0.72 ? [0.2, 0.185, 0.19] : along > 0.002 ? [0.05, 0.04, 0.034] : [0.15, 0.105, 0.1];
+  }
+  return [r * shade, g * shade, b * shade];
 }
 
-/** Creased toward where it's held. */
-function sleeveField(): Field {
-  const arm = limb(ARM);
-  return (p) => arm(p) + creases(p) + 0.0022 * lumps(p, 0.035);
+/** The sleeve is bunched toward where it's held, and hangs in long folds away from there. */
+function creases(along: number, a: number) {
+  const held = Math.exp(-(((along - 0.55) / 0.11) ** 2));
+  const bunched = Math.sin(along * 95 + 2.4 * Math.sin(a * 2 + 0.7) + 1.4 * Math.sin(a * 3)) * 0.075 * held;
+  const hung = 0.05 * Math.sin(along * 24 + 2.1 * Math.sin(a + 0.5)) + 0.024 * Math.sin(a * 4 + along * 13) + 0.014 * Math.sin(a * 7 - along * 31);
+  return bunched + hung - 0.02 * held;
 }
-
-const DEEP = 0.0062;
-function creases(p: Vector3) {
-  const held = Math.exp(-((p.x - 0.005) ** 2 + (p.z - 0.005) ** 2) / 0.009);
-  return Math.sin(p.x * 88 + p.z * 58 + 3 * lumps(p, 0.05)) * (0.0022 + (DEEP - 0.0022) * held);
-}
-
-function cuffField(): Field {
-  const inside = limb([[CUFF[0], 0.0245], [CUFF[1], 0.0275], [CUFF[2], 0.029], [CUFF[3], 0.037]]);
-  return (p) => inside(p) - 0.0015 * rib(p) + 0.0012 * lumps(p, 0.02);
-}
-
-const ALONG = CUFF[2].subtract(CUFF[0]).normalize();
-const SIDE = Vector3.Cross(ALONG, Vector3.Up()).normalize();
-const OVER = Vector3.Cross(SIDE, ALONG);
 
 /** Knitted lengthways, -1 to 1. */
-function rib(p: Vector3) {
-  const from = p.subtract(CUFF[0]);
-  return Math.sin(Math.atan2(Vector3.Dot(from, SIDE), Vector3.Dot(from, OVER)) * 17 + 0.5 * lumps(p, 0.02));
-}
+const rib = (a: number) => Math.sin(a * 17);

@@ -9,9 +9,8 @@ export const MAX_MISTAKES = 3;
 /** How much has to be new before it's worth playing, and how many of the player's own lines are played at once. */
 const ENOUGH_NEW = 3;
 const NOTES_AT_ONCE = 3;
-/** How many at the end. One fewer for each call caught by then, but never none. */
-const NOTES_AT_END = 5;
-const FEWEST_AT_END = 2;
+/** How many lines are played at the end. */
+const AT_END = 2;
 /** Seconds within which one of the player's lines shows that they weren't where a call came from. */
 const ALIBI = 60;
 
@@ -42,10 +41,8 @@ export class Log {
   learned = false;
   /** What they found out for themselves, and told dispatch. */
   readonly witnessed = new Set<Piece>();
-  /** Who they say was still in there. Null if they couldn't. */
+  /** Whether they say somebody alive was still in there. Null if they couldn't. */
   verdict: Verdict | null = null;
-  /** What they put their name to at the end, and it wasn't so. */
-  readonly wrong = new Map<Piece, string>();
   private filed = new Map<Entry | Call, LogLine>();
 
   constructor(private world: World) {}
@@ -110,11 +107,12 @@ export class Log {
     return chosen;
   }
 
-  /** What's still on it at the end, for one last hearing. Mostly what they've already heard. */
-  takeRest() {
+  /** The end of it: the last thing that was said for them and is still on there, if there's any, and something of theirs. */
+  takeLast() {
     this.sync();
-    const notes = Math.max(FEWEST_AT_END, NOTES_AT_END - this.caught.length);
-    return this.choose(this.lines.filter((l) => !l.struck), notes);
+    const left = this.lines.filter((l) => !l.struck);
+    const call = left.filter((l) => l.call).at(-1);
+    return this.choose(left.filter((l) => !l.call || l === call), call ? AT_END - 1 : AT_END);
   }
 
   /** Every call, and the player's lines that stood out most, of as many kinds as there are. */

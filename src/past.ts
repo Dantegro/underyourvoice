@@ -217,19 +217,6 @@ export function established(past: Past, piece: "who" | "what" | "where") {
   return { who: whose(past)[past.household], what: SAID[past.happening], where: `the ${past.place.name}` }[piece];
 }
 
-/** What the player could say it was: what it was, what's over, and something it never was. */
-export function guesses(past: Past, rooms: Room[]): Record<"who" | "what" | "where", { text: string; isRight: boolean }[]> {
-  const { other, third } = past;
-  const asked = (right: string, ...wrong: string[]) => shuffled([{ text: right, isRight: true }, ...[...new Set(wrong)].filter((w) => w !== right).map((text) => ({ text, isRight: false }))]);
-  const neither = pick(ANY.filter((h) => h !== past.happening && h !== other.happening));
-  const elsewhere = pick(rooms.filter((r) => r !== past.place && r !== other.place && !PASSAGES.includes(r.name)));
-  return {
-    who: asked(whose(past)[past.household], whose(past)[other.household], whose(past)[third.household]),
-    what: asked(SAID[past.happening], SAID[other.happening], SAID[neither]),
-    where: asked(`the ${past.place.name}`, `the ${other.place.name}`, `the ${elsewhere.name}`),
-  };
-}
-
 /** Other rooms next to its favorite, or across a hall from it. */
 function closeTo(ghost: Ghost) {
   const { house } = ghost.world;

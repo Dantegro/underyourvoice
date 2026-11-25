@@ -20,8 +20,7 @@ export class CaseFile {
     private element: HTMLElement,
     private number: string,
   ) {
-    controls.onPress.add(({ control, down, index }) => {
-      if (control === "choose" && down && this.isOpen && !world.walkie.isInHand) return world.snapshots.show(index);
+    controls.onPress.add(({ control, down }) => {
       if (control !== "file" || !down || !world.player.isActive || world.player.isOut || world.walkie.isSignedOff) return;
       if (element.hidden) this.open();
       else this.close();
@@ -33,17 +32,13 @@ export class CaseFile {
   }
 
   close() {
-    if (this.isOpen) this.world.snapshots.putAway();
     this.element.hidden = true;
-    // The pictures are taken back out of it.
-    this.element.replaceChildren();
   }
 
   private open() {
-    const { calling, audio, finds, player, snapshots } = this.world;
+    const { calling, audio, finds, player } = this.world;
     finds.putDown();
     calling.close();
-    snapshots.putAway();
     audio.paper(player.position);
     this.element.hidden = false;
     this.render();
@@ -55,8 +50,18 @@ export class CaseFile {
     if (player.isOut || player.hiding || finds.isReading || calling.isOpen || this.world.walkie.isSignedOff) this.close();
   }
 
+  /** What there is to do now, as they know it. */
+  private goal() {
+    const { child, leading, log, reading, walkie } = this.world;
+    if (leading.isLeading) return "Somebody has hold of your coat. Walk them to the front door.";
+    if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
+    if (walkie.hasToldEnd) return "Two things happened in this house, and one isn't over. Find out which. Take something that was theirs to the room it happened in, and have dispatch read it out there.";
+    if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
+    return "The Lane house. Is anybody alive in there? Bring them out, and sign for nothing you didn't say.";
+  }
+
   private render() {
-    const { calling, finds, clock, hold, keepsakes, leading, log, past, reading, recorder, snapshots, testimony, walkie } = this.world;
+    const { calling, finds, clock, hold, keepsakes, log, past, recorder, testimony, walkie } = this.world;
     log.sync();
     const add = (tag: string, text: string, className = "") => {
       const child = document.createElement(tag);
@@ -69,10 +74,10 @@ export class CaseFile {
     this.element.classList.remove("full");
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
-    add("p", leading.isLeading ? "Somebody has hold of your coat. Walk them to the front door." : reading.isDone ? "It's been read out, and it's over. Come out by the front door." : log.missing.length > 0 ? "The Lane house. Find out who's in there: nobody, somebody, or something else. Say so when you come out, and sign for nothing you didn't say." : `That's all of it. Come out, or take something of theirs to the ${past.place.name} and have dispatch read it out.`, "goal");
-    if (calling.heard.length > 0) add("h3", "Who's in there");
+    add("p", this.goal(), "goal");
+    if (calling.heard.length > 0) add("h3", "Voices");
     for (const { time, text } of calling.heard) add("p", `${clock.timeOfNight(time)}. ${text}`, "told");
-    add("h3", "If it's something else");
+    add("h3", "What it is");
     for (const piece of PIECES) {
       const row = add("div", "", "piece");
       const name = document.createElement("span");
@@ -91,10 +96,6 @@ export class CaseFile {
     for (const { gist } of kept) add("p", gist);
     if (recorder.wordsHeard.length > 0) add("h3", "On the recorder");
     for (const words of recorder.wordsHeard) add("p", words, "told");
-    if (snapshots.prints.length > 0) {
-      add("h3", `Pictures. [1${snapshots.prints.length > 1 ? ` to ${snapshots.prints.length}` : ""}] Look at one`);
-      add("div", "", "pictures").append(...snapshots.prints.map((p) => p.canvas));
-    }
     if (walkie.told.length > 0) add("h3", "From dispatch's file");
     for (const line of walkie.told) add("p", line, "told");
     if (hold.stage >= 2 && finds.found.length > 0 && Math.random() < NOT_THEIRS) {

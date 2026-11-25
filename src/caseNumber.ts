@@ -1,9 +1,9 @@
-import { isDue, occupantsOf } from "./occupants";
+import { hasChildOf, isDue } from "./occupants";
 
 const real = Math.random;
 const LOWEST = 10000;
 const HIGHEST = 99999;
-/** The part of it that says who's in the house. */
+/** The part of it that says whether there's a child. */
 const OCCUPANTS = 8;
 
 /** The number this visit's house, ghost and past are made up from: the same number makes the same ones. `?case=` asks for one. */
@@ -12,15 +12,15 @@ export const caseNumber = (() => {
   if (Number.isInteger(asked) && asked >= LOWEST && asked <= HIGHEST) return asked;
   const any = () => LOWEST + Math.floor(real() * (HIGHEST - LOWEST + 1));
   let number = any();
-  while (!isDue(occupantsIn(number))) number = any();
+  while (!isDue(childIn(number))) number = any();
   return number;
 })();
 
-/** Who's in the house this visit. */
-export const occupants = occupantsIn(caseNumber);
+/** There's somebody alive in the house this visit, hiding. Never announced. */
+export const hasChild = childIn(caseNumber);
 
-function occupantsIn(number: number) {
-  return occupantsOf(rollOf(seedOf(OCCUPANTS, number))());
+function childIn(number: number) {
+  return hasChildOf(rollOf(seedOf(OCCUPANTS, number))());
 }
 
 /** What's random just now comes from the case number, so nothing kept in the browser may decide it. */

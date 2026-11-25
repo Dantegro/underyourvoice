@@ -10,7 +10,7 @@ import type { Room } from "./house";
 import { Delivery, speakingTime } from "./nerves";
 import type { LogLine } from "./log";
 import type { Entry } from "./notebook";
-import { imitationOf, SECOND_THUMP, sentence, Tape, type Imitation } from "./tape";
+import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation } from "./tape";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -141,9 +141,21 @@ const SOOTHING = 1.22;
 
 /** Dispatch only calls when nothing has been noted for this long. */
 const CALM_AFTER = 8;
+/** Seconds after the first catch that they say how it's ended, and how far it has to pass for the player for them to say so. */
+const TELLS_AFTER = 9;
+const UNSURE_ABOVE = [0.6, 0.95];
+/** Seconds between their saying so and saying so again, and from that until they'd believe anything. */
+const UNSURE_AGAIN = 80;
+const BELIEVES_AFTER = 100;
 const MAX_ORDERS = 2;
 const ORDER_CHANCE = 0.35;
 const ANSWER_WITHIN = 20;
+/** How many calls there are to choose from at once. */
+const MOST_CALLS = 3;
+/** How unevenly dispatch talks, calm. */
+const DISPATCH_UNEVEN = 0.32;
+/** Letters of what's said on screen at once, about two lines. */
+const MOST_SHOWN = 110;
 const RECENT = 100;
 const MAX_ANSWERS = 2;
 
@@ -153,8 +165,6 @@ interface Choice {
   say(): string;
   /** Dispatch may want to hear that it's really them first. Not for what a frightened player needs. */
   wantsProof?: boolean;
-  /** Can't be chosen right now. */
-  disabled?: boolean;
   /** Called if the message gets through. */
   send(): void;
 }
@@ -320,6 +330,14 @@ export class Walkie {
   /** Dispatch's opening words haven't finished, which is the only part that can be hurried. */
   isOpening = true;
   private ordersGiven = 0;
+  /** They've been told how it can be ended, and when they will be. */
+  hasToldEnd = false;
+  private tellsAt = 0;
+  /** How far dispatch has let on that they no longer know who they're talking to. */
+  private saidUnsure = 0;
+  private unsureAt = -Infinity;
+  /** They said so last with the radio off, to nobody. */
+  private isUnsureUnheard = false;
 
   constructor(
     private world: World,
@@ -423,10 +441,12 @@ export class Walkie {
         const why = moved > LISTEN_FOR * MAX_MOVING ? "moving" : isRacing ? "racing" : isNear ? "two" : null;
         this.isUnsure = why !== null;
         if (why) {
-          claim.failed();
           return this.receive({ line: dispatch.cantBeSure(why), softly: true });
         }
         claim.proven();
+        // They'd have to say it again before they'd believe anybody else.
+        this.saidUnsure = Math.min(this.saidUnsure, 1);
+        this.isUnsureUnheard = false;
         this.sureUntil = this.now + SURE_FOR;
         this.receive({ line: dispatch.itsYou(bpm), softly: true, ended: proven });
       }, isNear ? imitationOf(testimony.heartKnown) : null);
@@ -455,6 +475,7 @@ export class Walkie {
     this.updateOff(dt);
     this.updateWondering();
     this.updateOrder(dt);
+    this.updateTelling();
     this.tape?.update();
     if (this.now >= this.nextContact && this.isCalm && !this.signedOff) {
       // There's nothing to ask about until they've gone in.
@@ -537,6 +558,13 @@ export class Walkie {
     });
   }
 
+  /** It has been switched off for them. */
+  beOff() {
+    if (this.isOff) return;
+    this.isOff = true;
+    this.switchOff();
+  }
+
   private switchOff() {
     this.callId++;
     if (this.speech && !this.speech.reply.inHouse) this.cutOff(this.speech);
@@ -563,6 +591,11 @@ export class Walkie {
     if (!this.isOff) return;
     const { claim, player } = this.world;
     claim.wentSilent(dt);
+    if (this.howUnsure > this.saidUnsure && !this.isAway && !claim.isOpen && this.now >= this.unsureAt + UNSURE_AGAIN) {
+      this.saidUnsure++;
+      this.unsureAt = this.now;
+      this.isUnsureUnheard = true;
+    }
     if (this.now < this.nextAnswer || this.isBusy || this.isAway || claim.isOpen || this.now < this.impostorUntil || !this.ghost.canAnswerForThem) return;
     this.nextAnswer = this.now + between(ANSWERS_AGAIN);
     this.hasAnswered = true;
@@ -645,8 +678,8 @@ export class Walkie {
     this.choices = this.isBusy ? [] : this.available();
     const { isOpen } = this.world.claim;
     const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
-    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
-    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label), (i) => this.choices[i].disabled ?? false);
+    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : this.choices.length > 0 ? "Ask dispatch to..." : "Nothing to ask for just now";
+    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label));
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
     const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\n${controls.label("radio")}  Put away`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
@@ -668,7 +701,7 @@ export class Walkie {
     }
     if (this.world.claim.isOpen) return [...choices, this.contest()];
     if (this.isAway) return [this.callAnyway()];
-    return [...choices, ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls())];
+    return [...choices, ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls().slice(0, MOST_CALLS))];
   }
 
   /** To dispatch they're on their way out, so this is all they can call about. */
@@ -742,73 +775,79 @@ export class Walkie {
     return this.world.heart.isScared && this.now >= this.companyReady ? [this.company()] : [];
   }
 
+  /** Only what would do something now: whatever's pressing, somebody to listen or to stay, and something to hear. */
   private calls(): Choice[] {
-    const wait = (ready: number) => (this.now < ready ? ` (${Math.ceil(ready - this.now)}s)` : "");
-    const clueLeft = this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount);
-    const { log } = this.world;
-    const { hasNew } = log;
-    return [
-      {
-        label: `listen in${wait(this.listenReady)}`,
-        wantsProof: true,
-        say: () =>
-          this.speak(
-            "ask listen",
-            [
-              "Holding the mic open. Tell me what you pick up.",
-              "Dispatch, listen in for a second. Is it just me in here?",
-              "Can you hear anything on your end?",
-              "I'm keying the mic. Anything besides me?",
-              "Tell me that's nothing.",
-            ],
-            ["Dispatch. Listen. Please.", "Is there someone in here with me?", "Listen. Just listen.", "Tell me it's not close."],
-          ),
-        disabled: this.now < this.listenReady,
-        send: () => this.listen(),
-      },
-      {
-        label: `check the file${clueLeft ? "" : " (nothing new)"}`,
-        wantsProof: true,
-        say: () =>
-          this.speak(
-            "ask file",
-            [
-              "What have you got on this address?",
-              "Pull the file on this house for me.",
-              "Anyone call about this place before?",
-              "Dispatch, what's the history here?",
-              "Who used to live here?",
-            ],
-            ["What is this place?", "The file. What's in the file?", "What happened in here?"],
-          ),
-        disabled: !clueLeft,
-        send: () => {
-          const index = this.cluesTold;
-          // Only used up once it's actually heard.
-          const line = this.dispatch.clue(index);
-          const heard = () => {
-            this.cluesTold = index + 1;
-            this.told.push(line);
-          };
-          this.receive({ line, heard });
-        },
-      },
-      this.company(wait(this.companyReady)),
-      {
-        label: `play my log${log.isClosed ? " (won't listen)" : hasNew ? wait(this.logReady) : " (nothing new)"}`,
-        say: () => this.speak("ask log", ["Play me my log.", "What have you got from me so far?", "Run my log back.", "Let me hear what I've called in."], ["Play it back. All of it.", "What have I been saying? Play it."]),
-        disabled: log.isClosed || !hasNew || this.now < this.logReady,
-        send: () => this.playLog(),
-      },
-      ...this.situational(),
-    ];
+    const { claim, heart, log } = this.world;
+    const isScared = heart.isScared || heart.nerves > 0.5;
+    const canCompany = this.now >= this.companyReady;
+    const choices = this.situational();
+    if (claim.level > UNSURE_ABOVE[0] && this.now > this.sureUntil) choices.push(this.prove());
+    if (isScared && canCompany) choices.push(this.company());
+    else if (this.now >= this.listenReady) choices.push(this.listenIn());
+    if (!log.isClosed && log.hasNew && this.now >= this.logReady) choices.push(this.myLog());
+    else if (this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount)) choices.push(this.checkFile());
+    if (choices.length < MOST_CALLS) choices.push(...this.lookUp());
+    return choices.length > 0 || !canCompany ? choices : [this.company()];
   }
 
-  private company(wait = ""): Choice {
+  private listenIn(): Choice {
     return {
-      label: `stay on the line${wait}`,
+      label: "listen in",
+      wantsProof: true,
+      say: () =>
+        this.speak(
+          "ask listen",
+          ["Holding the mic open. Tell me what you pick up.", "Dispatch, listen in for a second. Is it just me in here?", "Can you hear anything on your end?", "I'm keying the mic. Anything besides me?", "Tell me that's nothing."],
+          ["Dispatch. Listen. Please.", "Is there someone in here with me?", "Listen. Just listen.", "Tell me it's not close."],
+        ),
+      send: () => this.listen(),
+    };
+  }
+
+  private checkFile(): Choice {
+    return {
+      label: "check the file",
+      wantsProof: true,
+      say: () =>
+        this.speak(
+          "ask file",
+          ["What have you got on this address?", "Pull the file on this house for me.", "Anyone call about this place before?", "Dispatch, what's the history here?", "Who used to live here?"],
+          ["What is this place?", "The file. What's in the file?", "What happened in here?"],
+        ),
+      send: () => {
+        const index = this.cluesTold;
+        // Only used up once it's actually heard.
+        const line = this.dispatch.clue(index);
+        const heard = () => {
+          this.cluesTold = index + 1;
+          this.told.push(line);
+        };
+        this.receive({ line, heard });
+      },
+    };
+  }
+
+  private myLog(): Choice {
+    return {
+      label: "play my log",
+      say: () => this.speak("ask log", ["Play me my log.", "What have you got from me so far?", "Run my log back.", "Let me hear what I've called in."], ["Play it back. All of it.", "What have I been saying? Play it."]),
+      send: () => this.playLog(),
+    };
+  }
+
+  /** Dispatch is no longer sure, and they can settle it. */
+  private prove(): Choice {
+    return {
+      label: "let them hear it's me",
+      say: () => this.speak("prove", ["It's me. Listen, if you don't believe it.", "Open the mic. That's me. Count it.", "I'm standing still. Tell me whose that is."], ["It's me. It's me. Listen.", "That's my heart. That's mine."]),
+      send: () => this.challenge(() => {}),
+    };
+  }
+
+  private company(): Choice {
+    return {
+      label: "stay on the line",
       say: () => this.speak("ask company", ["Stay on the line with me.", "Keep talking to me, would you?", "Don't hang up. Just stay on.", "I could use the company, dispatch."], ["Don't go. Stay on.", "Talk to me. Anything.", "Please. Just keep talking."]),
-      disabled: this.now < this.companyReady,
       send: () => this.keepCompany(),
     };
   }
@@ -816,7 +855,7 @@ export class Walkie {
   /** One more call, for whatever is going on. The most pressing that fits, or none. */
   private situational(): Choice[] {
     const { world, ghost, dispatch } = this;
-    const { player, heart, rooms, notebook } = world;
+    const { heart, rooms, notebook } = world;
 
     if (this.now < ghost.holdingExitUntil && ghost.holdingExitUntil !== this.talkedDownFrom) {
       return [
@@ -910,15 +949,19 @@ export class Walkie {
       ];
     }
 
-    const { room } = player;
-    if (!world.isIndoors(player.position) || this.now - (this.askedAbout.get(room) ?? -Infinity) < ASK_AGAIN) return [];
-    const wait = this.now < this.roomReady ? ` (${Math.ceil(this.roomReady - this.now)}s)` : "";
+    return [];
+  }
+
+  /** Something about the room they're in. */
+  private lookUp(): Choice[] {
+    const { world, ghost, dispatch } = this;
+    const { room } = world.player;
+    if (!world.isIndoors(world.player.position) || this.now < this.roomReady || this.now - (this.askedAbout.get(room) ?? -Infinity) < ASK_AGAIN) return [];
     return [
       {
-        label: `look up the ${room.name}${wait}`,
+        label: `look up the ${room.name}`,
         wantsProof: true,
         say: () => this.speak("ask room", [`I'm in the ${room.name}. Anything on it?`, `What about the ${room.name}?`, `Tell me about the ${room.name}.`], [`The ${room.name}. Is it safe?`, `I'm in the ${room.name}. Should I be?`, `The ${room.name}. Quick.`]),
-        disabled: this.now < this.roomReady,
         send: () => {
           const { line, warning } = dispatch.aboutRoom(room);
           // Can be asked again at once if the answer is lost.
@@ -985,7 +1028,7 @@ export class Walkie {
 
   private choose(index: number) {
     const choice = this.choices[index];
-    if (!choice || choice.disabled || this.isBusy) return;
+    if (!choice || this.isBusy) return;
     const { audio, clock, player } = this.world;
     this.toggle();
     if (this.speech?.reply.impostor) {
@@ -1285,9 +1328,7 @@ export class Walkie {
 
   /** The log is read back to somebody who has never asked for it. */
   teach(lines: LogLine[], done: (caught: number) => void, isFirst = true) {
-    const label = controls.label("radio");
-    const panel = `Dispatch is reading your log back\n\nYour heart is under every line you said.\n\n${label}  I never said that\n1  Hang up`;
-    const play = () => this.playLog(lines, this.dispatch.lessonHow(isFirst), panel, done);
+    const play = () => this.playLog(lines, this.dispatch.lessonHow(isFirst), "always", done);
     if (!isFirst) return play();
     this.inCall = true;
     this.receive({ line: this.dispatch.lesson(), ended: play });
@@ -1357,11 +1398,14 @@ export class Walkie {
     if (this.menu.textContent !== text) this.menu.textContent = text;
   }
 
-  private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), panel = `Dispatch is playing your log\n\n${controls.label("radio")}  That's not right\n1  Hang up`, after?: (caught: number) => void) {
+  private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), hearts: Hearts = "once", after?: (caught: number) => void) {
     const { log, clock } = this.world;
     const caught = log.caught.length;
+    const says = `${controls.label("radio")}  I never said that`;
+    const panel = (canCheck: boolean) => `Your log\n\n${says}${canCheck ? "\n1  Take the voice off it (once)" : ""}\n2  Hang up`;
     const tape: Tape = new Tape(this.world, this, log, lines, {
-      panel,
+      hearts,
+      panel: hearts === "always" ? () => `Your log\n\nYour heart is under every line you said.\n\n${says}\n2  Hang up` : panel,
       caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
       done: () => {
         this.closeLog();
@@ -1371,6 +1415,7 @@ export class Walkie {
           clock.after(CHECK_PAUSE, () => this.signedOff || this.confide());
         };
         if (after) return after(log.caught.length - caught);
+        if (log.missing.length === 0) this.hasToldEnd = true;
         this.receive({ line: this.dispatch.afterLog(), ended });
       },
     });
@@ -1380,7 +1425,7 @@ export class Walkie {
       this.closeLog();
       this.world.audio.squelch();
     };
-    this.takeKeys({ object: () => tape.object(), choose: (i) => void (i === 0 && hangUp()) });
+    this.takeKeys({ object: () => tape.object(), choose: (i) => (i === 0 ? tape.check() : i === 1 ? hangUp() : undefined) });
     tape.begin(intro);
   }
 
@@ -1534,6 +1579,37 @@ export class Walkie {
     return true;
   }
 
+  /** What they'd say without being asked, at a quiet moment: how it's ended, once it's been caught, and that they're no longer sure. */
+  private updateTelling() {
+    const { log, player } = this.world;
+    if (player.enteredAt === null || this.signedOff || !this.isCalm || !this.canSend || this.isAsked || !this.world.isIndoors(player.position)) return;
+    if (!this.hasToldEnd && log.known.length > 0) {
+      if (this.now < this.tellsAt) return;
+      if (this.tellsAt === 0) return void (this.tellsAt = this.now + TELLS_AFTER);
+      return this.receive({ line: this.dispatch.canEnd(), linger: 2.5, heard: () => (this.hasToldEnd = true) });
+    }
+    // One at a time, however far it's gone meanwhile. What nobody heard is said again, and at once.
+    const next = this.isUnsureUnheard ? this.saidUnsure : this.saidUnsure + 1;
+    if (this.howUnsure < next || (!this.isUnsureUnheard && this.now < this.unsureAt + UNSURE_AGAIN)) return;
+    const heard = () => {
+      this.saidUnsure = next;
+      this.unsureAt = this.now;
+      this.isUnsureUnheard = false;
+    };
+    this.receive({ line: `${CALL_SIGN}. ${this.dispatch.unsure(next)}`, linger: 1.5, heard });
+  }
+
+  /** How far the claim has got with them, 0 to 2. */
+  private get howUnsure() {
+    const { level } = this.world.claim;
+    return UNSURE_ABOVE.filter((above) => level > above).length;
+  }
+
+  /** They've said twice that they don't know who it is, and nobody has put them right. With the radio on, it has to have been heard. */
+  get wouldBelieve() {
+    return this.saidUnsure > 1 && this.now > this.unsureAt + BELIEVES_AFTER && (this.isOff || !this.isUnsureUnheard);
+  }
+
   private updateOrder(dt: number) {
     if (!this.order) return;
     if (!this.orderDone) this.orderDone = this.order.check(dt);
@@ -1567,7 +1643,14 @@ export class Walkie {
       this.lastSpoke = this.now;
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
-    const cutStatic = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
+    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
+    // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.
+    const isDispatch = !inHouse && !reply.speaker && interference < CANT_HEAR;
+    const voice = isDispatch ? audio.dispatchVoice(reply.line, duration, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease) : () => {};
+    const cutStatic = () => {
+      noise();
+      voice();
+    };
     if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration, reply.line);
     if (reply.from) audio.smallVoice(reply.from, duration, reply.line, reply.isLiving ?? false);
     // The ghost doesn't come to its own voice.
@@ -1613,12 +1696,17 @@ export class Walkie {
   }
 
   private put(speaker: string, said: string, toCome: string) {
-    const shown = `${speaker}: ${said}`;
-    if (this.line.firstChild?.textContent === shown) return;
+    // A sentence or two at a time, however long it is.
+    const { from, to } = partOf(said + toCome, said.length);
+    const key = `${speaker}${from} ${said}`;
+    if (this.line.dataset.key === key && this.line.firstChild) return;
+    this.line.dataset.key = key;
+    const name = document.createElement("b");
+    name.textContent = `${speaker}:`;
     const rest = document.createElement("span");
     rest.style.visibility = "hidden";
-    rest.textContent = toCome;
-    this.line.replaceChildren(shown, rest);
+    rest.textContent = (said + toCome).slice(Math.max(from, said.length), to);
+    this.line.replaceChildren(name, said.slice(from, to), rest);
   }
 
   /** Dispatch stops in the middle of a sentence. */
@@ -1642,8 +1730,23 @@ export class Walkie {
 }
 
 /** Choices as they're listed, with the key for each. */
-function numbered(labels: string[], isOff: (i: number) => boolean = () => false) {
-  return labels.map((label, i) => `${isOff(i) ? "-" : i + 1}  ${label}`).join("\n");
+function numbered(labels: string[]) {
+  return labels.map((label, i) => `${i + 1}  ${label}`).join("\n");
+}
+
+/** The sentences of it to show, by how much has been said: as many as come to `MOST_SHOWN`, and where they start and end. */
+function partOf(text: string, saidTo: number) {
+  let from = 0;
+  let to = 0;
+  // Every letter has to be in one or another, or the end of it is never shown.
+  for (const [sentence] of text.matchAll(/\.*[^.?!]+[.?!]*["']?\s*|[.?!]+["']?\s*/g)) {
+    if (to > from && to - from + sentence.length > MOST_SHOWN) {
+      if (saidTo <= to) break;
+      from = to;
+    }
+    to += sentence.length;
+  }
+  return { from, to: Math.max(to, from) };
 }
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);

@@ -2,15 +2,16 @@ import { Vector3 } from "./babylon";
 import { ALL, CROOKED, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
-import type { Room } from "./house";
+import { PASSAGES, type Room } from "./house";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
 /** Seconds between one line and the next, and that they can be out of the room before it's broken off. */
 const GAP = 1.7;
 const STEPS_OUT = 2.2;
-/** Seconds before it can be tried again. */
-const AGAIN = 45;
+/** Seconds before it can be tried again, and from going wrong until it comes looking. */
+const AGAIN = 60;
+const COMES_IN = 7;
 /** How near it stands, from one line to the next, and how much each frightens them. */
 const NEARER = [5, 3.1, 2.1, 1.35, 0.95];
 const FRIGHTENS = 0.28;
@@ -77,8 +78,9 @@ class Audience implements Glimpse {
 }
 
 /**
- * The end of it, for somebody who has found out all of it: stand where it happened, and have dispatch read it out. It comes to
- * listen, and nearer with every line. They have to stay, and stay calm. Never offered, only there to be asked for.
+ * The end of it: stand where it happened, with something of theirs, and have dispatch read it out. It comes to listen, and nearer
+ * with every line. They have to stay, and stay calm. Which room and whose thing is for them to have worked out: anything else
+ * starts as well, and goes wrong.
  */
 export class Reading {
   isDone = false;
@@ -90,34 +92,39 @@ export class Reading {
   private ready = 0;
   private audience: Audience | null = null;
   private last = Vector3.Zero();
-  /** What they've brought belonged to the others. */
-  private isNotTheirs = false;
+  /** Where it's being read. */
+  private place: Room;
+  /** It's the wrong room, or somebody else's thing. */
+  private isWrong = false;
 
   constructor(
     private world: World,
     private ghost: Ghost,
     private figure: Figure,
-  ) {}
+  ) {
+    this.place = world.past.place;
+  }
 
   get isOn() {
     return this.at >= 0;
   }
 
-  /** They have all of it, and they're standing where it was. */
+  /** They've been told how, and they have something of somebody's with them. */
   get isOffered() {
-    const { claim, clock, log, past, player } = this.world;
-    return !this.isDone && !this.isOn && log.missing.length === 0 && player.room === past.place && clock.time > this.ready && !this.ghost.isShowing && !claim.isOpen;
+    const { claim, clock, keepsakes, player, walkie } = this.world;
+    const { room } = player;
+    if (this.isDone || this.isOn || !walkie.hasToldEnd || clock.time < this.ready || this.ghost.isShowing || claim.isOpen) return false;
+    return this.world.isIndoors(player.position) && !PASSAGES.includes(room.name) && keepsakes.all.some((k) => k.isFound && k.isAt(room));
   }
 
   begin() {
-    const { keepsakes, past, walkie } = this.world;
-    const isOwn = keepsakes.own.isAt(past.place);
-    this.isNotTheirs = !isOwn && keepsakes.other.isAt(past.place);
-    if (!isOwn && !this.isNotTheirs) return walkie.say({ line: vary("reading needs", ["Not like that. It wants something to come to. Something of theirs, in there with you. Then ask me.", "I've read this to an empty room before. Find something that was theirs, and take it in there."]), linger: 1.5 });
+    const { keepsakes, past, player, walkie } = this.world;
+    this.place = player.room;
+    this.isWrong = this.place !== past.place || !keepsakes.own.isAt(this.place);
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.
     const said = told.slice(0, -1);
-    this.lines = [
+    this.lines = this.isWrong ? [`This is for the record. The Lane house, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : [
       `This is for the record. ${said[0]}`,
       ...said.slice(1),
       "It was seen. It was written down, and nobody has put their own name to it.",
@@ -134,8 +141,8 @@ export class Reading {
 
   /** The lamp goes, and it's across the room. */
   private arrive() {
-    const { audio, clock, past, player, visibility } = this.world;
-    const { place } = past;
+    const { audio, clock, player, visibility } = this.world;
+    const { place } = this;
     if (place.lit) {
       place.flicker.start(0.8);
       clock.after(0.8, () => {
@@ -156,10 +163,10 @@ export class Reading {
   }
 
   private far() {
-    const { past, player } = this.world;
-    let best = past.place.randomPoint();
+    const { player } = this.world;
+    let best = this.place.randomPoint();
     for (let i = 0; i < 30; i++) {
-      const p = past.place.randomPoint();
+      const p = this.place.randomPoint();
       if (!player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) continue;
       if (Vector3.DistanceSquared(p, player.position) > Vector3.DistanceSquared(best, player.position)) best = p;
     }
@@ -182,7 +189,7 @@ export class Reading {
     const line = this.lines[this.at];
     if (this.at > 0) this.come(this.at);
     this.say(line, () => {
-      if (this.isNotTheirs && this.at > 0) return this.refuse();
+      if (this.isWrong && this.at > 0) return this.refuse();
       this.at++;
       if (this.at >= this.lines.length) this.finish();
       else this.next();
@@ -191,7 +198,7 @@ export class Reading {
 
   /** Nearer, in the dark. The house doesn't care for it. */
   private come(step: number) {
-    const { audio, clock, doors, heart, past, player } = this.world;
+    const { audio, clock, doors, heart, player } = this.world;
     player.flicker.start(0.35, DARK);
     clock.after(0.45, () => {
       if (!this.isOn) return;
@@ -204,49 +211,58 @@ export class Reading {
       if (step > 2) audio.whisper(head);
       heart.frighten(FRIGHTENS);
     });
-    if (step === 1) for (const door of doors.filter((d) => d.rooms.includes(past.place) && d.isOpen)) door.slam();
-    if (step === 2) for (let i = 0; i < 5; i++) clock.after(1 + i * 0.5, () => this.isOn && audio.knock(new Vector3(past.place.minX + 0.2, 1.3, player.position.z)));
+    if (step === 1) for (const door of doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
+    if (step === 2) for (let i = 0; i < 5; i++) clock.after(1 + i * 0.5, () => this.isOn && audio.knock(new Vector3(this.place.minX + 0.2, 1.3, player.position.z)));
     if (step === 3) {
       for (const room of this.world.rooms) room.sway(0.5);
-      audio.scratch(new Vector3(past.place.maxX - 0.2, 1.1, player.position.z));
+      audio.scratch(new Vector3(this.place.maxX - 0.2, 1.1, player.position.z));
     }
   }
 
   /** In front of them if it can be, and that far off. */
   private near(distance: number) {
-    const { past, player } = this.world;
+    const { player } = this.world;
     const ahead = Math.atan2(player.forward.x, player.forward.z);
     for (const turn of [0, 0.35, -0.35, 0.8, -0.8, 1.4, -1.4, 2.2, -2.2, Math.PI]) {
       const p = new Vector3(player.position.x + Math.sin(ahead + turn) * distance, 0, player.position.z + Math.cos(ahead + turn) * distance);
-      if (past.place.isClear(p, 0.22) && player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) return p;
+      if (this.place.isClear(p, 0.22) && player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) return p;
     }
     return this.last;
   }
 
   update(dt: number) {
     if (!this.isOn) return;
-    const { heart, past, player, walkie } = this.world;
-    this.leftFor = player.room === past.place && this.world.isIndoors(player.position) ? 0 : this.leftFor + dt;
+    const { heart, player, walkie } = this.world;
+    this.leftFor = player.room === this.place && this.world.isIndoors(player.position) ? 0 : this.leftFor + dt;
     if (this.leftFor > STEPS_OUT || player.isOut || walkie.isSignedOff) return this.breakOff();
     if (this.isWaiting && !heart.isScared && !walkie.isBusy) this.next();
   }
 
-  /** It's been brought something of somebody else's. */
+  /** It's the wrong place, or it's been brought something of somebody else's. */
   private refuse() {
     const { audio, clock, heart, keepsakes, past, player } = this.world;
-    const { other } = keepsakes;
-    if (player.holding === other) player.letGoOf();
-    const away = other.mesh.position.subtract(this.last);
-    away.y = 0;
-    other.launch(away.normalize().scale(5.5).add(new Vector3(0, 2.2, 0)), false);
-    for (const door of this.world.doors.filter((d) => d.rooms.includes(past.place) && d.isOpen)) door.slam();
+    // What they've got out of there meanwhile is out of its reach.
+    const here = keepsakes.all.filter((k) => k.isAt(this.place));
+    const thing = here.find((k) => k !== keepsakes.own) ?? here[0];
+    if (thing) {
+      if (player.holding === thing) player.letGoOf();
+      const away = thing.mesh.position.subtract(this.last);
+      away.y = 0;
+      thing.launch(away.normalize().scale(5.5).add(new Vector3(0, 2.2, 0)), false);
+    }
+    for (const door of this.world.doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
     player.flicker.start(0.6, 2.2);
     audio.sting(this.world.warnsOfScares ? 0.4 : 0.8);
     heart.frighten(0.8);
     const at = this.last.clone();
     clock.after(0.4, () => audio.whisper(at.add(new Vector3(0, 1.6, 0))));
     this.ghost.agitation = 1;
-    this.breakOff(vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. Get out, and find the right one.", "It's the wrong one. Whoever's that was, it isn't who's in there."]));
+    clock.after(COMES_IN, () => this.ghost.rhythm.demandSearch());
+    // Which of them it was is said, so that the next try is less of a guess.
+    const isPlace = this.place === past.place;
+    this.breakOff(isPlace
+      ? vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. It's coming.", "It's the wrong one's. Get out of that room, 12, and find the right one."])
+      : vary("reading not there", ["It wasn't there. It wasn't in that room. Get out, 12. Get somewhere small.", "Wrong room. It didn't happen to them in there. Move, 12. It's coming."]));
   }
 
   /** They've gone. Nothing's been lost but the place. */
@@ -296,7 +312,15 @@ export class Reading {
         // They may be out already, with their log being read back.
         if (walkie.isSignedOff) return;
         walkie.giveBackKeys();
-        walkie.say({ line: vary("reading over", ["...One heart. Just the one, and I'd know it anywhere. It's getting light. Come on out, 12.", "I've nothing on here but you. I've been reading for hours, haven't I? It's morning. Come out, 12."]), linger: 2 });
+        const { child } = this.world;
+        // Nobody could hear it before, over the other.
+        const isAnother = child !== null && !child.isOut && !child.isFollowing;
+        walkie.say({
+          line: isAnother
+            ? vary("reading over both", ["...It's stopped. That's you, and. ...Wait. There's another, 12. It's very small. Find them and bring them out.", "...One heart. No. Two. There's a little one, going like anything. They're still in there. Find them."])
+            : vary("reading over", ["...One heart. Just the one, and I'd know it anywhere. It's getting light. Come on out, 12.", "I've nothing on here but you. It's over. Come out, the sun's nearly up."]),
+          linger: 2,
+        });
       });
       player.flicker.start(0);
     });

@@ -72,18 +72,17 @@ function damask(base: string, isOpen = false) {
       c.ellipse(w * 0.625, h * 0.425, w * 0.07, h * 0.026, 0.22, 0, 7);
       c.fill();
       if (!isOpen) return;
-      c.fillStyle = shade(base, 1.12);
+      c.fillStyle = shade(base, 1.06);
       c.beginPath();
       c.ellipse(w * 0.625, h * 0.425, w * 0.05, h * 0.017, 0.22, 0, 7);
       c.fill();
-      c.fillStyle = shade(base, 0.62);
+      c.fillStyle = shade(base, 0.74);
       c.beginPath();
       c.arc(w * 0.62, h * 0.425, w * 0.022, 0, 7);
       c.fill();
+      c.fillStyle = shade(base, 0.8);
       c.beginPath();
-      c.moveTo(w / 2, h * 0.55);
-      c.quadraticCurveTo(w * 0.57, h * 0.545, w * 0.62, h * 0.572);
-      c.quadraticCurveTo(w * 0.56, h * 0.578, w / 2, h * 0.572);
+      c.ellipse(w / 2, h * 0.562, w * 0.085, h * 0.007, 0, 0, 7);
       c.fill();
     });
     leaf(c, w / 2, h * 0.52, 0, h * 0.36, w * 0.05, mid, light);
@@ -189,66 +188,6 @@ function frieze(c: Ctx, w: number, h: number, base: string) {
 function mix(from: string, to: string, t: number) {
   const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
   return `#${[1, 3, 5].map((i) => Math.round(part(from, i) + (part(to, i) - part(from, i)) * t).toString(16).padStart(2, "0")).join("")}`;
-}
-
-/** Somewhere what's on top has come away, by its outline: ragged, with an edge that catches the light and a shadow under it. */
-export function torn(c: Ctx, outline: Point[], under: () => void) {
-  const path = () => {
-    c.beginPath();
-    outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.closePath();
-  };
-  c.save();
-  path();
-  c.clip();
-  under();
-  c.restore();
-  c.lineJoin = "round";
-  for (const [dx, dy, color, width] of [[1, 1.8, "rgba(0,0,0,0.4)", 2.2], [-0.8, -0.8, "rgba(222,212,188,0.28)", 1.2]] as const) {
-    c.save();
-    c.translate(dx, dy);
-    path();
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.stroke();
-    c.restore();
-  }
-}
-
-/** A ragged patch around a point. */
-export function patch(x: number, y: number, rx: number, ry: number, ragged = 0.022): Point[] {
-  const lobes = [rand(0, 6), rand(0, 6), rand(0, 6)];
-  return Array.from({ length: 90 }, (_, i): Point => {
-    const a = (i / 90) * Math.PI * 2;
-    const r = 1 + 0.26 * Math.sin(a * 2 + lobes[0]) + 0.15 * Math.sin(a * 3 + lobes[1]) + 0.08 * Math.sin(a * 7 + lobes[2]) + rand(-ragged, ragged);
-    return [x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r];
-  });
-}
-
-/** Bare plaster, and the laths behind it where that has gone as well. */
-export function bare(c: Ctx, x: number, y: number, rx: number, ry: number) {
-  c.fillStyle = "#6d6656";
-  c.fillRect(x - rx * 2, y - ry * 2, rx * 4, ry * 4);
-  for (let i = 0; i < 24; i++) {
-    c.fillStyle = `rgba(${pick(["30,26,20", "150,142,122"])},${rand(0.05, 0.2)})`;
-    c.beginPath();
-    c.ellipse(x + rand(-rx, rx) * 1.3, y + rand(-ry, ry) * 1.3, rand(4, 30), rand(3, 18), rand(0, 3), 0, 7);
-    c.fill();
-  }
-  if (Math.min(rx, ry) < 26) return;
-  // Off to one side, and not all of it broken through.
-  torn(c, patch(x + rx * 0.14, y - ry * 0.1, rx * 0.4, ry * 0.46, 0.07), () => {
-    c.fillStyle = "#0d0b09";
-    c.fillRect(x - rx, y - ry, rx * 2, ry * 2);
-    for (let row = y - ry; row < y + ry; row += 15) {
-      // Some of the laths have snapped.
-      const [from, to] = [Math.random() < 0.25 ? rand(0.1, 0.5) : -1, Math.random() < 0.2 ? rand(-0.1, 0.3) : 1];
-      c.fillStyle = shade("#463826", rand(0.5, 0.9));
-      c.fillRect(x + from * rx, row + rand(-1, 1), Math.max(0, to - from) * rx, 11);
-      c.fillStyle = "rgba(0,0,0,0.5)";
-      c.fillRect(x - rx, row + 9, rx * 2, 3);
-    }
-  });
 }
 
 /**

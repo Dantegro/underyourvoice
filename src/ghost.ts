@@ -11,8 +11,9 @@ import { PASSAGES, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
 import { Hand } from "./leading";
+import { Longing } from "./longing";
 import type { Lure } from "./lure";
-import { Reflection, type ReflectionPlan } from "./mirror";
+import { Rhythm } from "./rhythm";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
 import { Shade } from "./shade";
 import type { HouseWindow } from "./window";
@@ -79,7 +80,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4, play: 1.4, rummage: 1.2, crack: 1.6, sob: 1.4 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4, play: 1.4, rummage: 1.2, crack: 1.6, sob: 1.4 },
   },
   {
     name: "playful",
@@ -87,7 +88,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, sob: 1.4, mimic: 1.6, bare: 1.4, rummage: 1.5, play: 1.5, ransack: 1.3, crack: 1.2 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, sob: 1.4, mimic: 1.6, bare: 1.4, rummage: 1.5, play: 1.5, ransack: 1.3, crack: 1.2 },
   },
   {
     name: "hostile",
@@ -139,6 +140,9 @@ const ANSWERS = 0.6;
 const WARNED_FOR_NOTHING = 20;
 /** How loud the sting is for them. */
 const WARNED_VOLUME = 0.5;
+/** Something sudden, in plain sight or right by them, isn't written out for them as well. */
+const PLAIN_FROM = 0.3;
+const PLAIN_WITHIN = 4;
 /** How much of an action's cost counts toward pressure when the player missed it. */
 const MISSED = 0.4;
 
@@ -207,9 +211,9 @@ const CHANCE_EVERY = 0.5;
 const TAKE_CHANCE = 0.5;
 const CHANCES_AT_ONCE = 2;
 /** Seconds from when it was last there to see until it can be again: usually, and now and then. Never under two. */
-const SHOWS_AGAIN = [5, 10];
-const SHOWS_AGAIN_SOON = [2, 5];
-const SOON_CHANCE = 0.15;
+const SHOWS_AGAIN = [16, 38];
+const SHOWS_AGAIN_SOON = [4, 9];
+const SOON_CHANCE = 0.18;
 /** How much likelier it is to be seen, and sooner again, on top of the player's setting. */
 const SEEN_MORE = 1.1;
 
@@ -292,9 +296,10 @@ export class Ghost {
   private afarPlan: AfarPlan | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
-  private mirrorPlan: ReflectionPlan | null = null;
   private nextLook = 0;
   readonly shade: Shade;
+  readonly rhythm: Rhythm;
+  private readonly wanting: Longing;
   private shadeNoted = false;
   private refusals = 0;
   holdingExitUntil = 0;
@@ -308,6 +313,8 @@ export class Ghost {
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
     this.shade = new Shade(world);
+    this.rhythm = new Rhythm(world, this);
+    this.wanting = new Longing(world, this);
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
     for (const spot of world.hides) spot.isTaken = () => this.isIn(spot);
   }
@@ -323,9 +330,10 @@ export class Ghost {
   }
 
   /** How it takes to an action, apart from whether it's the moment for it. */
-  private taste({ name, byStage, visible }: Action, leans = this.want.leans(this)) {
+  private taste(action: Action, leans = this.want.leans(this)) {
     const { hold, visibility } = this.world;
-    return (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * (byStage?.[hold.stage] ?? 1) * (visible ? visibility * SEEN_MORE : 1);
+    const { name, byStage, visible } = action;
+    return this.rhythm.readiness(action) * (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * (byStage?.[hold.stage] ?? 1) * (visible ? visibility * SEEN_MORE : 1);
   }
 
   /** What it's after, which comes of what happened. */
@@ -362,11 +370,6 @@ export class Ghost {
     return this.manifested || this.glimpse !== null || this.pending !== null || this.search !== null;
   }
 
-  /** What's seen of it is in use. */
-  get hasFigure() {
-    return this.manifested || this.glimpse !== null;
-  }
-
   get isMoving() {
     return this.path.length > 0;
   }
@@ -386,14 +389,19 @@ export class Ghost {
       this.nextDecision = this.started + GRACE;
     }
     this.updateMood(dt);
+    if (!this.settled) this.rhythm.update();
     this.learnHeart(dt);
     if (!player.isOut) this.updateUnnoticed();
     const showing = this.manifested || this.glimpse !== null || this.shade.isShowing;
     // However it was shown, even if no action says so, it's then a while until the next.
-    if (showing && !this.wasShowing) this.rollShowsAgain();
+    if (showing && !this.wasShowing) {
+      this.rollShowsAgain();
+      this.rhythm.shown();
+    }
     if (showing) this.lastShown = clock.time;
     this.wasShowing = showing;
     this.updateShade(dt);
+    if (showing) this.lightFigure();
     if (this.glimpse) {
       this.updateGlimpse(this.glimpse, dt);
       return;
@@ -806,16 +814,6 @@ export class Ghost {
     this.startGlimpse(new Pass(this.world, this.figure, this.passPlan));
   }
 
-  planMirror() {
-    return (this.mirrorPlan = this.world.mirrors.plan(this.position));
-  }
-
-  reflect() {
-    if (!this.mirrorPlan) return;
-    this.position.copyFrom(this.mirrorPlan.at);
-    this.startGlimpse(new Reflection(this.world, this.mirrorPlan));
-  }
-
   /** It has found them, and is right in front of them. */
   catch(at: Vector3) {
     this.position.set(at.x, 0, at.z);
@@ -866,16 +864,23 @@ export class Ghost {
     return true;
   }
 
+  /** It's something it would do by now, and it's long enough since it last did. */
+  isReadyFor(name: ActionName) {
+    const action = this.actions.find((a) => a.name === name);
+    return action !== undefined && this.isReady(action);
+  }
+
   /** It could be talking to dispatch as them. */
   get canAnswerForThem() {
     const { hold, player } = this.world;
     return hold.stage > 0 && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && !this.hand && this.playerDistance > 2;
   }
 
-  /** A flash went off in its face, if it's out looking for them and that's where they were pointing it. */
-  dazzle(within: number, facing: number) {
-    const { player } = this.world;
-    if (this.search && this.playerDistance < within && player.isFacing(this.head, facing) && player.hasLineOfSight(this.head)) this.search.dazzle();
+  /** The camera beside it goes off. Where that was. */
+  flash() {
+    const { at, glimpse } = this.world.camera.goOff(this);
+    if (glimpse) this.startGlimpse(glimpse);
+    return at;
   }
 
   startSearch() {
@@ -924,6 +929,7 @@ export class Ghost {
   private startGlimpse(glimpse: Glimpse) {
     this.glimpse = glimpse;
     this.figure.redEyes = this.seesRed();
+    this.lightFigure();
     this.path = [];
     this.audible = false;
   }
@@ -967,14 +973,6 @@ export class Ghost {
       // It frightened them as they saw it.
       this.noteSight(text, "figure", Infinity, 0);
       this.pressure += 0.5;
-    } else if (glimpse instanceof Reflection) {
-      const text = vary("note mirror", [
-        "Someone was behind me, in the mirror",
-        `There was somebody in the ${name} mirror. Nobody in the room`,
-        "Saw it in the mirror, over my shoulder. I turned around",
-        "The mirror had two of us in it",
-      ]);
-      this.noteSight(text, "figure", 3, 0.8);
     } else if (glimpse instanceof Emerge) {
       const { kind, way } = glimpse.plan;
       const upsideDown = ["A head at the window. It was the wrong way up", `Something hung down outside the ${name} window, and looked in`, "Saw something at the top of the window. Upside down"];
@@ -1026,6 +1024,8 @@ export class Ghost {
         `Somebody crossed outside the ${name} window. No footsteps`,
       ]);
       this.noteSight(text, "figure", 3, 0.7, undefined, true);
+    } else if (glimpse.kind === "flashed") {
+      this.noteSight(vary("note flashed", ["The camera went off, and somebody was standing next to it", `The flash lit up the ${name}. There was somebody in it`, "Something took a picture. I saw what, for as long as the flash lasted"]), "figure", 3, 0.8);
     } else if (glimpse.kind === "peek") {
       const text = vary("note peek", [
         "Something was watching me around the corner",
@@ -1042,6 +1042,13 @@ export class Ghost {
       ]);
       this.noteSight(text, "figure", 3, 0.6, undefined, true);
     }
+  }
+
+  private lightFigure() {
+    const { camera, player } = this.world;
+    const at = this.figure.head;
+    const lamp = this.world.isIndoors(at) ? this.world.roomAt(at).shining * 0.7 : 0.35;
+    this.figure.lit = player.isLighting(at) ? 1 : Math.max(lamp, Math.min(1, 2 * camera.light));
   }
 
   private updateShade(dt: number) {
@@ -1094,6 +1101,7 @@ export class Ghost {
     if (!outsideOf) this.figure.stature = 0.96 + Math.random() * 0.15;
     this.figure.show({ murk: !outsideOf, tail: outsideOf ? ALL : FROM_GROUND });
     this.figure.redEyes = this.seesRed();
+    this.lightFigure();
   }
 
   private updateMood(dt: number) {
@@ -1105,6 +1113,7 @@ export class Ghost {
       const denied = this.want.denied(this);
       change += WANTS_BADLY * denied;
       this.longing += (denied - this.longing) * (1 - Math.exp(-dt / SINKS_IN));
+      if (!this.settled) this.wanting.update(dt, denied);
       change += this.world.keepsakes.mood;
     }
     // The more hold it has, the less it settles, unless it's given what it wants.
@@ -1231,6 +1240,7 @@ export class Ghost {
   private perform(action: Action) {
     const sooner = action.visible ? Math.max(1, this.world.visibility * SEEN_MORE) : 1;
     this.readyAt.set(action.name, this.world.clock.time + action.cooldown / sooner);
+    this.rhythm.did(action);
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
     const omen = action.run(this);
@@ -1255,7 +1265,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "behind" || kind === "pass" || kind === "mirror" || kind === "shadow") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;
@@ -1268,7 +1278,9 @@ export class Ghost {
     if (!seen && happening.heard < enough) return false;
 
     const text = seen ? omen.seen!() : omen.heard!();
-    this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound }, omen.ending);
+    // What's left to be found wasn't sudden, however much of a jolt it is.
+    const isPlain = jolt >= PLAIN_FROM && !omen.lasts && (seen || Vector3.Distance(this.world.player.position, omen.at) < PLAIN_WITHIN);
+    this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound, isPlain }, omen.ending);
     this.pressure += cost * (1 - MISSED);
     this.world.heart.startle(cost, omen.at, jolt, !!seen);
     this.world.hold.add("noticed");

@@ -16,7 +16,10 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "thread" | "answer" | "photo" | "voice" | "hand" | "settle";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle";
+
+/** Nobody needs telling that they saw it. */
+const PLAIN = new Set<EntryKind>(["figure", "glimpse", "shadow", "search", "lure", "exit", "hold", "shut in"]);
 
 interface Event {
   text: string;
@@ -27,6 +30,8 @@ interface Event {
   weight: number;
   /** A figure on its way somewhere, rather than standing. */
   moving?: boolean;
+  /** They'd need no telling: it's put down, and nothing's shown. */
+  isPlain?: boolean;
 }
 
 /** How the officer was at the time, which is also on the tape. */
@@ -39,7 +44,7 @@ export interface Entry extends Event, Stamp {
   time: number;
 }
 
-/** What the officer has personally seen and heard. New entries show briefly on screen. */
+/** What the officer has personally seen and heard. Those they might have missed, or not been sure of, show briefly on screen. */
 export class Notebook {
   readonly entries: Entry[] = [];
   stamp!: () => Stamp;
@@ -98,6 +103,7 @@ export class Notebook {
   private add(event: Event) {
     const entry = { ...event, ...this.stamp(), time: this.clock.time };
     this.entries.push(entry);
+    if (event.isPlain || PLAIN.has(event.kind)) return;
     const time = document.createElement("time");
     time.textContent = this.clock.timeOfNight();
     const delivery = Delivery.noted(entry.text, this.nerves());

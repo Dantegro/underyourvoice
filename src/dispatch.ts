@@ -10,7 +10,7 @@ import type { Sense } from "./search";
 import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
-import { OPEN_QUESTIONS, type Piece } from "./testimony";
+import { OPEN_QUESTIONS } from "./testimony";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -219,15 +219,14 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   alone: "where it goes",
   search: "it looking for you",
   tend: "things being moved",
-  thread: "your threads",
-  tie: "threads you didn't tie",
+  tie: "what's tied across those doors",
   answer: "something answering you",
   parrot: "your own voice calling",
   voice: "somebody small in there",
   hand: "a hand on your coat",
   settle: "the house creaking",
+  eased: "it going quiet",
   sob: "somebody crying",
-  photo: "those pictures",
   snap: "that camera",
 };
 
@@ -276,15 +275,13 @@ const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afr
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
-  thread: ["Then something walks, and it's got a leg to break a thread with.", "Which doorway? Never mind. Tie it again.", "And you were nowhere near it. Copy."],
-  tie: ["Don't touch it. ...Or don't walk into it, anyway.", "It's copying you, then. I don't care for that."],
+  tie: ["Don't walk into it. It wants to know where you are.", "Whose hair? ...Don't answer that. Step over it."],
   answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
   parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
   voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
   settle: ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
-  photo: ["Keep it. Don't look at it too often.", "I want that one in the file. Face down.", "And there was nobody there. You're sure? ...All right."],
-  snap: ["Leave it where it is. ...No. Bring it.", "What was it of?"],
+  snap: ["Leave it where it is.", "There's no film in that. The last 12 used all of it."],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
   undo: ["Copy. You're sure? ...No, I believe you.", "Then something knows which way you leave them.", "Copy. Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
   deaden: ["Copy. Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
@@ -455,7 +452,6 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   sob: ["There's a page of these. Neighbors, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."],
   snap: ["There's a roll of film in evidence. Nobody's ever owned up to taking it.", "One of ours took a camera in. All the pictures were of one of ours."],
   search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
-  mirror: ["They took all the mirrors down once. It says they were back up by the weekend.", "One caller wouldn't use the bathroom. Said it was crowded, in the mirror."],
   lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
   call: ["The last officer we sent there denied half his own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
@@ -541,7 +537,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -729,10 +725,10 @@ export class Dispatch {
 
   /** What they're there for. */
   goal() {
-    if (this.world.lesson.isNeeded) return "One thing I need. Who's in there? Nobody, somebody, or something that isn't. If it's that, find out who it was, what happened, and which room. And don't put your name to anything you didn't say. The last 12's things are on the chest in the hall.";
+    if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
     // They don't forget it.
-    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one could be locked. Look under things, this time. Who's in there?"]);
-    return vary("goal", ["Same as ever. Nobody, somebody, or something else. Tell me when you're out, and sign for nothing you didn't say.", "Who's in there? That's all I want. If it's the other thing, I'll want who, what, and the room.", "Find out who's in there. If it has a heart, bring it out. If it hasn't, find out whose it was."]);
+    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one could be locked. Look under things, this time."]);
+    return vary("goal", ["Same as ever. If it has a heart, bring it out. If it hasn't, find out whose it was.", "Is anybody alive in there? That's all I want. And sign for nothing you didn't say.", "Find out what's in there. If it has a heart, bring it out. If it hasn't, it wants reading out to."]);
   }
 
   /** Reading the log back without being asked to, the first time. */
@@ -749,7 +745,7 @@ export class Dispatch {
   }
 
   lessonCaught() {
-    return "So that's how it is. Whatever keys your radio goes down as you. Ask me for your log, any time, and we take out what isn't.";
+    return "So that's how it is. Whatever keys your radio goes down as you. Ask for your log, any time. I can only take the voice off one line a go, so listen to how it's said.";
   }
 
   lessonMissed() {
@@ -780,34 +776,30 @@ export class Dispatch {
   }
 
   /** The one thing they were sent in to find out. */
-  asksWho(hasBroughtThem: boolean) {
-    if (hasBroughtThem) return vary("asks who brought", ["They're in the car, they've got my coat on. Now. Is there anything still in there?", "I've got them. They're all right. Before I close it, what's still in that house?"]);
-    return vary("asks who", ["So. Who's in that house?", "Then tell me, for the file. Who's in there?", "Before anything else. Is there anybody in there?"]);
+  asksWho() {
+    return vary("asks who", ["So. Is there anybody alive in that house?", "Tell me, for the file. Is anybody alive in there?", "Before anything else. Do I send somebody in?"]);
   }
 
   hasFiled(verdict: Verdict | null) {
     const filed: Record<Verdict, string[]> = {
-      nobody: ["Then I'm having it locked.", "Nobody. All right. I'll have it boarded up tonight."],
       living: ["I'm sending the second car in. Stay off the path.", "Then somebody's going in. I've got two on the way."],
-      else: ["I'll put it down how you said it. Nobody goes in, then.", "Not somebody. All right. I've written that before."],
-      both: ["God. All right. Two cars, and nobody goes in on their own.", "Then they go in together, and they keep talking."],
+      nobody: ["Then I'm having it locked. Tonight.", "Nobody goes in, then. I'll have it boarded up."],
     };
     return verdict ? vary(`filed ${verdict}`, filed[verdict]) : vary("filed nothing", ["Then I can't send anybody in. I'll leave it blank.", "All right. Blank. I hope there's nobody waiting on us."]);
   }
 
-  /** For the statement, where nothing on the log says. */
-  asks(piece: Piece) {
-    const asked: Record<Piece, string[]> = {
-      who: ["I've got a blank here. Who was it?", "Before I close this. Who would you say it was?"],
-      what: ["What happened to them? Best you can say.", "I've nothing under what happened. What would you put?"],
-      where: ["And where? Which room?", "Which room do I put?"],
-    };
-    return vary(`asks ${piece}`, asked[piece]);
+  /** They've had calls tonight that they can't square with the player. How far it's gone, 1 or 2. */
+  unsure(how: number) {
+    if (how === 1) return vary("unsure of them", ["You've called in more than you've walked, tonight. Play your log for me. I want you to hear it.", "Some of what I've got from you, I don't know that I had from you. Have me play your log."]);
+    return vary("no longer sure", ["I don't know which of you I'm talking to. Have me listen, or have me play your log. Do it now.", "If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."]);
   }
 
-  putDown(isBlank: boolean) {
-    if (isBlank) return vary("left blank", ["Then it stays blank. I'd rather that.", "All right. I'll leave the line empty."]);
-    return vary("put down", ["I'll put that down. It's your name under it.", "Written. I hope you're right.", "Copy. That goes in as yours."]);
+  /** How it can be ended, once there's something to end. */
+  canEnd() {
+    return vary("can end", [
+      "Listen. It stops if it's read out to it. Take something that was theirs to the room it happened in, and ask me. Two things happened in there. Get the right one.",
+      "There's a way. Find something of theirs. Stand where it happened, and have me read it out. There were two of them in that file, so be sure which.",
+    ]);
   }
 
   /** The next part of what happened to the 12 before, if they've come to trust the player with it. */
@@ -1042,14 +1034,14 @@ export class Dispatch {
     if (!this.isOntoIt) {
       if (again) return vary("log again routine", ["Here's what's new. Same as before, stop me if I've got something wrong.", "Rolling. Tell me if I've misheard any of it."]);
       return vary("log routine", [
-        "Here's your log, off the tape. You'll hear your heart on it, never mind that. Stop me if I've got anything wrong.",
-        "Reading you back, for the statement. That thumping's the chest mic, it's only you. Tell me if any of it's wrong.",
+        "Here's your log, off the tape. Stop me if I've got anything wrong. If one's hard to make out, I can take the voice off it. Just the one.",
+        "Playing you back, for the statement. Tell me if any of it's wrong. I can drop the voice on one of them, if you want to hear what's under it.",
       ]);
     }
-    if (again) return vary("log again", ["Here's what's new. Stop me if it isn't you.", "Rolling. Listen under the words, same as before."]);
+    if (again) return vary("log again", ["Here's what's new. Stop me if it isn't you. One of them I can take the voice off.", "Rolling. Listen to how it's said. You get one with the voice off."]);
     return vary("log", [
-      "Here's your log. On tape I can hear what's under a voice. But it's your statement, so you stop me if it isn't you.",
-      "I've got you on tape. Listen under the words. I can't take one out unless you tell me it isn't you.",
+      "Here's your log. Stop me if it isn't you. You breathe, when you talk. I can take the voice off one, and we'll hear what's under it.",
+      "I've got you on tape. Listen to how it's said. I can only take the voice off one, so say which.",
     ]);
   }
 

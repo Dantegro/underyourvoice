@@ -9,7 +9,7 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
       /* What's on a radio's screen: a warm green, and a little glow. Told apart by how bright it is, not only by its colour. */
-      :root { --text: 1; --set: #c3c987; --lit: 0 0 7px #a8b83a59; }
+      :root { --text: 1; --set: #c3c987; --lit: 0 0 7px #a8b83a59; --said: "Lucida Console", Consolas, "DejaVu Sans Mono", Menlo, monospace; }
       body.playing { cursor: none; }
       canvas { width: 100%; height: 100%; display: block; outline: none; }
       #menu {
@@ -123,7 +123,7 @@
       @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } #cue { animation: none; } }
       #prompt {
         position: fixed; left: 0; right: 0; bottom: calc(30% + (var(--text) - 1) * 14vh); text-align: center;
-        color: var(--set); font: calc(18px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none;
+        color: var(--set); font: calc(15px * var(--text)) var(--said); text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
       }
       #debug {
         position: fixed; left: 12px; top: 12px; margin: 0;
@@ -142,15 +142,16 @@
         color: var(--set); font: calc(15px * var(--text))/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
       }
       #comms {
-        position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); margin: 0; max-width: calc(620px * var(--text)); width: 60%;
-        text-align: center; color: #d6d694; font: calc(16px * var(--text))/1.4 monospace; text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
+        position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); margin: 0; max-width: calc(640px * var(--text)); width: 64%;
+        text-align: center; text-wrap: balance; color: #dad6c2; font: calc(15px * var(--text))/1.6 var(--said); text-shadow: 0 0 6px #dad6c233, 0 1px 3px #000, 0 0 14px #000c; pointer-events: none;
         opacity: 0; transition: opacity 0.4s;
       }
       #comms.show { opacity: 1; }
+      #comms b { margin-right: 0.7em; color: #d6d694; font-weight: normal; text-shadow: 0 0 8px #a8b83a99, 0 1px 3px #000; }
       /* Only lift the message when the walkie panel would sit under it. */
       @media (max-width: 1460px) { body:has(:is(#walkie, #ask):not([hidden])) #comms { left: 24px; right: calc(min(360px * var(--text), 45vw) + 48px); width: auto; max-width: none; transform: none; } }
       /* Hide what's on screen in play while the menu is up. */
-      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #ask, #reel, #photo, #read, #case, #hint) { visibility: hidden; }
+      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #ask, #reel, #read, #case, #hint) { visibility: hidden; }
       #room {
         position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
         color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 1px 3px #000; pointer-events: none;
@@ -165,10 +166,9 @@
       /* Something held up to read. The house goes on behind it. */
       #read { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(#0009 30%, #000c); pointer-events: none; animation: held 0.35s; }
       #read canvas { width: auto; height: min(74vh, 720px); filter: brightness(0.82) sepia(0.15); box-shadow: 0 18px 60px #000; transform: rotate(-1.1deg); }
-      #read p { position: absolute; bottom: 5vh; margin: 0; color: var(--set); font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); }
       body:has(#read:not([hidden])) #prompt { bottom: 5%; }
       body:has(#read:not([hidden])) :is(#room, #hint) { visibility: hidden; }
-      body:has(#read:not([hidden])) #comms { bottom: 10%; padding: 8px 16px; background: #0c0e07e6; box-sizing: border-box; }
+      body:has(#read:not([hidden])) #comms { bottom: 9%; padding: 6px 16px; background: #0a0a08d0; box-sizing: border-box; }
       @keyframes held { from { opacity: 0; transform: translateY(40px); } }
       #case {
         position: fixed; left: 24px; top: 50%; transform: translateY(-50%); width: min(430px, calc(100vw - 48px)); max-height: 82vh; overflow: hidden; box-sizing: border-box;
@@ -186,16 +186,6 @@
       #case .told { color: #93a05a; font: calc(12px * var(--text))/1.4 monospace; }
       #case .wrong { color: #9c3a28; font-family: "Segoe Print", "Bradley Hand", cursive; }
       #case .keys { margin-top: 14px; color: var(--set); font: 13px monospace; }
-      #case .pictures { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; break-inside: avoid; }
-      #case .pictures canvas { width: calc(25% - 6px); height: auto; filter: brightness(0.8); }
-      /* A print, as it comes up. */
-      #photo { position: fixed; right: 28px; bottom: 11vh; width: min(300px, 34vw); opacity: 0; transform: translateY(30px) rotate(2deg); transition: opacity 0.4s, transform 0.4s; pointer-events: none; z-index: 3; }
-      #photo.show { opacity: 1; transform: rotate(2deg); }
-      #photo.large { right: auto; left: 50%; bottom: 50%; width: min(620px, 78vh, 80vw); transform: translate(-50%, 50%) rotate(-0.8deg); }
-      #photo canvas { display: block; width: 100%; height: auto; box-shadow: 0 14px 44px #000; filter: brightness(0.8); }
-      #photo.develops canvas { animation: develop 8s both; }
-      @keyframes develop { 0%, 12% { filter: brightness(0.16) contrast(0.5) sepia(1); } 100% { filter: brightness(0.8); } }
-      #glare { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: 2; }
       #reel {
         position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); margin: 0; padding: 6px 14px; max-width: 70vw; background: #0c0e07b0; color: #d6d694;
         font: italic calc(17px * var(--text)) Georgia, serif; text-shadow: 0 1px 4px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s;
@@ -204,8 +194,8 @@
       #reel time { color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
       #reel span:not(:empty) { margin-left: 12px; }
       #hint {
-        position: fixed; left: 50%; top: calc(12% + 46px); transform: translateX(-50%); margin: 0; padding: 7px 16px; width: max-content; max-width: 90vw; box-sizing: border-box; text-align: center; background: #0c0e07b0; color: var(--set);
-        font: calc(15px * var(--text)) monospace; text-shadow: var(--lit); pointer-events: none; opacity: 0; transition: opacity 0.6s;
+        position: fixed; right: 24px; top: 24px; margin: 0; max-width: 60vw; color: var(--set);
+        font: calc(13px * var(--text)) var(--said); text-shadow: var(--lit), 0 1px 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.9s;
       }
       #hint.show { opacity: 1; }
       #under { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
@@ -218,7 +208,7 @@
       #menu dt button { padding: 0 8px; border: 1px solid #38301f; color: var(--bone); }
       #menu dt button:hover { border-color: #b4432f; }
       #report {
-        position: fixed; inset: 0; overflow: auto; padding: 8vh 24px; box-sizing: border-box;
+        position: fixed; inset: 0; overflow: auto; scrollbar-width: none; padding: 8vh 24px; box-sizing: border-box;
         background: radial-gradient(#15110a, #060503 75%); color: #c6b48e; font: calc(16px * var(--text))/1.6 Georgia, serif;
       }
       #report > div { position: relative; }
@@ -233,7 +223,8 @@
       #report nav { display: flex; gap: 14px; }
       #report button:is(:hover, :focus-visible) { border-color: #b4432f; color: #e3d3ae; outline: none; }
       #report > div { max-width: 560px; margin: 0 auto; }
-      #report h1 { font-weight: normal; font-size: 26px; }
+      #report h1 { font-weight: normal; font-size: 26px; margin-bottom: 0; }
+      #report .case { margin-top: 2px; color: #8d7a56; }
       #report li { list-style: none; }
       #report ul { padding: 0; }
       #report s { color: #8a7a5a; }
@@ -263,9 +254,9 @@
       <svg width="0" height="0" style="position: absolute" aria-hidden="true">
         <filter id="worn" x="-5%" y="-10%" width="110%" height="120%">
           <feTurbulence type="fractalNoise" baseFrequency="0.035 0.6" numOctaves="2" seed="12" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G" result="bent" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="bent" />
           <feTurbulence type="fractalNoise" baseFrequency="0.9 0.05" numOctaves="2" seed="4" />
-          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -5 3.9" result="gaps" />
+          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -4 3.6" result="gaps" />
           <feComposite in="bent" in2="gaps" operator="in" />
         </filter>
       </svg>
@@ -290,6 +281,7 @@
         <h3>Sound and mouse</h3>
         <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
         <label>Music <input id="music" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
+        <label class="check"><span>Dispatch out loud <small>An electronic voice, as on the tapes</small></span> <input id="dispatch-voice" type="checkbox" /></label>
         <label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /> <output></output></label>
         <h3>Picture</h3>
         <label>Camera
@@ -313,14 +305,6 @@
             <option value="0.75">Drowsy</option>
             <option value="1" selected>Awake</option>
             <option value="1.35">Wide awake</option>
-          </select></label>
-        <label><span>Who's in it <small>For the next visit</small></span>
-          <select id="occupants">
-            <option value="" selected>Anybody, or nobody</option>
-            <option value="ghost">Haunted</option>
-            <option value="both">Haunted, and a child</option>
-            <option value="child">Only a child</option>
-            <option value="nobody">Empty</option>
           </select></label>
         <h3>Comfort</h3>
         <label>Camera movement <input id="motion" type="range" min="0" max="1.5" step="0.05" value="1" /> <output></output></label>
@@ -346,7 +330,7 @@
         <dl>
           <dt>Mouse</dt><dd>Look</dd>
           <dt>Click</dt><dd>Throw what you're holding</dd>
-          <dt>1 to 9</dt><dd>Choose what to say, or a picture to look at</dd>
+          <dt>1 to 9</dt><dd>Choose what to say</dd>
           <dt>Escape</dt><dd>Pause</dd>
         </dl>
         <p><small>Click a key to change it.</small></p>
@@ -377,8 +361,6 @@
     <div id="read" hidden><canvas></canvas></div>
     <div id="case" hidden></div>
     <div id="under"></div>
-    <div id="glare"></div>
-    <div id="photo"></div>
     <p id="reel"></p>
     <p id="hint"></p>
     <div id="prompt" hidden>[E]</div>

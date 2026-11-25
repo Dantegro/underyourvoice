@@ -4,12 +4,12 @@ import type { GameAudio, Space } from "./audio";
 import type { Obstacle } from "./body";
 import type { Calling } from "./calling";
 import type { Car } from "./car";
-import { occupants } from "./caseNumber";
 import type { Child } from "./child";
 import type { Claim } from "./claim";
 import type { Clock } from "./clock";
 import type { Door } from "./door";
 import type { Finds } from "./finds";
+import type { FlashCamera } from "./flashCamera";
 import type { Guises } from "./guise";
 import type { Habits } from "./habits";
 import type { Heart } from "./heart";
@@ -22,7 +22,6 @@ import type { Lesson } from "./lesson";
 import type { Log } from "./log";
 import type { LostTime } from "./lostTime";
 import type { Movers } from "./movers";
-import type { Mirrors } from "./mirror";
 import type { Notebook } from "./notebook";
 import type { Openable, Piano, Tap } from "./openables";
 import type { Past } from "./past";
@@ -33,7 +32,6 @@ import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import type { Reading } from "./reading";
 import type { Recorder } from "./recorder";
 import type { Seep } from "./seep";
-import type { Snapshots } from "./snapshots";
 import type { Statement } from "./statement";
 import type { Telephone } from "./telephone";
 import type { Testimony } from "./testimony";
@@ -110,13 +108,11 @@ export class World {
   keepsakes!: Keepsakes;
   threads!: Threads;
   recorder!: Recorder;
-  snapshots!: Snapshots;
+  camera!: FlashCamera;
   calling!: Calling;
   leading!: Leading;
   /** Somebody alive in the house, if there's anybody. */
   child: Child | null = null;
-  /** The ghost's in it. The house and its past are the same either way. */
-  readonly isHaunted = occupants.ghost;
   /** Player setting: how ready the house is for them. 1 is as designed. */
   wakefulness = 1;
   seep!: Seep;
@@ -129,7 +125,6 @@ export class World {
   car!: Car;
   pictures!: Pictures;
   guises!: Guises;
-  mirrors!: Mirrors;
   /** The player wants to be told before the ghost shows itself. */
   warnsOfScares = false;
   /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. Above 1 it's also ready again that much sooner. */

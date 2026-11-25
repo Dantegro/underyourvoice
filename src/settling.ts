@@ -3,9 +3,8 @@ import { PASSAGES, type Room } from "./house";
 import { vary } from "./vary";
 import type { World } from "./world";
 
-/** Seconds between one and the next, and how much longer with something in the house that makes noises of its own. */
-const GAP = [38, 95];
-const SELDOMER = 1.7;
+/** Seconds between one and the next. */
+const GAP = [65, 160];
 /** How often one that's heard is noted. */
 const NOTED = 0.6;
 /** How often it's in a room next to theirs. */
@@ -16,7 +15,7 @@ const SCURRY_GAP = 0.085;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
-/** What an old house does on its own. In every one, or an empty one could be told by how quiet it is. */
+/** What an old house does on its own, so that not every sound is the ghost's. */
 export class Settling {
   private next = between(GAP);
 
@@ -27,7 +26,7 @@ export class Settling {
     if (player.enteredAt === null || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
     this.next -= dt;
     if (this.next > 0) return;
-    this.next = between(GAP) * (this.world.isHaunted ? SELDOMER : 1);
+    this.next = between(GAP);
     const elsewhere = this.world.rooms.filter((r) => r !== player.room && !PASSAGES.includes(r.name));
     const beside = elsewhere.filter((r) => house.links.some((l) => l.rooms.includes(r) && l.rooms.includes(player.room)));
     const options = beside.length > 0 && Math.random() < NEXT_DOOR ? beside : elsewhere;

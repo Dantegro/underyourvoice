@@ -21,9 +21,9 @@ const DRAWN = 1.6;
 const LOST = 0.55;
 
 /** How many rooms it looks into, for how many seconds each, and altogether at most. */
-const ROOMS = [3, 5];
-const LOOKS_FOR = [3.2, 5.2];
-const LASTS = 100;
+const ROOMS = [5, 8];
+const LOOKS_FOR = [3.4, 5.8];
+const LASTS = 170;
 /** Seconds it stops for when it thinks it has something, and how sure it is by then, 0..1. */
 const STOPS_FOR = 2;
 const SUSPECTS = 0.45;
@@ -56,9 +56,6 @@ const GOES_TO = 0.12;
 const LINGERS = 2.6;
 /** A noise made this near them is theirs. */
 const THEIRS = 1.6;
-/** How much a flash takes off how sure it is, and the seconds it stops for. */
-const DAZZLED = 0.5;
-const DAZZLED_FOR = 4.5;
 
 /** Hidden, how loud their breathing is to it, and from how far off, and what's left of a pounding heart. */
 const BREATHING = 0.5;
@@ -80,6 +77,11 @@ const LEAKS_KNOWN = 0.85;
 const SITS = 0.4;
 const SITS_FOR = [6, 9];
 const SITTING = 0.15;
+
+/** How bright lamps glare for one that goes by light, and for how long, and how many beats it keeps of their heart. */
+const GLARE = 2.1;
+const GLARES_FOR = 0.9;
+const BEATS = 5;
 
 /** Seconds from finding them to being there. */
 const RUSHES = 1.3;
@@ -120,7 +122,6 @@ export class Search {
   /** When it'll be on them. */
   private arrivesAt: number | null = null;
   private wasCloseBy = false;
-  private blindUntil = 0;
   /** It's on its way to look in there, or at it. */
   private checking: { spot: HideSpot; isThere: boolean; leaks: number } | null = null;
   private readonly checked = new Set<HideSpot>();
@@ -137,6 +138,7 @@ export class Search {
     // It goes quiet outside, and every lamp knows.
     world.audio.hold(true);
     for (const room of world.rooms) if (room.lit) room.flicker.start(0.5);
+    this.tell();
   }
 
   /** Seconds until it's in front of them. Null until it has found them. */
@@ -146,8 +148,8 @@ export class Search {
 
   /** It heard something, from 0 to 1 as loud as that was to it. */
   hear(at: Vector3, heard: number) {
-    const { clock, player } = this.world;
-    if (this.arrivesAt !== null || clock.time < this.blindUntil) return;
+    const { player } = this.world;
+    if (this.arrivesAt !== null) return;
     if (Vector3.Distance(at, player.position) < THEIRS) this.notice += NOISE * heard * this.keenness("sound");
     if (heard < GOES_TO) return;
     // A voice in a wardrobe is all it needs.
@@ -168,19 +170,6 @@ export class Search {
     }
   }
 
-  /** They've let off a flash at it. One that goes by light has them. Any other stops, and loses track of them for as long as that. */
-  dazzle() {
-    if (this.arrivesAt !== null) return;
-    if (this.ghost.sense === "light") {
-      this.notice = 1;
-      return;
-    }
-    this.notice = Math.max(0, this.notice - DAZZLED);
-    this.checking = this.onto = null;
-    this.blindUntil = this.world.clock.time + DAZZLED_FOR;
-    this.stop(DAZZLED_FOR);
-  }
-
   /** False once it's over, whether or not it found them. */
   update(dt: number) {
     const { world, ghost } = this;
@@ -193,7 +182,7 @@ export class Search {
       return this.end();
     }
 
-    const exposure = now < this.blindUntil ? 0 : this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
+    const exposure = this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
     this.notice = Math.max(0, this.notice + (exposure - FORGETS) * dt);
     if (this.notice >= 1) {
       this.find();
@@ -233,10 +222,35 @@ export class Search {
     this.until = clock.time + seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1);
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
+    this.tell();
     const at = ghost.head;
     for (let s = 0.4; s + 1 < seconds; s += 2.4) {
       clock.after(s, () => this.isStill(at) && audio.breath(at, true));
       clock.after(s + 1.1, () => this.isStill(at) && audio.breath(at, false));
+    }
+  }
+
+  /** What it goes by shows in how it goes about it: at lamps, listening, or in time with their heart. */
+  private tell() {
+    const { ghost, world } = this;
+    const { audio, clock, heart } = world;
+    const at = ghost.head;
+    if (ghost.sense === "light") {
+      const { room } = ghost;
+      const lamps = world.rooms.filter((r) => r.lit && (this.looked.size === 0 || r === room));
+      for (const lamp of lamps) {
+        lamp.flicker.surge(GLARES_FOR, GLARE);
+        audio.surge(lamp.light.position, GLARES_FOR);
+      }
+    } else if (ghost.sense === "sound") {
+      // As somebody would who can't see, and then they listen.
+      for (let i = 0; i < 3; i++) clock.after(0.5 + i * 0.42, () => ghost.search === this && audio.tick(at));
+    } else {
+      const gap = 60 / heart.pulse.bpm;
+      for (let i = 0; i < BEATS; i++) {
+        clock.after(0.3 + i * gap, () => ghost.search === this && audio.houseBeat(ghost.head, 0.75));
+        clock.after(0.3 + i * gap + 0.22, () => ghost.search === this && audio.houseBeat(ghost.head, 0.45));
+      }
     }
   }
 
@@ -431,9 +445,9 @@ export class Caught implements Glimpse {
     figure.root.position.copyFrom(at);
     figure.face(this.toward);
     figure.stature = 1 + 0.06 * Math.random();
-    figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random()));
+    figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random()), 0, 0);
     figure.reach(REACHES, REACHES * (0.75 + 0.25 * Math.random()));
-    figure.show({ tail: at.y < -1 ? HEAD_ONLY : ALL, firm: FIRM });
+    figure.show({ tail: at.y < -1 ? HEAD_ONLY : ALL, firm: FIRM, eyes: true });
     player.flicker.start(SHOWS_FOR, GONE_DARK);
     if (this.room.lit) this.room.flicker.start(SHOWS_FOR, GONE_DARK);
     audio.sting(volume);

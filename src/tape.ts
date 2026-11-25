@@ -1,13 +1,17 @@
 import type { GameAudio } from "./audio";
 import { learned } from "./lesson";
 import { MAX_MISTAKES, type Log, type LogLine } from "./log";
+import { speakingTime } from "./nerves";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { Reply, Walkie } from "./walkie";
 import type { World } from "./world";
 
-/** Seconds the tape runs on after each line, in which the player can still disown it. */
+/** Seconds the tape runs on after each line, in which the player can still disown it, and with the voice taken off it. */
 const PAUSE = 2.8;
+const HEART_ONLY = 5.5;
+/** What the ghost learns of their heart from having it played out loud. */
+const OVERHEARS = 0.05;
 const BEAT = 0.9;
 /** Seconds between the two thumps of a beat. */
 export const SECOND_THUMP = 0.22;
@@ -76,6 +80,8 @@ export function imitationOf(known: number, better = 0) {
 }
 
 const IMITATED_STRENGTH = 0.75;
+/** How unevenly they're heard talking, calm and frightened. What isn't alive is never uneven at all. */
+const UNEVEN = [0.4, 0.9];
 /** Seconds of their own heart alone, after a mistake. */
 const HEART_ALONE = 4.2;
 const ANSWERS_FOR = 7;
@@ -96,23 +102,33 @@ interface Playing {
   cameThrough: boolean;
 }
 
+/** Under every line, only where dispatch is asked to take the voice off one, or not at all. */
+export type Hearts = "always" | "once" | "never";
+
 interface Hooks {
-  /** Shown while a line can be disowned. */
-  panel: string;
+  hearts: Hearts;
+  /** Shown while a line can be disowned. `canCheck` is whether the voice can still be taken off one. */
+  panel(canCheck: boolean): string;
   caught?(): void;
   /** All of it has been played, or dispatch has stopped listening. */
   done(): void;
 }
 
 /**
- * Dispatch playing the player their log, which isn't all theirs. They can tell which lines are by where and when they were,
- * and by their own heart on the tape.
+ * Dispatch playing the player their log, which isn't all theirs. They can tell which lines are by where and when they were, by how
+ * it's said, and, for one line each time, by the heart under it.
  */
 export class Tape {
   private index = -1;
   private playing: Playing | null = null;
   private canObject = false;
   private stopped = false;
+  private canCheck: boolean;
+  /** The voice is off it, and there's only what's under it. */
+  private isBare = false;
+  /** It's got as far as what was said. */
+  private hasSpoken = false;
+  private cutVoice = () => {};
   /** Counts lines and objections, so that a line disowned late doesn't also move on by itself. */
   private turn = 0;
 
@@ -122,7 +138,9 @@ export class Tape {
     private log: Log,
     private lines: LogLine[],
     private hooks: Hooks,
-  ) {}
+  ) {
+    this.canCheck = hooks.hearts === "once";
+  }
 
   begin(intro: string) {
     this.say(intro, () => this.next());
@@ -152,7 +170,7 @@ export class Tape {
       playing.hiss.waver(this.walkie.interference);
       playing.nextWaver = clock.time + 0.1 + Math.random() * 0.2;
     }
-    if (clock.time < playing.nextThump) return;
+    if (clock.time < playing.nextThump || (this.hooks.hearts !== "always" && !this.isBare)) return;
     const { pulse, imitated } = playing.line;
     if (pulse) {
       this.walkie.tapeBeat(pulse.strength);
@@ -211,7 +229,8 @@ export class Tape {
     const { audio, clock } = this.world;
     const turn = ++this.turn;
     this.canObject = true;
-    this.walkie.showPanel(this.hooks.panel);
+    this.isBare = this.hasSpoken = false;
+    this.walkie.showPanel(this.hooks.panel(false));
     this.walkie.isTaping = true;
     const playing: Playing = { line, nextThump: clock.time + 0.4, beats: 0, hiss: null, nextWaver: 0, cameThrough: false };
     this.playing = playing;
@@ -219,18 +238,64 @@ export class Tape {
     if (line.call && !line.heard) Object.assign(line, this.world.testimony.asLogged(line.call));
     // What was once on the tape stays on it.
     if (line.call && !line.heard) line.imitated ??= this.imitation();
+    const words = sentence(line.text);
+    const isCurrent = () => !this.stopped && turn === this.turn;
     this.walkie.say({
-      line: `${clock.timeOfNight(line.time)}, from the ${line.from}. "${sentence(line.text)}"`,
-      heard: () => (playing.cameThrough = true),
+      line: `${clock.timeOfNight(line.time)}, from the ${line.from}.`,
       ended: () => {
-        if (this.stopped) return;
+        if (!isCurrent()) return;
         playing.hiss = audio.openLine();
-        this.after(PAUSE, () => {
-          if (turn !== this.turn) return;
-          if (playing.cameThrough) line.heard = line.passed = true;
-          this.stopPlaying();
-          this.next();
+        // Somebody about to say something breathes in.
+        if (line.pulse) audio.lineBreath(0.55, true);
+        this.after(0.45, () => {
+          if (!isCurrent()) return;
+          const [calm, scared] = UNEVEN;
+          this.hasSpoken = true;
+          this.walkie.showPanel(this.hooks.panel(this.canCheck));
+          this.walkie.say({
+            line: `"${words}"`,
+            speaker: "On the tape",
+            softly: true,
+            heard: () => (playing.cameThrough = true),
+            ended: () => isCurrent() && this.after(PAUSE, () => isCurrent() && this.pass()),
+          });
+          // Too much static, and there are no words to it.
+          if (playing.cameThrough) this.cutVoice = audio.tapeVoice(words, speakingTime(words), line.pulse ? calm + (scared - calm) * line.pulse.strength : 0);
         });
+      },
+    });
+  }
+
+  /** It's been let by. */
+  private pass() {
+    const { line, cameThrough } = this.playing ?? { line: this.lines[this.index], cameThrough: true };
+    if (cameThrough) line.heard = line.passed = true;
+    this.stopPlaying();
+    this.next();
+  }
+
+  /** The voice is taken off this one, so there's only what's under it. Once each time, and the house hears it too. */
+  check() {
+    if (!this.canObject || !this.canCheck || !this.hasSpoken || !this.playing) return;
+    const { clock, testimony } = this.world;
+    const turn = ++this.turn;
+    const { playing } = this;
+    this.canCheck = false;
+    this.cutVoice();
+    this.walkie.interrupt();
+    playing.cameThrough = true;
+    testimony.heartKnown = Math.min(1, testimony.heartKnown + OVERHEARS);
+    this.walkie.showPanel(this.hooks.panel(false));
+    this.walkie.say({
+      line: vary("tape bare", ["Taking the voice off it. Listen.", "Voice down. That's all that's under it.", "Here's that one with nobody talking."]),
+      softly: true,
+      ended: () => {
+        if (this.stopped || turn !== this.turn) return;
+        playing.hiss ??= this.world.audio.openLine();
+        this.isBare = true;
+        playing.beats = 0;
+        playing.nextThump = clock.time + 0.5;
+        this.after(HEART_ONLY, () => turn === this.turn && this.pass());
       },
     });
   }
@@ -243,9 +308,10 @@ export class Tape {
   }
 
   private stopPlaying() {
+    this.cutVoice();
     this.playing?.hiss?.close();
     this.playing = null;
-    this.walkie.isTaping = false;
+    this.walkie.isTaping = this.isBare = false;
     this.canObject = false;
     this.walkie.showPanel(null);
   }

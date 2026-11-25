@@ -259,7 +259,6 @@ const KINDS: Record<string, Kind> = {
   "photo frame": kind("wood", 0.35, 0.2, 0.5, 3),
   "tape recorder": kind("metal", 0.8, 0.15, 0.6, 4),
   camera: kind("metal", 0.7, 0.15, 0.6, 4),
-  "spool of thread": kind("wood", 0.12, 0.3, 0.45, 1),
   "child's shoe": kind("cloth", 0.25, 0.12, 0.7, 4),
   "pocket watch": kind("metal", 0.15, 0.25, 0.5, 3),
   latchkey: kind("metal", 0.12, 0.25, 0.5, 3),

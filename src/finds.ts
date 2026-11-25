@@ -153,7 +153,7 @@ export class Finds {
     drawPaper(c, find.paper, find.looks, find.added);
     find.redraw();
     // It's the ghost that comes nearer.
-    if (this.world.isHaunted) find.looks++;
+    find.looks++;
     this.element.hidden = false;
   }
 

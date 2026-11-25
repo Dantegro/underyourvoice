@@ -70,7 +70,6 @@ export class HouseWindow implements Interactable {
     glass.diffuseColor = Color3.FromHexString("#101820");
     glass.specularColor = new Color3(0.5, 0.5, 0.5);
     glass.specularPower = 256;
-    glass.useSpecularOverAlpha = true;
     glass.alpha = 0.15;
     glass.backFaceCulling = false;
 

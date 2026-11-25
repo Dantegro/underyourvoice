@@ -38,7 +38,8 @@ export function leaveTraces(world: World, past: Past) {
     const { year, headline } = cutting;
     hang({ name: "cutting", hand: "printed", lines: [String(year), "", ...wrap(headline, 20)], gist: `From a newspaper, ${year}. "${headline}."` }, (c) => drawCutting(c, cutting));
   }
-  for (const page of past.pages) hang({ name: "page", hand: "written", lines: page, gist: `A page. "${page.filter(Boolean).join(" ")}"` }, (c) => drawPage(c, page));
+  const [page] = past.pages;
+  hang({ name: "page", hand: "written", lines: page, gist: `A page. "${page.filter(Boolean).join(" ")}"` }, (c) => drawPage(c, page));
 }
 
 // ---- Written things ----

@@ -4,7 +4,7 @@ import { GameAudio } from "./audio";
 import { Calling } from "./calling";
 import { Car } from "./car";
 import { CaseFile } from "./caseFile";
-import { caseNumber, occupants, rollFreely, rollFromCase } from "./caseNumber";
+import { caseNumber, hasChild, rollFreely, rollFromCase } from "./caseNumber";
 import { buildSheets, Child } from "./child";
 import { Claim } from "./claim";
 import { Clock, Flicker } from "./clock";
@@ -16,9 +16,11 @@ import { Door } from "./door";
 import { Figure } from "./figure";
 import { addFlaws } from "./flaws";
 import { Finds } from "./finds";
+import { FlashCamera } from "./flashCamera";
 import { Ghost } from "./ghost";
 import { Guises } from "./guise";
 import { Habits } from "./habits";
+import { buildGlare } from "./glare";
 import { Grip } from "./grip";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
@@ -34,7 +36,6 @@ import { Lens, usualDetail, type Look } from "./lens";
 import { Log } from "./log";
 import { LostTime } from "./lostTime";
 import { Menu } from "./menu";
-import { Mirrors } from "./mirror";
 import { Movers } from "./movers";
 import { Notebook } from "./notebook";
 import { buildOpenables } from "./openables";
@@ -54,7 +55,6 @@ import { Seep } from "./seep";
 import { Settling } from "./settling";
 import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
-import { Snapshots } from "./snapshots";
 import { Statement } from "./statement";
 import { read, write } from "./storage";
 import { Telephone } from "./telephone";
@@ -138,7 +138,6 @@ addFlaws(world);
 buildAdditions(house);
 world.pictures = new Pictures(world, ghost);
 world.guises = new Guises(world);
-world.mirrors = new Mirrors(world);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
 const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
 const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!) : null;
@@ -148,14 +147,12 @@ rollFromCase(7);
 world.keepsakes = new Keepsakes(world);
 world.threads = new Threads(world, ghost);
 world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
-world.snapshots = new Snapshots(world, ghost, figure, document.getElementById("photo")!, document.getElementById("glare")!);
+world.camera = new FlashCamera(world, figure);
 world.calling = new Calling(world, ghost, document.getElementById("ask")!);
 world.leading = new Leading(world, ghost);
 const creaks = new Settling(world);
 const sheets = buildSheets(world);
-if (occupants.child) world.child = new Child(world, ghost, sheets);
-// What it left behind in the house is there all the same.
-if (!world.isHaunted) ghost.leave();
+if (hasChild) world.child = new Child(world, ghost, sheets);
 rollFromCase(5);
 
 const outdoors = scene.meshes.length;
@@ -176,7 +173,9 @@ const sight = new Sight(world, [...house.yard, ...yard, ...world.car.meshes, ...
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
 const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
-buildDust(scene, world, () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity }));
+const torch = () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity });
+buildDust(scene, world, torch);
+buildGlare(scene, torch);
 
 // Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
 // It has to come before the rest of the lens, so it's only put on or left off at the start.
@@ -184,12 +183,13 @@ const hasCorners = read("quality") !== "fast";
 if (hasCorners) {
   const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
   corners.radius = 0.9;
-  corners.totalStrength = 1.15;
+  corners.totalStrength = 0.95;
   corners.base = 0.05;
-  corners.samples = 8;
+  corners.samples = 12;
   corners.maxZ = 18;
   corners.minZAspect = 0.4;
-  corners.expensiveBlur = false;
+  // The cheap one leaves smudges on plain walls.
+  corners.expensiveBlur = true;
   corners.textureSamples = 2;
 }
 
@@ -239,7 +239,6 @@ function updateGrade(dt: number) {
 
 const view = new Lens(player.camera);
 player.visible = handset.visible = grip.visible = view.visible;
-world.snapshots.lens = view;
 
 /** Milliseconds the picture goes on being drawn after a change while paused, and before asking for the mouse again. */
 const STILL_DRAWS = 1500;
@@ -281,7 +280,7 @@ function simulate(dt: number) {
   hints.update();
   world.telephone.update();
   world.threads.update();
-  world.snapshots.update(dt);
+  world.camera.update(dt);
   world.calling.update(dt);
   overhead.update(dt);
   attic.update(dt);
@@ -428,7 +427,6 @@ function closeVisit(taken: boolean) {
   world.lost.stop();
   world.finds.putDown();
   world.recorder.stopPlaying();
-  world.snapshots.putAway();
   world.calling.close();
   caseFile.close();
   notebook.flush();
@@ -545,7 +543,7 @@ document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
 // What the ghost shows of itself is there for less time than its shaders take to compile.
-const shown = [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes, ...(world.child?.runner.meshes ?? [])];
+const shown = [...figure.meshes, ghost.shade.mesh, ...(world.child?.runner.meshes ?? [])];
 for (const item of world.items) item.prepare();
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
@@ -657,12 +655,10 @@ remember("zoom", applyLook);
 remember("quality", applyLook);
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
-remember("occupants", () => {});
-// Kept by now. From the title, that's the next time.
-document.getElementById("occupants")!.addEventListener("input", () => menu.isTitle && location.assign(location.pathname));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
 remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
+remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
 remember("music", (input) => (audio.score.volume = Number(input.value)));
 
 const fullScreen = document.getElementById("full-screen") as HTMLInputElement;

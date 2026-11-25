@@ -1,6 +1,6 @@
 import type { Room, RoomName, Rooms } from "./house";
 import type { Kit, Vec } from "./kit";
-import { shade } from "./textures";
+import { MARK, shade } from "./textures";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -110,17 +110,12 @@ function peel(k: Kit, room: Room, count: number, color: string) {
 
 /** Where the ceiling has come down: laths behind it, and the plaster on the floor. */
 function hole(k: Kit, x: number, z: number, size: number) {
-  const edge = Array.from({ length: 13 }, (_, i): [number, number] => {
-    const a = (i / 13) * Math.PI * 2;
-    const r = size * rand(0.6, 1.1);
-    return [Math.sin(a) * r, Math.cos(a) * r];
-  });
-  k.place([x, HEIGHT - 0.004, z], 0, () => k.polygon("matte", edge, "#050403"), Math.PI / 2);
-  for (let i = -2; i <= 2; i++) {
-    const half = Math.sqrt(Math.max(0, 1 - (i / 2.8) ** 2)) * size * 0.75;
-    if (Math.random() < 0.8) k.place([x, HEIGHT - 0.02, z + (i / 2.8) * size], rand(-0.05, 0.05), () => k.box("wood", [-half, 0, -0.018], [half * rand(0.3, 1), 0.01, 0.018], "#3a3024"), 0, rand(-0.08, 0.08));
+  k.place([x, HEIGHT - 0.004, z], 0, () => k.picture("mark", MARK.fallen, [0, 0, 0], size * 2.6, size * 2.6), Math.PI / 2);
+  // Snapped, and hanging.
+  for (let i = -1; i <= 1; i++) {
+    const [from, along, reach] = [x + i * size * 0.3 + rand(-0.05, 0.05), z + i * size * 0.25, rand(0.12, 0.26)];
+    if (Math.random() < 0.7) k.rod("wood", [from, HEIGHT, along], [from + pick([-1, 1]) * reach, HEIGHT - reach * rand(0.2, 0.7), along + rand(-0.04, 0.04)], 0.022, "#4a3c2a", 0.016, 4);
   }
-  for (const [ex, ez] of edge) if (Math.random() < 0.5) k.place([x + ex * 0.95, HEIGHT - 0.03, z + ez * 0.95], rand(0, 6), () => k.box("matte", [-0.07, 0, -0.05], [0.07, 0.02, 0.05], "#7c786d"), rand(0.1, 0.5));
   for (let i = 0; i < 18; i++) {
     const [a, r, s] = [rand(0, 6.3), size * 1.1 * Math.sqrt(Math.random()), rand(0.015, 0.07)];
     k.place([x + Math.sin(a) * r, 0.012, z + Math.cos(a) * r], rand(0, 6), () => k.box("matte", [-s, 0, -s * 0.7], [s, s * rand(0.2, 0.5), s * 0.7], shade("#7c786d", rand(0.7, 1))), rand(-0.3, 0.3), rand(-0.3, 0.3));

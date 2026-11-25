@@ -37,7 +37,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `easeOff` in `lens.ts` rewrites a line of Babylon's standard shader. If an update changes that line, it warns in the console.
 - `sight.ts` draws a mesh only when a room whose lamp lights it can be seen, so what's lit by a room has to be in it. What's lit by none is always drawn, unless it's in the yard's list. Call `lightIn` for anything that changes rooms.
 - `?weather=clear|fog|rain|storm` picks the weather in dev, and `?rooms=9|10|11|12` how many rooms. The four back rooms may not exist: `rooms["spare room"]` can be undefined.
-- The ghost may not be in the house (`world.isHaunted`): then it's far off and at rest, and only its own actions are stopped by that. Anything else that does its work, such as the seep or the attic, has to ask.
+- After the reading the ghost is far off and at rest (`ghost.isAtRest`), and only its own actions are stopped by that. Anything else that does its work, such as the seep, has to ask `reading.isDone`.
 - `?case=12345` makes the same house, ghost and past again. What's random while the visit is built comes from it, so nothing there may depend on timing. `?dev` shows the testing settings in a build.
 - Keys are only known to `controls.ts`. Use `controls.onPress` and `controls.label`, never a key's code or its letter in a prompt.
 - Static meshes have frozen world matrices. Anything built by a room's kit that should move has to be built on its own.
@@ -46,4 +46,5 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
 - `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
+- How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

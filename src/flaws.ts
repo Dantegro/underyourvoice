@@ -32,8 +32,9 @@ export function addFlaws(world: World) {
 }
 
 function addFlaw(s: Scene, room: Room, kind: Kind) {
-  const size = kind === "tide" ? rand(1.1, 1.5) : kind === "bare" ? rand(0.55, 0.8) : rand(0.9, 1.2);
-  // Water comes in at the top.
-  const y = kind === "tide" ? 2.5 - size * 0.4 : kind === "bare" ? pick([rand(0.7, 1), rand(1.9, 2.1)]) : rand(1.6, 1.9);
-  s.onWall(room, size * 0.7, size * 0.7, y, (k) => k.picture("mark", MARK[kind], [0, y, 0.0035], size, size, kind === "crack" ? rand(0, 6) : 0));
+  const size = kind === "tide" ? rand(0.95, 1.3) : kind === "bare" ? rand(0.45, 0.7) : rand(0.9, 1.2);
+  // Water comes in at the top, under the moulding.
+  const y = kind === "tide" ? 2.61 - size / 2 : kind === "bare" ? pick([rand(0.7, 1), rand(1.9, 2.1)]) : rand(1.6, 1.9);
+  const mark = kind === "bare" ? pick([MARK.bare, MARK.torn, MARK.torn]) : MARK[kind];
+  s.onWall(room, size * 0.7, size * 0.7, y, (k) => k.picture("mark", mark, [0, y, 0.0035], size, size, kind === "crack" ? rand(0, 6) : 0));
 }

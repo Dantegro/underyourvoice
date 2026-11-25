@@ -11,8 +11,8 @@ const REACHED_AT = [0, 0.22, 0.52, 0.85];
 /** What adds to it. None of it is time alone. */
 const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
-  noticed: 0.012,
-  shown: 0.04,
+  noticed: 0.0165,
+  shown: 0.05,
   /** Being found when it went looking for them. */
   found: 0.03,
   /** Doing as they were told in dispatch's voice. */
@@ -29,7 +29,7 @@ const ADDS = {
   standing: 0.035,
 };
 /** Being given what it wants holds these back, down to a share of them. What the player does counts all the same. */
-const LEAST_SHARE = 0.5;
+const LEAST_SHARE = 0.65;
 const HELD_BACK = new Set<string>(["noticed", "place", "denied"]);
 
 /** Seconds of silence before the house's heart is first heard, and between one door easing open and the next. */
@@ -51,7 +51,7 @@ export class Hold {
   /** The visit is over, something was left standing, and it's still going. */
   goesOn = false;
   /** There's nothing to have hold of them. */
-  private isReleased: boolean;
+  private isReleased = false;
   /** For testing: the stage it's kept at. */
   private keptAt: Stage | null = null;
   private beatsFrom = Infinity;
@@ -65,8 +65,7 @@ export class Hold {
     private world: World,
     private ghost: Ghost,
   ) {
-    this.isReleased = !world.isHaunted;
-    this.level = world.isHaunted ? ADDS.standing * world.statement.standing.length : 0;
+    this.level = ADDS.standing * world.statement.standing.length;
     world.heart.onBeat = () => this.theirs();
   }
 

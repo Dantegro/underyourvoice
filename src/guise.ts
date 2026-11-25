@@ -243,7 +243,7 @@ export class Guise implements Glimpse {
     if (this.stares) this.eyes = 1;
     const floor = Math.max(0, -lift);
     const tail: Tail = [floor, floor + THINS];
-    figure.show({ tail, firm: FIRM, still: true });
+    figure.show({ tail, firm: FIRM, still: true, eyes: true });
     this.settle();
     this.place();
     thing.isThere = false;
