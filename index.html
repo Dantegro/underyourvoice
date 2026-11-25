@@ -214,7 +214,7 @@
       #panel-record .list a:is(:hover, :focus-visible) { color: var(--bone); }
       #panel-record .list :is(b, span) { display: block; }
       #panel-record .list b { font: 17px Georgia, serif; color: var(--bone); }
-      #panel-record .list a:is(.taken, .signed, .wrong) b { color: #b4432f; }
+      #panel-record .list a:is(.taken, .signed, .wrong, .left, .followed) b { color: #b4432f; }
       #menu dt button { padding: 0 8px; border: 1px solid #38301f; color: var(--bone); }
       #menu dt button:hover { border-color: #b4432f; }
       #report {
@@ -227,7 +227,7 @@
         position: absolute; right: -20px; top: -18px; padding: 6px 16px; border: 3px solid #93a05a; color: #93a05a; font: bold 24px "Courier New", monospace; letter-spacing: 0.08em; text-transform: uppercase;
         rotate: 6deg; opacity: 0.8; animation: stamp 0.35s 1.6s both !important;
       }
-      #report:is([data-ending="signed"], [data-ending="taken"], [data-ending="wrong"]) .stamp { border-color: #b4432f; color: #b4432f; }
+      #report:is([data-ending="signed"], [data-ending="taken"], [data-ending="wrong"], [data-ending="left"], [data-ending="followed"]) .stamp { border-color: #b4432f; color: #b4432f; }
       @keyframes stamp { from { opacity: 0; scale: 2.4; } }
       #report .last { color: #e3d3ae; font-size: 1.15em; font-style: italic; }
       #report nav { display: flex; gap: 14px; }
@@ -314,6 +314,14 @@
             <option value="1" selected>Awake</option>
             <option value="1.35">Wide awake</option>
           </select></label>
+        <label><span>Who's in it <small>For the next visit</small></span>
+          <select id="occupants">
+            <option value="" selected>Anybody, or nobody</option>
+            <option value="ghost">Haunted</option>
+            <option value="both">Haunted, and a child</option>
+            <option value="child">Only a child</option>
+            <option value="nobody">Empty</option>
+          </select></label>
         <h3>Comfort</h3>
         <label>Camera movement <input id="motion" type="range" min="0" max="1.5" step="0.05" value="1" /> <output></output></label>
         <label class="check"><span>Less flashing <small>Lights dim where they'd stutter, and lightning comes once</small></span> <input id="gentle" type="checkbox" /></label>
@@ -338,7 +346,7 @@
         <dl>
           <dt>Mouse</dt><dd>Look</dd>
           <dt>Click</dt><dd>Throw what you're holding</dd>
-          <dt>1 to 9</dt><dd>Choose on the walkie-talkie</dd>
+          <dt>1 to 9</dt><dd>Choose what to say, or a picture to look at</dd>
           <dt>Escape</dt><dd>Pause</dd>
         </dl>
         <p><small>Click a key to change it.</small></p>

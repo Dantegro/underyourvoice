@@ -21,7 +21,7 @@ const HINTS: Hint[] = [
   { control: "crouch", text: "Crouch. Slower, and quieter", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
   { control: "file", text: "Your case file", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "tool", text: "Use what you're holding", when: ({ player }) => Boolean(player.holding?.useLabel()) },
-  { control: "speak", text: "Say something to it. It may knock", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 100 && notebook.entries.length > 2 },
+  { control: "speak", text: "Call out. Somebody may answer", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45 },
   { control: "breath", text: "Hold your breath. It listens for it", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
 ];
 

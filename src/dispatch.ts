@@ -2,6 +2,7 @@ import type { Vector3 } from "./babylon";
 import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
+import { record, type Verdict } from "./endings";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
 import type { Happening } from "./past";
@@ -29,6 +30,8 @@ const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
 const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
 const FAINT = 9;
+/** How much nearer the ghost has to be than a heart for it to be all they hear. */
+const DROWNS_OUT = 2.5;
 const CANT_TELL_CHANCE = 0.12;
 const HELD_HEAR_CHANCE = 0.5;
 /** Rooms starting beyond these are in the middle of the house, and at the back of it. */
@@ -45,6 +48,9 @@ const OPENINGS = [
   "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
   "a neighbor heard screaming, then nothing. Probably kids. Check it out, and I'll be right here in the car.",
   "we had a call from inside that house. That line was disconnected years ago. Go and see who's in there.",
+  "there's a kid not home tonight, two streets over, and somebody saw that door open. Might be nothing. Go and see.",
+  "somebody walking a dog heard a child in there. Or a cat. Walk it through, and tell me which.",
+  "that house is meant to be locked up. The neighbors say it isn't, and they say it isn't empty. Have a look for me.",
 ];
 
 /** Before the player goes in. It's how they come to hear their own heart, and to know that dispatch can. */
@@ -215,8 +221,12 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   tend: "things being moved",
   thread: "your threads",
   tie: "threads you didn't tie",
-  answer: "it knocking back",
-  parrot: "your own voice asking",
+  answer: "something answering you",
+  parrot: "your own voice calling",
+  voice: "somebody small in there",
+  hand: "a hand on your coat",
+  settle: "the house creaking",
+  sob: "somebody crying",
   photo: "those pictures",
   snap: "that camera",
 };
@@ -268,8 +278,11 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
   thread: ["Then something walks, and it's got a leg to break a thread with.", "Which doorway? Never mind. Tie it again.", "And you were nowhere near it. Copy."],
   tie: ["Don't touch it. ...Or don't walk into it, anyway.", "It's copying you, then. I don't care for that."],
-  answer: ["You're talking to it? ...And it's talking back.", "It can lie, officer. Everything else in there does.", "One for yes? Who told it that?"],
-  parrot: ["I heard you ask that. Just now. I thought it was you.", "Then it's got your voice and your questions. Ask it less."],
+  answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
+  parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
+  voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
+  hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
+  settle: ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
   photo: ["Keep it. Don't look at it too often.", "I want that one in the file. Face down.", "And there was nobody there. You're sure? ...All right."],
   snap: ["Leave it where it is. ...No. Bring it.", "What was it of?"],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
@@ -439,6 +452,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   tend: ["A caller kept putting a thing away in a drawer. Every morning it was out, in the same room.", "It says here it knows its own things. It doesn't say how anyone found out."],
   tie: ["Somebody strung that house with bells, once. They counted more in the morning than they'd hung.", "There's hair listed here, under exhibits. Two yards of it, knotted."],
   parrot: ["One of them held a seance in there. The house asked the questions.", "A caller says don't talk to it. Not because it won't answer."],
+  sob: ["There's a page of these. Neighbors, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."],
   snap: ["There's a roll of film in evidence. Nobody's ever owned up to taking it.", "One of ours took a camera in. All the pictures were of one of ours."],
   search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
   mirror: ["They took all the mirrors down once. It says they were back up by the weekend.", "One caller wouldn't use the bathroom. Said it was crowded, in the mirror."],
@@ -527,7 +541,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -647,6 +661,8 @@ export class Dispatch {
   lastTold = -Infinity;
   lastDenied = -Infinity;
   private lastHeard: { distance: number; at: number } | null = null;
+  /** Listening in just now, they heard one that isn't the player's. */
+  heardHeart = false;
 
   constructor(
     private world: World,
@@ -713,8 +729,10 @@ export class Dispatch {
 
   /** What they're there for. */
   goal() {
-    if (this.world.lesson.isNeeded) return "Three things I need for the file. Who it was, what happened to them, and which room. And don't put your name to anything you didn't say. The last 12's things are still on the chest in the hall. Take what you can carry.";
-    return vary("goal", ["Same three things. Who, what, and which room. Sign for nothing you didn't say.", "Who it was, what happened, and where. Bring me that, and only what's yours.", "I need who, what, and the room. Guess if you have to. I'd rather you didn't."]);
+    if (this.world.lesson.isNeeded) return "One thing I need. Who's in there? Nobody, somebody, or something that isn't. If it's that, find out who it was, what happened, and which room. And don't put your name to anything you didn't say. The last 12's things are on the chest in the hall.";
+    // They don't forget it.
+    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one could be locked. Look under things, this time. Who's in there?"]);
+    return vary("goal", ["Same as ever. Nobody, somebody, or something else. Tell me when you're out, and sign for nothing you didn't say.", "Who's in there? That's all I want. If it's the other thing, I'll want who, what, and the room.", "Find out who's in there. If it has a heart, bring it out. If it hasn't, find out whose it was."]);
   }
 
   /** Reading the log back without being asked to, the first time. */
@@ -750,6 +768,31 @@ export class Dispatch {
   /** They want to go before they've been anywhere. */
   tooSoon() {
     return vary("too soon", ["You've hardly been in there, 12. Walk it through for me. Try the door again if you really want out."]);
+  }
+
+  /** As they're let out of the front door, with somebody holding on to them. */
+  twoHearts() {
+    return vary("two hearts", ["Hold it there, 12. ...Two. I've got two hearts. One's very small. Bring them out.", "Wait. Let me hear. ...That's you, and that's somebody. That's a little one. Come on out, both of you."]);
+  }
+
+  oneHeart() {
+    return vary("one heart", ["Hold it there, 12. Let me hear you. ...I've got your heart. Where's theirs?", "Stop at the door. ...That's you. That's all that is. 12, who have you got with you?"]);
+  }
+
+  /** The one thing they were sent in to find out. */
+  asksWho(hasBroughtThem: boolean) {
+    if (hasBroughtThem) return vary("asks who brought", ["They're in the car, they've got my coat on. Now. Is there anything still in there?", "I've got them. They're all right. Before I close it, what's still in that house?"]);
+    return vary("asks who", ["So. Who's in that house?", "Then tell me, for the file. Who's in there?", "Before anything else. Is there anybody in there?"]);
+  }
+
+  hasFiled(verdict: Verdict | null) {
+    const filed: Record<Verdict, string[]> = {
+      nobody: ["Then I'm having it locked.", "Nobody. All right. I'll have it boarded up tonight."],
+      living: ["I'm sending the second car in. Stay off the path.", "Then somebody's going in. I've got two on the way."],
+      else: ["I'll put it down how you said it. Nobody goes in, then.", "Not somebody. All right. I've written that before."],
+      both: ["God. All right. Two cars, and nobody goes in on their own.", "Then they go in together, and they keep talking."],
+    };
+    return verdict ? vary(`filed ${verdict}`, filed[verdict]) : vary("filed nothing", ["Then I can't send anybody in. I'll leave it blank.", "All right. Blank. I hope there's nobody waiting on us."]);
   }
 
   /** For the statement, where nothing on the log says. */
@@ -942,6 +985,7 @@ export class Dispatch {
   /** What comes through an open mic. True, but never says where. */
   hear() {
     const { ghost, world } = this;
+    this.heardHeart = false;
     if (world.hold.stage === 3 && !ghost.manifested && Math.random() < HELD_HEAR_CHANCE) {
       if (ghost.playerInRoom) return vary("hear held near", ["There's a heart on here that isn't right. It's in the room with you.", "That beat's wrong. That's not yours. Officer, that's not yours."]);
       return vary("hear held", ["I can hear the walls going. It's in time with you. That's the good news.", "One heart. It's just very big."]);
@@ -950,6 +994,9 @@ export class Dispatch {
     if (Math.random() < CANT_TELL_CHANCE) return vary("hear unsure", ["Too much noise on the line. I can't tell.", "Lost it. Couldn't make anything out.", "Something, but the line's bad. Sorry."]);
 
     const { distance } = world.audio.tracePath(ghost.head);
+    const heart = this.hearSmall(distance);
+    if (heart) return heart;
+    if (ghost.hand) return vary("hear hand", ["One heart. And there's something right behind you. Who's that?", "I've got you. Only you. So who's that breathing on your mic?"]);
     const line = this.describe(distance, ghost.isMoving);
     const before = this.lastHeard;
     this.lastHeard = { distance, at: world.clock.time };
@@ -958,6 +1005,24 @@ export class Dispatch {
     const change = distance - before.distance;
     const compared = change < -1.5 ? vary("closer", CLOSER) : change > 1.5 ? vary("further", FURTHER) : vary("same", SAME);
     return `${line} ${compared}`;
+  }
+
+  /** A heart that isn't theirs, unless the ghost's a good deal nearer. Nothing the ghost does sounds like one. */
+  private hearSmall(ghostAt: number) {
+    const { child } = this.world;
+    if (!child || child.isOut) return null;
+    const { distance } = child;
+    if (distance > FAINT || ghostAt + DROWNS_OUT < distance) return null;
+    this.heardHeart = true;
+    if (child.isFollowing) return vary("hear two held", ["Two hearts. One's small, and it's right up against you.", "That's you, and that's somebody little. I've got you both."]);
+    if (distance < NEARBY) return vary("hear two near", ["Wait. There's another heart. Quick. It's close to you.", "Two hearts. One's going like a bird's. They're right near you, 12.", "That's not yours. That's small, and it's frightened, and it's close."]);
+    return vary("hear two far", ["There's another one. A heart. Further in.", "Two. The other one's a long way off. But that's a heart.", "I've got a second heart on here. Faint. It isn't by you."]);
+  }
+
+  /** 0..1, how loud a small heart is through an open mic. */
+  get smallPickup() {
+    const { child } = this.world;
+    return !child || child.isOut ? 0 : Math.max(0, 1 - child.distance / FAINT);
   }
 
   /** Reacting to something the ghost did, over an open mic. Null if it isn't a sound in the house. */

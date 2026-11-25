@@ -1,13 +1,27 @@
+import { isDue, occupantsOf } from "./occupants";
+
 const real = Math.random;
 const LOWEST = 10000;
 const HIGHEST = 99999;
+/** The part of it that says who's in the house. */
+const OCCUPANTS = 8;
 
 /** The number this visit's house, ghost and past are made up from: the same number makes the same ones. `?case=` asks for one. */
 export const caseNumber = (() => {
   const asked = Number(new URLSearchParams(location.search).get("case"));
   if (Number.isInteger(asked) && asked >= LOWEST && asked <= HIGHEST) return asked;
-  return LOWEST + Math.floor(real() * (HIGHEST - LOWEST + 1));
+  const any = () => LOWEST + Math.floor(real() * (HIGHEST - LOWEST + 1));
+  let number = any();
+  while (!isDue(occupantsIn(number))) number = any();
+  return number;
 })();
+
+/** Who's in the house this visit. */
+export const occupants = occupantsIn(caseNumber);
+
+function occupantsIn(number: number) {
+  return occupantsOf(rollOf(seedOf(OCCUPANTS, number))());
+}
 
 /** What's random just now comes from the case number, so nothing kept in the browser may decide it. */
 export let isFromCase = false;
@@ -21,7 +35,9 @@ export function rollFromCase(part: number) {
   Math.random = rollOf(seedOf(part));
 }
 
-export const seedOf = (part: number) => (caseNumber * 7919 + part * 104729) >>> 0;
+export function seedOf(part: number, number = caseNumber) {
+  return (number * 7919 + part * 104729) >>> 0;
+}
 
 export function rollOf(seed: number) {
   let state = seed;

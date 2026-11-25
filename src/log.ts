@@ -1,3 +1,4 @@
+import type { Verdict } from "./endings";
 import type { Entry, EntryKind, Stamp } from "./notebook";
 import { PIECES, type Call, type Piece } from "./testimony";
 import type { Imitation } from "./tape";
@@ -41,6 +42,8 @@ export class Log {
   learned = false;
   /** What they found out for themselves, and told dispatch. */
   readonly witnessed = new Set<Piece>();
+  /** Who they say was still in there. Null if they couldn't. */
+  verdict: Verdict | null = null;
   /** What they put their name to at the end, and it wasn't so. */
   readonly wrong = new Map<Piece, string>();
   private filed = new Map<Entry | Call, LogLine>();

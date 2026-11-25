@@ -52,7 +52,7 @@ export class Seep {
 
   update(dt: number) {
     const { past, player, hold, house, reading } = this.world;
-    if (player.enteredAt === null || this.grown >= MOST || reading.isDone) return;
+    if (!this.world.isHaunted || player.enteredAt === null || this.grown >= MOST || reading.isDone) return;
     this.due -= dt * (1 + HURRIES * hold.stage);
     if (this.due > 0) return;
     const { place, happening } = past;

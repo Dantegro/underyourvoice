@@ -14,6 +14,8 @@ const LENGTH = 300;
 const MOST = 90;
 /** Of that, how much can be the player's own heart and feet. */
 const MOST_OWN = 30;
+/** And of a heart that isn't. */
+const MOST_SMALL = 24;
 /** Picked up sooner than this, what was on it is still there. */
 const FALSE_START = 8;
 /** How far off it's half as loud, and the share left next door and further. Fainter than the last isn't kept. */
@@ -91,6 +93,8 @@ export class Recorder extends Item {
   private nextBeat = 0;
   private said = 0;
   private own = 0;
+  private smallBeats = 0;
+  private nextSmallBeat = 0;
   private playing: { next: number; index: number; stop: () => void; wordsUntil: number; isOver: boolean } | null = null;
   /** It once went on after the end. */
   private hasGoneOn = false;
@@ -158,7 +162,7 @@ export class Recorder extends Item {
     this.before = this.tape;
     this.tape = [];
     this.began = clock.time + 0.4;
-    this.said = this.own = this.breaths = this.stepped = 0;
+    this.said = this.own = this.smallBeats = this.breaths = this.stepped = 0;
     this.nextBreath = this.nextBeat = clock.time + 2;
     this.ghostAt.copyFrom(this.ghost.position);
     this.showLamp();
@@ -239,6 +243,12 @@ export class Recorder extends Item {
       const { bpm, strength } = heart.pulse;
       this.nextBeat = clock.time + 60 / bpm;
       this.putOwn(0.5, () => audio.thump(0.7 * strength));
+    }
+    const { child } = this.world;
+    if (child && !child.isOut && child.room === this.room && Vector3.Distance(child.position, here) < CLOSE + 1 && clock.time >= this.nextSmallBeat && this.smallBeats < MOST_SMALL) {
+      this.smallBeats++;
+      this.nextSmallBeat = clock.time + 60 / child.bpm;
+      this.put(0.4, () => audio.thump(0.5, 1.5));
     }
     this.hearGhost(dt, here);
   }

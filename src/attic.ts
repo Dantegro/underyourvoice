@@ -74,6 +74,7 @@ export class Attic {
   }
 
   update(dt: number) {
+    if (!this.world.isHaunted) return;
     const { player, reading, testimony, log } = this.world;
     const indoors = this.world.isIndoors(player.position);
     if (this.wasIndoors && !indoors) {

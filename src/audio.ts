@@ -77,9 +77,11 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 /** Milliseconds of each frame that may go on making them meanwhile. */
 const WARM_FOR = 6;
+/** How much higher a child's voice is. */
+const SMALL = 3.1;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "drip", "bolt", "swish"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 
 interface Voice {
@@ -281,11 +283,11 @@ export class GameAudio {
     }
   }
 
-  /** One thump of a heart, on a tape. `strength` 0..1. */
-  thump(strength: number) {
+  /** One thump of a heart, on a tape. `strength` 0..1. A small one is higher. */
+  thump(strength: number, pitch = 1) {
     const out = this.speaker ?? this.master;
     this.burst(out, 0.11, 600, 1.5 * strength, 0.01);
-    this.drop(out, 180, 90, 0.12, 0.5 * strength);
+    this.drop(out, 180 * pitch, 90 * pitch, 0.12 / pitch, 0.5 * strength);
   }
 
   /** A tape running. Returns how to stop it. */
@@ -339,6 +341,48 @@ export class GameAudio {
   /** Slower and heavier than the player's. */
   ghostStep(at: Vector3) {
     this.play(`bare ${this.floorAt(at)}`, this.at(at));
+  }
+
+  /** A child's, hurrying. */
+  smallStep(at: Vector3) {
+    this.play(`bare ${this.floorAt(at)}`, this.at(at), { strength: 0.55, pitch: 1.32 });
+  }
+
+  /** Somebody small saying something, hardly out loud. */
+  smallVoice(at: Vector3, duration: number) {
+    const level = new GainNode(this.ctx, { gain: 0.34 });
+    level.connect(this.at(at, duration + 1));
+    this.babble(level, duration, SMALL);
+    this.burst(level, duration, 3600, 0.25, 0.2);
+  }
+
+  /** Through the nose, and trying not to. */
+  sniff(at: Vector3) {
+    const out = this.at(at);
+    this.burst(out, 0.26, 3400, 0.5, 0.09);
+    if (Math.random() < 0.4) {
+      const again = new DelayNode(this.ctx, { delayTime: 0.42, maxDelayTime: 1 });
+      again.connect(out);
+      this.burst(again, 0.2, 3000, 0.36, 0.07);
+    }
+  }
+
+  /** Somebody small, crying with their mouth shut. */
+  whimper(at: Vector3) {
+    const t = this.ctx.currentTime;
+    const duration = 0.7 + 0.5 * Math.random();
+    const voice = new OscillatorNode(this.ctx, { type: "triangle", frequency: 420 + 60 * Math.random() });
+    voice.frequency.linearRampToValueAtTime(330 + 50 * Math.random(), t + duration);
+    const shakes = new OscillatorNode(this.ctx, { frequency: 6.5 });
+    shakes.connect(new GainNode(this.ctx, { gain: 14 })).connect(voice.frequency);
+    const mouth = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 900, Q: 1.2 });
+    const out = this.at(at, duration + 1);
+    voice.connect(mouth).connect(this.fade(0.3, duration, 0.12)).connect(out);
+    voice.start(t);
+    shakes.start(t);
+    voice.stop(t + duration);
+    shakes.stop(t + duration);
+    this.burst(out, duration * 0.8, 2600, 0.16, 0.2);
   }
 
   /** Close by, in or out. */
@@ -582,7 +626,7 @@ export class GameAudio {
   }
 
   /** The ghost's garbled speech: a buzz through a vowel-like filter that keeps jumping. */
-  private babble(out: AudioNode, duration: number) {
+  private babble(out: AudioNode, duration: number, pitch = 1) {
     const t = this.ctx.currentTime;
     const buzz = this.ctx.createOscillator();
     buzz.type = "sawtooth";
@@ -592,8 +636,8 @@ export class GameAudio {
     const level = this.ctx.createGain();
     level.gain.setValueAtTime(0, t);
     for (let s = 0; s < duration - 0.15; s += 0.12 + Math.random() * 0.15) {
-      buzz.frequency.setValueAtTime(75 + Math.random() * 35, t + s);
-      vowel.frequency.setTargetAtTime(350 + Math.random() * 1400, t + s, 0.03);
+      buzz.frequency.setValueAtTime((75 + Math.random() * 35) * pitch, t + s);
+      vowel.frequency.setTargetAtTime((350 + Math.random() * 1400) * Math.sqrt(pitch), t + s, 0.03);
       level.gain.setTargetAtTime(Math.random() < 0.2 ? 0 : 1.08, t + s, 0.02);
     }
     level.gain.setTargetAtTime(0, t + duration - 0.15, 0.03);

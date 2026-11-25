@@ -93,6 +93,8 @@ const GONE_DARK = 0.5;
 /** Something in the house shaped enough like a person, that can be taken away. */
 export class Thing {
   private meshes: Mesh[];
+  private readonly node: TransformNode;
+  private swollen = 0;
   /** Where it is on the floor, and the way it faces. */
   readonly at: Vector3;
   readonly facing: Vector3;
@@ -102,7 +104,7 @@ export class Thing {
     readonly room: Room,
     readonly likeness: Likeness,
   ) {
-    const node = new TransformNode("likeness", world.scene);
+    const node = (this.node = new TransformNode("likeness", world.scene));
     node.rotationQuaternion = new Quaternion();
     likeness.at.decompose(undefined, node.rotationQuaternion, node.position);
     this.at = node.position.clone();
@@ -131,6 +133,13 @@ export class Thing {
     const p = this.world.player.position;
     const at = new Vector3(this.at.x, this.lift + HEAD_HEIGHT * this.stature, this.at.z);
     return at.addInPlace(new Vector3(p.x - at.x, 0, p.z - at.z).normalize().scaleInPlace(CLEAR));
+  }
+
+  /** Somebody under it, or among it: how far it's out, as a share of its size. */
+  swell(by: number) {
+    if (by === this.swollen) return;
+    this.swollen = by;
+    this.node.scaling.set(1 + by, 1 + 0.35 * by, 1 + by);
   }
 
   set isThere(there: boolean) {
@@ -162,7 +171,7 @@ export class Guises {
     if (player.flashlight.intensity > 0 || !this.world.isIndoors(player.position)) return null;
     const joined = (a: Room, b: Room) => a === b || house.links.some((l) => l.rooms.includes(a) && l.rooms.includes(b));
     const options = this.things
-      .filter((t) => joined(t.room, from) && Math.hypot(t.at.x - ghost.x, t.at.z - ghost.z) < IN_REACH && isDarkFor(this.world, t.room))
+      .filter((t) => !this.world.child?.isUnder(t) && joined(t.room, from) && Math.hypot(t.at.x - ghost.x, t.at.z - ghost.z) < IN_REACH && isDarkFor(this.world, t.room))
       .map((thing) => ({ thing, worth: this.worth(thing, joined(thing.room, player.room)), order: Math.random() }))
       .filter(({ worth }) => worth > 0);
     return options.sort((a, b) => b.worth * b.order - a.worth * a.order)[0] ?? null;

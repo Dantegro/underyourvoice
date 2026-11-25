@@ -126,6 +126,11 @@ const MISSED_THEM = 18;
 /** How well its voice in the house carries. */
 const VOICE_CARRIES = 1.3;
 const IN_THE_HOUSE = "Your voice, in the house";
+/** How unevenly a frightened child talks, 0..1, and how much slower. */
+const FALTERS = 0.85;
+const FALTERS_BY = 1.25;
+/** How loud a small heart is through the mic, right beside it. */
+const SMALL_HEART = 0.6;
 /** Seconds hidden with the radio on before dispatch wonders, and how often they do. */
 const WONDERS_AFTER = [11, 24];
 const WONDERS = 0.65;
@@ -164,6 +169,11 @@ export interface Reply {
   impostor?: boolean;
   /** Not over the radio at all, but by the ghost, where it is. */
   inHouse?: boolean;
+  /** Somebody small, from there, and whether they're alive. */
+  from?: Vector3;
+  isLiving?: boolean;
+  /** The car's right outside, so nothing breaks it up. */
+  isClear?: boolean;
   /** Comes on with hardly a click. */
   softly?: boolean;
   /** How slowly it's said, in place of how they'd be speaking just now. */
@@ -206,6 +216,7 @@ interface Listening {
   from: Vector3;
   walked: number;
   brokenInto: boolean;
+  nextSmallBeat: number;
 }
 
 /** The officer's radio: a few calls worth making, a dispatcher who answers, and a ghost that hears and jams it. */
@@ -426,7 +437,7 @@ export class Walkie {
   /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
   get interference() {
     // It's listening.
-    if (this.signedOff || this.world.reading.isOn) return 0;
+    if (this.signedOff || this.world.reading.isOn || this.ghost.isAtRest) return 0;
     if (this.ghost.manifested) return 1;
     const near = Math.min(1, Math.max(0, (4 - this.ghost.playerDistance) / 3));
     return near * (0.5 + 0.5 * this.ghost.agitation);
@@ -1084,6 +1095,7 @@ export class Walkie {
         from: this.ghost.position.clone(),
         walked: 0,
         brokenInto: false,
+        nextSmallBeat: now + 0.5,
       };
     };
     this.receive({ line: this.dispatch.quiet(), micOpen: true, ended });
@@ -1102,7 +1114,9 @@ export class Walkie {
       this.listenReady = this.now + 5;
       this.receive({ line: this.dispatch.onlyYou(), softly: true, micOpen: true });
     } else {
-      this.receive({ line: this.dispatch.hear(), softly: true, micOpen: true });
+      const line = this.dispatch.hear();
+      const heard = () => this.dispatch.heardHeart && this.world.calling.keep("Dispatch heard a second heart.");
+      this.receive({ line, softly: true, micOpen: true, heard });
     }
   }
 
@@ -1153,13 +1167,18 @@ export class Walkie {
   /** What the open mic picks up, as the player hears it. Their own moving covers everything but the static. */
   private pickUp(listening: Listening) {
     const { ghost, now } = this;
-    const { audio, heart } = this.world;
+    const { audio, child, heart } = this.world;
     if (now >= listening.nextWaver) {
       listening.line.waver(this.interference);
       listening.nextWaver = now + 0.1 + Math.random() * 0.2;
     }
 
     const covered = !heart.isStill || now < this.voiceUntil;
+    const small = this.dispatch.smallPickup;
+    if (child && small > 0 && now >= listening.nextSmallBeat) {
+      listening.nextSmallBeat = now + 60 / child.bpm;
+      if (!covered) audio.tapeBeat(SMALL_HEART * small);
+    }
     listening.walked += ghost.position.subtract(listening.from).length();
     listening.from.copyFrom(ghost.position);
     if (listening.walked >= STEP_LENGTH) {
@@ -1456,6 +1475,11 @@ export class Walkie {
     this.sayInHouse(line, { always: true });
   }
 
+  /** Somebody small, from where they are. Only somebody alive gets it out unevenly. */
+  smallVoice(line: string, from: Vector3, isLiving: boolean) {
+    this.receive({ line, speaker: "A small voice", impostor: true, inHouse: true, from, isLiving, linger: 1.2 });
+  }
+
   /** The player's own words, as frightened as they are. Returns how long it takes to get them out. */
   private utter(words: string) {
     const delivery = Delivery.aloud(words, this.world.heart.nerves);
@@ -1529,9 +1553,9 @@ export class Walkie {
     const { audio, clock, player } = this.world;
     const { impostor = false, inHouse = false } = reply;
     if (this.isOff && !impostor) return;
-    const interference = impostor ? 0 : this.interference;
+    const interference = impostor || reply.isClear ? 0 : this.interference;
     // The ghost says everything at the one speed.
-    const duration = speakingTime(reply.line) * (impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
+    const duration = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
     this.nextContact = this.now + contactDelay();
     if (impostor) {
       this.impostorUntil = this.now + duration + 0.3;
@@ -1544,6 +1568,7 @@ export class Walkie {
     }
     const cutStatic = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
     if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration);
+    if (reply.from) audio.smallVoice(reply.from, duration);
     // The ghost doesn't come to its own voice.
     if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
 
@@ -1551,7 +1576,7 @@ export class Walkie {
     if (!impostor) this.unclear = interference > CRACKLES ? reply : null;
     if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
     const text = lost ? "(static)" : garble(reply.line, interference);
-    const delivery = Delivery.spoken(text, duration, impostor || reply.speaker ? 0 : this.dispatch.unease);
+    const delivery = Delivery.spoken(text, duration, reply.isLiving ? FALTERS : impostor || reply.speaker ? 0 : this.dispatch.unease);
     const speech: Speech = { reply, text, cue: lost ? "" : cue, lost, began: this.now, delivery, cutStatic };
     this.speech = speech;
     this.show("", duration + (cue ? ANSWER_WITHIN / 2 : 1.5) + (reply.linger ?? 0));

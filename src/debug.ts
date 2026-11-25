@@ -2,23 +2,29 @@ import { Color3, MeshBuilder, StandardMaterial } from "./babylon";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 
-/** Tuning overlay, toggled with G: the ghost's state plus a marker visible through walls. */
+/** Tuning overlay, toggled with G: the ghost's state, and markers visible through walls for it (green) and the child (yellow), if they're in the house. */
 export class DebugOverlay {
-  private marker;
+  private ghostMarker;
+  private childMarker;
 
   constructor(
     private world: World,
     private ghost: Ghost,
     private element: HTMLElement,
   ) {
-    const mat = new StandardMaterial("debug-marker", world.scene);
-    mat.emissiveColor = Color3.Green();
-    mat.disableLighting = true;
-    this.marker = MeshBuilder.CreateSphere("debug-marker", { diameter: 0.3 }, world.scene);
-    this.marker.material = mat;
-    this.marker.renderingGroupId = 1;
-    this.marker.isPickable = false;
-    this.marker.setEnabled(false);
+    const marker = (color: Color3) => {
+      const mat = new StandardMaterial("debug-marker", world.scene);
+      mat.emissiveColor = color;
+      mat.disableLighting = true;
+      const mesh = MeshBuilder.CreateSphere("debug-marker", { diameter: 0.3 }, world.scene);
+      mesh.material = mat;
+      mesh.renderingGroupId = 1;
+      mesh.isPickable = false;
+      mesh.setEnabled(false);
+      return mesh;
+    };
+    this.ghostMarker = marker(Color3.Green());
+    this.childMarker = marker(Color3.Yellow());
     window.addEventListener("keydown", (e) => {
       if (e.code === "KeyG" && !e.repeat) this.toggle();
     });
@@ -27,11 +33,17 @@ export class DebugOverlay {
   update() {
     if (this.element.hidden) return;
     const g = this.ghost;
-    this.marker.position.set(g.position.x, 1.2, g.position.z);
-    const state = g.manifested ? "VISIBLE" : g.search ? "SEARCHING" : g.quiet ? "quiet" : g.isMoving ? "walking" : "lurking";
+    const { child } = this.world;
+    this.ghostMarker.setEnabled(!g.isAtRest);
+    this.ghostMarker.position.set(g.position.x, 1.2, g.position.z);
+    this.childMarker.setEnabled(child !== null && !child.isOut);
+    if (child) this.childMarker.position.set(child.position.x, 0.7, child.position.z);
+    const state = g.hand ? "HAS THEIR COAT" : g.manifested ? "VISIBLE" : g.search ? "SEARCHING" : g.quiet ? "quiet" : g.isMoving ? "walking" : "lurking";
     this.element.textContent = [
       `${g.temperament.name}, favorite: ${g.favorite.name}, goes by ${g.sense}`,
-      `ghost: ${g.room.name}, ${g.playerDistance.toFixed(1)}m, ${state}`,
+      g.isAtRest ? "ghost: none" : `ghost: ${g.room.name}, ${g.playerDistance.toFixed(1)}m, ${state}`,
+      child ? `child: ${child.isOut ? "out" : `${child.room.name}, ${child.state === "hidden" || child.state === "asking" ? `${child.where}, ` : ""}${child.state}, ${Math.hypot(child.position.x - this.world.player.position.x, child.position.z - this.world.player.position.z).toFixed(1)}m`}` : "child: none",
+      ...(child ? [`its fear  ${bar(child.fear)}`] : []),
       `you:   ${this.world.player.room.name}`,
       `agitation ${bar(g.agitation)}`,
       `longing   ${g.longing.toFixed(2)} for ${g.want.what}`,
@@ -53,7 +65,8 @@ export class DebugOverlay {
 
   private toggle() {
     this.element.hidden = !this.element.hidden;
-    this.marker.setEnabled(!this.element.hidden);
+    if (!this.element.hidden) return;
+    for (const marker of [this.ghostMarker, this.childMarker]) marker.setEnabled(false);
   }
 }
 

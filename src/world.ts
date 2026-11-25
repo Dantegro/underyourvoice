@@ -2,8 +2,10 @@ import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { Acoustics } from "./acoustics";
 import type { GameAudio, Space } from "./audio";
 import type { Obstacle } from "./body";
-import type { Asking } from "./asking";
+import type { Calling } from "./calling";
 import type { Car } from "./car";
+import { occupants } from "./caseNumber";
+import type { Child } from "./child";
 import type { Claim } from "./claim";
 import type { Clock } from "./clock";
 import type { Door } from "./door";
@@ -15,6 +17,7 @@ import type { HideSpot } from "./hide";
 import type { Hold } from "./hold";
 import { DECOR, type House, type Room, type RoomName } from "./house";
 import type { Keepsakes } from "./keepsakes";
+import type { Leading } from "./leading";
 import type { Lesson } from "./lesson";
 import type { Log } from "./log";
 import type { LostTime } from "./lostTime";
@@ -108,7 +111,12 @@ export class World {
   threads!: Threads;
   recorder!: Recorder;
   snapshots!: Snapshots;
-  asking!: Asking;
+  calling!: Calling;
+  leading!: Leading;
+  /** Somebody alive in the house, if there's anybody. */
+  child: Child | null = null;
+  /** The ghost's in it. The house and its past are the same either way. */
+  readonly isHaunted = occupants.ghost;
   /** Player setting: how ready the house is for them. 1 is as designed. */
   wakefulness = 1;
   seep!: Seep;

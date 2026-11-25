@@ -13,8 +13,9 @@ import { MARK } from "./textures";
 import { vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
+import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "mirror" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -346,7 +347,7 @@ const WAITS_AFTER = 2;
 function waitable({ world, room, playerInRoom }: Ghost) {
   const { player } = world;
   if (playerInRoom || player.hiding) return undefined;
-  return world.hides.find((s) => s.room === room && s.known >= WAITS_AFTER && !player.canSee(s.eye));
+  return world.hides.find((s) => s.room === room && s.known >= WAITS_AFTER && !player.canSee(s.eye) && !world.child?.isIn(s));
 }
 
 /** And one more for each of these many seconds they stay, or a long visit would have nothing left to fear. */
@@ -1345,22 +1346,37 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // What they've asked it, back, in their own voice.
+    // What they've called out, in their own voice.
     name: "parrot",
     byStage: NOTICING,
     cost: 0.3,
     cooldown: 120,
     score: (g) => {
-      const { asking, player, walkie } = g.world;
-      if (parroted >= MAX_PARROTED || asking.said.length < 2 || g.playerDistance < 3 || !walkie.canCallIn || !walkie.isFree || !g.world.isIndoors(player.position)) return 0;
+      const { calling, player, walkie } = g.world;
+      if (parroted >= MAX_PARROTED || calling.said.length < 2 || g.playerDistance < 3 || !walkie.canCallIn || !walkie.isFree || !g.world.isIndoors(player.position)) return 0;
       return g.world.canHear(g.head, 1.3, false) ? 0.8 + 0.5 * g.agitation : 0;
     },
     run: (g) => {
-      const { asking, walkie } = g.world;
+      const { calling, walkie } = g.world;
       parroted++;
-      walkie.echo(asking.said[Math.floor(Math.random() * asking.said.length)]);
-      const heard = note(g, "parrot", "parrot", ["Somebody asked what I asked. In my voice", "I heard myself, in another room, asking it", "It's asking me, now. It's got my voice"], ["It's asking me again"]);
+      calling.isEchoed = true;
+      walkie.echo(calling.said[Math.floor(Math.random() * calling.said.length)]);
+      const heard = note(g, "parrot", "parrot", ["Somebody called out what I called out. In my voice", "I heard myself, in another room, calling", "It's calling, now. It's got my voice"], ["It's calling again, as me"]);
       return { at: g.head, heard, sound: 1.3, jolt: 0.2, sounding: () => true, ending: { after: 2.4 } };
+    },
+  },
+  {
+    // As somebody small would, somewhere else in the house.
+    name: "sob",
+    byStage: NOTICING,
+    cost: 0.15,
+    cooldown: 110,
+    score: (g) => (g.playerInRoom || g.isMoving || g.playerDistance > 11 ? 0 : 0.9),
+    run: (g) => {
+      const at = new Vector3(g.position.x, 0.7, g.position.z);
+      const text = makeSmallSound(g.world, at);
+      if (!text) return null;
+      return { at, heard: () => text, sound: SMALL_SOUND, jolt: 0.1, ending: { after: 0.8 } };
     },
   },
   {

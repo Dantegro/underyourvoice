@@ -50,7 +50,8 @@ export class Hold {
   level: number;
   /** The visit is over, something was left standing, and it's still going. */
   goesOn = false;
-  private isReleased = false;
+  /** There's nothing to have hold of them. */
+  private isReleased: boolean;
   /** For testing: the stage it's kept at. */
   private keptAt: Stage | null = null;
   private beatsFrom = Infinity;
@@ -64,7 +65,8 @@ export class Hold {
     private world: World,
     private ghost: Ghost,
   ) {
-    this.level = ADDS.standing * world.statement.standing.length;
+    this.isReleased = !world.isHaunted;
+    this.level = world.isHaunted ? ADDS.standing * world.statement.standing.length : 0;
     world.heart.onBeat = () => this.theirs();
   }
 

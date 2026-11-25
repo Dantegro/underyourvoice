@@ -40,9 +40,9 @@ export class CaseFile {
   }
 
   private open() {
-    const { asking, audio, finds, player, snapshots } = this.world;
+    const { calling, audio, finds, player, snapshots } = this.world;
     finds.putDown();
-    asking.close();
+    calling.close();
     snapshots.putAway();
     audio.paper(player.position);
     this.element.hidden = false;
@@ -51,12 +51,12 @@ export class CaseFile {
 
   update() {
     if (this.element.hidden) return;
-    const { asking, player, finds } = this.world;
-    if (player.isOut || player.hiding || finds.isReading || asking.isOpen || this.world.walkie.isSignedOff) this.close();
+    const { calling, player, finds } = this.world;
+    if (player.isOut || player.hiding || finds.isReading || calling.isOpen || this.world.walkie.isSignedOff) this.close();
   }
 
   private render() {
-    const { asking, finds, hold, keepsakes, log, past, reading, recorder, snapshots, testimony, walkie } = this.world;
+    const { calling, finds, clock, hold, keepsakes, leading, log, past, reading, recorder, snapshots, testimony, walkie } = this.world;
     log.sync();
     const add = (tag: string, text: string, className = "") => {
       const child = document.createElement(tag);
@@ -69,7 +69,10 @@ export class CaseFile {
     this.element.classList.remove("full");
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
-    add("p", reading.isDone ? "It's been read out, and it's over. Come out by the front door." : log.missing.length > 0 ? "The Lane house. Find out what's being asked for, and sign for nothing you didn't say." : `That's all of it. Come out, or take something of theirs to the ${past.place.name} and have dispatch read it out.`, "goal");
+    add("p", leading.isLeading ? "Somebody has hold of your coat. Walk them to the front door." : reading.isDone ? "It's been read out, and it's over. Come out by the front door." : log.missing.length > 0 ? "The Lane house. Find out who's in there: nobody, somebody, or something else. Say so when you come out, and sign for nothing you didn't say." : `That's all of it. Come out, or take something of theirs to the ${past.place.name} and have dispatch read it out.`, "goal");
+    if (calling.heard.length > 0) add("h3", "Who's in there");
+    for (const { time, text } of calling.heard) add("p", `${clock.timeOfNight(time)}. ${text}`, "told");
+    add("h3", "If it's something else");
     for (const piece of PIECES) {
       const row = add("div", "", "piece");
       const name = document.createElement("span");
@@ -86,8 +89,6 @@ export class CaseFile {
     const kept = keepsakes.all.filter((k) => k.isFound);
     if (kept.length > 0) add("h3", "Left behind");
     for (const { gist } of kept) add("p", gist);
-    if (asking.answers.size > 0) add("h3", "It knocked");
-    for (const { asked, answer } of asking.answers.values()) add("p", `${answer}, ${asked}.`);
     if (recorder.wordsHeard.length > 0) add("h3", "On the recorder");
     for (const words of recorder.wordsHeard) add("p", words, "told");
     if (snapshots.prints.length > 0) {

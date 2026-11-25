@@ -152,7 +152,8 @@ export class Finds {
     c.canvas.height = SHEET.height;
     drawPaper(c, find.paper, find.looks, find.added);
     find.redraw();
-    find.looks++;
+    // It's the ghost that comes nearer.
+    if (this.world.isHaunted) find.looks++;
     this.element.hidden = false;
   }
 

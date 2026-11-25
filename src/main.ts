@@ -1,10 +1,11 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
-import { Asking } from "./asking";
 import { Attic } from "./attic";
 import { GameAudio } from "./audio";
+import { Calling } from "./calling";
 import { Car } from "./car";
 import { CaseFile } from "./caseFile";
-import { caseNumber, rollFreely, rollFromCase } from "./caseNumber";
+import { caseNumber, occupants, rollFreely, rollFromCase } from "./caseNumber";
+import { buildSheets, Child } from "./child";
 import { Claim } from "./claim";
 import { Clock, Flicker } from "./clock";
 import { controls } from "./controls";
@@ -18,6 +19,7 @@ import { Finds } from "./finds";
 import { Ghost } from "./ghost";
 import { Guises } from "./guise";
 import { Habits } from "./habits";
+import { Grip } from "./grip";
 import { Handset } from "./handset";
 import { Heart } from "./heart";
 import { buildHides } from "./hide";
@@ -26,6 +28,7 @@ import { Hold, type Stage } from "./hold";
 import { buildAdditions, buildHouse } from "./house";
 import { Keepsakes } from "./keepsakes";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
+import { Leading } from "./leading";
 import { Lesson } from "./lesson";
 import { Lens, usualDetail, type Look } from "./lens";
 import { Log } from "./log";
@@ -48,6 +51,7 @@ import { Overhead } from "./overhead";
 import { Pace } from "./pace";
 import { Pictures } from "./pictures";
 import { Seep } from "./seep";
+import { Settling } from "./settling";
 import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
 import { Snapshots } from "./snapshots";
@@ -145,7 +149,13 @@ world.keepsakes = new Keepsakes(world);
 world.threads = new Threads(world, ghost);
 world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
 world.snapshots = new Snapshots(world, ghost, figure, document.getElementById("photo")!, document.getElementById("glare")!);
-world.asking = new Asking(world, ghost, document.getElementById("ask")!);
+world.calling = new Calling(world, ghost, document.getElementById("ask")!);
+world.leading = new Leading(world, ghost);
+const creaks = new Settling(world);
+const sheets = buildSheets(world);
+if (occupants.child) world.child = new Child(world, ghost, sheets);
+// What it left behind in the house is there all the same.
+if (!world.isHaunted) ghost.leave();
 rollFromCase(5);
 
 const outdoors = scene.meshes.length;
@@ -157,6 +167,7 @@ const yard = scene.meshes.slice(outdoors).filter((m) => m.name !== "wet-glass");
 world.weather = weather;
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
+const grip = new Grip(scene, player.camera, handset);
 const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 world.car = new Car(world);
@@ -227,7 +238,7 @@ function updateGrade(dt: number) {
 }
 
 const view = new Lens(player.camera);
-player.visible = handset.visible = view.visible;
+player.visible = handset.visible = grip.visible = view.visible;
 world.snapshots.lens = view;
 
 /** Milliseconds the picture goes on being drawn after a change while paused, and before asking for the mouse again. */
@@ -255,6 +266,8 @@ function simulate(dt: number) {
   weather.update(dt);
   movers.update(dt);
   ghost.update(dt);
+  world.child?.update(dt);
+  creaks.update(dt);
   world.pictures.update();
   world.heart.update(dt);
   world.habits.update(dt);
@@ -269,7 +282,7 @@ function simulate(dt: number) {
   world.telephone.update();
   world.threads.update();
   world.snapshots.update(dt);
-  world.asking.update(dt);
+  world.calling.update(dt);
   overhead.update(dt);
   attic.update(dt);
   world.hold.update(dt);
@@ -284,6 +297,7 @@ function simulate(dt: number) {
   notebook.update();
   world.testimony.update();
   walkie.update(dt);
+  grip.update(dt, { child: world.child, ghost }, !player.isOut && !player.hiding && (readback === null || world.leading.hasFollowed));
   world.car.update(dt);
   readback?.update();
   roomNames.update();
@@ -403,6 +417,7 @@ world.frontDoor.onUse = () => {
     world.heart.frighten(0.4);
     return;
   }
+  if (world.leading.atDoor()) return;
   if (!walkie.isBusy && !walkie.isOff && world.lesson.wouldMiss()) return walkie.say({ line: walkie.dispatch.tooSoon() });
   world.frontDoor.letOut();
 };
@@ -414,7 +429,7 @@ function closeVisit(taken: boolean) {
   world.finds.putDown();
   world.recorder.stopPlaying();
   world.snapshots.putAway();
-  world.asking.close();
+  world.calling.close();
   caseFile.close();
   notebook.flush();
   const left = clock.time;
@@ -429,6 +444,7 @@ function closeVisit(taken: boolean) {
 }
 world.frontDoor.onLeft = () => {
   world.claim.stop();
+  world.leading.cameOut();
   closeVisit(false);
 };
 world.claim.onTaken = () => closeVisit(true);
@@ -529,7 +545,7 @@ document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
 // What the ghost shows of itself is there for less time than its shaders take to compile.
-const shown = [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes];
+const shown = [...figure.meshes, ghost.shade.mesh, ...world.mirrors.meshes, ...(world.child?.runner.meshes ?? [])];
 for (const item of world.items) item.prepare();
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
@@ -641,6 +657,9 @@ remember("zoom", applyLook);
 remember("quality", applyLook);
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
+remember("occupants", () => {});
+// Kept by now. From the title, that's the next time.
+document.getElementById("occupants")!.addEventListener("input", () => menu.isTitle && location.assign(location.pathname));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
 remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
 remember("volume", (input) => (audio.volume = Number(input.value)));

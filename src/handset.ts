@@ -196,6 +196,15 @@ export class Handset {
     this.root.position.y = -20;
   }
 
+  /** Lights something else of theirs the same way. */
+  lightToo(meshes: Mesh[]) {
+    this.light.includedOnlyMeshes.push(...meshes);
+    this.fill.includedOnlyMeshes.push(...meshes);
+    for (const other of this.scene.lights) {
+      if (other !== this.light && other !== this.fill && other.includedOnlyMeshes.length === 0) other.excludedMeshes.push(...meshes);
+    }
+  }
+
   /** How much of the picture the lens leaves at the middle of the sides and the top. */
   visible = new Vector2(1, 1);
 
@@ -204,6 +213,8 @@ export class Handset {
     const ease = 1 - Math.exp(-RAISE_SPEED * dt);
     this.raised += ((state.up ? 1 : 0) - this.raised) * ease;
     this.press += ((state.sending ? 1 : 0) - this.press) * (1 - Math.exp(-18 * dt));
+    this.light.intensity = 0.5 + 1.3 * state.light;
+    this.fill.intensity = 0.3 * this.light.intensity;
     this.root.setEnabled(this.raised > 0.01);
     if (this.raised <= 0.01) return;
 
@@ -223,8 +234,6 @@ export class Handset {
     this.button.position.x = -0.041 + this.press * 0.003;
     this.thumb.position.x = -0.053 + this.press * 0.003;
 
-    this.light.intensity = 0.5 + 1.3 * state.light;
-    this.fill.intensity = 0.3 * this.light.intensity;
     const breakingUp = state.interference > 0.2 && Math.random() < 0.35 + 0.4 * state.interference;
     const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (Math.random() < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
     this.led.emissiveColor = Color3.FromHexString(color);

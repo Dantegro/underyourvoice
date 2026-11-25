@@ -14,7 +14,7 @@ const CONTROLS: Record<Control, { name?: string; key: string }> = {
   use: { name: "Use, pick up or put down. Hold it on a door to ease it open", key: "KeyE" },
   throw: { key: "" },
   tool: { name: "Use what you're holding", key: "KeyQ" },
-  speak: { name: "Say something to it", key: "KeyV" },
+  speak: { name: "Call out", key: "KeyV" },
   flashlight: { name: "Flashlight", key: "KeyF" },
   radio: { name: "Walkie-talkie. While your log plays, say a line isn't right", key: "KeyT" },
   power: { name: "Radio on or off", key: "KeyR" },

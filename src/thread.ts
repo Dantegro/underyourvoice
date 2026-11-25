@@ -130,13 +130,16 @@ class Strung implements Interactable {
     const { clock, doors, player } = this.world;
     const isWalkedInto = this.isCrossedBy(player, player.position) && !player.isOut && !player.isCreeping;
     const isHaunted = this.isCrossedBy(ghost, ghost.position) && !this.isGhosts && !ghost.isAtRest;
+    const { child } = this.world;
+    const isRunInto = child !== null && this.isCrossedBy(child, child.position) && child.state === "running";
     const door = doors.find((d) => d.spec === this.link);
     const isOpen = door?.isOpen ?? true;
     const isShut = this.wasOpen && !isOpen;
     this.wasOpen = isOpen;
     if (this.isBroken) return this.find();
     if (isWalkedInto) return this.trip();
-    if (isShut) return this.shutOn(player.hasUsed(door!, clock.time - 3));
+    if (isShut) return this.breakBy(player.hasUsed(door!, clock.time - 3));
+    if (isRunInto) return this.breakBy(false);
     if (isHaunted) this.disturb(ghost);
   }
 
@@ -151,8 +154,8 @@ class Strung implements Interactable {
     this.threads.tripped(player.room);
   }
 
-  /** By them, it's only a noise. */
-  private shutOn(byPlayer: boolean) {
+  /** Shut in a door, or run into by somebody else. By them, it's only a noise. */
+  private breakBy(byPlayer: boolean) {
     this.break();
     if (byPlayer) this.world.makeNoise(this.at, PLAYER_RINGS / 2);
     else if (!this.isGhosts) this.notice();

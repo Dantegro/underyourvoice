@@ -10,6 +10,7 @@ import type { HideSpot } from "./hide";
 import { PASSAGES, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
+import { Hand } from "./leading";
 import type { Lure } from "./lure";
 import { Reflection, type ReflectionPlan } from "./mirror";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
@@ -78,7 +79,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 0.8,
     approach: 0.3,
     aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4, play: 1.4, rummage: 1.2, crack: 1.6 },
+    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, mirror: 1.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4, play: 1.4, rummage: 1.2, crack: 1.6, sob: 1.4 },
   },
   {
     name: "playful",
@@ -86,7 +87,7 @@ export const TEMPERAMENTS: Temperament[] = [
     activity: 1.2,
     approach: 2,
     aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, mimic: 1.6, bare: 1.4, rummage: 1.5, play: 1.5, ransack: 1.3, crack: 1.2 },
+    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, mirror: 1.2, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, sob: 1.4, mimic: 1.6, bare: 1.4, rummage: 1.5, play: 1.5, ransack: 1.3, crack: 1.2 },
   },
   {
     name: "hostile",
@@ -106,6 +107,8 @@ const HEARS_HEART = 8;
 const HEART_LEARNED_IN = 48;
 
 const GRACE = 12;
+/** Metres off, where there's nothing to be near. */
+const NOWHERE = 400;
 /** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
 const PILE_UP_CHANCE = 0.15;
 const MIN_PAUSE = 2;
@@ -228,6 +231,8 @@ export class Ghost {
   /** What it's waiting for the player to do, having told them to as dispatch. */
   lure: Lure | null = null;
   lures = 0;
+  /** It has hold of the player's coat, as somebody alive would. */
+  hand: Hand | null = null;
   /** It's going through the house for them. */
   search: Search | null = null;
   /** It's in one of the places they hide. */
@@ -334,7 +339,7 @@ export class Ghost {
   }
 
   get playerInRoom() {
-    return this.world.player.room === this.room;
+    return !this.isAtRest && this.world.player.room === this.room;
   }
 
   /** Darkness emboldens it; a lit room holds it back. */
@@ -373,7 +378,8 @@ export class Ghost {
 
   update(dt: number) {
     const { player, clock } = this.world;
-    if (this.isAtRest) return;
+    // Or it's out with them, holding on.
+    if (this.isAtRest || (this.settled && this.hand)) return;
     if (player.enteredAt === null) {
       // The visit starts when they come in.
       this.started = clock.time;
@@ -425,6 +431,13 @@ export class Ghost {
       }
       this.waiting = null;
     }
+    if (this.hand) {
+      // It does nothing else meanwhile.
+      this.dwell = Math.max(this.dwell, 1);
+      this.nextDecision = Math.max(this.nextDecision, clock.time + MAX_PAUSE);
+      if (!this.hand.update(dt)) this.hand = null;
+      return;
+    }
     // They'd know nothing of it.
     if (player.isOut) return;
     if (this.lure) {
@@ -442,7 +455,7 @@ export class Ghost {
   /** Whatever it's in the middle of, it isn't any more. */
   leaveOff() {
     this.pending = null;
-    this.lure = null;
+    this.lure = this.hand = null;
     this.waiting = null;
     this.search?.stopNow();
     this.search = null;
@@ -462,20 +475,37 @@ export class Ghost {
     this.glimpse = audience;
   }
 
+  /** It was never in this house, or isn't any more. */
+  leave() {
+    this.isAtRest = true;
+    this.position.set(NOWHERE, 0, NOWHERE);
+  }
+
+  /** It takes hold of the player's coat, from behind, if it can. */
+  takeHand() {
+    if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.world.reading.isOn) return false;
+    // It's no longer lying in wait anywhere.
+    this.waiting = null;
+    this.hand = new Hand(this.world, this);
+    return true;
+  }
+
   /** It's over, and there's nobody there. */
   rest() {
     this.settle();
-    this.isAtRest = true;
+    this.leave();
     this.agitation = this.longing = 0;
     this.holdingExitUntil = 0;
-    this.position.set(0, 0, -300);
   }
 
   /** Does nothing more once the player is out. */
   settle() {
     this.settled = true;
     this.unnoticed = [];
+    const { hand } = this;
     this.leaveOff();
+    // Whoever it has followed out, it keeps hold of.
+    if (this.world.leading.hasFollowed) this.hand = hand;
   }
 
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
@@ -517,7 +547,7 @@ export class Ghost {
   /** To the front door, by these, for anyone to hear. */
   goOut(by: Vector3[]) {
     this.goingOut = true;
-    this.lure = null;
+    this.lure = this.hand = null;
     this.path = [...this.route(this.world.house.rooms.hallway).slice(0, -1), ...by.map((p) => p.clone())];
     this.audible = true;
     this.stepped = 0;
@@ -602,7 +632,8 @@ export class Ghost {
   /** An angry enough ghost holds the front door shut for a while when the player tries to leave. */
   refusesExit() {
     const now = this.world.clock.time;
-    if (this.isAtRest) return false;
+    // With hold of them, it would sooner come too.
+    if (this.isAtRest || this.hand) return false;
     if (now < this.holdingExitUntil) return true;
     if (!this.canHoldExit) return false;
     // Once it has them, it has them by the heart. Calm, they can go.
@@ -830,7 +861,7 @@ export class Ghost {
   /** Does it now if it can, out of turn. */
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
-    if (!action || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0) return false;
+    if (!action || this.isAtRest || this.hand || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0) return false;
     this.perform(action);
     return true;
   }
@@ -838,7 +869,7 @@ export class Ghost {
   /** It could be talking to dispatch as them. */
   get canAnswerForThem() {
     const { hold, player } = this.world;
-    return hold.stage > 0 && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && this.playerDistance > 2;
+    return hold.stage > 0 && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && !this.hand && this.playerDistance > 2;
   }
 
   /** A flash went off in its face, if it's out looking for them and that's where they were pointing it. */
@@ -1098,7 +1129,7 @@ export class Ghost {
   private hear(at: Vector3, loudness: number) {
     const distance = Vector3.Distance(at, this.position);
     const heard = loudness / (1 + distance / 5);
-    if (heard < 0.1) return;
+    if (heard < 0.1 || this.isAtRest || this.hand) return;
     this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
     if (this.search) return this.search.hear(at, heard);
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
@@ -1111,7 +1142,7 @@ export class Ghost {
   private move(dt: number) {
     this.isStepping = false;
     // A shy ghost won't stay in the beam.
-    const isBusy = this.goingOut || this.lure || this.search;
+    const isBusy = this.goingOut || this.lure || this.search || this.hand;
     if (!isBusy && !this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
       this.walkTo(this.pickDestination());
     }

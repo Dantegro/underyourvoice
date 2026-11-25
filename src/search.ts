@@ -56,6 +56,9 @@ const GOES_TO = 0.12;
 const LINGERS = 2.6;
 /** A noise made this near them is theirs. */
 const THEIRS = 1.6;
+/** How much a flash takes off how sure it is, and the seconds it stops for. */
+const DAZZLED = 0.5;
+const DAZZLED_FOR = 4.5;
 
 /** Hidden, how loud their breathing is to it, and from how far off, and what's left of a pounding heart. */
 const BREATHING = 0.5;
@@ -117,7 +120,7 @@ export class Search {
   /** When it'll be on them. */
   private arrivesAt: number | null = null;
   private wasCloseBy = false;
-  private isDazzled = false;
+  private blindUntil = 0;
   /** It's on its way to look in there, or at it. */
   private checking: { spot: HideSpot; isThere: boolean; leaks: number } | null = null;
   private readonly checked = new Set<HideSpot>();
@@ -143,8 +146,8 @@ export class Search {
 
   /** It heard something, from 0 to 1 as loud as that was to it. */
   hear(at: Vector3, heard: number) {
-    if (this.arrivesAt !== null) return;
-    const { player } = this.world;
+    const { clock, player } = this.world;
+    if (this.arrivesAt !== null || clock.time < this.blindUntil) return;
     if (Vector3.Distance(at, player.position) < THEIRS) this.notice += NOISE * heard * this.keenness("sound");
     if (heard < GOES_TO) return;
     // A voice in a wardrobe is all it needs.
@@ -165,11 +168,17 @@ export class Search {
     }
   }
 
-  /** They've let off a flash at it. One that goes by light has them. Any other has had enough. */
+  /** They've let off a flash at it. One that goes by light has them. Any other stops, and loses track of them for as long as that. */
   dazzle() {
     if (this.arrivesAt !== null) return;
-    if (this.ghost.sense === "light") this.notice = 1;
-    else this.isDazzled = true;
+    if (this.ghost.sense === "light") {
+      this.notice = 1;
+      return;
+    }
+    this.notice = Math.max(0, this.notice - DAZZLED);
+    this.checking = this.onto = null;
+    this.blindUntil = this.world.clock.time + DAZZLED_FOR;
+    this.stop(DAZZLED_FOR);
   }
 
   /** False once it's over, whether or not it found them. */
@@ -184,8 +193,8 @@ export class Search {
       return this.end();
     }
 
-    if (this.isDazzled) return this.giveUp();
-    this.notice = Math.max(0, this.notice + (this.exposure() + world.keepsakes.exposure(ghost.playerDistance) - FORGETS) * dt);
+    const exposure = now < this.blindUntil ? 0 : this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
+    this.notice = Math.max(0, this.notice + (exposure - FORGETS) * dt);
     if (this.notice >= 1) {
       this.find();
       return true;

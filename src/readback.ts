@@ -3,7 +3,7 @@ import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import { formatTime } from "./notebook";
 import { Tape } from "./tape";
-import { endingOf, ENDINGS, keep, lastWords, type Ending } from "./endings";
+import { endingOf, ENDINGS, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
 import { guesses } from "./past";
 import { OPEN_QUESTIONS, type Piece } from "./testimony";
 import { vary } from "./vary";
@@ -41,7 +41,7 @@ export class Readback {
     if (this.taken) return this.seeItOut();
     const { log } = this.world;
     const lines = log.takeRest();
-    if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all. Come home.`, () => this.end());
+    if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all.`, () => this.close());
     if (log.isClosed) return this.say(`${CALL_SIGN}, I see you out. You've taken back enough of it tonight. I'm filing the rest as it stands.`, () => this.close());
     if (lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing left on your log to play.`, () => this.close());
     const tape = new Tape(this.world, this.walkie, log, lines, { panel: `Dispatch is playing your log\n\n${controls.label("radio")}  That's not right`, done: () => this.close() });
@@ -74,9 +74,26 @@ export class Readback {
     this.walkie.say({ line, ended: () => this.world.clock.after(wait, then) });
   }
 
+  /** Who's in that house. It's what they were sent in for, so it comes first. */
   private close() {
-    // Whatever isn't established, they're asked for.
+    const { child, log } = this.world;
+    const { dispatch } = this.walkie;
+    const asked = dispatch.asksWho(child?.isOut ?? false);
+    const choices = [...VERDICTS.map((v) => v.text), "I can't say"];
+    this.say(asked, () =>
+      this.walkie.ask(`Dispatch asked:\n"${asked}"`, choices, (i) => {
+        const chosen = VERDICTS[i];
+        log.verdict = chosen?.verdict ?? null;
+        const words = chosen ? vary(`verdict ${chosen.verdict}`, chosen.said) : vary("cant say who", ["I can't say.", "I don't know. I couldn't swear to anything."]);
+        this.walkie.officerSays(words, () => this.say(dispatch.hasFiled(log.verdict), () => this.askPieces()));
+      }),
+    );
+  }
+
+  /** Whatever isn't established, they're asked for, if there's anything in there to ask about. */
+  private askPieces() {
     const { log, past, rooms } = this.world;
+    const isElse = log.verdict === "else" || log.verdict === "both" || log.known.length > 0;
     const options = guesses(past, rooms);
     const ask = ([piece, ...rest]: Piece[]): void => {
       if (!piece) return this.sign();
@@ -94,12 +111,13 @@ export class Readback {
         }),
       );
     };
-    ask(log.isClosed ? [] : [...log.missing]);
+    ask(log.isClosed || !isElse ? [] : [...log.missing]);
   }
 
   private sign() {
-    const { log, testimony, statement } = this.world;
+    const { leading, log, testimony, statement } = this.world;
     statement.sign(this.world);
+    if (leading.hasFollowed) return this.whoIsThat();
     if (testimony.calls.length === 0) return this.say("That's all of it. Log's closed. Come home.", () => this.end());
     if (!log.isSignedForIt) {
       return this.say(vary("readback clear", ["That's all of it. And it's only you on here now. Come home.", "Log's closed. Nobody on this channel but us. Come home."]), () => this.end());
@@ -135,6 +153,21 @@ export class Readback {
     });
   }
 
+  /** They've come to the car, and somebody has hold of them. */
+  private whoIsThat() {
+    const { audio, clock, heart, player } = this.world;
+    this.say(vary("followed", ["All right. Come on, get in. ...Who's the little one?", "Get in, 12, it's cold. ...You never said you had somebody with you."]), () => {
+      player.flicker.start(0.5, 6);
+      const at = player.position.subtract(player.forward.scale(0.4));
+      clock.after(1.6, () => {
+        this.world.leading.show();
+        audio.smallVoice(at, 1.4);
+        heart.frighten(0.7);
+      });
+      clock.after(3.4, () => this.say(vary("followed again", ["I've got one heart on here. 12. I've got one.", "12. Don't turn round. I've only got the one heart."]), () => this.end()));
+    });
+  }
+
   /** Some of it was left standing in the player's name, and whoever said it isn't done. */
   private stillInside() {
     const { audio, clock, frontDoor } = this.world;
@@ -166,7 +199,7 @@ export class Readback {
     };
     const { player, past, testimony, log, statement, finds } = this.world;
     const ending: Ending = endingOf(this.world, this.taken);
-    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round((left - (player.enteredAt ?? left)) / 60)), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length });
+    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round((left - (player.enteredAt ?? left)) / 60)), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length, haunted: this.world.isHaunted });
     element.dataset.ending = ending;
     const page = add(element, "div", "");
     add(page, "div", ENDINGS[ending].stamp).className = "stamp";
@@ -192,8 +225,11 @@ export class Readback {
     const { length: standing } = statement.standing;
     if (standing > 0) add(page, "p", `Standing under this call sign, from tonight and before: ${standing}.`);
 
+    if (!this.taken) for (const text of outcome(this.world, left)) add(page, "p", text);
     const { missing } = log;
-    if (missing.length === 0) {
+    if (!this.world.isHaunted) {
+      if (log.verdict === "else" || log.verdict === "both") add(page, "p", `What happened in the ${past.place.name} was in ${past.year}, and it's over.`);
+    } else if (missing.length === 0) {
       add(page, "p", past.truth);
     } else {
       add(page, "p", `Never established: ${missing.map((p) => OPEN_QUESTIONS[p]).join(", ")}.`);

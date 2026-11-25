@@ -152,6 +152,7 @@ export class Snapshots {
     this.camera.mesh.isVisible = false;
     this.keeps = { isTheirs: false, withGhost, caption: `${clock.timeOfNight()}, ${isIndoors ? room.name : "outside"}` };
     this.ghost.dazzle(DAZZLES, DAZZLE_FACING);
+    this.world.child?.flashed();
   }
 
   /** Nothing can be seen while it goes off, or they'd see more than they should. */
