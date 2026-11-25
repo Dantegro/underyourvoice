@@ -908,15 +908,17 @@ export class GameAudio {
     };
   }
 
-  /** Never the same chord, and it goes up as often as down. */
+  /** All of it at once, and then strings that take a while to let go. Never the same chord, and it goes up as often as down. */
   sting(volume = 1) {
     const t = this.ctx.currentTime;
-    const lasts = 2.6;
-    // Bows pressed hard, and let up.
-    const pressed = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 700, Q: 0.6 });
-    pressed.frequency.setTargetAtTime(3400, t, 0.04);
-    pressed.frequency.setTargetAtTime(850, t + 0.25, 0.5);
-    const out = this.fade(0.6 * volume, lasts, 0.05);
+    const lasts = 2.8;
+    // Bows bitten into, and let up.
+    const pressed = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 9000, Q: 0.6 });
+    pressed.frequency.setTargetAtTime(2600, t + 0.12, 0.35);
+    const out = new GainNode(this.ctx, { gain: 0 });
+    out.gain.linearRampToValueAtTime(volume, t + 0.006);
+    out.gain.setTargetAtTime(0.45 * volume, t + 0.1, 0.12);
+    out.gain.setTargetAtTime(0, t + 0.7, 0.42);
     pressed.connect(out).connect(this.master);
     out.connect(new GainNode(this.ctx, { gain: 0.6 })).connect(this.spaces.hall);
     const base = 208 + 50 * Math.random();
@@ -924,9 +926,12 @@ export class GameAudio {
     const glide = Math.random() < 0.5 ? 0.93 : 1.05;
     for (const [i, semitones] of cluster.entries()) {
       const frequency = base * 2 ** (semitones / 12);
-      const bow = new GainNode(this.ctx, { gain: 0.1 });
+      const bow = new GainNode(this.ctx, { gain: 0.13 });
+      // Steady as it hits, and shaking after.
       const shakes = new OscillatorNode(this.ctx, { frequency: 9 + 5 * Math.random() });
-      shakes.connect(new GainNode(this.ctx, { gain: 0.045 })).connect(bow.gain);
+      const shaking = new GainNode(this.ctx, { gain: 0 });
+      shaking.gain.setTargetAtTime(0.06, t + 0.2, 0.3);
+      shakes.connect(shaking).connect(bow.gain);
       bow.connect(new StereoPannerNode(this.ctx, { pan: (i / (cluster.length - 1) - 0.5) * 1.3 })).connect(pressed);
       for (const detune of [-11, 9]) {
         const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency, detune: detune + 12 * (Math.random() - 0.5) });
@@ -938,8 +943,16 @@ export class GameAudio {
       shakes.start(t);
       shakes.stop(t + lasts);
     }
-    this.play("strings", this.master, { strength: volume });
-    this.drop(this.master, 80 + 20 * Math.random(), 30, 1.1, 0.5 * volume);
+    // Dragged across the strings, either way.
+    const scrape = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+    const [from, to] = Math.random() < 0.5 ? [1800 + 1500 * Math.random(), 700] : [900, 2600 + 900 * Math.random()];
+    const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: from, Q: 2.5 });
+    tone.frequency.linearRampToValueAtTime(to, t + 0.7);
+    scrape.connect(tone).connect(this.fade(0.7 * volume, 0.9, 0.006)).connect(this.master);
+    scrape.start(t, Math.random());
+    scrape.stop(t + 0.9);
+    this.play("strings", this.master, { strength: 0.5 * volume, wait: 0.1 });
+    this.drop(this.master, 95 + 30 * Math.random(), 30, 1.2, 0.8 * volume);
   }
 
   /**

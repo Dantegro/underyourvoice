@@ -144,7 +144,7 @@ function plan(line: string, { uneven }: Throat): Moment[] {
       push(REST, gap * 0.35, 1);
       push({ ...REST, f: [620, 1650, 2700], breath: 0.34 }, 0.2, 1);
     }
-    push({ ...out[out.length - 1], voice: 0, breath: 0.02, hiss: 0 }, gap, 1);
+    push({ ...(out[out.length - 1] ?? REST), voice: 0, breath: 0.02, hiss: 0 }, gap, 1);
   });
   return out;
 }
