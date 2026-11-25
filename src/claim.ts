@@ -59,7 +59,9 @@ export class Claim {
   }
 
   get level() {
-    const { log, statement } = this.world;
+    const { log, reading, statement } = this.world;
+    // There's nobody else left for it to be.
+    if (reading.isDone) return 0;
     const said = ADDS.standing * this.standing + ADDS.carried * Math.min(MOST_CARRIED, statement.standing.length);
     const silence = ADDS.answered * this.answered + Math.min(MOST_SILENT, ADDS.silent * this.silent);
     return Math.max(0, said + silence - CAUGHT * log.caught.length - this.trust);

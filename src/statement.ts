@@ -31,6 +31,12 @@ interface Saved {
 export class Statement {
   private saved: Saved = { standing: [], out: "", wasTaken: false, isClean: false, ...recall<Partial<Saved>>(STORED, {}) };
 
+  constructor() {
+    // It may have been kept by something else, or spoiled.
+    const { standing } = this.saved;
+    this.saved.standing = Array.isArray(standing) ? standing.filter((s) => [s?.text, s?.from, s?.at].every((kept) => typeof kept === "string")) : [];
+  }
+
   get standing(): readonly Standing[] {
     return this.saved.standing;
   }
@@ -59,7 +65,7 @@ export class Statement {
       this.saved.standing.push({ text, from, at: clock.timeOfNight(time) });
     }
     this.saved.standing.splice(0, this.standing.length - MOST);
-    if (log.isSignedForIt) {
+    if (taken || log.isSignedForIt) {
       this.saved.out = clock.timeOfNight();
       this.saved.wasTaken = taken;
     }

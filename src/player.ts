@@ -77,7 +77,7 @@ export class Player {
   /** Where they're hidden, if they are. */
   hiding: Hiding | null = null;
   private held: Item | null = null;
-  /** What they're holding is what using anything would be about: there's nothing else there, or somewhere to put it. */
+  /** What they're holding is what using anything would be about: there's nothing else there, or only something to pick up. */
   private putsDown = false;
   /** What there is to walk on. */
   private grounds: AbstractMesh[] = [];
@@ -272,7 +272,7 @@ export class Player {
   }
 
   throwHeld() {
-    if (!this.held) return;
+    if (!this.held || this.world.finds.isReading) return;
     this.world.habits.threw(this.held);
     this.held.mesh.position.copyFrom(this.holdPoint());
     this.held.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
@@ -338,7 +338,7 @@ export class Player {
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     if (this.grip) this.easeDoor(this.grip);
     const surface = this.held ? this.surfaceAimedAt() : null;
-    this.putsDown = this.held !== null && (surface !== null || !this.aimedAt || this.aimedAt instanceof Item);
+    this.putsDown = this.held !== null && (!this.aimedAt || this.aimedAt instanceof Item);
     const uses = this.held?.useLabel();
     const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
     const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;

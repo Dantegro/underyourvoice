@@ -1,7 +1,7 @@
 import { DynamicTexture, Scene, Texture, type StandardMaterial } from "./babylon";
 import { rollFreely, rollFromCase, seedOf } from "./caseNumber";
 import { CELL } from "./paintings";
-import { cook, forgetDrawn, type Drawn, type Order, type Recipe } from "./recipes";
+import { cook, forgetDrawn, hasDrawn, type Drawn, type Order, type Recipe } from "./recipes";
 import { ART_GRID, type Draw } from "./textures";
 
 type Ctx = CanvasRenderingContext2D;
@@ -76,7 +76,7 @@ function collect(id: number) {
   if (!drawn && painters!.length === 0) {
     const order = orders.get(id)!;
     // Its relief may be wanted of something that was lost with them.
-    if ("of" in order) cook(orders.get(order.of)!);
+    if ("of" in order && !hasDrawn(order.of)) cook(orders.get(order.of)!);
     drawn = cook(order);
   }
   if (!drawn) return null;

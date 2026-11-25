@@ -57,6 +57,9 @@ function weighted(weights: number[]) {
   return Math.max(0, weights.findIndex((w) => (left -= w) <= 0));
 }
 
+/** How far a door opens, in radians. */
+const DOOR_OPENS = 1.75;
+
 /** Moves a point in from the walls, so that something round and this wide doesn't run past them. */
 export function keepIn(room: Room, p: Vector3, size: number) {
   const inside = (v: number, min: number, max: number) => Math.max(min + size / 2, Math.min(max - size / 2, v));
@@ -109,6 +112,20 @@ export class Scene {
       return true;
     }
     return false;
+  }
+
+  /** Something that reaches this far from there is out of the way of every door as it swings. */
+  clearOfDoors(at: Vector3, reach: number) {
+    const { doors, frontDoor } = this.world;
+    return [...doors, frontDoor].every(({ spec }) => {
+      for (let turned = 0; turned <= DOOR_OPENS; turned += 0.25) {
+        const angle = spec.shutAngle + turned * spec.turn;
+        const [dx, dz] = [Math.sin(angle), Math.cos(angle)];
+        const along = Math.max(0, Math.min(1, (at.x - spec.x) * dx + (at.z - spec.z) * dz));
+        if (Math.hypot(spec.x + along * dx - at.x, spec.z + along * dz - at.z) < reach) return false;
+      }
+      return true;
+    });
   }
 
   /** Open floor at least this far from furniture and walls, and clear of doors and things lying about. `fits` is for what reaches further than that. */
@@ -225,7 +242,7 @@ const SIGNS: Sign[] = [
           chair(k, "#3a281c", false);
           k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.95, 0.21]);
         }, 0, -Math.PI / 2);
-      }),
+      }, (p) => s.clearOfDoors(p, 0.52)),
   },
   {
     name: "dent from something thrown",

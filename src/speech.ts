@@ -64,7 +64,8 @@ const WORDS = Object.fromEntries(
   be:b.iy me:m.iy we:w.iy he:hh.iy she:sh.iy no:n.ow so:s.ow go:g.ow gone:g.ao.n could:k.uh.d would:w.uh.d should:sh.uh.d good:g.uh.d look:l.uh.k put:p.uh.t know:n.ow knew:n.y.uw now:n.aw how:hh.aw down:d.aw.n
   never:n.eh.v.er ever:eh.v.er every:eh.v.r.iy over:ow.v.er other:ah.dh.er into:ih.n.t.uw little:l.ih.t.ax.l people:p.iy.p.ax.l still:s.t.ih.l wait:w.ey.t only:ow.n.l.iy alone:ax.l.ow.n always:ao.l.w.ey.z all:ao.l
   hold:hh.ow.l.d cold:k.ow.l.d old:ow.l.d walk:w.ao.k walking:w.ao.k.ih.ng talk:t.ao.k watch:w.ao.ch water:w.ao.t.er room:r.uw.m real:r.iy.l sure:sh.uh.r crying:k.r.ay.ih.ng coming:k.ah.m.ih.ng move:m.uw.v turn:t.er.n
-  mother:m.ah.dh.er father:f.aa.dh.er child:ch.ay.l.d behind:b.ax.hh.ay.n.d find:f.ay.n.d kind:k.ay.n.d quiet:k.w.ay.ax.t please:p.l.iy.z safe:s.ey.f sorry:s.ao.r.iy stay:s.t.ey thank:th.ae.ng.k friend:f.r.eh.n.d`
+  mother:m.ah.dh.er father:f.aa.dh.er child:ch.ay.l.d behind:b.ax.hh.ay.n.d find:f.ay.n.d kind:k.ay.n.d quiet:k.w.ay.ax.t please:p.l.iy.z safe:s.ey.f sorry:s.ao.r.iy stay:s.t.ey thank:th.ae.ng.k friend:f.r.eh.n.d
+  bed:b.eh.d red:r.eh.d fed:f.eh.d led:l.eh.d she'd:sh.iy.d he'd:hh.iy.d we'd:w.iy.d they'd:dh.ey.d you'd:y.uw.d o'clock:ax.k.l.aa.k oh:ow four:f.ao.r seven:s.eh.v.ax.n fourteen:f.ao.r.t.iy.n nineteen:n.ay.n.t.iy.n twenty:t.w.eh.n.t.iy thirty:th.er.t.iy forty:f.ao.r.t.iy fifty:f.ih.f.t.iy ninety:n.ay.n.t.iy`
     .split(/\s+/)
     .map((entry) => entry.split(":") as [string, string]),
 );
@@ -96,6 +97,21 @@ function soundsOf(word: string) {
   return out.flatMap((s) => GLIDES[s] ?? [s]).filter((s) => s in PHONES || s in STOPS);
 }
 
+const UNITS = ["oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+/** As it's read out. Long ones are, a figure at a time. */
+function numberSaid(figures: string) {
+  const n = Number(figures);
+  if (figures.length > 2 || (figures.length > 1 && n < 10)) return [...figures].map((f) => UNITS[Number(f)]).join(" ");
+  return n < 20 ? UNITS[n] : `${TENS[Math.floor(n / 10)]} ${n % 10 ? UNITS[n % 10] : ""}`.trim();
+}
+
+function figuresSaid(line: string) {
+  const times = line.replace(/(\d+):(\d\d)/g, (_, hour, minute) => `${numberSaid(hour)} ${minute === "00" ? "o'clock" : numberSaid(minute)}`);
+  return times.replace(/\d+/g, numberSaid);
+}
+
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 /** Seconds to a step of the mouth's, and how many steps it takes to get somewhere. */
 const STEP = 0.005;
@@ -115,7 +131,7 @@ interface Moment extends Phone {
 /** What the mouth does, one thing after another. */
 function plan(line: string, { uneven }: Throat): Moment[] {
   const out: Moment[] = [];
-  const words = line.toLowerCase().replace(/[’]/g, "'").replace(/—/g, ", ").split(/\s+/).filter(Boolean);
+  const words = figuresSaid(line).toLowerCase().replace(/[’]/g, "'").replace(/—/g, ", ").split(/\s+/).filter(Boolean);
   const push = (phone: Phone, seconds: number, pitch: number) => out.push({ ...phone, seconds, pitch });
   words.forEach((word, n) => {
     const through = n / Math.max(1, words.length - 1);

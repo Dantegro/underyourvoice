@@ -114,9 +114,9 @@ function wander(...values: number[]) {
 const swell = (power = 0.7) => (t: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** power;
 
 /** To the same loudness: how strong its strongest tenth of a second is, leaving out what's too low to hear well. */
-function level(out: Sample) {
-  // Nothing may start or end on a step.
-  const edge = Math.min(at(0.0008), out.length >> 2);
+function level(out: Sample, loops = false) {
+  // Nothing may start or end on a step, unless it goes round.
+  const edge = loops ? 0 : Math.min(at(0.0008), out.length >> 2);
   for (let i = 0; i < edge; i++) {
     out[i] *= i / edge;
     out[out.length - 1 - i] *= i / edge;
@@ -729,7 +729,7 @@ export function stream() {
       long[start + n] += loud * Math.sin(phase) * (1 - t) ** 1.5 * Math.min(1, t * 10);
     }
   }
-  return level(looped(long, over));
+  return level(looped(long, over), true);
 }
 
 /** What rain falls on: the hush under it as bands of noise, drops a second, how long each is, how bright, and how loud. */
@@ -761,7 +761,7 @@ export function rainfall(on: keyof typeof RAIN) {
       long[start + n] += loud * b * Math.min(1, t * 6) * (1 - t) ** 1.5;
     }
   }
-  return level(looped(long, over));
+  return level(looped(long, over), true);
 }
 
 /** Its end runs into its beginning. */

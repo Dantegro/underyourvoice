@@ -1,9 +1,9 @@
 import { isFromCase } from "./caseNumber";
-import { recall, remember } from "./storage";
+import { forget, recall, remember } from "./storage";
 
 const STORED = "wordings";
 /** Kept between visits, so that a new one doesn't start on the same lines. */
-const bags = new Map(recall<[string, { left: number[]; last: number }][]>(STORED, []));
+const bags = new Map(recall<[string, { left: number[]; last: number }][]>(STORED, []).filter((bag) => Array.isArray(bag) && Array.isArray(bag[1]?.left)));
 /** Writing them out takes a while, so not with every line. */
 let isKept = true;
 function keepSoon() {
@@ -17,6 +17,11 @@ function keepNow() {
   remember(STORED, [...bags]);
 }
 addEventListener("pagehide", keepNow);
+
+export function forgetWordings() {
+  bags.clear();
+  forget(STORED);
+}
 
 /** In any order, each as likely as any other. Sorting at random isn't, and comes out differently in each browser. */
 export function shuffled<T>(options: readonly T[]) {

@@ -276,7 +276,7 @@ export class Search {
     const { ghost } = this;
     const onto = this.notice > SUSPECTS / 2 ? ONTO : 0;
     const spots = shuffled(this.world.hides.filter((s) => s.room === ghost.room && !this.checked.has(s))).sort((a, b) => b.known - a.known);
-    const spot = spots.find((s) => s === this.onto || Math.random() < LOOKS_IN + KNOWN * s.known + onto);
+    const spot = spots.find((s) => s === this.onto) ?? spots.find((s) => Math.random() < LOOKS_IN + KNOWN * s.known + onto);
     if (!spot) return false;
     this.onto = null;
     this.checked.add(spot);

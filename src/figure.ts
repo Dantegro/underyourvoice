@@ -202,6 +202,9 @@ export class Figure {
     this.reach(0, 0);
     this.stature = 1;
     this.redEyes = false;
+    // It comes back standing still.
+    this.stride = this.walked = this.nextStep = 0;
+    for (const leg of this.form.legs) leg.rotation.x = 0;
   }
 
   /** 1 is as solid as it gets. */

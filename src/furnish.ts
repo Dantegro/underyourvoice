@@ -328,7 +328,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     south(5.95, () => k.place([0, 0, 0.1], 0.35, () => sofa(k, "armchair", 0.75, 0.7, "#3f4636", 1)));
     north(5.6, () => piano(k, "#241811"));
-    k.place([5.6, 0, 3.98], Math.PI, () => stool(k, 0.5, "#241811"));
+    k.place([5.6, 0, 4.2], Math.PI, () => stool(k, 0.5, "#241811"));
     k.place([3.42, 0, 0.36], 0, () => {
       k.solid("lamp", [-0.14, 0, -0.14], [0.14, 1.6, 0.14]);
       k.lathe("shiny", [0, 0, 0], [[0, 0.28], [0.014, 0.29], [0.024, 0.22], [0.04, 0.1], [0.07, 0.05], [0.12, 0.034], [0.5, 0.03], [0.53, 0.06], [0.56, 0.03], [0.9, 0.028], [0.93, 0.056], [0.96, 0.028], [1.36, 0.026]], BRASS, 20);
@@ -447,13 +447,14 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.cylinder("matte", [-0.2, 0.75, -0.2], 0.07, 0.05, "#8d8464", 0.045);
     });
     k.place([2.95, 0, 7.45], Math.PI / 2 + 0.2, () => chair(k, DARK));
-    k.place([4.9, 0, 7.6], -Math.PI / 2, () => chair(k, DARK));
+    k.place([4.78, 0, 7.6], -Math.PI / 2, () => chair(k, DARK));
     k.place([3.75, 0, 6.5], -0.5, () => chair(k, DARK));
     k.place([4, 0, 8.42], Math.PI, () => chair(k, DARK));
     west(8.5, () => range(k));
     south(5.65, () => framed(k, print(), 0, 1.62, 0.42, 0.42));
     // Chopping block, and what it was used with.
-    k.place([2.85, 0, 8.9], 0, () => {
+    // With room to get by, to whatever's beyond it.
+    k.place([2.85, 0, 8.75], 0, () => {
       k.solid("block", [-0.25, 0, -0.25], [0.25, 0.78, 0.25]);
       k.box("wood", [-0.25, 0.5, -0.25], [0.25, 0.78, 0.25], "#4d3a28");
       for (const x of [-0.22, 0.14]) for (const z of [-0.22, 0.14]) k.box("wood", [x, 0, z], [x + 0.08, 0.5, z + 0.08], "#3a2b1d");
@@ -516,6 +517,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         k.picture("mark", MARK.drips, [0.05, 0.12, 0.702], 0.5, 0.25);
       });
     }
+    // Pipes, boxed in: nothing that fell behind there could be got out again.
+    k.block("wood", "boxing", [2.6, 0, 14.15], [room.maxX, 0.82, room.maxZ], "#5c4c3a");
     east(11.6, () =>
       shelves(k, "shelf", 1.2, 0.36, 2, "#4d4438", 4, (y, gap) => {
         for (let x = -0.48; x < 0.48; x += rand(0.18, 0.3)) {
@@ -526,7 +529,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         }
       }),
     );
-    k.place([2.53, 0, 13.75], 0, () => {
+    // Clear of the dryer's door.
+    k.place([2.53, 0, 13.35], 0, () => {
       k.solid("heater", [-0.25, 0, -0.25], [0.25, 1.6, 0.25]);
       k.cylinder("shiny", [0, 0.06, 0], 1.5, 0.48, "#6e6a5e", 0.48, 20);
       k.cylinder("shiny", [0, 1.56, 0], 0.05, 0.48, "#57544a", 0.3, 20);

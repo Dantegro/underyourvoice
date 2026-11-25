@@ -212,7 +212,7 @@ function corner(s: Scene, room: Room, name: string, height: number, draw: (k: Ki
     });
   if (room.name === "bedroom") put(s.kit(room), [-8.75, 0, 9.65], 0);
   else if (room.name === "spare room") put(s.kit(room), [-4.62, 0, 12.42], Math.PI / 2);
-  else s.onFloor(room, 0.75, (k, p) => put(k, [p.x, 0, p.z], pick([0, 1, 2, 3]) * (Math.PI / 2)));
+  else s.onFloor(room, 0.75, (k, p) => put(k, [p.x, 0, p.z], pick([0, 1, 2, 3]) * (Math.PI / 2)), (p) => s.clearOfDoors(p, 0.65));
 }
 
 /** On the wall over that. */
@@ -579,7 +579,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
         k.place([0, 0.24, -0.26], 0, () => k.box("wood", [-0.4, 0, -0.02], [0.4, 0.5, 0.02], "#4a3220"), -0.25);
         for (let i = 0; i < 5; i++) k.ball("cloth", [rand(-0.28, 0.28), 0.25, rand(-0.12, 0.16)], [rand(0.2, 0.3), 0.1, rand(0.16, 0.24)], pick(["#4a3a3c", "#3c4650", "#6b655a", "#54402c"]));
       });
-    });
+    }, (p) => s.clearOfDoors(p, 0.48));
     // Nowhere to put that without it being in the way.
     if (!packed) s.onFloor(room, 0.3, (k, p) => k.place([p.x, 0, p.z], rand(0, 6), () => suitcase(k, 0, 0, 0, 0.5, 0.16, "#4a3220")));
     // What they dropped on the way out.

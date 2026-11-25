@@ -45,9 +45,11 @@ export class Readback {
     if (log.lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing on your log. Nothing at all.`, () => this.close());
     if (log.isClosed) return this.say(`${CALL_SIGN}, I see you out. You've taken back enough of it tonight. I'm filing the rest as it stands.`, () => this.close());
     if (lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing left on your log to play.`, () => this.close());
-    const tape = new Tape(this.world, this.walkie, log, lines, { hearts: "never", panel: () => `Two lines from your log\n\n${controls.label("radio")}  I never said that`, done: () => this.close() });
+    const isOne = lines.length === 1;
+    const tape = new Tape(this.world, this.walkie, log, lines, { hearts: "never", panel: () => `${isOne ? "One line" : "Two lines"} from your log\n\n${controls.label("radio")}  I never said that`, done: () => this.close() });
     this.tape = tape;
     this.walkie.takeKeys({ object: () => tape.object() });
+    const single = isOne && (this.walkie.dispatch.isOntoIt ? `${CALL_SIGN}, I see you out. There's one I keep going back to. Tell me if it isn't you.` : `${CALL_SIGN}, I see you out. One line, and then you sign for all of it. Stop me if it's wrong.`);
     const routine = vary("readback routine", [
       `${CALL_SIGN}, I see you out. Two lines, and then you sign for all of it. Stop me if either's wrong.`,
       `${CALL_SIGN}, before you sign. I'm playing you two. Tell me if they're yours.`,
@@ -56,7 +58,7 @@ export class Readback {
       `${CALL_SIGN}, I see you out. These are the two I keep going back to. Tell me if either of them isn't you.`,
       `${CALL_SIGN}, before I close this. Two of these I don't care for. Last chance.`,
     ]);
-    tape.begin(this.walkie.dispatch.isOntoIt ? ontoIt : routine);
+    tape.begin(single || (this.walkie.dispatch.isOntoIt ? ontoIt : routine));
   }
 
   /** Dispatch speaks, and after a moment something follows. */
@@ -113,10 +115,7 @@ export class Readback {
     };
     const farewell = vary("seen out", ["I see you out, 12. You look tired. Log's closed. Good night.", "There you are. I was starting to worry. That's the log closed. Go home, 12.", "I see you. Long night. I'm closing this one. Come home."]);
     const thanks = vary("seen out thanks", ["Nothing in there, dispatch. Good night.", "I'm glad to be out. Good night, dispatch.", "It's a nice night. I'd forgotten."]);
-    this.say(farewell, () => {
-      audio.lineVoice(speakingTime(thanks), thanks);
-      this.walkie.say({ line: thanks, speaker: "Your voice", ended: () => clock.after(BEAT, call) });
-    });
+    this.say(farewell, () => this.walkie.say({ line: thanks, speaker: "Your voice", voice: () => audio.lineVoice(speakingTime(thanks), thanks), ended: () => clock.after(BEAT, call) }));
   }
 
   /** They've come to the car, and somebody has hold of them. */

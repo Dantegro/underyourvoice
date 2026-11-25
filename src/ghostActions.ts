@@ -224,6 +224,8 @@ function revive({ world }: Ghost, room: Room, isTried: () => boolean) {
   let goneFor = 0;
   const check = () => {
     if (!room.dead) return;
+    // Not with it being read to.
+    if (world.reading.isOn) return clock.after(1, check);
     if (isTried()) triedFor++;
     if (isTried() && player.room !== room) goneFor++;
     if (goneFor < DEAD_WITHOUT && triedFor < DEAD_WITH_THEM && (isTried() || clock.time - from < DEAD_FOR)) return clock.after(1, check);
@@ -577,11 +579,11 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { walkie, testimony } = g.world;
       if (walkie.canAddToTape) {
-        walkie.addToTape(testimony.call(g, true));
+        walkie.addToTape(testimony.call(g, "while listening"));
         return null;
       }
-      const { text } = testimony.call(g);
       const { isOff } = walkie;
+      const { text } = testimony.call(g, isOff ? "out loud" : "over the radio");
       const duration = walkie.callIn(text);
       // It's said in the house instead, and nothing of theirs was keyed.
       if (isOff) return null;
@@ -624,7 +626,7 @@ export const ACTIONS: Action[] = [
     cooldown: 150,
     score: (g) => {
       const { walkie, player, notebook } = g.world;
-      if (!canSearchAgain(g.world) || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
+      if ((!canSearchAgain(g.world) && !g.rhythm.isDemanded) || g.agitation < 0.34 || g.playerDistance < 3.5 || g.lure || !g.world.isIndoors(player.position)) return 0;
       if (walkie.isBusy || walkie.isTaping || notebook.isWriting) return 0;
       return (0.5 + 0.9 * g.agitation) * g.world.wakefulness;
     },
@@ -730,7 +732,7 @@ export const ACTIONS: Action[] = [
     name: "flashlight",
     cost: 0.35,
     cooldown: 45,
-    score: (g) => (g.world.player.flashlightOn && g.playerDistance < 4.5 ? 0.5 + g.agitation : 0),
+    score: (g) => (g.world.player.flashlightOn && g.world.player.flicker.level > 0 && g.playerDistance < 4.5 ? 0.5 + g.agitation : 0),
     run: (g) => {
       const blackout = g.world.hold.stage > 0 && Math.random() < g.agitation ? between(2, 5) : 0;
       const stutter = between(0.6, 1.4);

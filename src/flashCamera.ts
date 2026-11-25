@@ -92,7 +92,7 @@ export class FlashCamera {
   }
 
   /** With nobody near it. Where they can see in, there's somebody there for as long as it's light. */
-  goOff(ghost: Ghost) {
+  goOff(ghost: Ghost, mayShow: boolean) {
     const { audio, player, visibility } = this.world;
     this.left--;
     const at = this.item.mesh.position;
@@ -101,7 +101,7 @@ export class FlashCamera {
     this.flash = FLASH;
     const distance = ghost.playerDistance;
     const isInSight = distance > SHOWN_FROM[0] && distance < SHOWN_FROM[1] && player.canSee(ghost.head);
-    return { at, glimpse: isInSight && visibility > 0 ? new Flashed(this.world, this.figure, ghost.room, ghost.position) : null };
+    return { at, glimpse: isInSight && mayShow && visibility > 0 ? new Flashed(this.world, this.figure, ghost.room, ghost.position) : null };
   }
 
   update(dt: number) {

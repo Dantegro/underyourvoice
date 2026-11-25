@@ -21,7 +21,6 @@ export class Runner {
   constructor(private world: World) {
     const { scene } = world;
     this.root = new TransformNode("runner", scene);
-    this.root.rotation.x = LEANS;
     const dark = new StandardMaterial("runner", scene);
     dark.diffuseColor = Color3.FromHexString("#15120f");
     dark.specularColor = Color3.Black();
@@ -58,6 +57,8 @@ export class Runner {
     const legs = this.legs.map((hip) => part(hip, 0.5, 0.075, 0.12, [0, -0.25, 0]));
     const merged = Mesh.MergeMeshes(body)!;
     merged.parent = this.root;
+    // Merged as it leans, the body would lean twice.
+    this.root.rotation.x = LEANS;
     this.meshes = [merged, ...legs];
     for (const mesh of this.meshes) {
       mesh.name = "runner";

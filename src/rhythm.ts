@@ -57,6 +57,8 @@ export class Rhythm {
   private stage = 0;
   /** When it's next due to go looking for them. */
   private searchAt = Infinity;
+  /** They've brought the next on themselves. */
+  isDemanded = false;
   /** The silence before that, and when it's given up on. */
   private hush: { until: number; end: number } | null = null;
   private readonly times = new Map<ActionName, number>();
@@ -103,6 +105,7 @@ export class Rhythm {
     if (ghost.search) {
       // Whatever comes of it, it's quiet afterwards. It's also what was due.
       this.hush = null;
+      this.isDemanded = false;
       this.searchAt = Infinity;
       this.begin("lull");
       return;
@@ -115,7 +118,7 @@ export class Rhythm {
     }
     if (!this.hush) {
       if (now < this.searchAt || ghost.isShowing) return;
-      if (!canSearchAgain(world)) {
+      if (!canSearchAgain(world) && !this.isDemanded) {
         this.searchAt = Infinity;
         return;
       }
@@ -141,8 +144,10 @@ export class Rhythm {
     return this.hush !== null;
   }
 
-  /** It's to come looking for them, and soon. */
+  /** It's to come looking for them, and soon, however often it has. */
   demandSearch() {
+    this.isDemanded = true;
+    this.ghost.allow("search");
     this.searchAt = this.world.clock.time;
   }
 

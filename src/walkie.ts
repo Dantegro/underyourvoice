@@ -1,5 +1,5 @@
 import type { Vector3 } from "./babylon";
-import type { GameAudio } from "./audio";
+import type { GameAudio, Spoken } from "./audio";
 import { WAVERS_ABOVE } from "./claim";
 import { controls } from "./controls";
 import { Dispatch, type Order } from "./dispatch";
@@ -70,6 +70,8 @@ const KEYED_FOR = 1.6;
 const COPY_CHANCE = 0.75;
 /** Seconds after that the player can say it wasn't them. */
 const DENY_WITHIN = 25;
+/** Seconds that proving who they are takes, at most. */
+const CHALLENGED_FOR = 20;
 
 /** From the end of one play. The ghost can't call in while the log is playing, so it needs time in between. */
 const LOG_COOLDOWN = 60;
@@ -190,6 +192,8 @@ export interface Reply {
   pace?: number;
   /** The player's mic is open during it, so a noise in the house can cut it off. */
   micOpen?: boolean;
+  /** Says it out loud, if it isn't dispatch who does. Not if there's too much static for words. */
+  voice?: () => Spoken;
   heard?: () => void;
   /** Called when the voice stops, whether or not it was understood. Not if it's cut off. */
   ended?: () => void;
@@ -279,6 +283,9 @@ export class Walkie {
   /** Waiting for the player to choose one of these. */
   /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
   private callId = 0;
+  /** Which time they've listened for a heart, and whether they're at it. */
+  private heartId = 0;
+  private isHearing = false;
   private asking: { heading: string; labels: string[] } | null = null;
   private roomReady = 0;
   /** When each room was last answered for. */
@@ -392,18 +399,21 @@ export class Walkie {
     const { audio, clock, heart } = this.world;
     const { bpm, strength } = heart.pulse;
     const id = this.callId;
+    const heartId = ++this.heartId;
+    const isOn = () => heartId === this.heartId;
     const line = audio.openLine();
-    heart.hushed = this.isTaping = true;
+    line.waver(this.interference);
+    heart.hushed = this.isTaping = this.isHearing = true;
     let at = CHECK_PAUSE;
     for (let i = 0; i < CHECK_BEATS; i++) {
-      clock.after(at, () => this.tapeBeat(strength));
-      clock.after(at + SECOND_THUMP, () => this.tapeBeat(0.65 * strength));
+      clock.after(at, () => isOn() && this.tapeBeat(strength));
+      clock.after(at + SECOND_THUMP, () => isOn() && this.tapeBeat(0.65 * strength));
       at += (60 / bpm) * (0.95 + 0.1 * Math.random());
     }
     if (second) {
       let late = CHECK_PAUSE + SECOND_HEART_LATE;
       for (let i = 0; late < at; i++) {
-        for (const thump of second.thumps(i)) clock.after(late + thump, () => this.isTaping && audio.tapeBeat(SECOND_HEART));
+        for (const thump of second.thumps(i)) clock.after(late + thump, () => isOn() && this.isTaping && audio.tapeBeat(SECOND_HEART));
         late += second.gap(i);
       }
     }
@@ -411,12 +421,18 @@ export class Walkie {
     this.busyUntil = this.now + at + 0.1;
     clock.after(at, () => {
       line.close();
-      this.isTaping = false;
-      // The readback has its own use for it.
-      if (this.signedOff) return;
-      if (!this.world.lost.isOn) heart.hushed = false;
-      if (id === this.callId) then(counted);
+      if (!isOn()) return;
+      this.stopHearing();
+      if (id === this.callId && !this.signedOff) then(counted);
     });
+  }
+
+  private stopHearing() {
+    if (!this.isHearing) return;
+    this.heartId++;
+    this.isTaping = this.isHearing = false;
+    // The readback has its own use for it.
+    if (!this.signedOff && !this.world.lost.isOn) this.world.heart.hushed = false;
   }
 
   /** The further the house has hold of them, the less dispatch takes their word for who they are. */
@@ -567,7 +583,10 @@ export class Walkie {
 
   private switchOff() {
     this.callId++;
+    this.stopHearing();
     if (this.speech && !this.speech.reply.inHouse) this.cutOff(this.speech);
+    // The telephone isn't theirs to switch off.
+    if (!this.speech?.reply.voice) this.world.audio.cutWalkie();
     if (this.listening) this.stopListening(this.listening);
     this.reaction = this.unclear = this.watching = null;
     this.inCall = false;
@@ -754,13 +773,19 @@ export class Walkie {
     return this.world.heart.isScared || this.now < this.ghost.holdingExitUntil;
   }
 
+  /** There's something said for them to deny. What was said while the radio was off has to have been denied by then. */
+  private mayDeny() {
+    if (this.now >= this.denyUntil) this.isTalkedFor = false;
+    this.denyUntil = this.now + DENY_WITHIN;
+  }
+
   private comeBack() {
     const { hasMessage } = this;
     this.awayUntil = 0;
     const { isNeeded } = this;
     const heard = () => {
       // Needed, they don't mention it.
-      if (hasMessage && !isNeeded) this.denyUntil = this.now + DENY_WITHIN;
+      if (hasMessage && !isNeeded) this.mayDeny();
       if (this.now < this.doubtUntil) return;
       this.doubtUntil = this.now + DOUBT_WITHIN;
       this.wasImpostor = false;
@@ -870,30 +895,6 @@ export class Walkie {
       ];
     }
 
-    if (world.reading.isOffered) {
-      return [
-        {
-          label: "have it read out, here",
-          say: () => this.speak("ask reading", ["Read it out. All of it. I'm standing where it was.", "I know who it was, dispatch. Say it. Out loud, in here."], ["Read it out. Read it, please.", "Say it. Say what happened. It's here."]),
-          send: () => world.reading.begin(),
-        },
-      ];
-    }
-
-    const vigil = notebook.entries.filter((e) => e.kind === "alone" && this.now - e.time < FRESH_VIGIL && !this.described.has(e)).at(-1);
-    if (vigil) {
-      return [
-        {
-          label: "tell them where it went",
-          say: () => this.speak("tell vigil", ["I watched it. It didn't know I was there.", "I was out of sight. I saw where it goes."], ["I saw where it goes. It didn't see me."]),
-          send: () => {
-            this.described.add(vigil);
-            this.receive({ line: dispatch.aboutAlone(world.past.place.name), heard: () => world.log.witnessed.add("where") });
-          },
-        },
-      ];
-    }
-
     if (this.now < this.doubtUntil) {
       return [
         {
@@ -912,9 +913,39 @@ export class Walkie {
           send: () => {
             this.denyUntil = 0;
             if (!this.isTalkedFor) return this.receive({ line: dispatch.itWasYou() });
+            // Dispatch may not be able to tell, and they can ask again.
+            this.denyUntil = this.now + CHALLENGED_FOR + DENY_WITHIN;
             // What was said while the radio was off goes with it, if it's them.
-            this.isTalkedFor = false;
-            this.challenge(() => this.world.claim.disowned());
+            this.challenge(() => {
+              this.denyUntil = 0;
+              this.isTalkedFor = false;
+              this.world.claim.disowned();
+            });
+          },
+        },
+      ];
+    }
+
+    if (world.reading.isOffered) {
+      const { room } = world.player;
+      return [
+        {
+          label: "have it read out, here",
+          say: () => this.speak("ask reading", ["Read it out. All of it. I'm standing where it was.", "I know who it was, dispatch. Say it. Out loud, in here."], ["Read it out. Read it, please.", "Say it. Say what happened. It's here."]),
+          send: () => world.reading.begin(room),
+        },
+      ];
+    }
+
+    const vigil = notebook.entries.filter((e) => e.kind === "alone" && this.now - e.time < FRESH_VIGIL && !this.described.has(e)).at(-1);
+    if (vigil) {
+      return [
+        {
+          label: "tell them where it went",
+          say: () => this.speak("tell vigil", ["I watched it. It didn't know I was there.", "I was out of sight. I saw where it goes."], ["I saw where it goes. It didn't see me."]),
+          send: () => {
+            this.described.add(vigil);
+            this.receive({ line: dispatch.aboutAlone(world.past.place.name), heard: () => world.log.witnessed.add("where") });
           },
         },
       ];
@@ -1043,7 +1074,7 @@ export class Walkie {
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
     this.world.makeNoise(player.position, TALK_NOISE);
-    clock.after(talking, () => audio.squelch());
+    clock.after(talking, () => this.isOff || audio.squelch());
 
     const gotThrough = this.canSend;
     const answering = this.isAsked;
@@ -1259,7 +1290,7 @@ export class Walkie {
     audio.dispatchNoise(duration, BREAK_IN_STATIC);
     audio.lineVoice(duration);
     audio.onLoud(player.position, SPEAKER_NOISE, duration);
-    clock.after(duration, () => audio.squelch(SOFT_CLICK));
+    clock.after(duration, () => this.isOff || audio.squelch(SOFT_CLICK));
     return duration;
   }
 
@@ -1280,7 +1311,7 @@ export class Walkie {
       if (this.signedOff) return;
       if (this.isAway) this.hasMessage = true;
       if (this.isAway || Math.random() > COPY_CHANCE) return;
-      this.receive({ line: this.dispatch.copy(), heard: () => (this.denyUntil = this.now + DENY_WITHIN) });
+      this.receive({ line: this.dispatch.copy(), heard: () => this.mayDeny() });
     });
     return KEYED_FOR;
   }
@@ -1307,8 +1338,7 @@ export class Walkie {
     clock.after(KEYED_FOR, () => {
       if (this.signedOff) return;
       const line = this.dispatch.signingOff();
-      audio.lineVoice(speakingTime(line), line);
-      this.receive({ line, speaker: "Your voice", softly: true, ended: pause });
+      this.receive({ line, speaker: "Your voice", softly: true, ended: pause, voice: () => audio.lineVoice(speakingTime(line), line) });
     });
   }
 
@@ -1318,7 +1348,7 @@ export class Walkie {
     this.sendingUntil = this.now + KEYED_FOR;
     audio.squelch();
     audio.dispatchNoise(KEYED_FOR, 0);
-    clock.after(KEYED_FOR, () => audio.squelch());
+    clock.after(KEYED_FOR, () => this.isOff || audio.squelch());
   }
 
   /** Nothing's going on that reading the log back would break into. */
@@ -1337,6 +1367,8 @@ export class Walkie {
   /** They've lost hold of it. */
   drop() {
     this.callId++;
+    this.stopHearing();
+    this.world.audio.cutWalkie();
     if (this.tape) this.closeLog();
     if (this.open) this.toggle();
     if (this.listening) this.stopListening(this.listening);
@@ -1358,25 +1390,24 @@ export class Walkie {
     this.keyItself();
     clock.after(KEYED_FOR, () => {
       if (this.signedOff) return;
-      audio.lineVoice(speakingTime(text), text);
       const answer = () => {
         this.busyUntil = this.now + CHECK_PAUSE + 0.1;
         clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.copy(), linger: 1, ended: then }));
       };
-      this.receive({ line: sentence(text), speaker: "Your voice", softly: true, linger: 1, ended: answer });
+      this.receive({ line: sentence(text), speaker: "Your voice", softly: true, linger: 1, ended: answer, voice: () => audio.lineVoice(speakingTime(text), text) });
     });
   }
 
   /** Out of the telephone, in the player's own voice, or nothing but the line. */
   overPhone(line: string, isVoice: boolean) {
-    if (isVoice) this.world.audio.lineVoice(speakingTime(line), line);
-    this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5 });
+    const voice = isVoice ? () => this.world.audio.lineVoice(speakingTime(line), line) : undefined;
+    this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5, voice });
   }
 
   /** Something they could say wasn't them, if it's a moment to bring it up. */
   remark(line: string) {
     if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
-    this.receive({ line, heard: () => (this.denyUntil = this.now + DENY_WITHIN) });
+    this.receive({ line, heard: () => this.mayDeny() });
   }
 
   /** Puts something to the player, who has to choose. */
@@ -1621,7 +1652,7 @@ export class Walkie {
     this.inCall = true;
     this.busyUntil = this.now + talking + 0.9;
     this.world.makeNoise(this.world.player.position, TALK_NOISE);
-    this.world.clock.after(talking, () => this.world.audio.squelch());
+    this.world.clock.after(talking, () => this.isOff || this.world.audio.squelch());
     this.world.clock.after(talking + 0.8, () => this.signedOff || this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }
 
@@ -1632,7 +1663,11 @@ export class Walkie {
     if (this.isOff && !impostor) return;
     const interference = impostor || reply.isClear ? 0 : this.interference;
     // The ghost says everything at the one speed.
-    const duration = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
+    const takes = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
+    // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.
+    const isDispatch = !inHouse && !reply.speaker && interference < CANT_HEAR;
+    const spoken = interference >= CANT_HEAR ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease) : null));
+    const duration = Math.max(takes, spoken?.seconds ?? 0);
     this.nextContact = this.now + contactDelay();
     if (impostor) {
       this.impostorUntil = this.now + duration + 0.3;
@@ -1644,12 +1679,9 @@ export class Walkie {
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
-    // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.
-    const isDispatch = !inHouse && !reply.speaker && interference < CANT_HEAR;
-    const voice = isDispatch ? audio.dispatchVoice(reply.line, duration, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease) : () => {};
     const cutStatic = () => {
       noise();
-      voice();
+      spoken?.cut();
     };
     if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration, reply.line);
     if (reply.from) audio.smallVoice(reply.from, duration, reply.line, reply.isLiving ?? false);
@@ -1657,7 +1689,7 @@ export class Walkie {
     if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
 
     const lost = interference >= CANT_HEAR;
-    if (!impostor) this.unclear = interference > CRACKLES ? reply : null;
+    if (!impostor) this.unclear = interference > CRACKLES && !reply.speaker ? reply : null;
     if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
     const text = lost ? "(static)" : garble(reply.line, interference);
     const delivery = Delivery.spoken(text, duration, reply.isLiving ? FALTERS : impostor || reply.speaker ? 0 : this.dispatch.unease);

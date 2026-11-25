@@ -44,8 +44,11 @@ export function cook(order: Order): Drawn {
   const usual = Math.random;
   Math.random = rollOf(seed);
   const [name, ...parameters] = recipe;
-  (RECIPES[name] as (...p: unknown[]) => Draw)(...parameters)(c, width, height);
-  Math.random = usual;
+  try {
+    (RECIPES[name] as (...p: unknown[]) => Draw)(...parameters)(c, width, height);
+  } finally {
+    Math.random = usual;
+  }
   canvases.set(id, canvas);
   return { id, width, height, pixels: c.getImageData(0, 0, width, height).data };
 }
@@ -72,6 +75,8 @@ function relief(source: OffscreenCanvas, strength: number, n: number) {
   }
   return data;
 }
+
+export const hasDrawn = (id: number) => canvases.has(id);
 
 /** It won't be asked for any more of them. */
 export const forgetDrawn = () => canvases.clear();

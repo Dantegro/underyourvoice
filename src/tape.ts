@@ -256,11 +256,14 @@ export class Tape {
             line: `"${words}"`,
             speaker: "On the tape",
             softly: true,
+            voice: () => {
+              const spoken = audio.tapeVoice(words, speakingTime(words), line.pulse ? calm + (scared - calm) * line.pulse.strength : 0);
+              this.cutVoice = spoken.cut;
+              return spoken;
+            },
             heard: () => (playing.cameThrough = true),
             ended: () => isCurrent() && this.after(PAUSE, () => isCurrent() && this.pass()),
           });
-          // Too much static, and there are no words to it.
-          if (playing.cameThrough) this.cutVoice = audio.tapeVoice(words, speakingTime(words), line.pulse ? calm + (scared - calm) * line.pulse.strength : 0);
         });
       },
     });
@@ -344,7 +347,7 @@ export class Tape {
     this.walkie.showPanel(isOld ? "NOT YOU. Struck from the log, and from the old statement." : "NOT YOU. Struck from the log.");
     this.say(agree, () => {
       this.answer(call);
-      const seconds = this.world.audio.lineVoice(1.6, call.words);
+      const { seconds } = this.world.audio.lineVoice(1.6, call.words);
       this.after(seconds + 0.2, () => this.say(`"${call.words}"`, () => this.say(why, next), 1.6, { speaker: "Your voice, on the tape" }));
     });
   }

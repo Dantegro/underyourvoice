@@ -83,6 +83,7 @@ export class Lure {
     this.until = Math.max(this.until, clock.time + 2);
     const behind = this.behindPlayer();
     if (Math.hypot(ghost.position.x - behind.x, ghost.position.z - behind.z) < THERE) {
+      world.hold.add("obeyed");
       ghost.breathe();
       return false;
     }
@@ -136,6 +137,7 @@ export class Lure {
     player.flicker.start(0.4, 1.8);
     clock.after(1.2, () => audio.breath(ghost.head, true));
     clock.after(2.5, () => audio.breath(ghost.head, false));
+    world.hold.add("obeyed");
     ghost.lured(
       slammed
         ? vary("note shut in", ["The door shut behind me", "I went in, and the door slammed", "Dispatch sent me in there. Something shut the door"])

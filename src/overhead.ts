@@ -1,4 +1,5 @@
 import { Vector3 } from "./babylon";
+import type { Ghost } from "./ghost";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -30,12 +31,15 @@ export class Overhead {
   private stillFor = 0;
   private hasNoted = false;
 
-  constructor(private world: World) {}
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+  ) {}
 
   update(dt: number) {
     const { clock, heart, hold, player, reading } = this.world;
     this.stillFor = heart.isStill ? this.stillFor + dt : 0;
-    if (hold.stage === 0 || reading.isOn || reading.isDone || player.enteredAt === null || !this.world.isIndoors(player.position)) return;
+    if (hold.stage === 0 || this.ghost.rhythm.isHushed || reading.isOn || reading.isDone || player.enteredAt === null || !this.world.isIndoors(player.position)) return;
     if (clock.time >= this.until) {
       this.nextAt -= dt;
       if (this.nextAt > 0 || player.isOut || heart.isStill) return;

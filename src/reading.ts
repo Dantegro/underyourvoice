@@ -77,6 +77,9 @@ class Audience implements Glimpse {
   }
 }
 
+/** They aren't where it's to be read. */
+const BROKEN_OFF = ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."];
+
 /**
  * The end of it: stand where it happened, with something of theirs, and have dispatch read it out. It comes to listen, and nearer
  * with every line. They have to stay, and stay calm. Which room and whose thing is for them to have worked out: anything else
@@ -111,15 +114,22 @@ export class Reading {
 
   /** They've been told how, and they have something of somebody's with them. */
   get isOffered() {
-    const { claim, clock, keepsakes, player, walkie } = this.world;
-    const { room } = player;
+    const { claim, clock, walkie } = this.world;
     if (this.isDone || this.isOn || !walkie.hasToldEnd || clock.time < this.ready || this.ghost.isShowing || claim.isOpen) return false;
+    return this.couldBeHere;
+  }
+
+  private get couldBeHere() {
+    const { keepsakes, player } = this.world;
+    const { room } = player;
     return this.world.isIndoors(player.position) && !PASSAGES.includes(room.name) && keepsakes.all.some((k) => k.isFound && k.isAt(room));
   }
 
-  begin() {
+  /** In the room they asked for it in. */
+  begin(room: Room) {
     const { keepsakes, past, player, walkie } = this.world;
-    this.place = player.room;
+    if (player.room !== room || !this.couldBeHere) return walkie.say({ line: vary("reading broken", BROKEN_OFF) });
+    this.place = room;
     this.isWrong = this.place !== past.place || !keepsakes.own.isAt(this.place);
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.
@@ -132,6 +142,7 @@ export class Reading {
     ];
     this.at = 0;
     this.leftFor = 0;
+    this.ghost.hand?.letGo();
     this.ghost.leaveOff();
     walkie.drop();
     walkie.takeKeys({});
@@ -266,7 +277,7 @@ export class Reading {
   }
 
   /** They've gone. Nothing's been lost but the place. */
-  private breakOff(line = vary("reading broken", ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."])) {
+  private breakOff(line = vary("reading broken", BROKEN_OFF)) {
     const { audio, clock, walkie } = this.world;
     this.at = -1;
     this.isWaiting = false;

@@ -347,7 +347,12 @@ export class Ghost {
   }
 
   get playerInRoom() {
-    return !this.isAtRest && this.world.player.room === this.room;
+    return !this.isAtRest && !this.hasGoneOut && this.world.player.room === this.room;
+  }
+
+  /** It left as them, and it's out there. */
+  private get hasGoneOut() {
+    return this.settled && this.goingOut && !this.isMoving;
   }
 
   /** Darkness emboldens it; a lit room holds it back. */
@@ -382,7 +387,7 @@ export class Ghost {
   update(dt: number) {
     const { player, clock } = this.world;
     // Or it's out with them, holding on.
-    if (this.isAtRest || (this.settled && this.hand)) return;
+    if (this.isAtRest || this.hasGoneOut || (this.settled && this.hand)) return;
     if (player.enteredAt === null) {
       // The visit starts when they come in.
       this.started = clock.time;
@@ -533,6 +538,8 @@ export class Ghost {
   }
 
   walkTo(room: Room, audible = false) {
+    // It's on its way to the front door, and nowhere else.
+    if (this.goingOut) return;
     this.path = this.route(room);
     this.audible = audible;
     this.stepped = 0;
@@ -555,7 +562,8 @@ export class Ghost {
   /** To the front door, by these, for anyone to hear. */
   goOut(by: Vector3[]) {
     this.goingOut = true;
-    this.lure = this.hand = null;
+    this.hand?.letGo();
+    this.lure = this.hand = this.waiting = null;
     this.path = [...this.route(this.world.house.rooms.hallway).slice(0, -1), ...by.map((p) => p.clone())];
     this.audible = true;
     this.stepped = 0;
@@ -585,10 +593,10 @@ export class Ghost {
     this.halt();
     audio.breath(this.head, true);
     clock.after(1.4, () => audio.breath(this.head, false));
-    if (player.flashlightOn) player.flicker.start(0.5, 1);
+    if (player.flashlightOn && player.flicker.level > 0) player.flicker.start(0.5, 1);
     this.lured(vary("note breath", ["Something breathed on my neck", "It was right behind me. I felt it breathe", "Something was standing at my back, breathing"]));
     clock.after(3.2, () => {
-      if (!this.manifested && !this.settled) this.walkTo(this.pickDestination(), true);
+      if (!this.manifested && !this.settled && !this.search) this.walkTo(this.pickDestination(), true);
     });
   }
 
@@ -597,9 +605,8 @@ export class Ghost {
     return Math.random() < ANSWERS && this.tryTo("lure");
   }
 
-  /** They did as they were told. */
+  /** It's there with them, and only a breath or a door says so. */
   lured(text: string) {
-    this.world.hold.add("obeyed");
     this.noteSight(text, "lure", 2.5, 0.9);
     this.dwell = 4;
   }
@@ -831,6 +838,7 @@ export class Ghost {
   lieInWait(spot: HideSpot) {
     this.halt();
     this.position.set(spot.front.x, 0, spot.front.z);
+    this.dwell = Math.max(this.dwell, 1);
     this.waiting = { spot, until: this.world.clock.time + LIES_IN_WAIT };
   }
 
@@ -860,6 +868,7 @@ export class Ghost {
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
     if (!action || this.isAtRest || this.hand || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0) return false;
+    this.waiting = null;
     this.perform(action);
     return true;
   }
@@ -870,6 +879,11 @@ export class Ghost {
     return action !== undefined && this.isReady(action);
   }
 
+  /** However lately it did. */
+  allow(name: ActionName) {
+    this.readyAt.delete(name);
+  }
+
   /** It could be talking to dispatch as them. */
   get canAnswerForThem() {
     const { hold, player } = this.world;
@@ -878,12 +892,13 @@ export class Ghost {
 
   /** The camera beside it goes off. Where that was. */
   flash() {
-    const { at, glimpse } = this.world.camera.goOff(this);
+    const { at, glimpse } = this.world.camera.goOff(this, this.world.clock.time >= this.lastShown + this.showsAgainAfter);
     if (glimpse) this.startGlimpse(glimpse);
     return at;
   }
 
   startSearch() {
+    this.waiting = null;
     this.search = new Search(this.world, this);
   }
 
@@ -1151,7 +1166,7 @@ export class Ghost {
   private move(dt: number) {
     this.isStepping = false;
     // A shy ghost won't stay in the beam.
-    const isBusy = this.goingOut || this.lure || this.search || this.hand;
+    const isBusy = this.goingOut || this.lure || this.search || this.hand || this.waiting;
     if (!isBusy && !this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
       this.walkTo(this.pickDestination());
     }

@@ -61,18 +61,19 @@ export function endingOf(world: World, wasTaken: boolean): Ending {
 
 /** What came of what they said, for the page. `left` is when they came out. */
 export function outcome(world: World, left: number) {
-  const { child, clock, log } = world;
+  const { child, clock, log, reading } = world;
   if (child?.isOut) return `A child of eight came out with you at ${clock.timeOfNight(left)}. They wouldn't let go of your coat.`;
   if (child && log.verdict === "living") return `The second car found a child of eight ${child.where}. They asked to hear the officer's heart first.`;
   if (child) return `A child of eight was still in there, ${child.where}. They'd been told to wait for a voice, and one came.`;
+  if (log.verdict === "living" && reading.isDone) return "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
   if (log.verdict === "living") return "The second car went in after a voice. Two officers. One came out, and said there was nobody.";
   return null;
 }
 
 /** The last thing on the page. */
-export function lastWords(ending: Ending, { past, clock, log, testimony }: World) {
+export function lastWords(ending: Ending, { past, clock, log, reading, testimony }: World) {
   // It isn't for the report to say, if they never found out.
-  const place = log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
+  const place = reading.isDone || log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
   const tookOut = testimony.calls.length === 0 ? "You signed for nothing you didn't say." : "You took out what wasn't yours.";
   const words: Record<Ending, string[]> = {
     rest: [`You stood in ${place} while it was read out, with it standing there, and then there was nobody standing there.`],

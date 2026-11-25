@@ -50,7 +50,7 @@ export class Controls {
   constructor() {
     const kept = recall<Partial<Record<Control, string>>>(STORED, {});
     for (const control of ALL) {
-      if (kept[control] !== undefined) continue;
+      if (typeof kept[control] === "string") continue;
       // New since they chose theirs. If one they chose has its key, it gets what that one had.
       let { key } = CONTROLS[control];
       for (let other; (other = ALL.find((c) => kept[c] === key)); ) ({ key } = CONTROLS[other]);

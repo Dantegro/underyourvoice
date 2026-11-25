@@ -142,10 +142,12 @@ export class Testimony {
     return this.left.length === 0;
   }
 
-  call(ghost: Ghost, whileListening = false) {
+  /** Out loud, they hear what it says, so it has to be what's on the log. */
+  call(ghost: Ghost, how: "over the radio" | "out loud" | "while listening" = "over the radio") {
+    const whileListening = how === "while listening";
     const piece = this.left.pop()!;
     const text = whileListening ? vary("log listening", LISTENING) : this.passingFor(piece, ghost);
-    const forged = whileListening ? null : this.forge(ghost);
+    const forged = how === "over the radio" ? this.forge(ghost) : null;
     const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room };
     this.calls.push(call);
     this.interrupted ||= whileListening;

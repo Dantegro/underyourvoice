@@ -115,7 +115,7 @@ export class LostTime {
   private speak() {
     const { claim, testimony, walkie } = this.world;
     const wake = () => this.wake();
-    if (!testimony.isOver) return walkie.callAsThem(testimony.call(this.ghost).text, wake);
+    if (!testimony.isOver) return walkie.callAsThem(testimony.call(this.ghost, "out loud").text, wake);
     claim.answeredForThem();
     claim.answeredForThem();
     walkie.callAsThem(walkie.dispatch.answering(null), wake);

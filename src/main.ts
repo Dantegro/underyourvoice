@@ -122,7 +122,8 @@ world.lesson = new Lesson(world, ghost);
 world.lost = new LostTime(world, ghost, document.getElementById("under")!);
 world.reading = new Reading(world, ghost, figure);
 world.telephone = new Telephone(world, ghost);
-const overhead = new Overhead(world);
+rollFromCase(9);
+const overhead = new Overhead(world, ghost);
 rollFromCase(3);
 world.finds = new Finds(world, ghost, document.getElementById("read")!);
 leaveTraces(world, world.past);
@@ -150,7 +151,7 @@ world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
 world.camera = new FlashCamera(world, figure);
 world.calling = new Calling(world, ghost, document.getElementById("ask")!);
 world.leading = new Leading(world, ghost);
-const creaks = new Settling(world);
+const creaks = new Settling(world, ghost);
 const sheets = buildSheets(world);
 if (hasChild) world.child = new Child(world, ghost, sheets);
 rollFromCase(5);
@@ -292,7 +293,7 @@ function simulate(dt: number) {
     hasEntered = true;
     audio.score.motif(0, 0.8);
   }
-  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: walkie.isBusy || walkie.isTaping });
+  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: walkie.isBusy || walkie.isTaping || world.recorder.isPlaying });
   notebook.update();
   world.testimony.update();
   walkie.update(dt);
@@ -587,7 +588,7 @@ function frame() {
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
   }
   // All of it has to be drawn again if the graphics card loses it.
-  else drawSome(DRAWS_FOR);
+  else if (!drawSome(DRAWS_FOR)) redraw();
   if (!playing && !menu.isTitle && began > drawUntil) return;
   scene.render();
   // Loading is slow whatever the picture's size.

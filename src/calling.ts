@@ -91,7 +91,8 @@ export class Calling {
 
   private render() {
     const { clock } = this.world;
-    const isReady = !this.isWaiting && clock.time >= this.ready;
+    // Not over whoever's talking.
+    const isReady = !this.isWaiting && clock.time >= this.ready && this.world.walkie.isFree;
     const lines = CALLS.map(({ words }, i) => `${isReady ? i + 1 : "-"}  "${words[0]}"`).join("\n");
     const text = `Call out\n\n${lines}${isReady ? "" : "\n\nListening"}\n\n${controls.label("speak")}  Say nothing`;
     if (this.element.textContent !== text) this.element.textContent = text;
@@ -100,7 +101,7 @@ export class Calling {
   private choose(index: number) {
     const chosen = CALLS[index];
     const { clock, player, walkie } = this.world;
-    if (!chosen || this.isWaiting || clock.time < this.ready || !this.canCall) return;
+    if (!chosen || this.isWaiting || clock.time < this.ready || !this.canCall || !walkie.isFree) return;
     this.close();
     const words = vary(`call ${chosen.call}`, chosen.words);
     if (!this.said.includes(words)) this.said.push(words);

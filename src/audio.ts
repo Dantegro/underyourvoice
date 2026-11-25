@@ -126,8 +126,14 @@ const ENOUGH = 3;
 const WARM_FOR = 6;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
+
+/** Something said over the radio: how long it lasts, and how to cut it off. */
+export interface Spoken {
+  seconds: number;
+  cut: () => void;
+}
 
 interface Voice {
   at: Vector3;
@@ -145,7 +151,8 @@ export class GameAudio {
   readonly master = this.ctx.createGain();
   readonly output = this.ctx.createGain();
   /** Small-speaker tone for the walkie-talkie, which the player carries, so it has no direction. */
-  private walkie = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
+  private walkie!: BiquadFilterNode;
+  private walkieLevel!: GainNode;
   /** How a sound made at a point reaches the player. */
   tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
   /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. Returns how to end one early. */
@@ -191,7 +198,7 @@ export class GameAudio {
     const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.12 });
     this.output.gain.value = FULL;
     this.master.connect(limiter).connect(this.output).connect(this.ctx.destination);
-    this.walkie.connect(this.master);
+    this.openWalkie();
     this.cover.out.connect(this.master);
     this.bedCover.out.connect(new GainNode(this.ctx, { gain: MADE_UP })).connect(this.output);
     this.bed.connect(this.bedCover.tone);
@@ -222,6 +229,18 @@ export class GameAudio {
     this.stream = this.bufferOf([samples.stream()]);
     this.score = new Score(this.ctx, space({ make: [3.2, 2400, 0.09, 24], wet: 1 }));
     this.score.output.connect(this.bed);
+  }
+
+  private openWalkie() {
+    this.walkie = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
+    this.walkieLevel = new GainNode(this.ctx);
+    this.walkie.connect(this.walkieLevel).connect(this.master);
+  }
+
+  /** Whatever's coming out of the walkie-talkie stops. */
+  cutWalkie() {
+    this.walkieLevel.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
+    this.openWalkie();
   }
 
   /** Makes some more of what's going to be played, so that as little as possible is made in play. Call every frame. */
@@ -322,6 +341,8 @@ export class GameAudio {
       made[name] = (at, ...rest) => {
         // What's being played back isn't taken down again.
         if (!this.speaker) {
+          // It says the same thing however often it's played.
+          if (name === "whisper") rest[0] ??= this.whispered();
           const where = at.clone();
           heard(name, where, () => make(where, ...rest));
         }
@@ -336,10 +357,11 @@ export class GameAudio {
     };
   }
 
-  /** Makes it again, through a small speaker in the player's hand. */
+  /** Makes it again, through a small speaker in the player's hand. Returns how to cut it off. */
   playBack(again: () => void, strength: number) {
     const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1250, Q: 0.55 });
-    tone.connect(new GainNode(this.ctx, { gain: 1.5 * strength })).connect(this.master);
+    const level = new GainNode(this.ctx, { gain: 1.5 * strength });
+    tone.connect(level).connect(this.master);
     const { onLoud } = this;
     this.speaker = tone;
     this.onLoud = () => {};
@@ -349,6 +371,7 @@ export class GameAudio {
       this.speaker = null;
       this.onLoud = onLoud;
     }
+    return () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
   }
 
   /** One thump of a heart, on a tape. `strength` 0..1. A small one is higher. */
@@ -526,12 +549,14 @@ export class GameAudio {
     this.play("cupboardShut", this.at(at), { pitch: this.voiceOf(at) });
   }
 
-  /** One ring, in two. */
+  /** One ring, in two. Returns how to stop it. */
   telephone(at: Vector3) {
     const out = this.at(at, 4);
     const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 2300, Q: 0.7 });
-    tone.connect(out);
+    const level = new GainNode(this.ctx);
+    tone.connect(level).connect(out);
     for (const from of [0, 0.75]) for (let i = 0; i < 9; i++) this.play("servantBell", tone, { strength: 0.34 + 0.1 * (i % 2), pitch: i % 2 ? 1.42 : 1.5, wait: from + i * 0.05 });
+    return () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
   }
 
   /** A boot on the boards over the ceiling. */
@@ -695,27 +720,27 @@ export class GameAudio {
   /** Player setting: dispatch is heard talking, and not only read. */
   hearsDispatch = false;
 
-  /** Dispatch, over the radio. `uneven` is 0 if it isn't them. Call what it returns to cut it off. */
-  dispatchVoice(line: string, duration: number, uneven: number) {
-    if (!this.hearsDispatch) return () => {};
-    return this.sayUntilCut(line, duration, uneven);
+  /** Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them. */
+  dispatchVoice(line: string, duration: number, uneven: number): Spoken | null {
+    return this.hearsDispatch ? this.tapeVoice(line, duration, uneven) : null;
   }
 
-  /** A line on a tape, in the player's voice. `uneven` is 0 if it isn't. Call what it returns to cut it off. */
-  tapeVoice(line: string, duration: number, uneven: number) {
-    return this.sayUntilCut(line, duration, uneven);
-  }
-
-  private sayUntilCut(line: string, duration: number, uneven: number) {
-    const volume = new GainNode(this.ctx, { gain: 1 });
-    volume.connect(this.walkie);
-    this.say(volume, line, { ...THROATS.officer, uneven }, 0.8, duration);
-    return () => void volume.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
+  /** A line on a tape, in the player's voice. `uneven` is 0 if it isn't. */
+  tapeVoice(line: string, duration: number, uneven: number): Spoken {
+    return this.sayUntilCut(line, { ...THROATS.officer, uneven }, 0.8, duration);
   }
 
   /** The ghost's speech over the walkie-talkie. Anything, if it isn't to be made out. */
-  lineVoice(duration: number, line = this.whispered()) {
-    return this.say(this.walkie, line, THROATS.line, 0.85, duration);
+  lineVoice(duration: number, line = this.whispered()): Spoken {
+    return this.sayUntilCut(line, THROATS.line, 0.85, duration);
+  }
+
+  /** It may take longer than it's given: a mouth only goes so fast. */
+  private sayUntilCut(line: string, throat: Throat, volume: number, duration: number): Spoken {
+    const level = new GainNode(this.ctx);
+    level.connect(this.walkie);
+    const seconds = this.say(level, line, throat, volume, duration);
+    return { seconds, cut: () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
   }
 
   private whispered() {

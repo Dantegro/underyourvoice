@@ -43,7 +43,8 @@ export class Telephone implements Interactable {
   readonly room: Room;
   private until = 0;
   private nextRing = 0;
-  private promise: { action: ActionName; from: number; until: number } | null = null;
+  private stopRing = () => {};
+  private promise: { action: ActionName; said: string; from: number; until: number } | null = null;
 
   constructor(
     private world: World,
@@ -88,6 +89,7 @@ export class Telephone implements Interactable {
     // It would cut off whoever's on the radio, so it rings on.
     if (!walkie.isFree) return audio.deadClick(AT);
     this.until = 0;
+    this.stopRing();
     audio.deadClick(AT);
     heart.frighten(0.25);
     hold.add("noticed");
@@ -95,20 +97,22 @@ export class Telephone implements Interactable {
     const action = options[Math.floor(Math.random() * options.length)];
     if (Math.random() > FORETELLS) return walkie.overPhone(vary("phone own", ITS_OWN), true);
     const ahead = between(AHEAD) * 60;
-    this.promise = { action, from: clock.time + ahead, until: clock.time + ahead + TRIES_FOR };
-    walkie.overPhone(`${clock.timeOfNight(clock.time + ahead)}. ${vary(`phone ${action}`, TO_COME[action]!)}`, true);
+    const said = clock.timeOfNight(clock.time + ahead);
+    this.promise = { action, said, from: clock.time + ahead, until: clock.time + ahead + TRIES_FOR };
+    walkie.overPhone(`${said}. ${vary(`phone ${action}`, TO_COME[action]!)}`, true);
   }
 
   update() {
     const { audio, clock } = this.world;
     if (this.isRinging && clock.time >= this.nextRing) {
       this.nextRing = clock.time + RING_GAP;
-      audio.telephone(AT);
+      this.stopRing = audio.telephone(AT);
       this.world.audio.onLoud(AT, LOUD, 1);
     }
     // What it said would happen does, if it can manage it.
     const { promise } = this;
     if (!promise || clock.time < promise.from) return;
-    if (clock.time > promise.until || this.ghost.tryTo(promise.action)) this.promise = null;
+    // They may have lost the time it was to be at.
+    if (clock.time > promise.until || clock.timeOfNight(promise.from) !== promise.said || this.ghost.tryTo(promise.action)) this.promise = null;
   }
 }

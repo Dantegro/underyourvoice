@@ -42,7 +42,6 @@ const SAYS_WHO = 0.8;
 const GOES_ON = 0.45;
 /** How loud it is to the house as it's played. */
 const PLAYS_AT = 0.28;
-const WORDS_LAST = 3.4;
 
 /** What it says on a tape that its own thing lies beside. */
 const OF_ITS_OWN: Record<Household, string[]> = {
@@ -75,7 +74,7 @@ const NOT_ITS = ["...whose is that...", "...take it away. It smells of them...",
 interface Heard {
   time: number;
   strength: number;
-  again: () => void;
+  again: () => unknown;
   /** What it says, as near as anyone could make out. */
   words?: string;
 }
@@ -95,7 +94,7 @@ export class Recorder extends Item {
   private own = 0;
   private smallBeats = 0;
   private nextSmallBeat = 0;
-  private playing: { next: number; index: number; stop: () => void; wordsUntil: number; isOver: boolean } | null = null;
+  private playing: { next: number; index: number; stop: () => void; cuts: (() => void)[]; isOver: boolean } | null = null;
   /** It once went on after the end. */
   private hasGoneOn = false;
   private readonly lamp: StandardMaterial;
@@ -119,6 +118,10 @@ export class Recorder extends Item {
     world.items.push(this);
     world.player.knowOf(this);
     world.audio.listen((name, at, again) => this.hear(name, at, again));
+  }
+
+  get isPlaying() {
+    return this.playing !== null;
   }
 
   get isRecording() {
@@ -210,19 +213,19 @@ export class Recorder extends Item {
     return left / (1 + Vector3.Distance(at, here) / HALF_AT);
   }
 
-  private hear(name: Taped, at: Vector3, again: () => void) {
+  private hear(name: Taped, at: Vector3, again: () => unknown) {
     if (!this.isRecording || this.world.clock.time < this.began!) return;
     if (name === "footstep") this.putOwn(this.loudness(at), again);
     else this.put(this.loudness(at), again);
   }
 
   /** Or there'd be nothing else on it. */
-  private putOwn(strength: number, again: () => void) {
+  private putOwn(strength: number, again: () => unknown) {
     if (this.own >= MOST_OWN) return;
     if (this.put(strength, again)) this.own++;
   }
 
-  private put(strength: number, again: () => void, words?: string) {
+  private put(strength: number, again: () => unknown, words?: string) {
     if ((strength < FAINTEST || this.tape.length >= MOST) && !words) return false;
     this.tape.push({ time: this.world.clock.time, strength: Math.min(1, strength), again, words });
     return true;
@@ -312,7 +315,7 @@ export class Recorder extends Item {
     audio.tapeKey(this.mesh.position);
     // Or it couldn't be told from the one on the tape.
     heart.hushed = true;
-    this.playing = { next: clock.time + 0.8, index: 0, stop: audio.startTape(), wordsUntil: 0, isOver: false };
+    this.playing = { next: clock.time + 0.8, index: 0, stop: audio.startTape(), cuts: [], isOver: false };
     this.show("");
   }
 
@@ -320,6 +323,7 @@ export class Recorder extends Item {
     if (!this.playing) return;
     const { audio, heart, lost, walkie } = this.world;
     this.playing.stop();
+    for (const cut of this.playing.cuts) cut();
     this.playing = null;
     this.element.classList.remove("show");
     if (!walkie.isTaping && !lost.isOn) heart.hushed = false;
@@ -337,14 +341,16 @@ export class Recorder extends Item {
       playing.next = clock.time + 5.5;
       return;
     }
-    this.world.audio.playBack(heard.again, 0.35 + 0.65 * heard.strength);
+    // Seconds, of what's said.
+    let lasts = 0;
+    playing.cuts.push(this.world.audio.playBack(() => (lasts = Number(heard.again()) || 0), 0.35 + 0.65 * heard.strength));
     this.world.makeNoise(player.position, PLAYS_AT * (0.4 + 0.6 * heard.strength));
     this.show(heard.words ?? "", heard.time);
     if (heard.words) this.hearWords(heard.words);
     playing.index++;
     const next = this.tape[playing.index];
     const gap = next ? Math.max(0.06, Math.min(GAP, next.time - heard.time)) : GAP;
-    playing.next = clock.time + (heard.words ? Math.max(gap, WORDS_LAST) : gap);
+    playing.next = clock.time + (heard.words ? Math.max(gap, lasts) : gap);
   }
 
   private hearWords(words: string) {
@@ -364,9 +370,9 @@ export class Recorder extends Item {
     this.hasGoneOn = true;
     const { bpm } = heart.pulse;
     // Theirs, as it is now, and then something that isn't.
-    for (let i = 0; i < 5; i++) clock.after(0.7 + (i * 60) / bpm, () => isOn() && audio.playBack(() => audio.thump(0.8), 1));
+    for (let i = 0; i < 5; i++) clock.after(0.7 + (i * 60) / bpm, () => isOn() && playing!.cuts.push(audio.playBack(() => audio.thump(0.8), 1)));
     const behind = player.position.subtract(player.forward.scale(0.4));
-    clock.after(3.4, () => isOn() && audio.playBack(() => audio.breath(behind, true), 1));
+    clock.after(3.4, () => isOn() && playing!.cuts.push(audio.playBack(() => audio.breath(behind, true), 1)));
     clock.after(4.6, () => {
       if (!isOn()) return;
       audio.breath(behind, false);

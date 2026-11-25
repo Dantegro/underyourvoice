@@ -91,7 +91,7 @@ export class Hand {
     this.ghost.breathe();
   }
 
-  private letGo() {
+  letGo() {
     const { notebook, player } = this.world;
     this.isOver = true;
     notebook.addOnceOver({ text: vary("note let go", ["The hand let go", "They've let go of my coat", "There's nobody holding on any more"]), kind: "hand", room: player.room.name, weight: Infinity }, { after: 0.3 });

@@ -790,6 +790,12 @@ export class Dispatch {
 
   /** They've had calls tonight that they can't square with the player. How far it's gone, 1 or 2. */
   unsure(how: number) {
+    const { log } = this.world;
+    // There may be nothing left to play them.
+    if (log.isClosed || !log.hasNew) {
+      if (how === 1) return vary("unsure with no log", ["You've called in more than you've walked, tonight. Let me hear it's you.", "Some of what I've got from you, I don't know that I had from you. Let me hear a heart."]);
+      return vary("no longer sure with no log", ["I don't know which of you I'm talking to. Have me listen. Do it now.", "If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."]);
+    }
     if (how === 1) return vary("unsure of them", ["You've called in more than you've walked, tonight. Play your log for me. I want you to hear it.", "Some of what I've got from you, I don't know that I had from you. Have me play your log."]);
     return vary("no longer sure", ["I don't know which of you I'm talking to. Have me listen, or have me play your log. Do it now.", "If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."]);
   }

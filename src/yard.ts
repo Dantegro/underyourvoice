@@ -1,5 +1,6 @@
 import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3, VertexData, type Scene } from "./babylon";
 import { drawTexture } from "./drawn";
+import { FENCE } from "./exterior";
 import type { Outline, WindowSpec } from "./house";
 import type { Kit, Vec } from "./kit";
 import { shade } from "./textures";
@@ -157,6 +158,9 @@ export function buildShutters(k: Kit, windows: WindowSpec[], { main, rear, wing 
   vine("z", -9.6, -1, 8.6, 4.5, wing.maxZ - 0.1);
 }
 
+/** How far outside the fence they keep. */
+const OFF_FENCE = 0.5;
+
 /** Firs, dead trees and long grass, as thin instances of a few meshes each. */
 export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
   const bark = new StandardMaterial("tree", scene);
@@ -176,6 +180,8 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     const [x, z] = [center.x + Math.sin(angle) * (distance + 9), center.z + Math.cos(angle) * (distance + 5)];
     const isDead = Math.random() < (distance < 18 ? 0.45 : 0.15);
     const size = isDead ? rand(0.9, 1.5) : rand(0.8, 1.9);
+    // Nothing stops anybody walking through them.
+    if (x > FENCE.minX - OFF_FENCE && x < FENCE.maxX + OFF_FENCE && z > FENCE.minZ - OFF_FENCE && z < FENCE.maxZ + OFF_FENCE) continue;
     // Firs spread low, and the car has to get by.
     if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
     if (Math.hypot(x - TITLE_FROM.x, z - TITLE_FROM.z) < (isDead ? 3 : 2.5) * size + 0.5) continue;

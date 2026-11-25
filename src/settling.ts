@@ -1,4 +1,5 @@
 import { Vector3 } from "./babylon";
+import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -19,11 +20,14 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 export class Settling {
   private next = between(GAP);
 
-  constructor(private world: World) {}
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+  ) {}
 
   update(dt: number) {
     const { house, player, reading } = this.world;
-    if (player.enteredAt === null || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
+    if (player.enteredAt === null || this.ghost.rhythm.isHushed || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
     this.next -= dt;
     if (this.next > 0) return;
     this.next = between(GAP);

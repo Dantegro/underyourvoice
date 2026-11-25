@@ -4,9 +4,10 @@ import { ENDINGS, record } from "./endings";
 import type { Statement } from "./statement";
 import { forget, read, write } from "./storage";
 import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
+import { forgetWordings } from "./vary";
 
 /** What's kept of their visits. Settings and keys stay. */
-const KEPT = ["statement", "cases", "wordings", "hinted", "taught"];
+const KEPT = ["statement", "cases", "hinted", "taught", "micChecked", "shown"];
 /** The opening has been seen since the browser was opened. */
 const OPENED = "opened";
 /** How well the ghost does the player's heart in the title, for each line left standing. */
@@ -195,6 +196,7 @@ export class Menu {
         return;
       }
       for (const key of KEPT) forget(key);
+      forgetWordings();
       this.hooks.leave();
     });
   }
