@@ -238,12 +238,13 @@ export class GameAudio {
     }
   }
 
-  footstep(isRunning = false) {
+  /** Over 1 is running. */
+  footstep(strength: number) {
     const out = new GainNode(this.ctx);
     out.connect(this.master);
     const space = this.spaceAt(this.ear);
     if (space) out.connect(new GainNode(this.ctx, { gain: 1.4 * ECHOES[space].wet })).connect(this.spaces[space]);
-    this.play(`boot ${this.floorAt(this.ear)}`, out, { strength: isRunning ? 1.5 : 1, pitch: isRunning ? 1.06 : 1 });
+    this.play(`boot ${this.floorAt(this.ear)}`, out, { strength, pitch: strength > 1 ? 1.06 : 1 });
   }
 
   /** Slower and heavier than the player's. */

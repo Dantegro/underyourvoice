@@ -36,7 +36,8 @@ const LAMP = 0.85;
 const FLASHLIGHT = 0.55;
 /** The beam alone, with them out of its sight. */
 const BEAM = 0.2;
-/** Walking and running, how far off that's heard, and what's left of it through a wall. */
+/** Creeping, walking and running, how far off that's heard, and what's left of it through a wall. */
+const CREEPING = 0.2;
 const WALKING = 0.4;
 const RUNNING = 1.6;
 const HEARS = 7;
@@ -284,7 +285,7 @@ export class Search {
     if (isInSight && distance < SEES) light = Math.max(LAMP * player.room.shining, beam ? FLASHLIGHT : 0);
     else if (beam && ghost.playerInRoom) light = BEAM;
     const heard = Math.max(0, 1 - distance / HEARS) * (isInSight ? 1 : THROUGH_WALL);
-    const sound = heart.isStill ? 0 : heard * (heart.isRunning ? RUNNING : WALKING);
+    const sound = heart.isStill ? 0 : heard * (heart.isRunning ? RUNNING : player.isCreeping ? CREEPING : WALKING);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
     const felt = POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
     const touch = isInSight && distance < TOUCHES ? TOUCHED : 0;
@@ -370,14 +371,14 @@ export class Search {
   }
 }
 
-/** Where its feet would be, for its face to be right in front of theirs. On the floor, if that's where theirs is. */
+/** Where its feet would be, for its face to be right in front of theirs. On the floor, if that's where theirs is, and some way into it if they're crouching. */
 export function inFrontOf({ player }: World) {
   const ahead = new Vector3(player.forward.x, 0, player.forward.z).normalize();
   const isLow = player.position.y < 1;
   for (const distance of IN_FRONT) {
     const head = player.position.add(ahead.scale(distance + 0.15));
     if (!player.hasLineOfSight(head) || (!isLow && !player.hasLineOfSight(head.add(new Vector3(0, -0.5, 0))))) continue;
-    return new Vector3(player.position.x, isLow ? player.position.y - HEAD_HEIGHT : 0, player.position.z).addInPlace(ahead.scale(distance));
+    return new Vector3(player.position.x, isLow ? player.position.y - HEAD_HEIGHT : -player.lowered, player.position.z).addInPlace(ahead.scale(distance));
   }
   return null;
 }

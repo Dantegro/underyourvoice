@@ -166,6 +166,12 @@ It otherwise always knows where the player is. Worked up, from the first stage o
 
 Where: `src/search.ts`. How often, and how hard it is to hide, needs tuning by playing.
 
+### Crouching
+
+C, pressed and not held: Ctrl with W closes the page. About half as fast as walking, and half as loud to a search. Hurrying while crouched is a little slower than walking, no louder to a search, and doesn't wind them or slam doors. It's for being quiet and not for cover: hardly any furniture is high enough to come between them and it, and the body stays as tall, so nothing can be crawled under. It comes down to them when it finds them. Where they hide has its own height, and they come out as they went in. Coming around on the floor, they stand up.
+
+Needs playing: the speeds, and how quiet it is.
+
 ### Hiding
 
 While they hide, it gets to be them. Hiding means keeping their voice and their heart from everyone, and that's all there is to tell them from it by. It's what the Unit 12 before was doing while it called in all night, though nobody says so.
@@ -277,7 +283,7 @@ Rule: witness notes are what the player noticed, and the walkie-talkie is for wh
 
 Built: a handset in view while it's in use, four calls that are always there (listen in, check the file, stay on the line, play my log), a fifth that depends on the situation (look up the room they're in for a warning or a neighbor's sighting, describe a figure, get the power on once, or be talked through a held front door), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
-Holding it slows the player by a tenth, walking or running, and talking into it by a fifth.
+Holding it slows the player by a tenth, however they're going, and talking into it by a fifth.
 
 Looking up a room never says whether the ghost keeps to it, or rules the room out. Saying so gave the ghost away in a few calls. It gives a warning of something that could happen there, which the ghost is then likelier to do, or what a neighbor saw at the window. The file clue names only a part of the house.
 

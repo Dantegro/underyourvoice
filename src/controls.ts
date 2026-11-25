@@ -1,7 +1,7 @@
 import { Observable } from "./babylon";
 import { recall, remember } from "./storage";
 
-export type Control = "forward" | "back" | "left" | "right" | "run" | "use" | "throw" | "flashlight" | "breath" | "radio" | "power" | "file";
+export type Control = "forward" | "back" | "left" | "right" | "run" | "crouch" | "use" | "throw" | "flashlight" | "breath" | "radio" | "power" | "file";
 
 /** What each does, as the menu has it, and its key. Those without a name can't be changed. */
 const CONTROLS: Record<Control, { name?: string; key: string }> = {
@@ -10,6 +10,7 @@ const CONTROLS: Record<Control, { name?: string; key: string }> = {
   left: { name: "Step left", key: "KeyA" },
   right: { name: "Step right", key: "KeyD" },
   run: { name: "Run", key: "ShiftLeft" },
+  crouch: { name: "Crouch or stand up", key: "KeyC" },
   use: { name: "Use, pick up or put down. Hold it on a door to ease it open", key: "KeyE" },
   throw: { key: "" },
   flashlight: { name: "Flashlight", key: "KeyF" },

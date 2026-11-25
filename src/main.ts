@@ -472,14 +472,12 @@ aggressive.addEventListener("change", () => {
   if (menu.isTitle) location.reload();
 });
 
-/** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
+/**
+ * Not raw movement (`unadjustedMovement`): Chromium doesn't put the hidden cursor back in the middle then, and it ends up held
+ * against the edge of the screen.
+ */
 async function captureMouse() {
-  try {
-    await canvas.requestPointerLock({ unadjustedMovement: true });
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === "NotSupportedError")) throw error;
-    await canvas.requestPointerLock();
-  }
+  await canvas.requestPointerLock();
 }
 
 /** Browsers refuse the mouse for a second or so after Escape, so a click that soon is tried again. */

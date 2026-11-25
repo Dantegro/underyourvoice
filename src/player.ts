@@ -14,9 +14,21 @@ const REACH = 2;
 /** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
 const EASES_AFTER = 0.28;
 const EASES_WITHIN = 2.4;
-const STRIDE = 1.05;
-const WALK_SPEED = 0.35;
-const SPRINT_SPEED = 0.589;
+/** How fast they go, the metres between footsteps, how loud those sound, and how loud they are to the house. */
+interface Gait {
+  speed: number;
+  stride: number;
+  strength: number;
+  noise: number;
+}
+const WALK: Gait = { speed: 0.35, stride: 1.05, strength: 1, noise: 0.05 };
+const RUN: Gait = { speed: 0.589, stride: 1.05, strength: 1.5, noise: 0.5 };
+const CREEP: Gait = { speed: 0.18, stride: 0.75, strength: 0.55, noise: 0.025 };
+/** Slower than `RUNNING` in `heart.ts`, so it isn't: it doesn't wind them, and it's heard like walking. */
+const HURRY: Gait = { speed: 0.3, stride: 0.85, strength: 0.8, noise: 0.05 };
+/** How far crouching lowers their eyes, and how quickly, per second. */
+const CROUCH = 0.62;
+const CROUCH_EASE = 9;
 /** The share of that left, walking or running, with the radio in hand and while talking into it. */
 const RADIO_IN_HAND = 0.9;
 const RADIO_TALKING = 0.8;
@@ -54,6 +66,9 @@ export class Player {
   enteredAt: number | null = null;
   private active = false;
   sprinting = false;
+  isCrouched = false;
+  /** How far down their eyes are just now. */
+  private down = 0;
   /** Unconscious. */
   isOut = false;
   /** Where they're hidden, if they are. */
@@ -98,7 +113,7 @@ export class Player {
     camera.applyGravity = true;
     camera.minZ = 0.05;
     camera.fov *= 1.1; // 10% wider than Babylon's default
-    camera.speed = WALK_SPEED;
+    camera.speed = WALK.speed;
     camera.inertia = 0.5;
     camera.movement.rotationInertia = 0; // smoothing the mouse only makes it late
     camera.angularSensibility = 1000;
@@ -132,6 +147,7 @@ export class Player {
       if (control === "breath" && !down) this.hiding?.letGo();
       if (control === "use" && !down) this.letGoOfDoor();
       if (!down) return;
+      if (control === "crouch" && !this.hiding) this.isCrouched = !this.isCrouched;
       if (control === "flashlight") this.toggleFlashlight();
       if (control === "use") this.takeHold();
       if (control === "throw") this.throwHeld();
@@ -171,6 +187,21 @@ export class Player {
 
   get position() {
     return this.camera.globalPosition;
+  }
+
+  /** How far crouching has their eyes down. A place to hide has a height of its own. */
+  get lowered() {
+    return this.hiding ? 0 : this.down;
+  }
+
+  /** Crouched, and not hurrying. */
+  get isCreeping() {
+    return this.isCrouched && !this.sprinting;
+  }
+
+  private get gait() {
+    if (this.isCrouched) return this.sprinting ? HURRY : CREEP;
+    return this.sprinting ? RUN : WALK;
   }
 
   get forward() {
@@ -263,12 +294,13 @@ export class Player {
   update(dt: number) {
     const { scene, audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
-    this.camera.speed = (this.sprinting ? SPRINT_SPEED : WALK_SPEED) * slowed;
+    this.camera.speed = this.gait.speed * slowed;
     if (this.hiding) {
       this.camera.speed = 0;
       if (!this.hiding.update(dt)) this.hiding = null;
     } else {
       this.followGround(dt);
+      this.crouch(dt);
     }
     this.updateBounce(dt);
     const at = this.camera.position;
@@ -303,10 +335,10 @@ export class Player {
     }
 
     if (this.hiding || this.isOut) this.lastStep.copyFrom(this.camera.position);
-    if (Vector3.Distance(this.camera.position, this.lastStep) > STRIDE) {
+    if (Vector3.Distance(this.camera.position, this.lastStep) > this.gait.stride) {
       this.lastStep.copyFrom(this.camera.position);
-      audio.footstep(this.sprinting);
-      this.world.makeNoise(this.position, this.sprinting ? 0.5 : 0.05);
+      audio.footstep(this.gait.strength);
+      this.world.makeNoise(this.position, this.gait.noise);
     }
   }
 
@@ -319,14 +351,26 @@ export class Player {
     if (height === -Infinity) return;
     const before = this.standing ?? 0;
     this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));
-    const change = this.standing - before;
-    camera.position.y += change;
-    camera.ellipsoidOffset.y -= change;
+    this.raise(this.standing - before);
+  }
+
+  private crouch(dt: number) {
+    if (this.isOut) return;
+    const change = ((this.isCrouched ? CROUCH : 0) - this.down) * (1 - Math.exp(-CROUCH_EASE * dt));
+    this.down += change;
+    this.raise(-change);
+  }
+
+  /** The view, and not the body, which stays as tall: nothing can be crawled under. */
+  private raise(by: number) {
+    this.camera.position.y += by;
+    this.camera.ellipsoidOffset.y -= by;
   }
 
   /** They pass out, and their light goes. */
   goUnder() {
     this.isOut = true;
+    this.isCrouched = false;
     this.sprinting = false;
     if (this.grip?.easing) this.letGoOfDoor();
     this.grip = null;

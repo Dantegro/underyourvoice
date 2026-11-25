@@ -783,7 +783,7 @@ export class Ghost {
 
   /** It has found them, and is right in front of them. */
   catch(at: Vector3) {
-    this.position.copyFrom(at);
+    this.position.set(at.x, 0, at.z);
     this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume));
   }
 

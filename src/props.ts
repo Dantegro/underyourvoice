@@ -454,8 +454,9 @@ export class Item implements Interactable {
   private underfoot() {
     const { player } = this.world;
     const { position: p } = this.mesh;
-    const { position: eyes, pace, hiding } = player;
-    if (hiding || eyes.y - 1.75 - p.y > 0.6 || p.y > eyes.y - 1.7 + UNDERFOOT) return;
+    const { position: eyes, pace, hiding, lowered } = player;
+    const height = eyes.y + lowered;
+    if (hiding || height - 1.75 - p.y > 0.6 || p.y > height - 1.7 + UNDERFOOT) return;
     const [x, z] = [p.x - eyes.x, p.z - eyes.z];
     const away = Math.hypot(x, z);
     if (away > FEET + this.body.reach * 0.8 || away < 0.01) return;
