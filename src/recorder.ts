@@ -2,6 +2,7 @@ import { Color3, MeshBuilder, StandardMaterial, Vector3, type Mesh } from "./bab
 import type { Taped } from "./audio";
 import type { Ghost } from "./ghost";
 import { STEP_LENGTH } from "./ghost";
+import { BARRIER } from "./house";
 import { drawCarried, Item } from "./props";
 import type { Happening, Household } from "./past";
 import { vary } from "./vary";
@@ -106,7 +107,16 @@ export class Recorder extends Item {
     private ghost: Ghost,
     private element: HTMLElement,
   ) {
-    super(world, drawRecorder(world), AT);
+    // The last 12 left it where it is, and it has been running since. When they were the player, that's where they left it.
+    const left = world.statement.recorderLeft;
+    const there = left && Vector3.FromArray(left.at).addInPlaceFromFloats(0, 0.03, 0);
+    // Another case's house may have furniture where it was left.
+    const isThere =
+      there !== null &&
+      world.isIndoors(there) &&
+      world.roomAt(there).name === left?.room &&
+      !world.house.solids.some((m) => m.name !== BARRIER && m.getBoundingInfo().boundingBox.intersectsPoint(there));
+    super(world, drawRecorder(world), isThere ? there : AT);
     this.lamp = new StandardMaterial("recorder-lamp", world.scene);
     this.lamp.diffuseColor = this.lamp.specularColor = Color3.Black();
     const lamp: Mesh = MeshBuilder.CreateSphere("recorder-lamp", { diameter: 0.009, segments: 6 }, world.scene);
@@ -118,6 +128,14 @@ export class Recorder extends Item {
     world.items.push(this);
     world.player.knowOf(this);
     world.audio.listen((name, at, again) => this.hear(name, at, again));
+    if (isThere) this.startRecording(true);
+  }
+
+  /** Where it was left, if it was left lying in the house. */
+  leftAt() {
+    const { position } = this.mesh;
+    if (this.held || !this.isResting || !this.world.isIndoors(position)) return undefined;
+    return { room: this.world.roomAt(position).name, at: [position.x, position.y, position.z] as [number, number, number] };
   }
 
   get isPlaying() {
@@ -157,11 +175,11 @@ export class Recorder extends Item {
     this.startRecording();
   }
 
-  /** Left running, unless it's thrown. */
-  private startRecording() {
+  /** Left running, unless it's thrown. `isRunning` when it already was, before anybody came. */
+  private startRecording(isRunning = false) {
     if (!this.world.isIndoors(this.mesh.position)) return;
     const { audio, clock } = this.world;
-    audio.tapeKey(this.mesh.position);
+    if (!isRunning) audio.tapeKey(this.mesh.position);
     this.before = this.tape;
     this.tape = [];
     this.began = clock.time + 0.4;

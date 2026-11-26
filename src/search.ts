@@ -61,6 +61,8 @@ const THEIRS = 1.6;
 const BREATHING = 0.5;
 const BREATH_HEARD = 3.2;
 const MUFFLED = 0.75;
+/** Seconds behind theirs that it breathes, once it has listened for them. */
+const ECHOES_AFTER = 0.45;
 /** A light on in there. */
 const GIVEAWAY = 0.35;
 /** How often it looks in one of the places to hide in a room, more for each time it knows they have, and if it has something. */
@@ -121,6 +123,14 @@ export class Search {
   private notice = 0;
   /** When it'll be on them. */
   private arrivesAt: number | null = null;
+  /** Where it stands breathing, and its next breath, in or out. */
+  private standsAt = Vector3.Zero();
+  private breathAt = 0;
+  private breathIn = true;
+  /** It has stopped to listen for theirs, and since then it breathes when they do, and the last of theirs it answered. */
+  private isListening = false;
+  private echoes = false;
+  private answered = 0;
   private wasCloseBy = false;
   /** It's on its way to look in there, or at it. */
   private checking: { spot: HideSpot; isThere: boolean; leaks: number } | null = null;
@@ -197,6 +207,7 @@ export class Search {
       return true;
     }
     if (ghost.playerInRoom && world.canHear(ghost.head, 1.1, false)) this.wasCloseBy = true;
+    this.breathe(now);
     if (now < this.until) return true;
     if (!this.checking && this.startChecking()) return true;
     this.noteUnfound();
@@ -216,7 +227,7 @@ export class Search {
   /** Stands there, breathing. */
   private stop(seconds: number) {
     const { world, ghost } = this;
-    const { audio, clock } = world;
+    const { clock } = world;
     ghost.halt();
     // Its own thing, lying there, is something to stop for.
     const { own } = world.keepsakes;
@@ -224,11 +235,41 @@ export class Search {
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
     this.tell();
-    const at = ghost.head;
-    for (let s = 0.4; s + 1 < seconds; s += 2.4) {
-      clock.after(s, () => this.isStill(at) && audio.breath(at, true));
-      clock.after(s + 1.1, () => this.isStill(at) && audio.breath(at, false));
+    this.standsAt = ghost.head;
+    this.breathAt = clock.time + 0.4;
+    this.breathIn = true;
+  }
+
+  /**
+   * Standing there, it breathes as the living do. It has no need to: it's to be heard, and it stops to hear. When they hold their
+   * breath where it could hear them, so does it, listening for theirs. When they let it go, it starts again a moment after,
+   * and from then on it breathes when they do, a breath behind, as `echo` is a step behind. Only while they're hidden.
+   */
+  private breathe(now: number) {
+    const { world, ghost } = this;
+    const { audio, clock, player } = world;
+    if (!this.isStill(this.standsAt)) return;
+    const hiding = player.hiding?.isIn ? player.hiding : null;
+    if (!hiding) this.isListening = this.echoes = false;
+    else if (hiding.isHolding && ghost.playerDistance < BREATH_HEARD) {
+      this.isListening = true;
+      return;
+    } else if (this.isListening) {
+      this.isListening = false;
+      this.echoes = true;
+      this.answered = hiding.breathedAt;
     }
+    if (hiding && this.echoes) {
+      if (hiding.breathedAt <= this.answered) return;
+      this.answered = hiding.breathedAt;
+      const [at, inward] = [this.standsAt, hiding.breathedIn];
+      clock.after(ECHOES_AFTER, () => this.isStill(at) && audio.breath(at, inward));
+      return;
+    }
+    if (now < this.breathAt) return;
+    audio.breath(this.standsAt, this.breathIn);
+    this.breathAt = now + (this.breathIn ? 1.1 : 1.3);
+    this.breathIn = !this.breathIn;
   }
 
   /** What it goes by shows in how it goes about it: at lamps, listening, or in time with their heart. */

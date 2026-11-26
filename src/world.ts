@@ -36,6 +36,7 @@ import type { Statement } from "./statement";
 import type { Telephone } from "./telephone";
 import type { Testimony } from "./testimony";
 import type { Threads } from "./thread";
+import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
 import type { Weather } from "./weather";
 import type { HouseWindow } from "./window";
@@ -91,6 +92,7 @@ export class World {
   claim!: Claim;
   doors: Door[] = [];
   windows: HouseWindow[] = [];
+  fog!: Fog;
   switches: LightSwitch[] = [];
   items: Item[] = [];
   hides: HideSpot[] = [];

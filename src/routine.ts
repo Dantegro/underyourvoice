@@ -24,17 +24,17 @@ const DOORWAY_EDGE = 0.12;
 const NEAREST = 3;
 const FURTHEST = 12;
 const WALK = [1.6, 3.5];
-/** Metres per second, in no hurry. */
-const SPEED = 0.75;
+/** Metres per second: quicker than anybody walks about their own house, as if it had somewhere to be, and at full speed from the first step to the last. */
+const SPEED = 1.6;
 /** How far its head hangs, walking, at a window and at a wall. */
 const BOWED = { walking: 0.3, window: 0.08, wall: 0.5 };
 const FIRM = 0.75;
 /** Seconds to come and go, and to go once they're nearly on it. */
-const FADES = 0.7;
+const FADES = 0.35;
 const GOES_QUICKLY = 0.25;
 const TOO_NEAR = 2.5;
 /** Seconds it stands there, and it turns from the way it walked to the way it faces. */
-const STANDS = [4, 7];
+const STANDS = [2, 3.5];
 const SETTLES = 0.6;
 /** Once they've had a good look, it isn't there at the next: seconds of not looking that takes. */
 const SEEN = 0.25;

@@ -146,6 +146,19 @@ export class HouseWindow implements Interactable {
     return { minimumWorld: new Vector3(min.x, this.spec.sill + this.travel, min.z), maximumWorld };
   }
 
+  /** In its own terms: along the wall, up from the middle of the opening, and into the room. */
+  toLocal(point: Vector3) {
+    const { x, z, inward, sill, top } = this.spec;
+    const [dx, dz] = [point.x - x, point.z - z];
+    return new Vector3(dx * inward.z - dz * inward.x, point.y - (sill + top) / 2, dx * inward.x + dz * inward.z);
+  }
+
+  /** There's glass there, in its own terms, and not the gap under the raised sash. */
+  hasGlassAt(x: number, y: number, margin: number) {
+    const half = (this.spec.top - this.spec.sill) / 2;
+    return Math.abs(x) < this.spec.width / 2 - margin && y < half - margin && y > -half + this.travel + margin;
+  }
+
   label() {
     return this.isOpen ? "Close window" : "Open window";
   }

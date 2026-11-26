@@ -481,6 +481,7 @@ export class Player {
 
   /** It's parented to the camera, so the pitch has to be taken back out of the hand's place. */
   private aimFlashlight(dt: number) {
+    if (this.flashlight.parent !== this.camera) return;
     const { x: pitch, y: yaw } = this.camera.rotation;
     const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
     const position = new Vector3(HAND.x, HAND.y * cos + HAND.z * sin, HAND.z * cos - HAND.y * sin);

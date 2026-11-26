@@ -13,6 +13,7 @@ import { DebugOverlay } from "./debug";
 import { DevTools } from "./devTools";
 import { drawAgain, drawNow, drawSome } from "./drawn";
 import { buildDust } from "./dust";
+import { Air } from "./air";
 import { Door } from "./door";
 import { Figure } from "./figure";
 import { addFlaws } from "./flaws";
@@ -47,6 +48,10 @@ import { buildProps } from "./props";
 import { Readback } from "./readback";
 import { Reading } from "./reading";
 import { Rehearsal } from "./rehearsal";
+import { Fog } from "./fog";
+import { StoppedClocks } from "./stopped";
+import { LeftInside } from "./leftInside";
+import { record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
 import { ScareWarning } from "./scareWarning";
@@ -57,7 +62,7 @@ import { Seep } from "./seep";
 import { Settling } from "./settling";
 import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
-import { Statement } from "./statement";
+import { Statement, stoppedAt } from "./statement";
 import { read, write } from "./storage";
 import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
@@ -100,6 +105,7 @@ const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
 world.doors = house.doors.map((spec) => new Door(world, spec));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
+world.fog = new Fog(world, world.windows);
 buildOpenables(world);
 buildProps(world);
 buildHides(world);
@@ -123,6 +129,7 @@ world.log = new Log(world);
 world.lesson = new Lesson(world, ghost);
 world.lost = new LostTime(world, ghost, document.getElementById("under")!);
 world.reading = new Reading(world, ghost, figure);
+const stoppedClocks = new StoppedClocks(world, stoppedAt(), house.solids.filter((m) => m.name === "clock").map((m) => m.position.clone()));
 world.telephone = new Telephone(world, ghost);
 rollFromCase(9);
 const overhead = new Overhead(world, ghost);
@@ -179,7 +186,8 @@ const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility 
 const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
 const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
 const torch = () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity });
-buildDust(scene, world, torch);
+const air = new Air(world, ghost);
+buildDust(scene, world, torch, () => air.sources);
 buildGlare(scene, torch);
 
 // Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
@@ -268,6 +276,8 @@ function simulate(dt: number) {
   for (const door of world.doors) door.update(dt);
   world.frontDoor.update(dt);
   for (const window of world.windows) window.update(dt);
+  world.fog.update(dt);
+  air.update(dt);
   // Before the items, which expect whatever's hinged to be where it is this frame.
   for (const openable of world.openables) openable.update(dt);
   for (const item of world.items) item.update(dt);
@@ -287,6 +297,7 @@ function simulate(dt: number) {
   world.lesson.update();
   world.lost.update();
   world.reading.update(dt);
+  stoppedClocks.update();
   caseFile.update();
   hints.update();
   world.telephone.update();
@@ -356,6 +367,7 @@ let titleGlow = 0;
 let titleTime = 0;
 player.flashlightOn = false;
 player.flicker.start(0);
+const leftInside = record().at(-1)?.ending === "taken" ? LeftInside.of(world, TITLE_FROM, world.statement.leftIn) : null;
 function updateTitle(dt: number) {
   titleTime += dt;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -369,11 +381,13 @@ function updateTitle(dt: number) {
   titleBeat *= Math.exp(-dt / 0.17);
   titleGlow += (titleBeat - titleGlow) * (1 - Math.exp(-dt * 22));
   if (world.statement.standing.length > 0) for (const room of world.rooms) room.setBeat(titleGlow < 0.004 ? 0 : titleGlow, false);
+  leftInside?.update(dt);
 }
 function goIn() {
   player.camera.position.copyFrom(doorstep.position);
   player.camera.rotation.copyFrom(doorstep.rotation);
   for (const room of world.rooms) room.setBeat(0, false);
+  leftInside?.end();
   player.flashlightOn = true;
   player.flicker.start(0.3);
   audio.button();

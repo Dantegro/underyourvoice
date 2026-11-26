@@ -310,6 +310,8 @@ export class Emerge implements Glimpse {
     figure.hideBody();
     this.gone += dt;
     if (plan.grip && !direct && this.gone < FINGERS_LAST) return true;
+    // Seen at the glass, it may leave what it saw them leave there (`Fog`).
+    if (plan.kind === "pane" && plan.window && this.seenFor > 0) this.world.fog.imitate(plan.window, this.figure.head);
     figure.hide();
     return false;
   }

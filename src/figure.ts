@@ -26,9 +26,12 @@ const GATHERS = 1.6;
 /** How many of its own pixels there are up the picture, and the least of the picture's that each can be. */
 const PIXELS = 320;
 const FINEST = 2;
-/** Metres to a step, how far its legs go, in radians, how fast it has to be going for that, and how fast is being moved. */
+/**
+ * Metres to a step, how far its legs go, in radians, how fast it has to be going for that, and how fast is being moved. Its legs go
+ * too little for how fast it goes, so that it glides a little, and its arms don't swing at all: what people say of them afterwards.
+ */
 const STEP = 0.7;
-const SWINGS = 0.42;
+const SWINGS = 0.22;
 const FULL_STRIDE = 0.7;
 const MOVED = 6;
 /** Times a second it's moved, walking: fewer than everything else is. */
@@ -168,7 +171,7 @@ export class Figure {
     this.fade(1);
     this.open = 1;
     this.form.bend(this.bend);
-    this.applyArms(0);
+    this.applyArms();
     this.form.roll();
     this.lightEyes();
   }
@@ -246,11 +249,11 @@ export class Figure {
   /** How far each arm is held out in front of it, in radians. */
   reach(left: number, right: number) {
     this.held = [left, right];
-    this.applyArms(0);
+    this.applyArms();
   }
 
-  private applyArms(swing: number) {
-    this.form.arms.forEach((arm, i) => (arm.rotation.x = -this.held[i] + (this.held[i] === 0 ? (i ? -swing : swing) : 0)));
+  private applyArms() {
+    this.form.arms.forEach((arm, i) => (arm.rotation.x = -this.held[i]));
   }
 
   /** Turns to face along a horizontal direction. */
@@ -320,6 +323,5 @@ export class Figure {
       const to = i ? -swing : swing;
       if (leg.rotation.x !== to) leg.rotation.x = to;
     });
-    this.applyArms(-0.6 * swing);
   }
 }

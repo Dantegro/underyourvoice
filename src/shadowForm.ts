@@ -28,7 +28,7 @@ const SHADOW: Build = { rings: RINGS, neck: [1.5, 1.6], neckForward: 0.045, shou
 const HIP = [0.082, 0.88];
 
 /** How often there's anything of a face, how much of one, and how often its eyes catch the light when there's light to see by. */
-const FACES = 0.55;
+const FACES = 0.44;
 const FACE = [0.35, 1];
 const SHINES = 0.22;
 /** Their shine, in linear light: dull, and red when it's far gone. */

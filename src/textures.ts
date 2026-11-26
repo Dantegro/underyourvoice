@@ -445,8 +445,8 @@ const COLUMNS = "in the matter of the lane the council has nothing to add and wi
 const HEADLINES = ["NO CHANGE AT THE LANE", "LAMPS SEEN AGAIN", "COUNCIL SAYS NOTHING", "ROAD TO STAY SHUT"];
 const TYPED = ["Sir,", "I write again about the noise.", "You say there can be none.", "I have moved my bed.", "It has been moved back.", "I enclose the last of it.", "Please do not send anyone", "after dark. They are let in,", "and then we have to", "explain. I have not slept", "and am told that I have.", "I remain", "I remain", "I remain"];
 
-/** One part of so many. Nothing is drawn where the others' are. */
-export function drawArt(c: Ctx, w: number, h: number, part: number, of: number) {
+/** One part of so many. Nothing is drawn where the others' are. `stopped` is the minutes past midnight that the clocks say. */
+export function drawArt(c: Ctx, w: number, h: number, part: number, of: number, stopped: number) {
   let count = 0;
   const isMine = () => count++ % of === part;
   const size = DRAWN;
@@ -674,8 +674,10 @@ export function drawArt(c: Ctx, w: number, h: number, part: number, of: number) 
       c.ellipse(size / 2 + Math.cos(a) * 34, size / 2 + Math.sin(a) * 34, 17, 7, a, 0, 7);
       c.stroke();
     }
-    const hour = rand(0, Math.PI * 2);
-    const minute = (hour * 12) % (Math.PI * 2);
+    // Rolled still, so that what comes after it is drawn the same.
+    rand(0, Math.PI * 2);
+    const hour = (((stopped / 60) % 12) / 12) * Math.PI * 2;
+    const minute = ((stopped % 60) / 60) * Math.PI * 2;
     const hand = (a: number, length: number, width: number) => {
       c.save();
       c.translate(size / 2, size / 2);

@@ -114,6 +114,9 @@ export class Hiding {
   isHolding = false;
   private winded = 0;
   private nextBreath = 0.8;
+  /** When they last breathed, on the clock, and which way. */
+  breathedAt = 0;
+  breathedIn = false;
   private inward = true;
   private leavingFor: number | null = null;
   private readonly from: Vector3;
@@ -243,6 +246,8 @@ export class Hiding {
     this.nextBreath -= dt;
     if (!this.isIn || this.nextBreath > 0) return;
     audio.ownBreath(this.breath, this.inward);
+    this.breathedAt = this.world.clock.time;
+    this.breathedIn = this.inward;
     this.inward = !this.inward;
     this.nextBreath = (this.winded > 0 ? 0.7 : lerp(BREATH, fear) / 2) * (0.9 + 0.2 * Math.random());
   }

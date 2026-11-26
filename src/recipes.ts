@@ -5,7 +5,7 @@ import { rollOf } from "./caseNumber";
 
 /** What takes long enough to draw that it's done apart from the game, where nothing but a name can be sent. */
 const RECIPES = {
-  art: (part: number, of: number): Draw => (c, w, h) => drawArt(c, w, h, part, of),
+  art: (part: number, of: number, stopped: number): Draw => (c, w, h) => drawArt(c, w, h, part, of, stopped),
   bricks: (): Draw => drawBricks,
   brocade: (): Draw => drawBrocade,
   ceiling: drawCeiling,

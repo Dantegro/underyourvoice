@@ -23,9 +23,9 @@ const EDGE = 0.72;
  */
 const FROM_CORNER = 0.85;
 const STILL_DARKNESS = 0.7;
-const STILL_COMES = 1.4;
-const STILL_STAYS = [2.5, 5.5];
-const STILL_GOES = 1.6;
+const STILL_COMES = 0.7;
+const STILL_STAYS = [1.25, 2.75];
+const STILL_GOES = 0.8;
 const STARED_AWAY = [0.45, 0.9];
 const STARED_GOES = 0.5;
 

@@ -1,4 +1,5 @@
 import type { RoomName } from "./house";
+import { rollOf, seedOf } from "./caseNumber";
 import { recall, remember } from "./storage";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -25,7 +26,24 @@ interface Saved {
   wasTaken: boolean;
   /** The last visit left none, though there were some to catch. */
   isClean: boolean;
+  /** The room they were left in, when it walked out as them. */
+  leftIn?: RoomName;
+  /** Where they left the recorder, if they didn't take it with them. */
+  recorder?: { room: RoomName; at: [number, number, number] };
 }
+
+/**
+ * Minutes past midnight that every clock in the house stopped at: when the 12 before stopped. That's a little after two, when
+ * the heart on dispatch's tape stops, or, if the last 12 was the player, when they came out of the last visit that left lines
+ * standing. Read before the house is built, and of the case number alone otherwise, so it uses up nothing that's rolled.
+ */
+export function stoppedAt() {
+  const { standing, out } = recall<Partial<Saved>>(STORED, {});
+  const came = Array.isArray(standing) && standing.length > 0 && typeof out === "string" ? /^(\d+):(\d\d)$/.exec(out) : null;
+  if (came) return Number(came[1]) * 60 + Number(came[2]);
+  return 2 * 60 + 3 + Math.floor(rollOf(seedOf(STOPPED))() * 14);
+}
+const STOPPED = 7331;
 
 /** What earlier visits left standing in the player's name. Catching the ghost repeating one takes it out. */
 export class Statement {
@@ -35,6 +53,17 @@ export class Statement {
     // It may have been kept by something else, or spoiled.
     const { standing } = this.saved;
     this.saved.standing = Array.isArray(standing) ? standing.filter((s) => [s?.text, s?.from, s?.at].every((kept) => typeof kept === "string")) : [];
+  }
+
+  /** The room it left them in, the last time it walked out as them. */
+  get leftIn() {
+    return this.saved.wasTaken && typeof this.saved.leftIn === "string" ? this.saved.leftIn : null;
+  }
+
+  /** Where the last 12 left the recorder, when that was the player. */
+  get recorderLeft() {
+    const left = this.standing.length > 0 ? this.saved.recorder : undefined;
+    return left && typeof left.room === "string" && Array.isArray(left.at) && left.at.length === 3 && left.at.every(Number.isFinite) ? left : null;
   }
 
   get standing(): readonly Standing[] {
@@ -59,7 +88,7 @@ export class Statement {
   }
 
   /** The visit is over, and whatever wasn't struck is signed for. */
-  sign({ log, clock, testimony }: World, taken = false) {
+  sign({ log, clock, testimony, recorder }: World, taken = false) {
     for (const { call, struck, text, from, time } of log.lines) {
       if (!call || struck || this.standing.some((s) => s.text === text)) continue;
       this.saved.standing.push({ text, from, at: clock.timeOfNight(time) });
@@ -70,11 +99,13 @@ export class Statement {
       this.saved.wasTaken = taken;
     }
     this.saved.isClean = testimony.calls.length > 0 && this.standing.length === 0;
+    this.saved.recorder = this.standing.length > 0 ? recorder.leftAt() : undefined;
     this.save();
   }
 
   /** Something walked out as them, and signed for all of it, and for having been the one to. */
   signAsThem(world: World) {
+    this.saved.leftIn = world.player.room.name;
     this.saved.standing.push({ text: vary("walked out", WALKED_OUT), from: "hallway", at: world.clock.timeOfNight() });
     this.sign(world, true);
   }

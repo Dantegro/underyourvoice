@@ -1,4 +1,4 @@
-import { Vector3 } from "./babylon";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
 import { FROM_GROUND, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import { read, write } from "./storage";
@@ -14,6 +14,11 @@ export class DevTools {
   private alwaysSeen = false;
   /** The figure is out only because it's always seen. */
   private standIn = false;
+  /**
+   * A faint ring on the floor under the stand-in, so it's told apart from the ghost really showing itself. Off its body, so that
+   * the figure itself looks just as it would.
+   */
+  private ring: Mesh;
 
   constructor(
     private world: World,
@@ -21,10 +26,21 @@ export class DevTools {
     private figure: Figure,
   ) {
     this.addSettings();
+    this.ring = MeshBuilder.CreateTorus("dev-stand-in", { diameter: 0.55, thickness: 0.012, tessellation: 32 }, world.scene);
+    const mat = new StandardMaterial("dev-stand-in", world.scene);
+    mat.diffuseColor = mat.specularColor = Color3.Black();
+    mat.emissiveColor = new Color3(0.04, 0.22, 0.2);
+    mat.disableLighting = true;
+    this.ring.material = mat;
+    this.ring.isPickable = false;
+    this.ring.parent = figure.root;
+    this.ring.position.y = 0.01;
+    this.ring.setEnabled(false);
   }
 
   update() {
     this.updateStandIn();
+    if (this.ring.isEnabled(false) !== this.standIn) this.ring.setEnabled(this.standIn);
   }
 
   /** Its settings, in the menu's testing section, remembered between visits. */

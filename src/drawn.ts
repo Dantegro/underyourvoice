@@ -2,6 +2,7 @@ import { DynamicTexture, Scene, Texture, type StandardMaterial } from "./babylon
 import { rollFreely, rollFromCase, seedOf } from "./caseNumber";
 import { CELL } from "./paintings";
 import { cook, forgetDrawn, hasDrawn, type Drawn, type Order, type Recipe } from "./recipes";
+import { stoppedAt } from "./statement";
 import { ART_GRID, type Draw } from "./textures";
 
 type Ctx = CanvasRenderingContext2D;
@@ -138,7 +139,8 @@ export function paintArt(scene: Scene) {
   const texture = blank(scene, "art", width, height);
   settle(texture, false);
   const seed = seedOf(partOf("art"));
-  const parts: Order[] = Array.from({ length: ART_PARTS }, (_, i) => ({ id: ++lastId, seed: seed + i, recipe: ["art", i, ART_PARTS], width, height }));
+  const stopped = stoppedAt();
+  const parts: Order[] = Array.from({ length: ART_PARTS }, (_, i) => ({ id: ++lastId, seed: seed + i, recipe: ["art", i, ART_PARTS, stopped], width, height }));
   let pieces: Drawn[] = [];
   jobs.push({
     texture,

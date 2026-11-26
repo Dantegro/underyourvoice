@@ -91,6 +91,9 @@ const STARES_ROUND = 0.9;
 /** The light failing to cover it going, and how long it's dark. */
 const FAILS = 0.12;
 const GONE_DARK = 0.5;
+/** How often it's done with their flashlight on, out of sight of it, and how much sooner it's gone then. */
+const IN_LIGHT_CHANCE = 0.15;
+const IN_LIGHT_HASTE = 0.5;
 
 /** Something in the house shaped enough like a person, that can be taken away. */
 export class Thing {
@@ -155,8 +158,14 @@ export class Thing {
 }
 
 /** Their flashlight is off, or out for the moment, and there's nothing else to see the room by. */
-export function isDarkFor({ player, weather }: World, room: Room) {
-  return player.flashlight.intensity === 0 && !room.lit && room.light.intensity < DARK && weather.flash < 0.1;
+export function isDarkFor(world: World, room: Room) {
+  const { player } = world;
+  return player.flashlight.intensity === 0 && isUnlit(world, room);
+}
+
+/** No lamp or lightning to see the room by, whatever their flashlight does. */
+function isUnlit({ weather }: World, room: Room) {
+  return !room.lit && room.light.intensity < DARK && weather.flash < 0.1;
 }
 
 /** Everything the ghost can take the place of. */
@@ -167,13 +176,18 @@ export class Guises {
     this.things = [...world.house.kits].flatMap(([room, kit]) => kit.likenesses.map((l) => new Thing(world, room, l)));
   }
 
-  /** Something near the ghost, with everything dark, and how good a moment it is. */
+  /**
+   * Something near the ghost, with everything dark, and how good a moment it is. Now and then with their flashlight on
+   * too, if it's somewhere they can't see.
+   */
   plan(from: Room, ghost: Vector3): { thing: Thing; worth: number } | null {
     const { house, player } = this.world;
-    if (player.flashlight.intensity > 0 || !this.world.isIndoors(player.position)) return null;
+    const inLight = player.flashlight.intensity > 0;
+    if ((inLight && Math.random() >= IN_LIGHT_CHANCE) || !this.world.isIndoors(player.position)) return null;
     const joined = (a: Room, b: Room) => a === b || house.links.some((l) => l.rooms.includes(a) && l.rooms.includes(b));
     const options = this.things
-      .filter((t) => !this.world.child?.isUnder(t) && joined(t.room, from) && Math.hypot(t.at.x - ghost.x, t.at.z - ghost.z) < IN_REACH && isDarkFor(this.world, t.room))
+      .filter((t) => !this.world.child?.isUnder(t) && joined(t.room, from) && Math.hypot(t.at.x - ghost.x, t.at.z - ghost.z) < IN_REACH)
+      .filter((t) => isUnlit(this.world, t.room) && !(inLight && player.canSee(t.front)))
       .map((thing) => ({ thing, worth: this.worth(thing, joined(thing.room, player.room)), order: Math.random() }))
       .filter(({ worth }) => worth > 0);
     return options.sort((a, b) => b.worth * b.order - a.worth * a.order)[0] ?? null;
@@ -225,6 +239,8 @@ export class Guise implements Glimpse {
   private readonly caught: number;
   private readonly staredAt: number;
   private readonly stays: number;
+  /** Their flashlight was on as it took the place, so it waits on the light coming back only once it's been out. */
+  private hasBeenDark: boolean;
 
   constructor(
     private world: World,
@@ -233,7 +249,11 @@ export class Guise implements Glimpse {
   ) {
     const { pose, room, at, lift } = thing;
     this.room = room;
-    const { stay = 1, lasts = 1 } = pose;
+    // Taken in their light, it's gone sooner.
+    const inLight = world.player.flashlight.intensity > 0;
+    this.hasBeenDark = !inLight;
+    const { stay: thingStay = 1, lasts = 1 } = pose;
+    const stay = thingStay * (inLight ? IN_LIGHT_HASTE : 1);
     this.lingers = between(LINGERS) * stay;
     this.caught = between(CAUGHT) * stay;
     this.staredAt = STARED_AT * stay;
@@ -303,7 +323,8 @@ export class Guise implements Glimpse {
     if (this.look > 0.3) this.eyes = Math.min(1, this.eyes + dt / (this.lit > 0 ? 0.15 : 0.8));
     // Back for good, and not for a moment in between.
     const isSteady = player.flashlightOn && player.flicker.level === 1;
-    this.sinceLight = isSteady ? this.sinceLight + dt : 0;
+    this.hasBeenDark ||= !isSteady;
+    this.sinceLight = isSteady && this.hasBeenDark ? this.sinceLight + dt : 0;
 
     this.leaving ||=
       this.lit > this.caught ||
