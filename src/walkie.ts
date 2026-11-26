@@ -1201,7 +1201,7 @@ export class Walkie {
   private updateListening(dt: number) {
     const { listening } = this;
     if (!listening) return;
-    if (!this.world.heart.isStill) listening.moved += dt;
+    if (!this.isQuietForMic) listening.moved += dt;
     this.pickUp(listening);
     if (this.now < listening.until) return;
     this.stopListening(listening);
@@ -1215,6 +1215,11 @@ export class Walkie {
       const heard = () => this.dispatch.heardHeart && this.world.calling.keep("Dispatch heard a second heart.");
       this.receive({ line, softly: true, micOpen: true, heard });
     }
+  }
+
+  /** Standing still, or crouched: going that softly, their boots don't cover what the mic picks up. */
+  private get isQuietForMic() {
+    return this.world.heart.isStill || this.world.player.isCreeping;
   }
 
   private stopListening({ line }: Listening) {
@@ -1264,13 +1269,13 @@ export class Walkie {
   /** What the open mic picks up, as the player hears it. Their own moving covers everything but the static. */
   private pickUp(listening: Listening) {
     const { ghost, now } = this;
-    const { audio, child, heart } = this.world;
+    const { audio, child } = this.world;
     if (now >= listening.nextWaver) {
       listening.line.waver(this.interference);
       listening.nextWaver = now + 0.1 + Math.random() * 0.2;
     }
 
-    const covered = !heart.isStill || now < this.voiceUntil;
+    const covered = !this.isQuietForMic || now < this.voiceUntil;
     const small = this.dispatch.smallPickup;
     if (child && small > 0 && now >= listening.nextSmallBeat) {
       listening.nextSmallBeat = now + 60 / child.bpm;

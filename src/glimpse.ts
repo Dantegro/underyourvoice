@@ -87,7 +87,7 @@ export interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "loom" | "afar" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed";
+  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "loom" | "afar" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;
@@ -171,7 +171,10 @@ export class Peek implements Glimpse {
     private world: World,
     private figure: Figure,
     private plan: NonNullable<ReturnType<typeof planPeek>>,
+    /** Seconds to come out, when there's no time to do it slowly. */
+    out = PEEK_OUT,
   ) {
+    this.out = out;
     this.room = plan.opening.room;
     const { caught, back, hold } = Math.random() < 0.5 ? PEEK : SHORTER_PEEK;
     const far = farOff(world, plan.out);

@@ -1,4 +1,5 @@
 import { Afar, planAfar, type AfarPlan } from "./afar";
+import { FarEnd, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
@@ -326,6 +327,7 @@ export class Ghost {
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
   private afarPlan: AfarPlan | null = null;
+  private farEndPlan: FarEndPlan | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
   /** Where it goes about its routine, chosen the first time. Undefined until then. */
@@ -920,6 +922,23 @@ export class Ghost {
     this.startGlimpse(new Afar(this.world, this.figure, this.afarPlan));
   }
 
+  planFarEnd() {
+    return (this.farEndPlan = planFarEnd(this.world, this.position));
+  }
+
+  /** At the far end of their passage while their light fails: standing there, or round a doorway if there's a lamp on. */
+  farEnd() {
+    const plan = this.farEndPlan;
+    if (!plan) return;
+    if (plan.peek) {
+      this.position.set(plan.peek.feet.x, 0, plan.peek.feet.z);
+      this.startGlimpse(new Peek(this.world, this.figure, plan.peek, PEEK_OUT));
+      return;
+    }
+    this.position.copyFrom(plan.at);
+    this.startGlimpse(new FarEnd(this.world, this.figure, plan));
+  }
+
   planBehind() {
     return (this.behindPlan = planBehind(this.world, this.position));
   }
@@ -1156,6 +1175,14 @@ export class Ghost {
         `Somebody was watching me from the ${name}. Then they weren't there`,
       ]);
       this.noteSight(text, "figure", 3, 0.5);
+    } else if (glimpse.kind === "end") {
+      const text = vary("note end", [
+        `My light went, and there was somebody at the far end of the ${name}`,
+        `Someone was standing down in the ${name}. Only while my flashlight was going`,
+        `Saw someone at the end of the ${name}, in the flicker. The light came back and they weren't there`,
+        `Something at the far end of the ${name}, facing me. Then my light steadied`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.8);
     } else if (glimpse instanceof Behind) {
       const text = vary("note behind", [
         `Pulled the ${name} curtain. Someone was standing right there`,
@@ -1483,7 +1510,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

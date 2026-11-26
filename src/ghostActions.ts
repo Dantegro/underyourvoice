@@ -17,7 +17,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -1779,6 +1779,23 @@ export const ACTIONS: Action[] = [
     score: (g) => 0.3 * (g.planAfar()?.worth ?? 0),
     run: (g) => {
       g.standAfar(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // As far down their passage as they can see, straight ahead, while their flashlight stutters or is out. With the far end
+    // dark it's a shape there in the flashes; with a lamp on down there it mostly looks round a doorway instead.
+    name: "end",
+    likelier: 1.3,
+    byStage: { 0: 0.4, 1: 0.8, 2: 1.3, 3: 1.5 },
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.3,
+    cooldown: 80,
+    score: (g) => g.planFarEnd()?.worth ?? 0,
+    run: (g) => {
+      g.farEnd(); // noted if and when the player sees it
       return null;
     },
   },

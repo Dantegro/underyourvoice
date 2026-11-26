@@ -21,11 +21,9 @@ interface Gait {
   strength: number;
   noise: number;
 }
-const WALK: Gait = { speed: 0.35, stride: 1.05, strength: 1, noise: 0.05 };
-const RUN: Gait = { speed: 0.589, stride: 1.05, strength: 1.5, noise: 0.5 };
-const CREEP: Gait = { speed: 0.18, stride: 0.75, strength: 0.55, noise: 0.025 };
-/** Slower than `RUNNING` in `heart.ts`, so it isn't: it doesn't wind them, and it's heard like walking. */
-const HURRY: Gait = { speed: 0.3, stride: 0.85, strength: 0.8, noise: 0.05 };
+const WALK: Gait = { speed: 0.29925, stride: 1.05, strength: 1, noise: 0.05 };
+const RUN: Gait = { speed: 0.4712, stride: 1.05, strength: 1.5, noise: 0.5 };
+const CREEP: Gait = { speed: 0.162, stride: 0.75, strength: 0.55, noise: 0.025 };
 /** How far crouching lowers their eyes, and how quickly, per second. */
 const CROUCH = 0.62;
 const CROUCH_EASE = 9;
@@ -151,10 +149,16 @@ export class Player {
     controls.onPress.add(({ control, down }) => {
       if (!this.active || this.isOut) return;
       if (control === "run") this.sprinting = down;
+      // Nobody runs crouched: running stands them up.
+      if (control === "run" && down && !this.hiding) this.isCrouched = false;
       if (control === "breath" && !down) this.hiding?.letGo();
       if (control === "use" && !down) this.letGoOfDoor();
       if (!down) return;
-      if (control === "crouch" && !this.hiding) this.isCrouched = !this.isCrouched;
+      if (control === "crouch" && !this.hiding) {
+        this.isCrouched = !this.isCrouched;
+        // Crouching stops a run, even with the key still held.
+        if (this.isCrouched) this.sprinting = false;
+      }
       if (control === "flashlight") this.toggleFlashlight();
       if (control === "use") this.takeHold();
       if (control === "throw") this.throwHeld();
@@ -202,13 +206,13 @@ export class Player {
     return this.hiding ? 0 : this.down;
   }
 
-  /** Crouched, and not hurrying. */
+  /** Crouched, which is never running. */
   get isCreeping() {
-    return this.isCrouched && !this.sprinting;
+    return this.isCrouched;
   }
 
   private get gait() {
-    if (this.isCrouched) return this.sprinting ? HURRY : CREEP;
+    if (this.isCrouched) return CREEP;
     return this.sprinting ? RUN : WALK;
   }
 
