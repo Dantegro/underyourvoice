@@ -771,7 +771,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     k.place([-2.8, 0, 9.65], Math.PI / 2, () => {
       k.solid("screen", [-0.55, 0, -0.05], [0.55, 1.9, 0.05]);
       for (const x of [-0.55, -0.2, 0.15, 0.5]) k.box("wood", [x, 0, -0.025], [x + 0.05, 1.9, 0.025], DARK);
-      for (const y of [0.08, 0.95, 1.83]) k.box("wood", [-0.55, y, -0.02], [0.55, y + 0.05, 0.02], DARK);
+      // Just inside the posts, so their ends aren't drawn where the posts' sides are.
+      for (const y of [0.08, 0.95, 1.83]) k.box("wood", [-0.549, y, -0.02], [0.549, y + 0.05, 0.02], DARK);
       k.box("cloth", [-0.54, 0.1, -0.008], [0.54, 1.85, 0.008], "#7d7460");
       k.picture("mark", MARK.stain, [0.1, 0.6, 0.014], 0.6, 0.7);
     });

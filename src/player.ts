@@ -461,7 +461,8 @@ export class Player {
   /** In front of the player, pulled back so it never ends up inside a wall. */
   private holdPoint() {
     const ray = this.camera.getForwardRay(0.95);
-    const hit = firstMet(ray, this.world.solid, (m) => blocksSight(m) || m.name === "window");
+    // Doors too, though they stop blocking while one is pushing into them.
+    const hit = firstMet(ray, this.world.solid, (m) => blocksSight(m) || m.name === "window" || this.world.doors.some((d) => d.mesh === m) || m === this.world.frontDoor.mesh);
     const distance = hit ? Math.max(0, hit.distance - 0.25) : 0.7;
     const point = this.position.add(ray.direction.scale(distance));
     // Below the middle of the view, but not down into a table.

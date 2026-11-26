@@ -232,7 +232,7 @@ class RainOnGlass extends MaterialPluginBase {
           float a = rainHash(cell), b = rainHash(cell + 17.3), c = rainHash(cell + 41.9);
           float life = fract(time / mix(2.5, 7.0, b) + a);
           vec2 at = (inCell - 0.25 - 0.5 * vec2(b, c)) * TILE / CELLS;
-          float r = 0.0016 + 0.0016 * c;
+          float r = 0.002 + 0.002 * c;
           float landed = step(c, amount * 0.85) * smoothstep(r, r * 0.45, length(at)) * pow(1.0 - life, 1.5);
           // Running: one way down a column at a time, with stretches off the pane between.
           const float COLUMNS = 9.0;
@@ -245,7 +245,7 @@ class RainOnGlass extends MaterialPluginBase {
           float down = fract(uv.y);
           float x = (column + 0.3 + 0.4 * rainHash(vec2(column, 7.7)) + 0.012 * sin(down * 38.0 + h * 20.0)) / COLUMNS;
           vec2 off = vec2(uv.x - x, down - head) * TILE;
-          float drop = smoothstep(0.0035, 0.0015, length(off * vec2(1.0, 0.75)));
+          float drop = smoothstep(0.0045, 0.002, length(off * vec2(1.0, 0.75)));
           float trail = step(0.0, off.y) * smoothstep(0.0011, 0.0003, abs(off.x)) * exp(-off.y / 0.09) * (0.55 + 0.45 * sin(off.y * 260.0));
           float running = step(h, amount * 0.75) * max(drop, 0.6 * trail);
           return clamp(max(landed, running), 0.0, 1.0);
@@ -253,7 +253,8 @@ class RainOnGlass extends MaterialPluginBase {
       CUSTOM_FRAGMENT_UPDATE_ALPHA: `
         #ifdef RAINGLASS
           float water = rainOnGlass(vDiffuseUV, rainGlass.x, rainGlass.y);
-          baseColor.rgb = mix(baseColor.rgb, vec3(0.88, 0.92, 0.96), water);
+          // Fresh water is clearer than what's dried on, and catches more.
+          baseColor.rgb = mix(baseColor.rgb, vec3(1.7, 1.8, 1.9), water);
           alpha = max(alpha, water * 0.85 * vDiffuseColor.a);
         #endif`,
     };
@@ -400,6 +401,9 @@ export class Weather {
       // How wide one is a metre off.
       this.drops.setFloat("pixel", (2 * Math.tan(player.camera.fov / 2)) / scene.getEngine().getRenderHeight());
       this.drops.setFloat("glow", 0.06 + 0.5 * bolt);
+      // Water on glass catches what light there is outside, more than the dark glass does, and every flash.
+      const caught = 0.09 + 0.6 * bolt;
+      this.wet.emissiveColor.set(caught * 0.9, caught * 0.95, caught);
       this.onGlass.time = this.time;
       this.onGlass.amount = this.rain;
       this.wet.alpha = 0.6 + 0.4 * this.rain;

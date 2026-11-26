@@ -289,7 +289,12 @@ function obstaclesNear(world: World, at: Vector3, within: number) {
 }
 
 /** Where a loose thing could get to in a moment, so that what's in its way is only looked for once. */
-const roams = (body: Body, dt: number) => body.reach + 0.05 + (body.velocity.length() + 9.8 * dt) * dt;
+const roams = (world: World, body: Body, dt: number) => body.reach + 0.05 + (body.velocity.length() + 9.8 * dt + fastestSwing(world)) * dt;
+
+/** How fast the quickest swinging door's edge is going, in metres a second: a slam can carry a loose thing a long way on a slow frame. */
+function fastestSwing(world: World) {
+  return world.swinging.reduce((most, { min, max, hinge }) => Math.max(most, Math.abs(hinge.turning) * Math.max(Math.abs(min.x), Math.abs(max.x), Math.abs(min.z), Math.abs(max.z))), 0);
+}
 
 /** A door is swinging into something this far around there. */
 function isSwept(world: World, p: Vector3, r: number, dt: number) {
@@ -333,7 +338,7 @@ class Shard {
     }
     if (this.resting) return;
     const { body, mesh, world } = this;
-    this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(body, dt)));
+    this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(world, body, dt)));
     lightIn(world.isIndoors(mesh.position) ? world.roomAt(mesh.position) : null, world.rooms, mesh);
     if (mesh.position.y < -2) {
       this.resting = true;
@@ -444,6 +449,16 @@ export class Item implements Interactable {
   }
 
   /** Out of the middle of the view, for what they have to see past to use. */
+  /** How far it reaches from its middle. */
+  get reach() {
+    return this.body.reach;
+  }
+
+  /** Whole, and not in anyone's hand. */
+  get isLying() {
+    return !this.held && !this.broken;
+  }
+
   get isHeldAside() {
     return false;
   }
@@ -488,7 +503,7 @@ export class Item implements Interactable {
     if (this.resting && this.isSwept(dt)) this.wake(false);
     if (this.resting) return;
     const { body, mesh } = this;
-    this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(body, dt)));
+    this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(this.world, body, dt)));
     this.updateLighting();
     this.knockInto();
     this.sound(dt);
@@ -503,7 +518,15 @@ export class Item implements Interactable {
 
   /** A door is swinging into it. */
   private isSwept(dt: number) {
-    return isSwept(this.world, this.mesh.position, this.body.reach + 0.02, dt);
+    const { position: p } = this.mesh;
+    const r = this.body.reach + 0.02;
+    // A sash coming down onto it.
+    const isShutOn = this.world.windows.some((w) => {
+      if (!w.isMoving) return false;
+      const { minimumWorld: min, maximumWorld: max } = w.obstacle;
+      return p.x > min.x - r && p.x < max.x + r && p.y > min.y - r - 0.05 && p.y < max.y + r && p.z > min.z - r && p.z < max.z + r;
+    });
+    return isShutOn || isSwept(this.world, p, r, dt);
   }
 
   /** Walked into. */

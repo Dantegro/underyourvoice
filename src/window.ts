@@ -183,6 +183,8 @@ export class HouseWindow implements Interactable {
   update(dt: number) {
     this.curtain.update(dt, this.travel / this.openHeight);
     if (!this.isMoving) return;
+    // It comes down onto whatever's lying in the way, and stays there.
+    if (this.target < this.travel) this.target = Math.min(this.travel, Math.max(this.target, this.propped()));
     const toGo = this.target - this.travel;
     const eased = SLOWEST + (1 - SLOWEST) * Math.min(1, Math.abs(this.travel - this.slidFrom) / STICKS, this.speed === SLAM_SPEED ? 1 : Math.abs(toGo) / STICKS);
     const step = this.speed * eased * dt;
@@ -193,6 +195,19 @@ export class HouseWindow implements Interactable {
     else this.world.audio.sashShut(this.center);
     this.stopWind();
     this.stopWind = () => {};
+  }
+
+  /** How high the sash has to stay for what's lying in the opening. */
+  private propped() {
+    const { minimumWorld: min, maximumWorld: max } = this.mesh.getBoundingInfo().boundingBox;
+    let most = 0;
+    for (const item of this.world.items) {
+      const { x, y, z } = item.mesh.position;
+      const r = item.reach;
+      if (!item.isLying || x < min.x - r || x > max.x + r || z < min.z - r || z > max.z + r || y - r > this.spec.sill + this.travel) continue;
+      most = Math.max(most, Math.min(this.openHeight, y + r - this.spec.sill));
+    }
+    return most;
   }
 
   private slide(target: number, speed: number) {

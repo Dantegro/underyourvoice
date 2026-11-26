@@ -529,10 +529,15 @@ export function buildHouse(scene: Scene, clock: Clock): House {
       const kit = kits.get(room)!;
       kit.wall("wall", ...slab(from, to, y1, y2, THICK / 2, 0));
       /** Stands out from the face, kept inside the room so it doesn't poke through the walls it meets, and just short of openings. */
+      // Each one a little shorter than the last, so the ends of those that run the same way aren't drawn in the same place.
+      let drawn = 0;
       const board = (color: string, a: number, b: number, bottom: number, top: number, depth: number) => {
-        const start = Math.max(a + 0.001, room[min]);
-        const end = Math.min(b - 0.001, room[max]);
-        if (end - start > 0.005) kit.box("wood", ...slab(start, end, bottom, top, 0, depth), color);
+        const short = 0.001 + 0.0002 * Math.min(drawn++, 20);
+        const start = Math.max(a + short, room[min]);
+        const end = Math.min(b - short, room[max]);
+        // Where two walls' boards meet in a corner they overlap. Those along z are a hair taller, so their tops and bottoms aren't drawn in the same place.
+        const proud = along === "z" ? 0.0006 : 0;
+        if (end - start > 0.005) kit.box("wood", ...slab(start, end, bottom - proud, top + proud, 0, depth), color);
       };
       const { trim, wainscot } = DECOR[room.name];
       if (y1 === 0) for (const [bottom, top, depth] of [[0, 0.112, 0.02], [0.108, 0.128, 0.015], [0.124, 0.14, 0.009]]) board(trim, from, to, bottom, top, depth);
@@ -541,14 +546,16 @@ export function buildHouse(scene: Scene, clock: Clock): House {
         const top = Math.min(y2 - 0.002, WAINSCOT);
         board(wainscot, from, to, 0.1, top - 0.02, 0.008);
         // Less deep than a door's casing, or they'd flicker where they cross.
-        board(trim, from, to, top - 0.05, top - 0.003, 0.0195);
+        // Its foot is off a window's sill, which is at the same height.
+        board(trim, from, to, top - 0.049, top - 0.003, 0.0195);
         for (let p = from; p < to; p += 0.45) {
           board(trim, p, Math.min(p + 0.07, to), 0.1, top - 0.03, 0.016);
           if (p + 0.45 > to || top < 0.5) continue;
           // A panel.
           board(shade(wainscot, 1.12), p + 0.115, p + 0.405, 0.21, top - 0.11, 0.013);
         }
-        board(shade(trim, 1.15), from, to, top - 0.014, top, 0.028);
+        // Just under the top, which a window's casing may also come to.
+        board(shade(trim, 1.15), from, to, top - 0.014, top - 0.0015, 0.028);
       }
     }
   };

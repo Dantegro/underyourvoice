@@ -75,7 +75,8 @@ export function carcass(k: Kit, finish: Finish, [x1, y1, z1]: Vec, [x2, y2, z2]:
   k.box(finish, [x2 - t, y1, z1], [x2, y2, z2], color);
   k.box(finish, [x1 + t, y1, z1], [x2 - t, y1 + t, z2], color);
   k.box(finish, [x1 + t, y2 - t, z1], [x2 - t, y2, z2], color);
-  k.box(finish, [x1 + t, y1 + t, z1], [x2 - t, y2 - t, z1 + t], inside);
+  // A hair deeper than the skirting it's pushed up against, or their faces would be drawn in the same place.
+  k.box(finish, [x1 + t, y1 + t, z1], [x2 - t, y2 - t, z1 + t + 0.001], inside);
   for (const y of shelves) k.box(finish, [x1 + t, y, z1 + t], [x2 - t, y + 0.016, z2 - 0.04], inside);
 }
 
@@ -188,8 +189,10 @@ export function shelves(
 ) {
   k.solid(name, [-width / 2, 0, 0], [width / 2, height, depth]);
   const w = width / 2;
-  for (const x of [-w, w - 0.03]) k.box("wood", [x, 0, 0], [x + 0.03, height, depth], color);
-  if (!through) k.box("wood", [-w + 0.002, 0, 0], [w - 0.002, height - 0.002, 0.015], shade(color, 0.6));
+  // Short of the top, which is laid over them.
+  for (const x of [-w, w - 0.03]) k.box("wood", [x, 0, 0], [x + 0.03, height - 0.003, depth], color);
+  // Not as deep as anything on the wall behind it: skirting is 0.015 and 0.02, panelling 0.016.
+  if (!through) k.box("wood", [-w + 0.002, 0, 0], [w - 0.002, height - 0.002, 0.017], shade(color, 0.6));
   k.box("wood", [-w - 0.03, height - 0.02, -0.005], [w + 0.03, height, depth + 0.03], shade(color, 1.1));
   k.box("wood", [-w - 0.018, height - 0.04, -0.004], [w + 0.018, height - 0.02, depth + 0.018], shade(color, 0.95));
   k.box("wood", [-w - 0.006, height - 0.075, -0.003], [w + 0.006, height - 0.04, depth + 0.006], shade(color, 0.85));
@@ -198,7 +201,7 @@ export function shelves(
   const gap = (height - 0.1) / count;
   for (let i = 0; i < count; i++) {
     const y = 0.06 + i * gap;
-    k.box("wood", [-w + 0.02, y, 0], [w - 0.02, y + 0.025, depth - 0.01], color);
+    k.box("wood", [-w + 0.03, y, 0], [w - 0.03, y + 0.025, depth - 0.01], color);
     stock(y + 0.025, gap - 0.025);
   }
 }
@@ -384,15 +387,16 @@ export function framed(k: Kit, cell: number, x: number, y: number, width: number
     const [body, bead, slip] = isGilt ? ["#5d4a24", "#86692f", "#927436"] : [frame, shade(frame, 1.25), "#6a5429"];
     const draw = (k: Kit) => {
       // A moulding: the back of it, a hollow, a bead that catches the light, and a slip of gilt against the picture.
-      const around = (from: number, to: number, depth: number, finish: Finish, color: string) => {
-        k.box(finish, [-w - to, -h - to, 0], [w + to, -h - from, depth], color);
-        k.box(finish, [-w - to, h + from, 0], [w + to, h + to, depth], color);
-        k.box(finish, [-w - to, -h - from, 0], [-w - from, h + from, depth], color);
-        k.box(finish, [w + from, -h - from, 0], [w + to, h + from, depth], color);
+      // Each starts a little further off the wall than the last: where they overlap, backs drawn in the same place flicker.
+      const around = (from: number, to: number, back: number, depth: number, finish: Finish, color: string) => {
+        k.box(finish, [-w - to, -h - to, back], [w + to, -h - from, depth], color);
+        k.box(finish, [-w - to, h + from, back], [w + to, h + to, depth], color);
+        k.box(finish, [-w - to, -h - from, back], [-w - from, h + from, depth], color);
+        k.box(finish, [w + from, -h - from, back], [w + to, h + from, depth], color);
       };
-      around(b * 0.72, b, 0.03, isGilt ? "shiny" : "wood", body);
-      around(b * 0.2, b * 0.74, 0.017, "wood", shade(body, 0.78));
-      around(-0.006, b * 0.24, 0.024, "shiny", slip);
+      around(b * 0.72, b, 0, 0.03, isGilt ? "shiny" : "wood", body);
+      around(b * 0.2, b * 0.74, 0.001, 0.017, "wood", shade(body, 0.78));
+      around(-0.006, b * 0.24, 0.002, 0.024, "shiny", slip);
       const at = b * 0.86;
       for (const side of [-1, 1]) {
         k.rod(isGilt ? "shiny" : "wood", [-w - at, side * (h + at), 0.03], [w + at, side * (h + at), 0.03], b * 0.36, bead, b * 0.36, 8);
@@ -407,7 +411,7 @@ export function framed(k: Kit, cell: number, x: number, y: number, width: number
           for (const [dx, dy, rx, ry] of [[0.7, 0, 1.3, 0.6], [0, 0.7, 0.6, 1.3], [1.5, 0, 0.9, 0.42], [0, 1.5, 0.42, 0.9]]) k.ball("shiny", [cx - sx * dx * b, cy - sy * dy * b, 0.028], [b * rx, b * ry, 0.022], slip);
         }
       }
-      k.box("matte", [-w, -h, 0], [w, h, 0.008], "#0c0a08");
+      k.box("matte", [-w, -h, 0.003], [w, h, 0.008], "#0c0a08");
       k.picture(finish, cell, [0, 0, 0.012], width, height);
       if (finish !== "mirror" || !isGilt) return;
       // A crest, as they had on the good ones.

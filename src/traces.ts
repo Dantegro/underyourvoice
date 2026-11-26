@@ -155,7 +155,8 @@ function hangPlan(s: Scene, past: Past) {
   const k = s.kit(study);
   k.place([-4.2, 1.5, study.minZ], 0, () => {
     for (const x of [-0.3, 0.27]) k.box("wood", [x, -0.37, 0], [x + 0.03, 0.37, 0.02], DARK);
-    for (const y of [-0.37, 0.34]) k.box("wood", [-0.3, y, 0], [0.3, y + 0.03, 0.02], DARK);
+    // Between the uprights, not across them, so no two faces are drawn in the same place.
+    for (const y of [-0.37, 0.34]) k.box("wood", [-0.27, y, 0], [0.27, y + 0.03, 0.02], DARK);
     addSheet(s, study, k, 0.54, 0.68, (c) => {
       paper(c, "#8f9088");
       const scale = 28;
@@ -361,12 +362,13 @@ function crib(k: Kit) {
   const rail = "#8b8573";
   for (const z of [-0.35, 0.325]) {
     for (const y of [0.3, 0.92]) k.box("wood", [-0.55, y, z], [0.55, y + 0.035, z + 0.025], rail);
-    for (let x = -0.5; x < 0.52; x += 0.083) if (z > 0 || Math.abs(x) > 0.05) k.box("wood", [x, 0.3, z + 0.004], [x + 0.016, 0.93, z + 0.02], rail);
+    for (let x = -0.5; x < 0.52; x += 0.083) if (z > 0 || Math.abs(x) > 0.05) k.box("wood", [x, 0.3005, z + 0.004], [x + 0.016, 0.93, z + 0.02], rail);
   }
   for (const x of [-0.55, 0.525]) {
-    for (const y of [0.3, 0.92]) k.box("wood", [x, y, -0.35], [x + 0.025, y + 0.035, 0.35], rail);
-    for (let z = -0.28; z < 0.3; z += 0.083) k.box("wood", [x + 0.004, 0.3, z], [x + 0.02, 0.93, z + 0.016], rail);
-    for (const z of [-0.35, 0.31]) k.box("wood", [x - 0.008, 0, z], [x + 0.032, 1, z + 0.04], rail);
+    // A hair inside the sides' rails where they cross them, so no two faces are drawn in the same place.
+    for (const y of [0.3, 0.92]) k.box("wood", [x + 0.0005, y + 0.0005, -0.3495], [x + 0.0245, y + 0.0345, 0.3495], rail);
+    for (let z = -0.28; z < 0.3; z += 0.083) k.box("wood", [x + 0.004, 0.301, z], [x + 0.02, 0.93, z + 0.016], rail);
+    for (const z of [-0.35, 0.31]) k.box("wood", [x - 0.008, 0, z - 0.001], [x + 0.032, 1, z + 0.041], rail);
   }
   k.box("cloth", [-0.52, 0.32, -0.32], [0.52, 0.42, 0.32], "#8f8873");
   k.ball("cloth", [-0.1, 0.44, 0.02], [0.6, 0.18, 0.4], "#6b6470");

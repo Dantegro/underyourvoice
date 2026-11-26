@@ -93,9 +93,10 @@ export function piano(k: Kit, color: string) {
   k.box("wood", [-0.75, 1.17, 0], [0.75, 1.21, 0.36], shade(color, 1.2));
   k.box("wood", [-0.715, 0.58, 0.3], [0.715, 0.655, 0.615], color);
   k.box("wood", [-0.62, 0.05, 0.315], [0.62, 0.56, 0.325], shade(color, 0.75));
-  for (const x of [-0.72, 0.66]) {
+  // The cheeks stand a little proud of the case and the key bed, so their faces aren't drawn where those are.
+  for (const x of [-0.722, 0.662]) {
     turned(k, [x + 0.03, 0, 0.54], 0.6, 0.085, shade(color, 1.1));
-    k.box("wood", [x, 0.58, 0.3], [x + 0.06, 0.76, 0.62], color);
+    k.box("wood", [x, 0.577, 0.3], [x + 0.06, 0.76, 0.62], color);
   }
   // Fretwork, with what's left of the silk behind it.
   for (const x of [-0.6, 0.06]) {
@@ -247,7 +248,8 @@ export function trunk(k: Kit, width: number) {
   k.box("wood", [-w, 0, 0], [w, 0.38, 0.5], "#33241a");
   k.rod("wood", [-w, 0.36, 0.25], [w, 0.36, 0.25], 0.49, "#3a2a1d", 0.49, 16);
   for (const x of [-w + 0.02, -0.03, w - 0.08]) {
-    k.box("shiny", [x, 0, 0], [x + 0.06, 0.38, 0.506], "#1a1918");
+    // Proud of the box all round, so none of their faces is drawn where its are.
+    k.box("shiny", [x, 0, -0.006], [x + 0.06, 0.381, 0.506], "#1a1918");
     k.rod("shiny", [x, 0.36, 0.25], [x + 0.06, 0.36, 0.25], 0.5, "#1a1918", 0.5, 16);
   }
   k.box("shiny", [-0.05, 0.28, 0.5], [0.05, 0.4, 0.52], BRASS);
@@ -287,21 +289,26 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
   for (let i = 0; i < count; i++) {
     const [x, y] = [i * run, (i + 1) * rise];
     k.solid("stairs", [x, 0, 0], [x + run, Math.min(y, top - 0.02), width]);
-    k.box("wood", [x, y - rise, 0.03], [x + 0.02, y - 0.025, width], shade(color, 0.7));
-    k.box("wood", [x - 0.025, y - 0.03, 0.01], [x + run, y, width], color);
-    k.box("cloth", [x - 0.03, y - 0.001, width * 0.28], [x + run, y + 0.006, width * 0.78], "#3a211e");
-    k.box("cloth", [x - 0.032, y - rise, width * 0.28], [x - 0.024, y + 0.006, width * 0.78], "#3a211e");
-    // Shut in below, with boards.
-    k.box("wood", [x, 0, 0.02], [x + run, y - 0.02, 0.04], shade(color, rand(0.55, 0.72)));
+    // From the boards that shut it in, not through them, or both would be drawn in the same place.
+    k.box("wood", [x, y - rise, 0.04], [x + 0.02, y - 0.025, width], shade(color, 0.7));
+    // The last is up in the hatch, so there's nothing of it to see but its riser.
+    const isInHatch = i === count - 1;
+    if (!isInHatch) {
+      k.box("wood", [x - 0.025, y - 0.03, 0.01], [x + run, y, width], color);
+      k.box("cloth", [x - 0.03, y - 0.001, width * 0.28], [x + run, y + 0.006, width * 0.78], "#3a211e");
+    }
+    k.box("cloth", [x - 0.032, y - rise, width * 0.28], [x - 0.024, Math.min(y + 0.005, top - 0.04), width * 0.78], "#3a211e");
+    // Shut in below, with boards. Into the hatch's frame, but not flush with it, or both would be drawn in the same place.
+    k.box("wood", [x, 0, 0.02], [x + run, Math.min(y - 0.02, top - 0.045), 0.04], shade(color, rand(0.55, 0.72)));
     // Two of the banisters have been broken out.
     if (i !== 4 && i !== 8 && i < count - 1) {
       const high = Math.min(top, y + 0.88) - y;
       k.lathe("wood", [x + run / 2, y, 0.05], [[0, 0.036], [0.08, 0.036], [0.09, 0.022], [0.11, 0.04], [0.13, 0.024], [0.2, 0.03], [0.34, 0.042], [0.48, 0.026], [0.53, 0.02], [0.55, 0.036], [0.57, 0.022], [0.8, 0.026], [1, 0.03]].map(([up, d]): [number, number] => [up * high, d]), shade(color, 0.85), 8);
     }
     // A rod to keep the carpet down.
-    k.rod("shiny", [x - 0.012, y - rise + 0.014, width * 0.26], [x - 0.012, y - rise + 0.014, width * 0.8], 0.013, "#6f5c33", 0.013, 6);
+    if (!isInHatch) k.rod("shiny", [x - 0.012, y - rise + 0.014, width * 0.26], [x - 0.012, y - rise + 0.014, width * 0.8], 0.013, "#6f5c33", 0.013, 6);
   }
-  k.box("wood", [length - 0.04, 0, 0.042], [length, top - 0.02, width], shade(color, 0.6));
+  k.box("wood", [length - 0.04, 0, 0.042], [length, top - 0.045, width], shade(color, 0.6));
   turned(k, [-0.04, 0, 0.05], 0.36, 0.1, shade(color, 0.8));
   k.box("wood", [-0.095, 0, -0.005], [0.015, 0.2, 0.105], shade(color, 0.75));
   k.lathe("wood", [-0.04, 0.36, 0.05], [[0, 0.1], [0.02, 0.124], [0.04, 0.07], [0.1, 0.066], [0.3, 0.1], [0.42, 0.086], [0.52, 0.06], [0.55, 0.1], [0.57, 0.11], [0.59, 0.07]], shade(color, 0.85), 18);
@@ -314,10 +321,11 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
   const middle = (from + length) / 2;
   const iron = "#2b2a28";
   k.box("matte", [from, top - 0.008, 0.005], [length, top - 0.003, width], "#020202");
-  for (const x of [from - 0.03, length - 0.04]) k.box("wood", [x, top - 0.05, 0], [x + 0.05, top - 0.004, width], shade(color, 0.7));
+  for (const x of [from - 0.03, length - 0.045]) k.box("wood", [x, top - 0.05, 0], [x + 0.05, top - 0.004, width], shade(color, 0.7));
   for (const [x1, x2] of [[from + 0.03, middle - 0.012], [middle + 0.012, length - 0.05]]) {
     for (let x = x1; x < x2 - 0.04; x += 0.15) {
-      k.box("wood", [x, top - 0.03, 0.02], [Math.min(x2, x + 0.146), top - 0.008, width - 0.005], shade("#5c4a34", rand(0.75, 1)));
+      // Clear of the cornice's underside, which is at top - 0.03.
+      k.box("wood", [x, top - 0.034, 0.025], [Math.min(x2, x + 0.146), top - 0.008, width - 0.07], shade("#5c4a34", rand(0.75, 1)));
     }
     for (const z of [0.16, width - 0.18]) k.box("shiny", [x1 + 0.01, top - 0.036, z - 0.02], [x2 - 0.01, top - 0.029, z + 0.02], iron);
   }
@@ -363,8 +371,9 @@ export function chinaCabinet(k: Kit, width: number, color: string) {
       own.ball("shiny", [x < 0 ? w - 0.12 : 0.04, 0.37, 0.015], 0.03, BRASS);
     });
   }
-  k.box("wood", [-w + 0.002, 0.8, 0], [w - 0.002, 2, 0.015], shade(color, 0.55));
-  for (const x of [-w, w - 0.035]) k.box("wood", [x, 0.8, 0], [x + 0.035, 2, 0.36], color);
+  // Deeper than the skirting behind it, and the sides a hair lower than the back, so no two faces are drawn in the same place.
+  k.box("wood", [-w + 0.002, 0.8, 0], [w - 0.002, 2, 0.017], shade(color, 0.55));
+  for (const x of [-w, w - 0.035]) k.box("wood", [x, 0.799, 0], [x + 0.035, 2, 0.36], color);
   k.box("wood", [-w - 0.03, 2.02, 0], [w + 0.03, 2.05, 0.43], shade(color, 1.1));
   k.box("wood", [-w - 0.015, 1.98, 0], [w + 0.015, 2.02, 0.4], shade(color, 0.9));
   for (const x of [-w + 0.02, w - 0.02]) turned(k, [x, 0.8, 0.385], 1.2, 0.05, shade(color, 1.1));
@@ -377,6 +386,6 @@ export function chinaCabinet(k: Kit, width: number, color: string) {
     }
   }
   // The doors' bars. The glass has gone out of them.
-  for (const x of [-w + 0.03, -0.02, w - 0.06]) k.box("wood", [x, 0.82, 0.345], [x + 0.03, 1.97, 0.365], color);
+  for (const x of [-w + 0.03, -0.02, w - 0.06]) k.box("wood", [x, 0.819, 0.345], [x + 0.03, 1.971, 0.365], color);
   for (const y of [0.82, 1.4, 1.94]) k.box("wood", [-w + 0.03, y, 0.347], [w - 0.03, y + 0.03, 0.363], color);
 }
