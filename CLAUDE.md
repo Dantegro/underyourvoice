@@ -51,3 +51,4 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
 - How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.
+- `devTools.ts` (goofy ghost, always-seen figure, no attacks, no jump scare sound) exists only on the dev server: main.ts makes it under `import.meta.env.DEV`, so a build leaves the module out, settings and all. Don't import it anywhere else, and keep what it needs from the game to small hooks.

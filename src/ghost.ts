@@ -2,7 +2,7 @@ import { Afar, planAfar, type AfarPlan } from "./afar";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
-import { ALL, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
+import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
 import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, type Guises } from "./guise";
@@ -395,6 +395,11 @@ export class Ghost {
   /** Right in front of them, or about to be. Nobody goes on reading then. */
   get isInTheirFace() {
     return this.manifested || this.glimpse instanceof Caught || this.search?.scareIn != null;
+  }
+
+  /** Its figure is out, for something it's doing. */
+  get hasFigure() {
+    return this.manifested || this.glimpse !== null;
   }
 
   get isWalkingAloud() {
@@ -923,7 +928,7 @@ export class Ghost {
   /** They've gone to hide, and it's there. */
   private isIn(spot: HideSpot) {
     const isCoat = spot.kind === "coats" && this.glimpse instanceof Guise && this.glimpse.thing.likeness.kind === "coat";
-    if ((this.waiting?.spot !== spot && !isCoat) || this.world.warnsOfScares || this.search) return false;
+    if ((this.waiting?.spot !== spot && !isCoat) || this.world.warnsOfScares || this.world.noAttacks || this.search) return false;
     this.glimpse?.stop?.();
     this.glimpse = null;
     this.waiting = null;
@@ -1257,10 +1262,14 @@ export class Ghost {
     const at = this.figure.root.position;
     at.copyFrom(this.position);
     // Outside its feet can't be seen, so its head is put at the height of the player's.
-    if (outsideOf) at.set(outsideOf.outside.x, AT_WINDOW, outsideOf.outside.z);
+    // Half of what it's grown is let down, so its head stays in the window.
+    if (outsideOf) at.set(outsideOf.outside.x, AT_WINDOW - (HEAD_HEIGHT * (AT_WINDOW_STATURE - 1)) / 2, outsideOf.outside.z);
     this.facePlayer();
     this.figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED);
-    if (!outsideOf) this.figure.stature = 0.96 + Math.random() * 0.15;
+    if (outsideOf) {
+      this.figure.stature = AT_WINDOW_STATURE;
+      this.figure.girth = AT_WINDOW_GIRTH;
+    } else this.figure.stature = 0.96 + Math.random() * 0.15;
     this.figure.show({ murk: !outsideOf, tail: outsideOf ? ALL : FROM_GROUND });
     this.figure.redEyes = this.seesRed();
     this.lightFigure();
@@ -1398,7 +1407,8 @@ export class Ghost {
 
   private rollShowsAgain() {
     const [min, max] = Math.random() < SOON_CHANCE ? SHOWS_AGAIN_SOON : SHOWS_AGAIN;
-    this.showsAgainAfter = min + Math.random() * (max - min);
+    // Turned up past what's designed for, testing, it's ready to be seen again that much sooner too.
+    this.showsAgainAfter = (min + Math.random() * (max - min)) / Math.max(1, this.world.visibility);
   }
 
   private perform(action: Action) {

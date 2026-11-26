@@ -21,6 +21,11 @@ when disptzcher says they got to take a call / go for a minute, they truely go o
 
 
 
+
+make dispacher breath be heard and use actual recordig of somehumans
+
+
+
 make it so that another variation of the ghost intentions is just be left alone so it prefers the dark and gets more angry if lights are turend on
 
 
@@ -37,3 +42,15 @@ make the model of the ghost for when ghost is in the corner of your eyes white /
 
 
 add it so that the the piano is also anotehr habit the ghost can learn from the plahyers
+
+
+fix the bug where u cant move out once u enter in the gap of the fridge, btu there should still be the gap so ghost can use that spot for peaking
+
+
+i feel like if ur running around a lot , ghost animations wouldn't trigger that much, make the ghost have more chance of doing more still animations across the hosue with more lenient strictness to whether the person woudl see it or not, since they are running so fast, the threrhsold sohuld then be dyncmally adjusted?
+
+
+work on the logic / AI of triggering ghost animations, and allow antiicpation mecanics where certin locations in the house with certain velcity speed the player is running that the ghost should increase in chance in triggeromg animations more since a lot of times the animations might not be showing too frequently because the player is constnatly moving around ,etc.
+
+
+the peak animation behind the closet should be imrpoved , only its upper body is visible when peeking , how far it peeks should still the same but then fill in the rest of the body that sticks out so its visible to the player

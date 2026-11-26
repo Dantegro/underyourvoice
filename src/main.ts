@@ -10,6 +10,7 @@ import { Claim } from "./claim";
 import { Clock, Flicker } from "./clock";
 import { controls } from "./controls";
 import { DebugOverlay } from "./debug";
+import { DevTools } from "./devTools";
 import { drawAgain, drawNow, drawSome } from "./drawn";
 import { buildDust } from "./dust";
 import { Door } from "./door";
@@ -143,6 +144,8 @@ world.guises = new Guises(world);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
 const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
 const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!) : null;
+// Only ever on the dev server: a build leaves all of it out.
+const devTools = import.meta.env.DEV ? new DevTools(world, ghost, figure) : null;
 const hints = new Hints(world, document.getElementById("hint")!);
 const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
 rollFromCase(7);
@@ -272,6 +275,7 @@ function simulate(dt: number) {
   weather.update(dt);
   movers.update(dt);
   ghost.update(dt);
+  devTools?.update();
   world.child?.update(dt);
   creaks.update(dt);
   world.pictures.update();
@@ -696,4 +700,4 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools });

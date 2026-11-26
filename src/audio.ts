@@ -122,6 +122,8 @@ export class GameAudio {
   readonly score: Score;
   /** It's still a night that crickets would sing in. */
   insects = true;
+  /** Testing: the ghost showing itself makes no sound of its own. */
+  stings = true;
   private crickets: GainNode;
   private spaces: Record<Space, ConvolverNode>;
   /** Makes sounds on a thread of its own. Null where that can't be had, and they're made here. */
@@ -828,6 +830,31 @@ export class GameAudio {
     this.play("rock", this.at(at), { strength: 0.04 + 0.96 * strength });
   }
 
+  /** A long falling moan that shakes as it goes. Not used yet: kept for when the game has a use for it. */
+  wail() {
+    const t = this.ctx.currentTime;
+    const lasts = 1.4;
+    const out = new GainNode(this.ctx, { gain: 0 });
+    out.gain.setValueAtTime(0, t).linearRampToValueAtTime(0.35, t + 0.05);
+    out.gain.setTargetAtTime(0, t + lasts * 0.6, 0.25);
+    out.connect(this.master);
+    out.connect(new GainNode(this.ctx, { gain: 0.6 })).connect(this.spaces.hall);
+    const shake = new OscillatorNode(this.ctx, { frequency: 7 + 3 * Math.random() });
+    const depth = new GainNode(this.ctx, { gain: 18 });
+    shake.connect(depth);
+    for (const [from, level] of [[330 + 60 * Math.random(), 0.6], [495, 0.2]]) {
+      const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: from });
+      osc.frequency.exponentialRampToValueAtTime(from * 0.35, t + lasts);
+      depth.connect(osc.frequency);
+      const soft = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1400 });
+      osc.connect(soft).connect(new GainNode(this.ctx, { gain: level })).connect(out);
+      osc.start(t);
+      osc.stop(t + lasts + 0.5);
+    }
+    shake.start(t);
+    shake.stop(t + lasts + 0.5);
+  }
+
   /** A blow, and somebody going down. */
   struck(at: Vector3) {
     this.play("struck", this.at(at));
@@ -978,6 +1005,7 @@ export class GameAudio {
 
   /** All of it at once, and then strings that take a while to let go. Never the same chord, and it goes up as often as down. */
   sting(volume = 1) {
+    if (!this.stings) return;
     const t = this.ctx.currentTime;
     const lasts = 2.8;
     // Bows bitten into, and let up.

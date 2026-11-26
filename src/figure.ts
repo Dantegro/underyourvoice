@@ -7,6 +7,9 @@ import { ShadowForm } from "./shadowForm";
 export { CROWN, HEAD_FORWARD, HEAD_HEIGHT } from "./bend";
 /** Its head is never quite straight. */
 export const CROOKED = 0.16;
+/** Outside a window it's bigger: a tenth taller, and broader than that, so that it's a big man and not a thin tall thing. */
+export const AT_WINDOW_STATURE = 1.1;
+export const AT_WINDOW_GIRTH = 1.14;
 /** Its head's never quite toward whoever it's looking at: how far off, and how far it hangs, in radians. */
 const ASKANCE = [0.12, 0.5];
 const HANGS = [0.02, 0.18];
@@ -71,6 +74,8 @@ export class Figure {
   private walked = 0;
   private stride = 0;
   private nextStep = 0;
+  /** Testing: a cartoon of itself. */
+  private goofy = false;
 
   constructor(
     private scene: Scene,
@@ -103,6 +108,7 @@ export class Figure {
       const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
       this.updateGaze(dt);
       this.updateWalk(dt);
+      if (this.goofy) this.form.jiggle(clock.time, this.stride);
     });
 
     this.murk = MeshBuilder.CreatePlane("figure-murk", { width: 1.9, height: 2.6 }, scene);
@@ -156,6 +162,7 @@ export class Figure {
     this.form.hasEyes = eyes;
     this.root.setEnabled(true);
     this.murk.setEnabled(murk);
+    this.form.setGoofy(this.goofy, tail[0] < 0.6);
     this.form.mat.setVector2("tail", new Vector2(...tail));
     this.gaze = 0;
     this.fade(1);
@@ -202,6 +209,7 @@ export class Figure {
     this.pose();
     this.reach(0, 0);
     this.stature = 1;
+    this.girth = 1;
     this.redEyes = false;
     // It comes back standing still.
     this.stride = this.walked = this.nextStep = 0;
@@ -212,6 +220,13 @@ export class Figure {
   fade(level: number) {
     this.form.mat.setFloat("fade", level);
     this.murk.visibility = level * MURK;
+    this.form.fadeGetup(level);
+  }
+
+  /** Testing: purple, in a party hat, with googly eyes. */
+  set isGoofy(on: boolean) {
+    this.goofy = on;
+    this.form.setGoofy(on);
   }
 
   /** How tall it is. 1 is about as tall as a person. */
@@ -221,6 +236,11 @@ export class Figure {
 
   set stature(size: number) {
     this.root.scaling.y = size * TALLER;
+  }
+
+  /** How broad and deep it is. 1 is ordinary. */
+  set girth(size: number) {
+    this.root.scaling.x = this.root.scaling.z = size;
   }
 
   /** How far each arm is held out in front of it, in radians. */

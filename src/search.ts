@@ -184,7 +184,8 @@ export class Search {
 
     const exposure = this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
     this.notice = Math.max(0, this.notice + (exposure - FORGETS) * dt);
-    if (this.notice >= 1) {
+    if (world.noAttacks) this.notice = Math.min(this.notice, 0.99);
+    else if (this.notice >= 1) {
       this.find();
       return true;
     }

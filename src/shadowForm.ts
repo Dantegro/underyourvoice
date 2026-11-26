@@ -1,5 +1,5 @@
-import { Color3, Effect, Mesh, ShaderMaterial, TransformNode, Vector3, Vector4, type Scene } from "./babylon";
-import { bendBody, buildBody, buildJoint, buildLimb, UNEVEN, type Bend, type Build, type Light, type Ring } from "./bend";
+import { Color3, Effect, Mesh, MeshBuilder, ShaderMaterial, StandardMaterial, TransformNode, Vector3, Vector4, type Scene } from "./babylon";
+import { bendBody, bent, buildBody, buildJoint, buildLimb, UNEVEN, type Bend, type Build, type Light, type Ring } from "./bend";
 
 /** A person, and nothing about them that's out of the ordinary but how little there is to see. Something hangs to the knee, and there are legs under that. */
 const RINGS: Ring[] = [
@@ -96,6 +96,8 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   // Height, how far from the middle, how big, and how much of a face there is.
   uniform vec4 features;
   uniform vec2 tail;
+  // Testing: a cartoon of itself, flat purple with a dark edge, and all of it there.
+  uniform float goofy;
   varying vec3 vPosition;
   varying vec3 vNormal;
   varying vec2 vUv;
@@ -143,6 +145,11 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     float size = max(features.z, 0.0011 * distance(eye, vPosition));
     float shines = blob(p, vec2(features.y, features.x), vec2(size)) + 0.8 * blob(p, vec2(-features.y, features.x - 0.005), vec2(size));
     shines = smoothstep(0.25, 0.9, shines) * front * low * fade * (1.0 - 0.4 * gaze);
+    // Goofy, only its colour changes: the same outline, coming apart and thinning out just as it would.
+    if (goofy > 0.5) {
+      shines = 0.0;
+      tone = vec3(0.16, 0.05, 0.42) * (0.55 + 0.45 * facing) * (0.85 + 0.3 * blotch);
+    }
     if (max(solid, shines) < 0.01) discard;
     gl_FragColor = vec4(max(tone, 0.0) + shine * shines, max(solid, min(1.0, shines * step(0.001, shine.r))));
   }`;
@@ -162,12 +169,21 @@ export class ShadowForm {
   private readonly body: Mesh;
   private shines = false;
   private brightness = 1;
+  /** Testing: what it wears when it's goofy, and where on its head each is, as `bent` has it. */
+  private readonly getup: Mesh[] = [];
+  private readonly onHead: { mesh: Mesh; y: number; across: number; ahead: number; forward: number; tip: number }[] = [];
+  private readonly pupils: Mesh[] = [];
+  private readonly gloves: Mesh[] = [];
+  private bendNow: Bend = { crane: 0, turn: 0, bow: 0 };
 
-  constructor(scene: Scene, parent: TransformNode) {
+  constructor(
+    private readonly scene: Scene,
+    parent: TransformNode,
+  ) {
     this.node = buildJoint(scene, Vector3.Zero(), parent);
     this.mat = new ShaderMaterial("shadowForm", scene, "shadowForm", {
       attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "eye", "time", "odd", "fade", "tail", "gaze", "firm", "alive", "lit", "grain", "shine", "features"],
+      uniforms: ["world", "viewProjection", "eye", "time", "odd", "fade", "tail", "gaze", "firm", "alive", "lit", "grain", "shine", "features", "goofy"],
       needAlphaBlending: true,
     });
     this.body = buildBody(scene, SHADOW, this.node, this.mat);
@@ -187,11 +203,92 @@ export class ShadowForm {
       limb(hip, leg, side, [[0.08, 0.96, 0, 0.07], [0.085, 0.82, 0.002, 0.086], [0.09, 0.6, 0.008, 0.07], [0.093, 0.46, 0.004, 0.056], [0.098, 0.3, -0.01, 0.055], [0.102, 0.1, -0.006, 0.042], [0.104, 0.02, 0.01, 0.046]]);
     }
     this.meshes.push(this.body);
+    this.mat.setFloat("goofy", 0);
     this.roll();
   }
 
   bend(bend: Bend) {
+    this.bendNow = bend;
     bendBody(this.body, SHADOW, bend);
+    this.placeHeadwear();
+  }
+
+  /** Testing: the cartoon version, and the getup with it. Gloves only where there's an arm to see. */
+  setGoofy(on: boolean, armsShow = true) {
+    // Only made if it's ever wanted, which in a build it never is.
+    if (on && this.getup.length === 0) this.dressUp(this.scene);
+    this.mat.setFloat("goofy", on ? 1 : 0);
+    for (const mesh of this.getup) mesh.setEnabled(on && (armsShow || !this.gloves.includes(mesh)));
+  }
+
+  /** Testing: the getup fades as the rest of it does. */
+  fadeGetup(level: number) {
+    for (const mesh of this.getup) if (mesh.visibility !== level) mesh.visibility = level;
+  }
+
+  /** Testing: its googly eyes roll about. */
+  jiggle(time: number, moving: number) {
+    this.pupils.forEach((pupil, i) => {
+      const wobble = 0.35 + moving;
+      pupil.position.x = 0.32 * Math.sin(time * (7 + i * 2.3) * wobble + i) * Math.min(1, wobble);
+      pupil.position.y = 0.32 * Math.cos(time * (5.5 + i * 1.7) * wobble + i * 2) * Math.min(1, wobble) - 0.1;
+    });
+  }
+
+  /** Googly eyes, a clown's nose, a party hat and white gloves, worn on top of what it already has: its outline stays its own. */
+  private dressUp(scene: Scene) {
+    const flat = (name: string, color: Color3) => {
+      const mat = new StandardMaterial(`goofy-${name}`, scene);
+      mat.diffuseColor = mat.specularColor = Color3.Black();
+      mat.emissiveColor = color;
+      mat.disableLighting = true;
+      return mat;
+    };
+    const white = flat("white", new Color3(0.5, 0.5, 0.5));
+    const black = flat("black", new Color3(0.003, 0.003, 0.003));
+    const red = flat("red", new Color3(0.5, 0.02, 0.02));
+    const yellow = flat("yellow", new Color3(0.5, 0.38, 0.02));
+    const wear = (mesh: Mesh, mat: StandardMaterial, parent: TransformNode) => {
+      mesh.material = mat;
+      mesh.parent = parent;
+      mesh.isPickable = false;
+      mesh.setEnabled(false);
+      this.getup.push(mesh);
+      this.meshes.push(mesh);
+      return mesh;
+    };
+    const head = (mesh: Mesh, mat: StandardMaterial, y: number, across: number, ahead: number, forward: number, tip = 0) => {
+      wear(mesh, mat, this.node);
+      this.onHead.push({ mesh, y, across, ahead, forward, tip });
+      return mesh;
+    };
+    for (const side of [-1, 1]) {
+      const eye = head(MeshBuilder.CreateSphere("goofy-eye", { diameter: 0.075, segments: 10 }, scene), white, 1.71, side * 0.042, 0.085, 0.08);
+      eye.scaling.z = 0.6;
+      const pupil = wear(MeshBuilder.CreateSphere("goofy-pupil", { diameter: 0.036, segments: 8 }, scene), black, eye);
+      pupil.position.z = 0.42;
+      pupil.scaling.z = 0.5;
+      this.pupils.push(pupil);
+    }
+    head(MeshBuilder.CreateSphere("goofy-nose", { diameter: 0.05, segments: 10 }, scene), red, 1.655, 0, 0.1, 0.084);
+    head(MeshBuilder.CreateCylinder("goofy-hat", { height: 0.24, diameterTop: 0, diameterBottom: 0.13, tessellation: 16 }, scene), yellow, 1.9, 0, 0, 0.07, 0.25);
+    head(MeshBuilder.CreateSphere("goofy-pompom", { diameter: 0.05, segments: 8 }, scene), red, 2.03, 0.03, 0, 0.07);
+    this.arms.forEach((arm, i) => {
+      const side = i === 0 ? -1 : 1;
+      const glove = wear(MeshBuilder.CreateSphere("goofy-glove", { diameter: 0.1, segments: 10 }, scene), white, arm);
+      glove.position.set(side * 0.188, 0.66, 0.096).subtractInPlace(arm.position);
+      glove.scaling.set(0.8, 1.1, 0.7);
+      this.gloves.push(glove);
+    });
+    this.placeHeadwear();
+  }
+
+  private placeHeadwear() {
+    const { turn, crane } = this.bendNow;
+    for (const { mesh, y, across, ahead, forward, tip } of this.onHead) {
+      mesh.position.copyFrom(bent(SHADOW, y, across, ahead, forward, this.bendNow));
+      mesh.rotation.set(0, turn, -crane * 0.9 - tip * 0.3);
+    }
   }
 
   roll() {

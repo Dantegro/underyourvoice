@@ -1,6 +1,6 @@
 import { Ray, Vector3 } from "./babylon";
 import { rightOf } from "./emerge";
-import { ALL, CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
+import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Glimpse } from "./glimpse";
 import type { Room, WindowSpec } from "./house";
 import { shuffled } from "./vary";
@@ -77,7 +77,7 @@ function leftOpen(world: World, ghost: Vector3) {
 /** Where its feet would be, out of sight, for its face to be in the gap under the raised sash. */
 function standing({ x, z, sill, top, inward }: WindowSpec, out: number, aside: number) {
   const eyes = sill + ((top - sill) / 2) * EYES_UP;
-  return new Vector3(x, eyes - EYES, z).subtractInPlace(inward.scale(out)).addInPlace(rightOf(inward).scale(aside));
+  return new Vector3(x, eyes - EYES * AT_WINDOW_STATURE, z).subtractInPlace(inward.scale(out)).addInPlace(rightOf(inward).scale(aside));
 }
 
 const within = (distance: number, [min, max]: number[]) => distance > min && distance < max;
@@ -161,6 +161,8 @@ export class Behind implements Glimpse {
     plan.window.openedByGhost = false;
     figure.face(world.player.position.subtract(plan.at));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED);
+    figure.stature = AT_WINDOW_STATURE;
+    figure.girth = AT_WINDOW_GIRTH;
     figure.show({ tail: ALL, firm: FIRM, still: true });
   }
 
@@ -196,7 +198,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
     const most = Math.min(clearFor(side), spec.width / 2 + PASS_BEYOND[1]);
     for (let reach = least; reach <= most; reach += PASS_STEP) {
       const p = point(side * reach);
-      if (!player.hasLineOfSight(up(p, p.y + HEAD_HEIGHT)) && !player.hasLineOfSight(up(p, 1.1))) return { side, reach, most, isHidden: true };
+      if (!player.hasLineOfSight(up(p, p.y + HEAD_HEIGHT * AT_WINDOW_STATURE)) && !player.hasLineOfSight(up(p, 1.1))) return { side, reach, most, isHidden: true };
     }
     return { side, reach: Math.min(least, most), most, isHidden: false };
   });
@@ -230,7 +232,8 @@ export class Pass implements Glimpse {
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
     figure.pose();
-    figure.stature = 0.96 + Math.random() * 0.1;
+    figure.stature = AT_WINDOW_STATURE * (0.96 + Math.random() * 0.1);
+    figure.girth = AT_WINDOW_GIRTH;
     figure.show({ tail: ALL, firm: FIRM });
   }
 
