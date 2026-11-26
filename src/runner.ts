@@ -1,5 +1,5 @@
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
-import { lightIn } from "./house";
+import { lightIn, type Room } from "./house";
 import type { World } from "./world";
 
 /** How fast its legs go, in radians a second, and how far they swing. */
@@ -19,6 +19,7 @@ export class Runner {
   private readonly legs: TransformNode[];
   private level = 0;
   private time = 0;
+  private litIn: Room | null = null;
 
   constructor(private world: World) {
     const { scene } = world;
@@ -96,6 +97,8 @@ export class Runner {
     this.legs[1].rotation.x = -swing;
     // Still lit by where it is while it fades, which may be past a doorway.
     const room = this.world.roomAt(this.root.position);
+    if (room === this.litIn) return;
+    this.litIn = room;
     for (const mesh of this.meshes) lightIn(room, this.world.rooms, mesh);
   }
 }

@@ -93,6 +93,8 @@ export class Hand {
 
   letGo() {
     const { notebook, player } = this.world;
+    // Told to stay, or read over, after it had already let go: it's only noted once.
+    if (this.isOver) return;
     this.isOver = true;
     notebook.addOnceOver({ text: vary("note let go", ["The hand let go", "They've let go of my coat", "There's nobody holding on any more"]), kind: "hand", room: player.room.name, weight: Infinity }, { after: 0.3 });
   }

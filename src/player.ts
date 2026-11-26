@@ -138,7 +138,11 @@ export class Player {
     flashlight.projectionTexture = beam;
     flashlight.projectionTextureLightNear = 0.05;
     flashlight.projectionTextureLightFar = 20;
-    scene.onBeforeRenderObservable.add(() => this.aimFlashlight(Math.min(0.1, scene.getEngine().getDeltaTime() / 1000)));
+    scene.onBeforeRenderObservable.add(() => {
+      // Babylon only works out `globalPosition` with the view, and the last view was drawn with the view's motion on it.
+      camera.getViewMatrix();
+      this.aimFlashlight(Math.min(0.1, scene.getEngine().getDeltaTime() / 1000));
+    });
     this.flicker = new Flicker(world.clock, () => this.applyFlashlight());
     this.applyFlashlight();
 
@@ -273,9 +277,12 @@ export class Player {
   throwHeld() {
     if (!this.held || this.world.finds.isReading) return;
     this.world.habits.threw(this.held);
-    this.held.mesh.position.copyFrom(this.holdPoint());
-    this.held.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+    const thrown = this.held;
     this.held = null;
+    thrown.mesh.position.copyFrom(this.holdPoint());
+    thrown.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+    // It goes with them as well, whatever it weighs.
+    thrown.velocity.addInPlace(this.pace);
   }
 
   /** On a surface they're looking at, or else let go of. */
@@ -326,7 +333,7 @@ export class Player {
     this.pace.copyFrom(at).subtractInPlace(this.wasAt ?? at).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
     // Put somewhere else, and not walked there.
     if (this.pace.length() > 8) this.pace.setAll(0);
-    this.wasAt = at.clone();
+    (this.wasAt ??= new Vector3()).copyFrom(at);
     audio.updateListener(this.camera);
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;

@@ -23,13 +23,15 @@ const HAPPENS: Record<Phase, number> = { lull: 0.1, build: 0.75, peak: 1.15 };
 const SHOWS: Record<Phase, number> = { lull: 0.09, build: 0.42, peak: 1.7 };
 /** Never quite nothing, once it's working against them. */
 const SHOWS_IN_LULL = 0.18;
+/** How drawn it is to where they are, by phase: off somewhere in a lull, and nearer as it builds, so what's heard comes closer. */
+const NEARS: Record<Phase, number> = { lull: 0.6, build: 1.6, peak: 1 };
 
 /** How many notes they've made before it'd show itself without having taken any notice of them, and how much it's put off by that. */
 const ENOUGH_NOTED = 2;
 const EARLY = 0.5;
 
 /** Done unseen, for somebody to come across. */
-const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "tie"]);
+const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
 const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass"]);
 
@@ -119,7 +121,8 @@ export class Rhythm {
     if (!this.hush) {
       if (now < this.searchAt || ghost.isShowing) return;
       if (!canSearchAgain(world) && !this.isDemanded) {
-        this.searchAt = Infinity;
+        // A long enough visit earns one more, so it asks again later.
+        this.searchAt = now + between(SEARCH_DUE[3]);
         return;
       }
       // No silence for something that couldn't come of it.
@@ -137,6 +140,11 @@ export class Rhythm {
     }
     ghost.agitation = Math.max(ghost.agitation, READY);
     ghost.tryTo("search");
+  }
+
+  /** How much likelier it is to go near them just now. */
+  get nears() {
+    return this.hush ? 1 : NEARS[this.phase];
   }
 
   /** There's to be nothing at all. */

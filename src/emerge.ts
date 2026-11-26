@@ -187,7 +187,6 @@ function besideSomething({ obstacles }: Room) {
   return new Vector3(between(minX, maxX), 0, end ? minZ - off : maxZ + off);
 }
 
-/** Behind something in a room, hidden by it from where the player is, with somewhere to look out from. */
 /** Through one of its windows with the curtain open. Cloth stops nothing else that looks. */
 function isThroughGlass({ player, windows }: World, room: Room, point: Vector3) {
   const from = player.position;
@@ -202,6 +201,7 @@ function isThroughGlass({ player, windows }: World, room: Room, point: Vector3) 
   });
 }
 
+/** Behind something in a room, hidden by it from where the player is, with somewhere to look out from. */
 export function planLurk(world: World, room: Room): EmergePlan | null {
   const { player, doors } = world;
   const isOutside = !world.isIndoors(player.position);

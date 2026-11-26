@@ -682,6 +682,25 @@ export function bareStep(floor: Floor) {
   return level(out);
 }
 
+/**
+ * The ghost's: the same bare foot, but let down as if it had all the time there is. No slap of skin, only weight arriving
+ * through the boards, which give under it a moment late. Now and then the sole drags a little before it's lifted. Enough
+ * of the skin is left, high and faint, that it can still be placed.
+ */
+export function unseenStep(floor: Floor) {
+  const f = FLOORS[floor];
+  const out = blank(0.95);
+  const by = blank(0.7);
+  const settles = rand(0.18, 0.3);
+  blow(by, 0, Math.max(0.012, f.contact * 4), rand(0.45, 0.7));
+  blow(by, settles, Math.max(0.02, f.contact * 6), 1);
+  add(out, ring(by, f.modes().map(([hz, fade, s]): Mode => [hz * 0.7, fade * 1.5, s])));
+  add(out, noise(0.07, 900, 3000, fadeOut(2.5, 0.2)), 0.005, 0.22);
+  if (Math.random() < 0.45) add(out, noise(rand(0.22, 0.4), 250, 1500, swell(1.2)), settles + 0.04, rand(0.1, 0.22));
+  if (Math.random() < 2.4 * f.creaks) boardCreak(out, settles + rand(0.04, 0.2), rand(0.25, 0.55));
+  return level(out);
+}
+
 // ---- Small things ----
 
 /** A wall switch going over. */
@@ -756,6 +775,34 @@ export function rock() {
   const wood = blank(0.4);
   blow(wood, 0, 0.01, 0.6);
   add(out, ring(wood, panel(rand(85, 110), 0.12)), rand(0.1, 0.2), 0.5);
+  return level(out);
+}
+
+/** The frame of the house giving a little as it cools: a dry tick in the wall, and sometimes another right after it. */
+export function timber() {
+  const out = blank(0.35);
+  const by = blank(0.35);
+  blow(by, 0, rand(0.0004, 0.0009), 1);
+  if (Math.random() < 0.35) blow(by, rand(0.03, 0.09), 0.0006, rand(0.3, 0.6));
+  add(out, ring(by, panel(rand(420, 700), 0.035)));
+  // The wall it's in.
+  add(out, ring(by, panel(rand(140, 200), 0.08)), 0, 0.45);
+  add(out, noise(0.008, 2000, 7000, fadeOut(2)), 0, 0.25);
+  return level(out);
+}
+
+/** A pane loose in its frame, shaken by a gust: the sash knocking, and the glass chattering in it. */
+export function paneRattle() {
+  const out = blank(1.3);
+  let from = 0.01;
+  for (let i = 0, count = 2 + Math.floor(rand(0, 3)); i < count && from < 0.95; i++) {
+    const strength = rand(0.5, 1) * (i ? 0.8 : 1);
+    const by = blank(0.3);
+    blow(by, 0, 0.003, strength);
+    add(out, ring(by, panel(rand(140, 190), 0.08)), from, 0.5);
+    shudder(out, from + 0.003, rand(0.06, 0.18), 0.3 * strength);
+    from += rand(0.09, 0.3);
+  }
   return level(out);
 }
 

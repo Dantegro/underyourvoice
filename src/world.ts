@@ -35,7 +35,6 @@ import type { Seep } from "./seep";
 import type { Statement } from "./statement";
 import type { Telephone } from "./telephone";
 import type { Testimony } from "./testimony";
-import type { Threads } from "./thread";
 import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
 import type { Weather } from "./weather";
@@ -108,7 +107,6 @@ export class World {
   reading!: Reading;
   telephone!: Telephone;
   keepsakes!: Keepsakes;
-  threads!: Threads;
   recorder!: Recorder;
   camera!: FlashCamera;
   calling!: Calling;

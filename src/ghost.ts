@@ -102,7 +102,7 @@ export const TEMPERAMENTS: Temperament[] = [
 ];
 
 /** Things it does to the player, who'd know whether they happened. */
-const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "tie", "parrot", "snap"]);
+const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "parrot", "snap"]);
 
 /** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
 const HEARS_HEART = 8;
@@ -122,6 +122,8 @@ const WANTS_BADLY = 0.01;
 /** Seconds of being kept from it, or given it, for that to sink in. */
 const SINKS_IN = 45;
 export const STEP_LENGTH = 0.7;
+/** The share of its steps on a walk that aren't heard. */
+const MISSED_STEP = 0.18;
 const MAX_REFUSALS = 2;
 /** And once it has hold of them, though then only while they're frightened. */
 const MAX_REFUSALS_HELD = 4;
@@ -205,7 +207,6 @@ const TOO_NEAR = 2.8;
 const TOO_NEAR_WINDOW = 1.4;
 /** How high off the floor it stands outside a window. */
 const AT_WINDOW = 0.22;
-/** Rooms long enough for it to stand at the far end of with the player in them. */
 /** Seconds of a steady look before the lights near it start to fail, and of darkness as it goes. */
 const STEADY_LOOK = 0.16;
 const GONE_DARK = 0.45;
@@ -217,6 +218,14 @@ const CHANCES_AT_ONCE = 2;
 const SHOWS_AGAIN = [16, 38];
 const SHOWS_AGAIN_SOON = [4, 9];
 const SOON_CHANCE = 0.18;
+/**
+ * After nothing but a shadow, while something builds or peaks, how soon something worse may follow: usually, and now and
+ * then right away. Another shadow still waits the whole while, since two alike in a row felt wrong and a third is a stain.
+ */
+const WORSE_AFTER_SHADOW = [6, 16];
+const WORSE_AT_ONCE = [1, 4];
+const WORSE_AT_ONCE_CHANCE = 0.25;
+const SHADOWS = new Set<ActionName>(["shadow", "corner"]);
 /** How much likelier it is to be seen, and sooner again, on top of the player's setting. */
 const SEEN_MORE = 1.1;
 /** Once it's curious about them, how much more it's drawn to a room they're on their way to, by stage of the hold. */
@@ -229,6 +238,9 @@ const AHEAD_FACING = 0.5;
 const MISTAKES_FROM = 0.35;
 const MISTAKE_CHANCE = 0.035;
 const MISTAKES_APART = 40;
+
+/** Reused each frame it walks. */
+const TO_NEXT = new Vector3();
 
 /**
  * A ghost that lives in the house. It always has a real position and only acts on things near it.
@@ -271,6 +283,8 @@ export class Ghost {
   private stepped = 0;
   /** It took a step out loud this frame. */
   isStepping = false;
+  /** How many more of its steps are heard on this walk, before they just stop and it goes on unheard. */
+  stepsLeft = Infinity;
   private dwell = 5;
   private nextDecision = 0;
   /** What it's about to do, once the player has had their warning. */
@@ -279,6 +293,9 @@ export class Ghost {
   /** When there was last any of it to see, its shadow included, and how long until there can be again. */
   private lastShown = -Infinity;
   private showsAgainAfter = 0;
+  /** All there was of it last time was its shadow, and how long until something worse can follow that. */
+  private onlyShadow = false;
+  private worseAfter = 0;
   private wasShowing = false;
   private seenFor = 0;
   private glimpsedFor = 0;
@@ -439,7 +456,10 @@ export class Ghost {
     if (showing && !this.wasShowing) {
       this.rollShowsAgain();
       this.rhythm.shown();
+      this.onlyShadow = true;
     }
+    // Their own nerves' shadows aren't counted in showing, so this is only ever its own.
+    if (this.manifested || this.glimpse !== null) this.onlyShadow = false;
     if (showing) this.lastShown = clock.time;
     this.wasShowing = showing;
     this.updateShade(dt);
@@ -454,7 +474,10 @@ export class Ghost {
       return;
     }
     // It only listens.
-    if (this.world.reading.isOn || this.world.reading.isDone) return;
+    if (this.world.reading.isOn || this.world.reading.isDone) {
+      this.isStepping = false;
+      return;
+    }
     // It holds still while the player is being warned.
     if (this.pending) this.updatePending(this.pending);
     else this.move(dt);
@@ -580,6 +603,7 @@ export class Ghost {
     if (this.goingOut) return;
     this.path = this.route(room);
     this.audible = audible;
+    this.stepsLeft = Infinity;
     this.stepped = 0;
   }
 
@@ -587,6 +611,7 @@ export class Ghost {
   creepTo(room: Room, at: Vector3, audible = false) {
     this.path = [...this.route(room).slice(0, -1), at.clone()];
     this.audible = audible;
+    this.stepsLeft = Infinity;
     this.stepped = 0;
   }
 
@@ -604,6 +629,8 @@ export class Ghost {
     this.lure = this.hand = this.waiting = null;
     this.path = [...this.route(this.world.house.rooms.hallway).slice(0, -1), ...by.map((p) => p.clone())];
     this.audible = true;
+    // Every step of it is heard, whatever walk it was on before.
+    this.stepsLeft = Infinity;
     this.stepped = 0;
   }
 
@@ -672,9 +699,13 @@ export class Ghost {
       w *= this.world.keepsakes.draw(room);
       if (room === this.world.player.room) w *= drawToThem(this);
       const { player } = this.world;
-      const beside = links.filter((l) => l.rooms.includes(room) && l.rooms.includes(player.room));
+      // Their own room is touched by all of its doorways, but isn't next to itself.
+      const beside = room === player.room ? [] : links.filter((l) => l.rooms.includes(room) && l.rooms.includes(player.room));
+      // In a lull it keeps off, and as something builds it comes closer, so that what's heard comes nearer before anything's seen.
+      const { nears } = this.rhythm;
+      if (room === player.room) w *= Math.min(1, nears);
       if (beside.length > 0) {
-        w *= NEXT_DOOR;
+        w *= NEXT_DOOR * nears;
         // Curious, it goes where they're going.
         if (beside.some((l) => player.isFacing(l.point, AHEAD_FACING))) w *= AHEAD[this.world.hold.stage];
       } else if (room !== this.favorite && room !== this.world.player.room) w *= FAR_OFF;
@@ -721,7 +752,12 @@ export class Ghost {
   /** Long enough since it last did this, and since it was last seen if it would be. */
   private isReady({ name, visible }: Action) {
     const now = this.world.clock.time;
-    return now >= (this.readyAt.get(name) ?? 0) && (!visible || now >= this.lastShown + this.showsAgainAfter);
+    if (now < (this.readyAt.get(name) ?? 0)) return false;
+    if (!visible) return true;
+    // A shadow can be the first of it, with what cast it close behind.
+    const { name: phase } = this.rhythm;
+    const worse = this.onlyShadow && !SHADOWS.has(name) && (phase === "build" || phase === "peak");
+    return now >= this.lastShown + (worse ? this.worseAfter : this.showsAgainAfter);
   }
 
   /** Half showing itself depends on where the player happens to be looking, so it's taken when the moment comes. */
@@ -1040,6 +1076,8 @@ export class Ghost {
     this.lightFigure();
     this.path = [];
     this.audible = false;
+    // Its last step isn't still being heard while it's seen.
+    this.isStepping = false;
   }
 
   /** No sting. It's only written down if the player got a clear look. */
@@ -1258,6 +1296,7 @@ export class Ghost {
     this.stirs = 0;
     this.hasStirred = false;
     this.path = [];
+    this.isStepping = false;
     this.backTurned = !outsideOf && Math.random() < BACK_TURNED_CHANCE;
     const at = this.figure.root.position;
     at.copyFrom(this.position);
@@ -1313,7 +1352,8 @@ export class Ghost {
     this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
     if (this.search) return this.search.hear(at, heard);
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
-    if (this.isShowing || this.lure || this.goingOut || Math.random() > heard * 1.5) return;
+    // Lying in wait where they hide, it keeps still for them, whatever it hears.
+    if (this.isShowing || this.lure || this.goingOut || this.waiting || Math.random() > heard * 1.5) return;
     const room = this.world.roomAt(at);
     if (this.temperament.approach >= 1) this.walkTo(room);
     else if (room === this.room) this.walkTo(this.pickDestination());
@@ -1335,10 +1375,10 @@ export class Ghost {
 
     let left = this.temperament.speed * (1 + this.agitation * 0.5) * dt;
     while (left > 0 && this.path.length > 0) {
-      const toNext = this.path[0].subtract(this.position);
+      const toNext = this.path[0].subtractToRef(this.position, TO_NEXT);
       const distance = toNext.length();
       if (distance > left) {
-        this.position.addInPlace(toNext.scale(left / distance));
+        this.position.addInPlace(toNext.scaleInPlace(left / distance));
         this.stepped += left;
         break;
       }
@@ -1349,8 +1389,10 @@ export class Ghost {
     }
     if (this.stepped >= STEP_LENGTH) {
       this.stepped = 0;
-      this.isStepping = this.audible;
-      if (this.audible) this.world.audio.ghostStep(this.position);
+      // Now and then one isn't heard, as if it had stopped, though it hasn't. Never while it's looking for them: those are how it's known.
+      this.isStepping = this.audible && (!!this.search || Math.random() > MISSED_STEP);
+      if (this.isStepping) this.world.audio.ghostStep(this.position);
+      if (this.audible && --this.stepsLeft <= 0) this.audible = false;
     }
     if (!this.isMoving) {
       this.audible = false;
@@ -1409,6 +1451,8 @@ export class Ghost {
     const [min, max] = Math.random() < SOON_CHANCE ? SHOWS_AGAIN_SOON : SHOWS_AGAIN;
     // Turned up past what's designed for, testing, it's ready to be seen again that much sooner too.
     this.showsAgainAfter = (min + Math.random() * (max - min)) / Math.max(1, this.world.visibility);
+    const [least, most] = Math.random() < WORSE_AT_ONCE_CHANCE ? WORSE_AT_ONCE : WORSE_AFTER_SHADOW;
+    this.worseAfter = Math.min(this.showsAgainAfter, (least + Math.random() * (most - least)) / Math.max(1, this.world.visibility));
   }
 
   private perform(action: Action) {

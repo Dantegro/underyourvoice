@@ -227,6 +227,9 @@ const HEARD_FROM = 0.75;
 /** Breaks what breaks, in metres a second. */
 const BREAKS = 4.3;
 const SHARDS = 16;
+/** How hard a knock has to be to set the room's lamp swinging, in kilogram metres a second, and how far it swings for each. A ball never does. */
+const SHAKES_FROM = 2.5;
+const SHAKES = 0.025;
 /** Faster than this, something that rolls can be heard rolling, and how far it turns between one sound of it and the next. */
 const ROLLS_FROM = 2.5;
 const ROLL_STEP = 1.7;
@@ -317,6 +320,7 @@ function isSwept(world: World, p: Vector3, r: number, dt: number) {
 class Shard {
   private body: Body;
   private resting = false;
+  private litIn: Room | null | undefined = undefined;
 
   constructor(
     private world: World,
@@ -339,7 +343,11 @@ class Shard {
     if (this.resting) return;
     const { body, mesh, world } = this;
     this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(world, body, dt)));
-    lightIn(world.isIndoors(mesh.position) ? world.roomAt(mesh.position) : null, world.rooms, mesh);
+    const room = world.isIndoors(mesh.position) ? world.roomAt(mesh.position) : null;
+    if (room !== this.litIn) {
+      this.litIn = room;
+      lightIn(room, world.rooms, mesh);
+    }
     if (mesh.position.y < -2) {
       this.resting = true;
       mesh.setEnabled(false);
@@ -359,6 +367,8 @@ export class Item implements Interactable {
   private readonly kind: Kind;
   private shards: Shard[] = [];
   private lastRoom: Room | null = null;
+  /** The room whose lamp it's lit by, once that's been seen to. */
+  private litIn: Room | null | undefined = undefined;
   private nextKnock = 0;
   private rolled = 0;
   /** Where the hand was, and how fast it's going, while it's carried. */
@@ -590,7 +600,8 @@ export class Item implements Interactable {
     if (this.kind.breaks && speed > BREAKS) return this.shatter(this.kind.breaks);
     if (world.clock.time < this.nextKnock || speed < HEARD_FROM) return;
     this.nextKnock = world.clock.time + KNOCK_GAP;
-    if (speed > 3) this.room?.sway(0.025 * speed);
+    const blow = speed * this.kind.mass;
+    if (blow > SHAKES_FROM) this.room?.sway(SHAKES * blow);
     world.audio.impact(mesh.position, Math.min(1, speed / 6), this.material, this.kind.mass);
     if (this.thrownByPlayer) world.makeNoise(mesh.position, Math.min(0.8, speed / 6));
   }
@@ -625,8 +636,12 @@ export class Item implements Interactable {
     this.updateLighting();
   }
 
+  /** Only when it changes rooms: it's asked every frame something moves, of every room's list of what it lights. */
   private updateLighting() {
-    lightIn(this.room, this.world.rooms, this.mesh);
+    const { room } = this;
+    if (room === this.litIn) return;
+    this.litIn = room;
+    lightIn(room, this.world.rooms, this.mesh);
   }
 
   /** Null outdoors. Between rooms it's still in the last one: changing costs a moment, and a doorway would cost two. */
@@ -641,6 +656,7 @@ export class Item implements Interactable {
   /** Starts on the shader it needs outdoors, or it would take a moment when it's first thrown out of a window. */
   prepare() {
     lightIn(null, this.world.rooms, this.mesh);
+    this.litIn = null;
     this.mesh.isReady(true);
     this.updateLighting();
   }

@@ -29,6 +29,7 @@ export function buildOutside(scene: Scene, outline: Outline) {
   ground.material = grass;
   ground.receiveShadows = true;
   ground.isPickable = false;
+  ground.freezeWorldMatrix();
 
   // What the player walks on: flat and level with the floors, so there are no steps to climb. Gravity pulls by the
   // frame, so at high frame rates it undoes any climb, even up a ramp. `Player.followGround` moves the view instead.
@@ -37,6 +38,7 @@ export function buildOutside(scene: Scene, outline: Outline) {
   footing.isVisible = false;
   footing.isPickable = false;
   footing.checkCollisions = true;
+  footing.freezeWorldMatrix();
 
   for (const [x, z, width, depth] of [
     [YARD_X, 0, 1, 2 * YARD_Z],
@@ -49,6 +51,7 @@ export function buildOutside(scene: Scene, outline: Outline) {
     edge.isVisible = false;
     edge.isPickable = false;
     edge.checkCollisions = true;
+    edge.freezeWorldMatrix();
   }
 
   buildPlants(scene, CENTER, outline);

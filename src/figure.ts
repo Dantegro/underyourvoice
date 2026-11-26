@@ -73,7 +73,10 @@ export class Figure {
   private hangs = 0.1;
   /** How far its arms are held out. */
   private held = [0, 0];
+  /** Where it was last frame. Null when it's only just come. */
   private was: Vector3 | null = null;
+  private readonly last = new Vector3();
+  private readonly ahead = new Vector3();
   private walked = 0;
   private stride = 0;
   private nextStep = 0;
@@ -184,6 +187,7 @@ export class Figure {
 
   /** How far its eyes are open, 0..1. */
   set eyesOpen(level: number) {
+    if (level === this.open) return;
     this.open = level;
     this.lightEyes();
   }
@@ -253,7 +257,9 @@ export class Figure {
   }
 
   private applyArms() {
-    this.form.arms.forEach((arm, i) => (arm.rotation.x = -this.held[i]));
+    this.form.arms.forEach((arm, i) => {
+      if (arm.rotation.x !== -this.held[i]) arm.rotation.x = -this.held[i];
+    });
   }
 
   /** Turns to face along a horizontal direction. */
@@ -301,7 +307,8 @@ export class Figure {
     if (!camera) return;
     const toHead = this.head.subtractInPlace(camera.globalPosition);
     const distance = toHead.length();
-    const dot = Vector3.Dot(camera.getForwardRay().direction, toHead.normalize());
+    camera.getDirectionToRef(Vector3.LeftHandedForwardReadOnly, this.ahead);
+    const dot = Vector3.Dot(this.ahead, toHead.normalize());
     const t = Math.min(1, Math.max(0, (dot - COMES_APART) / (APART - COMES_APART)));
     const target = t * t * (3 - 2 * t) * Math.max(LEAST_APART, Math.min(1, 1 - (distance - FAR_FROM) / FAR_OVER)) * (this.isStill ? 0 : 1 - this.firm);
     this.gaze += (target - this.gaze) * (1 - Math.exp(-dt * (target > this.gaze ? DISSOLVES : GATHERS)));
@@ -312,7 +319,7 @@ export class Figure {
     const { position } = this.root;
     const went = this.was ? Math.hypot(position.x - this.was.x, position.z - this.was.z) : 0;
     const isMoved = went > MOVED * dt;
-    this.was = position.clone();
+    this.was = this.last.copyFrom(position);
     if (!isMoved) this.walked += went;
     const speed = isMoved ? 0 : went / Math.max(0.001, dt);
     this.stride += (Math.min(1, speed / FULL_STRIDE) - this.stride) * (1 - Math.exp(-dt * 7));

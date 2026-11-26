@@ -56,7 +56,7 @@ export class ViewMotion {
     const step = (this.walked / STRIDE) * Math.PI;
     const run = Math.min(1.5, this.pace / FULL_SPEED);
     const breath = Math.sin(time * (1.5 + 1.6 * fear)) * (0.5 + 0.9 * fear);
-    const unsteady = lens.shake * (0.0011 + 0.00306 * fear + 0.0016 * run);
+    const unsteady = lens.shake * (0.0011 + 0.002907 * fear + 0.0016 * run);
     const wander = (a: number, b: number, c: number) => Math.sin(time * a) + 0.6 * Math.sin(time * b + 1.3) + 0.35 * Math.sin(time * c + 4.1);
 
     const aside = Math.cos(step) * 0.016 * run * size;
@@ -79,14 +79,16 @@ export class ViewMotion {
 
   private measure(dt: number) {
     const { camera } = this;
-    const moved = camera.position.subtract(this.last);
+    let [x, z] = [camera.position.x - this.last.x, camera.position.z - this.last.z];
     this.last.copyFrom(camera.position);
+    // Put somewhere else, or slid into a place to hide: neither is walked.
+    if (Math.hypot(x, z) > 1 || this.world.player.hiding) x = z = 0;
     const yaw = camera.rotation.y;
     let turned = yaw - this.lastYaw;
     this.lastYaw = yaw;
     if (Math.abs(turned) > 1) turned = 0;
-    const speed = Math.min(8, Math.hypot(moved.x, moved.z) / dt);
-    const sideways = (moved.x * Math.cos(yaw) - moved.z * Math.sin(yaw)) / dt / FULL_SPEED;
+    const speed = Math.min(8, Math.hypot(x, z) / dt);
+    const sideways = (x * Math.cos(yaw) - z * Math.sin(yaw)) / dt / FULL_SPEED;
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
     this.pace += (speed - this.pace) * ease(7);
     this.walked += speed * dt;

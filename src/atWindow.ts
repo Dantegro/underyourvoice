@@ -1,3 +1,4 @@
+import { firstMet } from "./acoustics";
 import { Ray, Vector3 } from "./babylon";
 import { rightOf } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
@@ -190,7 +191,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
   const up = (p: Vector3, height: number) => new Vector3(p.x, height, p.z);
   /** How far it can go that way before the house, or anything else, is in the way. */
   const clearFor = (side: number) => {
-    const hit = world.scene.pickWithRay(new Ray(up(point(0), 1), along.scale(side), 6), (m) => m.checkCollisions);
+    const hit = firstMet(new Ray(up(point(0), 1), along.scale(side), 6), world.solid, (m) => m.checkCollisions);
     return (hit?.hit ? hit.distance : 6) - PASS_ROOM;
   };
   const ends = [-1, 1].map((side) => {

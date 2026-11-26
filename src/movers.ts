@@ -145,13 +145,16 @@ class Swing extends Rocker {
   override update(dt: number) {
     const { off, going, rate, root } = this;
     const before = off.y;
+    // Its seat can't get further than this from under the bough, so nobody further off is near it.
+    const p = this.player.position;
+    const isNear = Math.hypot(p.x - root.position.x, p.z - root.position.z) < FURTHEST.y + SEAT.x + BODY + 0.2;
     for (let left = dt; left > 1e-6; left -= SWING_STEP) {
       const step = Math.min(left, SWING_STEP);
       going.subtractInPlace(off.scale(rate ** 2 * step)).scaleInPlace(Math.exp((-2 * step) / this.kind.settles));
       off.addInPlace(going.scale(step));
-      this.meetPlayer();
+      this.meetPlayer(isNear);
     }
-    const touch = this.touching();
+    const touch = isNear ? this.touching() : null;
     if (touch) this.player.push(this.outward(touch.normal).scaleInPlace(touch.depth * STOPS_THEM));
     this.swing = Math.hypot(off.length(), going.length() / rate) / ROPE;
     if (this.swing < STILL) {
@@ -171,9 +174,9 @@ class Swing extends Rocker {
   }
 
   /** It gives way to them, as fast as they're going. */
-  private meetPlayer() {
+  private meetPlayer(isNear: boolean) {
     const { off, going } = this;
-    const touch = this.touching();
+    const touch = isNear ? this.touching() : null;
     if (touch) {
       const { normal, depth } = touch;
       off.subtractInPlace(normal.scale(depth));

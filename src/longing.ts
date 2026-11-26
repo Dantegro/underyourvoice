@@ -16,6 +16,8 @@ const EASES = 0.3;
 const HUSHES = 3;
 /** How near it has to be for any of it to be about them. */
 const WITHIN = 11;
+/** Seconds between tries at its own way, while the moment for it hasn't come. Working that out can take a look around. */
+const TRIES_EVERY = 0.5;
 
 const OWN_WAY: Record<Happening, ActionName> = { fire: "flare", drowned: "drip", "shut away": "shut in", vanished: "beckon", killed: "fall", left: "latch" };
 
@@ -35,6 +37,7 @@ export class Longing {
   private denied = 0;
   private easedAt = -Infinity;
   private deniedAt = -Infinity;
+  private nextTry = 0;
 
   constructor(
     private world: World,
@@ -49,7 +52,9 @@ export class Longing {
     this.given = denied <= GIVEN && ghost.playerDistance < WITHIN ? this.given + dt : 0;
     this.denied = denied >= DENIED ? this.denied + dt : Math.max(0, this.denied - dt);
     if (this.given > GIVEN_FOR && now > this.easedAt + GIVEN_AGAIN && world.hold.stage > 0) this.ease();
-    else if (this.denied > DENIED_FOR && now > this.deniedAt + DENIED_AGAIN && ghost.tryTo(OWN_WAY[world.past.happening])) {
+    else if (this.denied > DENIED_FOR && now > this.deniedAt + DENIED_AGAIN && now >= this.nextTry) {
+      this.nextTry = now + TRIES_EVERY;
+      if (!ghost.tryTo(OWN_WAY[world.past.happening])) return;
       this.deniedAt = now;
       this.denied = 0;
     }

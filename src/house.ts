@@ -268,7 +268,7 @@ export class Room {
     const lean = this.swing * Math.sin(this.swingTime * SWAY_SPEED);
     const [x, z] = [Math.sin(lean) * Math.cos(this.swingAlong), Math.sin(lean) * Math.sin(this.swingAlong)];
     this.hook.rotation.set(-z, 0, x);
-    this.light.position = this.hook.position.add(new Vector3(x * HANGS, -Math.cos(lean) * HANGS, z * HANGS));
+    this.light.position.copyFrom(this.hook.position).addInPlaceFromFloats(x * HANGS, -Math.cos(lean) * HANGS, z * HANGS);
   }
 
   /** By default room edges meet in the middle of their shared wall, so doorways belong to one side or the other. */
@@ -486,7 +486,10 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     box(name, from, to).visibility = 0;
     if (to[1] >= CLIMBABLE) return;
     // Stops the player alone: things still land on what's really there, and it isn't in the way of seeing or reaching.
-    const barrier = box(BARRIER, [from[0], 0, from[2]], [to[0], CLIMBABLE, to[2]]);
+    barrierBox([from[0], 0, from[2]], [to[0], CLIMBABLE, to[2]]);
+  };
+  const barrierBox = (from: Vec, to: Vec) => {
+    const barrier = box(BARRIER, from, to);
     solids.pop();
     barrier.visibility = 0;
     barrier.isPickable = false;
@@ -495,6 +498,8 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const kits = new Map<Room, Kit>();
   for (const room of Object.values(rooms)) {
     const addSolid = (name: string, from: Vec, to: Vec) => {
+      // Keeps the player out of a space the ghost still uses, so it's no obstacle to anything else.
+      if (name === BARRIER) return barrierBox(from, to);
       hiddenBox(name, from, to);
       room.obstacles.push({ minX: from[0], maxX: to[0], minZ: from[2], maxZ: to[2] });
     };

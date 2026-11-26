@@ -13,6 +13,12 @@ const NEXT_DOOR = 0.7;
 /** How many little feet, and seconds between them. */
 const SCURRIES = [5, 9];
 const SCURRY_GAP = 0.085;
+/** How many ticks as the frame cools, and seconds between them. */
+const TICKS = [2, 4];
+const TICK_GAP = [0.5, 2.4];
+/** Wind enough to shake a pane loose in its frame, and how often it's that when it is. */
+const GUSTY = 0.45;
+const RATTLES = 0.4;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
@@ -41,16 +47,30 @@ export class Settling {
   }
 
   private settle(room: Room) {
-    const { audio, clock } = this.world;
+    const { audio, clock, weather, windows } = this.world;
     const p = room.randomPoint();
+    // Its windows, if the wind's at them: shut, or there's nothing to hold the pane against.
+    const panes = weather.wind > GUSTY ? windows.filter((w) => w.spec.room === room && w.gap < 0.02) : [];
+    if (panes.length > 0 && Math.random() < RATTLES) {
+      const at = panes[Math.floor(Math.random() * panes.length)].center.clone();
+      audio.paneRattle(at);
+      if (Math.random() < 0.5) clock.after(1.2 + 1.5 * Math.random(), () => audio.paneRattle(at));
+      return { at, text: vary("note pane", ["A window rattled in the wind", "The wind shook a window, somewhere", "Glass rattling in a frame. The wind, I think"]) };
+    }
     const roll = Math.random();
-    if (roll < 0.4) {
+    if (roll < 0.22) {
+      // In a wall, as the night cools it.
+      const at = new Vector3(Math.random() < 0.5 ? room.minX + 0.12 : room.maxX - 0.12, between([0.8, 2.3]), p.z);
+      for (let i = 0, count = Math.round(between(TICKS)), wait = 0; i < count; i++, wait += between(TICK_GAP)) clock.after(wait, () => audio.timber(at));
+      return { at, text: vary("note tick", ["Something ticked in the walls", "The walls are ticking, like something cooling", "A tick in the wall. Then another"]) };
+    }
+    if (roll < 0.52) {
       const at = new Vector3(p.x, 0.1, p.z);
       audio.rock(at, 0.5);
       if (Math.random() < 0.4) clock.after(0.7, () => audio.rock(at, 0.25));
       return { at, text: vary("note creak", ["A board creaked, in another room", "The house creaked", "Something creaked. It might be the boards"]) };
     }
-    if (roll < 0.7) {
+    if (roll < 0.76) {
       const at = new Vector3(room.minX + 0.15, 0.6, p.z);
       audio.pipes(at);
       return { at, text: vary("note pipe", ["A pipe knocked", "Something knocked, in the pipes", "The pipes moved"]) };

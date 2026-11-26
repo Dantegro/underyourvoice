@@ -142,6 +142,8 @@ export class Controls {
       if (down) this.onPress.notifyObservers({ control: "choose", down, index: Number(digit[1]) - 1 });
       return;
     }
+    // With Ctrl it's the browser's, such as Ctrl+F to find: not the flashlight as well.
+    if (control && down && (e.ctrlKey || e.metaKey)) return;
     if (control) this.press(control, down);
   }
 

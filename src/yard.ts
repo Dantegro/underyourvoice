@@ -203,6 +203,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     mesh.material = bark;
     mesh.isPickable = false;
     mesh.thinInstanceAdd(places);
+    mesh.freezeWorldMatrix();
   }
 
   const blades = new StandardMaterial("blades", scene);
@@ -232,6 +233,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     places.push(Matrix.Compose(new Vector3(size, size * rand(0.7, 1.4), size), Quaternion.RotationYawPitchRoll(rand(0, 6.3), 0, 0), new Vector3(x, GROUND, z)));
   }
   tuft.thinInstanceAdd(places);
+  tuft.freezeWorldMatrix();
 }
 
 function fir(scene: Scene) {

@@ -47,6 +47,23 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const up = (semitones: number) => 2 ** (semitones / 12);
 
+const aimed = new WeakMap<AudioParam, { value: number; smoothing: number }>();
+/**
+ * Eases `param` toward `value`, or sets it at once with no `smoothing`. Asked every frame for the same, it's left alone: the
+ * curve would be no different, and each time is one more on the param's timeline. Only for what nothing else sets.
+ */
+export function aim(ctx: BaseAudioContext, param: AudioParam, value: number, smoothing: number) {
+  // It would throw, every frame from then on.
+  if (!Number.isFinite(value)) return;
+  const last = aimed.get(param);
+  if (last && last.value === value && last.smoothing === smoothing) return;
+  if (smoothing > 0) param.setTargetAtTime(value, ctx.currentTime, smoothing);
+  else param.value = value;
+  if (!last) return void aimed.set(param, { value, smoothing });
+  last.value = value;
+  last.smoothing = smoothing;
+}
+
 interface Voice {
   oscillators: OscillatorNode[];
   bow: BiquadFilterNode;
@@ -96,19 +113,21 @@ export class Score {
 
   /** Player setting, 0 to 1. */
   set volume(level: number) {
-    this.output.gain.value = LEVEL * level * level;
+    aim(this.ctx, this.output.gain, LEVEL * level * level, 0.02);
   }
 
   update({ hold, stage, fear, indoors, isListening, released }: Mood) {
-    const t = this.ctx.currentTime;
-    this.duck.gain.setTargetAtTime(isListening ? DUCKED : 1, t, isListening ? 0.6 : 3);
-    this.dread.gain.setTargetAtTime(released ? 0 : 0.02 * fear * fear, t, fear > 0.5 ? 1.2 : 3);
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    aim(ctx, this.duck.gain, isListening ? DUCKED : 1, isListening ? 0.6 : 3);
+    aim(ctx, this.dread.gain, released ? 0 : 0.02 * fear * fear, fear > 0.5 ? 1.2 : 3);
     // Once it's at rest the chord goes, slowly, and leaves the morning.
     const loud = released ? 0 : indoors ? 0.6 + 0.55 * hold : 0.4;
-    this.voices.forEach(({ level, pressure }, i) => {
-      level.gain.setTargetAtTime((i === 0 ? 0.07 : 0.05) * loud, t, released ? 5 : 4);
-      pressure.gain.setTargetAtTime(1 + PRESSES * fear, t, fear > 0.5 ? 1 : 3);
-    });
+    for (let i = 0; i < this.voices.length; i++) {
+      const { level, pressure } = this.voices[i];
+      aim(ctx, level.gain, (i === 0 ? 0.07 : 0.05) * loud, released ? 5 : 4);
+      aim(ctx, pressure.gain, 1 + PRESSES * fear, fear > 0.5 ? 1 : 3);
+    }
     if (t >= this.nextChange || stage !== this.stage) this.change(stage);
     if (released) return;
     if (this.nextBow === 0) this.nextBow = t + rand(12, 26);

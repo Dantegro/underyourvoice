@@ -1,4 +1,4 @@
-import type { Room, Rooms } from "./house";
+import { BARRIER, type Room, type Rooms } from "./house";
 import { doll } from "./decay";
 import { birdcage, candelabra, chinaCabinet, crow, cup, dressForm, glass, ironBed, laidTable, piano, plate, range, rolls, sewingMachine, atticStairs, stool, trunk } from "./fittings";
 import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, drawer, framed, leaf, litter, radiator, shelves, sofa, table, turned } from "./furniture";
@@ -422,6 +422,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     east(9.45, () => {
       k.solid("fridge", [-0.35, 0, 0], [0.35, 1.8, 0.7]);
+      // The gap to the corner is the ghost's to peek from. Anybody who got in there couldn't get out.
+      k.solid(BARRIER, [0.35, 0, 0], [0.8, 1.8, 0.7]);
       carcass(k, "shiny", [-0.35, 0.04, 0.02], [0.35, 1.23, 0.63], "#99968a", [0.42, 0.8], "#8f8c7f");
       carcass(k, "shiny", [-0.35, 1.23, 0.02], [0.35, 1.8, 0.63], "#99968a", [], "#5f5e58");
       // Still running, and not empty.

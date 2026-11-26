@@ -176,7 +176,6 @@ const SITTERS: Sitter[] = [
   { skin: [192, 160, 132], hair: [30, 27, 25], clothes: [18, 18, 19], ground: [66, 42, 34], style: "short", jaw: 0.9, gaunt: 1.25, shoulders: 0.94, collar: "clerical", mouth: 0.9 },
   { skin: [176, 172, 158], hair: [58, 42, 30], clothes: [128, 122, 110], ground: [40, 44, 46], style: "loose", jaw: 0.88, gaunt: 0.75, shoulders: 0.84, collar: "lace", mouth: 0.15, isShut: true },
 ];
-export const PORTRAITS = SITTERS.length;
 
 /** Pixels across that they're worked out at, before they're painted. */
 const ROUGH = 128;
@@ -860,7 +859,6 @@ const SCENES: ((c: Ctx, n: ReturnType<typeof noise>) => void)[] = [
     }
   },
 ];
-export const LANDSCAPES = SCENES.length;
 
 export function landscape(which: number): Ctx {
   const n = noise();
@@ -1320,7 +1318,6 @@ const PRINTS: ((c: Ctx) => void)[] = [
     glazed(c);
   },
 ];
-export const PRINT_COUNT = PRINTS.length;
 
 export function print(which: number): Ctx {
   const c = sheet();

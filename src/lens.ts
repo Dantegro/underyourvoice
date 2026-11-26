@@ -44,7 +44,8 @@ Effect.ShadersStore.bentLensFragmentShader = `
     float diagonal = length(vec2(aspect, 1.0));
     float r = length(p) / diagonal;
     vec3 color = at(p, r);
-    color *= 1.0 - dark * smoothstep(0.62, 1.04, r);
+    // Frightened, the edges of what they see close in a little, as eyes do.
+    color *= 1.0 - (dark + 0.22 * pulse) * smoothstep(0.62 - 0.14 * pulse, 1.04, r);
     gl_FragColor = vec4(color, 1.0);
   }`;
 

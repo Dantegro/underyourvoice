@@ -1,4 +1,4 @@
-import type { Vector3 } from "./babylon";
+import { Vector3 } from "./babylon";
 import type { GameAudio, Spoken } from "./audio";
 import { WAVERS_ABOVE } from "./claim";
 import { controls } from "./controls";
@@ -151,6 +151,8 @@ const UNSURE_AGAIN = 80;
 const BELIEVES_AFTER = 100;
 const MAX_ORDERS = 2;
 const ORDER_CHANCE = 0.35;
+/** Seconds before an order nobody carried out is let drop, so that another can be given. */
+const ORDER_LAPSE = 240;
 const ANSWER_WITHIN = 20;
 /** How many calls there are to choose from at once. */
 const MOST_CALLS = 3;
@@ -280,7 +282,6 @@ export class Walkie {
   private cluesTold = 0;
   /** What they've been read of the file. */
   readonly told: string[] = [];
-  /** Waiting for the player to choose one of these. */
   /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
   private callId = 0;
   /** Which time they've listened for a heart, and whether they're at it. */
@@ -334,6 +335,7 @@ export class Walkie {
   private isTalkedFor = false;
   private order: Order | null = null;
   private orderDone = false;
+  private orderedAt = 0;
   /** Dispatch's opening words haven't finished, which is the only part that can be hurried. */
   isOpening = true;
   /** For testing: none of what's said before going in is said. */
@@ -582,7 +584,8 @@ export class Walkie {
     audio.squelch();
     this.world.makeNoise(player.position, SPEAKER_NOISE / 2);
     this.busyUntil = this.now + CHECK_PAUSE + 0.1;
-    if (offFor < MISSED_THEM || claim.isOpen || this.isAway) return;
+    // Something that answered for them is always brought up, or they'd have no chance to say it wasn't them.
+    if ((offFor < MISSED_THEM && !hasAnswered) || claim.isOpen || this.isAway) return;
     this.world.clock.after(CHECK_PAUSE, () => {
       const heard = () => {
         if (!hasAnswered) return;
@@ -716,7 +719,7 @@ export class Walkie {
     this.choices = this.isBusy ? [] : this.available();
     const { isOpen } = this.world.claim;
     const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
-    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : this.choices.length > 0 ? "Ask dispatch to..." : "Nothing to ask for just now";
+    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : this.choices.length > 0 ? "Call dispatch:" : "Nothing to ask for just now";
     const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label));
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
     const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\n${controls.label("radio")}  Put away`;
@@ -1158,6 +1161,7 @@ export class Walkie {
       const heard = () => {
         this.order = order;
         this.orderDone = false;
+        this.orderedAt = this.now;
         this.ordersGiven++;
         called();
       };
@@ -1272,7 +1276,7 @@ export class Walkie {
       listening.nextSmallBeat = now + 60 / child.bpm;
       if (!covered) audio.tapeBeat(SMALL_HEART * small);
     }
-    listening.walked += ghost.position.subtract(listening.from).length();
+    listening.walked += Vector3.Distance(ghost.position, listening.from);
     listening.from.copyFrom(ghost.position);
     if (listening.walked >= STEP_LENGTH) {
       listening.walked = 0;
@@ -1497,6 +1501,11 @@ export class Walkie {
     this.tape?.add(this.world.log.lineFor(call));
   }
 
+  /** Its menu is put away, if that's all that's up. */
+  putAway() {
+    if (this.open && !this.inCall && !this.keys && !this.signedOff) this.toggle();
+  }
+
   takeKeys(keys: Keys) {
     // Or its menu would go on being drawn over whatever took them.
     if (this.open) this.toggle();
@@ -1663,6 +1672,8 @@ export class Walkie {
   private updateOrder(dt: number) {
     if (!this.order) return;
     if (!this.orderDone) this.orderDone = this.order.check(dt);
+    // Dispatch has moved on, and doesn't say so.
+    if (!this.orderDone && this.now - this.orderedAt > ORDER_LAPSE) return void (this.order = null);
     // Mentioned in passing when there's a quiet moment; the player doesn't have to do anything.
     if (!this.orderDone || !this.isCalm || !this.canSend) return;
     const say = `${this.order.report}, dispatch.`;
@@ -1727,7 +1738,10 @@ export class Walkie {
       this.speech = null;
       if (!impostor) audio.squelch();
       speech.cutStatic(); // it's still going if the clock was hurried
-      reply.ended?.();
+      // Once only, though it may be asked to be said again.
+      const { ended } = reply;
+      reply.ended = undefined;
+      ended?.();
     });
   }
 

@@ -122,7 +122,8 @@ export class Reading {
   private get couldBeHere() {
     const { keepsakes, player } = this.world;
     const { room } = player;
-    return this.world.isIndoors(player.position) && !PASSAGES.includes(room.name) && keepsakes.all.some((k) => k.isFound && k.isAt(room));
+    // Standing there, where it can come to them: not shut in a wardrobe.
+    return !player.hiding && this.world.isIndoors(player.position) && !PASSAGES.includes(room.name) && keepsakes.all.some((k) => k.isFound && k.isAt(room));
   }
 
   /** In the room they asked for it in. */
@@ -244,7 +245,8 @@ export class Reading {
   update(dt: number) {
     if (!this.isOn) return;
     const { heart, player, walkie } = this.world;
-    this.leftFor = player.room === this.place && this.world.isIndoors(player.position) ? 0 : this.leftFor + dt;
+    // Hiding from it is as good as leaving.
+    this.leftFor = player.room === this.place && !player.hiding && this.world.isIndoors(player.position) ? 0 : this.leftFor + dt;
     if (this.leftFor > STEPS_OUT || player.isOut || walkie.isSignedOff) return this.breakOff();
     if (this.isWaiting && !heart.isScared && !walkie.isBusy) this.next();
   }
@@ -317,15 +319,17 @@ export class Reading {
       // It took all night.
       clock.skipTo(MORNING + Math.floor(Math.random() * 8));
       weather.breakDay();
-      const text = vary("note rest", ["It heard all of it. Then there was nobody there", "It shut its eyes, and it was gone. I can hear the birds", "There's only one heart in this house"]);
+      const { child } = this.world;
+      // Nobody could hear it before, over the other.
+      const isAnother = child !== null && !child.isOut && !child.isFollowing;
+      // It goes on the log as theirs, so it can't say what isn't so.
+      const rest = ["It heard all of it. Then there was nobody there", "It shut its eyes, and it was gone. I can hear the birds"];
+      const text = isAnother ? vary("note rest with another", rest) : vary("note rest", [...rest, "There's only one heart in this house"]);
       notebook.addOnceOver({ text, kind: "hold", room: past.place.name, weight: Infinity }, { after: 1.5 });
       clock.after(6, () => {
         // They may be out already, with their log being read back.
         if (walkie.isSignedOff) return;
         walkie.giveBackKeys();
-        const { child } = this.world;
-        // Nobody could hear it before, over the other.
-        const isAnother = child !== null && !child.isOut && !child.isFollowing;
         walkie.say({
           line: isAnother
             ? vary("reading over both", ["...It's stopped. That's you, and. ...Wait. There's another, 12. It's very small. Find them and bring them out.", "...One heart. No. Two. There's a little one, going like anything. They're still in there. Find them."])

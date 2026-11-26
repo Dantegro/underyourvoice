@@ -82,6 +82,9 @@ export class Body {
   private wasFor = 0;
   private readonly turn = new Matrix();
   private readonly arms: Vector3[];
+  /** Its middle and one of its points, in an obstacle's own terms. */
+  private readonly middle = new Vector3();
+  private readonly p = new Vector3();
 
   constructor(
     readonly at: Vector3,
@@ -111,7 +114,8 @@ export class Body {
   update(dt: number, obstacles: Obstacle[]) {
     this.impact = 0;
     // A slammed door goes further in a frame than most things are wide.
-    const swing = Math.max(0, ...obstacles.map(({ min, max, hinge }) => (hinge ? Math.abs(hinge.turning) * Math.max(-min.x, max.x, max.z) : 0)));
+    let swing = 0;
+    for (const { min, max, hinge } of obstacles) if (hinge) swing = Math.max(swing, Math.abs(hinge.turning) * Math.max(-min.x, max.x, max.z));
     for (let left = dt; left > 1e-6; ) {
       const speed = this.velocity.length() + this.spin.length() * this.reach;
       const step = Math.min(left, MAX_STEP, FURTHEST / Math.max(0.1, speed, swing));
@@ -221,20 +225,20 @@ export class Body {
     this.turned.toRotationMatrix(turn);
     points.forEach((p, i) => Vector3.TransformNormalToRef(p, turn, arms[i]));
     const found: Contact[] = [];
-    for (const obstacle of obstacles) {
-      const { min, max, hinge } = obstacle;
+    const { middle, p } = this;
+    const r = this.reach;
+    for (const { min, max, hinge } of obstacles) {
+      // Into the obstacle's own terms, which for one that isn't hinged are the world's. Written out, without making anything:
+      // it's asked for every point of everything moving, for each obstacle near it, many times a frame.
       const angle = hinge ? hinge.angle - hinge.turning * ahead : 0;
       const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-      const inward = (v: Vector3) => {
-        if (!hinge) return v;
-        const [x, z] = [v.x - hinge.at.x, v.z - hinge.at.z];
-        return new Vector3(x * cos - z * sin, v.y - hinge.at.y, x * sin + z * cos);
-      };
-      const middle = inward(at);
-      const r = this.reach;
+      const [hx, hy, hz] = hinge ? [hinge.at.x, hinge.at.y, hinge.at.z] : [0, 0, 0];
+      const [mx, mz] = [at.x - hx, at.z - hz];
+      middle.set(mx * cos - mz * sin, at.y - hy, mx * sin + mz * cos);
       if (middle.x < min.x - r || middle.x > max.x + r || middle.y < min.y - r || middle.y > max.y + r || middle.z < min.z - r || middle.z > max.z + r) continue;
       for (const arm of arms) {
-        const p = inward(at.add(arm));
+        const [x, z] = [mx + arm.x, mz + arm.z];
+        p.set(x * cos - z * sin, middle.y + arm.y, x * sin + z * cos);
         if (p.x <= min.x - skin || p.x >= max.x + skin || p.y <= min.y - skin || p.y >= max.y + skin || p.z <= min.z - skin || p.z >= max.z + skin) continue;
         let depth = Infinity;
         const normal = new Vector3();

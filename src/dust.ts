@@ -44,7 +44,9 @@ Effect.ShadersStore.dustVertexShader = `
     vec3 ray = p - torch;
     float far = length(ray);
     float beam = pow(max(dot(ray / far, aim), 0.0), 34.0);
-    vLight = (power * beam * (1.0 - smoothstep(1.0, ${BOX / 2}.0, far)) + 0.05 * lit) * smoothstep(0.25, 0.7, distance(p, eye)) * (0.35 + 0.65 * uv2.x) * fade;
+    // Flakes turn, and catch the light only some of the time.
+    float glint = 0.5 + 0.8 * abs(sin(time * (0.6 + 1.7 * uv2.y) + uv2.x * 60.0));
+    vLight = (power * beam * (1.0 - smoothstep(1.0, ${BOX / 2}.0, far)) + 0.05 * lit) * smoothstep(0.25, 0.7, distance(p, eye)) * glint * (0.35 + 0.65 * uv2.x) * fade;
     float size = (0.0016 + 0.0032 * uv2.y * uv2.y);
     gl_Position = vLight < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : viewProjection * vec4(p + (right * (uv.x - 0.5) + up * (uv.y - 0.5)) * size * 2.0, 1.0);
   }`;
@@ -84,20 +86,22 @@ export function buildDust(scene: Scene, world: World, torch: () => { at: Vector3
   mat.disableDepthWrite = true;
   mat.backFaceCulling = false;
   mesh.material = mat;
+  const [right, up] = [new Vector3(), new Vector3()];
   mat.onBindObservable.add(() => {
     // Straight to the shader, since by now the material's own values for this frame have already gone.
     const effect = mat.getEffect()!;
     const camera = scene.activeCamera!;
     const m = camera.getWorldMatrix().asArray();
     const { at, aim, power } = torch();
+    const indoors = world.isIndoors(camera.globalPosition);
     effect.setVector3("eye", camera.globalPosition);
-    effect.setVector3("right", Vector3.FromArray(m, 0));
-    effect.setVector3("up", Vector3.FromArray(m, 4));
+    effect.setVector3("right", Vector3.FromArrayToRef(m, 0, right));
+    effect.setVector3("up", Vector3.FromArrayToRef(m, 4, up));
     effect.setVector3("torch", at);
     effect.setVector3("aim", aim);
     // Thicker in fog, and washed out of the air by rain.
-    effect.setFloat("power", power * (world.isIndoors(camera.globalPosition) ? 1 : world.weather.kind === "fog" ? 1.6 : 0.25));
-    effect.setFloat("lit", world.isIndoors(camera.globalPosition) ? world.player.room.shining : 0);
+    effect.setFloat("power", power * (indoors ? 1 : world.weather.kind === "fog" ? 1.6 : 0.25));
+    effect.setFloat("lit", indoors ? world.player.room.shining : 0);
     effect.setFloat("time", world.clock.time);
     effect.setFloatArray4("airs", airs());
   });

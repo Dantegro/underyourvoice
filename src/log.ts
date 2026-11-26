@@ -50,6 +50,8 @@ export class Log {
   /** Takes down whatever is new. */
   sync() {
     const { notebook, testimony } = this.world;
+    // Asked for every frame the radio's menu is up, so it only sorts when something's new.
+    if (this.filed.size === notebook.entries.length + testimony.calls.length) return;
     const fresh = { struck: false, passed: false, heard: false, imitated: null };
     const file = (source: Entry | Call, line: LogLine) => {
       this.filed.set(source, line);

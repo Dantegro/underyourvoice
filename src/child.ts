@@ -26,7 +26,7 @@ const COMES_WITHIN = 4.5;
 const HEARS_WITHIN = 2;
 const HEARS_FOR = 4;
 const WAITS = 32;
-/** How afraid they can be and still speak, and come out, and how afraid they have to be to run for it. */
+/** How afraid they can be and still speak freely, and come out, and how afraid they have to be to run for it. */
 const SPEAKS_BELOW = 0.75;
 const COMES_BELOW = 0.6;
 const RUNS_ABOVE = 0.9;
@@ -43,6 +43,8 @@ const TOUCHED = 0.12;
 const TALKED_TO = 0.15;
 /** Seconds between one time they run and the next, and that they keep still for when they're told to. */
 const RUNS_AGAIN = 50;
+/** Seconds between tries at a door that's held shut against them. */
+const TRIES_EVERY = 1.6;
 const STAYS_FOR = 120;
 /** How often they say so, once it has used the player's words. */
 const DOUBTS = 0.6;
@@ -164,6 +166,7 @@ export class Child {
   private stepped = 0;
   private nextStir = between(STIRS);
   private nextRun = 0;
+  private triedAt = -Infinity;
   private staysUntil = 0;
   private asksUntil = 0;
   /** Seconds of the player's heart they've had. */
@@ -260,7 +263,7 @@ export class Child {
   /** "Police. Is anybody there?" */
   answer() {
     if (this.isFollowing) return this.say("here", ["I'm here. I've still got you.", "I'm behind you."]);
-    if (this.fear > SPEAKS_BELOW) return this.gasp();
+    if (this.fear > SPEAKS_BELOW) return this.hush();
     this.calm();
     if (this.world.calling.isEchoed && Math.random() < DOUBTS) return this.say("doubts", ["You said that before. From the other room.", "That's what it said.", "You already asked me. I was good. I didn't answer."]);
     this.say("answers", answers(this.world));
@@ -270,7 +273,7 @@ export class Child {
   come() {
     if (this.isFollowing) return this.say("out", ["I am out.", "Don't stop, then."]);
     const isNear = this.room === this.world.player.room && this.distance < COMES_WITHIN;
-    if (this.fear > SPEAKS_BELOW) return this.gasp();
+    if (this.fear > SPEAKS_BELOW) return this.hush();
     if (!isNear) return this.say("wont", ["No. You come here.", "I don't know where you are. It sounds like everywhere."], ["I can't. It's in between."]);
     if (this.fear > COMES_BELOW) {
       this.calm();
@@ -291,7 +294,7 @@ export class Child {
       return this.say("waits", ["You'll come back. Say you'll come back.", "I'll count. I'll count slow."]);
     }
     this.state = "hidden";
-    if (this.fear > SPEAKS_BELOW) return this.gasp();
+    if (this.fear > SPEAKS_BELOW) return this.hush();
     this.calm();
     this.say("stays", ["I wasn't going to move.", "Okay.", "I'm good at that."]);
   }
@@ -309,8 +312,9 @@ export class Child {
     return new Vector3(this.position.x, this.isFollowing ? 1 : Math.max(0.2, this.position.y), this.position.z);
   }
 
-  private gasp() {
-    this.world.audio.sniff(this.mouth);
+  /** Too afraid to answer, but not to tell them to be quiet. A sniff alone, every time, sounded like nobody was there. */
+  private hush() {
+    this.say("hush", ["Be quiet. Please be quiet.", "Not now. Don't talk.", "Stop talking. Please."], ["It's here. It's right here.", "It's listening. Don't."]);
   }
 
   /** A hand on what they're in or under. */
@@ -338,8 +342,11 @@ export class Child {
     this.feel(dt);
     this.moveCover(dt);
     if (this.state !== "running" || walkie.isSignedOff) this.runner.update(dt, null);
-    // The log's closed, and nothing more is noted.
-    if (walkie.isSignedOff) return;
+    // The log's closed, and nothing more is noted. Running, they've got where they were going, or they'd stop in the middle of a room.
+    if (walkie.isSignedOff) {
+      if (this.state === "running") this.arrive();
+      return;
+    }
     if (this.isFollowing) return this.follow(dt);
     if (this.state === "running") return this.run(dt);
     if (this.state === "asking") return this.listen(dt);
@@ -475,12 +482,14 @@ export class Child {
     if (isShown) this.shownFor += dt;
     this.runner.update(dt, isShown ? { position: this.position, heading: this.heading } : null);
     if (isShown && this.shownFor > 0.2) this.noteShape();
-    if (!next || (isSeen && !isShown)) {
-      this.position.copyFrom(this.place.at);
-      this.state = "hidden";
-      this.path = [];
-      this.nextStir = between(STIRS);
-      audio.swish(this.position);
+    if (!next || (isSeen && !isShown)) return this.arrive();
+    // A door held shut is in the way: they try it, and wait for it to give.
+    const held = doors.find((d) => d.isHeld && !d.isOpen && Math.hypot(d.center.x - next.x, d.center.z - next.z) < 0.8 && Math.hypot(d.center.x - this.position.x, d.center.z - this.position.z) < 0.8);
+    if (held) {
+      if (this.world.clock.time > this.triedAt + TRIES_EVERY) {
+        this.triedAt = this.world.clock.time;
+        audio.rattle(held.center);
+      }
       return;
     }
     const to = next.subtract(this.position);
@@ -501,6 +510,15 @@ export class Child {
     this.hasNotedRun = true;
     const text = vary("note small steps", ["Running feet. Small ones", "Somebody small ran, in the dark", "Little feet, running, and then nothing"]);
     notebook.addOnceOver({ text, kind: "voice", room: this.room.name, weight: 1.5 }, { done: () => this.state !== "running", after: 0.5 });
+  }
+
+  /** In where they were running to. */
+  private arrive() {
+    this.position.copyFrom(this.place.at);
+    this.state = "hidden";
+    this.path = [];
+    this.nextStir = between(STIRS);
+    this.world.audio.swish(this.position);
   }
 
   /** By a doorway, too dark to be made out, and not for long. */

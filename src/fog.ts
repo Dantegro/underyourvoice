@@ -38,11 +38,13 @@ const COPY_LINGERS = 1.6;
 const COPY_WITHIN = 0.7;
 /** How much of their heart it has to know. */
 const COPY_KNOWN = 0.99;
+/** Patches a window can hold at once, and how far their mouth can move, in metres, and still breathe on the same one. */
+const SPOTS = 4;
+const JOINS = 0.07;
 
 interface Patch {
   window: HouseWindow;
   mesh: Mesh;
-  material: StandardMaterial;
   /** 0..1, and what it's on its way to when it's a copy. */
   thick: number;
   /** Seconds left before a copy shows, how thick it will be, and whether the one there is one. */
@@ -53,34 +55,42 @@ interface Patch {
   side: number;
 }
 
+/** A window and the patches on it. */
+interface Pane {
+  window: HouseWindow;
+  patches: Patch[];
+}
+
 export class Fog {
   /** They've clouded a window this visit. It was watching: that's how it knows to. */
   hasShown = false;
-  private readonly patches: Patch[];
+  private readonly panes: Pane[];
   private phase = 0;
+  private readonly mouth = new Vector3();
 
   constructor(
     private world: World,
     windows: HouseWindow[],
   ) {
-    const texture = condensation(world.scene);
-    this.patches = windows.map((window) => {
-      const material = new StandardMaterial("breath-fog", world.scene);
-      material.diffuseTexture = texture;
-      material.useAlphaFromDiffuseTexture = true;
-      material.diffuseColor = Color3.FromHexString("#c9cfd3");
-      material.specularColor = Color3.Black();
-      material.backFaceCulling = false;
-      material.maxSimultaneousLights = 5;
-      material.alpha = 0;
+    // One for every patch: how thick each is goes in its mesh's visibility.
+    const material = new StandardMaterial("breath-fog", world.scene);
+    material.diffuseTexture = condensation(world.scene);
+    material.useAlphaFromDiffuseTexture = true;
+    material.diffuseColor = Color3.FromHexString("#c9cfd3");
+    material.specularColor = Color3.Black();
+    material.backFaceCulling = false;
+    material.maxSimultaneousLights = 5;
+    const patch = (window: HouseWindow): Patch => {
       const mesh = MeshBuilder.CreatePlane("breath-fog", { width: 1, height: 0.75 }, world.scene);
       mesh.material = material;
+      mesh.visibility = 0;
       mesh.parent = window.root;
       mesh.isPickable = false;
       mesh.isVisible = false;
       window.spec.room.light.includedOnlyMeshes.push(mesh);
-      return { window, mesh, material, thick: 0, copyIn: 0, copyTo: 0, isCopy: false, side: 1 };
-    });
+      return { window, mesh, thick: 0, copyIn: 0, copyTo: 0, isCopy: false, side: 1 };
+    };
+    this.panes = windows.map((window) => ({ window, patches: Array.from({ length: SPOTS }, () => patch(window)) }));
   }
 
   update(dt: number) {
@@ -88,47 +98,55 @@ export class Fog {
     const fear = heart.intensity;
     this.phase = (this.phase + (dt * (BREATHS[0] + (BREATHS[1] - BREATHS[0]) * fear)) / 60) % 1;
     const isOut = this.phase < OUT_FOR && !player.hiding;
-    const mouth = player.position.subtract(new Vector3(0, MOUTH, 0));
-    for (const patch of this.patches) {
-      const { window } = patch;
-      if (patch.copyIn > 0) {
-        patch.copyIn -= dt;
-        if (patch.copyIn <= 0) patch.isCopy = true;
-      }
-      if (patch.isCopy) {
-        if (patch.thick < patch.copyTo) patch.thick = Math.min(patch.copyTo, patch.thick + dt / COPY_COMES);
-        else {
-          patch.copyTo = 0;
-          patch.thick *= Math.exp(-dt / (CLEARS * COPY_LINGERS));
+    const mouth = this.mouth.copyFrom(player.position).addInPlaceFromFloats(0, -MOUTH, 0);
+    for (const { window, patches } of this.panes) {
+      // Not while its copy is waiting to show.
+      if (isOut && !patches.some((p) => p.copyIn > 0)) this.breathe(window, patches, mouth, dt);
+      for (const patch of patches) {
+        if (patch.copyIn > 0) {
+          patch.copyIn -= dt;
+          if (patch.copyIn <= 0) patch.isCopy = true;
         }
-      } else {
-        const local = window.toLocal(mouth);
-        const away = Math.abs(local.z);
-        const isClose = away < REACHES && window.hasGlassAt(local.x, local.y, 0.04);
-        // Not while its copy is waiting to show, which would move it.
-        if (isOut && isClose && patch.copyIn <= 0) {
-          const side = Math.sign(local.z) || 1;
-          if (patch.thick < 0.02) patch.side = side;
-          // Breathing on the other side of it takes a moment to clear what's there first.
-          if (side === patch.side) {
-            patch.thick = Math.min(1, patch.thick + dt * THICKENS * Math.min(1, (REACHES - away) / (REACHES - THICKEST)));
-            this.place(patch, local.x, local.y);
+        if (patch.isCopy) {
+          if (patch.thick < patch.copyTo) patch.thick = Math.min(patch.copyTo, patch.thick + dt / COPY_COMES);
+          else {
+            patch.copyTo = 0;
+            patch.thick *= Math.exp(-dt / (CLEARS * COPY_LINGERS));
           }
-          if (patch.thick > 0.25) this.hasShown = true;
+        } else patch.thick *= Math.exp(-dt / (CLEARS * (0.6 + 0.6 * patch.thick)));
+        if (patch.thick < 0.004 && patch.copyIn <= 0) {
+          patch.thick = 0;
+          patch.isCopy = false;
         }
-        patch.thick *= Math.exp(-dt / (CLEARS * (0.6 + 0.6 * patch.thick)));
+        this.show(patch);
       }
-      if (patch.thick < 0.004 && patch.copyIn <= 0) {
-        patch.thick = 0;
-        patch.isCopy = false;
-      }
-      this.show(patch);
     }
+  }
+
+  /** A breath out at the glass thickens the patch where their mouth is, or starts one there. What's left elsewhere stays put. */
+  private breathe(window: HouseWindow, patches: Patch[], mouth: Vector3, dt: number) {
+    const local = window.toLocal(mouth);
+    const away = Math.abs(local.z);
+    if (away >= REACHES || !window.hasGlassAt(local.x, local.y, 0.04)) return;
+    const side = Math.sign(local.z) || 1;
+    const isThere = (p: Patch) => !p.isCopy && p.copyIn <= 0 && p.thick >= 0.02;
+    // Breathing on the other side of it takes a moment to clear what's there first.
+    if (patches.some((p) => isThere(p) && p.side !== side)) return;
+    let patch = patches.find((p) => isThere(p) && Math.hypot(p.mesh.position.x - local.x, p.mesh.position.y - local.y) < JOINS);
+    if (!patch) {
+      patch = thinnest(patches);
+      if (!patch) return;
+      patch.thick = 0;
+      patch.side = side;
+      this.place(patch, local.x, local.y);
+    }
+    patch.thick = Math.min(1, patch.thick + dt * THICKENS * Math.min(1, (REACHES - away) / (REACHES - THICKEST)));
+    if (patch.thick > 0.25) this.hasShown = true;
   }
 
   /** Its face was at `head`, on the other side of the glass from them, and it's gone now. */
   imitate(window: HouseWindow, head: Vector3) {
-    const patch = this.patches.find((p) => p.window === window);
+    const patch = thinnest(this.panes.find((p) => p.window === window)?.patches ?? []);
     if (!patch || !this.hasShown || this.world.testimony.heartKnown < COPY_KNOWN) return;
     const local = window.toLocal(head.subtract(new Vector3(0, MOUTH, 0)));
     if (Math.abs(local.z) > COPY_WITHIN || !window.hasGlassAt(local.x, local.y, 0.06)) return;
@@ -148,16 +166,20 @@ export class Fog {
   }
 
   private show(patch: Patch) {
-    const { mesh, material, thick } = patch;
+    const { mesh, thick } = patch;
     const isVisible = thick > 0;
     if (mesh.isVisible !== isVisible) mesh.isVisible = isVisible;
     if (!isVisible) return;
-    material.alpha = MOST * Math.min(1, thick * 1.4);
+    mesh.visibility = MOST * Math.min(1, thick * 1.4);
     // It spreads as it thickens, and doesn't shrink much as it clears.
     const size = SIZE[0] + (SIZE[1] - SIZE[0]) * Math.sqrt(thick);
     if (mesh.scaling.x !== size) mesh.scaling.setAll(size);
   }
 }
+
+/** The faintest patch of their breath, to be made again somewhere else. Not one of its copies. */
+const thinnest = (patches: Patch[]) =>
+  patches.filter((p) => !p.isCopy && p.copyIn <= 0).reduce<Patch | undefined>((a, p) => (a && a.thick <= p.thick ? a : p), undefined);
 
 /** A soft patch, thicker in the middle and uneven at its edge, as breath settles. */
 function condensation(scene: Scene) {

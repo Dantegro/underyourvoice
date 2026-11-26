@@ -32,7 +32,6 @@ const MANY_LAMPS = 3;
 /** Seconds in a room that count as a visit, and visits that make it the one they keep going back to. */
 const VISIT = 3;
 const KEEPS_RETURNING = 3;
-/** Passed through on the way to anywhere. */
 /** Seconds of standing that make a spot theirs, and how near to it counts as the same one. */
 const STOOD = 8;
 const SAME_SPOT = 1;
@@ -245,10 +244,10 @@ export class Habits {
 
   private stand(room: Room, dt: number) {
     const { player } = this.world;
-    const at = new Vector3(player.position.x, 0, player.position.z);
-    const here = (s: Spot) => s.room === room && Vector3.Distance(s.at, at) < SAME_SPOT;
+    const { x, z } = player.position;
+    const here = (s: Spot) => s.room === room && Math.hypot(s.at.x - x, s.at.z - z) < SAME_SPOT;
     if (!this.spot || !here(this.spot)) {
-      this.spot = this.spots.find(here) ?? { room, at, heading: 0, seconds: 0, taken: false };
+      this.spot = this.spots.find(here) ?? { room, at: new Vector3(x, 0, z), heading: 0, seconds: 0, taken: false };
       if (!this.spots.includes(this.spot)) this.spots.push(this.spot);
     }
     this.spot.seconds += dt;

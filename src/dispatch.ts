@@ -123,6 +123,8 @@ const QUESTIONS = [
   "Give me an update when you can. What have you seen?",
   "Run me through it. What's the house like?",
   "Anyone in there with you?",
+  "Status check. Anything for me?",
+  "Where are you at in there? Anything?",
 ];
 
 /** Asked instead of those, the more they've been told. */
@@ -219,7 +221,6 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   alone: "where it goes",
   search: "it looking for you",
   tend: "things being moved",
-  tie: "what's tied across those doors",
   answer: "something answering you",
   parrot: "your own voice calling",
   voice: "somebody small in there",
@@ -275,13 +276,13 @@ const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afr
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
-  tie: ["Don't walk into it. It wants to know where you are.", "Whose hair? ...Don't answer that. Step over it."],
   answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
   parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
   voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
   settle: ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
   snap: ["Leave it where it is.", "There's no film in that. The last 12 used all of it."],
+  eased: ["Copy. Quiet isn't the same as gone.", "It let you be? ...Copy. Don't thank it.", "It went quiet? ...I don't like that either."],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
   undo: ["Copy. You're sure? ...No, I believe you.", "Then something knows which way you leave them.", "Copy. Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
   deaden: ["Copy. Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
@@ -372,7 +373,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "Copy. Pull them all open, if it helps.",
   ],
   flare: ["Brighter? Not just out? ...Copy.", "Copy. Was the glass hot?", "That's not how a bulb goes, officer."],
-  drip: ["Water's been off at the street for years.", "Copy. Dripping on what?", "Copy. Check your boots aren't wet."],
+  drip: ["Copy. There's nothing in those pipes to drip.", "Copy. Dripping on what?", "Copy. Check your boots aren't wet."],
   "shut in": ["Bolted? Which side was the bolt on?", "Copy. Don't fight the door. Wait.", "Was it in there with you? ...Don't answer that."],
   beckon: ["Copy. Did you look?", "It wants your attention. I'd think about whether to give it.", "Copy. Then it knows exactly where you are."],
   fall: ["I'm not showing anyone else in there to fall.", "Copy. One person, or two?", "Copy. Did anybody get up?"],
@@ -422,7 +423,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "The last unit waited it out. You can too.",
   ],
 };
-const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there."];
+const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there.", "Copy. It's going in the log.", "Copy. Keep telling me."];
 
 const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
   shy: [
@@ -447,13 +448,12 @@ const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   tend: ["A caller kept putting a thing away in a drawer. Every morning it was out, in the same room.", "It says here it knows its own things. It doesn't say how anyone found out."],
-  tie: ["Somebody strung that house with bells, once. They counted more in the morning than they'd hung.", "There's hair listed here, under exhibits. Two yards of it, knotted."],
   parrot: ["One of them held a seance in there. The house asked the questions.", "A caller says don't talk to it. Not because it won't answer."],
   sob: ["There's a page of these. Neighbors, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."],
   snap: ["There's a roll of film in evidence. Nobody's ever owned up to taking it.", "One of ours took a camera in. All the pictures were of one of ours."],
   search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
   lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
-  call: ["The last officer we sent there denied half his own log.", "Whoever was there before you called in all night. They swore they hadn't."],
+  call: ["The last officer we sent there denied half their own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
   knock: ["One caller kept asking who was knocking.", "There's a list here of times. All of them say: knocked again."],
   door: ["Last tenants took half the doors off before they left.", "Landlord replaced the hinges in there twice."],
@@ -497,7 +497,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   undo: ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
   deaden: ["A note here says: it's always the lamp you go for first.", "One caller said the lights worked fine for everyone but them."],
   phone: ["That number's been dead since they left. We still get calls from it.", "One caller said the telephone told them what they'd had for breakfast. The day before they had it."],
-  scrawl: ["There's a photo here of a wall. It's the last unit's own report, word for word. From before he'd filed it.", "They painted the walls every year. It says they had to, to stop reading them."],
+  scrawl: ["There's a photo here of a wall. It's the last unit's own report, word for word. From before they'd filed it.", "They painted the walls every year. It says they had to, to stop reading them."],
   stand: ["Caller used the phone in the same spot every night. They stopped when they looked at the floor.", "Complaint about bare footprints. Always behind the caller's own."],
   bare: ["One tenant pinned the curtains shut every night. They'd wake up to moonlight.", "Complaint about the curtains. They kept them drawn. Something didn't."],
   veil: ["Caller kept shutting the same window. Then they stopped going near the curtain. Wouldn't say why.", "One of these just says: if there's a draft, leave the curtain alone."],
@@ -541,7 +541,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | "routine" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -574,7 +574,7 @@ const SIGHTING_CHANCE = 0.5;
 const DESCRIBED: Record<Ghost["temperament"]["name"], string[]> = {
   shy: ["Did it leave when you looked? ...They all say that.", "It went, didn't it? Maybe it wanted you gone, that's all.", "Sounds like you scared it. I know how that sounds."],
   playful: ["Was it waiting for you to look? ...That's what the kid said.", "Sounds like it wanted to be seen.", "Don't smile at it. I don't know why that's in here."],
-  hostile: ["That matches the last officer's statement. He quit.", "If you see it again, don't stand and look. Move.", "Then it's seen you too. Keep the exit behind you."],
+  hostile: ["That matches the last officer's statement. Word for word.", "If you see it again, don't stand and look. Move.", "Then it's seen you too. Keep the exit behind you."],
 };
 
 const LOCKED_IN = [
@@ -731,7 +731,7 @@ export class Dispatch {
   goal() {
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
     // They don't forget it.
-    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one could be locked. Look under things, this time."]);
+    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
     return vary("goal", ["Same as ever. If it has a heart, bring it out. If it hasn't, find out whose it was.", "Is anybody alive in there? That's all I want. And sign for nothing you didn't say.", "Find out what's in there. If it has a heart, bring it out. If it hasn't, it wants reading out to."]);
   }
 
@@ -767,7 +767,7 @@ export class Dispatch {
 
   /** They want to go before they've been anywhere. */
   tooSoon() {
-    return vary("too soon", ["You've hardly been in there, 12. Walk it through for me. Try the door again if you really want out."]);
+    return vary("too soon", ["You've hardly been in there, 12. Walk it through for me. Try the door again if you really want out.", "That's not a walk-through, 12. Go round once for me. If you still want out after, try it again."]);
   }
 
   /** As they're let out of the front door, with somebody holding on to them. */
@@ -947,7 +947,7 @@ export class Dispatch {
   back(isNeeded: boolean, hasMessage: boolean) {
     if (isNeeded) return vary("back needed", ["I'm here. I'm back. What is it?", "I'm on. I'm here. Talk to me."]);
     if (hasMessage) return vary("back message", ["I'm back. Got your message, 12. It's on the log.", "Back on. I heard what you left me. I've put it down.", "Sorry about that. You sounded better, on that message."]);
-    return vary("back", ["I'm back. There was nobody there. Anything?", "Back in the car. You still with me?", "Sorry about that. I'm here again.", "Back. If anybody called you, it wasn't me."]);
+    return vary("back", ["I'm back. It came to nothing. Anything your end?", "Back in the car. You still with me?", "Sorry about that. I'm here again.", "Back. If anybody called you, it wasn't me."]);
   }
 
   company() {
@@ -988,11 +988,13 @@ export class Dispatch {
   hear() {
     const { ghost, world } = this;
     this.heardHeart = false;
+    // What they say is evidence, so nothing claims one heart while a small one is in reach of the mic.
+    const oneHeart = (lines: string[], only: string) => (this.smallPickup > 0 ? lines : [...lines, only]);
     if (world.hold.stage === 3 && !ghost.manifested && Math.random() < HELD_HEAR_CHANCE) {
       if (ghost.playerInRoom) return vary("hear held near", ["There's a heart on here that isn't right. It's in the room with you.", "That beat's wrong. That's not yours. Officer, that's not yours."]);
-      return vary("hear held", ["I can hear the walls going. It's in time with you. That's the good news.", "One heart. It's just very big."]);
+      return vary("hear held", oneHeart(["I can hear the walls going. It's in time with you. That's the good news."], "One heart. It's just very big."));
     }
-    if (ghost.manifested) return vary("hear visible", ["Officer... there's someone in there with you.", "One heart. Two of you. Officer, I only hear one heart.", "That's not you. Who is that?", "Somebody just breathed into the mic."]);
+    if (ghost.manifested) return vary("hear visible", oneHeart(["Officer... there's someone in there with you.", "That's not you. Who is that?", "Somebody just breathed into the mic."], "One heart. Two of you. Officer, I only hear one heart."));
     if (Math.random() < CANT_TELL_CHANCE) return vary("hear unsure", ["Too much noise on the line. I can't tell.", "Lost it. Couldn't make anything out.", "Something, but the line's bad. Sorry."]);
 
     const { distance } = world.audio.tracePath(ghost.head);
@@ -1107,7 +1109,7 @@ export class Dispatch {
     }
     if (distance < NEARBY) {
       return moving
-        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?", "Steps, and they're close. I only hear one heart.", "It's on the move, and it isn't far."])
+        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?", "It's on the move, and it isn't far.", ...(this.smallPickup > 0 ? [] : ["Steps, and they're close. I only hear one heart."])])
         : vary("hear near", ["Something's near you. It's not moving.", "There's something there. It's waiting.", "I can hear something close by. Just... there.", "It's holding still. So should you."]);
     }
     if (distance < FAINT) {

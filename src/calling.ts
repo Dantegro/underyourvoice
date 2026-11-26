@@ -78,6 +78,8 @@ export class Calling {
 
   private toggle() {
     if (this.isOpen) return this.close();
+    // As the radio's key does from here, this one goes from the radio to calling out.
+    this.world.walkie.putAway();
     if (!this.canCall) return;
     this.isOpen = true;
     this.element.hidden = false;

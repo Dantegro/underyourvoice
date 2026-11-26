@@ -9,7 +9,7 @@ const ASKED: Record<Piece, string> = { who: "Who it was", what: "What happened",
 const NOT_THEIRS = 0.4;
 /** How small its text can get, for all of it to fit. */
 const SMALLEST = 0.65;
-const LINES = ["I have always lived here.", "Nobody has come for me.", "It's better with the light off.", "I let myself in.", "There are two of us writing this.", "I'm not finished with them.", "He keeps reading it."];
+const LINES = ["I have always lived here.", "Nobody has come for me.", "It's better with the light off.", "I let myself in.", "There are two of us writing this.", "I'm not finished with them.", "They keep reading it."];
 
 /** What they have so far, held up to look at. The house goes on meanwhile. */
 export class CaseFile {

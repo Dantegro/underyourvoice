@@ -38,6 +38,11 @@ const SUN = new Color3(1, 0.82, 0.62);
 const DAYLIGHT = 1.9;
 const DAY_BREAKS_IN = 75;
 const BOLT = new Color3(0.85, 0.9, 1);
+/** The sky at the horizon, and what a flash and the morning add to it. */
+const HORIZON = new Color3(0.0075, 0.0105, 0.0165);
+const FLASHED = new Color3(0.05, 0.055, 0.07);
+const MORNING = new Color3(0.16, 0.135, 0.115);
+const WHITE = Color3.White();
 /** Seconds between bolts at a storm's height. */
 const BOLTS = { min: 9, max: 38 };
 const SPEED_OF_SOUND = 340;
@@ -280,6 +285,7 @@ export class Weather {
   /** 0..1, how far the morning has come. */
   private day = 0;
   private lampBounce = 0;
+  private horizon = new Color3();
   private swell = Math.random() * 100;
   private sky: ShaderMaterial;
   readonly dome: Mesh;
@@ -374,12 +380,15 @@ export class Weather {
     this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
     const bounced = player.bounce + this.lampBounce;
     this.ambient.intensity = 0.04 + 0.09 * bolt + (this.world.camera?.light ?? 0) + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
-    Color3.LerpToRef(Color3.White(), BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
+    Color3.LerpToRef(WHITE, BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
     // Most of a lamp's light comes back up off the floor.
     this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
 
     const haze = 0.35 + (1.3 * Math.max(0, sky.fog - 0.011)) / 0.04;
-    const horizon = new Color3(0.0075, 0.0105, 0.0165).scale(haze).add(new Color3(0.05, 0.055, 0.07).scale(this.flash)).add(new Color3(0.16, 0.135, 0.115).scale(day));
+    const { horizon } = this;
+    HORIZON.scaleToRef(haze, horizon);
+    FLASHED.scaleAndAddToRef(this.flash, horizon);
+    MORNING.scaleAndAddToRef(day, horizon);
     scene.fogDensity = sky.fog;
     horizon.toGammaSpaceToRef(scene.fogColor);
     scene.clearColor.set(horizon.r, horizon.g, horizon.b, 1);

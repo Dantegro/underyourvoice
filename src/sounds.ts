@@ -42,6 +42,8 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   deadSwitch: { make: samples.deadSwitch, volume: 0.09 },
   drip: { make: samples.drip, volume: 0.4 },
   rock: { make: samples.rock, volume: 0.17 },
+  timber: { make: samples.timber, volume: 0.2 },
+  paneRattle: { make: samples.paneRattle, volume: 0.32 },
   servantBell: { make: samples.servantBell, volume: 0.6 },
   bulbDies: { make: samples.bulbDies, volume: 0.42 },
   key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
@@ -51,13 +53,15 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   ...each("boot", FLOORS, samples.bootStep, (f) => ({ planks: 0.28, lino: 0.29, tiles: 0.44, concrete: 0.29, porch: 0.28, grass: 0.245 })[f]),
   // A little under the same boots standing up, going as softly, as each is heard. Nearer that in the house.
   ...each("creep", FLOORS, samples.creepStep, (f) => ({ planks: 0.48, lino: 0.46, tiles: 1.15, concrete: 0.54, porch: 0.42, grass: 0.26 })[f]),
+  // The ghost's, softer than a child's bare feet, where they used to be the same.
+  ...each("unseen", FLOORS, samples.unseenStep, (f) => ({ planks: 0.31, lino: 0.31, tiles: 0.27, concrete: 0.3, porch: 0.36, grass: 0.42 })[f]),
   ...each("bare", FLOORS, samples.bareStep, (f) => ({ planks: 0.89, lino: 0.93, tiles: 0.96, concrete: 0.91, porch: 1.05, grass: 1.17 })[f]),
   nails: { make: samples.nails, volume: 0.46 },
   sheet: { make: samples.sheet, volume: 0.2 },
   strings: { make: samples.strings, volume: 0.9 },
   // Through a throat.
-  ghostIn: { make: () => breathe(true, 0.9 + 0.35 * Math.random(), 0.96, 0.5), volume: 0.5, rate: SPOKEN_RATE },
-  ghostOut: { make: () => breathe(false, 1.2 + 0.5 * Math.random(), 0.94, 0.75), volume: 0.55, rate: SPOKEN_RATE },
+  ghostIn: { make: () => breathe(true, 0.65 + 0.3 * Math.random(), 0.96, 0.5), volume: 0.42, rate: SPOKEN_RATE },
+  ghostOut: { make: () => breathe(false, 0.85 + 0.4 * Math.random(), 0.94, 0.75), volume: 0.46, rate: SPOKEN_RATE },
   ownIn: { make: () => breathe(true, 0.8 + 0.2 * Math.random(), 1.02), volume: 0.16, rate: SPOKEN_RATE },
   ownOut: { make: () => breathe(false, 1 + 0.25 * Math.random()), volume: 0.16, rate: SPOKEN_RATE },
   gasp: { make: () => breathe(true, 0.42, 1.05, 0.15), volume: 0.4, rate: SPOKEN_RATE },

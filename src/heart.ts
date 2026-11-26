@@ -104,12 +104,9 @@ export class Heart {
   private exertion = 0;
   private runFor = 0;
   private speed = 0;
-  private last: Vector3;
   private nextBeat = 0;
 
-  constructor(private world: World) {
-    this.last = world.player.position.clone();
-  }
+  constructor(private world: World) {}
 
   /** 0..1, where 1 is a full fright. */
   get intensity() {
@@ -237,9 +234,8 @@ export class Heart {
   }
 
   private updateSpeed(dt: number) {
-    const p = this.world.player.position;
-    const moved = Math.hypot(p.x - this.last.x, p.z - this.last.z) / dt;
-    this.last.copyFrom(p);
+    // As the player has it, which leaves out being put somewhere else: hiding, or coming around in another room.
+    const moved = this.world.player.pace.length();
     // Smoothed, so turning around or brushing a wall doesn't read as stopping.
     this.speed += (moved - this.speed) * (1 - Math.exp(-4 * dt));
     if (this.isStill && this.movingFor > WALKED_A_WHILE) this.stoppedAt = this.world.clock.time;

@@ -14,6 +14,7 @@ export class StoppedClocks {
   private last = -1;
   private hasTicked = false;
   private nextTick = 0;
+  private nextLook = 0;
 
   constructor(
     private world: World,
@@ -29,7 +30,9 @@ export class StoppedClocks {
       for (const at of this.clocks) audio.tick(at);
       return;
     }
-    if (this.hasTicked) return;
+    // Once a second is enough to see the minute turn.
+    if (this.hasTicked || clock.time < this.nextLook) return;
+    this.nextLook = clock.time + 1;
     const [hours, minutes] = clock.timeOfNight().split(":").map(Number);
     const now = hours * 60 + minutes;
     if (this.last >= 0 && now === this.at && now - this.last === 1) {

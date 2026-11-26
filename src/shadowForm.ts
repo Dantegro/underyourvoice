@@ -169,6 +169,8 @@ export class ShadowForm {
   private readonly body: Mesh;
   private shines = false;
   private brightness = 1;
+  /** What its eyes give off now. Kept, since the material holds on to it. */
+  private readonly shine = new Color3();
   /** Testing: what it wears when it's goofy, and where on its head each is, as `bent` has it. */
   private readonly getup: Mesh[] = [];
   private readonly onHead: { mesh: Mesh; y: number; across: number; ahead: number; forward: number; tip: number }[] = [];
@@ -301,6 +303,6 @@ export class ShadowForm {
 
   light({ open, isRed, lit }: Light) {
     const shows = this.hasEyes || this.shines || isRed || lit < DARK;
-    this.mat.setColor3("shine", (isRed ? RED : SHINE).scale(shows ? this.brightness * open * (0.45 + 0.55 * lit) : 0));
+    this.mat.setColor3("shine", (isRed ? RED : SHINE).scaleToRef(shows ? this.brightness * open * (0.45 + 0.55 * lit) : 0, this.shine));
   }
 }

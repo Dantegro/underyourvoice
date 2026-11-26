@@ -146,7 +146,16 @@ const NOTEBOOK: string[][] = [
   ["It has my heart by now.", "All but one part.", "", "I'm holding my breath so", "it can't hear the rest."],
   ["I signed it. I was so tired", "and they were all things", "I could have said."],
   ["There's somebody outside", "in my car, talking to", "dispatch about the", "weather."],
+  ["Gone two. My heart's", "going like anything.", "", "Dispatch says I sound", "calm. Says they've never", "heard me so calm."],
+  ["Counted the coats in", "the hall. Seven.", "", "Counted them on the", "way back. Eight.", "", "I didn't go back", "a third time."],
 ];
+
+/** The end of what's on a page, in whole sentences, as it's remembered. */
+function lastSaid(lines: string[]) {
+  const said = lines.filter(Boolean).join(" ").match(/[^.?!]+[.?!]+/g) ?? [lines.join(" ")];
+  const last = said.slice(-2).join("").trim();
+  return last.length <= 70 ? last : said[said.length - 1].trim();
+}
 
 /** Something they once let stand, in their own hand. */
 const YOURS = ({ text, from, at }: Standing): Paper => ({
@@ -159,7 +168,7 @@ const YOURS = ({ text, from, at }: Standing): Paper => ({
 /** More that turns out to be written on something they've already read, once it's working against them. */
 export const ADDED = [
   "you read this already",
-  "he's reading it again",
+  "they're reading it again",
   "read it aloud",
   "look up",
   "I like it when you stand still",
@@ -178,7 +187,7 @@ export function writePapers(past: Past, third: { household: Household; year: num
     ...ofEvents,
     NOTHING(third.household, third.year),
     PHOTOGRAPH(pictured.household, pictured.year),
-    ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lines.filter(Boolean).slice(-2).join(" ")}"` })),
+    ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lastSaid(lines)}"` })),
   ];
   // Theirs come last and take no rolls, so that what's kept in the browser doesn't move the rest about.
   const own = standing.length > 0 ? [YOURS(standing[caseNumber % standing.length])] : [];

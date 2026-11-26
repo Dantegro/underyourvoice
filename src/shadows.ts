@@ -1,5 +1,5 @@
 import { ShadowGenerator, Vector3, type AbstractMesh, type DirectionalLight, type Scene, type SpotLight } from "./babylon";
-import type { Room } from "./house";
+import { lightChanges, type Room } from "./house";
 import type { Sight } from "./sight";
 
 /** Flat against something or under everything, so the flashlight gets no shadow from them that could be told. */
@@ -127,7 +127,15 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     shadows.darkness = 0.3;
     const map = shadows.getShadowMap()!;
     map.refreshRate = 0;
-    const inRoom = () => light.includedOnlyMeshes.filter((m) => able.has(m));
+    // Worked out again only when what the lamp lights has changed, since it's asked every frame the room is in view.
+    let kept: AbstractMesh[] = [];
+    let keptFor = [NaN, NaN];
+    const inRoom = () => {
+      const { length } = light.includedOnlyMeshes;
+      if (keptFor[0] === lightChanges() && keptFor[1] === length) return kept;
+      keptFor = [lightChanges(), length];
+      return (kept = light.includedOnlyMeshes.filter((m) => able.has(m)));
+    };
     // Now and not only when it's lit: materials leave out lights whose list is empty.
     map.renderList = inRoom();
 

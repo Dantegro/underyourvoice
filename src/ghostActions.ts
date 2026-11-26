@@ -17,7 +17,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | "routine" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -406,21 +406,6 @@ const WHISPERS_BACK = 0.3;
 const MAX_PARROTED = 4;
 let parroted = 0;
 
-/** How many it ties, and how far off they have to be. */
-const MAX_TIED = 3;
-const TIES_FROM = 2.5;
-
-/** A doorway of its room to tie something across, where they aren't and can't see. */
-function tieable(g: Ghost) {
-  const { house, player, threads } = g.world;
-  if (threads.tied >= MAX_TIED) return undefined;
-  return house.links.find((l) => {
-    if (!l.rooms.includes(g.room) || threads.isAcross(l) || !threads.isOpen(l)) return false;
-    const at = new Vector3(l.point.x, 0.3, l.point.z);
-    return Vector3.Distance(at, player.position) > TIES_FROM && !player.canSee(at);
-  });
-}
-
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
 
 export const ACTIONS: Action[] = [
@@ -429,9 +414,11 @@ export const ACTIONS: Action[] = [
     byStage: ORDINARY,
     cost: 0.12,
     cooldown: 25,
-    score: (g) => (g.isMoving ? 0 : 1),
+    score: (g) => (g.isMoving ? 0 : 0.8),
     run: (g) => {
       g.walkTo(g.pickDestination(), true);
+      // A few, and then nothing: never heard getting where it was going.
+      g.stepsLeft = Math.round(between(3, 9));
       const heard = note(
         g,
         "footsteps",
@@ -439,7 +426,7 @@ export const ACTIONS: Action[] = [
         ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
         ["Footsteps again", "It was walking around again", "More footsteps"],
       );
-      return { at: g.position, heard, sound: 1.4, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+      return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
     },
   },
   {
@@ -1365,23 +1352,6 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // So that it hears where they go.
-    name: "tie",
-    byStage: { 0: 0, 1: 0.5, 2: 1.2, 3: 1.4 },
-    cost: 0.2,
-    cooldown: 150,
-    score: (g) => (tieable(g) ? 0.9 : 0),
-    run: (g) => {
-      const link = tieable(g);
-      if (!link) return null;
-      const { clock, threads } = g.world;
-      const at = threads.tie(link);
-      const since = clock.time;
-      const seen = note(g, "tie", "tie", ["There's something tied across the doorway. It looks like hair", "Somebody's strung hair across the doorway, with a bell on it", "I nearly walked into it. Hair, across the doorway, and a bell"], ["There's another one, across the doorway"]);
-      return { at, seen, sight: 0.6, jolt: 0.2, lasts: () => threads.isUp(link) && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
-    },
-  },
-  {
     // What they've called out, in their own voice.
     name: "parrot",
     byStage: NOTICING,
@@ -1574,7 +1544,8 @@ export const ACTIONS: Action[] = [
       for (const door of doors) if (door.isOpen) door.shove(0.6);
       // Doors wait for whoever's in their way, so they may get out, or stop it.
       const bolt = (tries: number) => {
-        if (player.room !== room || doors.some((d) => d.isOpen)) return;
+        // Not once it's being read to, or it's gone.
+        if (g.isAtRest || g.world.reading.isOn || player.room !== room || doors.some((d) => d.isOpen)) return;
         if (doors.some((d) => d.isMoving)) {
           if (tries > 0) clock.after(0.3, () => bolt(tries - 1));
           return;
@@ -1608,6 +1579,10 @@ export const ACTIONS: Action[] = [
       const count = Math.floor(between(4, 8));
       let done = false;
       const tap = (left: number) => {
+        if (g.isAtRest || world.reading.isOn) {
+          done = true;
+          return;
+        }
         if (isFaced(g, at)) g.agitation = Math.max(0, g.agitation - GIVEN);
         else if (left === 0) g.agitation = Math.min(1, g.agitation + IGNORED);
         else {

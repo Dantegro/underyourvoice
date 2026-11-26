@@ -380,7 +380,7 @@ export class Tape {
       this.after(beat + SECOND_THUMP, () => this.walkie.tapeBeat(0.65));
     }
     const left = MAX_MISTAKES - this.log.mistakes;
-    const warning = left > 1 ? `${left} more tonight` : "Once more";
+    const warning = left > 2 ? `${left} more times` : left === 2 ? "Twice more" : "Once more";
     this.walkie.showPanel(left > 0 ? `IT WAS YOU. Struck anyway.\n\n${warning} and dispatch stops listening.` : "IT WAS YOU.\n\nDispatch has stopped listening.");
     this.after(HEART_ALONE, () => {
       this.walkie.isTaping = false;

@@ -2,13 +2,18 @@ import { Vector3, type Camera } from "./babylon";
 import type { SoundPath } from "./acoustics";
 import * as samples from "./samples";
 import type { Floor, Material } from "./samples";
-import { Score } from "./score";
+import { aim, Score } from "./score";
 import type { MadeSound, SoundOrder } from "./soundMaker";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
 import { speak, SPOKEN_RATE, takes, utter, type Throat, type Utterance } from "./speech";
 
-/** Seconds a short sound keeps being tracked; longer than any of them lasts. */
-const SHORT_SOUND = 3;
+/**
+ * Seconds a sound at a place is tracked for at least. What's played there says how much longer it lasts (`follow`), so
+ * anything made there some other way has to give its own.
+ */
+const SHORT_SOUND = 0.5;
+/** Seconds between working out again how a sound gets to the player, which is slow. Its direction follows every frame. */
+const RETRACE = 0.05;
 /** Extra left/right difference on top of HRTF, which barely separates low sounds on speakers. */
 const EXTRA_PAN = 0.5;
 /** How far each foot is to its own side. */
@@ -70,7 +75,7 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "threadBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 
 /** Something said over the radio: how long it lasts, and how to cut it off. */
@@ -82,6 +87,9 @@ export interface Spoken {
 interface Voice {
   at: Vector3;
   expires: number;
+  /** How it got to the player when last worked out, and when that was. */
+  path?: SoundPath;
+  tracedAt?: number;
   apply(path: SoundPath, pan: number, smoothing: number): void;
   end(): void;
   /** Makes no sound just now, so there's no need to follow it. */
@@ -138,6 +146,9 @@ export class GameAudio {
   private bank = new Map<string, { buffers: AudioBuffer[]; last: number }>();
   private ear = new Vector3();
   private right = new Vector3(1, 0, 0);
+  private toSound = new Vector3();
+  /** Toward a value, and only told again when it's another. */
+  private ease = (param: AudioParam, value: number, smoothing: number) => aim(this.ctx, param, value, smoothing);
   private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
   /** Two sides of it, too long to be heard going round. */
   private wide = this.ctx.createBuffer(2, this.ctx.sampleRate * 11, this.ctx.sampleRate);
@@ -259,7 +270,7 @@ export class GameAudio {
     return buffer;
   }
 
-  /** One of its variants, at a slightly different pitch and strength every time. Returns how long it lasts. */
+  /** One of its variants, at a slightly different pitch and strength every time. Returns how long until it's over, from now. */
   private play(name: string, out: AudioNode, { strength = 1, pitch = 1, wait = 0 } = {}) {
     const { make, volume, rate: made } = SOUNDS[name];
     const kept = this.kept(name);
@@ -277,7 +288,7 @@ export class GameAudio {
     source.connect(new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * Math.random()) })).connect(out);
     source.start(this.ctx.currentTime + wait);
     this.follow(out, wait + buffer.duration / rate);
-    return buffer.duration / rate;
+    return wait + buffer.duration / rate;
   }
 
   /** Every door and window has a voice of its own, for as long as the house stands. */
@@ -288,7 +299,8 @@ export class GameAudio {
 
   /** Player setting, 0 to 1. Squared, so that halfway sounds about half as loud. */
   set volume(level: number) {
-    this.output.gain.value = FULL * level * level;
+    // Eased, or dragging the slider crackles.
+    this.ease(this.output.gain, FULL * level * level, 0.02);
   }
 
   /** Browsers keep audio suspended until a user gesture. */
@@ -387,15 +399,9 @@ export class GameAudio {
     this.play("button", out, { strength: 0.8, pitch: 0.6, wait: 0.03 });
   }
 
-  /** A bell the size of a thumbnail. */
-  threadBell(at: Vector3) {
-    const out = this.at(at);
-    for (let i = 0; i < 3; i++) this.play("servantBell", out, { strength: 0.5 - 0.12 * i, pitch: 1.9 + 0.1 * (i % 2), wait: i * 0.11 });
-  }
-
   /** A shutter, and the print being pushed out. */
   shutter(at: Vector3) {
-    const out = this.at(at);
+    const out = this.at(at, 1.7);
     this.play("button", out, { strength: 1.8, pitch: 1.25 });
     const t = this.ctx.currentTime;
     const motor = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: 92 });
@@ -423,9 +429,9 @@ export class GameAudio {
     this.play(this.ownStep(isCreeping), out, { strength: strength * (space ? STEPS_INSIDE : STEPS_OUTSIDE), pitch: strength > 1 ? 1.06 : 1 });
   }
 
-  /** Slower and heavier than the player's. */
+  /** Slower and heavier than the player's, and softer: some of them hardly there at all. */
   ghostStep(at: Vector3) {
-    this.play(`bare ${this.floorAt(at)}`, this.at(at));
+    this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: 0.45 + 0.55 * Math.random() ** 0.6, pitch: 0.94 });
   }
 
   /** A child's, hurrying. */
@@ -518,7 +524,7 @@ export class GameAudio {
     const dull = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: floor === "grass" ? 1600 : 2500 + 16000 * Math.min(1, strength * 1.6), Q: 0.4 });
     dull.connect(out);
     const pitch = Math.min(1.25, Math.max(0.8, (0.5 / mass) ** 0.15));
-    this.play(`impact ${material}`, dull, { strength: floor === "grass" ? 0.5 * strength : strength, pitch });
+    this.follow(out, this.play(`impact ${material}`, dull, { strength: floor === "grass" ? 0.5 * strength : strength, pitch }));
     if (floor) this.play(`landing ${floor}`, out, { strength: strength * Math.min(1.6, 0.4 + mass), pitch: Math.min(1.1, Math.max(0.85, pitch)) });
   }
 
@@ -568,9 +574,10 @@ export class GameAudio {
   /** A boot on the boards over the ceiling. */
   overhead(at: Vector3) {
     const through = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 360, Q: 0.8 });
-    through.connect(new GainNode(this.ctx, { gain: 2.6 })).connect(this.at(at));
-    this.play("boot planks", through, { strength: 1.15, pitch: 0.7 });
-    if (Math.random() < 0.3) this.play("rock", through, { strength: 0.8, pitch: 0.8, wait: 0.12 });
+    const out = this.at(at);
+    through.connect(new GainNode(this.ctx, { gain: 2.6 })).connect(out);
+    this.follow(out, this.play("boot planks", through, { strength: 1.15, pitch: 0.7 }));
+    if (Math.random() < 0.3) this.follow(out, this.play("rock", through, { strength: 0.8, pitch: 0.8, wait: 0.12 }));
   }
 
   /** A sheet of it, picked up. */
@@ -830,29 +837,14 @@ export class GameAudio {
     this.play("rock", this.at(at), { strength: 0.04 + 0.96 * strength });
   }
 
-  /** A long falling moan that shakes as it goes. Not used yet: kept for when the game has a use for it. */
-  wail() {
-    const t = this.ctx.currentTime;
-    const lasts = 1.4;
-    const out = new GainNode(this.ctx, { gain: 0 });
-    out.gain.setValueAtTime(0, t).linearRampToValueAtTime(0.35, t + 0.05);
-    out.gain.setTargetAtTime(0, t + lasts * 0.6, 0.25);
-    out.connect(this.master);
-    out.connect(new GainNode(this.ctx, { gain: 0.6 })).connect(this.spaces.hall);
-    const shake = new OscillatorNode(this.ctx, { frequency: 7 + 3 * Math.random() });
-    const depth = new GainNode(this.ctx, { gain: 18 });
-    shake.connect(depth);
-    for (const [from, level] of [[330 + 60 * Math.random(), 0.6], [495, 0.2]]) {
-      const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: from });
-      osc.frequency.exponentialRampToValueAtTime(from * 0.35, t + lasts);
-      depth.connect(osc.frequency);
-      const soft = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1400 });
-      osc.connect(soft).connect(new GainNode(this.ctx, { gain: level })).connect(out);
-      osc.start(t);
-      osc.stop(t + lasts + 0.5);
-    }
-    shake.start(t);
-    shake.stop(t + lasts + 0.5);
+  /** The frame of the house giving a little, as it cools. */
+  timber(at: Vector3) {
+    this.play("timber", this.at(at), { strength: 0.6 + 0.6 * Math.random() });
+  }
+
+  /** A pane loose in its frame, in a gust. Each window's own. */
+  paneRattle(at: Vector3) {
+    this.play("paneRattle", this.at(at), { strength: 0.7 + 0.5 * Math.random(), pitch: this.voiceOf(at) });
   }
 
   /** A blow, and somebody going down. */
@@ -1057,16 +1049,16 @@ export class GameAudio {
    * the wind and the music, where there's little else.
    */
   setWeather(rain: number, wind: number, exposure: number, glass: number) {
-    const t = this.ctx.currentTime;
-    this.weather.rain.gain.setTargetAtTime(0.098 * rain * (0.35 + 0.65 * exposure), t, 0.3);
-    this.weather.rainTone.frequency.setTargetAtTime(900 + 4100 * exposure, t, 0.3);
+    const { ease: set } = this;
+    set(this.weather.rain.gain, 0.098 * rain * (0.35 + 0.65 * exposure), 0.3);
+    set(this.weather.rainTone.frequency, 900 + 4100 * exposure, 0.3);
     // Drops on the roof, which are only made out from under it.
-    this.weather.roof.gain.setTargetAtTime(exposure < 1 ? 0.07 * rain : 0, t, 0.3);
-    this.weather.glass.gain.setTargetAtTime(0.095 * rain * glass, t, 0.3);
+    set(this.weather.roof.gain, exposure < 1 ? 0.07 * rain : 0, 0.3);
+    set(this.weather.glass.gain, 0.095 * rain * glass, 0.3);
     const night = exposure === 1 ? 1 : 0.2 * exposure;
-    this.crickets.gain.setTargetAtTime(this.insects ? 0.14 * night * Math.max(0, 1 - 2.5 * rain) * (1 - 0.6 * wind) : 0, t, 1.2);
-    this.weather.wind.gain.setTargetAtTime(0.0432 * (1 + 0.9 * wind * (0.5 + 0.5 * exposure)), t, 0.5);
-    this.weather.howl.gain.setTargetAtTime(0.2 * wind ** 2 * (0.45 + 0.55 * exposure), t, 1.2);
+    set(this.crickets.gain, this.insects ? 0.14 * night * Math.max(0, 1 - 2.5 * rain) * (1 - 0.6 * wind) : 0, 1.2);
+    set(this.weather.wind.gain, 0.0432 * (1 + 0.9 * wind * (0.5 + 0.5 * exposure)), 0.5);
+    set(this.weather.howl.gain, 0.2 * wind ** 2 * (0.45 + 0.55 * exposure), 1.2);
   }
 
   /** `power` 0..1: a distant roll up to a crack overhead. `exposure` as for the weather. */
@@ -1202,11 +1194,8 @@ export class GameAudio {
       answering = now;
     };
 
-    const set = (param: AudioParam, value: number, smoothing: number) => {
-      // Moves play out over several frames, since jumps would click.
-      if (smoothing > 0) param.setTargetAtTime(value, this.ctx.currentTime, smoothing);
-      else param.value = value;
-    };
+    // Moves play out over several frames, since jumps would click.
+    const { ease: set } = this;
     const voice: Voice = {
       at: p.clone(),
       expires: this.ctx.currentTime + lifetime,
@@ -1232,11 +1221,16 @@ export class GameAudio {
     return { input: filter, voice };
   }
 
+  /** Placed at once, it's worked out again. Otherwise only now and then, but the way it's turned to them every time. */
   private place(voice: Voice, smoothing: number) {
-    const path = this.tracePath(voice.at);
-    const toSound = path.from.subtract(this.ear);
+    const now = performance.now() / 1000;
+    if (!voice.path || smoothing === 0 || now - voice.tracedAt! >= RETRACE) {
+      voice.path = this.tracePath(voice.at);
+      voice.tracedAt = now;
+    }
+    const toSound = voice.path.from.subtractToRef(this.ear, this.toSound);
     const pan = toSound.lengthSquared() > 0.01 ? Vector3.Dot(toSound.normalize(), this.right) * EXTRA_PAN : 0;
-    voice.apply(path, pan, smoothing);
+    voice.apply(voice.path, pan, smoothing);
   }
 
   /** Gain that rises over `attack` seconds, then decays to silence by `duration`. */
@@ -1244,7 +1238,8 @@ export class GameAudio {
     const t = this.ctx.currentTime;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    // A ramp to nothing at all throws, and so would whatever asked for it.
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
     return g;
   }

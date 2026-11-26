@@ -202,8 +202,9 @@ export class Search {
     if (this.until === 0) {
       ghost.openDoors();
       if (this.checking && !ghost.isMoving) this.lookIn(this.checking);
-      else if (!this.checking && this.notice > SUSPECTS && ghost.playerDistance < SEES) this.stop(STOPS_FOR);
-      else if (!ghost.isMoving) this.stop(between(LOOKS_FOR));
+      // Where it has something, it stays the longer. On the way, it stops for it once in each room, or it would never get there.
+      else if (!ghost.isMoving) this.stop(between(LOOKS_FOR) + (this.notice > SUSPECTS ? STOPS_FOR : 0));
+      else if (!this.checking && this.notice > SUSPECTS && ghost.playerDistance < SEES && !this.looked.has(ghost.room)) this.stop(STOPS_FOR);
       return true;
     }
     if (ghost.playerInRoom && world.canHear(ghost.head, 1.1, false)) this.wasCloseBy = true;
@@ -213,7 +214,8 @@ export class Search {
     this.noteUnfound();
     this.checking = null;
     const arrived = ghost.room === this.goal;
-    if (arrived && (--this.roomsLeft <= 0 || now > this.endsAt)) return this.giveUp();
+    // However often a noise has sent it somewhere else.
+    if (now > this.endsAt || (arrived && --this.roomsLeft <= 0)) return this.giveUp();
     this.go(arrived ? this.next() : this.goal);
     return true;
   }
@@ -268,7 +270,9 @@ export class Search {
     }
     if (now < this.breathAt) return;
     audio.breath(this.standsAt, this.breathIn);
-    this.breathAt = now + (this.breathIn ? 1.1 : 1.3);
+    // A breath, in and out, and then it holds still and listens, as long as the breath took or longer. Now and then another.
+    const listens = !this.breathIn && Math.random() > 0.35;
+    this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3 + 4 * Math.random() : 1.4);
     this.breathIn = !this.breathIn;
   }
 

@@ -157,7 +157,8 @@ export function rollPast(ghost: Ghost): Past {
   const [mine, theirs, third] = shuffled(homes);
 
   const close = closeTo(ghost);
-  const place = Math.random() < SAME_PLACE ? favorite : pick(close);
+  // A favorite with nothing close by but passages has only itself.
+  const place = Math.random() < SAME_PLACE || close.length === 0 ? favorite : pick(close);
   const elsewhere = close.filter((r) => r !== place);
   const otherPlace = place !== favorite && Math.random() < OTHER_THERE ? favorite : pick(elsewhere.length > 0 ? elsewhere : world.rooms.filter((r) => r !== place && !PASSAGES.includes(r.name)));
   const other: Event = { ...theirs, happening: pick(ANY.filter((h) => h !== happening)), place: otherPlace };

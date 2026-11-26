@@ -64,7 +64,8 @@ const WHERE = (place: string) => [`Stood in the ${place} for a while. It's quiet
 /** Could be anyone's, except that they aren't the player's. */
 const ODD: Record<Ghost["temperament"]["name"], string[]> = {
   shy: ["Nobody here. I'm sure of it", "I'd like to stay a little longer", "Please don't shout", "I stayed very still and it passed me"],
-  playful: ["Footsteps in the attic", "The phone rang. It's off the hook", "Heard my own voice from the next room", "Something laughed, so I laughed"],
+  // Near a real note's wording, one of these would be taken for the player's. Keep them clear of the attic, the telephone and `parrot`.
+  playful: ["Counted to a hundred. I'm still it", "Picked up the telephone. Somebody was already on it", "Somebody keeps saying my call sign. Not you", "Something laughed, so I laughed"],
   hostile: ["Don't send anyone else", "Turned my light off. It's better like this", "Checked every room. I'm alone in here", "I let myself in. I can let myself out"],
 };
 
@@ -122,7 +123,8 @@ export class Testimony {
   private carried: Standing[];
 
   constructor(private world: World) {
-    this.carried = shuffled(world.statement.standing);
+    // Not shuffled here: this is built while the case number decides every roll, and how many lines stand is the browser's.
+    this.carried = [...world.statement.standing];
     this.heartKnown = Math.min(MOST_KNOWN, KNOWN_FROM_EACH * this.carried.length);
   }
 
@@ -178,7 +180,7 @@ export class Testimony {
   private forge(ghost: Ghost): Call["forged"] {
     const { notebook, clock } = this.world;
     if (Math.random() < CARRIED_CHANCE) {
-      const carried = this.carried.pop();
+      const [carried] = this.carried.splice(Math.floor(Math.random() * this.carried.length), 1);
       if (carried) return { text: carried.text, room: this.world.house.rooms[carried.from] ?? ghost.room, carried };
     }
     const { missed } = ghost;
