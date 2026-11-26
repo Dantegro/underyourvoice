@@ -5,6 +5,19 @@ import type { Link, Room } from "./house";
 import type { World } from "./world";
 
 const SURE = Math.cos(0.38);
+/** From this many metres off something is hard to make out, and this many more is as hard as it gets. */
+const FAR_FROM = 3;
+const FAR_OVER = 6;
+
+/** 0 up close, to 1 far enough off that it's small and hard to make out. */
+export function farOff(world: World, at: Vector3) {
+  const { position } = world.player;
+  return Math.min(1, Math.max(0, (Math.hypot(at.x - position.x, at.z - position.z) - FAR_FROM) / FAR_OVER));
+}
+
+/** How much longer a peek waits to be looked at, and lets itself be looked at, all the way off. Small, it takes longer to see. */
+export const FAR_HOLDS = 0.4;
+export const FAR_CAUGHT = 1.5;
 /** From the middle of a wall to just behind its face. */
 const BEHIND_WALL = 0.4;
 const CROSSING_DEPTH = 0.85;
@@ -13,10 +26,16 @@ const CROSSING_SPEED = [1.2, 1.9];
 /** How unevenly it goes, and how often. */
 const HITCH = 0.6;
 const HITCHES = 2.3;
-/** How often it stops on the way, if it's being watched, for how long, and how fast it then goes. */
-const HALTS_CHANCE = 0.3;
-const HALTS_FOR = 0.22;
+/**
+ * How often it stops on the way, if it's being watched, and for how long, by stage of the hold, and how fast it then goes.
+ * Before it has noticed them it's only going somewhere, and never stops to look.
+ */
+const HALTS_CHANCE = [0, 0.3, 0.5, 0.6];
+const HALTS_FOR = [0, 0.22, 0.4, 0.6];
 const CROSSING_GONE = 4.5;
+/** Across, fast, never where they're looking: metres per second, and how far its head hangs. */
+const DASH_SPEED = [4.2, 5.6];
+const DASH_STOOPS = 0.3;
 /** How far its neck turns, looking back, and how fast, per second. */
 const HALT_TURN = 1.35;
 const HALT_TURNS = 22;
@@ -37,8 +56,25 @@ const PEEK_NEAREST = 1.8;
 const PEEK = { caught: 0.3, back: 0.3, hold: 6 };
 const SHORTER_PEEK = { caught: 0.2, back: 0.22, hold: 4.5 };
 
+/**
+ * Seconds more it lets itself be looked at before it goes, by stage of the hold. At first it's gone the moment it's seen; once
+ * it's curious about them it holds their eye a beat. How fast it goes is never changed: that's what makes it unsettling.
+ */
+const HOLDS_EYE = [0, 0, 0.25, 0.4];
+export const holdsEye = (world: World) => HOLDS_EYE[world.hold.stage];
+/**
+ * How often, having been seen and pulled back, it looks again from the same place, by stage: what tells them it's curious.
+ * Seconds they have to look elsewhere first, the most it waits for that, and how long it takes to come out again.
+ */
+const COMES_BACK = [0, 0.25, 0.45, 0.35];
+const BACK_AFTER = 0.8;
+const BACK_WITHIN = 7;
+const BACK_OUT = 1;
+/** Cosine: looking this nearly toward it counts as not having looked away. */
+const EDGE_OF_VIEW = 0.75;
+
 /** A way through to the room the ghost is in, as seen from the other side. */
-interface Opening {
+export interface Opening {
   link: Link;
   /** The ghost's side. */
   room: Room;
@@ -51,7 +87,7 @@ interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "caught" | "audience" | "flashed";
+  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "loom" | "afar" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;
@@ -107,7 +143,7 @@ function peekFrom({ player }: World, opening: Opening, side: number) {
   if (player.hasLineOfSight(hidden) || !player.hasLineOfSight(out)) return null;
   // Not if its shoulder would already show.
   if (player.hasLineOfSight(feet.add(new Vector3(0, HEAD_HEIGHT - 0.35, 0)))) return null;
-  return { opening, side, feet, out };
+  return { opening, side, feet, hidden, out };
 }
 
 export class Peek implements Glimpse {
@@ -117,15 +153,34 @@ export class Peek implements Glimpse {
   private lean = 0;
   private age = 0;
   private leaving = false;
-  private pace = Math.random() < 0.5 ? PEEK : SHORTER_PEEK;
+  private pace: typeof PEEK;
+  /** Seconds they've looked at it since it last came out. */
+  private looked = 0;
+  private readonly returns: boolean;
+  /** It looked again, after it had pulled back. */
+  hasReturned = false;
+  /** Out of sight, waiting for them to look elsewhere. */
+  private waiting = false;
+  private waited = 0;
+  private away = 0;
+  private out = PEEK_OUT;
 
   constructor(
     private world: World,
     private figure: Figure,
     private plan: NonNullable<ReturnType<typeof planPeek>>,
   ) {
+    this.room = plan.opening.room;
+    const { caught, back, hold } = Math.random() < 0.5 ? PEEK : SHORTER_PEEK;
+    const far = farOff(world, plan.out);
+    this.pace = { caught: caught * (1 + FAR_CAUGHT * far) + holdsEye(world), back, hold: hold * (1 + FAR_HOLDS * far) };
+    this.returns = Math.random() < COMES_BACK[world.hold.stage];
+    this.place();
+  }
+
+  private place() {
+    const { figure, plan } = this;
     const { opening, feet, side } = plan;
-    this.room = opening.room;
     figure.root.position.copyFrom(feet);
     figure.face(opening.inward.scale(-1));
     const edge = at(opening, opening.inward.scale(0.04), opening.along, side * (opening.link.width / 2 - 0.02), feet.y + 1.05);
@@ -139,19 +194,48 @@ export class Peek implements Glimpse {
   }
 
   update(dt: number, looking: boolean) {
+    if (this.waiting) return this.waitToLookAgain(dt);
     this.age += dt;
-    if (looking) this.seenFor += dt;
+    if (looking) {
+      this.seenFor += dt;
+      this.looked += dt;
+    }
     const near = Vector3.Distance(this.world.player.position, this.head) < PEEK_NEAREST;
-    if (!this.leaving && (this.seenFor > this.pace.caught || this.age > this.pace.hold || near)) {
+    if (!this.leaving && (this.looked > this.pace.caught || this.age > this.pace.hold || near)) {
       this.leaving = true;
       // Something to turn around for, when it's already too late.
       this.world.audio.ghostStep(this.plan.feet);
     }
-    this.lean = Math.min(1, Math.max(0, this.lean + (this.leaving ? -dt / this.pace.back : dt / PEEK_OUT)));
+    this.lean = Math.min(1, Math.max(0, this.lean + (this.leaving ? -dt / this.pace.back : dt / this.out)));
     this.tip();
     if (!this.leaving || this.lean > 0) return true;
     this.figure.hide();
+    // Seen, and curious about them: once they look away, it may look again.
+    if (this.returns && !this.hasReturned && this.looked > 0 && !near) {
+      this.waiting = true;
+      return true;
+    }
     return false;
+  }
+
+  /** Behind the edge, until they look elsewhere long enough. Then it comes out again, slowly, for when they look back. */
+  private waitToLookAgain(dt: number) {
+    const { player } = this.world;
+    const { hidden, out } = this.plan;
+    this.waited += dt;
+    if (this.waited > BACK_WITHIN || player.room === this.room) return false;
+    this.away = player.isFacing(out, EDGE_OF_VIEW) ? 0 : this.away + dt;
+    if (this.away < BACK_AFTER) return true;
+    // Only if it's still where they'd see the edge and not behind it.
+    if (player.hasLineOfSight(hidden) || !player.hasLineOfSight(out) || Vector3.Distance(player.position, out) < PEEK_NEAREST + 0.5) return true;
+    this.waiting = false;
+    this.hasReturned = true;
+    this.leaving = false;
+    this.looked = 0;
+    this.age = 0;
+    this.out = BACK_OUT;
+    this.place();
+    return true;
   }
 
   private tip() {
@@ -188,7 +272,7 @@ export function planCrossing(world: World, opening: Opening) {
 }
 
 export class Crossing implements Glimpse {
-  readonly kind = "cross";
+  readonly kind: "cross" | "dash";
   readonly room: Room;
   seenFor = 0;
   private gone = 0;
@@ -198,25 +282,40 @@ export class Crossing implements Glimpse {
   private speed = CROSSING_SPEED[0] + Math.random() * (CROSSING_SPEED[1] - CROSSING_SPEED[0]);
   private isLookingBack = false;
   private turned = 0;
-  private halting = Math.random() < HALTS_CHANCE ? HALTS_FOR : 0;
+  private halting = 0;
 
   constructor(
     private world: World,
     private figure: Figure,
     private plan: NonNullable<ReturnType<typeof planCrossing>>,
+    /** Gone across in a moment, too fast to stop or be sure of. */
+    private isDash = false,
   ) {
+    this.kind = isDash ? "dash" : "cross";
     this.room = plan.room;
+    const { stage } = world.hold;
+    if (Math.random() < HALTS_CHANCE[stage]) this.halting = HALTS_FOR[stage];
+    if (isDash) {
+      this.speed = DASH_SPEED[0] + Math.random() * (DASH_SPEED[1] - DASH_SPEED[0]);
+      this.halting = 0;
+    }
     this.length = Vector3.Distance(plan.from, plan.to);
     this.direction = plan.to.subtract(plan.from).normalize();
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
-    figure.pose();
+    this.upright();
     figure.stature = 0.95 + Math.random() * 0.14;
     figure.show();
   }
 
   get head() {
     return this.figure.head;
+  }
+
+  /** As it goes: head down and away, if it's in a hurry. */
+  private upright() {
+    if (this.isDash) this.figure.pose(0, 0, 0, DASH_STOOPS);
+    else this.figure.pose();
   }
 
   /** Where it ends up. */
@@ -243,9 +342,9 @@ export class Crossing implements Glimpse {
     // It may have been left looking back.
     if (this.isLookingBack) {
       this.isLookingBack = false;
-      this.figure.pose();
+      this.upright();
     }
-    this.gone += this.speed * (1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
+    this.gone += this.speed * (this.isDash ? 1 : 1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
     this.figure.root.position.copyFrom(this.plan.from.add(this.direction.scale(Math.min(this.gone, this.length))));
     if (this.gone < this.length) return true;
     this.figure.hide();

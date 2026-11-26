@@ -45,9 +45,9 @@ const BEAM_MEETS = 3;
 const HAND_CATCHES_UP = 8;
 const HAND_BEHIND = 0.2;
 /** How far fear wanders it and shakes it, in radians, and shakes what's carried, in metres. Never the view: that's queasy. */
-const WANDERS = 0.011;
-const TREMBLES = 0.0078;
-const CARRIED_TREMBLES = 0.018;
+const WANDERS = 0.01155;
+const TREMBLES = 0.00819;
+const CARRIED_TREMBLES = 0.0153;
 /** How far to the right and down what they have to see past is held. */
 const ASIDE = 0.2;
 const ASIDE_DOWN = 0.1;

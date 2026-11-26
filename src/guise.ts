@@ -30,10 +30,12 @@ interface Pose {
   sits?: boolean;
   /** How long it stays, against the usual. */
   stay?: number;
+  /** And the most it stays altogether, on top of that. */
+  lasts?: number;
 }
 
 const POSES: Record<Likeness["kind"], Pose> = {
-  coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true, stay: 0.75 },
+  coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true, stay: 0.75, lasts: 0.85 },
   gown: { above: 0.2, crane: 0.75, bow: 0.9, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
   covered: { above: 0.02, crane: 0.25, turns: 0.5, fixed: false, pale: true, reaches: false },
   chair: { above: 0.66, crane: 0.4, turns: 0.5, fixed: true, pale: true, reaches: false, sits: true },
@@ -231,11 +233,11 @@ export class Guise implements Glimpse {
   ) {
     const { pose, room, at, lift } = thing;
     this.room = room;
-    const { stay = 1 } = pose;
+    const { stay = 1, lasts = 1 } = pose;
     this.lingers = between(LINGERS) * stay;
     this.caught = between(CAUGHT) * stay;
     this.staredAt = STARED_AT * stay;
-    this.stays = between(STAYS) * stay;
+    this.stays = between(STAYS) * stay * lasts;
     this.home = pose.fixed ? Math.atan2(thing.facing.x, thing.facing.z) : this.towardPlayer;
     figure.root.position.set(at.x, lift, at.z);
     figure.stature = thing.stature;

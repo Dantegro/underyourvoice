@@ -199,7 +199,7 @@ if (hasCorners) {
 const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
 lens.samples = hasCorners ? 1 : 2; // with them, they've already smoothed it
 lens.grainEnabled = true;
-lens.grain.intensity = 13; // of 255, so 5%
+lens.grain.intensity = 14.3; // of 255, so 5.6%
 lens.grain.animated = true;
 lens.imageProcessing.vignetteEnabled = true;
 lens.imageProcessing.vignetteWeight = 1.1;
@@ -211,7 +211,7 @@ lens.bloomWeight = 0.32;
 const BLOOM = 72;
 lens.bloomKernel = BLOOM;
 lens.bloomScale = 0.5;
-// A little drained and a little warm, like a screen with its night light on low. The dark keeps some blue.
+// A little drained and a little yellow-green, like a screen of the eighties with its night light on low. The dark keeps some blue.
 const EXPOSURE = 1.6;
 lens.imageProcessing.exposure = EXPOSURE;
 lens.imageProcessing.contrast = 1.1;
@@ -222,10 +222,10 @@ const DARK_BLUE = 14;
 curves.globalSaturation = SATURATION;
 curves.shadowsHue = 215;
 curves.shadowsDensity = DARK_BLUE;
-curves.midtonesHue = 26;
-curves.midtonesDensity = 10;
-curves.highlightsHue = 38;
-curves.highlightsDensity = 19;
+curves.midtonesHue = 44;
+curves.midtonesDensity = 11;
+curves.highlightsHue = 56;
+curves.highlightsDensity = 21;
 lens.imageProcessing.colorCurves = curves;
 
 /** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
@@ -250,9 +250,12 @@ const TRY_AGAIN = 1400;
 let readback: Readback | null = null;
 let hasEntered = false;
 // Using anything while dispatch gives the opening words runs the clock faster, up to the mic check, which can't be hurried.
+// On the dev server it skips all of what's said before going in.
 let hurrying = false;
 controls.onPress.add(({ control, down }) => {
-  if (control === "use" && down && playing && walkie.isOpening) hurrying = true;
+  if (control !== "use" || !down || !playing) return;
+  if (import.meta.env.DEV) walkie.skipIntro();
+  else if (walkie.isOpening) hurrying = true;
 });
 function simulate(dt: number) {
   if (!walkie.isOpening) hurrying = false;

@@ -1,7 +1,7 @@
 import { Vector3 } from "./babylon";
 import { CROWN, HEAD_FORWARD, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
-import type { Glimpse } from "./glimpse";
-import type { Room } from "./house";
+import { FAR_CAUGHT, FAR_HOLDS, farOff, holdsEye, type Glimpse, type Opening } from "./glimpse";
+import { DOOR_HEIGHT, type Room } from "./house";
 import { shuffled } from "./vary";
 import type { HouseWindow } from "./window";
 import type { World } from "./world";
@@ -37,6 +37,13 @@ const LEAN = 0.25;
 const CRANE = 0.45;
 /** How far its head comes sideways, leaning and craning. */
 const REACH = 0.53;
+/** At the top of a doorway: how near the player can be, how far into its own room it is, and how much quicker it all is. */
+const LINTEL_NEAREST = 2.6;
+const LINTEL_IN = 0.3;
+const LINTEL_QUICKER = 0.55;
+/** Round the frame, its head is this far under the top of the doorway: higher than anybody's. */
+const LINTEL_UNDER = 0.2;
+
 /** It's gone if the player comes any nearer. */
 const TOO_NEAR = 1.7;
 /** Seconds its fingers are there before the rest of it, and after. */
@@ -44,7 +51,7 @@ const FINGERS_FIRST = 0.7;
 const FINGERS_LAST = 0.35;
 
 export interface EmergePlan {
-  kind: "pane" | "lurk";
+  kind: "pane" | "lurk" | "lintel";
   way: "side" | "below" | "above" | "over";
   room: Room;
   /** Where to look to see it. */
@@ -127,6 +134,50 @@ export function planPane(world: World, window: HouseWindow): EmergePlan | null {
   return null;
 }
 
+/**
+ * At the top of an open doorway, from the room beyond it: hanging down from over the top, upside down, or round the side of the
+ * frame, higher up than anybody's head would be, with its fingers on the frame.
+ */
+export function planLintel(world: World, opening: Opening): EmergePlan | null {
+  const { player } = world;
+  const { link, room, inward, along, doorInside } = opening;
+  if (Math.hypot(link.point.x - player.position.x, link.point.z - player.position.z) < LINTEL_NEAREST) return null;
+  const facing = inward.scale(-1);
+  const common = { kind: "lintel" as const, room, facing, stands: link.point.add(inward.scale(1)) };
+  const head = (root: Vector3, height: number, aside = 0) => root.add(facing.scale(HEAD_FORWARD)).addInPlace(along.scale(aside)).addInPlaceFromFloats(0, height, 0);
+  const isGood = (hidden: Vector3, out: Vector3) => !player.hasLineOfSight(hidden) && player.hasLineOfSight(out);
+  const ways: (() => EmergePlan | null)[] = [1, -1].flatMap((side) => {
+    // A door swung into its room is in the way at that end.
+    if (side < 0 && doorInside) return [];
+    return [
+      () => {
+        const root = link.point.add(inward.scale(LINTEL_IN)).addInPlace(along.scale(side * (link.width / 2 - between(0.18, 0.3))));
+        const out = head(root, DOOR_HEIGHT - HANGS_DOWN / 2);
+        if (!isGood(head(root, DOOR_HEIGHT + WELL_HIDDEN), out)) return null;
+        const [from, to] = [root.clone(), root.clone()];
+        from.y = DOOR_HEIGHT + WELL_HIDDEN + CROWN;
+        to.y = DOOR_HEIGHT - HANGS_DOWN + CROWN;
+        return { ...common, way: "above", out, from, to, lean: [Math.PI, Math.PI], crane: between(-0.35, 0.35) };
+      },
+      () => {
+        const height = DOOR_HEIGHT - LINTEL_UNDER;
+        const from = link.point.add(inward.scale(0.4)).addInPlace(along.scale(side * (link.width / 2 + 0.38)));
+        from.y = height - HEAD_HEIGHT;
+        const out = head(from, HEAD_HEIGHT, -side * REACH);
+        if (!isGood(head(from, HEAD_HEIGHT), out)) return null;
+        const toward = Math.sign(Vector3.Dot(rightOf(facing), along.scale(-side)));
+        const at = link.point.add(inward.scale(0.04)).addInPlace(along.scale(side * (link.width / 2 - 0.02))).addInPlaceFromFloats(0, height - 0.28, 0);
+        return { ...common, way: "side", out, from, to: from, lean: [0, toward * LEAN], crane: toward * CRANE, grip: { at, across: facing } };
+      },
+    ];
+  });
+  for (const way of shuffled(ways)) {
+    const plan = way();
+    if (plan) return plan;
+  }
+  return null;
+}
+
 /** Somewhere around the outside of a piece of furniture. */
 function besideSomething({ obstacles }: Room) {
   const { minX, maxX, minZ, maxZ } = obstacles[Math.floor(Math.random() * obstacles.length)];
@@ -200,7 +251,7 @@ export function canBeMadeOut(world: World, plan: EmergePlan) {
  * turn to it, and is gone. Where they're already looking it's only there for a moment.
  */
 export class Emerge implements Glimpse {
-  readonly kind: "pane" | "lurk";
+  readonly kind: "pane" | "lurk" | "lintel";
   readonly room: Room;
   seenFor = 0;
   private out = 0;
@@ -221,6 +272,13 @@ export class Emerge implements Glimpse {
     this.pace = direct
       ? { out: between(0.15, 0.3), hold: between(0.15, 0.35), caught: Infinity, back: between(0.08, 0.14) }
       : { out: between(1.1, 1.9), hold: between(2.5, 4.5), caught: between(0.15, 0.28), back: between(0.15, 0.26) };
+    // Far off it waits longer, and lets itself be looked at longer, or it's only ever written down and never seen.
+    if (!direct) {
+      const far = farOff(world, plan.out);
+      Object.assign(this.pace, { hold: this.pace.hold * (1 + FAR_HOLDS * far), caught: this.pace.caught * (1 + FAR_CAUGHT * far) + holdsEye(world) });
+    }
+    // Up there it's quicker, so that it's hard to say it was there at all.
+    if (plan.kind === "lintel") Object.assign(this.pace, { out: this.pace.out * LINTEL_QUICKER, hold: this.pace.hold * LINTEL_QUICKER });
     const { grip } = plan;
     if (grip) figure.holdEdge(grip.at, grip.across, plan.way === "below");
     figure.face(plan.facing);

@@ -55,8 +55,8 @@ export class ViewMotion {
 
     const step = (this.walked / STRIDE) * Math.PI;
     const run = Math.min(1.5, this.pace / FULL_SPEED);
-    const breath = Math.sin(time * (1.5 + 1.6 * fear)) * (0.5 + fear);
-    const unsteady = lens.shake * (0.0011 + 0.0034 * fear + 0.0016 * run);
+    const breath = Math.sin(time * (1.5 + 1.6 * fear)) * (0.5 + 0.9 * fear);
+    const unsteady = lens.shake * (0.0011 + 0.00306 * fear + 0.0016 * run);
     const wander = (a: number, b: number, c: number) => Math.sin(time * a) + 0.6 * Math.sin(time * b + 1.3) + 0.35 * Math.sin(time * c + 4.1);
 
     const aside = Math.cos(step) * 0.016 * run * size;

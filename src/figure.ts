@@ -1,5 +1,5 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
-import { bowed, CRANE_REACH, HEAD_FORWARD, HEAD_HEIGHT } from "./bend";
+import { bowed, CRANE_REACH, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
 import { ShadowForm } from "./shadowForm";
@@ -78,6 +78,7 @@ export class Figure {
   ) {
     this.root = new TransformNode("figure", scene);
     this.form = new ShadowForm(scene, this.root);
+    this.stature = 1;
     const { mat, meshes } = this.form;
     this.meshes.push(...meshes);
     mat.setFloat("fade", 1);
@@ -215,11 +216,11 @@ export class Figure {
 
   /** How tall it is. 1 is about as tall as a person. */
   get stature() {
-    return this.root.scaling.y;
+    return this.root.scaling.y / TALLER;
   }
 
   set stature(size: number) {
-    this.root.scaling.y = size;
+    this.root.scaling.y = size * TALLER;
   }
 
   /** How far each arm is held out in front of it, in radians. */
@@ -252,8 +253,8 @@ export class Figure {
   get head() {
     const r = this.root.rotation;
     const x = this.bend.crane * CRANE_REACH;
-    const { height: headHeight, forward } = bowed(this.form.build, HEAD_HEIGHT, HEAD_FORWARD, this.bend.bow);
-    const height = headHeight * this.stature;
+    const { height: headHeight, forward } = bowed(this.form.build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow);
+    const height = headHeight * this.root.scaling.y;
     const right = Math.cos(r.z) * x - Math.sin(r.z) * height;
     const up = Math.sin(r.z) * x + Math.cos(r.z) * height;
     const p = this.root.position;

@@ -1,5 +1,6 @@
 import { Vector3 } from "./babylon";
 import type { Ghost, Omen } from "./ghost";
+import { farOff } from "./glimpse";
 import type { Stage } from "./hold";
 import type { Spot } from "./habits";
 import type { Room } from "./house";
@@ -16,7 +17,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "tie" | "parrot" | "snap" | "sob" | "routine" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -41,6 +42,8 @@ export interface Action {
   byStage?: Record<Stage, number>;
   /** The ghost itself is seen, whole or as a shadow. The player's "ghost visibility" setting scales these. */
   visible?: boolean;
+  /** How much readier it is for this than for anything else, all else being equal. 1 if left out. */
+  likelier?: number;
   /** How fitting it is right now. 0 means impossible. */
   score(g: Ghost): number;
   /** Does it, and reports what there was to notice. Null when there's nothing, or it's reported later. */
@@ -55,6 +58,18 @@ const note = (g: Ghost, kind: EntryKind, what: string, options: string[], again:
 const ORDINARY: Record<Stage, number> = { 0: 1.2, 1: 1, 2: 0.7, 3: 0.5 };
 const NOTICING: Record<Stage, number> = { 0: 0, 1: 1, 2: 1.3, 3: 1.5 };
 const BOLD: Record<Stage, number> = { 0: 0, 1: 1, 2: 2, 3: 2.6 };
+/**
+ * The same, for being seen whole and the most blatant of the peeks: held back while it has only noticed them, so that early on
+ * it's peeks, shadows and things half seen, and the whole of it comes later.
+ */
+const later = (by: Record<Stage, number>): Record<Stage, number> => ({ ...by, 1: 0.6 * by[1] });
+/**
+ * Sightings by how aware of them it is. Before it has noticed them it's going about its own business, and only caught at it.
+ * Once it has, it's curious: it peeks, and looks again. Later it wants to be seen, and stands where it will be.
+ */
+const UNAWARE: Record<Stage, number> = { 0: 1.3, 1: 1, 2: 0.6, 3: 0.4 };
+const CURIOUS: Record<Stage, number> = { 0: 0, 1: 1, 2: 1.2, 3: 1 };
+const PRESENTING: Record<Stage, number> = { 0: 0, 1: 0.3, 2: 2, 3: 2.6 };
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -122,6 +137,18 @@ const IN_CORNER = 0.8;
 const IN_FRONT = 0.1;
 const UNSEEN = 0.03;
 
+/**
+ * Looking out from behind something is what it does most: a doorway, a window, furniture. Seen standing there in full, it was
+ * only somebody standing there, which settled too much. So it's readier to peek, and more so from further off, where it's
+ * small and could be anything, and a little less ready to be seen whole. Being found isn't touched.
+ */
+const PEEKS = 1.4;
+const STANDS = 0.9;
+const SHOWS = 0.92;
+/** Up close a peek is worth this much of what it's worth far off. */
+const PEEK_NEAR = 0.8;
+const fartherIsBetter = (at: Vector3, g: Ghost) => PEEK_NEAR + (1 - PEEK_NEAR) * farOff(g.world, at);
+
 /** How good a moment it is to look out from somewhere. */
 function emerging(g: Ghost, plan: ReturnType<Ghost["planPane"]>) {
   const { player } = g.world;
@@ -131,7 +158,7 @@ function emerging(g: Ghost, plan: ReturnType<Ghost["planPane"]>) {
   if (!g.world.isIndoors(player.position)) return visible ? OUT_THERE * (direct ? 0.4 : 1) : 0;
   // In the same room it would have to come out in front of them.
   if (direct) return plan.kind === "lurk" && g.playerInRoom ? 0 : IN_FRONT;
-  return visible ? IN_CORNER : UNSEEN;
+  return visible ? IN_CORNER * fartherIsBetter(plan.out, g) : UNSEEN;
 }
 
 /** Seconds into the visit before it speaks for them, and before it speaks for dispatch. */
@@ -1643,7 +1670,8 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "watch",
-    byStage: BOLD,
+    likelier: STANDS,
+    byStage: PRESENTING,
     visible: true,
     cost: 0.8,
     cooldown: 90,
@@ -1661,7 +1689,8 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "appear",
-    byStage: BOLD,
+    likelier: STANDS,
+    byStage: PRESENTING,
     visible: true,
     cost: 0.9,
     cooldown: 90,
@@ -1681,6 +1710,8 @@ export const ACTIONS: Action[] = [
   },
   {
     name: "peek",
+    likelier: PEEKS,
+    byStage: CURIOUS,
     visible: true,
     opportune: true,
     cost: 0.3,
@@ -1690,7 +1721,7 @@ export const ACTIONS: Action[] = [
       if (!plan) return 0;
       // Best where they might catch it from the corner of their eye, and not where they'd watch it come out.
       if (g.world.player.isFacing(plan.out, 0.95)) return 0.05;
-      return g.world.player.canSee(plan.out) ? 1 : 0.04;
+      return g.world.player.canSee(plan.out) ? fartherIsBetter(plan.out, g) : 0.04;
     },
     run: (g) => {
       g.peek(); // noted if and when the player sees it
@@ -1700,6 +1731,8 @@ export const ACTIONS: Action[] = [
   {
     // At a window with them on the other side of it, sometimes upside down.
     name: "pane",
+    likelier: PEEKS,
+    byStage: CURIOUS,
     visible: true,
     opportune: true,
     fromOutside: true,
@@ -1714,6 +1747,8 @@ export const ACTIONS: Action[] = [
   {
     // From behind the furniture, through a window or a doorway or across the room.
     name: "lurk",
+    likelier: PEEKS,
+    byStage: CURIOUS,
     visible: true,
     opportune: true,
     fromOutside: true,
@@ -1728,6 +1763,7 @@ export const ACTIONS: Action[] = [
   {
     // In place of something shaped enough like it. Only in a dark room, with their flashlight off or failing.
     name: "guise",
+    likelier: SHOWS,
     byStage: NOTICING,
     visible: true,
     opportune: true,
@@ -1742,7 +1778,8 @@ export const ACTIONS: Action[] = [
   {
     // At the far end of a dark room, or in a corner of it. Only with no light at all, and not for long.
     name: "loom",
-    byStage: NOTICING,
+    likelier: STANDS,
+    byStage: later(NOTICING),
     visible: true,
     opportune: true,
     cost: 0.35,
@@ -1756,13 +1793,15 @@ export const ACTIONS: Action[] = [
   {
     // In another room, far off, for the corner of their eye. Gone almost as soon as they look straight at it.
     name: "afar",
-    byStage: NOTICING,
+    likelier: STANDS,
+    byStage: later(NOTICING),
     visible: true,
     opportune: true,
     fleeting: true,
     cost: 0.3,
     cooldown: 100,
-    score: (g) => 0.4 * (g.planAfar()?.worth ?? 0),
+    // Weighed every moment there's a chance, where most are weighed two at a time, so it's lower than the others.
+    score: (g) => 0.3 * (g.planAfar()?.worth ?? 0),
     run: (g) => {
       g.standAfar(); // noted if and when the player sees it
       return null;
@@ -1771,6 +1810,7 @@ export const ACTIONS: Action[] = [
   {
     // Behind a drawn curtain, at a window it opened, for them to find when they come to shut it.
     name: "behind",
+    likelier: SHOWS,
     byStage: NOTICING,
     visible: true,
     opportune: true,
@@ -1787,6 +1827,7 @@ export const ACTIONS: Action[] = [
   {
     // Past the outside of a window it opened, as they walk up to shut it.
     name: "pass",
+    likelier: SHOWS,
     byStage: NOTICING,
     visible: true,
     opportune: true,
@@ -1800,14 +1841,16 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // Through the room beyond a doorway, on its way somewhere. Only once it knows them does it stop to look.
     name: "cross",
-    byStage: BOLD,
+    likelier: SHOWS,
+    byStage: UNAWARE,
     visible: true,
     opportune: true,
     cost: 0.5,
     cooldown: 80,
     score: (g) => {
-      const plan = g.agitation < 0.2 ? null : g.planCrossing();
+      const plan = g.agitation < 0.2 && g.world.hold.stage >= 2 ? null : g.planCrossing();
       if (!plan) return 0;
       // Over in a moment, so only worth it with someone looking that way.
       return g.world.player.canSee(plan.middle) ? 0.5 : 0;
@@ -1818,7 +1861,45 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // Across behind a doorway, too quick to be sure of, and only off to the side of where they're looking.
+    name: "dash",
+    likelier: SHOWS,
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    cost: 0.3,
+    cooldown: 90,
+    score: (g) => {
+      const plan = g.planDash();
+      if (!plan) return 0;
+      const { player } = g.world;
+      // Never where they're looking: it's for the corner of the eye, and gone by the time they turn.
+      return player.canSee(plan.middle) && !player.isFacing(plan.middle, 0.9) ? 0.55 : 0;
+    },
+    run: (g) => {
+      g.dash(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // At the top of a doorway: upside down from over it, or round the frame higher up than a head should be.
+    name: "lintel",
+    likelier: PEEKS,
+    byStage: PRESENTING,
+    visible: true,
+    opportune: true,
+    cost: 0.3,
+    cooldown: 110,
+    score: (g) => emerging(g, g.planLintel()),
+    run: (g) => {
+      g.lintel(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
     name: "shadow",
+    likelier: SHOWS,
+    byStage: UNAWARE,
     visible: true,
     opportune: true,
     cost: 0.25,
@@ -1832,6 +1913,49 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { planned } = g.shade;
       if (planned) g.shade.show(planned); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // The same, standing still in a corner of a lit room. It doesn't go anywhere: looked at, it just isn't there, a moment after.
+    name: "corner",
+    likelier: SHOWS,
+    byStage: { ...NOTICING, 0: 0.8 },
+    visible: true,
+    opportune: true,
+    cost: 0.2,
+    cooldown: 75,
+    score: (g) => {
+      if (g.playerDistance > 9 || g.shade.isShowing) return 0;
+      const plan = g.shade.planStill();
+      if (!plan) return 0;
+      // Mostly in the corner of the eye. Now and then where they're looking, slowly enough to doubt.
+      return g.world.player.isFacing(plan.middle, 0.95) ? 0.1 : 0.45;
+    },
+    run: (g) => {
+      const { plannedStill } = g.shade;
+      if (plannedStill) g.shade.show(plannedStill); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Going about whatever it does, in its own room, with no idea they're there. The same window or wall each time, until it
+    // turns to them.
+    name: "routine",
+    likelier: SHOWS,
+    byStage: { 0: 1.4, 1: 1, 2: 0.6, 3: 0.3 },
+    visible: true,
+    opportune: true,
+    cost: 0.3,
+    cooldown: 70,
+    score: (g) => {
+      const plan = g.planRoutine();
+      if (!plan) return 0;
+      // Over in a few seconds, so only with them looking that way. Readier when it's time to turn.
+      return g.world.player.canSee(plan.seen) ? (g.turnsNow ? 0.9 : 0.6) : 0;
+    },
+    run: (g) => {
+      g.routine(); // noted if and when the player sees it
       return null;
     },
   },

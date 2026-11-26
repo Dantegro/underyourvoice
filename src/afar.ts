@@ -1,6 +1,6 @@
 import { Vector3 } from "./babylon";
 import { CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
-import type { Glimpse } from "./glimpse";
+import { holdsEye, type Glimpse } from "./glimpse";
 import type { Room } from "./house";
 import type { World } from "./world";
 
@@ -22,6 +22,8 @@ const SPILL = 0.8;
 const IN_CORNER = 1;
 const UNSEEN = 0.5;
 const UNLIT = 0.4;
+/** How much it would rather be at the far side of its room from them than at the near side, by the door they'd see it through. */
+const FAR_SIDE = 3.5;
 
 /** How solid it is. Far off there's little of it to see. */
 const FIRM = 0.6;
@@ -47,6 +49,13 @@ export interface AfarPlan {
 
 const up = (at: Vector3, height: number) => new Vector3(at.x, height, at.z);
 
+/** 0 at the side of its room nearest the player, and 1 as far back in it as can be. */
+function farSide({ minX, maxX, minZ, maxZ }: Room, at: Vector3, from: Vector3) {
+  const nearX = Math.min(maxX, Math.max(minX, from.x));
+  const nearZ = Math.min(maxZ, Math.max(minZ, from.z));
+  return Math.min(1, Math.hypot(at.x - nearX, at.z - nearZ) / Math.hypot(maxX - minX, maxZ - minZ));
+}
+
 /** Somewhere near the ghost, in another room and far off, that the player has a clear line to, so every door between is open. */
 export function planAfar(world: World, from: Room, ghost: Vector3): AfarPlan | null {
   const { house, player, rooms } = world;
@@ -67,7 +76,7 @@ export function planAfar(world: World, from: Room, ghost: Vector3): AfarPlan | n
       const head = up(at, HEAD_HEIGHT);
       const isLit = room.lit || (player.flashlight.intensity > 0 && player.isFacing(head, SPILL));
       const worth = (player.canSee(head) ? IN_CORNER : UNSEEN) * (isLit ? 1 : UNLIT);
-      return { room, at, worth, order: worth * (distanceTo(at) / FURTHEST + Math.random()) };
+      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, player.position) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random()) };
     });
   return options.sort((a, b) => b.order - a.order)[0] ?? null;
 }
@@ -121,7 +130,7 @@ export class Afar implements Glimpse {
     else if (this.cornered > 0) this.hidden += dt;
 
     const isNear = Math.hypot(player.position.x - plan.at.x, player.position.z - plan.at.z) < TOO_NEAR;
-    const isOver = this.stared > this.caught || this.cornered > this.corner || this.hidden > HIDDEN_FOR || this.age > this.stays;
+    const isOver = this.stared > this.caught + holdsEye(world) || this.cornered > this.corner || this.hidden > HIDDEN_FOR || this.age > this.stays;
     this.leaving ||= isOver || isNear || player.room === this.room || !world.isIndoors(player.position);
     if (this.leaving) this.gone += dt;
     if (this.gone > GOES) {

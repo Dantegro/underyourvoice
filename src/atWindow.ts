@@ -48,7 +48,7 @@ const PASS_ROOM = 0.3;
 const PASS_ON = 0.4;
 const THINS = 0.3;
 /** Metres per second, and how unevenly. */
-const PASS_SPEED = [1.15, 1.7];
+const PASS_SPEED = [1.38, 2.04];
 const HITCH = 0.35;
 const HITCHES = 1.9;
 /** How often its head stays turned to them the whole way, and how far a neck goes. */

@@ -13,8 +13,8 @@ const HELD = new Vector3(0.12, -0.22, 0.17);
 const WRIST = new Vector3(0.3, 0, -0.46);
 /** How high its middle is above the bottom of the picture: enough to see the wrist. */
 const HEIGHT = 0.145;
-const TREMBLES = 0.0018;
-const TREMBLES_TURNING = 0.018;
+const TREMBLES = 0.00162;
+const TREMBLES_TURNING = 0.0162;
 /** From the middle of the handset to its fingertips, plus a small gap. */
 const REACH = 0.08;
 

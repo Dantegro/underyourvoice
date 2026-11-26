@@ -1,9 +1,13 @@
 import { Mesh, MeshBuilder, TransformNode, Vector2, Vector3, type Scene, type ShaderMaterial } from "./babylon";
 
+/** How much taller it stands than it's modelled. */
+export const TALLER = 1.1;
+/** How high its head is in its own model, before `TALLER`. */
+export const MODEL_HEAD = 1.6;
 /** How high its head is above its feet, standing. */
-export const HEAD_HEIGHT = 1.6;
+export const HEAD_HEIGHT = MODEL_HEAD * TALLER;
 /** The top of its head. */
-export const CROWN = 1.815;
+export const CROWN = 1.815 * TALLER;
 /** How far its head hangs in front of its feet. */
 export const HEAD_FORWARD = 0.12;
 /** How far its head goes sideways at full crane. */
@@ -54,7 +58,7 @@ export function bowed({ neck, neckForward }: Build, height: number, forward: num
 /** A point on it, across from the middle and ahead of it, as it's bent. */
 export function bent(build: Build, y: number, across: number, ahead: number, forward: number, { crane, turn, bow }: Bend) {
   const { neck, shoulder } = build;
-  const t = Math.max(0, (y - CRANE_FROM) / (HEAD_HEIGHT - CRANE_FROM));
+  const t = Math.max(0, (y - CRANE_FROM) / (MODEL_HEAD - CRANE_FROM));
   const aside = crane * CRANE_REACH * Math.min(1.2, t * t);
   const tilt = crane * 0.9 * Math.min(1, t);
   const up = Math.min(1, Math.max(0, (y - neck[0]) / (neck[1] - neck[0])));

@@ -336,6 +336,8 @@ export class Walkie {
   private orderDone = false;
   /** Dispatch's opening words haven't finished, which is the only part that can be hurried. */
   isOpening = true;
+  /** For testing: none of what's said before going in is said. */
+  private isIntroSkipped = false;
   private ordersGiven = 0;
   /** They've been told how it can be ended, and when they will be. */
   hasToldEnd = false;
@@ -358,6 +360,7 @@ export class Walkie {
     this.nextContact = clock.time + 90 + Math.random() * 40;
     this.busyUntil = clock.time + 3.1; // until the opening call
     clock.after(3, () =>
+      this.isIntroSkipped ||
       this.receive({
         line: `${CALL_SIGN}, ${this.dispatch.opening()}`,
         ended: () => {
@@ -388,10 +391,26 @@ export class Walkie {
     const heard = () => this.hearHeart((counted) => this.receive({ line: this.dispatch.micHeard(counted), softly: true, ended: () => {
       frontDoor.unlocked = true;
       this.busyUntil = this.now + CHECK_PAUSE + 0.1;
-      clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.goal(), linger: 2.5 }));
+      clock.after(CHECK_PAUSE, () => this.isIntroSkipped || this.receive({ line: this.dispatch.goal(), linger: 2.5 }));
     } }));
     this.busyUntil = this.now + CHECK_PAUSE + 0.1;
-    clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
+    clock.after(CHECK_PAUSE, () => this.isIntroSkipped || this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
+  }
+
+  /** For testing: the opening, the mic check and what they're there for are all left unsaid, and the door is open to them. */
+  skipIntro() {
+    if (this.isIntroSkipped || this.world.frontDoor.unlocked) return;
+    this.isIntroSkipped = true;
+    this.isOpening = this.inCall = false;
+    this.callId++;
+    this.stopHearing();
+    const { speech } = this;
+    this.speech = null;
+    speech?.cutStatic();
+    this.lineId++;
+    this.line.classList.remove("show");
+    this.busyUntil = this.receivingUntil = this.now;
+    this.world.frontDoor.unlocked = true;
   }
 
   /** A few beats of their own heart over the open line, as dispatch hears it, and any other that's there. */

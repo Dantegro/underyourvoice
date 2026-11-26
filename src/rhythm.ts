@@ -25,7 +25,7 @@ const SHOWS: Record<Phase, number> = { lull: 0.09, build: 0.42, peak: 1.7 };
 const SHOWS_IN_LULL = 0.18;
 
 /** How many notes they've made before it'd show itself without having taken any notice of them, and how much it's put off by that. */
-const ENOUGH_NOTED = 5;
+const ENOUGH_NOTED = 2;
 const EARLY = 0.5;
 
 /** Done unseen, for somebody to come across. */
