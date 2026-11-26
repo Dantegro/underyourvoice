@@ -103,7 +103,7 @@ export class Door implements Interactable {
     this.mesh.checkCollisions = true;
     this.mesh.computeWorldMatrix(true);
     mat.diffuseTexture = world.house.finishes.wood.diffuseTexture;
-    for (const room of spec.rooms) room.light.includedOnlyMeshes.push(this.mesh);
+    for (const room of new Set(spec.rooms)) room.light.includedOnlyMeshes.push(this.mesh);
     this.addDetail();
   }
 
@@ -318,10 +318,14 @@ export class Door implements Interactable {
 
   private move(dt: number) {
     if (!this.isMoving) return;
+    const from = this.hinge.rotation.y;
     if (this.free !== null) this.moveFreely(dt);
     else this.moveTo(dt);
-    this.hinge.computeWorldMatrix(true);
-    this.mesh.computeWorldMatrix(true);
+    // Held up against the player, it hasn't moved, and recomputing would redraw its shadows.
+    if (this.hinge.rotation.y !== from) {
+      this.hinge.computeWorldMatrix(true);
+      this.mesh.computeWorldMatrix(true);
+    }
     if (!this.isOpen && !this.isMoving) {
       if (this.speed === SLAM_SPEED) {
         this.world.audio.slam(this.center);

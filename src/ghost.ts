@@ -1012,7 +1012,7 @@ export class Ghost {
   /** Does it now if it can, out of turn. */
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
-    if (!action || this.isAtRest || this.hand || this.isShowing || this.goingOut || this.settled || !this.isReady(action) || action.score(this) === 0) return false;
+    if (!action || this.isAtRest || this.hand || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
     return true;

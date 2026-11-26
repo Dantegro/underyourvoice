@@ -48,14 +48,19 @@ export function leaveTraces(world: World, past: Past) {
 /** A sheet of its own, stuck to a wall at reading height. */
 function pinUp(s: Scene, room: Room, paper: Paper, draw: (c: CanvasRenderingContext2D) => void) {
   return s.onWall(room, 0.4, 0.5, 1.5, (k) => {
-    k.place([0, 1.5, 0], 0, () => s.world.finds.add(addSheet(s, room, k, 0.32, 0.4, draw), paper, room), 0, rand(-0.06, 0.06));
+    k.place([0, 1.5, 0], 0, () => {
+      // Kept, so that what's added to it on rereading shows on the wall too.
+      const { mesh, texture } = addSheet(s, room, k, 0.32, 0.4, draw, undefined, true);
+      s.world.finds.add(mesh, paper, room, texture);
+    }, 0, rand(-0.06, 0.06));
   }, { inReach: true });
 }
 
-function addSheet(s: Scene, room: Room, k: Kit, width: number, height: number, draw: (c: CanvasRenderingContext2D) => void, out = 0.004) {
+function addSheet(s: Scene, room: Room, k: Kit, width: number, height: number, draw: (c: CanvasRenderingContext2D) => void, out = 0.004, isKept = false) {
   const { scene } = s.world;
   const mat = new StandardMaterial("sheet", scene);
-  mat.diffuseTexture = drawTexture(scene, "sheet", SHEET.width, SHEET.height, (c) => draw(c));
+  const texture = drawTexture(scene, "sheet", SHEET.width, SHEET.height, (c) => draw(c), false, isKept);
+  mat.diffuseTexture = texture;
   mat.specularColor = Color3.Black();
   const mesh = MeshBuilder.CreatePlane("sheet", { width, height }, scene);
   mesh.material = mat;
@@ -65,7 +70,7 @@ function addSheet(s: Scene, room: Room, k: Kit, width: number, height: number, d
   // Planes face -z.
   k.place([0, 0, out + 0.002], Math.PI, () => k.pose(mesh));
   k.box("matte", [-width / 2, -height / 2, out - 0.003], [width / 2, height / 2, out], "#8a836f");
-  return mesh;
+  return { mesh, texture };
 }
 
 function drawCutting(c: CanvasRenderingContext2D, { year, headline }: Past["cuttings"][number]) {

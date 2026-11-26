@@ -96,6 +96,8 @@ export class Runner {
     this.legs[0].rotation.x = swing;
     this.legs[1].rotation.x = -swing;
     // Still lit by where it is while it fades, which may be past a doorway.
+    // In a wall or past a window it keeps the last room's light: roomAt would say the hallway.
+    if (!this.world.isIndoors(this.root.position)) return;
     const room = this.world.roomAt(this.root.position);
     if (room === this.litIn) return;
     this.litIn = room;

@@ -115,7 +115,7 @@ export class Reading {
   /** They've been told how, and they have something of somebody's with them. */
   get isOffered() {
     const { claim, clock, walkie } = this.world;
-    if (this.isDone || this.isOn || !walkie.hasToldEnd || clock.time < this.ready || this.ghost.isShowing || claim.isOpen) return false;
+    if (this.isDone || this.isOn || !walkie.hasToldEnd || clock.time < this.ready || this.ghost.isShowing || claim.isOpen || this.world.lost.isOn) return false;
     return this.couldBeHere;
   }
 

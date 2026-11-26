@@ -51,7 +51,8 @@ export class Find implements Interactable {
 }
 
 function drawSmall(c: CanvasRenderingContext2D, { paper, looks, added }: Pick<Find, "paper" | "looks" | "added">) {
-  c.setTransform(1 / COARSE, 0, 0, 1 / COARSE, 0, 0);
+  // Whatever size it was made: the wall sheets in traces.ts are full size.
+  c.setTransform(c.canvas.width / SHEET.width, 0, 0, c.canvas.height / SHEET.height, 0, 0);
   drawPaper(c, paper, looks, added);
 }
 

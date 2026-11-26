@@ -304,7 +304,10 @@ export class Player {
 
   /** Taken out of their hand. */
   letGoOf() {
-    this.held?.letGo(null);
+    if (!this.held) return;
+    // It lags behind the hand, and may be in a wall.
+    this.held.mesh.position.copyFrom(this.holdPoint());
+    this.held.letGo(null);
     this.held = null;
   }
 
