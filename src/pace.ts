@@ -34,6 +34,8 @@ const middle = (sorted: number[], at = 0.5) => sorted[Math.min(sorted.length - 1
  * even that's too much, the picture is drawn a little less finely until it isn't, or half as often if that's still smooth.
  */
 export class Pace {
+  /** For measuring (`perf` in dev): keeps the picture as finely drawn as it is now, however slow. */
+  held = false;
   private limit = 120;
   private refreshes: number[] = [];
   private lastRefresh = 0;
@@ -115,7 +117,10 @@ export class Pace {
     }
     this.frames.push(gap);
     this.busy.push(took);
-    if (now - this.stretchFrom > STRETCH) this.judge(now);
+    if (now - this.stretchFrom > STRETCH) {
+      if (this.held) this.begin(now);
+      else this.judge(now);
+    }
   }
 
   private judge(now: number) {

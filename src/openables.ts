@@ -38,8 +38,8 @@ export class Openable implements Interactable {
   private readonly root: TransformNode;
   private readonly yaw: number;
   private readonly moving: TransformNode;
-  /** What the player bumps into. */
-  private readonly barrier: Mesh;
+  /** What the player bumps into. Solid only some of the time. */
+  readonly barrier: Mesh;
   private readonly isOverhead: boolean;
   /** Nearer than this, the player is in it already: the body can't get this close at its height. */
   private readonly inside: number;

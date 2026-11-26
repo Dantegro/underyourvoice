@@ -13,6 +13,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 
 - Type-check with `npx tsc --noEmit`. There are no tests yet.
 - Use the `verify` skill for changes that show, sound or behave differently in the game.
+- For speed, start with `npm run perf` (dev server running, about a minute): per-room cpu, gpu and draw calls, and what each part of the picture costs. To try a variant, switch it live with `perf` in the dev console (`perf.corners = false`, `perf.hold(1)`) rather than reloading. `Pace` lowers the sharpness by itself when frames are slow, so hold it (`perf.hold()`) or numbers won't compare. The user's laptop has an RTX 4060 and Radeon 780M integrated graphics. Playwright's Chromium gets the integrated one unless launched with `--force_high_performance_gpu`, which `perf` does (`--igpu` for the other).
 - Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
 - Test in Playwright's Chromium with a visible window (`headless: false`) first. Mouse capture, held keys and the graphics card are all real there.
 - Claude's preview pane is the fallback. It refuses mouse lock and can't hold a key, so use `localhost:5173/?nolock` there, and never make normal play depend on it.
@@ -52,3 +53,4 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.
 - `devTools.ts` (goofy ghost, always-seen figure, no attacks, no jump scare sound) exists only on the dev server: main.ts makes it under `import.meta.env.DEV`, so a build leaves the module out, settings and all. Don't import it anywhere else, and keep what it needs from the game to small hooks.
+- The player only bumps into what `bumps.ts` lists: whatever had `checkCollisions` when a mesh was last added or removed. Something made solid later in play has to go in `bumps.toggling` (doors and openables' barriers are), or it's walked through.

@@ -12,10 +12,17 @@ const LOOKS: Record<Look, { fov: number; bend: number; fringe: number; dark: num
   bodycam: { fov: 78.75, bend: 0.9, fringe: 0.0026, dark: 0.45, shake: 1.1 },
 };
 
-/** How sharp it is unless they've chosen: less on a big screen, whose pixels are many and small enough. `AMPLE` is pixels drawn. */
+/**
+ * How sharp it is unless they've chosen, as a share of the screen's own pixels: less on a big screen, whose pixels are many
+ * and small enough. `AMPLE` is pixels drawn, a 2560x1440 screen's, so that one and anything bigger gets no more than its own.
+ * Given in the window's units, which on a scaled screen are bigger than its pixels.
+ */
 const DETAIL = [0.75, 1.25];
-const AMPLE = 4.1e6;
-export const usualDetail = () => Math.max(DETAIL[0], Math.min(DETAIL[1], Math.sqrt(AMPLE / (screen.width * screen.height))));
+const AMPLE = 2560 * 1440;
+export const usualDetail = () => {
+  const ratio = window.devicePixelRatio;
+  return ratio * Math.max(DETAIL[0], Math.min(DETAIL[1], Math.sqrt(AMPLE / (screen.width * screen.height * ratio * ratio))));
+};
 
 Effect.ShadersStore.bentLensFragmentShader = `
   precision highp float;

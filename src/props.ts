@@ -56,10 +56,13 @@ export class LightSwitch implements Interactable {
     const kit = new Kit(world.scene, world.house.finishes);
     kit.box("matte", [-0.012, -0.022, 0.0085], [0.012, 0.022, 0.0125], "#1a1712");
     for (const y of [0.048, -0.048]) kit.rod("matte", [0, y, 0.009], [0, y, 0.012], 0.009, "#6d675a");
-    for (const part of [this.lever, ...kit.build([room])]) {
+    const fixed = kit.build([room]);
+    for (const part of [this.lever, ...fixed]) {
       part.parent = this.mesh;
       part.isPickable = false;
     }
+    // Only the lever moves.
+    for (const part of [this.mesh, ...fixed]) part.freezeWorldMatrix();
   }
 
   /** The lever shows how it was left, dead lamp or not. */
@@ -108,9 +111,12 @@ export class Radio implements Interactable {
     front.box("cloth", [-0.18, -0.09, 0.08], [0.02, 0.09, 0.086], "#4a3d2c");
     front.picture("art", ART.dial, [0.11, 0.03, 0.084], 0.13, 0.09);
     for (const x of [0.07, 0.15]) front.ball("shiny", [x, -0.06, 0.085], 0.035, "#8a7a52");
+    // It stays where it's put. Before what's on it, which works out where it is from it.
+    this.mesh.freezeWorldMatrix();
     for (const mesh of front.build([world.roomAt(position)])) {
       mesh.parent = this.mesh;
       mesh.rotation.y = Math.PI; // toward the room
+      mesh.freezeWorldMatrix();
     }
     this.sound = world.audio.createRadio(position);
   }

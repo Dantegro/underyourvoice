@@ -1,0 +1,196 @@
+// What each frame costs: per room, and for each costly part of the picture. Needs the dev server (`npm run dev`).
+//   npm run perf                       every room, then what each part costs in the living room
+//   npm run perf -- --port 5174        another folder's server
+//   npm run perf -- --profile          also the functions that took the most processor time while walking
+//   npm run perf -- --rooms kitchen,study --case 777 --screen 1920x1080
+//   npm run perf -- --igpu             on the laptop's integrated graphics, which a browser gets unless told otherwise
+// Times are milliseconds a frame, medians: cpu is scene.render(), sim the game's own update inside it, gpu from a timer
+// query. The picture is held at the quality's sharpness ("balanced" unless --quality), so runs compare.
+import { chromium } from "playwright-core";
+
+const args = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const at = args.indexOf(`--${name}`);
+  return at < 0 ? fallback : args[at + 1];
+};
+const has = (name) => args.includes(`--${name}`);
+const port = arg("port", "5173");
+const url = `http://localhost:${port}/?case=${arg("case", "12345")}`;
+const quality = arg("quality", "balanced");
+// Sharpness is worked out from the screen, which Playwright says is 1280x720 unless told. The user's is 2560x1440.
+const [screenWidth, screenHeight] = arg("screen", "2560x1440").split("x").map(Number);
+
+try {
+  await fetch(url);
+} catch {
+  console.error(`Nothing at ${url}. Start it with npm run dev.`);
+  process.exit(1);
+}
+
+const browser = await chromium.launch({ headless: has("headless"), args: ["--mute-audio", ...(has("igpu") ? [] : ["--force_high_performance_gpu"])] }).catch((error) => {
+  console.error(String(error).split("\n")[0], "\nInstall its browser with: npx playwright-core install chromium");
+  process.exit(1);
+});
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, screen: { width: screenWidth, height: screenHeight } });
+const errors = [];
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+page.on("pageerror", (e) => errors.push(String(e)));
+
+await page.addInitScript((quality) => {
+  localStorage.setItem("under-your-voice.quality", quality);
+  // A window that isn't in front is refused the mouse, so capture is faked. Bugs in capture itself won't show here.
+  let locked = null;
+  const changed = () => setTimeout(() => document.dispatchEvent(new Event("pointerlockchange")));
+  Object.defineProperty(Document.prototype, "pointerLockElement", { get: () => locked, configurable: true });
+  Element.prototype.requestPointerLock = function () {
+    locked = this;
+    changed();
+    return Promise.resolve();
+  };
+  Document.prototype.exitPointerLock = () => {
+    locked = null;
+    changed();
+  };
+  window.__draws = 0;
+  const gl = WebGL2RenderingContext.prototype;
+  for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
+    const draw = gl[name];
+    gl[name] = function (...a) {
+      window.__draws++;
+      return draw.apply(this, a);
+    };
+  }
+}, quality);
+
+const loadedAt = Date.now();
+await page.goto(url);
+await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
+const loading = (Date.now() - loadedAt) / 1000;
+await page.mouse.click(800, 450);
+await page.waitForTimeout(2500);
+await page.click("#go");
+await page.waitForFunction(() => document.getElementById("menu").hidden);
+await page.waitForTimeout(1000);
+
+const setup = await page.evaluate(() => {
+  const { scene, pace, perf, world } = window;
+  const engine = scene.getEngine();
+  pace.most = 1000;
+  perf.hold();
+  const gl = engine._gl;
+  const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  const stats = (window.__stats = {});
+  window.__reset = () => Object.assign(stats, { frames: 0, cpu: [], sim: [], gpu: [], draws: [], active: [], from: performance.now() });
+  window.__reset();
+  let simFrom = 0;
+  scene.onBeforeRenderObservable.add(() => (simFrom = performance.now()), -1, true);
+  scene.onBeforeRenderObservable.add(() => stats.sim.push(performance.now() - simFrom));
+  let waiting = [];
+  let n = 0;
+  const render = scene.render.bind(scene);
+  scene.render = (...a) => {
+    const draws = window.__draws;
+    // Every third frame, so the queries don't pile up.
+    const query = timer && n++ % 3 === 0 ? gl.createQuery() : null;
+    if (query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+    const from = performance.now();
+    render(...a);
+    stats.cpu.push(performance.now() - from);
+    if (query) {
+      gl.endQuery(timer.TIME_ELAPSED_EXT);
+      waiting.push(query);
+    }
+    waiting = waiting.filter((q) => {
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return true;
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) stats.gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+      gl.deleteQuery(q);
+      return false;
+    });
+    stats.frames++;
+    stats.draws.push(window.__draws - draws);
+    stats.active.push(scene.getActiveMeshes().length);
+  };
+  window.__place = (name) => {
+    const room = world.rooms.find((r) => r.name === name);
+    const camera = world.player.camera;
+    // In a corner, looking across to the far one, with the lamp on.
+    camera.position.set(room.minX + 0.6, 1.6, room.minZ + 0.6);
+    camera.setTarget(camera.position.clone().set(room.maxX, 1, room.maxZ));
+    room.setLit(true);
+  };
+  return { rooms: world.rooms.map((r) => r.name), renderer: engine.getGlInfo().renderer, size: `${engine.getRenderWidth()}x${engine.getRenderHeight()}`, timer: !!timer };
+});
+
+const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : NaN);
+const fixed = (x) => (Number.isFinite(x) ? x.toFixed(2) : "-");
+async function measure(ms = 1500) {
+  await page.evaluate(() => window.__reset());
+  await page.waitForTimeout(ms);
+  const s = await page.evaluate(() => ({ ...window.__stats, took: performance.now() - window.__stats.from }));
+  return { fps: (s.frames / s.took) * 1000, cpu: median(s.cpu), sim: median(s.sim), gpu: median(s.gpu), draws: median(s.draws), active: median(s.active) };
+}
+const row = (name, r) => `${name.padEnd(26)}${fixed(r.cpu).padStart(7)}${fixed(r.sim).padStart(7)}${fixed(r.gpu).padStart(7)}${String(r.draws).padStart(7)}${String(r.active).padStart(8)}${r.fps.toFixed(0).padStart(6)}`;
+const HEAD = `${"".padEnd(26)}${"cpu".padStart(7)}${"sim".padStart(7)}${"gpu".padStart(7)}${"draws".padStart(7)}${"meshes".padStart(8)}${"fps".padStart(6)}`;
+
+console.log(`${setup.renderer}\nDrawn at ${setup.size}, quality ${quality}. Loaded in ${loading.toFixed(0)} s.${setup.timer ? "" : " No GPU timer here."}\n`);
+
+const rooms = arg("rooms", null)?.split(",") ?? setup.rooms;
+// Once round first, so that no room is measured while its shaders are worked out.
+for (const room of rooms) {
+  await page.evaluate((r) => window.__place(r), room);
+  await page.waitForTimeout(300);
+}
+console.log(HEAD);
+const all = [];
+for (const room of rooms) {
+  await page.evaluate((r) => window.__place(r), room);
+  await page.waitForTimeout(400);
+  const r = await measure();
+  all.push(r);
+  console.log(row(room, r));
+}
+const mean = (key) => all.reduce((sum, r) => sum + r[key], 0) / all.length;
+console.log(row("mean", { cpu: mean("cpu"), sim: mean("sim"), gpu: mean("gpu"), draws: Math.round(mean("draws")), active: Math.round(mean("active")), fps: mean("fps") }));
+
+// Each part off on its own, against the same view with everything on.
+const there = setup.rooms.includes("living room") ? "living room" : setup.rooms[0];
+await page.evaluate((r) => window.__place(r), there);
+await page.waitForTimeout(800);
+console.log(`\nIn the ${there}, each part off on its own:\n${HEAD}`);
+const all_on = await measure(2500);
+console.log(row("everything", all_on));
+for (const part of ["corners", "bloom", "grain", "bend", "shadows"]) {
+  await page.evaluate((p) => (window.perf[p] = false), part);
+  await page.waitForTimeout(800);
+  const r = await measure(2500);
+  console.log(row(`no ${part}`, r));
+  await page.evaluate((p) => (window.perf[p] = true), part);
+  await page.waitForTimeout(500);
+}
+
+if (has("profile")) {
+  await page.evaluate(() => window.__place("hallway"));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
+  await cdp.send("Profiler.start");
+  await page.keyboard.down("w");
+  for (let i = 0; i < 20; i++) {
+    await page.mouse.move(800 + (i % 2 ? 300 : -300), 450, { steps: 5 });
+    await page.waitForTimeout(200);
+  }
+  await page.keyboard.up("w");
+  const { profile } = await cdp.send("Profiler.stop");
+  const nodes = new Map(profile.nodes.map((n) => [n.id, n.callFrame]));
+  const self = new Map();
+  for (const id of profile.samples) {
+    const f = nodes.get(id);
+    const where = `${f.functionName || "(anonymous)"}  ${f.url.split("/").pop().split("?")[0]}:${f.lineNumber + 1}`;
+    self.set(where, (self.get(where) ?? 0) + 1);
+  }
+  console.log("\nMost processor time while walking, by function:");
+  for (const [where, count] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`${((100 * count) / profile.samples.length).toFixed(1).padStart(5)}%  ${where}`);
+}
+
+if (errors.length) console.log("\nErrors in the console:\n" + [...new Set(errors)].slice(0, 10).join("\n"));
+await browser.close();

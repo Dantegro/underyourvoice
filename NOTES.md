@@ -549,7 +549,7 @@ Beautiful first, and wrong second. Not realistic: shapes stay simple and a littl
 - **Camera**: flat, natural or bodycam, in the menu. The last two bend the picture as a real lens does, and what the bending crops doesn't count as seen. Bodycam is the default. It began wider, darker at the edges and shakier, which looked best but made the player queasy after a while, so it was brought halfway back toward natural.
 - **Camera movement**: steps, leaning, breathing, and shaking with fear. Fear moves it 10% less than it did. It can be turned down to nothing, for motion sickness.
 - **Flashlight**: held at chest height and a little behind the view, with a real beam's pattern. Light that comes back off a near surface fills in the room.
-- **Quality**: fast, balanced or best, one setting in place of sharpness, frame rate and contact shadows. It's how much finer than the window the picture is drawn (bending it makes the far middle soft otherwise), how often, and whether things are darker where they meet, which changes from the next visit. Balanced is sharper on a smaller screen. Drawn less finely by itself where the machine can't keep up (`Pace`).
+- **Quality**: fast, balanced or best, one setting in place of sharpness, frame rate and contact shadows. It's how much finer than the window the picture is drawn (bending it makes the far middle soft otherwise), how often, and whether things are darker where they meet, which changes from the next visit. Balanced is sharper on a smaller screen: up to 1.25 times its pixels, but no more than its own from 2560x1440 up, where that's plenty and the cost was a third more pixels (2026-11-26). Drawn less finely by itself where the machine can't keep up (`Pace`). Where things are darker where they meet, edges are smoothed after it's drawn (FXAA), not by multisampling, which had to cover the extra pictures that darkening needs: a sixth of the frame on integrated graphics (2026-11-26). It softens the grain a little.
 - **Less flashing**: a setting. Lamps dim where they'd stutter and lightning comes once. It and no camera movement are what somebody gets whose system asks for less motion, until they choose otherwise.
 - **Text** is as big for its window on any screen, so there's no setting for it.
 - **Frame rate** is about 60, 120 or the screen's at most, by quality, and always an even share of the screen's. So 144 Hz gets 72 on fast and 144 on balanced. It was 48 and 72, to keep laptops quiet, which is what fast is for now. A machine that can't keep up is drawn less finely, and then half as often if that's still 60. About 60 on the title. Paused, nothing is drawn.
@@ -596,9 +596,13 @@ It's for a PC with a mouse and keyboard. Controllers, inverted looking, sound ca
 
 Nothing is networked. What's there for it: two machines given a case number make the same house, and nothing but `controls.ts` knows about keys, so a player can be driven from elsewhere. Still one player by design: `world.player`, the heart, the hold and the log. The natural second player is dispatch, who has the file, the log and the tape and can't see the house.
 
+### Measuring speed
+
+`npm run perf` (`scripts/perf.mjs`) stands in each room and then switches off each costly part of the picture in turn, and prints what a frame costs. `--profile` adds where the processor's time goes while walking. It fakes mouse capture, so it runs in a window that isn't in front (2026-11-26).
+
 ### To do: play script
 
-Once there are more mechanics in the game loop. One command that plays a short route with real input, takes screenshots, and reports errors, frame rate and sound levels. Needs Playwright as a dev dependency.
+Once there are more mechanics in the game loop. One command that plays a short route with real input, takes screenshots, and reports errors, frame rate and sound levels. Playwright (`playwright-core`) is a dev dependency now, for `perf`.
 
 ## Bigger goals
 

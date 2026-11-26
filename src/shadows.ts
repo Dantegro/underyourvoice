@@ -59,6 +59,8 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
 const MOON_EVERY = 90;
 /** Metres from the eye within which something moving gets its moon shadow redrawn every frame. */
 const MOON_NEAR = 4;
+/** Metres further than that within which it's looked for, since that's only worked out every `MOON_EVERY`. */
+const NEAR_SLACK = 1.5;
 /** How much further than the house its shadow reaches on the ground, in metres the way the light goes. */
 const GROUND_PAST = 6;
 
@@ -71,19 +73,27 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   // Lost with everything else on the graphics card.
   scene.getEngine().onContextRestoredObservable.add(() => drawn.clear());
   let next = 0;
+  let near: AbstractMesh[] = [];
+  let nearAt = 0;
   let sawBefore = new Set(sight.seen);
   const hasMoved = (m: AbstractMesh) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
     // Every frame for something moving close by, such as a door being opened: a shadow a few frames old falls across it, and flickers.
     const eye = scene.activeCamera?.globalPosition;
-    const isNear = (m: AbstractMesh) => !!eye && Vector3.Distance(eye, m.getBoundingInfo().boundingSphere.centerWorld) < MOON_NEAR;
+    const isWithin = (m: AbstractMesh, metres: number) => !!eye && Vector3.DistanceSquared(eye, m.getBoundingInfo().boundingSphere.centerWorld) < metres * metres;
     // At once for a room that has just come into view, since what's in it may have moved out of sight.
     const sawNew = () => {
       for (const room of sight.seen) if (!sawBefore.has(room)) return true;
       return false;
     };
-    if (now < next && !sawNew() && !movable.some((m) => hasMoved(m) && isNear(m))) return;
+    // What's near enough to look at every frame is found again only now and then, a little further out than it has to be.
+    if (now >= nearAt) {
+      nearAt = now + MOON_EVERY;
+      near = movable.filter((m) => isWithin(m, MOON_NEAR + NEAR_SLACK));
+    }
+    // Nearness first: asking whether it has moved works out where it is, which is most of a frame's cost here.
+    if (now < next && !sawNew() && !near.some((m) => isWithin(m, MOON_NEAR) && hasMoved(m))) return;
     sawBefore = new Set(sight.seen);
     next = now + MOON_EVERY;
     // Only for what may be seen to have moved: the swing outside moves in any wind.
@@ -129,12 +139,16 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     map.refreshRate = 0;
     // Worked out again only when what the lamp lights has changed, since it's asked every frame the room is in view.
     let kept: AbstractMesh[] = [];
+    /** Of those, what can move: the rest stays put, so only that it's on the list counts, and that's in `keptFor`. */
+    let moving: AbstractMesh[] = [];
     let keptFor = [NaN, NaN];
     const inRoom = () => {
       const { length } = light.includedOnlyMeshes;
       if (keptFor[0] === lightChanges() && keptFor[1] === length) return kept;
       keptFor = [lightChanges(), length];
-      return (kept = light.includedOnlyMeshes.filter((m) => able.has(m)));
+      kept = light.includedOnlyMeshes.filter((m) => able.has(m));
+      moving = kept.filter((m) => !m.isWorldMatrixFrozen);
+      return kept;
     };
     // Now and not only when it's lit: materials leave out lights whose list is empty.
     map.renderList = inRoom();
@@ -147,12 +161,13 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
       const now = performance.now();
       if (now < next) return;
       const meshes = inRoom();
-      const state = stateOf(meshes, Math.round(light.position.x * 5000) * 31 + Math.round(light.position.z * 5000));
+      // Looked at as often as it would be drawn while something moves, and no more.
+      next = now + LAMP_EVERY;
+      const state = stateOf(moving, ((keptFor[0] * 31 + keptFor[1]) * 31 + Math.round(light.position.x * 5000)) * 31 + Math.round(light.position.z * 5000));
       if (state === drawn) return;
       map.renderList = meshes;
       if (!map.isReadyForRendering()) return;
       drawn = state;
-      next = now + LAMP_EVERY;
       map.resetRefreshCounter();
     });
   }

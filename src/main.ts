@@ -1,5 +1,6 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
 import { Attic } from "./attic";
+import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
 import { Calling } from "./calling";
 import { Car } from "./car";
@@ -85,6 +86,8 @@ document.getElementById("dev")!.hidden = !isDev;
 // Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
 const engine = new Engine(canvas, false);
 if (engine.webGLVersion < 2) throw new Error("WebGL 2 is needed");
+const bumps = new Bumps();
+Scene.CollisionCoordinatorFactory = () => bumps;
 const scene = new Scene(engine);
 scene.collisionsEnabled = true;
 // Babylon would look for what's under the mouse at every click. The game looks for itself.
@@ -108,6 +111,8 @@ world.fog = new Fog(world, world.windows);
 buildOpenables(world);
 buildProps(world);
 buildHides(world);
+// Solid only some of the time.
+for (const mesh of [...world.doors.map((d) => d.mesh), world.frontDoor.mesh, ...world.openables.map((o) => o.barrier)]) bumps.toggling.add(mesh);
 const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
 world.heart = new Heart(world);
@@ -201,12 +206,14 @@ if (hasCorners) {
   corners.minZAspect = 0.4;
   // The cheap one leaves smudges on plain walls.
   corners.expensiveBlur = true;
-  corners.textureSamples = 2;
 }
 
 // Grain also hides the colour banding you get in near-black scenes.
 const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
-lens.samples = hasCorners ? 1 : 2; // with them, they've already smoothed it
+// Without the corners, edges are smoothed by drawing several samples of each pixel. With them, that would be of all the
+// extra pictures they need too, which cost a sixth of the frame on a laptop's graphics, so edges are smoothed afterwards.
+lens.samples = hasCorners ? 1 : 2;
+lens.fxaaEnabled = hasCorners;
 lens.grainEnabled = true;
 lens.grain.intensity = 14.3; // of 255, so 5.6%
 lens.grain.animated = true;
@@ -710,5 +717,53 @@ document.addEventListener("fullscreenchange", () => {
   else keyboard?.unlock?.();
 });
 
+/**
+ * Dev only: switches the costly parts of the picture on and off while it runs, so that each can be measured without
+ * loading again (`npm run perf`). The bent lens has to stay last, and Babylon puts back whatever it rebuilds at the end,
+ * so it's taken off around every change.
+ */
+const perf = import.meta.env.DEV
+  ? (() => {
+      const zoomed = () => Number(zoom.value) || 1;
+      const keepingOrder = (change: () => void) => {
+        view.set("plain", zoomed());
+        change();
+        view.set(look.value as Look, zoomed());
+      };
+      return {
+        /** Keeps it drawn this finely (or as now), however slow, where `Pace` would ease off. */
+        hold(detail?: number) {
+          pace.held = true;
+          view.ease = 1;
+          if (detail) view.set(look.value as Look, zoomed(), detail);
+        },
+        /** Only there to switch off where the quality wasn't "fast" when the page loaded. */
+        set corners(on: boolean) {
+          if (!hasCorners) return;
+          const pipelines = scene.postProcessRenderPipelineManager;
+          keepingOrder(() => {
+            pipelines.detachCamerasFromRenderPipeline("lens", player.camera);
+            pipelines.detachCamerasFromRenderPipeline("corners", player.camera);
+            if (on) pipelines.attachCamerasToRenderPipeline("corners", player.camera);
+            pipelines.attachCamerasToRenderPipeline("lens", player.camera);
+          });
+        },
+        set bloom(on: boolean) {
+          keepingOrder(() => (lens.bloomEnabled = on));
+        },
+        set grain(on: boolean) {
+          keepingOrder(() => (lens.grainEnabled = on));
+        },
+        set shadows(on: boolean) {
+          scene.shadowsEnabled = on;
+        },
+        /** Off is the plain look, which sees less to the sides. */
+        set bend(on: boolean) {
+          view.set(on ? (look.value as Look) : "plain", zoomed());
+        },
+      };
+    })()
+  : null;
+
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf });
