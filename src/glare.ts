@@ -57,7 +57,7 @@ Effect.ShadersStore.glareFragmentShader = `
   }`;
 
 /** What there is of the flashlight in the windows. */
-export function buildGlare(scene: Scene, torch: () => { at: Vector3; aim: Vector3; power: number }) {
+export function buildGlare(scene: Scene, torch: () => { at: Vector3; aim: Vector3; power: number }): Mesh[] {
   const mat = new ShaderMaterial("glare", scene, "glare", {
     attributes: ["position", "normal"],
     uniforms: ["world", "viewProjection", "eye", "torch", "aim", "power"],
@@ -75,10 +75,13 @@ export function buildGlare(scene: Scene, torch: () => { at: Vector3; aim: Vector
     effect.setVector3("aim", aim);
     effect.setFloat("power", power);
   });
-  for (const pane of scene.meshes.filter((m) => m.name === "glass")) {
-    const glare = (pane as Mesh).clone("glare", pane.parent);
-    glare.material = mat;
-    glare.position.z -= OFF;
-    glare.isPickable = false;
-  }
+  return scene.meshes
+    .filter((m) => m.name === "glass")
+    .map((pane) => {
+      const glare = (pane as Mesh).clone("glare", pane.parent);
+      glare.material = mat;
+      glare.position.z -= OFF;
+      glare.isPickable = false;
+      return glare;
+    });
 }

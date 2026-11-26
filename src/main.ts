@@ -177,6 +177,7 @@ const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("w
 const weather = new Weather(world, moon, ambient, (forced as Sky | null) ?? undefined);
 const yard = scene.meshes.slice(outdoors).filter((m) => m.name !== "wet-glass");
 world.weather = weather;
+movers.takeDownSwingIn(weather.strongestWind);
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
 const grip = new Grip(scene, player.camera, handset);
@@ -191,15 +192,24 @@ const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((
 const torch = () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity });
 const air = new Air(world, ghost);
 buildDust(scene, world, torch, () => air.sources);
-buildGlare(scene, torch);
+const glare = buildGlare(scene, torch);
+
+/** What quality was chosen when the page loaded. Shadows' sizes and contact shadows go by it, and change from the next visit. */
+const startQuality = read("quality") ?? "balanced";
+const isBest = startQuality === "best";
 
 // Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
 // It has to come before the rest of the lens, so it's only put on or left off at the start.
-const hasCorners = read("quality") !== "fast";
+// "auto" is off on fast and full otherwise. "low" works it out on fewer pixels.
+const cornersChoice = read("corners") ?? "auto";
+const hasCorners = cornersChoice === "auto" ? startQuality !== "fast" : cornersChoice !== "off";
+const CORNERS_STRENGTH = 0.95;
+let corners: SSAO2RenderingPipeline | null = null;
 if (hasCorners) {
-  const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
+  const ratio = cornersChoice === "low" ? 0.35 : 0.5;
+  corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: ratio, blurRatio: ratio }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
   corners.radius = 0.9;
-  corners.totalStrength = 0.95;
+  corners.totalStrength = CORNERS_STRENGTH;
   corners.base = 0.05;
   corners.samples = 16; // with fewer, its shader reads past the end of them
   corners.maxZ = 18;
@@ -224,8 +234,8 @@ lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
 lens.bloomEnabled = true;
 lens.bloomThreshold = 0.62;
 lens.bloomWeight = 0.32;
-const BLOOM = 72;
-lens.bloomKernel = BLOOM;
+/** Wider on best. Set with the quality. */
+const BLOOMS = { best: 72, other: 48 };
 lens.bloomScale = 0.5;
 // A little drained and a little yellow-green, like a screen of the eighties with its night light on low. The dark keeps some blue.
 const EXPOSURE = 1.6;
@@ -479,9 +489,9 @@ scene.onBeforeRenderObservable.add(() => {
   if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
 });
 // After everything has moved, so that shadows aren't a frame behind.
-castBeamShadows(scene, player.flashlight, casters, sight);
+castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024);
 castMoonShadows(scene, moon, casters, sight);
-castLampShadows(scene, world.rooms, casters, sight);
+castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
@@ -605,8 +615,10 @@ function frame() {
       for (const mesh of scene.meshes) if (mesh.isEnabled() && mesh.visibility > 0) isLoaded(mesh);
       void rehearsal.isReady;
       // Drawn less finely, the glow has shaders of its own.
-      for (const share of SHARES) lens.bloomKernel = BLOOM * share;
-      lens.bloomKernel = BLOOM;
+      // Both widths, since the quality can be changed in play.
+      const kernel = lens.bloomKernel;
+      for (const width of Object.values(BLOOMS)) for (const share of SHARES) lens.bloomKernel = width * share;
+      lens.bloomKernel = kernel;
       for (const light of scene.lights) light.getShadowGenerator()?.getShadowMap()?.isReadyForRendering();
       return;
     }
@@ -674,7 +686,7 @@ if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
 }
 const look = document.getElementById("look") as HTMLSelectElement;
 const zoom = document.getElementById("zoom") as HTMLInputElement;
-/** How finely it's drawn, and how often at most. Where things meet (`hasCorners`) is only drawn darker above "fast". */
+/** How finely it's drawn, and how often at most. Where things meet (`hasCorners`) is only drawn darker above "fast", unless contact shadows are set otherwise. */
 const QUALITIES = {
   fast: { detail: 0.75, rate: 60 },
   balanced: { detail: usualDetail(), rate: 120 },
@@ -685,10 +697,16 @@ const applyLook = () => {
   const { detail, rate } = QUALITIES[quality.value as keyof typeof QUALITIES];
   pace.most = rate;
   view.set(look.value as Look, Number(zoom.value) || 1, detail);
+  lens.bloomKernel = quality.value === "best" ? BLOOMS.best : BLOOMS.other;
+  // The flashlight in the window glass.
+  for (const mesh of glare) mesh.setEnabled(quality.value !== "fast");
 };
 remember("look", applyLook);
 remember("zoom", applyLook);
 remember("quality", applyLook);
+// Put on, taken off and how finely it's done change from the next visit. How strong is at once.
+remember("corners", () => {});
+remember("corners-strength", (input) => corners && (corners.totalStrength = CORNERS_STRENGTH * Number(input.value)));
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));

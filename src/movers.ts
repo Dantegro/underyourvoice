@@ -112,6 +112,9 @@ const SWING_STEP = 1 / 120;
 const BODY = 0.3;
 const KNOCKS_BACK = 0.2;
 const STOPS_THEM = 0.8;
+/** The furthest it swings, in radians, and how much of that the wind gives it at its strongest. */
+const SWING_WIDEST = 0.5;
+const WIND_PUSH = 0.35;
 
 /** A swing hung from two ropes. Whoever walks into it pushes it along, and it swings back at them. */
 class Swing extends Rocker {
@@ -255,7 +258,8 @@ export class Scarecrow {
 /** The rocking chair, the bells, the swing in the yard, and what stands at the end of it. */
 export class Movers {
   readonly rocker: Rocker;
-  readonly swing: Rocker;
+  /** None in weather windy enough to swing it: drawing its shadows again as it went cost more than it was worth. */
+  swing: Rocker | null;
   readonly scarecrow: Scarecrow;
   readonly bells: Bells;
 
@@ -277,7 +281,7 @@ export class Movers {
 
     // Hung from the bough of the dead tree.
     const hung = new Vector3(-6.625, 2.62, -2.46);
-    this.swing = new Swing(world.player, scene, "swing", null, hung, 0.42, { seconds: 2.9, settles: 14, widest: 0.5 }, kit(), (k) => {
+    this.swing = new Swing(world.player, scene, "swing", null, hung, 0.42, { seconds: 2.9, settles: 14, widest: SWING_WIDEST }, kit(), (k) => {
       for (const x of [-0.24, 0.24]) k.rod("matte", [x, 0, 0], [x, -ROPE, 0], 0.018, "#4d4636");
       k.box("wood", [-SEAT.x, -ROPE - 0.02, -SEAT.y], [SEAT.x, -ROPE + 0.02, SEAT.y], "#4d4030");
     }, (at, strength) => audio.rock(at, 0.6 * strength), -2.1, () => []);
@@ -287,20 +291,27 @@ export class Movers {
   }
 
   get meshes() {
-    return [...this.rocker.meshes, ...this.swing.meshes, ...this.bells.meshes];
+    return [...this.rocker.meshes, ...(this.swing?.meshes ?? []), ...this.bells.meshes];
   }
 
   /** What's only outdoors. */
   get yard() {
-    return [...this.swing.meshes, ...this.scarecrow.root.getChildMeshes()];
+    return [...(this.swing?.meshes ?? []), ...this.scarecrow.root.getChildMeshes()];
+  }
+
+  /** Gone, if the wind there'll be at its strongest would set it going. Before anything else has been given its meshes. */
+  takeDownSwingIn(strongestWind: number) {
+    if (WIND_PUSH * strongestWind ** 2 * SWING_WIDEST < STILL) return;
+    this.swing?.root.dispose();
+    this.swing = null;
   }
 
   update(dt: number) {
     const { wind } = this.world.weather;
     // The wind has the swing, as does whoever walks into it. Nothing but the ghost has the chair.
-    this.swing.push(0.35 * wind * wind);
+    this.swing?.push(WIND_PUSH * wind * wind);
     this.rocker.update(dt);
-    this.swing.update(dt);
+    this.swing?.update(dt);
     this.bells.update(dt);
     for (const room of this.world.rooms) {
       room.updateGlow(dt);

@@ -60,8 +60,8 @@ const PANES_WITHIN = 9;
 /** Seconds between one look at those and the next. */
 const EXPOSED_EVERY = 0.2;
 
-const DROPS = 2600;
-const SPLASHES = 700;
+const DROPS = 1300;
+const SPLASHES = 350;
 /** How far the roofs hang over. */
 const EAVES = 0.4;
 /** What rain falls in, around the player. */
@@ -357,6 +357,11 @@ export class Weather {
   /** The night's over, over the next minute or so. */
   breakDay() {
     this.isBreaking = true;
+  }
+
+  /** The most `wind` ever gets to, with the swell and a gust at their strongest. */
+  get strongestWind() {
+    return Math.min(1, SKIES[this.kind].wind * 1.2);
   }
 
   update(dt: number) {

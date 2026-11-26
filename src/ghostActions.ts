@@ -855,11 +855,11 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       const { movers, player } = g.world;
       if (g.room === movers.rocker.room) return movers.rocker.isMoving ? 0 : player.room === g.room ? 1.4 : 0.9;
-      return nearestWindow(g)?.spec.room === g.world.house.rooms.study && !movers.swing.isMoving ? 0.4 : 0;
+      return movers.swing && nearestWindow(g)?.spec.room === g.world.house.rooms.study && !movers.swing.isMoving ? 0.4 : 0;
     },
     run: (g) => {
       const { movers } = g.world;
-      const it = g.room === movers.rocker.room ? movers.rocker : movers.swing;
+      const it = g.room === movers.rocker.room ? movers.rocker : movers.swing!;
       it.push(0.7 + 0.3 * g.agitation);
       const inside = it === movers.rocker;
       return {

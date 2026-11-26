@@ -8,13 +8,14 @@ const FLAT = ["floor", "ceiling", "detail-rug", "detail-art", "detail-mirror"];
 const TINY = 0.012;
 /** Walls, floors and ceilings surround a lamp, so they've nothing to cast a shadow on. */
 const SHELL = ["detail-wall", "floor", "ceiling"];
-const MAP_SIZE = 2048;
+/** The moon's covers the whole house, where a finer one hardly shows. The flashlight's is finer only on best. */
+const MOON_SIZE = 1024;
 
 /** Changes whenever any of them has moved. */
 const stateOf = (meshes: AbstractMesh[], from: number) => meshes.reduce((sum, m) => (sum * 31 + m.uniqueId + m.getWorldMatrix().updateFlag) | 0, from);
 
-function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[]) {
-  const shadows = new ShadowGenerator(MAP_SIZE, light);
+function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[], size: number) {
+  const shadows = new ShadowGenerator(size, light);
   shadows.usePercentageCloserFiltering = true;
   shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
   shadows.bias = 0.0005;
@@ -24,8 +25,8 @@ function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[]) {
 }
 
 /** Shadows of what's in reach of the flashlight and in front of it, not behind walls, and none while it's off. */
-export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight) {
-  const map = sharp(light, casters.filter((m) => !FLAT.includes(m.name)));
+export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight, size: number) {
+  const map = sharp(light, casters.filter((m) => !FLAT.includes(m.name)), size);
   const reached: AbstractMesh[] = [];
   const toward = new Vector3();
   map.getCustomRenderList = (_, list) => {
@@ -66,7 +67,7 @@ const GROUND_PAST = 6;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
 export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight) {
-  const map = sharp(light, casters);
+  const map = sharp(light, casters, MOON_SIZE);
   map.refreshRate = 0;
   const movable = casters.filter((m) => !m.isWorldMatrixFrozen);
   const drawn = new Map<AbstractMesh, number>();
@@ -120,15 +121,15 @@ const LAMP_EVERY = 22;
  * Shadows of what each lamp lights. They're drawn again only when something in the room has moved, or the lamp has, since
  * each takes six passes over the room.
  */
-export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[], sight: Sight) {
+export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[], sight: Sight, size: number) {
   const able = new Set(casters.filter((m) => !SHELL.includes(m.name)));
   for (const room of rooms) {
     const { light } = room;
     // Past the globe it hangs in, and as far as it reaches.
     light.shadowMinZ = 0.15;
     light.shadowMaxZ = light.range;
-    // Half as fine is plenty over eight metres, and half the memory.
-    const shadows = new ShadowGenerator(768, light, false, null, true);
+    // Coarser than the others is plenty over eight metres, and it takes six of them.
+    const shadows = new ShadowGenerator(size, light, false, null, true);
     shadows.usePoissonSampling = true;
     shadows.blurScale = 1; // wider, its four samples show as separate edges
     shadows.bias = 0.0025;
