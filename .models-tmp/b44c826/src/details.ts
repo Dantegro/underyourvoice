@@ -1,0 +1,32 @@
+import type { Dispatch } from "./dispatch";
+import type { Ghost } from "./ghost";
+import type { LeftSign } from "./signs";
+import type { World } from "./world";
+
+/** Everything that was made up for this visit, for the menu. Gives it all away. */
+export function describeVisit(world: World, ghost: Ghost, dispatch: Dispatch, signs: LeftSign[]) {
+  const { past } = world;
+  const { temperament } = ghost;
+  const likes = Object.entries(temperament.likes).sort((a, b) => b[1] - a[1]);
+  const file = Array.from({ length: dispatch.clueCount }, (_, i) => `  ${dispatch.clue(i)}`);
+  return [
+    `Ghost: ${temperament.name}`,
+    `Favorite room: ${ghost.favorite.name}`,
+    `Now: ${ghost.room.name}, agitation ${percent(ghost.agitation)}`,
+    `Nature: aggression ${percent(temperament.aggression)}, activity ${temperament.activity}, drawn to you ${temperament.approach}`,
+    `Likes: ${likes.map(([name, weight]) => `${name} ${weight}`).join(", ")}`,
+    "",
+    `Past: ${past.happening}, ${past.household}, ${past.place.name}, ${past.year}`,
+    `  ${past.truth}`,
+    `Cutting: ${past.headline}`,
+    `Page: ${past.page.filter(Boolean).join(" ")}`,
+    "",
+    "Dispatch's file, in order:",
+    ...file,
+    "",
+    "Signs:",
+    ...signs.map(({ name, room }) => `  ${name} (${room.name})`),
+  ].join("\n");
+}
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;

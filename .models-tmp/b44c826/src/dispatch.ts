@@ -1,0 +1,656 @@
+import type { Ghost } from "./ghost";
+import type { ActionName } from "./ghostActions";
+import type { Room } from "./house";
+import type { Entry, EntryKind } from "./notebook";
+import { vary } from "./vary";
+import type { World } from "./world";
+
+/** Something dispatch has asked for. Optional, and noticed without reporting back. */
+export interface Order {
+  /** As dispatch says it. */
+  line: string;
+  /** What the officer says once it's done. */
+  report: string;
+  /** Called every frame; true once it's been carried out. */
+  check(dt: number): boolean;
+}
+
+const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+const NEXT_TO_YOU = 2.5;
+const NEARBY = 5.5;
+const FAINT = 9;
+const CANT_TELL_CHANCE = 0.12;
+/** Rooms starting beyond this are at the back of the house. */
+const HALFWAY_BACK = 4;
+/** Seconds dispatch remembers what they last heard, to compare. */
+const COMPARE_WITHIN = 180;
+const COMPARE_CHANCE = 0.6;
+
+const OPENINGS = [
+  "neighbors say there's noise in that house and nobody's answering. Take a look around. I'm here if you need me.",
+  "got a noise complaint for that address. Nobody's supposed to be living there. Have a look, and call me if you need me.",
+  "third call tonight about that house. Caller hung up each time. See what's going on. I'll be on this channel.",
+  "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
+  "a neighbor heard screaming, then nothing. Probably kids. Check it out, and I'll be right here.",
+  "we had a call from inside that house. That line was disconnected years ago. Go and see who's in there.",
+];
+
+/** Asked out of the blue, so being asked gives nothing away about what's real. */
+const QUESTIONS = [
+  "Anything to report?",
+  "It's gone quiet. What's happening in there?",
+  "Talk to me. What have you got?",
+  "Checking in. Seen anything?",
+  "How's it looking in there?",
+  "You've been quiet a while. Anything?",
+  "Need something for the log. What have you got?",
+  "Still with me? What's going on?",
+  "Haven't heard from you. Everything okay?",
+  "Give me an update when you can. What have you seen?",
+  "Run me through it. What's the house like?",
+  "Anyone in there with you?",
+];
+
+/** Asked instead of those, the more they've been told. */
+const UNEASY_QUESTIONS = [
+  "Talk to me. I don't like how quiet you are.",
+  "I need to hear your voice. What's happening?",
+  "I've read back everything you've told me. What else?",
+  "I keep checking this thing is on. What have you got?",
+  "Is anything else happening in there?",
+];
+
+/** Asking after something the player told them. */
+const RECALLING = (what: string) => [
+  `Anything more about ${what}?`,
+  `You told me about ${what}. Has it happened again?`,
+  `Can't stop thinking about ${what}. What's happening now?`,
+];
+const RECALL_CHANCE = 0.35;
+
+/** What dispatch calls things they've been told about before. */
+const NAMES: Partial<Record<EntryKind, string>> = {
+  footsteps: "footsteps",
+  knock: "that knocking",
+  door: "the doors",
+  lights: "the lights",
+  radio: "that radio",
+  walkie: "a voice on this channel",
+  throw: "things being thrown",
+  flashlight: "your flashlight",
+  window: "the windows",
+  curtain: "the curtains",
+  figure: "someone in there",
+  exit: "the front door",
+};
+
+const TOLD_TWICE = (what: string) => [
+  `That's twice you've told me about ${what}.`,
+  `${cap(what)}, again. I'm writing the times down now.`,
+  `You told me about ${what} before. Is it the same, or worse? ...Okay.`,
+];
+const TOLD_OFTEN = (what: string, times: string) => [
+  `I've got ${what} down ${times} tonight.`,
+  `${cap(what)}, again. It isn't going to stop, is it?`,
+  `I'm running out of ways to write down ${what}.`,
+];
+const TIMES = ["", "once", "twice", "three times", "four times", "five times"];
+const REMEMBER_CHANCE = 0.75;
+
+/** What two things the player told them might add up to, in either order. Each is only said once. */
+const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
+  { kinds: ["footsteps", "door"], line: "Footsteps and doors. So it's going from room to room." },
+  { kinds: ["footsteps", "knock"], line: "Footsteps and knocking. Could be the same somebody." },
+  { kinds: ["footsteps", "figure"], line: "Then the footsteps belong to somebody." },
+  { kinds: ["lights", "flashlight"], line: "The lights, and your flashlight. It wants it dark." },
+  { kinds: ["radio", "walkie"], line: "A voice on that radio, and one on here. It's got something to say." },
+  { kinds: ["window", "curtain"], line: "Windows and curtains. Somebody wants to look out. Or in." },
+  { kinds: ["knock", "window"], line: "Knocking, and the windows. Is it trying to get in, or out?" },
+  { kinds: ["throw", "figure"], line: "Someone in there, and things being thrown. Keep your distance, officer." },
+  { kinds: ["door", "exit"], line: "The other doors, and the front one too. It knows where you came in." },
+];
+const CONNECT_CHANCE = 0.75;
+
+/** What makes dispatch uneasy twice as fast. */
+const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit"]);
+const UNEASY_AFTER = 6;
+
+/** Said first, when they can hear that the player is frightened. */
+const STEADYING = ["You're breathing hard.", "Slow down.", "Breathe first.", "Easy. I'm here.", "I can hear it in your voice."];
+const STEADY_CHANCE = 0.6;
+
+const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afraid of that.", "That's not the first one you've told me about."];
+
+/** Reactions to what the player chooses to tell. They never explain it away. */
+const REACTIONS: Partial<Record<EntryKind, string[]>> = {
+  footsteps: [
+    "Copy. You're the only unit on scene.",
+    "Copy. There's nobody else on that call, officer.",
+    "Footsteps. Copy. Don't follow them.",
+    "Copy. Were they coming or going? No, never mind.",
+    "How heavy? ...All right. Keep your light up.",
+    "Copy. If they stop when you stop, tell me.",
+  ],
+  knock: [
+    "Copy knocking. Don't answer it.",
+    "Copy. The last caller said the same.",
+    "Copy. How many knocks? ...All right.",
+    "Don't knock back. Copy?",
+    "From inside the walls, or outside? Don't go and check.",
+    "Copy. It's in the report from last winter, too.",
+  ],
+  door: [
+    "Copy. Keep a clear path to the exit.",
+    "Doors. That's in the old reports too.",
+    "Copy. Don't let one close behind you.",
+    "Copy that. Which ones did you leave open?",
+    "Did you see a hand on it? ...Good. I think.",
+    "Copy. Keep count of which ones are shut.",
+  ],
+  lights: [
+    "Copy. Power company shows no faults on that street.",
+    "Copy. Keep that flashlight close.",
+    "Nobody else in there to flip a switch, officer.",
+    "Copy. If they go out, stay where you are.",
+    "At least there's power. Keep moving.",
+    "Copy. Somebody's home, then. Be careful.",
+  ],
+  radio: [
+    "That's not us, officer.",
+    "Copy. Nothing's broadcasting on that band.",
+    "Copy. Don't listen to it.",
+    "A voice. Copy. Did it know your name?",
+    "If it starts answering you, turn it off and walk away.",
+    "Copy. Was it talking to you, or to someone else?",
+  ],
+  walkie: [
+    "That wasn't me, officer.",
+    "Nobody else is on this channel.",
+    "I didn't send anything. What did it say?",
+    "Copy. I've got nothing on this end. Not a click.",
+    "Copy. If it says your name, don't answer.",
+  ],
+  throw: [
+    "Copy. Keep moving, don't stand in one place.",
+    "Things don't move on their own, officer.",
+    "Copy. Was it thrown at you, or near you?",
+    "Copy. Keep something solid at your back.",
+    "It's getting your attention. Don't give it.",
+    "Copy. Put down anything you're carrying.",
+  ],
+  flashlight: [
+    "That's a new flashlight, officer.",
+    "Copy. If you can't see, don't move.",
+    "Copy. Find a light switch, just in case.",
+    "Copy. Same thing happened to the last unit.",
+    "That means it's close. Somebody wrote that in the file.",
+    "Copy. Count to ten. It comes back, they say.",
+  ],
+  window: [
+    "That house was locked up, officer.",
+    "Copy. Shut it, and stay away from the glass.",
+    "Copy. Nothing should be able to open those.",
+    "Windows. Copy. Was anything outside?",
+    "Copy. Did it get colder in there?",
+    "Copy. Don't lean out to look.",
+  ],
+  curtain: [
+    "Copy. Don't look behind it.",
+    "Curtains. Copy.",
+    "Copy. Leave it alone.",
+    "Copy. There's no draft tonight, officer.",
+    "Someone looking out, or looking in?",
+    "Copy. Pull them all open, if it helps.",
+  ],
+  figure: [
+    "Say again? That house is supposed to be empty.",
+    "Copy. Don't go near it.",
+    "...Copy. What did it look like? Actually, don't tell me.",
+    "Copy. If you want out, the door's your call.",
+    "Nobody here is going to laugh at you. Keep your distance.",
+    "Copy. Don't turn your back on where it was.",
+  ],
+  glimpse: [
+    "Copy. Did it know you saw it?",
+    "Around a corner? Give corners some room, then.",
+    "Copy. If it's hiding, let it hide.",
+    "That's how it starts, going by these.",
+  ],
+  shadow: [
+    "Copy. Is there anyone in the room with you?",
+    "Check where the light's coming from. Then don't think about it.",
+    "Copy. Keep your own shadow in front of you.",
+    "Somebody else said that. Same wall, I'd bet.",
+  ],
+  exit: [
+    "Stay calm. Wait, then try it again.",
+    "Copy. Don't stop trying that door.",
+    "Copy. Give it a few seconds. Don't turn your back.",
+    "It opened fine for you on the way in. Try again.",
+    "The last unit waited it out. You can too.",
+  ],
+};
+const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there."];
+
+const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
+  shy: [
+    "Neighbors say whatever's in there keeps away from people.",
+    "One note here just says: it hides.",
+    "Every caller said the same. It's gone when you get there.",
+    "Somebody wrote that it doesn't like the light on it.",
+  ],
+  playful: [
+    "Old reports say things got moved around in there, like a game.",
+    "One kid told an officer it wanted to play.",
+    "Caller last year said it felt like being teased.",
+    "A babysitter reported hide and seek. She was alone.",
+  ],
+  hostile: [
+    "The last officer out there wouldn't go back in. Said it was angry.",
+    "Two people have been hurt at that address.",
+    "There's a warning on this file. Doesn't say what for. Just: don't go alone.",
+    "A priest went out there once. Stayed four minutes.",
+  ],
+};
+
+const HABIT_CLUES: Record<ActionName, string[]> = {
+  footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
+  knock: ["One caller kept asking who was knocking.", "There's a list here of times. All of them say: knocked again."],
+  door: ["Last tenants took half the doors off before they left.", "Landlord replaced the hinges in there twice."],
+  lights: ["Power company's been out there nine times. Never found a fault.", "Every electrician that went out there refused to go back."],
+  radio: ["There's a complaint here about a radio. Says it talked back.", "One tenant threw out four radios in a month."],
+  walkie: ["Two units reported someone else on the channel in there.", "Last unit kept asking who was talking. Nobody was."],
+  throw: ["Last tenant had stitches. Said something was thrown.", "One report's just a list of broken dishes."],
+  flashlight: ["An officer lost their light in there once. Batteries were fine.", "Last unit's report says: bring spare batteries. Underlined."],
+  window: ["Every caller mentioned the windows. Always open, whatever the weather.", "The windows were painted shut. Didn't help, it says."],
+  curtain: ["One tenant nailed the curtains shut.", "Neighbor says the curtains move. Place has been empty for months."],
+  peek: ["Kids used to dare each other to look around the corners in there.", "Half these callers say it watches from doorways."],
+  cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
+  shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
+  watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
+  appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
+};
+
+/** Only roughly where, so that the house still has to be walked to find out. */
+const AREA_CLUES = (area: string) => [
+  `Every report's about ${area}.`,
+  `It's always ${area}, according to this.`,
+  `Nobody's ever complained about anywhere but ${area}.`,
+  `The last owners stopped using ${area}.`,
+];
+
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "shadow">;
+
+/** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
+const WARNINGS: Record<Warning, string[]> = {
+  footsteps: ["Two people heard steps in there. Both were alone.", "Somebody wrote: stand still in there and listen.", "One caller said it paces. In there, mostly at night."],
+  knock: ["If something knocks in there, don't knock back.", "There's a knocking complaint. They opened up the walls. Nothing.", "Caller said the walls answer, in there."],
+  door: ["Watch that door. Two people mentioned it.", "Keep something between you and the door in there.", "One report just says: the door, the door, the door."],
+  lights: ["Don't trust the light in there. That's a quote.", "The lamp in there's been replaced five times.", "Caller said the light gives you away in there."],
+  radio: ["Keep your hands off the radio. That's all it says.", "If the radio comes on in there, don't answer it.", "Someone left a radio running in there. Nobody plugged it in."],
+  throw: ["Watch the shelves in there. Someone got hit.", "Don't leave anything loose in there. That's all I've got.", "Caller said things don't stay where you put them."],
+  flashlight: ["Last unit lost their light in there.", "Check your batteries before you stay in there.", "Somebody wrote: it goes dark in there. Not the room. You."],
+  window: ["Keep those windows shut in there.", "Caller said the windows in there let something in.", "Stand clear of the glass in there. It's underlined."],
+  curtain: ["Caller said not to turn your back on the curtains in there.", "If the curtains move in there, let them.", "One tenant took the curtains down. They were back by morning."],
+};
+
+/** Someone across the street, who can only see what's at a window. */
+const SIGHTINGS = (when: string) => [
+  `Neighbor's on the other line. Says something crossed that window ${when}.`,
+  `Caller across the street saw a shape in there ${when}. It wasn't you.`,
+  `Got a neighbor watching the house. Somebody was at that window, ${when}.`,
+];
+/** Seconds back that a neighbor would still bring it up, and how often they were looking. */
+const SIGHTING_WITHIN = 180;
+const SIGHTING_CHANCE = 0.5;
+
+/** After the player has seen it clearly. Hints at its temperament. */
+const DESCRIBED: Record<Ghost["temperament"]["name"], string[]> = {
+  shy: ["Did it leave when you looked? ...They all say that.", "It didn't come at you. Maybe it wanted you gone, that's all.", "Sounds like you scared it. I know how that sounds."],
+  playful: ["Was it waiting for you to look? ...That's what the kid said.", "Sounds like it wanted to be seen.", "Don't smile at it. I don't know why that's in here."],
+  hostile: ["That matches the last officer's statement. He quit.", "If you see it again, don't stand and look. Move.", "Then it's seen you too. Keep the exit behind you."],
+};
+
+const LOCKED_IN = [
+  "Okay. Breathe. It lets go, every time. Keep a hand on that door.",
+  "Stay with me. Don't fight it, just wait, then try again.",
+  "I'm right here. Watch the hallway, not the door. Try it again in a second.",
+  "Easy. Last unit was in there two minutes. Felt longer. Keep trying.",
+];
+
+const POWER = [
+  "I can get the utility to push power to the block. Few seconds, that's all you'll get.",
+  "Hold on, I'll call it in. You'll have light, but not for long.",
+  "Doing it now. Look fast, they won't leave it on.",
+];
+
+const COMPANY = [
+  "Still with you.",
+  "Breathe. You're all right.",
+  "I'm right here.",
+  "Take your time.",
+  "Nice and slow.",
+  "You're doing fine.",
+  "I've got all night.",
+  "I'm not going anywhere.",
+  "Coffee's terrible tonight, if you were wondering.",
+  "Quiet night everywhere else. Just you and me.",
+  "Keep one hand on the wall. Helps, in the dark.",
+  "You'll laugh about this one. Maybe.",
+];
+
+/** Mostly they keep it light, to be a comfort. */
+const UNEASY_COMPANY_CHANCE = 0.4;
+
+/** Added when dispatch heard it recently enough to compare. */
+const CLOSER = ["It's closer than before.", "That's nearer than last time.", "Whatever that was, it's come closer."];
+const FURTHER = ["It's further off than before.", "That's fainter than last time.", "It's moved away from you."];
+const SAME = ["Same as before.", "It hasn't gone anywhere.", "Still there."];
+
+/**
+ * The other end of the walkie-talkie. Knows things the player can't: the house's history, and what it hears. Anything
+ * remembered comes from what the player told them, so that it gives nothing away about what's real.
+ */
+export class Dispatch {
+  private reports: Entry[] = [];
+  private connected = new Set<string>();
+  private lockedInBefore = false;
+  private warnings = new Map<Room, Warning>();
+  /** True things about this visit's ghost, in the order they'll come up. */
+  private clues: string[];
+  /** Seconds spent in each room, to send the player where they haven't been. */
+  private visited = new Map<Room, number>();
+  private lastHeard: { distance: number; at: number } | null = null;
+
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+  ) {
+    const { temperament, favorite } = ghost;
+    const likes = Object.entries(temperament.likes) as [ActionName, number][];
+    const habit = likes.sort((a, b) => b[1] - a[1])[0][0];
+    this.clues = [pick(AREA_CLUES(this.areaOf(favorite))), pick(TEMPERAMENT_CLUES[temperament.name]), pick(HABIT_CLUES[habit])];
+    this.clues.sort(() => Math.random() - 0.5);
+    // Who lived there comes up first, and what happened somewhere after.
+    const { lived, happened } = world.past;
+    this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
+    this.clues.unshift(lived);
+  }
+
+  update(dt: number) {
+    const room = this.world.player.room;
+    this.visited.set(room, (this.visited.get(room) ?? 0) + dt);
+  }
+
+  get clueCount() {
+    return this.clues.length;
+  }
+
+  clue(index: number) {
+    return this.clues[index];
+  }
+
+  opening() {
+    return pick(OPENINGS);
+  }
+
+  question() {
+    const last = this.reports.at(-1);
+    const what = last && NAMES[last.kind];
+    if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what));
+    return this.isUneasy() ? vary("question uneasy", UNEASY_QUESTIONS) : vary("question", QUESTIONS);
+  }
+
+  reactTo(entry: Entry) {
+    const line = this.remember(entry);
+    return this.world.heart.isScared && Math.random() < STEADY_CHANCE ? `${vary("steadying", STEADYING)} ${line}` : line;
+  }
+
+  /** Takes in what they've been told, and answers with the rest of it in mind. */
+  private remember(entry: Entry) {
+    const { kind } = entry;
+    if (this.reports.includes(entry)) {
+      return vary("told already", ["You said. I've got it down.", "I know. I haven't stopped thinking about it.", "Copy. It's in the log already."]);
+    }
+    const connection = this.connect(kind);
+    const times = this.timesTold(kind) + 1;
+    this.reports.push(entry);
+    if (times > 1 && Math.random() < REMEMBER_CHANCE) {
+      const what = NAMES[kind] ?? "that";
+      return times === 2 ? vary("told twice", TOLD_TWICE(what)) : vary("told often", TOLD_OFTEN(what, TIMES[times] ?? "more times than I'd like"));
+    }
+    if (times === 1 && connection && Math.random() < CONNECT_CHANCE) {
+      this.connected.add(connection.line);
+      return connection.line;
+    }
+    return vary(`react ${kind}`, REACTIONS[kind] ?? OTHER_REACTIONS);
+  }
+
+  private connect(kind: EntryKind) {
+    return CONNECTIONS.find(({ kinds, line }) => {
+      if (!kinds.includes(kind) || this.connected.has(line)) return false;
+      return this.timesTold(kinds[0] === kind ? kinds[1] : kinds[0]) > 0;
+    });
+  }
+
+  private timesTold(kind: EntryKind) {
+    return this.reports.filter((r) => r.kind === kind).length;
+  }
+
+  /** Likelier the more they've been told, so their tone shifts bit by bit. */
+  private isUneasy() {
+    const worry = this.reports.reduce((sum, r) => sum + (ALARMING.has(r.kind) ? 2 : 1), 0);
+    return Math.random() < worry / UNEASY_AFTER;
+  }
+
+  reactToNothing() {
+    if (this.world.heart.isScared) return vary("react nothing scared", ["That's not what your voice says.", "You don't sound like nothing. All right.", "Nothing. Okay. Then breathe."]);
+    if (this.isUneasy()) return vary("react nothing uneasy", ["Good. Tell me the second that changes.", "I'd like to believe that. Copy.", "Nothing new, you mean. Copy."]);
+    return vary("react nothing", ["Copy. Keep looking.", "Copy that. Stay sharp.", "All right. Don't get comfortable.", "Copy. Quiet's good. Usually.", "Good. Let's keep it that way.", "Copy. You'd tell me, though, right?"]);
+  }
+
+  lookingInto() {
+    if (this.isUneasy()) return vary("looking into uneasy", ["There's more in here than I thought. Give me a minute.", "I'm pulling everything we've got on that house.", "Somebody should have flagged this. I'm going back through it."]);
+    return vary("looking into", ["I'll see what else is on file.", "Let me dig through the old reports.", "Give me a minute, I'll pull the file again."]);
+  }
+
+  company() {
+    const { heart, player } = this.world;
+    if (heart.isScared) return vary("company scared", ["I can hear your breathing. Slow it down.", "In through the nose. That's it.", "Easy. Just stand still a moment.", "Your heart's going. I can hear it from here."]);
+    if (!player.flashlightOn) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
+    if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
+      return vary("company uneasy", ["I keep going over what you told me.", "I've got your log up here. It's getting long.", "If you walked out now, I'd back you up."]);
+    }
+    return vary("company", COMPANY);
+  }
+
+  companyStart() {
+    if (this.world.heart.isScared) return vary("company start scared", ["I'm here. I can hear you. Breathe.", "Okay. I've got you. Just listen to my voice."]);
+    return vary("company start", ["I'm right here. Take your time.", "You got it. I'm not going anywhere.", "Sure. Talk, or don't. I'm here."]);
+  }
+
+  companyEnd() {
+    if (this.world.heart.isScared) return vary("company end scared", ["I have to take this. Keep breathing, and call me.", "I don't want to, but I've got to go. Call me right back."]);
+    return vary("company end", ["I've got another call. Shout if you need me.", "I have to take this one. Call if you need me.", "Got to go for a minute. You're all right."]);
+  }
+
+  quiet() {
+    if (this.world.heart.isScared) return vary("quiet scared", ["Hold your breath if you can. Listening.", "Easy. Stand still, and let me hear the house."]);
+    return vary("quiet", ["Quiet a second. I'm listening.", "Hold still, and hold the button down.", "Okay. Don't move. Listening.", "Turning you up. Not a sound."]);
+  }
+
+  onlyYou() {
+    if (this.world.heart.isScared) return vary("only you scared", ["All I can hear is you breathing. Stand still for me.", "You're shaking the mic. Stop moving and try again."]);
+    return vary("only you", ["All I can hear is you. Stand still and ask me again.", "That's just your boots. Stop moving and try again.", "Can't hear past you. Keep still next time."]);
+  }
+
+  /** What comes through an open mic. True, but never says where. */
+  hear() {
+    const { ghost, world } = this;
+    if (ghost.manifested) return vary("hear visible", ["Officer... there's someone in there with you.", "That's not you. Who is that?", "Somebody just breathed into the mic."]);
+    if (Math.random() < CANT_TELL_CHANCE) return vary("hear unsure", ["Too much noise on the line. I can't tell.", "Lost it. Couldn't make anything out.", "Something, but the line's bad. Sorry."]);
+
+    const { distance } = world.audio.tracePath(ghost.head);
+    const line = this.describe(distance, ghost.isMoving);
+    const before = this.lastHeard;
+    this.lastHeard = { distance, at: world.clock.time };
+    if (!before || world.clock.time - before.at > COMPARE_WITHIN || distance > FAINT || before.distance > FAINT) return line;
+    if (Math.random() > COMPARE_CHANCE) return line;
+    const change = distance - before.distance;
+    const compared = change < -1.5 ? vary("closer", CLOSER) : change > 1.5 ? vary("further", FURTHER) : vary("same", SAME);
+    return `${line} ${compared}`;
+  }
+
+  /** The ghost spoke while they were listening. */
+  brokenInto() {
+    return vary("broken into", ["...That wasn't me. Was that you?", "Who said that? Officer, who said that?", "Somebody's on this channel with us.", "Tell me that was you."]);
+  }
+
+  /** 0..1, how loud the ghost is through an open mic. */
+  get pickup() {
+    const { ghost, world } = this;
+    return ghost.manifested ? 1 : Math.max(0, 1 - world.audio.tracePath(ghost.head).distance / FAINT);
+  }
+
+  private describe(distance: number, moving: boolean) {
+    if (distance < NEXT_TO_YOU) {
+      return vary("hear next to", ["...Who's that breathing next to you?", "Don't move. It's right there.", "Someone's standing with you. Aren't they?", "That's close. That's really close.", "I can hear it better than I can hear you."]);
+    }
+    if (distance < NEARBY) {
+      return moving
+        ? vary("hear near moving", ["Footsteps. Close, and they're not yours.", "Something's walking. Near you.", "I hear steps. You're standing still, right?", "It's on the move, and it isn't far."])
+        : vary("hear near", ["Something's near you. It's not moving.", "There's something there. It's waiting.", "I can hear something close by. Just... there.", "It's holding still. So should you."]);
+    }
+    if (distance < FAINT) {
+      return moving
+        ? vary("hear far moving", ["Something's moving. Not close.", "Steps, I think. A long way in.", "Something's on the move in there. Not near you.", "Somebody's walking around in there. Not by you."])
+        : vary("hear far", ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."]);
+    }
+    if (this.world.heart.isScared) return vary("hear nothing scared", ["Just you. And your heart.", "Nothing but your breathing. It's loud.", "There's only you on here. Slow it down."]);
+    return vary("hear nothing", ["Just you.", "Nothing. Only you.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
+  }
+
+  /** What a neighbor saw at its window, if they did, or else what to look out for. */
+  aboutRoom(room: Room) {
+    const since = this.world.clock.time - (this.ghost.lastIn.get(room) ?? -Infinity);
+    const overlooked = this.world.windows.some((w) => w.spec.room === room && w.curtain.isOpen);
+    if (overlooked && since < SIGHTING_WITHIN && Math.random() < SIGHTING_CHANCE) {
+      const when = since < 25 ? "just now" : since < 90 ? "a minute ago" : "a few minutes back";
+      return { line: vary("sighting", SIGHTINGS(when)), warning: null };
+    }
+    const warning = this.warnings.get(room) ?? this.chooseWarning(room);
+    this.warnings.set(room, warning);
+    return { line: vary(`warning ${warning}`, WARNINGS[warning]), warning };
+  }
+
+  /** Something that could really happen there, more likely what this ghost favors. */
+  private chooseWarning(room: Room): Warning {
+    const { doors, windows, radio, items } = this.world;
+    const fits: Record<Warning, boolean> = {
+      footsteps: true,
+      knock: true,
+      lights: true,
+      flashlight: true,
+      door: doors.some((d) => d.rooms.includes(room)),
+      radio: this.world.roomAt(radio.mesh.position) === room,
+      throw: items.some((i) => this.world.roomAt(i.mesh.position) === room),
+      window: windows.some((w) => w.spec.room === room),
+      curtain: windows.some((w) => w.spec.room === room),
+    };
+    const options = (Object.keys(fits) as Warning[]).filter((w) => fits[w]);
+    // Ones already given for other rooms are less likely, so they don't all sound alike.
+    const given = [...this.warnings.values()];
+    const weights = options.map((w) => (this.ghost.temperament.likes[w] ?? 1) / (1 + 3 * given.filter((g) => g === w).length));
+    let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+    return options.find((_, i) => (roll -= weights[i]) <= 0) ?? options[0];
+  }
+
+  /** A part of the house with the room in it, as seen coming in the front door. */
+  private areaOf(room: Room) {
+    const x = (room.minX + room.maxX) / 2;
+    const areas = [room.minZ < HALFWAY_BACK ? "the front of the house" : "the back of the house"];
+    if (x < -1) areas.push("the left side of the house");
+    if (x > 1) areas.push("the right side of the house");
+    return pick(areas);
+  }
+
+  aboutFigure(entry: Entry) {
+    const line = vary("described", DESCRIBED[this.ghost.temperament.name]);
+    if (this.reports.includes(entry)) return line;
+    const again = this.timesTold("figure") > 0;
+    this.reports.push(entry);
+    return again ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
+  }
+
+  aboutLockedIn() {
+    if (this.lockedInBefore) return vary("locked in again", ["Again? It let go before. It will now. Keep trying.", "Same as last time. Wait it out, then pull.", "I know. I'm here. It let go last time."]);
+    this.lockedInBefore = true;
+    return vary("locked in", LOCKED_IN);
+  }
+
+  aboutPower() {
+    return vary("power", POWER);
+  }
+
+  order(): Order {
+    const { player, rooms, doors } = this.world;
+    const elsewhere = rooms.filter((r) => r !== player.room);
+
+    const options: Order[] = [];
+    const least = elsewhere.sort((a, b) => (this.visited.get(a) ?? 0) - (this.visited.get(b) ?? 0))[0];
+    options.push({
+      line: vary("order check", [`When you can, check the ${least.name}.`, `Have you been through the ${least.name} yet? Take a look.`, `Do me a walk-through of the ${least.name}.`]),
+      report: `Checked the ${least.name}`,
+      check: this.spend(least, 4),
+    });
+
+    const dark = elsewhere.filter((r) => !r.lit);
+    if (dark.length > 0) {
+      const room = pick(dark);
+      options.push({
+        line: vary("order light", [`See if you can get a light on in the ${room.name}.`, `I'd feel better with a light on in the ${room.name}.`]),
+        report: `Light's on in the ${room.name}`,
+        check: () => room.lit,
+      });
+    }
+    const open = doors.filter((d) => d.isOpen);
+    if (open.length > 0) {
+      const door = pick(open);
+      const { name } = door.spec;
+      options.push({
+        line: vary("order door", [`Do me a favor and shut the ${name}.`, `Don't leave the ${name} open.`]),
+        report: `Shut the ${name}`,
+        check: () => !door.isOpen && !door.isMoving,
+      });
+    }
+    const ajar = this.world.windows.filter((w) => w.isOpen).map((w) => w.spec.room);
+    if (ajar.length > 0) {
+      const room = pick(ajar);
+      options.push({
+        line: vary("order window", [`Shut that ${room.name} window if you pass it.`, `Get the ${room.name} window closed, would you?`]),
+        report: `Shut the ${room.name} window`,
+        check: () => this.world.windows.every((w) => w.spec.room !== room || (!w.isOpen && !w.isMoving)),
+      });
+    }
+    if (this.reports.length >= 2) {
+      const room = pick(elsewhere);
+      options.push({
+        line: vary("order wait", [`If you're up to it, wait in the ${room.name} for twenty seconds. Just listen.`, `Try something for me. Twenty seconds in the ${room.name}. Don't do anything.`]),
+        report: `Waited in the ${room.name}`,
+        check: this.spend(room, 20),
+      });
+    }
+    return pick(options);
+  }
+
+  /** True after the player has spent this long in the room in one go. */
+  private spend(room: Room, seconds: number) {
+    let spent = 0;
+    return (dt: number) => {
+      spent = this.world.player.room === room ? spent + dt : 0;
+      return spent >= seconds;
+    };
+  }
+}
