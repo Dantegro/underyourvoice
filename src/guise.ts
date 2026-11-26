@@ -83,7 +83,7 @@ const REACHES_CHANCE = 0.2;
 const REACHES_AFTER = 3;
 const TOO_NEAR = 0.7;
 /** How solid it is. All of it, down to the floor. */
-const FIRM = 0.88;
+const FIRM = 1;
 const THINS = 0.22;
 /** How often its eyes are open from the start, and its head turned already, as far as this. Then it never moves at all. */
 const STARES_CHANCE = 0.4;

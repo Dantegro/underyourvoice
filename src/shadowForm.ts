@@ -176,11 +176,11 @@ export class ShadowForm {
     const [shoulderX, shoulderY, shoulderZ] = SHADOW.shoulder;
     const [hipX, hipY] = HIP;
     for (const side of [-1, 1]) {
-      // A hand's breadth too long.
+      // A few fingers too long: enough to be wrong, not enough to be sure of.
       const joint = new Vector3(side * shoulderX, shoulderY, shoulderZ);
       const arm = buildJoint(scene, joint.add(new Vector3(0, (side * UNEVEN) / 3, 0)), this.node);
       this.arms.push(arm);
-      limb(joint, arm, side, [[0.12, 1.425, 0.034, 0.045], [0.162, 1.385, 0.03, 0.058], [0.186, 1.26, 0.024, 0.054], [0.196, 1.1, 0.02, 0.048], [0.2, 0.92, 0.045, 0.042], [0.196, 0.77, 0.08, 0.034], [0.193, 0.68, 0.094, 0.036], [0.188, 0.58, 0.098, 0.024], [0.186, 0.52, 0.096, 0.006]]);
+      limb(joint, arm, side, [[0.12, 1.423, 0.034, 0.045], [0.162, 1.388, 0.03, 0.058], [0.186, 1.277, 0.024, 0.054], [0.196, 1.135, 0.02, 0.048], [0.2, 0.975, 0.045, 0.042], [0.196, 0.842, 0.08, 0.034], [0.193, 0.762, 0.094, 0.036], [0.188, 0.673, 0.098, 0.024], [0.186, 0.62, 0.096, 0.006]]);
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);

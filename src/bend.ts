@@ -1,7 +1,7 @@
 import { Mesh, MeshBuilder, TransformNode, Vector2, Vector3, type Scene, type ShaderMaterial } from "./babylon";
 
 /** How much taller it stands than it's modelled. */
-export const TALLER = 1.1;
+export const TALLER = 1.045;
 /** How high its head is in its own model, before `TALLER`. */
 export const MODEL_HEAD = 1.6;
 /** How high its head is above its feet, standing. */
