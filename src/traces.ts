@@ -315,7 +315,10 @@ const LEFT_THERE: Record<Household, (s: Scene, room: Room) => void> = {
         k.box("shiny", [-0.026, 0, -0.072], [0.026, 0.034, 0.072], "#4a2620");
         k.box("shiny", [-0.024, 0.03, -0.066], [0.024, 0.068, 0], "#4a2620");
       });
-      for (let i = 0; i < 4; i++) k.place([p.x + rand(-0.24, 0.24), floorAt(p.x, p.z), p.z + rand(-0.24, 0.24)], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a"])));
+      for (let i = 0; i < 4; i++) {
+        const [bx, bz] = [p.x + rand(-0.24, 0.24), p.z + rand(-0.24, 0.24)];
+        k.place([bx, floorAt(bx, bz), bz], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a"])));
+      }
     });
   },
   // Glasses, trodden on, and a stick.
@@ -536,8 +539,8 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
       // Bedding on the floor, and a plate.
       for (let i = 0; i < 3; i++) rumpled(k, p.x + rand(-0.25, 0.25), p.z, 0.6, "#57504a");
       k.ball("cloth", [p.x - 0.3, 0.08, p.z], [0.35, 0.14, 0.4], "#6b655a");
-      k.cylinder("shiny", [p.x + 0.3, floorAt(p.x, p.z), p.z + 0.36], 0.015, 0.14, WHITE, 0.2);
-      k.cylinder("shiny", [p.x + 0.12, floorAt(p.x, p.z), p.z + 0.4], 0.08, 0.06, "#7d6f52", 0.07);
+      k.cylinder("shiny", [p.x + 0.3, floorAt(p.x + 0.3, p.z + 0.36), p.z + 0.36], 0.015, 0.14, WHITE, 0.2);
+      k.cylinder("shiny", [p.x + 0.12, floorAt(p.x + 0.12, p.z + 0.4), p.z + 0.4], 0.08, 0.06, "#7d6f52", 0.07);
     }, (p) => s.clearOfDoors(p, 0.75));
   },
   vanished: (s, room) => {
@@ -547,7 +550,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
       for (const side of [-1, 1]) {
         k.rod("cloth", [p.x + side * 0.18, 0.04, p.z + 0.2], [p.x + side * 0.46, 0.03, p.z + 0.05], 0.1, "#3c4650", 0.08);
         k.rod("cloth", [p.x + side * 0.1, 0.04, p.z - 0.25], [p.x + side * 0.16, 0.03, p.z - 0.75], 0.13, "#2a2622", 0.1);
-        k.place([p.x + side * 0.17, floorAt(p.x, p.z), p.z - 0.9], Math.PI + side * 0.2, () => {
+        k.place([p.x + side * 0.17, floorAt(p.x + side * 0.17, p.z - 0.9), p.z - 0.9], Math.PI + side * 0.2, () => {
           k.box("shiny", [-0.045, 0, -0.13], [0.045, 0.06, 0.13], "#1d1714");
           k.box("shiny", [-0.042, 0.05, -0.12], [0.042, 0.12, 0], "#1d1714");
         });

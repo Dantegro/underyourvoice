@@ -1,0 +1,17 @@
+#!/bin/sh
+# Type-checks a git tree rather than the working folder, which may hold other sessions' half-done work.
+root=$(git rev-parse --show-toplevel) || exit 1
+tsc="$root/node_modules/typescript/bin/tsc"
+[ -f "$tsc" ] || { echo "Type check needs npm install first."; exit 1; }
+
+# Inside .git, so imports still find the project's node_modules.
+dir="$(git rev-parse --absolute-git-dir)/typecheck"
+rm -rf "$dir"
+mkdir "$dir" || exit 1
+export GIT_INDEX_FILE="$dir/index"
+git read-tree "$1" && git checkout-index -a --prefix="$dir/" || exit 1
+node "$tsc" --noEmit -p "$dir"
+status=$?
+rm -rf "$dir"
+[ $status -eq 0 ] || echo "Type check failed."
+exit $status

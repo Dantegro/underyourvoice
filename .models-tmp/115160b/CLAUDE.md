@@ -1,0 +1,50 @@
+# Ghost
+
+A first-person horror game in the browser, made with TypeScript, Babylon.js and Vite. The player is a police officer looking around a haunted house with a flashlight and a walkie-talkie. The ghost is simulated: it always has a real position, a temperament and a mood, and picks what to do from the situation.
+
+It's a prototype built by one person, with no asset files: geometry, textures and sounds are made in code, as stand-ins for real art.
+
+## Design rules
+
+- Activity must emerge at runtime: no story, no fixed scare sequences. New ghost behaviour is an entry in `ACTIONS`.
+- Design decisions and planned work are in `NOTES.md`. Read it before changing how the game plays, and keep it current when a decision changes.
+
+## Checking work
+
+- Type-check with `npx tsc --noEmit`. There are no tests yet.
+- Use the `verify` skill for changes that show, sound or behave differently in the game.
+- Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
+- Test in Playwright's Chromium with a visible window (`headless: false`) first. Mouse capture, held keys and the graphics card are all real there.
+- Claude's preview pane is the fallback. It refuses mouse lock and can't hold a key, so use `localhost:5173/?nolock` there, and never make normal play depend on it.
+- 5173 is the main folder's server and may be in use. Run worktrees on another port.
+- Whether something is scary, feels right or sounds good is the user's call. Say what needs a person to play it.
+
+## Gotchas
+
+- Lamps shine through walls: their shadows (`shadows.ts`) are only of what's in the room. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
+- A material that two rooms' lamps reach needs `maxSimultaneousLights = 5` (two lamps, flashlight, moon, ambient). The default of 4 silently drops one.
+- `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
+- Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.
+- Shapes drawn with `Kit` are only for show, and end up as one mesh per room and finish. What's in the way is `house.solids`: invisible boxes added by `solid` or `block`. Keep the two matching, or the ghost is seen through things.
+- `checkCollisions` also decides what blocks sight (except meshes named "barrier", which only stop the player climbing low furniture), and acoustics only treats meshes named "wall" as walls.
+- Everything in `house.meshes` casts moon shadows. Adding things far from the house makes all of them coarser.
+- Walls and furniture must stay axis-aligned: item physics uses their bounding boxes.
+- Shaders of our own write linear colour, because the lens pipeline turns it into what's shown. Anything that stores it on the way needs half floats, or the dark bands.
+- The ambient occlusion (`corners` in `main.ts`) has to be attached before the lens pipeline, and the bent lens last.
+- What's held in front of the camera (`handset.ts`, `grip.ts`) has its own light, strong enough to burn out anything pale. Give `lightToo` its meshes, and colours darker than they should look.
+- `ViewMotion` moves the camera only while a frame is drawn. Nothing may keep a camera position or rotation read during rendering.
+- What's aimed at in furniture has to reach out past its invisible solid, or the solid is hit first.
+- `easeOff` in `lens.ts` rewrites a line of Babylon's standard shader. If an update changes that line, it warns in the console.
+- `sight.ts` draws a mesh only when a room whose lamp lights it can be seen, so what's lit by a room has to be in it. What's lit by none is always drawn, unless it's in the yard's list. Call `lightIn` for anything that changes rooms.
+- `?weather=clear|fog|rain|storm` picks the weather in dev, and `?rooms=9|10|11|12` how many rooms. The four back rooms may not exist: `rooms["spare room"]` can be undefined.
+- After the reading the ghost is far off and at rest (`ghost.isAtRest`), and only its own actions are stopped by that. Anything else that does its work, such as the seep, has to ask `reading.isDone`.
+- `?case=12345` makes the same house, ghost and past again. What's random while the visit is built comes from it, so nothing there may depend on timing. `?dev` shows the testing settings in a build.
+- Keys are only known to `controls.ts`. Use `controls.onPress` and `controls.label`, never a key's code or its letter in a prompt.
+- Static meshes have frozen world matrices. Anything built by a room's kit that should move has to be built on its own.
+- Big textures are painted in workers: `textures.ts`, `wallpaper.ts`, `rugs.ts` and `paintings.ts` may not import Babylon, and what's drawn there is asked for by name (`recipes.ts`). Their canvases aren't kept, so they can't be drawn on again: use `drawTexture` with `isKept`.
+- A texture that isn't ready changes which shader Babylon asks for. Anything that does adds to loading (`drawn.ts`).
+- Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
+- Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
+- `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
+- How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.
+- Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.

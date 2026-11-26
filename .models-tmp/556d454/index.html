@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ghost</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; }
+      #hint {
+        position: fixed; inset: 0; display: grid; place-items: center; background: #000b;
+        color: #aaa; font: 18px/1.8 monospace; text-align: center; pointer-events: none;
+      }
+      #hint label, #hint button { pointer-events: auto; cursor: pointer; }
+      #hint button { padding: 4px 14px; background: none; color: inherit; border: 1px solid #666; font: inherit; }
+      #hint.paused .start, #hint:not(.paused) .paused, #hint.paused:not(.controls) #controls { display: none; }
+      #details {
+        max-width: min(760px, 90vw); max-height: 40vh; overflow: auto; margin: 0 auto; padding: 12px 16px; box-sizing: border-box;
+        white-space: pre-wrap; text-align: left; font: 14px/1.5 monospace; background: #000a; border: 1px solid #444; pointer-events: auto;
+      }
+      #hint input { vertical-align: middle; }
+      #sensitivity { width: 160px; }
+      #prompt {
+        position: fixed; left: 0; right: 0; bottom: 30%; text-align: center;
+        color: #aaa; font: 18px monospace; pointer-events: none;
+      }
+      #debug {
+        position: fixed; left: 12px; top: 12px; margin: 0;
+        color: #7f7; font: 13px/1.4 monospace; pointer-events: none;
+      }
+      #note {
+        position: fixed; left: 24px; bottom: 24px; margin: 0;
+        color: #9a9488; font: italic 15px Georgia, serif; pointer-events: none;
+        opacity: 0; transition: opacity 0.6s;
+      }
+      #note.show { opacity: 1; }
+      #walkie {
+        position: fixed; right: 24px; bottom: 24px; margin: 0; max-width: 360px; white-space: pre-wrap;
+        padding: 12px 16px; background: #0a0908cc; border: 1px solid #4a463e;
+        color: #b8b2a4; font: 15px/1.5 monospace; pointer-events: none;
+      }
+      #comms {
+        position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); margin: 0; max-width: 620px; width: 60%;
+        text-align: center; color: #c9c4b4; font: 16px/1.4 monospace; pointer-events: none;
+        opacity: 0; transition: opacity 0.4s;
+      }
+      #comms.show { opacity: 1; }
+      /* Only lift the message when the walkie panel would sit under it. */
+      @media (max-width: 1460px) { body:has(#walkie:not([hidden])) #comms { bottom: 290px; } }
+      /* Hide the notes and dispatch lines while the pause menu is up. */
+      body:has(#hint:not([hidden])) :is(#note, #comms) { visibility: hidden; }
+      #room {
+        position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
+        color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; pointer-events: none;
+        opacity: 0; transition: opacity 0.8s;
+      }
+      #room.show { opacity: 1; }
+      #warning {
+        position: fixed; left: 0; right: 0; top: 5%; margin: 0; text-align: center;
+        color: #d9a441; font: 20px monospace; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+      }
+      #warning.show { opacity: 1; }
+      #report {
+        position: fixed; inset: 0; overflow: auto; padding: 8vh 24px; box-sizing: border-box;
+        background: #0a0908; color: #b8b2a4; font: 16px/1.6 Georgia, serif;
+      }
+      #report > div { max-width: 560px; margin: 0 auto; }
+      #report h1 { font-weight: normal; font-size: 26px; }
+      #report li { list-style: none; }
+      #report ul { padding: 0; }
+      #report time { display: inline-block; width: 64px; color: #7a7468; }
+      #report button {
+        margin-top: 24px; padding: 8px 18px; background: none; color: inherit;
+        border: 1px solid #7a7468; font: inherit; cursor: pointer;
+      }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hint">
+      <div>
+        <p class="start">Click to play<br />Headphones recommended</p>
+        <p class="paused">Paused<br />Click to resume</p>
+        <p id="controls">WASD move, Shift run, mouse look<br />F flashlight, E use or pick up, click to throw<br />T walkie-talkie, number keys to call dispatch<br />Escape pause</p>
+        <button id="show-controls" class="paused">Show controls</button>
+        <p>
+          <label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /></label><br />
+          <label><input id="warn-scares" type="checkbox" /> Warn me before jump scares, and make them 50% quieter</label><br />
+          <label><input id="reveal" type="checkbox" /> Reveal this game's details (spoilers)</label>
+        </p>
+        <pre id="details" hidden></pre>
+      </div>
+    </div>
+    <div id="prompt" hidden>[E]</div>
+    <pre id="debug" hidden></pre>
+    <p id="note"></p>
+    <p id="comms"></p>
+    <p id="room"></p>
+    <p id="warning"></p>
+    <pre id="walkie" hidden></pre>
+    <div id="report" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

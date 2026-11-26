@@ -448,7 +448,6 @@ export class Item implements Interactable {
     this.launch(Vector3.Zero(), false);
   }
 
-  /** Out of the middle of the view, for what they have to see past to use. */
   /** How far it reaches from its middle. */
   get reach() {
     return this.body.reach;
@@ -459,6 +458,7 @@ export class Item implements Interactable {
     return !this.held && !this.broken;
   }
 
+  /** Out of the middle of the view, for what they have to see past to use. */
   get isHeldAside() {
     return false;
   }

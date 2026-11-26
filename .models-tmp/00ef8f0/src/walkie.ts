@@ -1,0 +1,1620 @@
+import type { Vector3 } from "./babylon";
+import type { GameAudio } from "./audio";
+import { WAVERS_ABOVE } from "./claim";
+import { controls } from "./controls";
+import { Dispatch, type Order } from "./dispatch";
+import { STEP_LENGTH, type Ghost } from "./ghost";
+import type { ActionName } from "./ghostActions";
+import type { Handset } from "./handset";
+import type { Room } from "./house";
+import { Delivery, speakingTime } from "./nerves";
+import type { LogLine } from "./log";
+import type { Entry } from "./notebook";
+import { imitationOf, SECOND_THUMP, sentence, Tape, type Imitation } from "./tape";
+import type { Call } from "./testimony";
+import { vary } from "./vary";
+import type { World } from "./world";
+
+export const CALL_SIGN = "Unit 12";
+const SAY_AGAIN = "say again";
+
+/** Interference 0..1. Above these, the player can't get through, or can't make out the reply. */
+const CANT_SEND = 0.55;
+const CANT_HEAR = 0.75;
+const CRACKLES = 0.2;
+
+const TALK_NOISE = 0.35;
+const SPEAKER_NOISE = 0.2;
+/** While it's looking for them there's nothing else to hear. */
+const SPEAKER_IN_SILENCE = 0.45;
+
+const LISTEN_FOR = 4;
+const LISTEN_COOLDOWN = 40;
+/** How loud the key click is after listening, so that it doesn't cover what came before it. */
+const SOFT_CLICK = 0.25;
+/** Seconds from a breath in to a breath out. */
+const BREATH = 1.3;
+/** How badly the line breaks up when the ghost speaks on it. */
+const BREAK_IN_STATIC = 0.6;
+/** Dispatch hears nothing else if the player moves for more of it than this. */
+const MAX_MOVING = 0.35;
+
+/** A mic doesn't pick up quite as much as the player's ears do. */
+const MIC = 0.8;
+/** Seconds dispatch takes to react to a sound, at least and at most. Something thrown has to land first. */
+const REACT_FROM = 0.45;
+const REACT_TO = 0.9;
+const LANDS_AFTER = 0.6;
+/** How much longer they'll hold a reaction while they can't get a word in. */
+const STILL_WORTH_SAYING = 1;
+/** Seconds of silence after they cut themselves off. */
+const TAKEN_ABACK = 0.6;
+
+/** How hard the player's own heart can pound before they can't make out the one on a tape. */
+const HEART_IN_THE_WAY = 0.1;
+/** How worked up it gets when a call of its own is found out. */
+const FOUND_OUT = 0.12;
+
+/** How near the ghost has to be to pick up what dispatch says, and how much of it it keeps. */
+const HEARS_SPEAKER = 8;
+const KEEPS = 12;
+/** Seconds after a call that the player can ask whether it was really dispatch. */
+const DOUBT_WITHIN = 40;
+/** What it calls the player, when it gets that wrong, and how many minutes its idea of the time is out. */
+const WRONG_SIGNS = ["Unit 21", "Unit 11", "Unit 2"];
+const WRONG_SIGN_CHANCE = 0.4;
+const WRONG_BY = [-31, -22, -14, 13, 19, 27];
+
+/** Seconds the radio is keyed when it's the ghost calling, and how often dispatch answers out loud. */
+const KEYED_FOR = 1.6;
+const COPY_CHANCE = 0.75;
+/** Seconds after that the player can say it wasn't them. */
+const DENY_WITHIN = 25;
+
+/** From the end of one play. The ghost can't call in while the log is playing, so it needs time in between. */
+const LOG_COOLDOWN = 60;
+
+/** Beats of the player's own heart they're played before they go in, and the pause on either side. */
+const CHECK_BEATS = 4;
+const CHECK_PAUSE = 0.6;
+
+/** Seconds after dispatch has been sure of them before they ask again, and how often they then do. */
+const SURE_FOR = 80;
+const CHALLENGE_CHANCE = 0.6;
+/** How near the ghost has to be, and how well it has to know their heart, for dispatch to hear two. */
+const SECOND_HEART_WITHIN = 6;
+const SECOND_HEART_KNOWN = 0.2;
+/** How much quieter it is, and how far behind. */
+const SECOND_HEART = 0.55;
+const SECOND_HEART_LATE = 0.37;
+
+/** Seconds the player's own words stay up once they're all out. */
+const STAYS_UP = 1;
+
+const COMPANY_FOR = 25;
+const COMPANY_COOLDOWN = 90;
+
+const ROOM_COOLDOWN = 25;
+/** Seconds before the same room can be asked about again. */
+const ASK_AGAIN = 120;
+/** Seconds after seeing a figure that it's still worth describing. */
+const FRESH_SIGHTING = 60;
+const TALKED_DOWN_FOR = 12;
+const POWER_FOR = 6;
+/** How many lamps can be lit for the player to ask for power. */
+const MAX_LIT = 1;
+
+/** Things dispatch will look up without being told anything in return. */
+const FREE_CLUES = 2;
+
+/** Seconds dispatch is away from the radio, and how soon they're back if the player needs them. */
+const AWAY_FOR = [40, 75];
+const BACK_WITHIN = 7;
+/** How often a call of theirs is to say that they're going, not before this long in, and how many seconds apart. */
+const CALLED_AWAY_CHANCE = 0.3;
+const CALLED_AWAY_FROM = 150;
+const CALLED_AWAY_GAP = 240;
+/** Seconds of nothing but static for calling them meanwhile. */
+const UNANSWERED = 2.5;
+/** Seconds the radio has to have been off for it to answer for them, and between one answer and the next. */
+const ANSWERS_AFTER = [14, 26];
+const ANSWERS_AGAIN = [24, 44];
+/** How often it says where they are. */
+const SAYS_WHERE = 0.35;
+/** Seconds off for dispatch to say something about it. */
+const MISSED_THEM = 18;
+/** How well its voice in the house carries. */
+const VOICE_CARRIES = 1.3;
+const IN_THE_HOUSE = "Your voice, in the house";
+/** Seconds hidden with the radio on before dispatch wonders, and how often they do. */
+const WONDERS_AFTER = [11, 24];
+const WONDERS = 0.65;
+/** Seconds after watching it that it's still worth telling. */
+const FRESH_VIGIL = 150;
+/** How much slower they are with a frightened player on the line. */
+const SOOTHING = 1.22;
+
+/** Dispatch only calls when nothing has been noted for this long. */
+const CALM_AFTER = 8;
+const MAX_ORDERS = 2;
+const ORDER_CHANCE = 0.35;
+const ANSWER_WITHIN = 20;
+const RECENT = 100;
+const MAX_ANSWERS = 2;
+
+interface Choice {
+  /** What choosing it does. Stays the same, so it can be learned; what's said varies. */
+  label: string;
+  say(): string;
+  /** Dispatch may want to hear that it's really them first. Not for what a frightened player needs. */
+  wantsProof?: boolean;
+  /** Can't be chosen right now. */
+  disabled?: boolean;
+  /** Called if the message gets through. */
+  send(): void;
+}
+
+export interface Reply {
+  line: string;
+  /** Seconds the text stays up after the voice stops, on top of the usual. */
+  linger?: number;
+  /** Shown before it, in place of dispatch. */
+  speaker?: string;
+  /** The ghost, as dispatch. It isn't on the air: it takes no click and no signal, and the radio doesn't know of it. */
+  impostor?: boolean;
+  /** Not over the radio at all, but by the ghost, where it is. */
+  inHouse?: boolean;
+  /** Comes on with hardly a click. */
+  softly?: boolean;
+  /** How slowly it's said, in place of how they'd be speaking just now. */
+  pace?: number;
+  /** The player's mic is open during it, so a noise in the house can cut it off. */
+  micOpen?: boolean;
+  heard?: () => void;
+  /** Called when the voice stops, whether or not it was understood. Not if it's cut off. */
+  ended?: () => void;
+}
+
+/** What the keys do while something else has the radio. */
+export interface Keys {
+  object?(): void;
+  choose?(index: number): void;
+}
+
+/** Dispatch in the middle of saying something. */
+interface Speech {
+  reply: Reply;
+  /** As it came through, which is all static if it was lost. */
+  text: string;
+  cue: string;
+  lost: boolean;
+  began: number;
+  delivery: Delivery;
+  cutStatic: () => void;
+}
+
+/** Dispatch listening through an open mic. The player hears what it picks up. */
+interface Listening {
+  until: number;
+  /** Seconds the player has spent moving. */
+  moved: number;
+  line: ReturnType<GameAudio["openLine"]>;
+  nextWaver: number;
+  nextBreath: number;
+  inward: boolean;
+  /** Where the ghost was, and how far it's gone since its last step. */
+  from: Vector3;
+  walked: number;
+  brokenInto: boolean;
+}
+
+/** The officer's radio: a few calls worth making, a dispatcher who answers, and a ghost that hears and jams it. */
+export class Walkie {
+  readonly dispatch: Dispatch;
+  private open = false;
+  private choices: Choice[] = [];
+  private busyUntil = 0;
+  private nextContact: number;
+  private nextHiss = 0;
+  private lineId = 0;
+  /** The player made this call, so the handset stays up until it's over. */
+  private inCall = false;
+  private sendingUntil = 0;
+  private receivingUntil = 0;
+  private speech: Speech | null = null;
+  /** The player, in the middle of saying something. */
+  private talk: { delivery: Delivery; began: number } | null = null;
+  /** What dispatch is about to say about a noise they just heard. */
+  private reaction: { line: string; at: number } | null = null;
+  /** The last thing dispatch said, if it didn't come through clearly. */
+  private unclear: Reply | null = null;
+
+  private listenReady = 0;
+  private listening: Listening | null = null;
+  /** The ghost is speaking on the line. */
+  private voiceUntil = 0;
+  private companyReady = 0;
+  private companyUntil = 0;
+  private nextCompany = 0;
+  /** They've said something of the 12 before since they came on the line. */
+  private hasConfided = false;
+  /** Dispatch isn't at the radio until then. 0 while they are. */
+  private awayUntil = 0;
+  private awayReady = 0;
+  /** The ghost has called them meanwhile. */
+  private hasMessage = false;
+  /** The player has switched it off, and when. */
+  isOff = false;
+  private offSince = 0;
+  private nextAnswer = 0;
+  private hasAnswered = false;
+  /** What's to come of the ghost signing off, if it's in the middle of it. */
+  private afterSignOff: (() => void) | null = null;
+  private wondersAt: number | null = null;
+  private hasWondered = false;
+  private cluesTold = 0;
+  /** What they've been read of the file. */
+  readonly told: string[] = [];
+  /** Waiting for the player to choose one of these. */
+  /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
+  private callId = 0;
+  private asking: { heading: string; labels: string[] } | null = null;
+  private roomReady = 0;
+  /** When each room was last answered for. */
+  private askedAbout = new Map<Room, number>();
+  private described = new Set<Entry>();
+  /** The hold on the front door that's already been talked about. */
+  private talkedDownFrom = 0;
+  private talkedDownUntil = 0;
+  private powerUsed = false;
+  private cluesAllowed = FREE_CLUES;
+
+  /** Dispatch asked what's going on, and is waiting for an answer until this time. */
+  private askedUntil = 0;
+  /** Dispatch just answered something the player didn't say. */
+  private denyUntil = 0;
+  /** The visit is over. */
+  private signedOff = false;
+  /** A tape is playing, and this is all that the keys do now. */
+  private keys: Keys | null = null;
+  /** The player's log, being played to them during the visit. */
+  private tape: Tape | null = null;
+  private logReady = 0;
+  /** Things dispatch has said with the ghost near enough to hear. */
+  readonly heardByGhost: string[] = [];
+  private impostorUntil = 0;
+  /** When the real one last spoke. */
+  private lastSpoke = 0;
+  private doubtUntil = 0;
+  private wasImpostor = false;
+  /** When they'd last spoken, when it did. */
+  private silentSince = 0;
+  /** Dispatch gives the time first, so that the player can tell. The ghost tries to. */
+  private givesTime = false;
+  private readonly wrongBy = WRONG_BY[Math.floor(Math.random() * WRONG_BY.length)];
+  /** Dispatch is playing the player a tape. The light on the radio follows the heart on it. */
+  isTaping = false;
+  private beatUntil = 0;
+  private question = "";
+  /** Told how long each frame was, while they have to stand still. */
+  private watching: ((dt: number) => void) | null = null;
+  private sureUntil = 0;
+  /** They've asked who it is, and couldn't tell. */
+  private isUnsure = false;
+  private answered = new Set<Entry>();
+  /** What there is to deny was said while the radio was off. */
+  private isTalkedFor = false;
+  private order: Order | null = null;
+  private orderDone = false;
+  /** Dispatch's opening words haven't finished, which is the only part that can be hurried. */
+  isOpening = true;
+  private ordersGiven = 0;
+
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+    private menu: HTMLElement,
+    private line: HTMLElement,
+    private handset: Handset,
+  ) {
+    const { clock } = world;
+    this.dispatch = new Dispatch(world, ghost);
+    this.nextContact = clock.time + 90 + Math.random() * 40;
+    this.busyUntil = clock.time + 3.1; // until the opening call
+    clock.after(3, () =>
+      this.receive({
+        line: `${CALL_SIGN}, ${this.dispatch.opening()}`,
+        ended: () => {
+          this.isOpening = false;
+          this.micCheck();
+        },
+      }),
+    );
+
+    controls.onPress.add(({ control, down, index }) => {
+      if (!down || !world.player.isActive || world.player.isOut) return;
+      if (this.keys) {
+        if (control === "radio") this.keys.object?.();
+        if (control === "choose") this.keys.choose?.(index);
+        return;
+      }
+      if (this.signedOff) return;
+      if (control === "radio") this.toggle();
+      if (control === "power") this.switchPower();
+      if (control === "choose" && this.open) this.choose(index);
+    });
+  }
+
+  /** The player hears their own heart, as dispatch does, and then the door can be opened. */
+  private micCheck() {
+    const { clock, frontDoor } = this.world;
+    this.inCall = true;
+    const heard = () => this.hearHeart((counted) => this.receive({ line: this.dispatch.micHeard(counted), softly: true, ended: () => {
+      frontDoor.unlocked = true;
+      this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+      clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.goal(), linger: 2.5 }));
+    } }));
+    this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+    clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
+  }
+
+  /** A few beats of their own heart over the open line, as dispatch hears it, and any other that's there. */
+  private hearHeart(then: (bpm: number) => void, second: Imitation | null = null) {
+    const { audio, clock, heart } = this.world;
+    const { bpm, strength } = heart.pulse;
+    const id = this.callId;
+    const line = audio.openLine();
+    heart.hushed = this.isTaping = true;
+    let at = CHECK_PAUSE;
+    for (let i = 0; i < CHECK_BEATS; i++) {
+      clock.after(at, () => this.tapeBeat(strength));
+      clock.after(at + SECOND_THUMP, () => this.tapeBeat(0.65 * strength));
+      at += (60 / bpm) * (0.95 + 0.1 * Math.random());
+    }
+    if (second) {
+      let late = CHECK_PAUSE + SECOND_HEART_LATE;
+      for (let i = 0; late < at; i++) {
+        for (const thump of second.thumps(i)) clock.after(late + thump, () => this.isTaping && audio.tapeBeat(SECOND_HEART));
+        late += second.gap(i);
+      }
+    }
+    const counted = Math.round((60 * CHECK_BEATS) / (at - CHECK_PAUSE));
+    this.busyUntil = this.now + at + 0.1;
+    clock.after(at, () => {
+      line.close();
+      this.isTaping = false;
+      // The readback has its own use for it.
+      if (this.signedOff) return;
+      if (!this.world.lost.isOn) heart.hushed = false;
+      if (id === this.callId) then(counted);
+    });
+  }
+
+  /** The further the house has hold of them, the less dispatch takes their word for who they are. */
+  private doubts({ wantsProof }: Choice) {
+    const { claim, hold, player } = this.world;
+    const wavers = claim.level > WAVERS_ABOVE ? claim.level : 0;
+    if (!wantsProof || (hold.stage < 2 && wavers === 0) || !this.world.isIndoors(player.position)) return false;
+    return this.isUnsure || (this.now > this.sureUntil && Math.random() < Math.max(wavers, hold.stage < 2 ? 0 : CHALLENGE_CHANCE));
+  }
+
+  /** They only do as they're asked once they've heard that it's the player: standing still, calm, and alone. */
+  private challenge(proven: () => void, line = this.dispatch.challenge(this.isUnsure)) {
+    const { ghost, dispatch } = this;
+    const { claim, heart, testimony } = this.world;
+    const check = () => {
+      let moved = 0;
+      this.watching = (dt) => (moved += heart.isStill ? 0 : dt);
+      const isRacing = heart.isScared;
+      const isNear = ghost.playerDistance < SECOND_HEART_WITHIN && testimony.heartKnown >= SECOND_HEART_KNOWN;
+      this.hearHeart((bpm) => {
+        this.watching = null;
+        const why = moved > LISTEN_FOR * MAX_MOVING ? "moving" : isRacing ? "racing" : isNear ? "two" : null;
+        this.isUnsure = why !== null;
+        if (why) {
+          claim.failed();
+          return this.receive({ line: dispatch.cantBeSure(why), softly: true });
+        }
+        claim.proven();
+        this.sureUntil = this.now + SURE_FOR;
+        this.receive({ line: dispatch.itsYou(bpm), softly: true, ended: proven });
+      }, isNear ? imitationOf(testimony.heartKnown) : null);
+    };
+    this.receive({ line, softly: true, ended: check });
+  }
+
+  /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
+  get interference() {
+    // It's listening.
+    if (this.signedOff || this.world.reading.isOn) return 0;
+    if (this.ghost.manifested) return 1;
+    const near = Math.min(1, Math.max(0, (4 - this.ghost.playerDistance) / 3));
+    return near * (0.5 + 0.5 * this.ghost.agitation);
+  }
+
+  update(dt: number) {
+    this.dispatch.update(dt);
+    this.updateReaction();
+    this.updateSpeech();
+    this.updateTalk();
+    this.updateListening(dt);
+    this.watching?.(dt);
+    this.updateCompany();
+    this.updateAway();
+    this.updateOff(dt);
+    this.updateWondering();
+    this.updateOrder(dt);
+    this.tape?.update();
+    if (this.now >= this.nextContact && this.isCalm && !this.signedOff) {
+      // There's nothing to ask about until they've gone in.
+      if (this.world.player.enteredAt === null) this.nextContact = this.now + contactDelay();
+      else this.makeContact();
+    }
+    if (this.asking) this.renderAsking(this.asking);
+    else if (this.open) {
+      this.render();
+      this.hiss();
+    }
+    this.updateHandset(dt);
+  }
+
+  private updateHandset(dt: number) {
+    const { player, heart } = this.world;
+    if (this.inCall && !this.isBusy && this.now > this.busyUntil + 0.6) this.inCall = false;
+    const flashlight = player.flashlightOn ? 0.4 * player.flicker.level : 0;
+    this.handset.update(dt, {
+      up: this.isInHand,
+      off: this.isOff,
+      sending: this.now < this.sendingUntil || this.listening !== null,
+      receiving: this.now < this.receivingUntil,
+      interference: this.interference,
+      // Their own heart pounding drowns it out, light and all.
+      beat: this.isTaping && (heart.hushed || heart.intensity < HEART_IN_THE_WAY) ? this.now < this.beatUntil : null,
+      clock: this.world.clock.timeOfNight(),
+      tremor: heart.tremor(3),
+      light: Math.min(1, flashlight + (player.room.lit ? 0.6 * player.room.flicker.level : 0)),
+    });
+  }
+
+  private get now() {
+    return this.world.clock.time;
+  }
+
+  /** The player is holding it up. */
+  get isInHand() {
+    return this.open || this.inCall || this.keys !== null || this.signedOff;
+  }
+
+  /** The player is in the middle of saying something into it. */
+  get isTalking() {
+    return this.talk !== null;
+  }
+
+  get isBusy() {
+    return this.now < this.busyUntil || this.listening !== null || this.tape !== null;
+  }
+
+  /** Nobody's saying anything, or about to. */
+  get isFree() {
+    return !this.isBusy && this.speech === null && this.keys === null && !this.signedOff;
+  }
+
+  /** Only in the house, and not while something's being played to them. */
+  private switchPower() {
+    const { audio, player, claim } = this.world;
+    if (!this.world.isIndoors(player.position) || this.signedOff || this.tape) return;
+    this.isOff = !this.isOff;
+    // Still in hand if it was. Only T puts it away.
+    if (this.open) this.render();
+    audio.button();
+    if (this.isOff) return this.switchOff();
+    const offFor = this.now - this.offSince;
+    const { hasAnswered } = this;
+    this.hasAnswered = false;
+    this.nextContact = this.now + contactDelay();
+    audio.squelch();
+    this.world.makeNoise(player.position, SPEAKER_NOISE / 2);
+    this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+    if (offFor < MISSED_THEM || claim.isOpen || this.isAway) return;
+    this.world.clock.after(CHECK_PAUSE, () => {
+      const heard = () => {
+        if (!hasAnswered) return;
+        this.denyUntil = this.now + DENY_WITHIN;
+        this.isTalkedFor = true;
+      };
+      if (!this.signedOff && !this.world.claim.isOpen) this.receive({ line: this.dispatch.backOn(hasAnswered), heard });
+    });
+  }
+
+  private switchOff() {
+    this.callId++;
+    if (this.speech && !this.speech.reply.inHouse) this.cutOff(this.speech);
+    if (this.listening) this.stopListening(this.listening);
+    this.reaction = this.unclear = this.watching = null;
+    this.inCall = false;
+    this.askedUntil = this.companyUntil = this.denyUntil = this.talkedDownUntil = 0;
+    this.sendingUntil = this.receivingUntil = this.now;
+    this.busyUntil = this.now;
+    this.offSince = this.now;
+    this.nextAnswer = this.now + between(ANSWERS_AFTER);
+    // It has been heard, and needn't be heard out.
+    this.finishSignOff();
+  }
+
+  private finishSignOff() {
+    const { afterSignOff } = this;
+    this.afterSignOff = null;
+    afterSignOff?.();
+  }
+
+  /** Dispatch is asking for them, and they can't hear it. Something answers. */
+  private updateOff(dt: number) {
+    if (!this.isOff) return;
+    const { claim, player } = this.world;
+    claim.wentSilent(dt);
+    if (this.now < this.nextAnswer || this.isBusy || this.isAway || claim.isOpen || this.now < this.impostorUntil || !this.ghost.canAnswerForThem) return;
+    this.nextAnswer = this.now + between(ANSWERS_AGAIN);
+    this.hasAnswered = true;
+    claim.answeredForThem();
+    const where = player.hiding && Math.random() < SAYS_WHERE ? player.room : null;
+    this.sayInHouse(this.dispatch.answering(where));
+    // Having said so, it knows.
+    if (where) this.world.clock.after(3, () => player.hiding && this.ghost.tryTo("search"));
+  }
+
+  /** The ghost, in the player's voice, from where it is. Only if they'd hear it, or have to. */
+  private sayInHouse(line: string, { always = false, ended }: { always?: boolean; ended?: () => void } = {}) {
+    if (!always && !this.world.canHear(this.ghost.head, VOICE_CARRIES, false)) return;
+    this.receive({ line: sentence(line), speaker: IN_THE_HOUSE, impostor: true, inHouse: true, ended });
+  }
+
+  /** Dispatch listens for them moving about, and somebody hidden doesn't. */
+  private updateWondering() {
+    const { hiding } = this.world.player;
+    if (!hiding) {
+      this.wondersAt = null;
+      return;
+    }
+    if (this.wondersAt === null) {
+      this.wondersAt = this.now + between(WONDERS_AFTER);
+      this.hasWondered = Math.random() > WONDERS;
+    }
+    if (this.hasWondered || this.now < this.wondersAt || this.isOff || this.isBusy || this.isAway || this.signedOff || this.world.claim.isOpen || this.now < this.companyUntil || this.now < this.impostorUntil) return;
+    this.hasWondered = true;
+    this.receive({ line: this.dispatch.wentStill() });
+  }
+
+  /** Dispatch has left the radio. Nobody answers, or nobody who should. */
+  get isAway() {
+    return this.awayUntil > 0;
+  }
+
+  get isSignedOff() {
+    return this.signedOff;
+  }
+
+  /** It's really them talking. */
+  get isDispatchTalking() {
+    return this.speech !== null && !this.speech.reply.impostor && !this.speech.reply.speaker;
+  }
+
+  private get isAsked() {
+    return this.now < this.askedUntil;
+  }
+
+  /** Nothing is happening that dispatch would talk over. */
+  private get isCalm() {
+    const { notebook, heart } = this.world;
+    const last = notebook.entries[notebook.entries.length - 1];
+    const quiet = !notebook.isWriting && this.now - (last?.time ?? -Infinity) > CALM_AFTER;
+    return quiet && !this.isBusy && !this.world.reading.isOn && !this.isAway && !this.isOff && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
+  }
+
+  /** R would do something. */
+  get canSwitchPower() {
+    return !this.signedOff && !this.tape;
+  }
+
+  private toggle() {
+    this.open = !this.open;
+    this.menu.hidden = !this.open;
+    if (this.open) {
+      this.world.audio.squelch();
+      this.render();
+    }
+  }
+
+  private render() {
+    if (this.isOff) {
+      this.choices = [];
+      const off = `${CALL_SIGN}, off\n\n${controls.label("power")}  Switch on\n${controls.label("radio")}  Put away`;
+      if (this.menu.textContent !== off) this.menu.textContent = off;
+      return;
+    }
+    this.choices = this.isBusy ? [] : this.available();
+    const { isOpen } = this.world.claim;
+    const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
+    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : "Ask dispatch to...";
+    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label), (i) => this.choices[i].disabled ?? false);
+    const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
+    const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\n${controls.label("radio")}  Put away`;
+    if (this.menu.textContent !== text) this.menu.textContent = text;
+  }
+
+  /** Static while holding the radio out, so a bad signal can be heard as well as read. */
+  private hiss() {
+    if (this.isOff || this.interference <= CRACKLES || this.isBusy || this.now < this.nextHiss) return;
+    this.world.audio.dispatchNoise(1.2, this.interference);
+    this.nextHiss = this.now + 1;
+  }
+
+  private available(): Choice[] {
+    const choices: Choice[] = [];
+    const { unclear } = this;
+    if (unclear) {
+      const say = () => this.speak("say again", ["Say again, dispatch?", "You broke up. Repeat that?", "Didn't catch that. One more time."], ["Say again. Say again!", "I lost you. Dispatch?", "What? What did you say?"]);
+      choices.push({ label: SAY_AGAIN, say, send: () => this.receive(unclear) });
+    }
+    if (this.world.claim.isOpen) return [...choices, this.contest()];
+    if (this.isAway) return [this.callAnyway()];
+    return [...choices, ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls())];
+  }
+
+  /** To dispatch they're on their way out, so this is all they can call about. */
+  private contest(): Choice {
+    return {
+      label: "say I'm still inside",
+      say: () => this.speak("contest", ["Dispatch, that wasn't me. I'm still in here.", "I haven't signed off. I'm still inside.", "Don't let it out. That's not me."], ["That wasn't me! I'm still in here!", "I'm still inside. Dispatch, I'm still inside!", "It's not me. Don't close it. It's not me!"]),
+      send: () => {
+        const proven = () => this.world.claim.beat() && this.receive({ line: this.dispatch.restored(), linger: 1.5 });
+        this.challenge(proven, this.dispatch.stillThere(this.isUnsure));
+      },
+    };
+  }
+
+  /** Nobody's there. Something may answer. */
+  private callAnyway(): Choice {
+    return {
+      label: "call anyway",
+      say: () => this.speak("call anyway", ["Dispatch? You back yet?", "Anybody there?", "Dispatch, 12. Pick up."], ["Dispatch? Please. Pick up.", "Is anybody there?", "Come back. Dispatch, come back."]),
+      send: () => this.comeBack(),
+    };
+  }
+
+  private unanswered() {
+    this.busyUntil = this.now;
+    if (this.ghost.answerForDispatch()) return;
+    this.busyUntil = this.now + UNANSWERED;
+    this.world.audio.dispatchNoise(UNANSWERED, 0.35);
+  }
+
+  private goAway() {
+    this.awayUntil = this.now + AWAY_FOR[0] + Math.random() * (AWAY_FOR[1] - AWAY_FOR[0]);
+    this.awayReady = this.awayUntil + CALLED_AWAY_GAP;
+    this.hasMessage = false;
+  }
+
+  /** What a frightened player needs is never kept from them for long. */
+  private updateAway() {
+    if (!this.isAway) return;
+    if (this.isOff) {
+      // Back, with nobody to tell.
+      if (this.now >= this.awayUntil) this.awayUntil = 0;
+      return;
+    }
+    if (this.isNeeded) this.awayUntil = Math.min(this.awayUntil, this.now + BACK_WITHIN);
+    if (this.now >= this.awayUntil && !this.isBusy && this.now > this.impostorUntil && !this.signedOff) this.comeBack();
+  }
+
+  private get isNeeded() {
+    return this.world.heart.isScared || this.now < this.ghost.holdingExitUntil;
+  }
+
+  private comeBack() {
+    const { hasMessage } = this;
+    this.awayUntil = 0;
+    const { isNeeded } = this;
+    const heard = () => {
+      // Needed, they don't mention it.
+      if (hasMessage && !isNeeded) this.denyUntil = this.now + DENY_WITHIN;
+      if (this.now < this.doubtUntil) return;
+      this.doubtUntil = this.now + DOUBT_WITHIN;
+      this.wasImpostor = false;
+    };
+    const time = this.givesTime ? `${this.world.clock.timeOfNight()}. ` : "";
+    this.receive({ line: `${time}${this.dispatch.back(isNeeded, hasMessage)}`, heard });
+  }
+
+  /** What's never kept from a frightened player, even by a question. */
+  private help() {
+    if (this.now < this.ghost.holdingExitUntil && this.ghost.holdingExitUntil !== this.talkedDownFrom) return this.situational();
+    return this.world.heart.isScared && this.now >= this.companyReady ? [this.company()] : [];
+  }
+
+  private calls(): Choice[] {
+    const wait = (ready: number) => (this.now < ready ? ` (${Math.ceil(ready - this.now)}s)` : "");
+    const clueLeft = this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount);
+    const { log } = this.world;
+    const { hasNew } = log;
+    return [
+      {
+        label: `listen in${wait(this.listenReady)}`,
+        wantsProof: true,
+        say: () =>
+          this.speak(
+            "ask listen",
+            [
+              "Holding the mic open. Tell me what you pick up.",
+              "Dispatch, listen in for a second. Is it just me in here?",
+              "Can you hear anything on your end?",
+              "I'm keying the mic. Anything besides me?",
+              "Tell me that's nothing.",
+            ],
+            ["Dispatch. Listen. Please.", "Is there someone in here with me?", "Listen. Just listen.", "Tell me it's not close."],
+          ),
+        disabled: this.now < this.listenReady,
+        send: () => this.listen(),
+      },
+      {
+        label: `check the file${clueLeft ? "" : " (nothing new)"}`,
+        wantsProof: true,
+        say: () =>
+          this.speak(
+            "ask file",
+            [
+              "What have you got on this address?",
+              "Pull the file on this house for me.",
+              "Anyone call about this place before?",
+              "Dispatch, what's the history here?",
+              "Who used to live here?",
+            ],
+            ["What is this place?", "The file. What's in the file?", "What happened in here?"],
+          ),
+        disabled: !clueLeft,
+        send: () => {
+          const index = this.cluesTold;
+          // Only used up once it's actually heard.
+          const line = this.dispatch.clue(index);
+          const heard = () => {
+            this.cluesTold = index + 1;
+            this.told.push(line);
+          };
+          this.receive({ line, heard });
+        },
+      },
+      this.company(wait(this.companyReady)),
+      {
+        label: `play my log${log.isClosed ? " (won't listen)" : hasNew ? wait(this.logReady) : " (nothing new)"}`,
+        say: () => this.speak("ask log", ["Play me my log.", "What have you got from me so far?", "Run my log back.", "Let me hear what I've called in."], ["Play it back. All of it.", "What have I been saying? Play it."]),
+        disabled: log.isClosed || !hasNew || this.now < this.logReady,
+        send: () => this.playLog(),
+      },
+      ...this.situational(),
+    ];
+  }
+
+  private company(wait = ""): Choice {
+    return {
+      label: `stay on the line${wait}`,
+      say: () => this.speak("ask company", ["Stay on the line with me.", "Keep talking to me, would you?", "Don't hang up. Just stay on.", "I could use the company, dispatch."], ["Don't go. Stay on.", "Talk to me. Anything.", "Please. Just keep talking."]),
+      disabled: this.now < this.companyReady,
+      send: () => this.keepCompany(),
+    };
+  }
+
+  /** One more call, for whatever is going on. The most pressing that fits, or none. */
+  private situational(): Choice[] {
+    const { world, ghost, dispatch } = this;
+    const { player, heart, rooms, notebook } = world;
+
+    if (this.now < ghost.holdingExitUntil && ghost.holdingExitUntil !== this.talkedDownFrom) {
+      return [
+        {
+          label: "talk me through this",
+          say: () => this.speak("ask locked in", ["The front door won't open.", "Dispatch, I'm locked in here.", "Something's holding the door."], ["It won't open. It won't open!", "I can't get out.", "It's not letting me out."]),
+          send: () => {
+            this.talkedDownFrom = ghost.holdingExitUntil;
+            this.receive({ line: dispatch.aboutLockedIn(), heard: () => (this.talkedDownUntil = this.now + TALKED_DOWN_FOR) });
+          },
+        },
+      ];
+    }
+
+    if (world.reading.isOffered) {
+      return [
+        {
+          label: "have it read out, here",
+          say: () => this.speak("ask reading", ["Read it out. All of it. I'm standing where it was.", "I know who it was, dispatch. Say it. Out loud, in here."], ["Read it out. Read it, please.", "Say it. Say what happened. It's here."]),
+          send: () => world.reading.begin(),
+        },
+      ];
+    }
+
+    const vigil = notebook.entries.filter((e) => e.kind === "alone" && this.now - e.time < FRESH_VIGIL && !this.described.has(e)).at(-1);
+    if (vigil) {
+      return [
+        {
+          label: "tell them where it went",
+          say: () => this.speak("tell vigil", ["I watched it. It didn't know I was there.", "I was out of sight. I saw where it goes."], ["I saw where it goes. It didn't see me."]),
+          send: () => {
+            this.described.add(vigil);
+            this.receive({ line: dispatch.aboutAlone(world.past.place.name), heard: () => world.log.witnessed.add("where") });
+          },
+        },
+      ];
+    }
+
+    if (this.now < this.doubtUntil) {
+      return [
+        {
+          label: "ask if that was them",
+          say: () => this.speak("doubt", ["Dispatch, was that you just now?", "Say again who that was. Was that you?", "Did you just call me?"], ["Was that you? Tell me that was you.", "Who was that? Dispatch, who was that?"]),
+          send: () => this.askIfReal(),
+        },
+      ];
+    }
+
+    if (this.now < this.denyUntil) {
+      return [
+        {
+          label: "say that wasn't me",
+          say: () => this.speak("deny", ["I didn't say anything, dispatch.", "Who are you talking to?", "That wasn't me. I haven't called."], ["I didn't say anything!", "That wasn't me. That wasn't me.", "Who was that? What did they say?"]),
+          send: () => {
+            this.denyUntil = 0;
+            if (!this.isTalkedFor) return this.receive({ line: dispatch.itWasYou() });
+            // What was said while the radio was off goes with it, if it's them.
+            this.isTalkedFor = false;
+            this.challenge(() => this.world.claim.disowned());
+          },
+        },
+      ];
+    }
+
+    const sighting = notebook.entries.filter((e) => e.kind === "figure" && this.now - e.time < FRESH_SIGHTING && !this.described.has(e)).at(-1);
+    if (sighting) {
+      return [
+        {
+          label: "hear what I saw",
+          say: () => sighting.moving ? this.speak("ask passing", ["Somebody walked past. I saw them, dispatch.", "Someone just went by. It wasn't me.", "There was someone, walking. I only saw them cross."], ["Somebody just walked by me.", "It went right past. I saw it."]) : this.speak("ask figure", ["There was someone. Tall. Just standing there.", "I saw it, dispatch. I'm not making this up.", "It had no face. I don't think it had a face."], ["There's someone in here.", "I saw it. I saw it.", "No face. Dispatch, no face."]),
+          send: () => {
+            this.described.add(sighting);
+            this.receive({ line: dispatch.aboutFigure(sighting) });
+          },
+        },
+      ];
+    }
+
+    if (!this.powerUsed && heart.isScared && rooms.filter((r) => r.lit).length <= MAX_LIT) {
+      return [
+        {
+          label: "get the power on",
+          say: () => vary("ask power", ["Can you get me some light in here?", "Dispatch, get the power on. Any way you can.", "I need lights. Now."]),
+          send: () => {
+            this.powerUsed = true;
+            const line = dispatch.aboutPower();
+            this.receive({ line });
+            world.clock.after(speakingTime(line) + 1.5, () => this.powerOn());
+          },
+        },
+      ];
+    }
+
+    const { room } = player;
+    if (!world.isIndoors(player.position) || this.now - (this.askedAbout.get(room) ?? -Infinity) < ASK_AGAIN) return [];
+    const wait = this.now < this.roomReady ? ` (${Math.ceil(this.roomReady - this.now)}s)` : "";
+    return [
+      {
+        label: `look up the ${room.name}${wait}`,
+        wantsProof: true,
+        say: () => this.speak("ask room", [`I'm in the ${room.name}. Anything on it?`, `What about the ${room.name}?`, `Tell me about the ${room.name}.`], [`The ${room.name}. Is it safe?`, `I'm in the ${room.name}. Should I be?`, `The ${room.name}. Quick.`]),
+        disabled: this.now < this.roomReady,
+        send: () => {
+          const { line, warning } = dispatch.aboutRoom(room);
+          // Can be asked again at once if the answer is lost.
+          const heard = () => {
+            this.roomReady = this.now + ROOM_COOLDOWN;
+            this.askedAbout.set(room, this.now);
+            if (warning) ghost.tempt(room, warning);
+          };
+          this.receive({ line, heard });
+        },
+      },
+    ];
+  }
+
+  /** Every lamp in the house comes on, then the ones the player hadn't lit go back off. */
+  private powerOn() {
+    const { world } = this;
+    const since = world.clock.time;
+    const dark = world.rooms.filter((r) => !r.lit);
+    for (const room of dark) {
+      room.setLit(true);
+      room.flicker.start(0.5);
+      world.audio.click(room.light.position);
+    }
+    world.clock.after(POWER_FOR, () => {
+      for (const room of dark.filter((r) => r.lit && !world.hasSwitched(r, since))) {
+        room.setLit(false);
+        world.audio.click(room.light.position);
+      }
+    });
+  }
+
+  private answers(): Choice[] {
+    const recent = this.world.notebook.entries.filter((e) => this.now - e.time < RECENT && !this.answered.has(e));
+    const kinds = [...new Set(recent.map((e) => e.kind).reverse())].slice(0, MAX_ANSWERS);
+    const choices: Choice[] = kinds.map((kind) => {
+      // The same kind of thing happening twice is one answer, in the latest words.
+      const same = recent.filter((e) => e.kind === kind);
+      const latest = same[same.length - 1];
+      return {
+        label: latest.text,
+        say: () => this.speak("report", [`${latest.text}.`], [`Dispatch. ${latest.text}.`, `${latest.text}. Did you get that?`, `${latest.text}. I'm not imagining it.`]),
+        send: () => {
+          for (const e of same) this.answered.add(e);
+          this.receive(this.reactTo(latest));
+        },
+      };
+    });
+    const say = () => this.speak("nothing", ["Nothing to report.", "All quiet.", "Nothing so far.", "Nothing. Just an empty house."], ["Nothing.", "No. Nothing I could swear to.", "Nothing. I'm fine."]);
+    return [...choices, { label: "Nothing", say, send: () => this.receive({ line: this.dispatch.reactToNothing() }) }];
+  }
+
+  /** The officer's words, more urgent when frightened. */
+  private speak(key: string, calm: string[], scared: string[]) {
+    return this.world.heart.isScared ? vary(`${key} scared`, scared) : vary(key, calm);
+  }
+
+  /** Telling dispatch something gets them to look into it, which is worth another clue. */
+  private reactTo(entry: Entry): Reply {
+    const reaction = this.dispatch.reactTo(entry);
+    if (this.cluesAllowed >= this.dispatch.clueCount) return { line: reaction };
+    return { line: `${reaction} ${this.dispatch.lookingInto()}`, heard: () => this.cluesAllowed++ };
+  }
+
+  private choose(index: number) {
+    const choice = this.choices[index];
+    if (!choice || choice.disabled || this.isBusy) return;
+    const { audio, clock, player } = this.world;
+    this.toggle();
+    if (this.speech?.reply.impostor) {
+      this.cutOff(this.speech);
+      // What it wants comes last, so they haven't heard it.
+      this.ghost.lure = null;
+    }
+
+    this.inCall = true;
+    const id = ++this.callId;
+    const talking = this.utter(choice.say());
+    const wait = 0.7 + Math.random() * 0.8;
+    this.busyUntil = this.now + talking + wait + 0.1;
+    this.world.makeNoise(player.position, TALK_NOISE);
+    clock.after(talking, () => audio.squelch());
+
+    const gotThrough = this.canSend;
+    const answering = this.isAsked;
+    clock.after(talking + wait, () => {
+      if (id !== this.callId || this.signedOff || this.isOff) return;
+      if (this.isAway) return this.unanswered();
+      if (!gotThrough) {
+        const line = vary("breaking up", ["you're breaking up. Say again?", "I'm only getting static. Try again?", "couldn't read that. You there?"]);
+        return this.receive({ line: `${CALL_SIGN}, ${line}` });
+      }
+      if (answering && choice.label !== SAY_AGAIN) this.askedUntil = 0;
+      if (this.doubts(choice)) this.challenge(() => this.signedOff || choice.send());
+      else choice.send();
+    });
+  }
+
+  private askIfReal() {
+    this.doubtUntil = 0;
+    if (!this.wasImpostor) return this.receive({ line: this.dispatch.thatWasMe() });
+    const line = this.dispatch.thatWasNotMe(this.world.clock.timeOfNight(this.silentSince), this.givesTime);
+    const heard = () => {
+      this.givesTime = true;
+      // It knows it's been found out.
+      this.ghost.lure = null;
+    };
+    this.receive({ line, heard });
+  }
+
+  /** The ghost speaks as dispatch, starting with something it heard them say. */
+  impersonate(ask: string) {
+    const { clock } = this.world;
+    const sign = !this.givesTime && Math.random() < WRONG_SIGN_CHANCE ? vary("wrong sign", WRONG_SIGNS) : CALL_SIGN;
+    const time = this.givesTime ? `${clock.timeOfNight(this.now + 60 * this.wrongBy)}. ` : "";
+    const echo = this.heardByGhost[Math.floor(Math.random() * this.heardByGhost.length)];
+    this.receive({ line: `${time}${sign}. ${echo} ${ask}`, impostor: true });
+    this.doubtUntil = this.now + DOUBT_WITHIN;
+    this.wasImpostor = true;
+    this.silentSince = this.lastSpoke;
+  }
+
+  /** The sentences of it that could be said at any time. */
+  private learn(line: string) {
+    const said = line.match(/[^.?!]+[.?!]+/g) ?? [];
+    for (const sentence of said.map((s) => s.trim())) {
+      if (sentence.length < 8 || sentence.length > 45 || /[\d"]|Unit|\.\.\./.test(sentence) || this.heardByGhost.includes(sentence)) continue;
+      this.heardByGhost.push(sentence);
+    }
+    this.heardByGhost.splice(0, this.heardByGhost.length - KEEPS);
+  }
+
+  /** Dispatch calls on its own: usually a question, now and then something to do. */
+  private makeContact() {
+    const opening = `${this.givesTime ? `${this.world.clock.timeOfNight()}. ` : ""}${CALL_SIGN}.`;
+    const called = () => {
+      this.doubtUntil = this.now + DOUBT_WITHIN;
+      this.wasImpostor = false;
+    };
+    const canGo = this.now > this.awayReady && this.now - (this.world.player.enteredAt ?? Infinity) > CALLED_AWAY_FROM;
+    if (canGo && Math.random() < CALLED_AWAY_CHANCE) return this.receive({ line: `${opening} ${this.dispatch.calledAway()}`, ended: () => this.goAway() });
+    const order = this.ordersGiven < MAX_ORDERS && !this.order && Math.random() < ORDER_CHANCE ? this.dispatch.order() : null;
+    if (order) {
+      const heard = () => {
+        this.order = order;
+        this.orderDone = false;
+        this.ordersGiven++;
+        called();
+      };
+      this.receive({ line: `${opening} ${order.line}`, heard });
+      return;
+    }
+    const question = this.dispatch.question();
+    const line = `${opening} ${question}`;
+    const heard = () => {
+      called();
+      this.question = question;
+      this.askedUntil = this.now + speakingTime(line) + ANSWER_WITHIN;
+    };
+    this.receive({ line, heard }, `  [${controls.label("radio")} to answer]`);
+  }
+
+  private listen() {
+    this.listenReady = this.now + LISTEN_COOLDOWN;
+    const ended = () => {
+      const { now } = this;
+      this.listening = {
+        until: now + LISTEN_FOR,
+        moved: 0,
+        line: this.world.audio.openLine(),
+        nextWaver: now,
+        nextBreath: now + 0.4 + Math.random() * 0.6,
+        inward: true,
+        from: this.ghost.position.clone(),
+        walked: 0,
+        brokenInto: false,
+      };
+    };
+    this.receive({ line: this.dispatch.quiet(), micOpen: true, ended });
+  }
+
+  private updateListening(dt: number) {
+    const { listening } = this;
+    if (!listening) return;
+    if (!this.world.heart.isStill) listening.moved += dt;
+    this.pickUp(listening);
+    if (this.now < listening.until) return;
+    this.stopListening(listening);
+    if (listening.brokenInto) {
+      this.receive({ line: this.dispatch.brokenInto(), softly: true });
+    } else if (listening.moved > LISTEN_FOR * MAX_MOVING) {
+      this.listenReady = this.now + 5;
+      this.receive({ line: this.dispatch.onlyYou(), softly: true, micOpen: true });
+    } else {
+      this.receive({ line: this.dispatch.hear(), softly: true, micOpen: true });
+    }
+  }
+
+  private stopListening({ line }: Listening) {
+    this.listening = null;
+    line.close();
+  }
+
+  /** Dispatch would hear a noise in the house: they're listening in, or staying on the line. */
+  private get isMicOpen() {
+    if (!this.canSend) return false;
+    if (this.listening) return !this.listening.brokenInto;
+    if (this.speech) return this.speech.reply.micOpen ?? false;
+    return this.now < this.companyUntil && !this.isBusy;
+  }
+
+  /** The ghost made a sound the player heard, so dispatch may react to it, even in the middle of a sentence. */
+  overhear(kind: ActionName, at: Vector3, loudness: number, thin: boolean) {
+    if (this.reaction || !this.isMicOpen || !this.world.canHear(at, loudness * MIC, thin)) return;
+    const line = this.dispatch.overheard(kind, at);
+    if (!line) return;
+    const delay = REACT_FROM + Math.random() * (REACT_TO - REACT_FROM) + (kind === "throw" ? LANDS_AFTER : 0);
+    this.reaction = { line, at: this.now + delay };
+  }
+
+  private updateReaction() {
+    const { reaction } = this;
+    if (!reaction || this.now < reaction.at) return;
+    if (this.isBusy && !this.isMicOpen) {
+      if (this.now > reaction.at + STILL_WORTH_SAYING) this.reaction = null;
+      return;
+    }
+    this.reaction = null;
+    const reply = { line: reaction.line, softly: true };
+    if (this.listening) this.stopListening(this.listening);
+    if (!this.speech) return this.react(reply);
+    this.cutOff(this.speech);
+    this.busyUntil = this.now + TAKEN_ABACK + 0.1;
+    this.world.clock.after(TAKEN_ABACK, () => this.react(reply));
+  }
+
+  private react(reply: Reply) {
+    if (this.signedOff) return;
+    this.receive(reply);
+    this.nextCompany = Math.max(this.nextCompany, this.now + speakingTime(reply.line) + 4);
+  }
+
+  /** What the open mic picks up, as the player hears it. Their own moving covers everything but the static. */
+  private pickUp(listening: Listening) {
+    const { ghost, now } = this;
+    const { audio, heart } = this.world;
+    if (now >= listening.nextWaver) {
+      listening.line.waver(this.interference);
+      listening.nextWaver = now + 0.1 + Math.random() * 0.2;
+    }
+
+    const covered = !heart.isStill || now < this.voiceUntil;
+    listening.walked += ghost.position.subtract(listening.from).length();
+    listening.from.copyFrom(ghost.position);
+    if (listening.walked >= STEP_LENGTH) {
+      listening.walked = 0;
+      if (!covered) audio.lineStep(this.dispatch.pickup);
+    }
+    if (ghost.isMoving || now < listening.nextBreath) return;
+    if (!covered) audio.lineBreath(this.dispatch.pickup, listening.inward);
+    listening.inward = !listening.inward;
+    listening.nextBreath = now + BREATH * (0.9 + Math.random() * 0.2);
+  }
+
+  get isListening() {
+    return this.listening !== null;
+  }
+
+  /** Nobody is talking, so the ghost could. */
+  get canBreakIn() {
+    if (this.isOff) return false;
+    return this.listening ? !this.listening.brokenInto : !this.isBusy && this.now > this.impostorUntil;
+  }
+
+  /** The ghost speaks on the line. Returns how long it lasts. */
+  breakIn() {
+    const { audio, clock, player } = this.world;
+    const duration = 1.2 + Math.random();
+    this.voiceUntil = this.now + duration;
+    this.receivingUntil = this.voiceUntil;
+    this.busyUntil = this.voiceUntil + 0.3;
+    if (this.listening) {
+      this.listening.brokenInto = true;
+      this.listening.until = Math.max(this.listening.until, this.voiceUntil + 0.6);
+    }
+    audio.squelch();
+    audio.dispatchNoise(duration, BREAK_IN_STATIC);
+    audio.lineVoice(duration);
+    audio.onLoud(player.position, SPEAKER_NOISE, duration);
+    clock.after(duration, () => audio.squelch(SOFT_CLICK));
+    return duration;
+  }
+
+  /** Nobody is using the radio, so it could be used for them. */
+  get canCallIn() {
+    return !this.isBusy && this.now > this.impostorUntil && !this.open && !this.isAsked && !this.reaction && this.now > this.companyUntil;
+  }
+
+  /** The ghost calls dispatch as the player, who hears only their radio being keyed, and maybe the answer. Returns how long it's keyed. */
+  callIn(text: string) {
+    if (this.isOff) {
+      this.hasAnswered = true;
+      this.sayInHouse(text, { always: true });
+      return KEYED_FOR;
+    }
+    this.keyItself();
+    this.world.clock.after(KEYED_FOR + 0.8, () => {
+      if (this.signedOff) return;
+      if (this.isAway) this.hasMessage = true;
+      if (this.isAway || Math.random() > COPY_CHANCE) return;
+      this.receive({ line: this.dispatch.copy(), heard: () => (this.denyUntil = this.now + DENY_WITHIN) });
+    });
+    return KEYED_FOR;
+  }
+
+  /** The ghost takes its leave as the player, out loud, and dispatch lets it. */
+  signOffAsThem(then: () => void) {
+    const { clock, audio } = this.world;
+    this.askedUntil = this.awayUntil = 0;
+    // Having failed to prove it over something else is no reason to be short with them.
+    this.isUnsure = false;
+    this.denyUntil = this.doubtUntil = 0;
+    this.afterSignOff = then;
+    // Off, they hear it say so for itself, and not what dispatch makes of it.
+    if (this.isOff) return this.sayInHouse(this.dispatch.signingOff(), { always: true, ended: () => this.finishSignOff() });
+    this.keyItself();
+    const answer = () => {
+      if (this.signedOff) return;
+      this.receive({ line: this.dispatch.signedOff(), linger: 2, ended: () => this.finishSignOff() }, `  [${controls.label("radio")} to answer]`);
+    };
+    const pause = () => {
+      this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+      clock.after(CHECK_PAUSE, answer);
+    };
+    clock.after(KEYED_FOR, () => {
+      if (this.signedOff) return;
+      audio.lineVoice(1.6);
+      this.receive({ line: this.dispatch.signingOff(), speaker: "Your voice", softly: true, ended: pause });
+    });
+  }
+
+  keyItself() {
+    const { audio, clock } = this.world;
+    this.busyUntil = this.now + KEYED_FOR + 0.9;
+    this.sendingUntil = this.now + KEYED_FOR;
+    audio.squelch();
+    audio.dispatchNoise(KEYED_FOR, 0);
+    clock.after(KEYED_FOR, () => audio.squelch());
+  }
+
+  /** Nothing's going on that reading the log back would break into. */
+  get canReadBack() {
+    return this.isCalm && this.canSend && !this.open && !this.keys && !this.isAsked;
+  }
+
+  /** The log is read back to somebody who has never asked for it. */
+  teach(lines: LogLine[], done: (caught: number) => void, isFirst = true) {
+    const label = controls.label("radio");
+    const panel = `Dispatch is reading your log back\n\nYour heart is under every line you said.\n\n${label}  I never said that\n1  Hang up`;
+    const play = () => this.playLog(lines, this.dispatch.lessonHow(isFirst), panel, done);
+    if (!isFirst) return play();
+    this.inCall = true;
+    this.receive({ line: this.dispatch.lesson(), ended: play });
+  }
+
+  /** They've lost hold of it. */
+  drop() {
+    this.callId++;
+    if (this.tape) this.closeLog();
+    if (this.open) this.toggle();
+    if (this.listening) this.stopListening(this.listening);
+    if (this.speech) {
+      this.speech.reply.ended = undefined;
+      this.cutOff(this.speech);
+    }
+    this.reaction = this.watching = this.unclear = null;
+    this.inCall = false;
+    this.askedUntil = this.companyUntil = 0;
+    this.busyUntil = this.now;
+  }
+
+  /** The ghost calls in with nobody to stop it, for anyone to hear, and dispatch writes it down. */
+  callAsThem(text: string, then: () => void) {
+    const { audio, clock } = this.world;
+    if (this.isOff) return this.sayInHouse(text, { always: true, ended: then });
+    this.awayUntil = 0;
+    this.keyItself();
+    clock.after(KEYED_FOR, () => {
+      if (this.signedOff) return;
+      audio.lineVoice(1.6);
+      const answer = () => {
+        this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+        clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.copy(), linger: 1, ended: then }));
+      };
+      this.receive({ line: sentence(text), speaker: "Your voice", softly: true, linger: 1, ended: answer });
+    });
+  }
+
+  /** Out of the telephone, in the player's own voice, or nothing but the line. */
+  overPhone(line: string, isVoice: boolean) {
+    if (isVoice) this.world.audio.lineVoice(Math.min(2.4, 0.06 * line.length));
+    this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5 });
+  }
+
+  /** Something they could say wasn't them, if it's a moment to bring it up. */
+  remark(line: string) {
+    if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
+    this.receive({ line, heard: () => (this.denyUntil = this.now + DENY_WITHIN) });
+  }
+
+  /** Puts something to the player, who has to choose. */
+  ask(heading: string, labels: string[], done: (index: number) => void) {
+    this.asking = { heading, labels };
+    this.menu.hidden = false;
+    this.takeKeys({
+      choose: (index) => {
+        if (index >= labels.length) return;
+        this.keys = this.asking = null;
+        this.showPanel(null);
+        done(index);
+      },
+    });
+  }
+
+  private renderAsking({ heading, labels }: NonNullable<Walkie["asking"]>) {
+    const text = `${heading}\n\n${numbered(labels)}`;
+    if (this.menu.textContent !== text) this.menu.textContent = text;
+  }
+
+  private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), panel = `Dispatch is playing your log\n\n${controls.label("radio")}  That's not right\n1  Hang up`, after?: (caught: number) => void) {
+    const { log, clock } = this.world;
+    const caught = log.caught.length;
+    const tape: Tape = new Tape(this.world, this, log, lines, {
+      panel,
+      caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
+      done: () => {
+        this.closeLog();
+        const ended = () => {
+          if (log.caught.length === caught || log.isClosed) return;
+          this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+          clock.after(CHECK_PAUSE, () => this.signedOff || this.confide());
+        };
+        if (after) return after(log.caught.length - caught);
+        this.receive({ line: this.dispatch.afterLog(), ended });
+      },
+    });
+    this.tape = tape;
+    const hangUp = () => {
+      if (!tape.isBetweenVerdicts) return;
+      this.closeLog();
+      this.world.audio.squelch();
+    };
+    this.takeKeys({ object: () => tape.object(), choose: (i) => void (i === 0 && hangUp()) });
+    tape.begin(intro);
+  }
+
+  private closeLog() {
+    this.tape?.stop();
+    this.tape = null;
+    this.logReady = this.now + LOG_COOLDOWN;
+    this.keys = null;
+    this.unclear = null;
+    this.busyUntil = this.now + 0.5;
+  }
+
+  /** The ghost could put one more line on the tape that's playing. */
+  get canAddToTape() {
+    return this.tape?.isBetweenVerdicts ?? false;
+  }
+
+  addToTape(call: Call) {
+    this.tape?.add(this.world.log.lineFor(call));
+  }
+
+  takeKeys(keys: Keys) {
+    // Or its menu would go on being drawn over whatever took them.
+    if (this.open) this.toggle();
+    this.keys = keys;
+  }
+
+  giveBackKeys() {
+    this.keys = null;
+  }
+
+  /** The player's words would get through. */
+  get canSend() {
+    return this.interference < CANT_SEND;
+  }
+
+  /** The player is out. From here dispatch only says what it's given. */
+  signOff() {
+    const { audio } = this.world;
+    if (this.tape) this.closeLog();
+    if (this.open) this.toggle();
+    if (this.speech?.reply.impostor) this.cutOff(this.speech);
+    if (this.listening) this.stopListening(this.listening);
+    // Whatever was to come of what's being said.
+    if (this.speech) this.speech.reply.ended = undefined;
+    if (this.isOff) audio.squelch();
+    this.isOff = false;
+    this.watching = null;
+    this.signedOff = true;
+    this.order = null;
+    this.reaction = null;
+    this.companyUntil = this.awayUntil = 0;
+  }
+
+  /** In place of the menu. */
+  showPanel(text: string | null) {
+    this.menu.hidden = text === null;
+    this.menu.textContent = text ?? "";
+  }
+
+  say(reply: Reply) {
+    this.receive(reply);
+  }
+
+  tapeBeat(strength: number) {
+    this.world.audio.tapeBeat(strength);
+    this.beatUntil = this.now + 0.1;
+  }
+
+  interrupt() {
+    if (this.speech) this.cutOff(this.speech);
+  }
+
+  /** Something the player says without choosing it from the menu. */
+  officerSays(words: string, then: () => void) {
+    const { audio, clock } = this.world;
+    const talking = this.utter(words);
+    this.busyUntil = this.now + talking + 1;
+    clock.after(talking, () => audio.squelch());
+    clock.after(talking + 0.9, then);
+  }
+
+  /** The player's own words, as frightened as they are. Returns how long it takes to get them out. */
+  private utter(words: string) {
+    const delivery = Delivery.aloud(words, this.world.heart.nerves);
+    this.sendingUntil = this.now + delivery.seconds;
+    this.show("", delivery.seconds + STAYS_UP);
+    this.talk = { delivery, began: this.now };
+    this.updateTalk();
+    return delivery.seconds;
+  }
+
+  private updateTalk() {
+    if (!this.talk) return;
+    const { delivery, began } = this.talk;
+    const said = delivery.said(this.now - began);
+    this.put("You", said, delivery.text.slice(said.length));
+    if (said === delivery.text) this.talk = null;
+  }
+
+  private keepCompany() {
+    const line = this.dispatch.companyStart();
+    this.receive({ line, micOpen: true });
+    this.companyUntil = this.now + COMPANY_FOR;
+    this.companyReady = this.now + COMPANY_COOLDOWN;
+    this.hasConfided = false;
+    this.nextCompany = this.now + speakingTime(line) + 6;
+  }
+
+  /** A voice on the line steadies the player's heart, as long as it can be heard. The ghost hears it too. */
+  private updateCompany() {
+    const onLine = this.now < this.companyUntil;
+    this.world.heart.steadied = (onLine || this.now < this.talkedDownUntil) && this.interference < CANT_HEAR;
+    if (this.companyUntil > 0 && !onLine && !this.isBusy) {
+      this.companyUntil = 0;
+      // They only leave somebody who'll be all right without them.
+      const { isScared } = this.world.heart;
+      this.receive({ line: this.dispatch.companyEnd(), ended: () => isScared || this.isNeeded || this.world.claim.isOpen || this.goAway() });
+    } else if (onLine && this.now >= this.nextCompany && !this.isBusy) {
+      this.nextCompany = this.now + 7 + Math.random() * 3;
+      if (!this.hasConfided && this.confide()) this.hasConfided = true;
+      else this.receive({ line: this.dispatch.company(), micOpen: true, pace: this.world.heart.isScared ? SOOTHING : undefined });
+    }
+  }
+
+  /** Dispatch tells the player some of what happened to the 12 before, unless there's nothing they'd tell yet. */
+  private confide() {
+    const line = this.dispatch.confidence();
+    if (line === null) return false;
+    // Kept for later if it was lost, or if they broke off.
+    let cameThrough = false;
+    this.receive({ line, linger: 1.5, micOpen: true, heard: () => (cameThrough = true), ended: () => cameThrough && this.dispatch.confided(line) });
+    return true;
+  }
+
+  private updateOrder(dt: number) {
+    if (!this.order) return;
+    if (!this.orderDone) this.orderDone = this.order.check(dt);
+    // Mentioned in passing when there's a quiet moment; the player doesn't have to do anything.
+    if (!this.orderDone || !this.isCalm || !this.canSend) return;
+    const say = `${this.order.report}, dispatch.`;
+    const talking = this.utter(say);
+    this.order = null;
+    this.inCall = true;
+    this.busyUntil = this.now + talking + 0.9;
+    this.world.makeNoise(this.world.player.position, TALK_NOISE);
+    this.world.clock.after(talking, () => this.world.audio.squelch());
+    this.world.clock.after(talking + 0.8, () => this.signedOff || this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
+  }
+
+  /** `cue` is shown once the words have been said but isn't spoken, and is left off if they're lost. */
+  private receive(reply: Reply, cue = "") {
+    const { audio, clock, player } = this.world;
+    const { impostor = false, inHouse = false } = reply;
+    if (this.isOff && !impostor) return;
+    const interference = impostor ? 0 : this.interference;
+    // The ghost says everything at the one speed.
+    const duration = speakingTime(reply.line) * (impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
+    this.nextContact = this.now + contactDelay();
+    if (impostor) {
+      this.impostorUntil = this.now + duration + 0.3;
+      if (!inHouse) audio.lineBreath(0.6, true);
+    } else {
+      this.busyUntil = this.now + duration + 0.3;
+      this.receivingUntil = this.now + duration;
+      this.lastSpoke = this.now;
+      audio.squelch(reply.softly ? SOFT_CLICK : 1);
+    }
+    const cutStatic = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
+    if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration);
+    // The ghost doesn't come to its own voice.
+    if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
+
+    const lost = interference >= CANT_HEAR;
+    if (!impostor) this.unclear = interference > CRACKLES ? reply : null;
+    if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
+    const text = lost ? "(static)" : garble(reply.line, interference);
+    const delivery = Delivery.spoken(text, duration, impostor || reply.speaker ? 0 : this.dispatch.unease);
+    const speech: Speech = { reply, text, cue: lost ? "" : cue, lost, began: this.now, delivery, cutStatic };
+    this.speech = speech;
+    this.show("", duration + (cue ? ANSWER_WITHIN / 2 : 1.5) + (reply.linger ?? 0));
+    if (!lost) {
+      // Asking again shouldn't count twice.
+      reply.heard?.();
+      reply.heard = undefined;
+    }
+    this.updateSpeech();
+    clock.after(duration, () => {
+      if (this.speech !== speech) return; // cut off
+      this.showSaid(speech, speech.text + speech.cue);
+      this.speech = null;
+      if (!impostor) audio.squelch();
+      speech.cutStatic(); // it's still going if the clock was hurried
+      reply.ended?.();
+    });
+  }
+
+  /** Dispatch's words appear as they're said. */
+  private updateSpeech() {
+    if (this.speech) this.showSaid(this.speech, this.said(this.speech));
+  }
+
+  /** The words said so far, starting with the first. */
+  private said({ text, lost, began, delivery }: Speech) {
+    return lost ? text : delivery.said(this.now - began);
+  }
+
+  /** What's still to come takes up its space, so the line doesn't shift as it grows. */
+  private showSaid({ reply, text, cue }: Speech, said: string) {
+    this.put(reply.speaker ?? "Dispatch", said, (text + cue).slice(said.length));
+  }
+
+  private put(speaker: string, said: string, toCome: string) {
+    const shown = `${speaker}: ${said}`;
+    if (this.line.firstChild?.textContent === shown) return;
+    const rest = document.createElement("span");
+    rest.style.visibility = "hidden";
+    rest.textContent = toCome;
+    this.line.replaceChildren(shown, rest);
+  }
+
+  /** Dispatch stops in the middle of a sentence. */
+  private cutOff(speech: Speech) {
+    const said = this.said(speech);
+    this.speech = null;
+    if (speech.reply.inHouse) this.finishSignOff();
+    this.receivingUntil = this.now;
+    speech.cutStatic();
+    this.show("", TAKEN_ABACK + 1);
+    this.showSaid(speech, speech.lost ? said : `${said.replace(/[\s.,?!]+$/, "")}\u2014`);
+  }
+
+  private show(text: string, seconds: number) {
+    const id = ++this.lineId;
+    this.talk = null;
+    this.line.textContent = text;
+    this.line.classList.add("show");
+    this.world.clock.after(seconds, () => id === this.lineId && this.line.classList.remove("show"));
+  }
+}
+
+/** Choices as they're listed, with the key for each. */
+function numbered(labels: string[], isOff: (i: number) => boolean = () => false) {
+  return labels.map((label, i) => `${isOff(i) ? "-" : i + 1}  ${label}`).join("\n");
+}
+
+const between = ([min, max]: number[]) => min + Math.random() * (max - min);
+const contactDelay = () => 110 + Math.random() * 70;
+
+/** Drops words to static. */
+function garble(text: string, interference: number) {
+  if (interference <= CRACKLES) return text;
+  return text
+    .split(" ")
+    .map((word) => (Math.random() < interference * 0.5 ? "..." : word))
+    .join(" ");
+}

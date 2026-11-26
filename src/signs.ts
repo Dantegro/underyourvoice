@@ -288,7 +288,8 @@ const SIGNS: Sign[] = [
         const count = Math.round(rand(6, 9));
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2;
-          k.cylinder("shiny", [p.x + Math.sin(a) * 0.36, floorAt(p.x, p.z), p.z + Math.cos(a) * 0.36], 0.08, 0.06, pick(["#a8a597", "#6f7a6a", "#7d6f52"]), 0.075);
+          const [x, z] = [p.x + Math.sin(a) * 0.36, p.z + Math.cos(a) * 0.36];
+          k.cylinder("shiny", [x, floorAt(x, z), z], 0.08, 0.06, pick(["#a8a597", "#6f7a6a", "#7d6f52"]), 0.075);
         }
       }),
   },

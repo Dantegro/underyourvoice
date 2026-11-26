@@ -424,7 +424,7 @@ export function framed(k: Kit, cell: number, x: number, y: number, width: number
     };
     if (finish === "art") return k.hang(finish, cell, width, height, draw);
     draw(k);
-    k.notePicture(finish, cell, width, height, finish === "mirror" && isGilt ? b + 0.13 : undefined);
+    k.notePicture(finish, cell, width, height, finish === "mirror" && isGilt ? b + 0.14 : undefined);
   }, 0, Math.random() < 0.3 ? rand(-0.09, 0.09) : rand(-0.015, 0.015));
 }
 

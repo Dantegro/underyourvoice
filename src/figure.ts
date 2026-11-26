@@ -240,7 +240,7 @@ export class Figure {
 
   /** `lean` tips it sideways from the feet, `crane` bends its neck and `toward` turns its head on it, all toward its own right. `down` hangs its head forward. Told neither, it's as it likes. */
   pose(lean = 0, crane = 0, toward?: number, down?: number) {
-    this.root.rotation.z = -lean;
+    if (this.root.rotation.z !== -lean) this.root.rotation.z = -lean;
     const isTold = toward !== undefined || down !== undefined;
     const turn = isTold ? (toward ?? 0) : this.askance;
     const bow = isTold ? (down ?? 0) : this.hangs;

@@ -194,7 +194,7 @@ export function turned(scene: Scene, name: string, profile: [number, number][], 
       data.positions.push(ox + Math.cos(a) * out + lean * y * y, oy + y, oz + Math.sin(a) * out);
       const normal = new Vector3(Math.cos(a) * (yb - ya), ra - rb, Math.sin(a) * (yb - ya)).normalize();
       data.normals.push(normal.x, normal.y, normal.z);
-      data.uvs.push(k / around, i / profile.length);
+      data.uvs.push(k / around, i / (profile.length - 1));
       const shade = isCut ? 0.4 : 1;
       data.colors.push(shade, shade, shade, 1);
     }

@@ -366,9 +366,11 @@ export class GameAudio {
     this.drop(out, 180 * pitch, 90 * pitch, 0.12 / pitch, 0.5 * strength);
   }
 
-  /** A tape running. Returns how to stop it. */
+  /** A tape running. Returns how to stop it. Not by way of the walkie-talkie, or switching that off would silence it. */
   startTape() {
-    const { hiss, level } = this.lineStatic();
+    const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
+    tone.connect(this.master);
+    const { hiss, level } = this.lineStatic(tone);
     level.setTargetAtTime(0.03, this.ctx.currentTime, 0.1);
     return () => {
       level.setTargetAtTime(0, this.ctx.currentTime, 0.03);
@@ -447,7 +449,10 @@ export class GameAudio {
     this.order({ said }, here, (data) => {
       const source = new AudioBufferSourceNode(this.ctx, { buffer: this.bufferOf([data], SPOKEN_RATE) });
       source.connect(new GainNode(this.ctx, { gain: volume })).connect(out);
-      source.start(Math.max(at, this.ctx.currentTime));
+      const starts = Math.max(at, this.ctx.currentTime);
+      source.start(starts);
+      // Made late, it's followed for longer.
+      this.follow(out, starts - this.ctx.currentTime + takes(said));
     });
     this.follow(out, wait + takes(said));
     return takes(said);
@@ -686,7 +691,7 @@ export class GameAudio {
   }
 
   /** Silent until its level is raised. */
-  private lineStatic() {
+  private lineStatic(out: AudioNode = this.walkie) {
     const t = this.ctx.currentTime;
     const hiss = this.ctx.createBufferSource();
     hiss.buffer = this.noise;
@@ -694,7 +699,7 @@ export class GameAudio {
     const soften = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1700 });
     const level = this.ctx.createGain();
     level.gain.setValueAtTime(0, t);
-    hiss.connect(soften).connect(level).connect(this.walkie);
+    hiss.connect(soften).connect(level).connect(out);
     hiss.start(t, Math.random());
     return { hiss, level: level.gain };
   }

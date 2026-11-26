@@ -1,0 +1,92 @@
+import { Color3, MeshBuilder, StandardMaterial, type Vector3 } from "./babylon";
+import { drawTexture } from "./drawn";
+import type { Room } from "./house";
+import { wrap } from "./papers";
+import { Scene } from "./signs";
+import type { World } from "./world";
+
+/** How wide it is where there's room, and where there isn't so much. */
+const WIDTHS = [1.5, 0.95, 0.65];
+const SHAPE = 0.6;
+const PIXELS = 512;
+const MOST_LINES = 5;
+
+/** Writes on a bare wall where nobody can see, as if with something wet. Where it is, or null if there's nowhere. */
+export function scrawl(world: World, room: Room, text: string): Vector3 | null {
+  const lines = wrap(text.toLowerCase(), 20).slice(0, MOST_LINES);
+  for (const width of WIDTHS) {
+    const at = write(world, room, lines, width);
+    if (at) return at;
+  }
+  return null;
+}
+
+function write(world: World, room: Room, lines: string[], width: number) {
+  const height = width * SHAPE;
+  let at: Vector3 | null = null;
+  new Scene(world).onWall(
+    room,
+    width,
+    height,
+    1.5,
+    (k) =>
+      k.place([0, 1.5, 0], 0, () => {
+        const { scene } = world;
+        const mat = new StandardMaterial("scrawl", scene);
+        mat.diffuseTexture = drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h), true);
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.specularColor = new Color3(0.12, 0.1, 0.1);
+        mat.zOffset = -2;
+        const mesh = MeshBuilder.CreatePlane("scrawl", { width, height }, scene);
+        mesh.material = mat;
+        mesh.isPickable = false;
+        mesh.receiveShadows = true;
+        room.light.includedOnlyMeshes.push(mesh);
+        k.place([0, 0, 0.006], Math.PI, () => k.pose(mesh));
+        mesh.computeWorldMatrix(true);
+        // Starts on its shader, or it would only appear a moment after it's first in view.
+        mesh.isReady(true);
+        // Or something else could be put on top of it.
+        const { minimumWorld: min, maximumWorld: max } = mesh.getBoundingInfo().boundingBox;
+        k.shapes.push({ min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] });
+        at = mesh.position.clone();
+      }),
+    { unless: (p) => world.player.canSee(p) },
+  );
+  return at;
+}
+
+function draw(c: CanvasRenderingContext2D, lines: string[], width: number, height: number) {
+  c.clearRect(0, 0, width, height);
+  const size = Math.min(84, (height * 0.8) / lines.length);
+  const rand = (min: number, max: number) => min + Math.random() * (max - min);
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  lines.forEach((line, i) => {
+    const y = height / 2 + (i - (lines.length - 1) / 2) * size * 1.02;
+    const letters = [...line];
+    c.font = `bold ${size}px 'Segoe Print', 'Bradley Hand', cursive`;
+    const wide = Math.min(1, (width * 0.94) / c.measureText(line).width);
+    let x = width / 2 - (c.measureText(line).width * wide) / 2;
+    for (const letter of letters) {
+      const across = c.measureText(letter).width * wide;
+      c.save();
+      c.translate(x + across / 2, y + rand(-4, 4));
+      c.rotate(rand(-0.1, 0.1));
+      c.scale(wide, rand(0.95, 1.15));
+      c.fillStyle = `rgba(${Math.round(rand(52, 70))},${Math.round(rand(8, 14))},8,${rand(0.75, 0.95)})`;
+      c.fillText(letter, 0, 0);
+      c.restore();
+      // It ran.
+      if (letter !== " " && Math.random() < 0.3) {
+        const run = rand(12, 70);
+        const g = c.createLinearGradient(0, y, 0, y + size * 0.3 + run);
+        g.addColorStop(0, "rgba(58,10,8,0.85)");
+        g.addColorStop(1, "rgba(58,10,8,0.1)");
+        c.fillStyle = g;
+        c.fillRect(x + across * rand(0.3, 0.7), y + size * 0.1, rand(2, 4), size * 0.2 + run);
+      }
+      x += across;
+    }
+  });
+}

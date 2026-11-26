@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git sends a line for each ref being pushed. An all-zero commit is a deletion.
+while read -r _ commit _ _; do
+  case "$commit" in *[!0]*) sh "$(dirname "$0")/typecheck" "$commit" </dev/null || exit 1 ;; esac
+done

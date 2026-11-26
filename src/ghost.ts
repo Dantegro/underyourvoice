@@ -439,7 +439,7 @@ export class Ghost {
     this.wasShowing = showing;
     this.updateShade(dt);
     if (!showing && !player.isOut) this.mistake();
-    if (showing) this.lightFigure();
+    if (this.manifested || this.glimpse) this.lightFigure();
     if (this.glimpse) {
       this.updateGlimpse(this.glimpse, dt);
       return;
@@ -979,7 +979,8 @@ export class Ghost {
   flash() {
     const { at, glimpse } = this.world.camera.goOff(this, this.world.clock.time >= this.lastShown + this.showsAgainAfter);
     if (glimpse) this.startGlimpse(glimpse);
-    return at;
+    // The camera's own position, which moves with it if it's picked up or knocked.
+    return at.clone();
   }
 
   startSearch() {
@@ -1028,7 +1029,9 @@ export class Ghost {
 
   private startGlimpse(glimpse: Glimpse) {
     this.glimpse = glimpse;
-    this.figure.redEyes = this.seesRed();
+    const red = this.seesRed();
+    this.figure.redEyes = red;
+    if (glimpse instanceof Peek) glimpse.redEyes = red;
     this.lightFigure();
     this.path = [];
     this.audible = false;
@@ -1358,7 +1361,9 @@ export class Ghost {
     const scores = actions.map((action) => {
       if (action.opportune || !this.isReady(action)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
-      return action.score(this) * this.taste(action, leans) * this.boldness * tempted;
+      // Scoring plans where it would be, which takes a while, so not for what it isn't ready for at all just now.
+      const taste = this.taste(action, leans);
+      return taste > 0 ? action.score(this) * taste * this.boldness * tempted : 0;
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);

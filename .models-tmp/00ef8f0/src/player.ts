@@ -1,0 +1,503 @@
+import { Color3, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
+import { controls } from "./controls";
+import { between } from "./acoustics";
+import { Flicker } from "./clock";
+import { Door } from "./door";
+import { drawTexture } from "./drawn";
+import { Hiding, type HideSpot } from "./hide";
+import { BARRIER } from "./house";
+import { FrontDoor, Item } from "./props";
+import { drawBeam } from "./textures";
+import type { Interactable, World } from "./world";
+
+const REACH = 2;
+/** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
+const EASES_AFTER = 0.28;
+const EASES_WITHIN = 2.4;
+/** How fast they go, the metres between footsteps, how loud those sound, and how loud they are to the house. */
+interface Gait {
+  speed: number;
+  stride: number;
+  strength: number;
+  noise: number;
+}
+const WALK: Gait = { speed: 0.35, stride: 1.05, strength: 1, noise: 0.05 };
+const RUN: Gait = { speed: 0.589, stride: 1.05, strength: 1.5, noise: 0.5 };
+const CREEP: Gait = { speed: 0.18, stride: 0.75, strength: 0.55, noise: 0.025 };
+/** Slower than `RUNNING` in `heart.ts`, so it isn't: it doesn't wind them, and it's heard like walking. */
+const HURRY: Gait = { speed: 0.3, stride: 0.85, strength: 0.8, noise: 0.05 };
+/** How far crouching lowers their eyes, and how quickly, per second. */
+const CROUCH = 0.62;
+const CROUCH_EASE = 9;
+/** The share of that left, walking or running, with the radio in hand and while talking into it. */
+const RADIO_IN_HAND = 0.9;
+const RADIO_TALKING = 0.8;
+/** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */
+const FLASHLIGHT_INTENSITY = 1.7;
+/**
+ * Where it's held, from the eyes: to the right, down, and forward. Turns with the body, but doesn't tip when looking up or
+ * down. Hardly to the right, so that shadows fall away from the player instead of always showing on the left of things.
+ */
+const HAND = new Vector3(0.05, -0.3, 0.15);
+/** How far ahead its beam meets the middle of the view. */
+const BEAM_MEETS = 3;
+/** The hand follows the view a little late: how fast it catches up, per second, and the furthest behind it gets, in radians. */
+const HAND_CATCHES_UP = 8;
+const HAND_BEHIND = 0.2;
+/** How far fear wanders it and shakes it, in radians, and shakes what's carried, in metres. Never the view: that's queasy. */
+const WANDERS = 0.011;
+const TREMBLES = 0.0078;
+const CARRIED_TREMBLES = 0.018;
+/** Light that comes back off what the beam is on, and fills in the room. */
+const BOUNCE = 0.075;
+const BOUNCE_REACH = 8;
+const BOUNCE_EVERY = 0.06;
+const along = (ray: Ray) => between(ray.origin, ray.origin.add(ray.direction.scale(ray.length)));
+const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
+/** How quickly the view follows a step up or down, per second. */
+const STEP_EASE = 9;
+
+export class Player {
+  readonly camera: UniversalCamera;
+  readonly flashlight: SpotLight;
+  readonly flicker: Flicker;
+  flashlightOn = true;
+  /** When they first went into the house. */
+  enteredAt: number | null = null;
+  private active = false;
+  sprinting = false;
+  isCrouched = false;
+  /** How far down their eyes are just now. */
+  private down = 0;
+  /** Unconscious. */
+  isOut = false;
+  /** Where they're hidden, if they are. */
+  hiding: Hiding | null = null;
+  private held: Item | null = null;
+  /** What they're holding is what using anything would be about: there's nothing else there, or somewhere to put it. */
+  private putsDown = false;
+  /** What there is to walk on. */
+  private grounds: AbstractMesh[] = [];
+  /** The door they have by the handle, since when, and whether they've begun to ease it. */
+  private grip: { door: Door; since: number; easing: boolean } | null = null;
+  private aimedAt: Interactable | undefined;
+  private lastStep: Vector3;
+  /** Height of what the view is standing on. Null until the first update. */
+  private standing: number | null = null;
+  private byMesh: Map<AbstractMesh, Interactable>;
+  private used = new Map<Interactable, number>();
+  /** How much of the picture the lens leaves at the middle of the sides and the top. */
+  visible = new Vector2(1, 1);
+  /** Metres a second, along the ground. */
+  readonly pace = new Vector3();
+  private wasAt: Vector3 | null = null;
+  /** Light coming back off what the flashlight is on. */
+  bounce = 0;
+  private bounceTo = 0;
+  private bounceDue = 0;
+  private handYaw = 0;
+  private handPitch = 0;
+  private lastYaw = 0;
+  private lastPitch = 0;
+  private handTime = 0;
+
+  constructor(
+    private world: World,
+    private prompt: HTMLElement,
+  ) {
+    const { scene } = world;
+    // The collision ellipsoid hangs below the camera, so 2 * ellipsoid.y is eye height.
+    const camera = new UniversalCamera("player", new Vector3(0, 1.75, -6), scene);
+    camera.ellipsoid = new Vector3(0.3, 0.85, 0.3);
+    camera.checkCollisions = true;
+    camera.applyGravity = true;
+    camera.minZ = 0.05;
+    camera.fov *= 1.1; // 10% wider than Babylon's default
+    camera.speed = WALK.speed;
+    camera.inertia = 0.5;
+    camera.movement.rotationInertia = 0; // smoothing the mouse only makes it late
+    camera.angularSensibility = 1000;
+    this.camera = camera;
+    this.walkLevel();
+    this.lastStep = camera.position.clone();
+
+    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.5, 1.5, scene);
+    flashlight.parent = camera;
+    flashlight.diffuse = new Color3(1, 0.93, 0.78);
+    flashlight.specular = flashlight.diffuse;
+    flashlight.range = 14;
+    flashlight.shadowMinZ = 0.1;
+    flashlight.shadowMaxZ = 14;
+    this.flashlight = flashlight;
+    // Its pattern. The light's own falloff is left wide, and this does the rest.
+    const beam = drawTexture(scene, "beam", 512, 512, drawBeam);
+    beam.wrapU = beam.wrapV = Texture.CLAMP_ADDRESSMODE;
+    flashlight.projectionTexture = beam;
+    flashlight.projectionTextureLightNear = 0.05;
+    flashlight.projectionTextureLightFar = 20;
+    scene.onBeforeRenderObservable.add(() => this.aimFlashlight(Math.min(0.1, scene.getEngine().getDeltaTime() / 1000)));
+    this.flicker = new Flicker(world.clock, () => this.applyFlashlight());
+    this.applyFlashlight();
+
+    this.byMesh = new Map(world.interactables.map((i) => [i.mesh, i]));
+
+    controls.onPress.add(({ control, down }) => {
+      if (!this.active || this.isOut) return;
+      if (control === "run") this.sprinting = down;
+      if (control === "breath" && !down) this.hiding?.letGo();
+      if (control === "use" && !down) this.letGoOfDoor();
+      if (!down) return;
+      if (control === "crouch" && !this.hiding) this.isCrouched = !this.isCrouched;
+      if (control === "flashlight") this.toggleFlashlight();
+      if (control === "use") this.takeHold();
+      if (control === "throw") this.throwHeld();
+      if (control === "breath") this.hiding?.holdBreath();
+    });
+  }
+
+  /** Babylon walks along the view, so looking up or down would slow them. They walk along the ground instead. */
+  private walkLevel() {
+    const { camera } = this;
+    const { keyboard } = camera.inputs.attached;
+    keyboard.checkInputs = () => {
+      if (!this.active || this.isOut) return;
+      const { x, z } = controls.going;
+      const speed = camera._computeLocalCameraSpeed();
+      const [sin, cos] = [Math.sin(camera.rotation.y), Math.cos(camera.rotation.y)];
+      camera.cameraDirection.addInPlaceFromFloats((x * cos + z * sin) * speed, 0, (z * cos - x * sin) * speed);
+    };
+    camera.inputs.rebuildInputCheck();
+  }
+
+  get isActive() {
+    return this.active;
+  }
+
+  /** Turns all player input on or off. */
+  setActive(active: boolean) {
+    this.active = active;
+    this.sprinting = false;
+    this.hiding?.letGo(true);
+    if (!active) controls.release();
+    if (this.grip?.easing) this.letGoOfDoor();
+    this.grip = null;
+    if (active) this.camera.attachControl(true);
+    else this.camera.detachControl();
+  }
+
+  get position() {
+    return this.camera.globalPosition;
+  }
+
+  /** How far crouching has their eyes down. A place to hide has a height of its own. */
+  get lowered() {
+    return this.hiding ? 0 : this.down;
+  }
+
+  /** Crouched, and not hurrying. */
+  get isCreeping() {
+    return this.isCrouched && !this.sprinting;
+  }
+
+  private get gait() {
+    if (this.isCrouched) return this.sprinting ? HURRY : CREEP;
+    return this.sprinting ? RUN : WALK;
+  }
+
+  get forward() {
+    return this.camera.getForwardRay().direction;
+  }
+
+  get room() {
+    return this.world.roomAt(this.position);
+  }
+
+  isFacing(point: Vector3, minDot: number) {
+    return Vector3.Dot(this.forward, point.subtract(this.position).normalize()) > minDot;
+  }
+
+  /** No wall, door or furniture between the player's eyes and the point. */
+  hasLineOfSight(point: Vector3) {
+    return this.blockerTo(point) === null;
+  }
+
+  /** The first thing between the player's eyes and the point, and how far short of the point it is. */
+  blockerTo(point: Vector3) {
+    const toPoint = point.subtract(this.position);
+    // Stops short, so a shut door doesn't hide itself. Walls are thicker than that.
+    const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
+    const isNear = between(ray.origin, point);
+    const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
+    return hit?.pickedMesh ? { mesh: hit.pickedMesh, gap: toPoint.length() - hit.distance } : null;
+  }
+
+  /** The point falls inside the picture on screen, edges included, and nothing is in the way. */
+  canSee(point: Vector3) {
+    const { camera } = this;
+    const engine = this.world.scene.getEngine();
+    const width = engine.getRenderWidth();
+    const height = engine.getRenderHeight();
+    const onScreen = Vector3.Project(point, Matrix.IdentityReadOnly, camera.getTransformationMatrix(), camera.viewport.toGlobal(width, height));
+    const inView = onScreen.z > 0 && onScreen.z < 1 && Math.abs(onScreen.x - width / 2) <= (width / 2) * this.visible.x && Math.abs(onScreen.y - height / 2) <= (height / 2) * this.visible.y;
+    return inView && this.hasLineOfSight(point);
+  }
+
+  /** The point is in the flashlight's beam. */
+  isLighting(point: Vector3) {
+    return this.flashlightOn && this.flicker.level > 0 && this.isFacing(point, 0.88) && this.hasLineOfSight(point);
+  }
+
+  /** Something more that can be used. */
+  knowOf(thing: Interactable) {
+    this.byMesh.set(thing.mesh, thing);
+  }
+
+  take(item: Item) {
+    this.held = item;
+    item.pickUp();
+  }
+
+  throwHeld() {
+    if (!this.held) return;
+    this.world.habits.threw(this.held);
+    this.held.mesh.position.copyFrom(this.holdPoint());
+    this.held.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+    this.held = null;
+  }
+
+  /** On a surface they're looking at, or else let go of. */
+  private putDown() {
+    if (!this.held) return;
+    const on = this.surfaceAimedAt();
+    if (on) this.held.setDown(on, this.camera.rotation.y);
+    else {
+      // It lags behind the hand, and may be in a wall.
+      this.held.mesh.position.copyFrom(this.holdPoint());
+      this.held.letGo(null);
+    }
+    this.held = null;
+  }
+
+  private surfaceAimedAt() {
+    const ray = this.camera.getForwardRay(REACH);
+    const isNear = along(ray);
+    const hit = this.world.scene.pickWithRay(ray, (m) => m.isPickable && blocksSight(m) && isNear(m));
+    const normal = hit?.hit ? hit.getNormal(true) : null;
+    return normal && normal.y > 0.7 ? hit!.pickedPoint : null;
+  }
+
+  /** Shoves the player sideways, still stopping at walls. */
+  push(by: Vector3) {
+    this.camera.cameraDirection.addInPlace(by);
+  }
+
+  update(dt: number) {
+    const { scene, audio, walkie } = this.world;
+    const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
+    this.camera.speed = this.gait.speed * slowed;
+    if (this.hiding) {
+      this.camera.speed = 0;
+      if (!this.hiding.update(dt)) this.hiding = null;
+    } else {
+      this.followGround(dt);
+      this.crouch(dt);
+    }
+    this.updateBounce(dt);
+    const at = this.camera.position;
+    this.pace.copyFrom(at).subtractInPlace(this.wasAt ?? at).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
+    // Put somewhere else, and not walked there.
+    if (this.pace.length() > 8) this.pace.setAll(0);
+    this.wasAt = at.clone();
+    audio.updateListener(this.camera);
+
+    if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
+
+    const aim = this.camera.getForwardRay(REACH);
+    const isNear = along(aim);
+    const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && isNear(m) && m.isEnabled())?.pickedMesh;
+    this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
+    if (this.grip) this.easeDoor(this.grip);
+    const surface = this.held ? this.surfaceAimedAt() : null;
+    this.putsDown = this.held !== null && (surface !== null || !this.aimedAt || this.aimedAt instanceof Item);
+    const throws = this.held ? `   [${controls.label("throw")}] Throw` : "";
+    const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
+    const isEasable = !this.putsDown && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
+    const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
+    if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
+    if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
+
+    if (this.held) {
+      const target = this.holdPoint();
+      const { x, y } = this.world.heart.tremor(5);
+      const { y: yaw } = this.camera.rotation;
+      target.addInPlaceFromFloats(Math.cos(yaw) * x * CARRIED_TREMBLES, y * CARRIED_TREMBLES, -Math.sin(yaw) * x * CARRIED_TREMBLES);
+      this.held.carry(target, yaw, dt);
+    }
+
+    if (this.hiding || this.isOut) this.lastStep.copyFrom(this.camera.position);
+    if (Vector3.Distance(this.camera.position, this.lastStep) > this.gait.stride) {
+      this.lastStep.copyFrom(this.camera.position);
+      audio.footstep(this.gait.strength);
+      this.world.makeNoise(this.position, this.gait.noise);
+    }
+  }
+
+  /** The body walks on one flat level everywhere. Only the view rises and falls with the grass, steps and floors. */
+  private followGround(dt: number) {
+    const { camera } = this;
+    const down = new Ray(camera.position.clone(), Vector3.Down(), 3);
+    if (this.grounds.length === 0) this.grounds = this.world.scene.meshes.filter((m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
+    const height = this.grounds.reduce((highest, m) => Math.max(highest, down.intersectsMesh(m).pickedPoint?.y ?? -Infinity), -Infinity);
+    if (height === -Infinity) return;
+    const before = this.standing ?? 0;
+    this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));
+    this.raise(this.standing - before);
+  }
+
+  private crouch(dt: number) {
+    if (this.isOut) return;
+    const change = ((this.isCrouched ? CROUCH : 0) - this.down) * (1 - Math.exp(-CROUCH_EASE * dt));
+    this.down += change;
+    this.raise(-change);
+  }
+
+  /** The view, and not the body, which stays as tall: nothing can be crawled under. */
+  private raise(by: number) {
+    this.camera.position.y += by;
+    this.camera.ellipsoidOffset.y -= by;
+  }
+
+  /** They pass out, and their light goes. */
+  goUnder() {
+    this.isOut = true;
+    this.isCrouched = false;
+    this.sprinting = false;
+    if (this.grip?.easing) this.letGoOfDoor();
+    this.grip = null;
+    if (this.held) this.putDown();
+    this.flashlightOn = false;
+    this.applyFlashlight();
+  }
+
+  comeAround() {
+    this.isOut = false;
+    this.sprinting = controls.isHeld("run");
+  }
+
+  hide(spot: HideSpot) {
+    // It wouldn't go in with them.
+    this.putDown();
+    this.hiding ??= new Hiding(this.world, spot, this.camera);
+  }
+
+  private canEase(thing: Interactable): thing is Door {
+    return thing instanceof Door && !(thing instanceof FrontDoor) && !thing.isHeld;
+  }
+
+  /** A door may only be wanted open a little, so it waits to see how long the key is held. */
+  private takeHold() {
+    if (this.world.finds.isReading) this.world.finds.putDown();
+    else if (!this.hiding && !this.putsDown && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
+    else this.use();
+  }
+
+  private easeDoor(grip: NonNullable<Player["grip"]>) {
+    const { door } = grip;
+    if (this.hiding || door.playerDistance > EASES_WITHIN || door.isHeld) return this.letGoOfDoor();
+    if (!grip.easing && this.world.clock.time - grip.since > EASES_AFTER) {
+      grip.easing = true;
+      door.startPeek();
+    }
+    if (grip.easing) door.peek();
+  }
+
+  private letGoOfDoor() {
+    const { grip } = this;
+    this.grip = null;
+    if (!grip) return;
+    if (grip.easing) grip.door.stopPeek();
+    else grip.door.interact();
+    this.used.set(grip.door, this.world.clock.time);
+    this.world.habits.used(grip.door);
+  }
+
+  private use() {
+    if (this.hiding) this.hiding.leave();
+    else if (this.putsDown) this.putDown();
+    else if (this.aimedAt) {
+      this.used.set(this.aimedAt, this.world.clock.time);
+      this.aimedAt.interact();
+      this.world.habits.used(this.aimedAt);
+    }
+  }
+
+  /** They've used it themselves since then. */
+  hasUsed(thing: Interactable, since: number) {
+    return (this.used.get(thing) ?? -Infinity) >= since;
+  }
+
+  /** In front of the player, pulled back so it never ends up inside a wall. */
+  private holdPoint() {
+    const ray = this.camera.getForwardRay(0.95);
+    const isNear = along(ray);
+    const hit = this.world.scene.pickWithRay(ray, (m) => (blocksSight(m) || m.name === "window") && isNear(m));
+    const distance = hit?.hit ? Math.max(0, hit.distance - 0.25) : 0.7;
+    const point = this.position.add(ray.direction.scale(distance));
+    point.y -= 0.15;
+    return point;
+  }
+
+  private toggleFlashlight() {
+    this.flashlightOn = !this.flashlightOn;
+    if (this.flicker.level > 0) this.world.audio.button();
+    else this.world.audio.deadClick(this.position);
+    this.applyFlashlight();
+  }
+
+  /** It's parented to the camera, so the pitch has to be taken back out of the hand's place. */
+  private aimFlashlight(dt: number) {
+    const { x: pitch, y: yaw } = this.camera.rotation;
+    const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
+    const position = new Vector3(HAND.x, HAND.y * cos + HAND.z * sin, HAND.z * cos - HAND.y * sin);
+    // Swings after the view, and is never quite still.
+    const behind = (late: number, turned: number) => Math.max(-HAND_BEHIND, Math.min(HAND_BEHIND, (late - (Math.abs(turned) < 1 ? turned : 0)) * Math.exp(-dt * HAND_CATCHES_UP)));
+    this.handYaw = behind(this.handYaw, yaw - this.lastYaw);
+    this.handPitch = behind(this.handPitch, pitch - this.lastPitch);
+    [this.lastYaw, this.lastPitch] = [yaw, pitch];
+    if (this.active) this.handTime += dt;
+    const { heart } = this.world;
+    const shake = 0.004 + WANDERS * (heart?.intensity ?? 0);
+    const hand = heart?.tremor(1) ?? { x: 0, y: 0 };
+    const t = this.handTime;
+    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x;
+    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y;
+    const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
+    // Assigned rather than changed in place, which is how the light knows to move its pattern too.
+    this.flashlight.position = position;
+    this.flashlight.direction = direction.normalize();
+  }
+
+  private updateBounce(dt: number) {
+    // Eased toward, so it needn't be looked for every frame.
+    this.bounceDue -= dt;
+    if (this.bounceDue <= 0) {
+      this.bounceDue = BOUNCE_EVERY;
+      this.bounceTo = this.findBounce();
+    }
+    this.bounce += (this.bounceTo - this.bounce) * (1 - Math.exp(-dt * 10));
+  }
+
+  private findBounce() {
+    if (this.flashlight.intensity > 0) {
+      const ray = this.camera.getForwardRay(BOUNCE_REACH);
+      const isNear = along(ray);
+      const hit = this.world.scene.pickWithRay(ray, (m) => blocksSight(m) && isNear(m));
+      return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit?.hit ? 1 - hit.distance / BOUNCE_REACH : 0);
+    }
+    return 0;
+  }
+
+  private applyFlashlight() {
+    this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT_INTENSITY * this.flicker.level : 0;
+  }
+}

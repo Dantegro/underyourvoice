@@ -164,6 +164,8 @@ export class Peek implements Glimpse {
   private waited = 0;
   private away = 0;
   private out = PEEK_OUT;
+  /** As it was shown the first time, since hiding between looks turns them pale. */
+  redEyes = false;
 
   constructor(
     private world: World,
@@ -235,6 +237,7 @@ export class Peek implements Glimpse {
     this.age = 0;
     this.out = BACK_OUT;
     this.place();
+    this.figure.redEyes = this.redEyes;
     return true;
   }
 

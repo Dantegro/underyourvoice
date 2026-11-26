@@ -1,0 +1,675 @@
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
+import { Attic } from "./attic";
+import { GameAudio } from "./audio";
+import { Calling } from "./calling";
+import { Car } from "./car";
+import { CaseFile } from "./caseFile";
+import { caseNumber, hasChild, rollFreely, rollFromCase } from "./caseNumber";
+import { buildSheets, Child } from "./child";
+import { Claim } from "./claim";
+import { Clock, Flicker } from "./clock";
+import { controls } from "./controls";
+import { DebugOverlay } from "./debug";
+import { drawAgain, drawNow, drawSome } from "./drawn";
+import { buildDust } from "./dust";
+import { Door } from "./door";
+import { Figure } from "./figure";
+import { addFlaws } from "./flaws";
+import { Finds } from "./finds";
+import { FlashCamera } from "./flashCamera";
+import { Ghost } from "./ghost";
+import { Guises } from "./guise";
+import { Habits } from "./habits";
+import { buildGlare } from "./glare";
+import { Grip } from "./grip";
+import { Handset } from "./handset";
+import { Heart } from "./heart";
+import { buildHides } from "./hide";
+import { Hints } from "./hints";
+import { Hold, type Stage } from "./hold";
+import { buildAdditions, buildHouse } from "./house";
+import { Keepsakes } from "./keepsakes";
+import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
+import { Leading } from "./leading";
+import { Lesson } from "./lesson";
+import { Lens, usualDetail, type Look } from "./lens";
+import { Log } from "./log";
+import { LostTime } from "./lostTime";
+import { Menu } from "./menu";
+import { Movers } from "./movers";
+import { Notebook } from "./notebook";
+import { buildOpenables } from "./openables";
+import { buildOutside } from "./outside";
+import { rollPast } from "./past";
+import { Player } from "./player";
+import { buildProps } from "./props";
+import { Readback } from "./readback";
+import { Reading } from "./reading";
+import { Recorder } from "./recorder";
+import { RoomNames } from "./roomNames";
+import { ScareWarning } from "./scareWarning";
+import { Overhead } from "./overhead";
+import { Pace } from "./pace";
+import { Pictures } from "./pictures";
+import { Seep } from "./seep";
+import { Settling } from "./settling";
+import { Sight } from "./sight";
+import { leaveSigns } from "./signs";
+import { Statement } from "./statement";
+import { read, write } from "./storage";
+import { Telephone } from "./telephone";
+import { Testimony } from "./testimony";
+import { Threads } from "./thread";
+import { leaveTraces } from "./traces";
+import { vary } from "./vary";
+import { ViewMotion } from "./viewMotion";
+import { Walkie } from "./walkie";
+import { Weather, type Sky } from "./weather";
+import { HouseWindow } from "./window";
+import { World } from "./world";
+import { TITLE_FROM } from "./yard";
+
+const canvas = document.getElementById("game") as HTMLCanvasElement;
+const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
+const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
+/** For testing, and not for players: it gives things away. `?dev` in a build. */
+const isDev = import.meta.env.DEV || new URLSearchParams(location.search).has("dev");
+document.getElementById("dev")!.hidden = !isDev;
+
+// Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
+const engine = new Engine(canvas, false);
+if (engine.webGLVersion < 2) throw new Error("WebGL 2 is needed");
+const scene = new Scene(engine);
+scene.collisionsEnabled = true;
+// Babylon would look for what's under the mouse at every click. The game looks for itself.
+scene.skipPointerMovePicking = scene.skipPointerDownPicking = scene.skipPointerUpPicking = true;
+scene.gravity = new Vector3(0, -0.15, 0);
+
+const ambient = new HemisphericLight("ambient", Vector3.Up(), scene);
+ambient.intensity = 0.04;
+ambient.groundColor = Color3.White();
+
+const audio = new GameAudio();
+// The same case number makes the same house, with the same things in it, the same ghost and the same past.
+rollFromCase(1);
+const clock = new Clock();
+const house = buildHouse(scene, clock);
+const notebook = new Notebook(clock, document.getElementById("note")!);
+const world = new World(scene, clock, audio, house, notebook);
+world.doors = house.doors.map((spec) => new Door(world, spec));
+world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
+buildOpenables(world);
+buildProps(world);
+buildHides(world);
+const player = new Player(world, document.getElementById("prompt")!);
+world.player = player;
+world.heart = new Heart(world);
+notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
+notebook.nerves = () => world.heart.nerves;
+
+rollFromCase(2);
+const figure = new Figure(scene, clock);
+const ghost = new Ghost(world, figure);
+world.past = rollPast(ghost);
+world.seep = new Seep(world);
+world.statement = new Statement();
+world.testimony = new Testimony(world);
+world.hold = new Hold(world, ghost);
+world.habits = new Habits(world, ghost);
+world.claim = new Claim(world, ghost);
+world.log = new Log(world);
+world.lesson = new Lesson(world, ghost);
+world.lost = new LostTime(world, ghost, document.getElementById("under")!);
+world.reading = new Reading(world, ghost, figure);
+world.telephone = new Telephone(world, ghost);
+const overhead = new Overhead(world);
+rollFromCase(3);
+world.finds = new Finds(world, ghost, document.getElementById("read")!);
+leaveTraces(world, world.past);
+rollFromCase(4);
+const attic = new Attic(world, ghost);
+leaveSigns(world, ghost);
+const movers = new Movers(world);
+world.movers = movers;
+world.finds.leave();
+// That takes more rolls the more earlier visits left standing.
+rollFromCase(6);
+addFlaws(world);
+buildAdditions(house);
+world.pictures = new Pictures(world, ghost);
+world.guises = new Guises(world);
+const roomNames = new RoomNames(world, document.getElementById("room")!);
+const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
+const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!) : null;
+const hints = new Hints(world, document.getElementById("hint")!);
+const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
+rollFromCase(7);
+world.keepsakes = new Keepsakes(world);
+world.threads = new Threads(world, ghost);
+world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
+world.camera = new FlashCamera(world, figure);
+world.calling = new Calling(world, ghost, document.getElementById("ask")!);
+world.leading = new Leading(world, ghost);
+const creaks = new Settling(world);
+const sheets = buildSheets(world);
+if (hasChild) world.child = new Child(world, ghost, sheets);
+rollFromCase(5);
+
+const outdoors = scene.meshes.length;
+const moon = buildOutside(scene, house.outline);
+// Dev only: ?weather=storm and so on.
+const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("weather") : null;
+const weather = new Weather(world, moon, ambient, (forced as Sky | null) ?? undefined);
+const yard = scene.meshes.slice(outdoors).filter((m) => m.name !== "wet-glass");
+world.weather = weather;
+// After every other light exists, since it keeps them off the handset.
+const handset = new Handset(scene, player.camera);
+const grip = new Grip(scene, player.camera, handset);
+const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
+world.walkie = walkie;
+world.car = new Car(world);
+rollFreely();
+const sight = new Sight(world, [...house.yard, ...yard, ...world.car.meshes, ...movers.yard], weather.dome);
+const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
+const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
+const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
+const torch = () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity });
+buildDust(scene, world, torch);
+buildGlare(scene, torch);
+
+// Darkens where surfaces meet, which is most of what makes things look like they're standing on the floor.
+// It has to come before the rest of the lens, so it's only put on or left off at the start.
+const hasCorners = read("quality") !== "fast";
+if (hasCorners) {
+  const corners = new SSAO2RenderingPipeline("corners", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [player.camera], false, Constants.TEXTURETYPE_HALF_FLOAT);
+  corners.radius = 0.9;
+  corners.totalStrength = 0.95;
+  corners.base = 0.05;
+  corners.samples = 12;
+  corners.maxZ = 18;
+  corners.minZAspect = 0.4;
+  // The cheap one leaves smudges on plain walls.
+  corners.expensiveBlur = true;
+  corners.textureSamples = 2;
+}
+
+// Grain also hides the colour banding you get in near-black scenes.
+const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
+lens.samples = hasCorners ? 1 : 2; // with them, they've already smoothed it
+lens.grainEnabled = true;
+lens.grain.intensity = 13; // of 255, so 5%
+lens.grain.animated = true;
+lens.imageProcessing.vignetteEnabled = true;
+lens.imageProcessing.vignetteWeight = 1.1;
+lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
+// Glow around bulbs, lightning and the hot middle of the beam.
+lens.bloomEnabled = true;
+lens.bloomThreshold = 0.62;
+lens.bloomWeight = 0.32;
+lens.bloomKernel = 72;
+lens.bloomScale = 0.5;
+// A little drained and a little warm, like a screen with its night light on low. The dark keeps some blue.
+const EXPOSURE = 1.6;
+lens.imageProcessing.exposure = EXPOSURE;
+lens.imageProcessing.contrast = 1.1;
+lens.imageProcessing.colorCurvesEnabled = true;
+const curves = new ColorCurves();
+const SATURATION = -8;
+const DARK_BLUE = 14;
+curves.globalSaturation = SATURATION;
+curves.shadowsHue = 215;
+curves.shadowsDensity = DARK_BLUE;
+curves.midtonesHue = 26;
+curves.midtonesDensity = 10;
+curves.highlightsHue = 38;
+curves.highlightsDensity = 19;
+lens.imageProcessing.colorCurves = curves;
+
+/** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
+let grade = 0;
+function updateGrade(dt: number) {
+  const target = world.hold.stage === 3 ? 1 : 0.8 * world.hold.level;
+  const before = grade;
+  grade += (target - grade) * (1 - Math.exp(-dt / 12));
+  if (Math.abs(grade - before) < 1e-6) return;
+  lens.imageProcessing.vignetteWeight = 1.1 + 1.3 * grade;
+  curves.globalSaturation = SATURATION - 16 * grade;
+  curves.shadowsDensity = DARK_BLUE + 20 * grade;
+}
+
+const view = new Lens(player.camera);
+player.visible = handset.visible = grip.visible = view.visible;
+
+/** Milliseconds the picture goes on being drawn after a change while paused, and before asking for the mouse again. */
+const STILL_DRAWS = 1500;
+const TRY_AGAIN = 1400;
+
+let readback: Readback | null = null;
+let hasEntered = false;
+// Using anything while dispatch gives the opening words runs the clock faster, up to the mic check, which can't be hurried.
+let hurrying = false;
+controls.onPress.add(({ control, down }) => {
+  if (control === "use" && down && playing && walkie.isOpening) hurrying = true;
+});
+function simulate(dt: number) {
+  if (!walkie.isOpening) hurrying = false;
+  const steps = hurrying ? 6 : 1;
+  for (let i = 0; i < steps; i++) clock.update(dt);
+  player.update(dt);
+  for (const door of world.doors) door.update(dt);
+  world.frontDoor.update(dt);
+  for (const window of world.windows) window.update(dt);
+  for (const item of world.items) item.update(dt);
+  for (const lamp of world.switches) lamp.update(dt);
+  for (const openable of world.openables) openable.update(dt);
+  weather.update(dt);
+  movers.update(dt);
+  ghost.update(dt);
+  world.child?.update(dt);
+  creaks.update(dt);
+  world.pictures.update();
+  world.heart.update(dt);
+  world.habits.update(dt);
+  world.claim.update(dt);
+  world.seep.update(dt);
+  world.finds.update();
+  world.lesson.update();
+  world.lost.update();
+  world.reading.update(dt);
+  caseFile.update();
+  hints.update();
+  world.telephone.update();
+  world.threads.update();
+  world.camera.update(dt);
+  world.calling.update(dt);
+  overhead.update(dt);
+  attic.update(dt);
+  world.hold.update(dt);
+  updateGrade(dt);
+  audio.insects = world.hold.stage < 2;
+  if (player.enteredAt === null) audio.warm();
+  if (!hasEntered && player.enteredAt !== null) {
+    hasEntered = true;
+    audio.score.motif(0, 0.8);
+  }
+  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: walkie.isBusy || walkie.isTaping });
+  notebook.update();
+  world.testimony.update();
+  walkie.update(dt);
+  grip.update(dt, { child: world.child, ghost }, !player.isOut && !player.hiding && (readback === null || world.leading.hasFollowed));
+  world.car.update(dt);
+  readback?.update();
+  roomNames.update();
+  scareWarning.update();
+  debug?.update();
+}
+
+// The game runs only while it has the mouse: Escape or switching windows pauses everything, sound included.
+let playing = false;
+let ended = false;
+/** They've chosen to go, so there's nothing to ask. */
+let isGoing = false;
+function setPlaying(value: boolean) {
+  if (value && menu.isTitle) goIn();
+  playing = controls.isPlaying = value;
+  document.body.classList.toggle("playing", playing && !noLock);
+  if (playing) menu.say("");
+  if (playing || ended) menu.hide();
+  else menu.show();
+  // Keys only reach the game while it has the focus, which the menu took.
+  if (playing) canvas.focus();
+  player.setActive(playing);
+  void (playing ? audio.resume() : audio.suspend());
+}
+document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
+
+const menu = new Menu({
+  statement: world.statement,
+  audio,
+  pulse: () => world.heart.pulse,
+  timeOfNight: () => clock.timeOfNight(),
+  onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
+  play: () => (noLock ? setPlaying(true) : void resume()),
+  leave: () => {
+    isGoing = true;
+    location.reload();
+  },
+});
+player.setActive(false);
+
+// The title looks at the house from the yard, with the flashlight off. What was left standing is still in there.
+drawNow(player.flashlight.projectionTexture as Texture);
+const doorstep = { position: player.camera.position.clone(), rotation: player.camera.rotation.clone() };
+const TITLE_AT = new Vector3(-5, 2.9, 0);
+let titleBeat = 0;
+let titleGlow = 0;
+let titleTime = 0;
+player.flashlightOn = false;
+player.flicker.start(0);
+function updateTitle(dt: number) {
+  titleTime += dt;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const drift = still ? 0 : titleTime;
+  player.camera.position.copyFrom(TITLE_FROM).addInPlaceFromFloats(0.35 * Math.sin(drift * 0.07), 0.05 * Math.sin(drift * 0.11), 0.25 * Math.sin(drift * 0.05));
+  player.camera.setTarget(TITLE_AT);
+  weather.update(dt);
+  audio.warm();
+  audio.score.update({ hold: 0, stage: 0, fear: 0, indoors: true, isListening: false });
+  if (audio.ctx.state === "running") audio.score.title();
+  titleBeat *= Math.exp(-dt / 0.17);
+  titleGlow += (titleBeat - titleGlow) * (1 - Math.exp(-dt * 22));
+  if (world.statement.standing.length > 0) for (const room of world.rooms) room.setBeat(titleGlow < 0.004 ? 0 : titleGlow, false);
+}
+function goIn() {
+  player.camera.position.copyFrom(doorstep.position);
+  player.camera.rotation.copyFrom(doorstep.rotation);
+  for (const room of world.rooms) room.setBeat(0, false);
+  player.flashlightOn = true;
+  player.flicker.start(0.3);
+  audio.button();
+  document.getElementById("veil")!.classList.add("lift");
+}
+
+// Chrome on Windows sometimes reports one huge bogus movement while the mouse is captured, which would whip the view
+// around. Drops the first move after capture, and big moves far faster than the ones before them. Never more than two
+// in a row, so a real flick isn't lost. Speeds are pixels per ms, so catching up after a slow frame doesn't look fast.
+let firstMove = true;
+let lastMoveAt = 0;
+let usualSpeed = 0;
+let dropped = 0;
+document.addEventListener("pointerlockchange", () => {
+  firstMove = true;
+  usualSpeed = 0;
+  dropped = 0;
+});
+window.addEventListener(
+  "pointermove",
+  (e) => {
+    if (document.pointerLockElement !== canvas) return;
+    const size = Math.hypot(e.movementX, e.movementY);
+    const speed = size / Math.min(100, Math.max(8, e.timeStamp - lastMoveAt));
+    lastMoveAt = e.timeStamp;
+    const spike = size > 150 && speed > Math.max(8, usualSpeed * 8) && dropped < 2;
+    // A move that also reports a button change has to get through.
+    if (e.button === -1 && (firstMove || spike)) {
+      if (!firstMove) dropped++;
+      firstMove = false;
+      e.stopImmediatePropagation();
+      return;
+    }
+    dropped = 0;
+    usualSpeed += (speed - usualSpeed) / 2;
+  },
+  true,
+);
+
+let notedHold = 0;
+world.frontDoor.onUse = () => {
+  if (ghost.refusesExit()) {
+    audio.rattle(world.frontDoor.center);
+    // Trying again during the same hold is the same event: note and scare once.
+    if (ghost.holdingExitUntil === notedHold) return;
+    notedHold = ghost.holdingExitUntil;
+    const text = vary("note exit", ["The front door wouldn't open", "Couldn't get the front door open", "Something held the front door shut"]);
+    const event = { text, kind: "exit" as const, room: "hallway" as const, weight: Infinity };
+    notebook.addOnceOver(event, { after: 0.6 });
+    world.heart.frighten(0.4);
+    return;
+  }
+  if (world.leading.atDoor()) return;
+  if (!walkie.isBusy && !walkie.isOff && world.lesson.wouldMiss()) return walkie.say({ line: walkie.dispatch.tooSoon() });
+  world.frontDoor.letOut();
+};
+/** They're out, or something is out in their place. */
+function closeVisit(taken: boolean) {
+  player.hiding?.stop();
+  player.hiding = null;
+  world.lost.stop();
+  world.finds.putDown();
+  world.recorder.stopPlaying();
+  world.calling.close();
+  caseFile.close();
+  notebook.flush();
+  const left = clock.time;
+  const finish = () => {
+    ended = true;
+    document.exitPointerLock();
+    setPlaying(false);
+    reading.showReport(document.getElementById("report")!, left);
+  };
+  const reading: Readback = new Readback(world, ghost, walkie, finish, taken);
+  readback = reading;
+}
+world.frontDoor.onLeft = () => {
+  world.claim.stop();
+  world.leading.cameOut();
+  closeVisit(false);
+};
+world.claim.onTaken = () => closeVisit(true);
+
+scene.onBeforeRenderObservable.add(() => {
+  if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
+});
+// After everything has moved, so that shadows aren't a frame behind.
+castBeamShadows(scene, player.flashlight, casters, sight);
+castMoonShadows(scene, moon, casters, sight);
+castLampShadows(scene, world.rooms, casters, sight);
+
+// Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
+const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || !playing) return;
+  // Full screen, the key may come to the game and not to the browser.
+  if (document.pointerLockElement) document.exitPointerLock();
+  else setPlaying(false);
+});
+// Ctrl and W close the page, and one of them is how to walk.
+window.addEventListener("beforeunload", (e) => {
+  if (!import.meta.env.DEV && !menu.isTitle && !ended && !isGoing) e.preventDefault();
+});
+
+// Mouse sensitivity, remembered between visits. 1 is the default speed.
+sensitivity.value = read("sensitivity") ?? "1";
+const applySensitivity = () => (player.camera.angularSensibility = 500 / (Number(sensitivity.value) || 1));
+applySensitivity();
+sensitivity.addEventListener("input", () => {
+  applySensitivity();
+  write("sensitivity", sensitivity.value);
+});
+
+// For testing.
+const visibility = document.getElementById("visibility") as HTMLInputElement;
+visibility.value = (isDev && read("visibility")) || "1";
+const applyVisibility = () => (world.visibility = Number(visibility.value));
+applyVisibility();
+visibility.addEventListener("input", () => {
+  applyVisibility();
+  // Whatever's on its way isn't any more.
+  if (world.visibility === 0 && !world.reading.isOn) ghost.leaveOff();
+  write("visibility", visibility.value);
+});
+
+const stage = document.getElementById("stage") as HTMLSelectElement;
+stage.value = (isDev && read("stage")) || "";
+const applyStage = () => world.hold.keepAt(stage.value === "" ? null : (Number(stage.value) as Stage));
+applyStage();
+stage.addEventListener("change", () => {
+  applyStage();
+  write("stage", stage.value);
+});
+
+warnScares.checked = read("warnScares") === "true";
+world.warnsOfScares = warnScares.checked;
+warnScares.addEventListener("change", () => {
+  world.warnsOfScares = warnScares.checked;
+  write("warnScares", String(warnScares.checked));
+});
+
+/** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
+async function captureMouse() {
+  try {
+    await canvas.requestPointerLock({ unadjustedMovement: true });
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotSupportedError")) throw error;
+    await canvas.requestPointerLock();
+  }
+}
+
+/** Browsers refuse the mouse for a second or so after Escape, so a click that soon is tried again. */
+async function resume() {
+  try {
+    await captureMouse();
+  } catch {
+    await new Promise((done) => setTimeout(done, TRY_AGAIN));
+    if (!playing && !ended) await captureMouse().catch(() => menu.say("The browser won't give up the mouse. Click the picture to try again."));
+  }
+}
+
+canvas.addEventListener("pointerdown", () => {
+  if (playing && (noLock || document.pointerLockElement)) player.throwHeld();
+  else if (menu.isTitle) return;
+  else if (noLock) setPlaying(true);
+  else void resume();
+});
+
+const motion = new ViewMotion(world, player.camera, view, scene);
+
+// Paused, the picture only changes when something in the menu or the window does.
+let drawUntil = performance.now() + STILL_DRAWS;
+const redraw = () => (drawUntil = performance.now() + STILL_DRAWS);
+for (const event of ["input", "resize", "pointerlockchange"]) window.addEventListener(event, redraw, true);
+document.addEventListener("visibilitychange", redraw);
+document.addEventListener("visibilitychange", () => {
+  if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
+});
+// What the ghost shows of itself is there for less time than its shaders take to compile.
+const shown = [...figure.meshes, ghost.shade.mesh, ...(world.child?.runner.meshes ?? [])];
+for (const item of world.items) item.prepare();
+const isLoaded = (m: AbstractMesh) => m.isReady(true);
+let nextCheck = 0;
+/** Frames drawn before the shaders are asked for. Until then it isn't settled what they have to work out. */
+let settling = 2;
+/** Milliseconds of each frame that go on drawing pictures, while there's nothing to see. */
+const DRAWS_FOR = 60;
+/** Frames of the whole house once its shaders are ready, behind the opening. */
+let toLoad = 8;
+const pace = new Pace(engine, view, () => menu.isTitle);
+engine.onContextLostObservable.add(() => {
+  if (playing && document.pointerLockElement) document.exitPointerLock();
+  else if (playing) setPlaying(false);
+  menu.say("The graphics driver stopped. If the picture doesn't come back, reload the page.");
+});
+engine.onContextRestoredObservable.add(() => {
+  drawAgain();
+  menu.say("The graphics driver restarted. If anything looks wrong, leave and go in again.");
+  redraw();
+});
+
+function frame() {
+  if (ended) return;
+  const began = performance.now();
+  if (menu.isTitle) {
+    // They're worked out while the pictures are drawn. Asked after in between, each would be waited for.
+    if (settling > 0) {
+      scene.render();
+      if (--settling > 0) return;
+      for (const mesh of scene.meshes) if (mesh.isEnabled() && mesh.visibility > 0) isLoaded(mesh);
+      shown.forEach(isLoaded);
+      for (const light of scene.lights) light.getShadowGenerator()?.getShadowMap()?.isReadyForRendering();
+      return;
+    }
+    if (!drawSome(DRAWS_FOR)) return;
+    // Asking takes a while.
+    if (!menu.isReady && began > nextCheck) {
+      nextCheck = began + 150;
+      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && shown.every(isLoaded)) menu.ready();
+    }
+    updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
+  }
+  // All of it has to be drawn again if the graphics card loses it.
+  else drawSome(DRAWS_FOR);
+  if (!playing && !menu.isTitle && began > drawUntil) return;
+  scene.render();
+  // Loading is slow whatever the picture's size.
+  if (!sight.isLoading) pace.drew(performance.now() - began);
+  // In play too, in case they went in before it was done.
+  else if (menu.isReady && toLoad-- <= 0) sight.isLoading = false;
+}
+let lastError = "";
+engine.runRenderLoop(() => {
+  // Left to itself, Babylon never draws again after an error. What it's about may be over by the next frame.
+  try {
+    frame();
+  } catch (error) {
+    if (String(error) !== lastError) console.error(error);
+    lastError = String(error);
+  }
+});
+/** Text is as big for its window whatever the screen. */
+const fitText = () => document.documentElement.style.setProperty("--text", String(Math.max(0.9, Math.min(1.7, innerHeight / 900))));
+fitText();
+window.addEventListener("resize", () => {
+  engine.resize();
+  view.measure();
+  fitText();
+});
+
+/** A setting in the menu, remembered between visits. */
+function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElement) => void) {
+  const input = document.getElementById(id) as HTMLInputElement | HTMLSelectElement;
+  const checkbox = input instanceof HTMLInputElement && input.type === "checkbox" ? input : null;
+  const stored = read(id);
+  if (stored !== null) {
+    if (checkbox) checkbox.checked = stored === "true";
+    else input.value = stored;
+  }
+  // What was kept may not be one of them any more.
+  if (input instanceof HTMLSelectElement && input.selectedIndex < 0) input.selectedIndex = [...input.options].findIndex((o) => o.defaultSelected);
+  apply(input);
+  input.addEventListener("input", () => {
+    apply(input);
+    write(id, String(checkbox ? checkbox.checked : input.value));
+  });
+}
+// Somebody who has asked their system for less of it gets less, until they say otherwise.
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  (document.getElementById("motion") as HTMLInputElement).value = "0";
+  (document.getElementById("gentle") as HTMLInputElement).checked = true;
+}
+const look = document.getElementById("look") as HTMLSelectElement;
+const zoom = document.getElementById("zoom") as HTMLInputElement;
+/** How finely it's drawn, and how often at most. Where things meet (`hasCorners`) is only drawn darker above "fast". */
+const QUALITIES = {
+  fast: { detail: 0.75, rate: 60 },
+  balanced: { detail: usualDetail(), rate: 90 },
+  best: { detail: 1.4 * usualDetail(), rate: 1000 },
+};
+const quality = document.getElementById("quality") as HTMLSelectElement;
+const applyLook = () => {
+  const { detail, rate } = QUALITIES[quality.value as keyof typeof QUALITIES];
+  pace.most = rate;
+  view.set(look.value as Look, Number(zoom.value) || 1, detail);
+};
+remember("look", applyLook);
+remember("zoom", applyLook);
+remember("quality", applyLook);
+remember("motion", (input) => (motion.amount = Number(input.value)));
+remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
+remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
+remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
+remember("volume", (input) => (audio.volume = Number(input.value)));
+remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
+remember("music", (input) => (audio.score.volume = Number(input.value)));
+
+const fullScreen = document.getElementById("full-screen") as HTMLInputElement;
+fullScreen.addEventListener("input", () => void (fullScreen.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}));
+document.addEventListener("fullscreenchange", () => {
+  fullScreen.checked = document.fullscreenElement !== null;
+  // Escape pauses and stays in full screen, and Ctrl with W no longer closes anything, where that's allowed.
+  const { keyboard } = navigator as Navigator & { keyboard?: { lock?(keys: string[]): Promise<void>; unlock?(): void } };
+  if (fullScreen.checked) keyboard?.lock?.(["Escape", "KeyW", "KeyN", "KeyT"]).catch(() => {});
+  else keyboard?.unlock?.();
+});
+
+// Dev-console access.
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate });

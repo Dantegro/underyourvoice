@@ -1,0 +1,209 @@
+import type { Ghost } from "./ghost";
+import type { Room } from "./house";
+import type { Happening, Household } from "./past";
+import type { Standing } from "./statement";
+import { shuffled, vary } from "./vary";
+import type { World } from "./world";
+
+/** What the ghost has to say: who it was, what happened and where. */
+export type Piece = "who" | "what" | "where";
+export const PIECES: Piece[] = ["who", "what", "where"];
+export const OPEN_QUESTIONS: Record<Piece, string> = { who: "who it was", what: "what happened", where: "where" };
+
+/** Something the ghost said to dispatch in the player's voice. */
+export interface Call {
+  time: number;
+  /** As it goes on the log, in words the player's notes never use. */
+  text: string;
+  /** Word for word what one of their notes would say, and where. Only used while the place gives it away. */
+  forged: { text: string; room: Room; carried?: Standing } | null;
+  /** What else it said. Only heard if the player disowns the call. */
+  words: string;
+  piece: Piece;
+  /** Where it was when it called. */
+  room: Room;
+}
+
+/** Notes have to have been up this long before it repeats one. */
+const ECHO_AFTER = 60;
+const ECHO_FROM = 3;
+const ECHO_CHANCE = 0.2;
+/** How often it repeats something the player once signed for. */
+const CARRIED_CHANCE = 0.4;
+/** What it knows of the player's heart to begin with, for each of those. */
+const KNOWN_FROM_EACH = 0.12;
+const MOST_KNOWN = 0.6;
+/** How often it reports something it did itself that the player missed, and for how many seconds that's news. */
+const FORGE_CHANCE = 0.75;
+const STILL_NEWS = 90;
+/** Seconds either side of the minute on the log that the player has to have been somewhere else. */
+const ELSEWHERE = 30;
+const ODD_CHANCE = 0.45;
+
+// ---- What goes on the log ----
+// Nothing here may ever be written as a real note, since the place doesn't always give it away.
+
+const WHO: Record<Household, string[]> = {
+  family: ["Heard a child. Just the once", "Somebody small went past me"],
+  elderly: ["Heard an old man clear his throat", "Somebody old was talking to himself"],
+  lodger: ["Heard somebody unpacking", "Somebody asked me if the room was taken"],
+  nurse: ["Somebody asked me for water", "Heard a bell. The kind for calling a nurse"],
+};
+
+const WHAT: Record<Happening, string[]> = {
+  fire: ["Smelled smoke", "One of the walls is warm"],
+  drowned: ["Heard water running. The taps are off", "My sleeves are wet"],
+  "shut away": ["Heard scratching, low down on a door", "Somebody asked to be let out"],
+  vanished: ["Somebody answered me from an empty room", "Lost sight of myself for a minute"],
+  killed: ["Heard two people. Then one", "Heard somebody fall. They didn't get up"],
+  left: ["Supper's still warm", "Counted the beds. One too many slept in"],
+};
+
+const WHERE = (place: string) => [`Stood in the ${place} for a while. It's quiet in there`, `Back in the ${place}. I keep ending up in the ${place}`, `Sat down in the ${place}. Just for a minute`];
+
+/** Could be anyone's, except that they aren't the player's. */
+const ODD: Record<Ghost["temperament"]["name"], string[]> = {
+  shy: ["Nobody here. I'm sure of it", "I'd like to stay a little longer", "Please don't shout", "I stayed very still and it passed me"],
+  playful: ["Footsteps in the attic", "The phone rang. It's off the hook", "Heard my own voice from the next room", "Something laughed, so I laughed"],
+  hostile: ["Don't send anyone else", "Turned my light off. It's better like this", "Checked every room. I'm alone in here", "I let myself in. I can let myself out"],
+};
+
+/** Added while the player listens to the rest of it. */
+const LISTENING = ["I can hear you listening to this", "I'm right here. Keep listening", "Don't take that one out", "Is that what I sound like?", "Turn it up. I can't hear myself"];
+
+// ---- What it really said ----
+
+const I_WAS: Record<Household, string[]> = {
+  family: ["There were three of us. I was the little one.", "I was the child. I'm still the child."],
+  elderly: ["I was the old man. Forty years in this house, and she never said my name in it again.", "I was her husband. She can't hear me either."],
+  lodger: ["I rented the room. Nobody wrote down my name.", "I was the lodger. I paid to the end of the month."],
+  nurse: ["I was the patient. She said she would be right back.", "I was the one in the bed. I rang and I rang."],
+};
+/** When whoever lived there got away, it was never one of them. */
+const I_WATCHED: Record<Household, string[]> = {
+  family: ["There were three of them. I counted them every night."],
+  elderly: ["There were two of them, and they were old. I counted them every night."],
+  lodger: ["There was a landlord and a lodger. I had them both by name."],
+  nurse: ["One in the bed and one in the chair. I sat up with both of them."],
+};
+
+const IT_WAS: Record<Happening, string[]> = {
+  fire: ["It burned. I could hear them all standing outside.", "It was only ever hot where I was."],
+  drowned: ["My mouth was full, and the floor was dry.", "There wasn't any water. I drowned in it."],
+  "shut away": ["They put the plate down. They never looked up.", "They shut me in. After a while I stopped being in there."],
+  vanished: ["They look right at me. They've been looking for years.", "I never left. They stopped seeing me."],
+  killed: ["I didn't fall. I knew the hands.", "It wasn't an accident. They were sorry after."],
+  left: ["I only wanted them to stay. I'd learned all their names.", "They packed while they thought I slept. I don't sleep."],
+};
+
+const IT_STARTED: Record<Happening, (place: string) => string> = {
+  fire: (place) => `It started in the ${place}. It stayed in the ${place}.`,
+  drowned: (place) => `The ${place}. Feel how dry it is in the ${place}.`,
+  "shut away": (place) => `The ${place}. The bolts were on the outside.`,
+  vanished: (place) => `I went into the ${place}. I'm still in the ${place}.`,
+  killed: (place) => `It was in the ${place}. They scrubbed the ${place}.`,
+  left: (place) => `I was in the ${place} before any of them.`,
+};
+
+/**
+ * The ghost's side of it, told to dispatch over the player's channel, in the player's voice. Each call hides one piece of
+ * what happened behind something that could pass for a note.
+ */
+export class Testimony {
+  readonly calls: Call[] = [];
+  /** It has called while the player was listening to their log, which it only does once. */
+  interrupted = false;
+  /** 0..1, how well it knows what the player's heart sounds like. */
+  heartKnown = 0;
+  private left = shuffled(PIECES);
+  /** Where the player has been. */
+  private stays: { room: Room; from: number; until: number }[] = [];
+  /** What earlier visits left standing that it hasn't repeated yet. */
+  private carried: Standing[];
+
+  constructor(private world: World) {
+    this.carried = shuffled(world.statement.standing);
+    this.heartKnown = Math.min(MOST_KNOWN, KNOWN_FROM_EACH * this.carried.length);
+  }
+
+  update() {
+    const { player, clock } = this.world;
+    const last = this.stays.at(-1);
+    if (last?.room === player.room) last.until = clock.time;
+    else this.stays.push({ room: player.room, from: clock.time, until: clock.time });
+  }
+
+  /** None of them has been made yet, and it's how the player finds out that they are. */
+  get isFirst() {
+    return this.calls.length === 0 && this.world.lesson.isNeeded;
+  }
+
+  get isOver() {
+    return this.left.length === 0;
+  }
+
+  /** Out loud, they hear what it says, so it has to be what's on the log. */
+  call(ghost: Ghost, how: "over the radio" | "out loud" | "while listening" = "over the radio") {
+    const whileListening = how === "while listening";
+    const piece = this.left.pop()!;
+    const text = whileListening ? vary("log listening", LISTENING) : this.passingFor(piece, ghost);
+    const forged = how === "over the radio" ? this.forge(ghost) : null;
+    const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room };
+    this.calls.push(call);
+    this.interrupted ||= whileListening;
+    return call;
+  }
+
+  /** What the log says. A forged line is from somewhere the player wasn't, or else it isn't used. */
+  asLogged({ forged, text, room, time }: Call) {
+    if (forged) {
+      const elsewhere = [forged.room, ...this.longestAway()].find((r) => !this.wasIn(r, time));
+      if (elsewhere) return { text: forged.text, from: elsewhere.name };
+    }
+    return { text, from: room.name };
+  }
+
+  private longestAway() {
+    const left = (room: Room) => this.stays.filter((s) => s.room === room).at(-1)?.until ?? -1;
+    return [...this.world.rooms].sort((a, b) => left(a) - left(b));
+  }
+
+  /** The player could think they were there around then, going by the time on the log. */
+  private wasIn(room: Room, time: number) {
+    const minute = 60 * Math.floor(time / 60);
+    return this.stays.some((s) => s.room === room && s.until > minute - ELSEWHERE && s.from < minute + 60 + ELSEWHERE);
+  }
+
+  /** Something they once signed for, or it really did, or they really noted. All that's wrong with it is where they were. */
+  private forge(ghost: Ghost): Call["forged"] {
+    const { notebook, clock } = this.world;
+    if (Math.random() < CARRIED_CHANCE) {
+      const carried = this.carried.pop();
+      if (carried) return { text: carried.text, room: this.world.house.rooms[carried.from] ?? ghost.room, carried };
+    }
+    const { missed } = ghost;
+    if (missed && clock.time - missed.time < STILL_NEWS && Math.random() < FORGE_CHANCE) {
+      ghost.missed = null;
+      return { text: missed.note(), room: missed.room };
+    }
+    const old = notebook.entries.filter((e) => clock.time - e.time > ECHO_AFTER && e.kind !== "figure" && e.kind !== "exit" && e.kind !== "call" && e.kind !== "hold");
+    if (old.length < ECHO_FROM || Math.random() > ECHO_CHANCE) return null;
+    return { text: old[Math.floor(Math.random() * old.length)].text, room: ghost.room };
+  }
+
+  private passingFor(piece: Piece, ghost: Ghost) {
+    const { past } = this.world;
+    const { name } = ghost.temperament;
+    if (Math.random() < ODD_CHANCE) return vary(`log ${name}`, ODD[name]);
+    if (piece === "who") return vary("log who", WHO[past.household]);
+    if (piece === "what") return vary("log what", WHAT[past.happening]);
+    return vary("log where", WHERE(past.place.name));
+  }
+
+  private words(piece: Piece) {
+    const { household, happening, place } = this.world.past;
+    if (piece === "who") return vary("words who", (happening === "left" ? I_WATCHED : I_WAS)[household]);
+    if (piece === "what") return vary("words what", IT_WAS[happening]);
+    return IT_STARTED[happening](place.name);
+  }
+}

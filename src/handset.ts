@@ -37,6 +37,9 @@ const SIDE = 0.0475;
 const FRONT = -0.0282;
 
 const LED = { off: "#101510", idle: "#3a4a20", send: "#ff3020", receive: "#30ff50", weak: "#ffa020" };
+const COLORS = new Map<string, Color3>();
+/** Made once each, since they are asked for every frame. */
+const colorOf = (hex: string) => COLORS.get(hex) ?? COLORS.set(hex, Color3.FromHexString(hex)).get(hex)!;
 
 export interface HandsetState {
   up: boolean;
@@ -169,13 +172,13 @@ export class Handset {
 
     const breakingUp = state.interference > 0.2 && breaks < 0.35 + 0.4 * state.interference;
     const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (weak < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
-    this.led.emissiveColor = Color3.FromHexString(color);
+    this.led.emissiveColor = colorOf(color);
     this.readout.isVisible = !breakingUp && !state.off;
     if (state.clock !== this.shown) {
       this.shown = state.clock;
       drawClock(this.digits, state.clock);
     }
-    this.screen.emissiveColor = Color3.FromHexString(state.off ? "#050605" : breakingUp ? "#12180c" : "#2b3a1a");
+    this.screen.emissiveColor = colorOf(state.off ? "#050605" : breakingUp ? "#12180c" : "#2b3a1a");
   }
 
   /** The thumb goes in with the button. The rest of the hand stays where it is. */

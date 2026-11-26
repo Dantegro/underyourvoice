@@ -53,6 +53,7 @@ export class Notebook {
   /** The last note as it's put into words. What's on file is the plain words: the log mustn't tell whose they are. */
   private writing: { delivery: Delivery; began: number; shown: HTMLElement; rest: HTMLElement } | null = null;
   private wroteFor = 0;
+  private shownEntry: Entry | null = null;
   private pending: { event: Event; ending: Ending; doneAt?: number }[] = [];
 
   constructor(
@@ -112,12 +113,14 @@ export class Notebook {
     // Takes up its space, so the line doesn't shift as it grows.
     rest.style.visibility = "hidden";
     this.element.replaceChildren(time, shown, rest);
+    this.shownEntry = entry;
     this.writing = { delivery, began: this.clock.time, shown, rest };
     this.wroteFor = delivery.seconds;
     this.updateWriting();
     this.element.classList.add("show");
     this.clock.after(SHOW_FOR + delivery.seconds, () => {
-      if (this.entries.at(-1) === entry) this.element.classList.remove("show");
+      // Plain entries aren't shown, so they don't count as a newer one.
+      if (this.shownEntry === entry) this.element.classList.remove("show");
     });
   }
 

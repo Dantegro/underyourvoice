@@ -1,0 +1,256 @@
+import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
+import { Acoustics } from "./acoustics";
+import type { GameAudio, Space } from "./audio";
+import type { Obstacle } from "./body";
+import type { Calling } from "./calling";
+import type { Car } from "./car";
+import type { Child } from "./child";
+import type { Claim } from "./claim";
+import type { Clock } from "./clock";
+import type { Door } from "./door";
+import type { Finds } from "./finds";
+import type { FlashCamera } from "./flashCamera";
+import type { Guises } from "./guise";
+import type { Habits } from "./habits";
+import type { Heart } from "./heart";
+import type { HideSpot } from "./hide";
+import type { Hold } from "./hold";
+import { DECOR, type House, type Room, type RoomName } from "./house";
+import type { Keepsakes } from "./keepsakes";
+import type { Leading } from "./leading";
+import type { Lesson } from "./lesson";
+import type { Log } from "./log";
+import type { LostTime } from "./lostTime";
+import type { Movers } from "./movers";
+import type { Notebook } from "./notebook";
+import type { Openable, Piano, Tap } from "./openables";
+import type { Past } from "./past";
+import type { Pictures } from "./pictures";
+import type { Player } from "./player";
+import type { Floor } from "./samples";
+import type { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import type { Reading } from "./reading";
+import type { Recorder } from "./recorder";
+import type { Seep } from "./seep";
+import type { Statement } from "./statement";
+import type { Telephone } from "./telephone";
+import type { Testimony } from "./testimony";
+import type { Threads } from "./thread";
+import type { Walkie } from "./walkie";
+import type { Weather } from "./weather";
+import type { HouseWindow } from "./window";
+
+/** How well something has to carry to be noticed in silence, and how much more per unit of din. */
+const NOTICEABLE = 0.2;
+const DROWNED_OUT = 0.5;
+/** Seconds for the player's own noise to stop covering other sounds. */
+const DIN_FADES = 1.2;
+/** And for a loud sound to, once it has ended. */
+const LOUD_FADES = 0.4;
+const RADIO_DIN = 0.5;
+const DRAFT_DIN = 0.5;
+const WATER_DIN = 0.35;
+/** How much more than other sounds a thin one loses to whatever muffles it, past an open doorway or two. */
+const THIN_LOSS = 2.5;
+const THIN_FROM = 0.5;
+const HEART_DIN = 0.3;
+/** Sounds this near each other, in metres, are the same one. */
+const SAME_PLACE = 0.3;
+
+/** Boards in front of the front door. */
+const PORCH = { halfWidth: 1.3, from: -2 };
+/** How each room answers a sound. */
+const SPACES: Record<RoomName, Space> = {
+  hallway: "hall",
+  "back hall": "hall",
+  passage: "hall",
+  study: "soft",
+  "living room": "soft",
+  bedroom: "soft",
+  kitchen: "hard",
+  "utility room": "hard",
+  bathroom: "tiled",
+  "dining room": "soft",
+  "spare room": "soft",
+  "sewing room": "soft",
+};
+
+/** Something the player can use with E. */
+export interface Interactable {
+  readonly mesh: AbstractMesh;
+  label(): string;
+  interact(): void;
+}
+
+/** Everything the player and the ghost share. */
+export class World {
+  player!: Player;
+  heart!: Heart;
+  hold!: Hold;
+  habits!: Habits;
+  claim!: Claim;
+  doors: Door[] = [];
+  windows: HouseWindow[] = [];
+  switches: LightSwitch[] = [];
+  items: Item[] = [];
+  hides: HideSpot[] = [];
+  openables: Openable[] = [];
+  taps: Tap[] = [];
+  piano!: Piano;
+  radio!: Radio;
+  frontDoor!: FrontDoor;
+  past!: Past;
+  finds!: Finds;
+  lesson!: Lesson;
+  lost!: LostTime;
+  reading!: Reading;
+  telephone!: Telephone;
+  keepsakes!: Keepsakes;
+  threads!: Threads;
+  recorder!: Recorder;
+  camera!: FlashCamera;
+  calling!: Calling;
+  leading!: Leading;
+  /** Somebody alive in the house, if there's anybody. */
+  child: Child | null = null;
+  /** Player setting: how ready the house is for them. 1 is as designed. */
+  wakefulness = 1;
+  seep!: Seep;
+  statement!: Statement;
+  testimony!: Testimony;
+  log!: Log;
+  walkie!: Walkie;
+  weather!: Weather;
+  movers!: Movers;
+  car!: Car;
+  pictures!: Pictures;
+  guises!: Guises;
+  /** The player wants to be told before the ghost shows itself. */
+  warnsOfScares = false;
+  /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. Above 1 it's also ready again that much sooner. */
+  visibility = 1;
+
+  /** Noise the player causes, loudness 0..1. The ghost listens to this. */
+  readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
+  private lastNoise = { loudness: 0, time: 0 };
+  /** Loud sounds lately, whoever made them. */
+  private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];
+
+  readonly rooms: Room[];
+  private moving: { time: number; obstacles: Required<Obstacle>[] } = { time: -1, obstacles: [] };
+  /** What's covering other sounds at the moment, and where it comes from. */
+  private cover: { time: number; sounds: { at: Vector3; level: number }[] } = { time: -1, sounds: [] };
+
+  constructor(
+    readonly scene: Scene,
+    readonly clock: Clock,
+    readonly audio: GameAudio,
+    readonly house: House,
+    readonly notebook: Notebook,
+  ) {
+    this.rooms = Object.values(house.rooms);
+    const acoustics = new Acoustics(this);
+    audio.onLoud = (at, loudness, seconds) => {
+      const now = clock.time;
+      const sound = { at: at.clone(), loudness, began: now, until: now + seconds };
+      this.loud.push(sound);
+      return () => void (sound.until = Math.min(sound.until, clock.time));
+    };
+    audio.floorAt = (at) => this.floorAt(at);
+    audio.spaceAt = (at) => (this.isIndoors(at) ? SPACES[this.roomAt(at).name] : null);
+    // The radio is built before the player.
+    audio.tracePath = (at) => (this.player ? acoustics.pathFrom(at) : { from: at, distance: 1, loss: 0 });
+  }
+
+  get interactables(): Interactable[] {
+    const windows = this.windows.flatMap((w) => [w, w.curtain]);
+    return [...this.doors, ...windows, ...this.switches, ...this.items, ...this.openables, ...this.taps, this.piano, ...this.hides, this.radio, this.frontDoor];
+  }
+
+  /** Every door that's moving, of a room or a cupboard, as loose things bump into it. */
+  get swinging() {
+    const { time } = this.clock;
+    if (this.moving.time !== time) {
+      const obstacles: Required<Obstacle>[] = [];
+      const add = (thing: { isMoving: boolean; obstacle: Obstacle | null }) => {
+        if (!thing.isMoving) return;
+        const { obstacle } = thing;
+        if (obstacle?.hinge) obstacles.push({ ...obstacle, hinge: obstacle.hinge });
+      };
+      for (const door of this.doors) add(door);
+      add(this.frontDoor);
+      for (const openable of this.openables) add(openable);
+      this.moving = { time, obstacles };
+    }
+    return this.moving.obstacles;
+  }
+
+  roomAt(p: Vector3) {
+    return this.rooms.find((r) => r.contains(p)) ?? this.house.rooms.hallway;
+  }
+
+  private floorAt(p: Vector3): Floor {
+    if (!this.isIndoors(p)) return Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
+    const { floor } = DECOR[this.roomAt(p).name];
+    return floor === "dark planks" ? "planks" : floor;
+  }
+
+  isIndoors(p: Vector3) {
+    return this.rooms.some((r) => r.contains(p));
+  }
+
+  /** The player would notice something this loud here, over whatever else they're hearing. 1 is ordinary. */
+  canHear(at: Vector3, loudness: number, thin: boolean) {
+    return loudness * this.carries(at, thin) > NOTICEABLE + DROWNED_OUT * this.dinExcept(at);
+  }
+
+  /** How much everything else covers a sound: 0.5 is running, or a radio next to the player. */
+  get din() {
+    return this.dinExcept(null);
+  }
+
+  /** Leaving out whatever comes from this very place, since a sound doesn't cover itself. */
+  private dinExcept(at: Vector3 | null) {
+    const now = this.clock.time;
+    if (this.cover.time !== now) this.cover = { time: now, sounds: this.covering(now) };
+    let most = Math.max(this.ownNoise, this.weather.din, HEART_DIN * this.heart.intensity);
+    for (const s of this.cover.sounds) if (!at || Vector3.DistanceSquared(s.at, at) > SAME_PLACE ** 2) most = Math.max(most, s.level);
+    return most;
+  }
+
+  private covering(now: number) {
+    this.loud = this.loud.filter((s) => now < s.until + 5 * LOUD_FADES);
+    // Not what began just now, which may be the very sound in question.
+    const sounds = this.loud
+      .filter((s) => s.began < now)
+      .map((s) => ({ at: s.at, level: s.loudness * this.carries(s.at) * Math.exp(-Math.max(0, now - s.until) / LOUD_FADES) }));
+    for (const w of this.windows) if (w.isOpen) sounds.push({ at: w.center, level: DRAFT_DIN * this.carries(w.center) });
+    for (const t of this.taps) if (t.isRunning) sounds.push({ at: t.at, level: WATER_DIN * this.carries(t.at) });
+    if (this.radio.on) sounds.push({ at: this.radio.mesh.position, level: RADIO_DIN * this.carries(this.radio.mesh.position, true) });
+    return sounds;
+  }
+
+  private get ownNoise() {
+    const { loudness, time } = this.lastNoise;
+    return loudness * Math.exp(-(this.clock.time - time) / DIN_FADES);
+  }
+
+  /** 0..1, how well a sound made here reaches the player. Thin ones hardly get through a wall or a shut door. */
+  private carries(at: Vector3, thin = false) {
+    const { distance, loss } = this.audio.tracePath(at);
+    const muffled = thin ? THIN_LOSS * Math.max(0, loss - THIN_FROM) : 0;
+    return Math.exp(-0.45 * loss - muffled) * Math.min(1, 2 / distance);
+  }
+
+  /** The player has used a room's switch since then, so it's as they want it. */
+  hasSwitched(room: Room, since: number) {
+    const lamp = this.switches.find((s) => s.room === room);
+    return lamp !== undefined && this.player.hasUsed(lamp, since);
+  }
+
+  makeNoise(at: Vector3, loudness: number) {
+    const here = loudness * this.carries(at);
+    if (here > this.ownNoise) this.lastNoise = { loudness: here, time: this.clock.time };
+    this.onNoise.notifyObservers({ at: at.clone(), loudness });
+  }
+}

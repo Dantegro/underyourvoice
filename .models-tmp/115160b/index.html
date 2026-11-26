@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Under Your Voice</title>
+    <meta name="description" content="A first-person horror game. Find out who it was, what happened to them, and in which room. Sign for nothing you didn't say." />
+    <meta name="author" content="Dantegro" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060503'/%3E%3Cpath d='M2 17h8l2-3 3 10 4-19 3 14 2-2h6' fill='none' stroke='%23b4432f' stroke-width='2'/%3E%3C/svg%3E" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      /* What's on a radio's screen: a warm green, and a little glow. Told apart by how bright it is, not only by its colour. */
+      :root { --text: 1; --set: #c3c987; --lit: 0 0 7px #a8b83a59; --said: "Lucida Console", Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+      body.playing { cursor: none; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; }
+      #menu {
+        --bone: #e3d3ae; --dim: #b59f74; --faint: #8d7a56;
+        position: fixed; inset: 0; z-index: 10; color: var(--dim); font: 15px/1.55 ui-monospace, Consolas, Menlo, monospace; pointer-events: none;
+        background: #000b;
+      }
+      #menu.title { background: linear-gradient(90deg, #000e 0%, #000a 36%, #0001 64%, #0002 100%); }
+      #menu .front {
+        position: absolute; left: clamp(24px, 8vw, 150px); top: 0; bottom: 0; width: min(520px, calc(100vw - 48px));
+        display: flex; flex-direction: column; justify-content: center;
+      }
+      #menu h1 { margin: 0; color: var(--bone); font-family: Georgia, "Times New Roman", serif; font-weight: normal; filter: url(#worn); }
+      #menu h1 .over { display: block; margin-left: 6px; font-size: clamp(17px, 1.9vw, 25px); font-style: italic; letter-spacing: 0.06em; color: #b3aa94; }
+      #menu h1 .voice { display: block; font-size: clamp(64px, 10vw, 138px); line-height: 0.98; letter-spacing: 0.08em; text-transform: uppercase; }
+      #trace { display: block; width: 100%; height: 74px; margin-top: 2px; }
+      /* What's under it. */
+      #below {
+        --beat: 0; height: clamp(34px, 5vw, 68px); margin-top: -20px; overflow: hidden; color: #b4432f; font: clamp(64px, 10vw, 138px)/0.98 Georgia, "Times New Roman", serif;
+        letter-spacing: 0.08em; text-transform: uppercase; filter: blur(1.6px); opacity: calc(0.05 + 0.75 * var(--beat));
+        -webkit-mask-image: linear-gradient(#000, #0000); mask-image: linear-gradient(#000, #0000);
+      }
+      #below span { display: block; transform: scaleY(-1); }
+      #below.slip { opacity: 0.75; filter: none; }
+      #menu:not(.title) :is(h1, #below, #file) { display: none; }
+      #heading { margin: 0; color: var(--bone); font: 30px Georgia, "Times New Roman", serif; letter-spacing: 0.03em; }
+      #menu.title #heading { display: none; }
+      #choices { display: flex; flex-direction: column; align-items: flex-start; margin-top: 26px; }
+      #menu button, #menu select { font: inherit; color: inherit; background: none; border: 0; pointer-events: auto; cursor: pointer; }
+      #choices button { position: relative; padding: 7px 18px 7px 0; font: 21px Georgia, "Times New Roman", serif; letter-spacing: 0.03em; text-align: left; transition: color 0.2s, padding 0.25s; }
+      #choices button::before { content: ""; position: absolute; left: 0; top: 50%; width: 0; height: 1px; background: #b4432f; transition: width 0.25s; }
+      #choices button:is(:hover, :focus-visible) { color: var(--bone); padding-left: 34px; outline: none; }
+      #choices button:is(:hover, :focus-visible)::before { width: 22px; }
+      #menu.title [data-open="leave"], #menu:not(.title) :is([data-open="record"], [data-open="credits"]) { display: none; }
+      #file { margin: 34px 0 0; max-width: 46ch; min-height: 3.2em; font-size: 13px; color: var(--faint); }
+      #file span { display: block; }
+      #file span + span { margin-top: 4px; color: #b08a76; }
+
+      #trouble { margin: 10px 0 0; max-width: 46ch; color: #d9a441; }
+      #trouble:empty { display: none; }
+      #menu .panel {
+        position: absolute; right: clamp(16px, 6vw, 110px); top: 50%; transform: translateY(-50%); width: min(470px, calc(100vw - 32px)); max-height: 88vh; overflow: auto;
+        box-sizing: border-box; padding: 24px 28px 20px; background: #090807ee; border: 1px solid #2b2822; pointer-events: auto; scrollbar-color: #3a352c #0000; animation: panel 0.25s;
+      }
+      @keyframes panel { from { opacity: 0; margin-right: -14px; } }
+      #menu .panel h2 { margin: 0 0 12px; color: var(--bone); font: 24px Georgia, "Times New Roman", serif; }
+      #menu .panel h3 { margin: 20px 0 4px; padding-bottom: 4px; border-bottom: 1px solid #221f1a; color: var(--faint); font: inherit; font-size: 13px; }
+      #menu .panel label { display: grid; grid-template-columns: 1fr 150px 52px; align-items: center; gap: 12px; min-height: 34px; cursor: pointer; }
+      #menu .panel label:hover { color: var(--bone); }
+      #menu .panel small { display: block; color: var(--faint); font-size: 12px; line-height: 1.35; }
+      #menu output { text-align: right; color: var(--faint); font-size: 13px; }
+      #menu label.check { grid-template-columns: 1fr auto; padding: 4px 0; }
+      #menu select { grid-column: 2 / -1; padding: 4px 8px; background: #141210; border: 1px solid #2b2822; }
+      #menu input[type="range"] { width: 100%; height: 22px; margin: 0; background: none; appearance: none; cursor: pointer; }
+      #menu input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: #57503f; }
+      #menu input[type="range"]::-moz-range-track { height: 1px; background: #57503f; }
+      #menu input[type="range"]::-webkit-slider-thumb { appearance: none; width: 5px; height: 17px; margin-top: -8px; background: var(--bone); }
+      #menu input[type="range"]::-moz-range-thumb { width: 5px; height: 17px; border: 0; border-radius: 0; background: var(--bone); }
+      #menu input[type="checkbox"] { appearance: none; width: 17px; height: 17px; margin: 0; border: 1px solid #57503f; cursor: pointer; }
+      #menu input[type="checkbox"]:checked { background: var(--bone); box-shadow: inset 0 0 0 3px #090807; }
+      #menu .panel :is(input, select, button):focus-visible { outline: 1px solid #b4432f; outline-offset: 3px; }
+      #menu .panel .row { display: flex; gap: 22px; margin-top: 20px; }
+      #menu .panel .row button { padding: 6px 0; border-bottom: 1px solid #0000; }
+      #menu .panel .row button:hover { color: var(--bone); border-color: #b4432f; }
+      #menu .panel a { color: var(--bone); text-underline-offset: 3px; }
+      #menu .by { font: 20px Georgia, "Times New Roman", serif; color: var(--bone); }
+      #menu .by b { font-weight: normal; letter-spacing: 0.06em; }
+      #menu dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 20px; margin: 0; }
+      #menu dt { color: var(--bone); }
+      #menu dd { margin: 0; }
+
+      /* Black until it's loaded and they've pressed something, which browsers want before any sound. */
+      #gate { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #000; pointer-events: auto; transition: opacity 2.6s 0.4s, visibility 0s 3s; }
+      #gate p { margin: 0; }
+      #gate .first { color: var(--bone); font: italic 21px Georgia, "Times New Roman", serif; }
+      #gate .small { margin-top: 12px; color: var(--faint); font-size: 14px; }
+      #cue { margin-top: 22px !important; color: var(--faint); font-size: 13px; animation: cue 2.4s infinite; }
+      @keyframes cue { 50% { opacity: 0.35; } }
+      #menu.opened.ready #gate { opacity: 0; visibility: hidden; pointer-events: none; }
+      #menu.opened.ready #gate p { opacity: 0; animation: none; transition: opacity 0.4s; }
+      #menu.quick #gate .first { visibility: hidden; }
+      #menu.title :where(h1, #trace, #below, #choices, #file) { animation: rise 1.6s both paused; }
+      #menu.title.opened.ready :is(h1, #trace, #below, #choices, #file) { animation-play-state: running; }
+      #menu.title h1 { animation-delay: 2.4s; }
+      #menu.title :is(#trace, #below) { animation-delay: 1.6s; animation-name: rise-in-place; }
+      #menu.title #choices { animation-delay: 3.8s; }
+      #menu.title #file { animation-delay: 4.6s; }
+      #menu.title.quick :is(h1, #trace, #below, #choices, #file) { animation-delay: 0.3s; }
+      #menu.title.quick #gate { transition-duration: 1s, 0s; }
+      @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+      @keyframes rise-in-place { from { opacity: 0; } }
+      /* What's in front of their eyes while they hide. It stays put as they turn. */
+      #hide { --turn: 0; --tip: 0; --air: 1; position: fixed; inset: -20%; pointer-events: none; opacity: 0; }
+      #hide::after { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side, #0000 20%, #000 75%); opacity: calc(0.9 - 0.9 * var(--air)); }
+      #hide[data-kind="wardrobe"] {
+        background: linear-gradient(90deg, #000 0 32%, #0000 32.5% 48.9%, #000 49.2% 50.8%, #0000 51.1% 67.5%, #000 68% 100%), repeating-linear-gradient(#000 0 3.4vh, #0000 4.2vh 7vh, #000 7.8vh 8.4vh);
+        transform: translate(calc(var(--turn) * -38vw), calc(var(--tip) * -60vh)); filter: blur(2px);
+      }
+      #hide[data-kind="wardrobe"], #hide[data-kind="coats"] { left: -60%; right: -60%; }
+      #hide[data-kind="bed"] { background: linear-gradient(#000 24%, #000c 34%, #0000 42%, #0000 66%, #000a 80%); transform: translateY(calc(var(--tip) * -60vh)); }
+      #hide[data-kind="coats"] {
+        background: radial-gradient(11% 75% at 33% 62%, #000 70%, #0000 100%), radial-gradient(9% 80% at 70% 55%, #000 72%, #0000 100%), linear-gradient(90deg, #000 22%, #0000 30%, #0000 72%, #000 80%);
+        transform: translateX(calc(var(--turn) * -20vw)); filter: blur(5px);
+      }
+      /* They're in: the picture comes up out of black. */
+      #veil { position: fixed; inset: 0; z-index: 9; background: #000; pointer-events: none; opacity: 0; }
+      #veil.lift { animation: lift 2.2s; }
+      @keyframes lift { from, 25% { opacity: 1; } }
+      @media (max-width: 1020px) { #menu:not([data-panel=""]) .front { visibility: hidden; } #menu .panel { right: 50%; transform: translate(50%, -50%); } }
+      @media (max-height: 640px) { #file { display: none; } #menu h1 .voice, #below { font-size: 72px; } }
+      @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } #cue { animation: none; } }
+      #prompt {
+        position: fixed; left: 0; right: 0; bottom: calc(30% + (var(--text) - 1) * 14vh); text-align: center;
+        color: var(--set); font: calc(15px * var(--text)) var(--said); text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
+      }
+      #debug {
+        position: fixed; left: 12px; top: 12px; margin: 0;
+        color: #7f7; font: 13px/1.4 monospace; pointer-events: none;
+      }
+      #note {
+        position: fixed; left: 24px; bottom: 24px; margin: 0;
+        color: #c9a67c; font: italic calc(15px * var(--text)) Georgia, serif; text-shadow: 0 1px 3px #000; pointer-events: none;
+        opacity: 0; transition: opacity 0.6s;
+      }
+      #note.show { opacity: 1; }
+      #note time { margin-right: 10px; color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
+      #walkie, #ask {
+        position: fixed; right: 24px; bottom: 24px; margin: 0; max-width: min(calc(360px * var(--text)), 45vw); max-height: calc(100vh - 80px); overflow: hidden; white-space: pre-wrap;
+        padding: 12px 16px; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 3px), #0c0e07d9; border: 1px solid #4c5230;
+        color: var(--set); font: calc(15px * var(--text))/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
+      }
+      #comms {
+        position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); margin: 0; max-width: calc(640px * var(--text)); width: 64%;
+        text-align: center; text-wrap: balance; color: #dad6c2; font: calc(15px * var(--text))/1.6 var(--said); text-shadow: 0 0 6px #dad6c233, 0 1px 3px #000, 0 0 14px #000c; pointer-events: none;
+        opacity: 0; transition: opacity 0.4s;
+      }
+      #comms.show { opacity: 1; }
+      #comms b { margin-right: 0.7em; color: #d6d694; font-weight: normal; text-shadow: 0 0 8px #a8b83a99, 0 1px 3px #000; }
+      /* Only lift the message when the walkie panel would sit under it. */
+      @media (max-width: 1460px) { body:has(:is(#walkie, #ask):not([hidden])) #comms { left: 24px; right: calc(min(360px * var(--text), 45vw) + 48px); width: auto; max-width: none; transform: none; } }
+      /* Hide what's on screen in play while the menu is up. */
+      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #ask, #reel, #read, #case, #hint) { visibility: hidden; }
+      #room {
+        position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
+        color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 1px 3px #000; pointer-events: none;
+        opacity: 0; transition: opacity 0.8s;
+      }
+      #room.show { opacity: 1; }
+      #warning {
+        position: fixed; left: 0; right: 0; top: 5%; margin: 0; text-align: center;
+        color: #d9a441; font: 20px monospace; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+      }
+      #warning.show { opacity: 1; }
+      /* Something held up to read. The house goes on behind it. */
+      #read { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(#0009 30%, #000c); pointer-events: none; animation: held 0.35s; }
+      #read canvas { width: auto; height: min(74vh, 720px); filter: brightness(0.82) sepia(0.15); box-shadow: 0 18px 60px #000; transform: rotate(-1.1deg); }
+      body:has(#read:not([hidden])) #prompt { bottom: 5%; }
+      body:has(#read:not([hidden])) :is(#room, #hint) { visibility: hidden; }
+      body:has(#read:not([hidden])) #comms { bottom: 9%; padding: 6px 16px; background: #0a0a08d0; box-sizing: border-box; }
+      @keyframes held { from { opacity: 0; transform: translateY(40px); } }
+      #case {
+        position: fixed; left: 24px; top: 50%; transform: translateY(-50%); width: min(430px, calc(100vw - 48px)); max-height: 82vh; overflow: hidden; box-sizing: border-box;
+        padding: 20px 24px; background: #0c0a07ec; border: 1px solid #38301f; color: #b59f74; font: calc(14px * var(--text))/1.45 Georgia, serif; pointer-events: none; animation: held 0.25s;
+      }
+      #case.full { width: min(860px, calc(100vw - 48px)); columns: 2; column-gap: 28px; }
+      #case.full :is(p, .piece) { break-inside: avoid; }
+      #case h2 { margin: 0 0 4px; color: #e3d3ae; font: 22px Georgia, serif; }
+      #case h3 { margin: 14px 0 4px; color: #8d7a56; font: 12px monospace; }
+      #case p { margin: 5px 0; }
+      #case .goal { color: #8d7a56; font-style: italic; margin-bottom: 12px; }
+      #case .piece { display: flex; justify-content: space-between; gap: 18px; padding: 5px 0; border-top: 1px solid #241e13; }
+      #case .piece b { font-weight: normal; color: #6f6046; font-style: italic; text-align: right; }
+      #case .piece b.known { color: #e3d3ae; font-style: normal; }
+      #case .told { color: #93a05a; font: calc(12px * var(--text))/1.4 monospace; }
+      #case .wrong { color: #9c3a28; font-family: "Segoe Print", "Bradley Hand", cursive; }
+      #case .keys { margin-top: 14px; color: var(--set); font: 13px monospace; }
+      #reel {
+        position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); margin: 0; padding: 6px 14px; max-width: 70vw; background: #0c0e07b0; color: #d6d694;
+        font: italic calc(17px * var(--text)) Georgia, serif; text-shadow: 0 1px 4px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+      }
+      #reel.show { opacity: 1; }
+      #reel time { color: #93a05a; font: calc(13px * var(--text)) monospace; text-shadow: var(--lit); }
+      #reel span:not(:empty) { margin-left: 12px; }
+      #hint {
+        position: fixed; right: 24px; top: 24px; margin: 0; max-width: 60vw; color: var(--set);
+        font: calc(13px * var(--text)) var(--said); text-shadow: var(--lit), 0 1px 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.9s;
+      }
+      #hint.show { opacity: 1; }
+      #under { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+      #comms { z-index: 2; }
+      #panel-record .list a { display: block; padding: 9px 0; border-top: 1px solid #221f1a; color: inherit; text-decoration: none; }
+      #panel-record .list a:is(:hover, :focus-visible) { color: var(--bone); }
+      #panel-record .list :is(b, span) { display: block; }
+      #panel-record .list b { font: 17px Georgia, serif; color: var(--bone); }
+      #panel-record .list a:is(.taken, .signed, .wrong, .left, .followed) b { color: #b4432f; }
+      #menu dt button { padding: 0 8px; border: 1px solid #38301f; color: var(--bone); }
+      #menu dt button:hover { border-color: #b4432f; }
+      #report {
+        position: fixed; inset: 0; overflow: auto; scrollbar-width: none; padding: 8vh 24px; box-sizing: border-box;
+        background: radial-gradient(#15110a, #060503 75%); color: #c6b48e; font: calc(16px * var(--text))/1.6 Georgia, serif;
+      }
+      #report > div { position: relative; }
+      #report > div > * { animation: rise 1s both; animation-delay: calc(0.4s + 0.35s * var(--n, 0)); }
+      #report .stamp {
+        position: absolute; right: -20px; top: -18px; padding: 6px 16px; border: 3px solid #93a05a; color: #93a05a; font: bold 24px "Courier New", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+        rotate: 6deg; opacity: 0.8; animation: stamp 0.35s 1.6s both !important;
+      }
+      #report:is([data-ending="signed"], [data-ending="taken"], [data-ending="wrong"], [data-ending="left"], [data-ending="followed"]) .stamp { border-color: #b4432f; color: #b4432f; }
+      @keyframes stamp { from { opacity: 0; scale: 2.4; } }
+      #report .last { color: #e3d3ae; font-size: 1.15em; font-style: italic; }
+      #report nav { display: flex; gap: 14px; }
+      #report button:is(:hover, :focus-visible) { border-color: #b4432f; color: #e3d3ae; outline: none; }
+      #report > div { max-width: 560px; margin: 0 auto; }
+      #report h1 { font-weight: normal; font-size: 26px; margin-bottom: 0; }
+      #report .case { margin-top: 2px; color: #8d7a56; }
+      #report li { list-style: none; }
+      #report ul { padding: 0; }
+      #report s { color: #8a7a5a; }
+      #report em { display: block; padding-left: 64px; color: #dfcda0; }
+      #report time { display: inline-block; width: 64px; color: #93a05a; }
+      #report button {
+        margin-top: 24px; padding: 8px 18px; background: none; color: inherit;
+        border: 1px solid #7a7468; font: inherit; cursor: pointer;
+      }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <script>
+      // Nothing else would say why it never loads.
+      addEventListener("error", () => {
+        const menu = document.getElementById("menu");
+        if (!menu || menu.classList.contains("ready")) return;
+        menu.classList.remove("quick");
+        document.getElementById("cue").textContent = "It can't start. It needs an up-to-date browser with WebGL 2 and hardware acceleration on.";
+      });
+    </script>
+    <div id="hide"></div>
+    <div id="veil"></div>
+    <div id="menu" class="title" data-panel="">
+      <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+        <filter id="worn" x="-5%" y="-10%" width="110%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035 0.6" numOctaves="2" seed="12" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="bent" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.9 0.05" numOctaves="2" seed="4" />
+          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -4 3.6" result="gaps" />
+          <feComposite in="bent" in2="gaps" operator="in" />
+        </filter>
+      </svg>
+      <div class="front">
+        <h1 aria-label="Under Your Voice"><span class="over">Under your</span><span class="voice">Voice</span></h1>
+        <p id="heading"></p>
+        <canvas id="trace" aria-hidden="true"></canvas>
+        <div id="below" aria-hidden="true"><span>Voice</span></div>
+        <nav id="choices">
+          <button id="go">Go in</button>
+          <button data-open="record">Record</button>
+          <button data-open="settings">Settings</button>
+          <button data-open="controls">Controls</button>
+          <button data-open="credits">Credits</button>
+          <button data-open="leave">Leave the house</button>
+        </nav>
+        <p id="trouble" role="status"></p>
+        <p id="file"></p>
+      </div>
+      <section id="panel-settings" class="panel" hidden>
+        <h2>Settings</h2>
+        <h3>Sound and mouse</h3>
+        <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
+        <label>Music <input id="music" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
+        <label class="check"><span>Dispatch out loud <small>An electronic voice, as on the tapes</small></span> <input id="dispatch-voice" type="checkbox" /></label>
+        <label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /> <output></output></label>
+        <h3>Picture</h3>
+        <label>Camera
+          <select id="look">
+            <option value="plain">Flat</option>
+            <option value="natural">Natural</option>
+            <option value="bodycam" selected>Bodycam</option>
+          </select></label>
+        <label>Brightness <input id="bright" type="range" min="0.6" max="2" step="0.05" value="1" /> <output></output></label>
+        <label>Field of view <input id="zoom" type="range" min="0.8" max="1.3" step="0.01" value="1" /> <output></output></label>
+        <label>Quality
+          <select id="quality">
+            <option value="fast">Fast, for laptops</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="best">Best</option>
+          </select></label>
+        <label class="check"><span>Full screen</span> <input id="full-screen" type="checkbox" /></label>
+        <h3>The house</h3>
+        <label>How it takes to you
+          <select id="wakefulness">
+            <option value="0.75">Drowsy</option>
+            <option value="1" selected>Awake</option>
+            <option value="1.35">Wide awake</option>
+          </select></label>
+        <h3>Comfort</h3>
+        <label>Camera movement <input id="motion" type="range" min="0" max="1.5" step="0.05" value="1" /> <output></output></label>
+        <label class="check"><span>Less flashing <small>Lights dim where they'd stutter, and lightning comes once</small></span> <input id="gentle" type="checkbox" /></label>
+        <label class="check"><span>Warn me before jump scares <small>A 3 second countdown, and half as loud</small></span> <input id="warn-scares" type="checkbox" /></label>
+        <div id="dev">
+        <h3>Testing</h3>
+        <label>Phase
+          <select id="stage">
+            <option value="" selected>As it goes</option>
+            <option value="0">0: Could be explained</option>
+            <option value="1">1: Has noticed you</option>
+            <option value="2">2: Working against you</option>
+            <option value="3">3: Has you</option>
+          </select></label>
+        <label>Ghost sightings <input id="visibility" type="range" min="0" max="6" step="0.1" value="1" /> <output></output></label>
+        </div>
+        <div class="row"><button class="back" data-open="">Back</button></div>
+      </section>
+      <section id="panel-controls" class="panel" hidden>
+        <h2>Controls</h2>
+        <dl id="keys"></dl>
+        <dl>
+          <dt>Mouse</dt><dd>Look</dd>
+          <dt>Click</dt><dd>Throw what you're holding</dd>
+          <dt>1 to 9</dt><dd>Choose what to say</dd>
+          <dt>Escape</dt><dd>Pause</dd>
+        </dl>
+        <p><small>Click a key to change it.</small></p>
+        <div class="row"><button class="back" data-open="">Back</button><button id="reset-keys">Put them all back</button></div>
+      </section>
+      <section id="panel-record" class="panel" hidden>
+        <h2>Record</h2>
+        <div id="record" class="list"></div>
+        <div class="row"><button class="back" data-open="">Back</button><button id="forget">Forget all of it</button></div>
+      </section>
+      <section id="panel-credits" class="panel" hidden>
+        <h2>Credits</h2>
+        <p class="by">A game by <b>Dantegro</b></p>
+        <p>Design, writing, code, art, sound and music.</p>
+        <p>Nothing in the house was photographed or recorded. All of it is made while it loads.</p>
+        <p>Drawn with <a href="https://www.babylonjs.com" target="_blank" rel="noopener">Babylon.js</a>. <a href="./licenses.txt" target="_blank" rel="noopener">Licenses</a></p>
+        <p><small>&copy; 2026 Dantegro. All rights reserved.</small></p>
+        <p><small>The house, and everybody who ever had it, are made up.</small></p>
+        <div class="row"><button class="back" data-open="">Back</button></div>
+      </section>
+      <section id="panel-leave" class="panel" hidden>
+        <h2>Leave the house</h2>
+        <p>This visit ends here, and nothing from it is filed. To sign a statement, walk out by the front door.</p>
+        <div class="row"><button class="back" data-open="">Stay</button><button id="leave">Leave</button></div>
+      </section>
+      <div id="gate"><p class="first">Wear headphones.</p><p class="first small">It has flashing lights and sudden sounds. Settings has gentler ones.</p><p id="cue">Loading</p></div>
+    </div>
+    <div id="read" hidden><canvas></canvas></div>
+    <div id="case" hidden></div>
+    <div id="under"></div>
+    <p id="reel"></p>
+    <p id="hint"></p>
+    <div id="prompt" hidden>[E]</div>
+    <pre id="debug" hidden></pre>
+    <p id="note"></p>
+    <p id="comms"></p>
+    <p id="room"></p>
+    <p id="warning"></p>
+    <pre id="walkie" hidden></pre>
+    <pre id="ask" hidden></pre>
+    <div id="report" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

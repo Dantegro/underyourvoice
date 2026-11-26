@@ -1,0 +1,270 @@
+import { MeshBuilder, Vector3, type AbstractMesh, type UniversalCamera } from "./babylon";
+import { controls } from "./controls";
+import type { Room } from "./house";
+import type { Interactable, World } from "./world";
+
+export type HideKind = "wardrobe" | "bed" | "coats";
+
+/** Where they are while they're in it, and what they can see from there. */
+interface Place {
+  room: "bedroom" | "hallway";
+  /** Of the box that stands in for it, if it has one of its own. */
+  solid?: string;
+  /** Their eyes, and which way they look out. */
+  eye: [number, number, number];
+  heading: number;
+  /** How far they can turn and look up and down, in radians. */
+  turn: number;
+  up: number;
+  down: number;
+  /** Where the ghost stands to see whether anyone's in it. */
+  front: [number, number];
+  /** The share of a look at them, with a lamp on, that gets through. */
+  shows: number;
+  /** As in "Hide in the wardrobe". */
+  where: string;
+}
+
+const PLACES: Record<HideKind, Place> = {
+  wardrobe: { room: "bedroom", solid: "wardrobe", eye: [-6.96, 1.5, 5.175], heading: Math.PI / 2, turn: 0.5, up: 0.25, down: 0.3, front: [-6.2, 5.35], shows: 0.07, where: "in the wardrobe" },
+  bed: { room: "bedroom", solid: "bed", eye: [-7.72, 0.15, 7.4], heading: Math.PI / 2, turn: 0.95, up: 0.1, down: 0.12, front: [-6.85, 7.4], shows: 0.1, where: "under the bed" },
+  coats: { room: "hallway", eye: [-0.7, 1.5, 3.42], heading: Math.PI / 2, turn: 1.15, up: 0.35, down: 0.4, front: [0.1, 3.5], shows: 0.22, where: "among the coats" },
+};
+
+/** Seconds to get in or out. */
+const GETS_IN = 0.6;
+/** Seconds in it for it to count as having hidden there. */
+const COUNTS_AFTER = 4;
+
+/** Seconds they can hold their breath, calm and in a full fright, and to get it back. */
+const AIR = [15, 6];
+const AIR_BACK = 5;
+/** Below this much they have to catch it when they let go, and this is how loud that is, and running out. */
+const SHORT = 0.45;
+const CATCHES = 0.14;
+const GASPS = 0.3;
+/** Seconds after running out before they can hold it again. */
+const WINDED_FOR = 2.6;
+/** How hard holding it makes the heart go, at the end. */
+const STRAINS = 0.46;
+const STRAINS_BELOW = 0.6;
+/** Seconds between one breath and the next, calm and in a full fright, and how loud each is. */
+const BREATH = [3.6, 1.5];
+const QUIETEST = 0.22;
+
+const lerp = ([calm, scared]: number[], t: number) => calm + (scared - calm) * t;
+
+/** Something in the house that somebody could get into, behind or under. */
+export class HideSpot implements Interactable {
+  readonly room: Room;
+  readonly eye: Vector3;
+  readonly front: Vector3;
+  /** Times they've hidden here that the ghost knows of. */
+  known = 0;
+  /** There's something in it already. Set by the ghost, which then does what it does. */
+  isTaken = () => false;
+
+  constructor(
+    private world: World,
+    readonly kind: HideKind,
+    readonly mesh: AbstractMesh,
+  ) {
+    const { room, eye, front } = PLACES[kind];
+    this.room = world.house.rooms[room];
+    this.eye = new Vector3(...eye);
+    this.front = new Vector3(front[0], 0, front[1]);
+  }
+
+  get place() {
+    return PLACES[this.kind];
+  }
+
+  label() {
+    return `Hide ${this.place.where}`;
+  }
+
+  interact() {
+    if (!this.isTaken()) this.world.player.hide(this);
+  }
+}
+
+/** Before the player, who needs to be able to aim at them. */
+export function buildHides(world: World) {
+  const { scene, house } = world;
+  for (const kind of Object.keys(PLACES) as HideKind[]) {
+    const { solid, eye } = PLACES[kind];
+    let mesh: AbstractMesh | undefined = house.solids.find((m) => m.name === solid);
+    if (!mesh) {
+      // Only to aim at: it's in nobody's way, and nothing's hidden by it.
+      mesh = MeshBuilder.CreateBox("hide", { width: 0.28, height: 1, depth: 1.1 }, scene);
+      mesh.position.set(eye[0] - 0.16, 1.15, eye[2]);
+      mesh.visibility = 0;
+      // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
+      mesh.computeWorldMatrix(true);
+    }
+    world.hides.push(new HideSpot(world, kind, mesh));
+  }
+}
+
+/** The player, in one of them. Silent and still, until they can't be. */
+export class Hiding {
+  age = 0;
+  /** 0..1, what's left of the breath they're holding. */
+  air = 1;
+  isHolding = false;
+  private winded = 0;
+  private nextBreath = 0.8;
+  private inward = true;
+  private leavingFor: number | null = null;
+  private readonly from: Vector3;
+  private hasGotIn = false;
+  private readonly fromYaw: number;
+  private readonly fromPitch: number;
+  private readonly element = document.getElementById("hide")!;
+
+  constructor(
+    private world: World,
+    readonly spot: HideSpot,
+    private camera: UniversalCamera,
+  ) {
+    this.from = camera.position.clone();
+    const { x, y } = camera.rotation;
+    this.fromPitch = x;
+    // The shorter way round.
+    const off = y - spot.place.heading;
+    this.fromYaw = spot.place.heading + Math.atan2(Math.sin(off), Math.cos(off));
+    camera.checkCollisions = camera.applyGravity = false;
+    this.element.dataset.kind = spot.kind;
+    world.audio.hideIn(spot.kind);
+    this.rustle();
+  }
+
+  /** In it, and not still getting in. */
+  get isIn() {
+    return this.age >= GETS_IN && this.leavingFor === null;
+  }
+
+  get prompt() {
+    if (!this.isIn) return "";
+    const { walkie } = this.world;
+    const keys = [`[${controls.label("use")}] Get out`];
+    if (!this.isHolding) keys.push(`[${controls.label("breath")}] Hold your breath`);
+    if (walkie.canSwitchPower) keys.push(`[${controls.label("power")}] Radio ${walkie.isOff ? "on" : "off"}`);
+    return keys.join("   ");
+  }
+
+  /** 0..1, how loudly they're breathing. */
+  get breath() {
+    if (this.isHolding) return 0;
+    return this.winded > 0 ? 1 : QUIETEST + (1 - QUIETEST) * this.world.heart.nerves;
+  }
+
+  /** How hard holding it is on them. */
+  get strain() {
+    return this.isHolding ? STRAINS * Math.max(0, 1 - this.air / STRAINS_BELOW) : 0;
+  }
+
+  /** Back out to where they were. */
+  leave() {
+    if (this.leavingFor !== null) return;
+    this.letGo();
+    this.count();
+    // From wherever they've got to.
+    this.leavingFor = Math.max(0, GETS_IN - this.age);
+    this.world.audio.hideIn(null);
+    this.rustle();
+  }
+
+  holdBreath() {
+    if (this.isIn && this.winded <= 0) this.isHolding = true;
+  }
+
+  /** `quietly` is when it's only the game being paused. */
+  letGo(quietly = false) {
+    if (!this.isHolding) return;
+    this.isHolding = false;
+    if (this.air < SHORT && !quietly) this.gasp(CATCHES);
+  }
+
+  /** At once, however far they've got. */
+  stop() {
+    const { camera } = this;
+    camera.position.copyFrom(this.from);
+    camera.checkCollisions = camera.applyGravity = true;
+    this.element.style.opacity = "0";
+    this.world.audio.hideIn(null);
+  }
+
+  /** False once they're out again. */
+  update(dt: number) {
+    this.age += dt;
+    this.updateBreath(dt);
+    if (this.leavingFor !== null) this.leavingFor += dt;
+    const t = Math.min(1, this.leavingFor === null ? this.age / GETS_IN : 1 - this.leavingFor / GETS_IN);
+    if (t <= 0) {
+      this.stop();
+      return false;
+    }
+    const eased = t * t * (3 - 2 * t);
+    const { camera, spot } = this;
+    const { heading, turn, up, down } = spot.place;
+    Vector3.LerpToRef(this.from, spot.eye, eased, camera.position);
+    if (this.leavingFor === null && t < 1) {
+      camera.rotation.y = this.fromYaw + (heading - this.fromYaw) * eased;
+      camera.rotation.x = this.fromPitch * (1 - eased);
+    } else if (this.hasGotIn || t >= 1) {
+      this.hasGotIn = true;
+      camera.rotation.y = Math.min(heading + turn, Math.max(heading - turn, camera.rotation.y));
+      camera.rotation.x = Math.min(down, Math.max(-up, camera.rotation.x));
+    }
+    // What's in front of their eyes, which doesn't turn with them.
+    const { style } = this.element;
+    style.opacity = String(Math.max(0, eased * 2 - 1));
+    style.setProperty("--turn", (camera.rotation.y - heading).toFixed(3));
+    style.setProperty("--tip", camera.rotation.x.toFixed(3));
+    style.setProperty("--air", (this.isHolding ? this.air : 1).toFixed(2));
+    return true;
+  }
+
+  private updateBreath(dt: number) {
+    const { audio, heart } = this.world;
+    const fear = heart.nerves;
+    this.winded = Math.max(0, this.winded - dt);
+    if (this.isHolding) {
+      this.air -= dt / lerp(AIR, fear);
+      if (this.air > 0) return;
+      this.air = 0;
+      this.isHolding = false;
+      this.winded = WINDED_FOR;
+      this.gasp(GASPS);
+      return;
+    }
+    this.air = Math.min(1, this.air + dt / AIR_BACK);
+    this.nextBreath -= dt;
+    if (!this.isIn || this.nextBreath > 0) return;
+    audio.ownBreath(this.breath, this.inward);
+    this.inward = !this.inward;
+    this.nextBreath = (this.winded > 0 ? 0.7 : lerp(BREATH, fear) / 2) * (0.9 + 0.2 * Math.random());
+  }
+
+  private gasp(loudness: number) {
+    const { audio, player } = this.world;
+    audio.gasp(loudness / GASPS);
+    this.world.makeNoise(player.position, loudness);
+    this.nextBreath = 0.6;
+    this.inward = false;
+  }
+
+  /** It knows they hide here, if it was near enough to. Only from the next time, or the first would be no good. */
+  private count() {
+    if (this.age >= COUNTS_AFTER) this.world.habits.hid(this.spot);
+  }
+
+  private rustle() {
+    const { audio } = this.world;
+    const { kind, eye } = this.spot;
+    if (kind === "wardrobe") audio.groan(eye);
+    else audio.swish(eye);
+    this.world.makeNoise(this.from, kind === "wardrobe" ? 0.18 : 0.1);
+  }
+}

@@ -71,7 +71,7 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   // Lost with everything else on the graphics card.
   scene.getEngine().onContextRestoredObservable.add(() => drawn.clear());
   let next = 0;
-  let sawBefore = 0;
+  let sawBefore = new Set(sight.seen);
   const hasMoved = (m: AbstractMesh) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
@@ -79,8 +79,12 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
     const eye = scene.activeCamera?.globalPosition;
     const isNear = (m: AbstractMesh) => !!eye && Vector3.Distance(eye, m.getBoundingInfo().boundingSphere.centerWorld) < MOON_NEAR;
     // At once for a room that has just come into view, since what's in it may have moved out of sight.
-    if (now < next && sight.seen.size <= sawBefore && !movable.some((m) => hasMoved(m) && isNear(m))) return;
-    sawBefore = sight.seen.size;
+    const sawNew = () => {
+      for (const room of sight.seen) if (!sawBefore.has(room)) return true;
+      return false;
+    };
+    if (now < next && !sawNew() && !movable.some((m) => hasMoved(m) && isNear(m))) return;
+    sawBefore = new Set(sight.seen);
     next = now + MOON_EVERY;
     // Only for what may be seen to have moved: the swing outside moves in any wind.
     if (!movable.some(hasMoved)) return;
