@@ -23,6 +23,7 @@ It still has to be a game: something happens often enough, the player has things
 - [sightings.md](sightings.md): how the ghost looks and when it's seen, and how aware of them it is
 - [log.md](log.md): the log, calls in their voice, carried over, leaving as them, why a heart
 - [walkie.md](walkie.md): the walkie-talkie and dispatch
+- [partner.md](partner.md): the second officer, mostly outside (planned)
 - [sound.md](sound.md): sound, voices, music
 - [details.md](details.md): small things for whoever notices
 - [looks.md](looks.md): how fear shows, what it's made to look like, how it's seen, the menu

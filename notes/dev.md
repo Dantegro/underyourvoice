@@ -10,7 +10,7 @@ Ghost sightings go to 600%, a setting for testing. Players always have them at 1
 
 ### For testing only
 
-The phase, ghost sightings and the overlay (G) only show in dev, or with `?dev`. What gave the visit away in the menu went, since the overlay says it.
+The phase, ghost sightings and the overlays (G for the ghost's state, H for everything the case was made of, with the ghost's marker always on) only show in dev, or with `?dev`. What gave the visit away in the menu went, since the overlay says it.
 
 ### Case numbers
 

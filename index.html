@@ -129,6 +129,10 @@
         position: fixed; left: 12px; top: 12px; margin: 0;
         color: #7f7; font: 13px/1.4 monospace; pointer-events: none;
       }
+      #details {
+        position: fixed; right: 12px; top: 12px; margin: 0; max-width: 55vw; max-height: calc(100vh - 24px); overflow: hidden; white-space: pre-wrap;
+        color: #7df; font: 12px/1.4 monospace; text-shadow: 0 1px 2px #000; pointer-events: none;
+      }
       #note {
         position: fixed; left: 24px; bottom: 24px; margin: 0;
         color: #c9a67c; font: italic calc(15px * var(--text)) Georgia, serif; text-shadow: 0 1px 3px #000; pointer-events: none;
@@ -282,6 +286,7 @@
         <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
         <label>Music <input id="music" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
         <label class="check"><span>Dispatch out loud <small>An electronic voice, as on the tapes</small></span> <input id="dispatch-voice" type="checkbox" /></label>
+        <label class="check"><span>Natural dispatch voice <small>On trial. A neural voice, fetched the first time (about 330 MB)</small></span> <input id="dispatch-natural" type="checkbox" /></label>
         <label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /> <output></output></label>
         <h3>Picture</h3>
         <label>Camera
@@ -374,6 +379,7 @@
     <p id="hint"></p>
     <div id="prompt" hidden>[E]</div>
     <pre id="debug" hidden></pre>
+    <pre id="details" hidden></pre>
     <p id="note"></p>
     <p id="comms"></p>
     <p id="room"></p>

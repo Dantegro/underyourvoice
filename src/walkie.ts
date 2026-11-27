@@ -1746,6 +1746,16 @@ export class Walkie {
 
   /** `cue` is shown once the words have been said but isn't spoken, and is left off if they're lost. */
   private receive(reply: Reply, cue = "") {
+    const { impostor = false, inHouse = false } = reply;
+    if (this.isOff && !impostor) return;
+    const { audio, clock } = this.world;
+    if (inHouse || reply.speaker || reply.voice || !audio.makesDispatch) return this.receiveNow(reply, cue);
+    // A voice that takes a moment to make: nothing of the call starts before it, and nothing else meanwhile.
+    if (!impostor) this.busyUntil = Math.max(this.busyUntil, this.now + 5);
+    audio.readyToSay(reply.line, impostor ? 0 : DISPATCH_UNEVEN, () => clock.after(0, () => this.receiveNow(reply, cue)));
+  }
+
+  private receiveNow(reply: Reply, cue: string) {
     const { audio, clock, player } = this.world;
     const { impostor = false, inHouse = false } = reply;
     if (this.isOff && !impostor) return;

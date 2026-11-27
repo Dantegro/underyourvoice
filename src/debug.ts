@@ -1,8 +1,12 @@
 import { Color3, MeshBuilder, StandardMaterial } from "./babylon";
+import { caseNumber } from "./caseNumber";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 
-/** Tuning overlay, toggled with G: the ghost's state, and markers visible through walls for it (green) and the child (yellow), if they're in the house. */
+/**
+ * Tuning overlay, toggled with G: the ghost's state, and markers visible through walls for it (green) and the child (yellow), if they're in the house.
+ * H shows everything this case was made of, and keeps the ghost's marker on.
+ */
 export class DebugOverlay {
   private ghostMarker;
   private childMarker;
@@ -11,6 +15,7 @@ export class DebugOverlay {
     private world: World,
     private ghost: Ghost,
     private element: HTMLElement,
+    private details: HTMLElement,
   ) {
     const marker = (color: Color3) => {
       const mat = new StandardMaterial("debug-marker", world.scene);
@@ -27,10 +32,12 @@ export class DebugOverlay {
     this.childMarker = marker(Color3.Yellow());
     window.addEventListener("keydown", (e) => {
       if (e.code === "KeyG" && !e.repeat) this.toggle();
+      if (e.code === "KeyH" && !e.repeat) this.toggleDetails();
     });
   }
 
   update() {
+    if (!this.details.hidden) this.showDetails();
     if (this.element.hidden) return;
     const g = this.ghost;
     const { child } = this.world;
@@ -68,7 +75,51 @@ export class DebugOverlay {
   private toggle() {
     this.element.hidden = !this.element.hidden;
     if (!this.element.hidden) return;
-    for (const marker of [this.ghostMarker, this.childMarker]) marker.setEnabled(false);
+    this.childMarker.setEnabled(false);
+    if (this.details.hidden) this.ghostMarker.setEnabled(false);
+  }
+
+  private toggleDetails() {
+    this.details.hidden = !this.details.hidden;
+    if (this.details.hidden && this.element.hidden) this.ghostMarker.setEnabled(false);
+  }
+
+  /** The case as it was made up, and where the ghost is now. */
+  private showDetails() {
+    const g = this.ghost;
+    const { world } = this;
+    const { past, child } = world;
+    // Even at rest: it still has a place, far off.
+    this.ghostMarker.setEnabled(true);
+    this.ghostMarker.position.set(g.position.x, 1.2, g.position.z);
+    const h = g.haunting;
+    const likes = Object.entries(h.likes).map(([name, n]) => `${name} x${n}`).join(", ") || "nothing in particular";
+    const event = (e: { household: string; happening: string; place: { name: string }; year: number }) => `${e.year}  ${e.household}, ${e.happening}, in the ${e.place.name}`;
+    const papers = world.finds.all.map((f) => `  ${world.finds.found.includes(f) ? "x" : " "} ${f.paper.name.padEnd(16)} ${f.room.name.padEnd(12)} ${f.paper.gist}`);
+    this.details.textContent = [
+      `CASE ${caseNumber}    ${world.weather.kind}    ${world.rooms.length} rooms`,
+      "",
+      `ghost      ${h.name}, favorite room: ${g.favorite.name}, goes by ${g.sense}`,
+      `           speed ${h.speed.toFixed(2)}  activity ${h.activity.toFixed(2)}  approach ${h.approach.toFixed(2)}  aggression ${h.aggression.toFixed(2)}`,
+      `           likes ${likes}`,
+      `           wants ${g.want.what}`,
+      `now        ${g.isAtRest ? "at rest, " : ""}${g.room.name}, ${g.playerDistance.toFixed(1)}m from you`,
+      "",
+      "past",
+      `  theirs   ${event(past)}`,
+      `  other    ${event(past.other)}`,
+      `  nothing  ${past.third.year}  ${past.third.household}`,
+      `  calendar stopped at ${past.stopped}`,
+      `  truth    ${past.truth}`,
+      `  on file  ${past.lived}`,
+      `           ${past.happened}`,
+      ...past.cuttings.map((c) => `  cutting  ${c.year}  ${c.headline}`),
+      "",
+      child ? `child      ${child.isOut ? "out" : `${child.room.name}, ${child.state}${child.state === "hidden" || child.state === "asking" ? `, ${child.where}` : ""}`}` : "child      none",
+      "",
+      `papers (${world.finds.found.length}/${world.finds.all.length} read)`,
+      ...papers,
+    ].join("\n");
   }
 }
 

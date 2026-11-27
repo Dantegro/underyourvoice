@@ -378,7 +378,7 @@ function smooth(line: Float32Array, steps: number) {
 }
 
 /** To the same loudness as everything in `samples.ts`: its strongest tenth of a second. */
-function evened(out: Sample): Sample {
+export function evened(out: Sample): Sample {
   const edge = Math.min(Math.round(0.004 * SPOKEN_RATE), out.length >> 2);
   for (let i = 0; i < edge; i++) {
     out[i] *= i / edge;

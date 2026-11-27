@@ -42,6 +42,8 @@ Needs listening to: all of it, above all whether the whispers are too clear, the
 
 Every line on a tape is said out loud in the officer's electronic voice (`tapeVoice`), by `speech.ts`. The officer isn't heard as they talk: only played back, so that their own voice is something that comes from somewhere else. Dispatch can be, in the same voice (`dispatchVoice`), by a setting that's off at first. Electronic on purpose for now: it's more frightening than it has any right to be, and what's the officer's and what's copied from them can be told apart by the same rule everywhere, that nothing living talks evenly. Dispatch as the ghost does them is even too. Recorded voices can come later.
 
+**On trial: a natural dispatch voice** (`neuralVoice.ts`, setting "Natural dispatch voice"). Kokoro, a small neural model, run in a worker on the graphics card: about 330 MB from Hugging Face the first time, then about 40 s to start each visit, in the old voice meanwhile. A line takes 0.4 to 2 s to make, so the call waits for it (`readyToSay`), and the words, static and voice start together. The ghost as dispatch is the same voice at the one speed with no pauses between words, which is a weaker tell than the electronic voice gives. Whether it sounds better is for the user to say.
+
 ### Music
 
 A low chord that closes in as the house's hold grows, long bowed notes out of nowhere, and a shaking cluster that follows the player's own fright. It never follows the ghost, nothing in it starts suddenly, and it's mostly below what else there is to hear, so it can't be mistaken for anything in the house. It steps back while anyone's on the radio or a tape is playing. Four notes are the title's tune: there, on going in, and gone wrong in the last stage.

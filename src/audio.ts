@@ -3,6 +3,7 @@ import type { SoundPath } from "./acoustics";
 import * as samples from "./samples";
 import type { Floor, Material } from "./samples";
 import { aim, Score } from "./score";
+import type { NeuralMade, NeuralOrder } from "./neuralVoice";
 import type { MadeSound, SoundOrder } from "./soundMaker";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
 import { speak, SPOKEN_RATE, takes, utter, type Throat, type Utterance } from "./speech";
@@ -77,6 +78,9 @@ const ENOUGH = 3;
 /** What a recorder picks up. All of them are made at a place, which comes first. */
 const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
+
+/** Who dispatch is, in the neural voice. Others: af_bella, am_michael, am_adam, bf_emma, bm_george. */
+const NEURAL_DISPATCH = "af_heart";
 
 /** Something said over the radio: how long it lasts, and how to cut it off. */
 export interface Spoken {
@@ -742,7 +746,75 @@ export class GameAudio {
 
   /** Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them. */
   dispatchVoice(line: string, duration: number, uneven: number): Spoken | null {
-    return this.hearsDispatch ? this.tapeVoice(line, duration, uneven) : null;
+    if (!this.hearsDispatch) return null;
+    const made = this.neuralMade;
+    this.neuralMade = null;
+    return made?.line === line && made.isEven === !uneven ? this.neuralVoice(made.data, made.rate) : this.tapeVoice(line, duration, uneven);
+  }
+
+  /** With the neural voice on, `then` waits until the line's made, so that it starts when it's heard. One at a time, in the order asked. */
+  readyToSay(line: string, uneven: number, then: () => void) {
+    if (!this.makesDispatch) return then();
+    const id = ++this.lastOrder;
+    const asked = performance.now();
+    const made = new Promise<NeuralMade>((resolve) => this.neuralOrders.set(id, resolve));
+    // Somebody alive goes at their own pace that day. The ghost, at the one speed.
+    const speed = uneven ? 1 + (Math.random() - 0.4) * uneven * 0.3 : 0.94;
+    this.neural!.postMessage({ id, line, voice: NEURAL_DISPATCH, speed, isEven: !uneven } satisfies NeuralOrder);
+    this.neuralQueue = this.neuralQueue.then(async () => {
+      const { data, rate } = await made;
+      if (data) console.info(`Neural voice: ${(data.length / rate).toFixed(2)} s said, made in ${((performance.now() - asked) / 1000).toFixed(2)} s`);
+      this.neuralMade = data ? { line, isEven: !uneven, data, rate } : null;
+      then();
+    });
+  }
+
+  private neural: Worker | null = null;
+  /** Until it is, dispatch talks as on the tapes. */
+  private neuralReady = false;
+  private neuralOrders = new Map<number, (made: NeuralMade) => void>();
+  private neuralQueue = Promise.resolve();
+  /** Dispatch's lines have to be made before they're said. */
+  get makesDispatch() {
+    return this.hearsDispatch && this.neuralReady;
+  }
+  /** The line `readyToSay` last made, for `dispatchVoice` to say. */
+  private neuralMade: { line: string; isEven: boolean; data: Float32Array<ArrayBuffer>; rate: number } | null = null;
+
+  /** Player setting, on trial: dispatch in a neural voice. Its model is fetched the first time. */
+  set naturalDispatch(isOn: boolean) {
+    if (!isOn) {
+      this.neural?.terminate();
+      [this.neural, this.neuralReady] = [null, false];
+      // What's waiting goes ahead in the other voice.
+      for (const [id, made] of this.neuralOrders) made({ id, data: null, rate: 0, ok: false });
+      this.neuralOrders.clear();
+      return;
+    }
+    if (this.neural) return;
+    this.neural = new Worker(new URL("./neuralVoice.ts", import.meta.url), { type: "module" });
+    this.neural.onmessage = ({ data }: MessageEvent<NeuralMade>) => {
+      this.neuralOrders.get(data.id)?.(data);
+      this.neuralOrders.delete(data.id);
+    };
+    const id = ++this.lastOrder;
+    const asked = performance.now();
+    this.neuralOrders.set(id, ({ ok }) => {
+      if (!ok) return;
+      this.neuralReady = true;
+      console.info(`Neural voice loaded in ${((performance.now() - asked) / 1000).toFixed(1)} s`);
+    });
+    this.neural.postMessage({ id, voice: NEURAL_DISPATCH, speed: 1, isEven: false } satisfies NeuralOrder);
+  }
+
+  private neuralVoice(data: Float32Array<ArrayBuffer>, rate: number): Spoken {
+    const level = new GainNode(this.ctx);
+    level.connect(this.walkie);
+    const buffer = this.bufferOf([data], rate);
+    const source = new AudioBufferSourceNode(this.ctx, { buffer });
+    source.connect(new GainNode(this.ctx, { gain: 0.8 })).connect(level);
+    source.start();
+    return { seconds: buffer.duration, cut: () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
   }
 
   /** A line on a tape, in the player's voice. `uneven` is 0 if it isn't. */

@@ -155,7 +155,7 @@ world.pictures = new Pictures(world, ghost);
 world.guises = new Guises(world);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
 const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
-const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!) : null;
+const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!, document.getElementById("details")!) : null;
 // Only ever on the dev server: a build leaves all of it out.
 const devTools = import.meta.env.DEV ? new DevTools(world, ghost, figure) : null;
 const hints = new Hints(world, document.getElementById("hint")!);
@@ -726,6 +726,7 @@ remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1
 remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
+remember("dispatch-natural", (input) => (audio.naturalDispatch = (input as HTMLInputElement).checked));
 remember("music", (input) => (audio.score.volume = Number(input.value)));
 
 // Laptops often have a fast graphics card and a slow one, and the browser may pick the slow one whatever it's asked for.
