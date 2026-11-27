@@ -1882,7 +1882,7 @@ export const ACTIONS: Action[] = [
           audio.bolt(door.center);
         }
         const text = note(g, "shut in", "shut in", [`The ${room.name} shut itself up, with me in it`, `Something closed the ${room.name} and bolted it`, `I was shut in the ${room.name}`], [`Shut in again. The ${room.name}`]);
-        g.noteSight(text(), "shut in", 2, 0.5);
+        g.noteSight(text(), "shut in", 2, 0.5, undefined, false, room.name);
       };
       clock.after(1, () => bolt(8));
       return null; // noted if they're shut in

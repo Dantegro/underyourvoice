@@ -23,6 +23,8 @@ const CONTROLS: Record<Control, { name?: string; key: string }> = {
 };
 const ALL = Object.keys(CONTROLS) as Control[];
 const STORED = "keys";
+/** Held for as long as the key is, rather than pressed once. */
+const STEADY = new Set<Control>(["forward", "back", "left", "right", "run"]);
 
 /** A browser has its own use for these with other keys, and closes the page with some. */
 const TAKEN = /^((Digit|Numpad)[1-9]$|Arrow|Control|Meta|Alt)/;
@@ -136,7 +138,11 @@ export class Controls {
     const control = ALL.find((c) => this.keys[c] === e.code);
     // Held down, too: the browser has its own use for Tab, and for others they may have chosen.
     if (control && this.isPlaying && !e.ctrlKey && !e.metaKey) e.preventDefault();
-    if (e.repeat) return;
+    // Still held after a pause or a switch away, which let go of everything: only the browser's repeats say so.
+    if (e.repeat) {
+      if (down && this.isPlaying && control && STEADY.has(control) && !this.held.has(control) && !e.ctrlKey && !e.metaKey) this.press(control, true);
+      return;
+    }
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit) {
       if (down) this.onPress.notifyObservers({ control: "choose", down, index: Number(digit[1]) - 1 });

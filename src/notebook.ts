@@ -91,8 +91,8 @@ export class Notebook {
 
   /** Writes down everything still going on, for when the visit ends in the middle of it. */
   flush() {
-    // Out before dispatch had signed them off, they never were.
-    for (const { event, ending } of this.pending) if (event.kind !== "sign off" || (ending.done?.() ?? true)) this.add(event);
+    // Out before dispatch had signed them off, they never were. Anything else that was too much at once stays out, as it would have.
+    for (const { event, ending } of this.pending) if (event.kind === "sign off" ? (ending.done?.() ?? true) : !this.isCrowded(event)) this.add(event);
     this.pending = [];
   }
 

@@ -203,7 +203,14 @@ export class Keepsakes {
       const { minimumWorld: min, maximumWorld: max } = tops[Math.floor(Math.random() * tops.length)];
       const at = new Vector3(rand(min.x + EDGE, max.x - EDGE), max.y, rand(min.z + EDGE, max.z - EDGE));
       const over = { min: [at.x - EDGE, at.y + 0.012, at.z - EDGE], max: [at.x + EDGE, at.y + OVER, at.z + EDGE] };
-      const isTaken = kit.shapes.some((s) => [0, 1, 2].every((n) => s.max[n] > over.min[n] && s.min[n] < over.max[n]));
+      const overlaps = (min: ArrayLike<number>, max: ArrayLike<number>) => [0, 1, 2].every((n) => max[n] > over.min[n] && min[n] < over.max[n]);
+      // Things built apart from the room's kit, such as the radio, are only among the solids.
+      const isTaken =
+        kit.shapes.some((s) => overlaps(s.min, s.max)) ||
+        house.solids.some((m) => {
+          const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
+          return overlaps([min.x, min.y, min.z], [max.x, max.y, max.z]);
+        });
       // Drawn as high as it's solid, or it would hang over the seat of a chair.
       const isDrawn = kit.shapes.some((s) => Math.abs(s.max[1] - at.y) < 0.03 && s.min[0] < at.x && s.max[0] > at.x && s.min[2] < at.z && s.max[2] > at.z);
       if (isTaken || !isDrawn || items.some((o) => Vector3.Distance(o.mesh.position, at) < 0.3)) continue;

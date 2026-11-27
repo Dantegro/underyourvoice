@@ -316,6 +316,8 @@ export class Walkie {
   private keys: Keys | null = null;
   /** The player's log, being played to them during the visit. */
   private tape: Tape | null = null;
+  /** Telling them their log's about to be read back to them, which switching off would lose for good. */
+  private isTeaching = false;
   private logReady = 0;
   /** Things dispatch has said with the ghost near enough to hear. */
   readonly heardByGhost: string[] = [];
@@ -579,7 +581,7 @@ export class Walkie {
   /** Only in the house, and not while something's being played to them. */
   private switchPower() {
     const { audio, player, claim } = this.world;
-    if (!this.world.isIndoors(player.position) || this.signedOff || this.tape) return;
+    if (!this.world.isIndoors(player.position) || this.signedOff || this.tape || this.isTeaching) return;
     this.isOff = !this.isOff;
     // Still in hand if it was. Only T puts it away.
     if (this.open) this.render();
@@ -619,7 +621,7 @@ export class Walkie {
     if (!this.speech?.reply.voice) this.world.audio.cutWalkie();
     if (this.listening) this.stopListening(this.listening);
     this.reaction = this.unclear = this.watching = null;
-    this.inCall = false;
+    this.inCall = this.isTeaching = false;
     this.askedUntil = this.companyUntil = this.denyUntil = this.talkedDownUntil = 0;
     this.sendingUntil = this.receivingUntil = this.now;
     this.busyUntil = this.now;
@@ -1414,8 +1416,14 @@ export class Walkie {
   teach(lines: LogLine[], done: (caught: number) => void, isFirst = true) {
     const play = () => this.playLog(lines, this.dispatch.lessonHow(isFirst), "always", done);
     if (!isFirst) return play();
-    this.inCall = true;
-    this.receive({ line: this.dispatch.lesson(), ended: play });
+    this.inCall = this.isTeaching = true;
+    this.receive({
+      line: this.dispatch.lesson(),
+      ended: () => {
+        this.isTeaching = false;
+        play();
+      },
+    });
   }
 
   /** They've lost hold of it. */

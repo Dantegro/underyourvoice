@@ -179,7 +179,7 @@ export class Purpose {
     const now = g.world.clock.time;
     const weight = (name: AimName) => {
       if (name === "dislodge") return habits.camp ? 4 : 0;
-      if (name === "hurt") return g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM ? 3 * g.haunting.aggression * g.agitation : 0;
+      if (name === "hurt") return g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM && g.haunting.aggression >= 0.5 ? 3 * g.haunting.aggression * g.agitation : 0;
       const byPast = BY_PAST[past.happening][name] ?? A_LITTLE;
       return byPast * (BY_HAUNTING[g.haunting.name]?.[name] ?? 1);
     };

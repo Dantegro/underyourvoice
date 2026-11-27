@@ -370,16 +370,20 @@ export class Reading {
       const { child } = this.world;
       // Nobody could hear it before, over the other.
       const isAnother = child !== null && !child.isOut && !child.isFollowing;
+      // Holding on to their coat, so there's no finding them, though there are still two hearts.
+      const isWithThem = child !== null && !child.isOut && child.isFollowing;
       // It goes on the log as theirs, so it can't say what isn't so.
       const rest = ["It heard all of it. Then there was nobody there", "It shut its eyes, and it was gone. I can hear the birds"];
-      const text = isAnother ? vary("note rest with another", rest) : vary("note rest", [...rest, "There's only one heart in this house"]);
+      const text = isAnother || isWithThem ? vary("note rest with another", rest) : vary("note rest", [...rest, "There's only one heart in this house"]);
       notebook.addOnceOver({ text, kind: "hold", room: past.place.name, weight: Infinity }, { after: 1.5 });
       clock.after(6, () => {
         // They may be out already, with their log being read back.
         if (walkie.isSignedOff) return;
         walkie.giveBackKeys();
         walkie.say({
-          line: isAnother
+          line: isWithThem
+            ? vary("reading over with them", ["...It's stopped. Two hearts, yours and a little one right by you. Bring them out, 12.", "...Two of you on here now, and nothing else. It's getting light. Bring the little one out."])
+            : isAnother
             ? vary("reading over both", ["...It's stopped. That's you, and. ...Wait. There's another, 12. It's very small. Find them and bring them out.", "...One heart. No. Two. There's a little one, going like anything. They're still in there. Find them."])
             : vary("reading over", ["...One heart. Just the one, and I'd know it anywhere. It's getting light. Come on out, 12.", "I've nothing on here but you. It's over. Come out, the sun's nearly up."]),
           linger: 2,

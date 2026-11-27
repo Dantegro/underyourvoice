@@ -117,6 +117,10 @@ export class GameAudio {
   private hushedUntil = 0;
   /** The same without the music, which never follows the ghost. */
   private outside = this.ctx.createGain();
+  /** Thunder, stilled with what's outside but too loud to go around the limiter. */
+  private storm = this.ctx.createGain();
+  /** And with everything that's always there, as `bed` is. */
+  private stormHushed = this.ctx.createGain();
   /** Everything that isn't the player's own goes by way of whatever they're hiding in. */
   private cover = this.buildCover();
   /** And what's always there, which is never turned down to make room for something loud, as the limiter would. */
@@ -166,6 +170,7 @@ export class GameAudio {
     this.bedCover.out.connect(new GainNode(this.ctx, { gain: MADE_UP })).connect(this.output);
     this.bed.connect(this.bedCover.tone);
     this.outside.connect(this.bed);
+    this.storm.connect(this.stormHushed).connect(this.cover.tone);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     for (const side of [0, 1]) {
@@ -1066,7 +1071,7 @@ export class GameAudio {
   /** `power` 0..1: a distant roll up to a crack overhead. `exposure` as for the weather. */
   thunder(power: number, exposure: number) {
     const muffle = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 90 + 1510 * exposure });
-    muffle.connect(this.master);
+    muffle.connect(this.storm);
     if (power > 0.6) this.burst(muffle, 0.5, 3500, 0.9 * power, 0.01);
     this.drop(muffle, 80, 28, 1.4, 0.5 * power);
     const t = this.ctx.currentTime;
@@ -1152,16 +1157,20 @@ export class GameAudio {
     // A longer one already going on isn't cut short.
     if (t + seconds < this.hushedUntil) return;
     this.hushedUntil = t + seconds;
-    this.bed.gain.cancelScheduledValues(t);
-    this.bed.gain.setTargetAtTime(0, t, 0.12);
-    this.bed.gain.setTargetAtTime(1, t + seconds, back);
+    for (const { gain } of [this.bed, this.stormHushed]) {
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(0, t, 0.12);
+      gain.setTargetAtTime(1, t + seconds, back);
+    }
   }
 
   /** Only what's outside, for as long as it's kept up, and not all the way. */
   hold(quiet: boolean) {
     const t = this.ctx.currentTime;
-    this.outside.gain.cancelScheduledValues(t);
-    this.outside.gain.setTargetAtTime(quiet ? 0.06 : 1, t, quiet ? 1.2 : 3);
+    for (const { gain } of [this.outside, this.storm]) {
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(quiet ? 0.06 : 1, t, quiet ? 1.2 : 3);
+    }
   }
 
   /** One thump of the house's heart. `strength` 0..1. */

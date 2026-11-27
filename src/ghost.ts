@@ -764,7 +764,8 @@ export class Ghost {
 
   /** They've called, and dispatch isn't there. It may be. */
   answerForDispatch() {
-    return Math.random() < ANSWERS && this.tryTo("lure");
+    // Not in the quiet before a search, which a lure would put off.
+    return !this.rhythm.isHushed && Math.random() < ANSWERS && this.tryTo("lure");
   }
 
   /** It's there with them, and only a breath or a door says so. */
@@ -1594,9 +1595,9 @@ export class Ghost {
     } else if (glimpse instanceof Afar) this.seenAt = glimpse.at.clone();
   }
 
-  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false) {
+  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name) {
     // Seeing somebody is always written.
-    const event = { text, kind, room: this.room.name, weight: kind === "figure" ? Infinity : weight, moving };
+    const event = { text, kind, room, weight: kind === "figure" ? Infinity : weight, moving };
     this.world.notebook.addOnceOver(event, { done, after: 0.6 });
     this.world.heart.frighten(fright);
     if (kind !== "lure") this.world.hold.add("noticed");

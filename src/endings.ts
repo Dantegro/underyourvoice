@@ -71,7 +71,7 @@ export function outcome(world: World, left: number) {
 }
 
 /** The last thing on the page. */
-export function lastWords(ending: Ending, { past, clock, log, reading, testimony }: World) {
+export function lastWords(ending: Ending, { past, clock, log, reading, testimony, player }: World) {
   // It isn't for the report to say, if they never found out.
   const place = reading.isDone || log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
   const tookOut = testimony.calls.length === 0 ? "You signed for nothing you didn't say." : "You took out what wasn't yours.";
@@ -85,7 +85,7 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
     open: [`${tookOut} There's still a light on in ${place}. It comes and goes, as if somebody's walking past it.`],
     wrong: ["It had only said what you came to hear."],
     signed: ["Dispatch rang you at home, to thank you for calling in. You hadn't."],
-    taken: [`It got in at ${clock.timeOfNight()}, and said it was a nice night. It's sleeping on your side of the bed.`, `You're in ${place}. Somebody will be sent.`],
+    taken: [`It got in at ${clock.timeOfNight()}, and said it was a nice night. It's sleeping on your side of the bed.`, `You're in the ${player.room.name}. Somebody will be sent.`],
   };
   return words[ending];
 }

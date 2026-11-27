@@ -437,7 +437,7 @@ export class Search {
     audio.whisper(player.position.subtract(player.forward.scale(0.3)));
     world.heart.frighten(0.8);
     const text = vary("note found", ["It found me. It was at my ear", "It found me in the dark. I felt it breathe", "It came straight to me"]);
-    ghost.noteSight(text, "search", 2.5, 0);
+    ghost.noteSight(text, "search", 2.5, 0, undefined, false, player.room.name);
   }
 
   private giveUp() {

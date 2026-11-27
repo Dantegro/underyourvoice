@@ -589,6 +589,9 @@ for (const item of world.items) item.prepare();
 const rehearsal = new Rehearsal(scene, world, shown);
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
+/** Since the page opened. Past this, a shader or a picture has most likely failed for good, and nothing else would say so. */
+const LOADS_WITHIN = 90_000;
+let hasToldSlow = false;
 /** Frames drawn before the shaders are asked for. Until then it isn't settled what they have to work out. */
 let settling = 2;
 /** Milliseconds of each frame that go on drawing pictures, while there's nothing to see. */
@@ -610,6 +613,13 @@ engine.onContextRestoredObservable.add(() => {
 function frame() {
   if (ended) return;
   const began = performance.now();
+  // Before anything that could throw on every frame.
+  if (!menu.isReady && !hasToldSlow && began > LOADS_WITHIN) {
+    hasToldSlow = true;
+    document.getElementById("menu")?.classList.remove("quick");
+    const cue = document.getElementById("cue");
+    if (cue) cue.textContent = "It's taking too long to start. Try another browser, or check that hardware acceleration is on.";
+  }
   if (menu.isTitle) {
     // They're worked out while the pictures are drawn. Asked after in between, each would be waited for.
     if (settling > 0) {
