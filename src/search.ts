@@ -63,8 +63,15 @@ const BREATH_HEARD = 3.2;
 const MUFFLED = 0.75;
 /** Seconds behind theirs that it breathes, once it has listened for them. */
 const ECHOES_AFTER = 0.45;
+/**
+ * Seconds it stands before its first breath. Every noise of theirs sends it on a little, so starting at once had it breathing
+ * all the way across a room, as easy to follow as footsteps.
+ */
+const SETTLES = 1.5;
 /** A light on in there. */
 const GIVEAWAY = 0.35;
+/** How likely it goes on to the room they keep going back to, when that's next and it hasn't looked there yet. */
+const TRIES_HAUNT = 0.6;
 /** How often it looks in one of the places to hide in a room, more for each time it knows they have, and if it has something. */
 const LOOKS_IN = 0.35;
 const KNOWN = 0.25;
@@ -199,6 +206,11 @@ export class Search {
       this.find();
       return true;
     }
+    // Over in time even if noises keep sending it on before it ever finishes a stop. Not halfway into looking in something.
+    if (now > this.endsAt && !this.checking?.isThere) {
+      this.noteUnfound();
+      return this.giveUp();
+    }
     if (this.until === 0) {
       ghost.openDoors();
       if (this.checking && !ghost.isMoving) this.lookIn(this.checking);
@@ -238,7 +250,7 @@ export class Search {
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
     this.tell();
     this.standsAt = ghost.head;
-    this.breathAt = clock.time + 0.4;
+    this.breathAt = clock.time + SETTLES;
     this.breathIn = true;
   }
 
@@ -313,6 +325,9 @@ export class Search {
     const { own } = this.world.keepsakes;
     const lies = fresh.find((r) => !own.held && own.isFound && own.isAt(r));
     if (lies) return lies;
+    // It has learned where they keep going back to, and looks there first when it's next door.
+    const { haunt } = this.world.habits;
+    if (haunt && fresh.includes(haunt) && Math.random() < TRIES_HAUNT) return haunt;
     const choices = fresh.length > 0 ? fresh : joined;
     return choices[Math.floor(Math.random() * choices.length)];
   }

@@ -220,9 +220,12 @@ export class Gap implements Glimpse {
     const { door, at } = this.plan;
     const { stage } = this.world.hold;
     const roll = Math.random();
-    if (roll < SETTLES[stage]) this.world.clock.after(0.3 + Math.random() * 0.6, () => door.settle());
+    // Only once it has slipped away, and not if they've taken hold of the door meanwhile.
+    const angle = door.angle;
+    const settle = (way?: 1 | -1) => () => door.isMoving || Math.abs(door.angle - angle) > 0.01 || door.settle(way);
+    if (roll < SETTLES[stage]) this.world.clock.after(SLIPS + 0.1 + Math.random() * 0.5, settle());
     else if (roll < SETTLES[stage] + CREAKS[stage]) this.world.clock.after(0.2 + Math.random() * 0.5, () => this.world.audio.ghostStep(at));
-    else if (roll < SETTLES[stage] + CREAKS[stage] + OPENS[stage]) this.world.clock.after(0.6 + Math.random() * 0.8, () => door.settle(-1));
+    else if (roll < SETTLES[stage] + CREAKS[stage] + OPENS[stage]) this.world.clock.after(SLIPS + 0.2 + Math.random() * 0.8, settle(-1));
   }
 
   private end() {

@@ -67,6 +67,8 @@ export class Rhythm {
   isDemanded = false;
   /** The silence before that, and when it's given up on. */
   private hush: { until: number; end: number } | null = null;
+  /** A search was on last frame. */
+  private wasSearching = false;
   private readonly times = new Map<ActionName, number>();
   private readonly everShown = new Set(recall<ActionName[]>(SHOWN, []));
 
@@ -109,6 +111,9 @@ export class Rhythm {
   private updateSearch(now: number) {
     const { ghost, world } = this;
     if (ghost.search) {
+      // Only as it starts, so that a stage reached during it still brings the next.
+      if (this.wasSearching) return;
+      this.wasSearching = true;
       // Whatever comes of it, it's quiet afterwards. It's also what was due.
       this.hush = null;
       this.isDemanded = false;
@@ -116,6 +121,11 @@ export class Rhythm {
       this.searchAt = this.stage === 3 ? now + between(SEARCH_DUE[3]) : Infinity;
       this.begin("lull");
       return;
+    }
+    if (this.wasSearching) {
+      this.wasSearching = false;
+      // Not straight after this one, whatever stage came meanwhile.
+      this.searchAt = Math.max(this.searchAt, now + between(HUSH));
     }
     if (!world.isIndoors(world.player.position) || world.lost.isOn || world.reading.isOn || world.claim.isOpen) {
       // Put off until it's the time for it.
@@ -134,6 +144,9 @@ export class Rhythm {
       if (now < this.nextAsk) return;
       this.nextAsk = now + ASKS_EVERY;
       if (!ghost.isReadyFor("search")) return;
+      // Not a silence that would be held while it's kept from searching by what's going on.
+      const { walkie, notebook } = world;
+      if (walkie.isBusy || walkie.isTaping || notebook.isWriting || ghost.lure || ghost.hand) return;
       this.searchAt = Infinity;
       const until = now + between(HUSH);
       this.hush = { until, end: until + GIVES_UP };

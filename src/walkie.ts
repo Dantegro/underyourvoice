@@ -235,7 +235,11 @@ interface Listening {
   nextSmallBeat: number;
 }
 
+/** Seconds between working out what there is to say on the radio, while it's held out. */
+const RECHOOSE = 0.25;
+
 /** The officer's radio: a few calls worth making, a dispatcher who answers, and a ghost that hears and jams it. */
+
 export class Walkie {
   readonly dispatch: Dispatch;
   private open = false;
@@ -280,6 +284,9 @@ export class Walkie {
   private wondersAt: number | null = null;
   private hasWondered = false;
   private cluesTold = 0;
+  /** When the radio's choices were last worked out, and for what. */
+  private choicesAt = -Infinity;
+  private choicesFor = "";
   /** What they've been read of the file. */
   readonly told: string[] = [];
   /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
@@ -712,11 +719,18 @@ export class Walkie {
   private render() {
     if (this.isOff) {
       this.choices = [];
+      this.choicesAt = -Infinity;
       const off = `${CALL_SIGN}, off\n\n${controls.label("power")}  Switch on\n${controls.label("radio")}  Put away`;
       if (this.menu.textContent !== off) this.menu.textContent = off;
       return;
     }
-    this.choices = this.isBusy ? [] : this.available();
+    // Worked out a few times a second, not every frame, unless what's asked of them has just changed.
+    const state = `${this.isBusy} ${this.isAsked} ${this.isAway} ${this.world.claim.isOpen}`;
+    if (this.now >= this.choicesAt + RECHOOSE || state !== this.choicesFor) {
+      this.choices = this.isBusy ? [] : this.available();
+      this.choicesAt = this.now;
+      this.choicesFor = state;
+    }
     const { isOpen } = this.world.claim;
     const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
     const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : this.choices.length > 0 ? "Call dispatch:" : "Nothing to ask for just now";
@@ -865,11 +879,11 @@ export class Walkie {
         const index = this.cluesTold;
         // Only used up once it's actually heard.
         const line = this.dispatch.clue(index);
-        const heard = () => {
+        const told = () => {
           this.cluesTold = index + 1;
           this.told.push(line);
         };
-        this.receive({ line, heard });
+        this.receive({ line, ...this.heardOut(told) });
       },
     };
   }
@@ -1650,17 +1664,36 @@ export class Walkie {
     if (!this.hasToldEnd && log.known.length > 0) {
       if (this.now < this.tellsAt) return;
       if (this.tellsAt === 0) return void (this.tellsAt = this.now + TELLS_AFTER);
-      return this.receive({ line: this.dispatch.canEnd(), linger: 2.5, heard: () => (this.hasToldEnd = true) });
+      return this.receive({ line: this.dispatch.canEnd(), linger: 2.5, ...this.heardOut(() => (this.hasToldEnd = true)) });
     }
     // One at a time, however far it's gone meanwhile. What nobody heard is said again, and at once.
     const next = this.isUnsureUnheard ? this.saidUnsure : this.saidUnsure + 1;
     if (this.howUnsure < next || (!this.isUnsureUnheard && this.now < this.unsureAt + UNSURE_AGAIN)) return;
-    const heard = () => {
+    const told = () => {
       this.saidUnsure = next;
       this.unsureAt = this.now;
       this.isUnsureUnheard = false;
     };
-    this.receive({ line: `${CALL_SIGN}. ${this.dispatch.unsure(next)}`, linger: 1.5, heard });
+    this.receive({ line: `${CALL_SIGN}. ${this.dispatch.unsure(next)}`, linger: 1.5, ...this.heardOut(told) });
+  }
+
+  /**
+   * `told` once the line has come through and been heard to the end: not when it's cut off by switching off, so it's said
+   * again later. Lost to static and asked again, it counts when the second time comes through.
+   */
+  private heardOut(told: () => void) {
+    let cameThrough = false;
+    let isOver = false;
+    return {
+      heard: () => {
+        cameThrough = true;
+        if (isOver) told();
+      },
+      ended: () => {
+        isOver = true;
+        if (cameThrough) told();
+      },
+    };
   }
 
   /** How far the claim has got with them, 0 to 2. */

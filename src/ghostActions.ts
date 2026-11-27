@@ -74,6 +74,8 @@ const PRESENTING: Record<Stage, number> = { 0: 0, 1: 0.3, 2: 2, 3: 2.6 };
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 /** How often, once it has noticed them, what it throws goes toward the room where it happened. */
 const TOWARD_PLACE = 0.5;
+/** Seconds after it was out to be seen in which it's keener to shut, and slam, a door they're looking through. */
+const SHUT_OUT_WITHIN = 6;
 
 export function nearestDoor(g: Ghost) {
   return g.world.doors
@@ -519,7 +521,9 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       const door = nearestDoor(g);
       if (!door) return 0;
-      return g.world.player.canSee(door.center) ? 0.5 : 1.5;
+      if (!g.world.player.canSee(door.center)) return 1.5;
+      // Just seen, it shuts them out: the open door they saw it through.
+      return door.isOpen && g.sinceShown < SHUT_OUT_WITHIN ? 2 : 0.5;
     },
     run: (g) => {
       const door = nearestDoor(g);
@@ -527,7 +531,7 @@ export const ACTIONS: Action[] = [
       const { name } = door.spec;
       const at = door.center;
       const ending = { done: () => !door.isMoving, after: 0.4 };
-      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation;
+      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation + (g.sinceShown < SHUT_OUT_WITHIN ? 0.25 : 0);
       if (!door.isOpen) {
         const strength = Math.min(1, between(0.1, 0.35) + nastiness * between(0.2, 0.8));
         door.fling(strength);

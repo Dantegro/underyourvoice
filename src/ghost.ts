@@ -461,6 +461,11 @@ export class Ghost {
     return this.manifested || this.glimpse !== null;
   }
 
+  /** How long since any of it was last out to be seen. */
+  get sinceShown() {
+    return this.world.clock.time - this.lastShown;
+  }
+
   get isWalkingAloud() {
     return this.audible && this.isMoving;
   }
@@ -871,7 +876,9 @@ export class Ghost {
 
   peek() {
     const plan = this.peekPlan;
-    if (plan) this.startGlimpse(new Peek(this.world, this.figure, plan));
+    if (!plan) return;
+    this.position.set(plan.feet.x, 0, plan.feet.z);
+    this.startGlimpse(new Peek(this.world, this.figure, plan));
   }
 
   /** Its routine, in its own room: the same each time, with no idea they're there. Over once it has turned to them. */
@@ -900,7 +907,9 @@ export class Ghost {
 
   cross() {
     const plan = this.crossPlan;
-    if (plan) this.startGlimpse(new Crossing(this.world, this.figure, plan));
+    if (!plan) return;
+    this.position.set(plan.from.x, 0, plan.from.z);
+    this.startGlimpse(new Crossing(this.world, this.figure, plan));
   }
 
   /** Across behind a doorway, too fast to be sure of, off to the side of where they're looking. */
@@ -910,7 +919,9 @@ export class Ghost {
 
   dash() {
     const plan = this.dashPlan;
-    if (plan) this.startGlimpse(new Crossing(this.world, this.figure, plan, true));
+    if (!plan) return;
+    this.position.set(plan.from.x, 0, plan.from.z);
+    this.startGlimpse(new Crossing(this.world, this.figure, plan, true));
   }
 
   /** At the top of a doorway, from the room beyond it. */
@@ -1076,6 +1087,9 @@ export class Ghost {
     if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
+    // Out of turn isn't twice in a row: what it would have decided next waits as it would after any other.
+    const { time } = this.world.clock;
+    this.nextDecision = Math.max(this.nextDecision, time + MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE));
     return true;
   }
 

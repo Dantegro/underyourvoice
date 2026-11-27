@@ -62,6 +62,7 @@ It otherwise always knows where the player is. Worked up, from the first stage o
 - **Found costs time** (`lostTime.ts`): they go under, and come around on the floor of another room, as often as not the one where it happened, with 9 to 17 minutes gone off the clock. Meanwhile it had their radio, and they hear it make one of its calls, or answer for them if it has none left. It used to cost only their heart, which nobody could see.
   - **Each time is worse.** The second, they come around where it happened with their flashlight dead, every lamp out, their radio off and something breathing behind them. The third, they come around as far from the door as can be, and it's signing off as them already.
 - **Found**: the light goes, and as it stutters back it's right in front of them, arms out, with red eyes. Three times in ten they hear it run at them first. Otherwise it's silent, since the steps gave it away when they always came. It learns a lot of their heart. Warned players get the countdown, and with sightings at 0 it's only a breath at their ear.
+- **Where it looks**: room to room from where it lost them. The room they keep going back to (`habits.haunt`) is where it tries first when that's next door (`TRIES_HAUNT`), so a player who always retreats to the same room is learned. A search ends at its time limit even if noises keep sending it on.
 - **Not found**: it settles down, as it does after finding them.
 - The rest of the time, too, it's likelier to come where they're giving themselves away like that, and less likely where they aren't.
 

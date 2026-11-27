@@ -203,6 +203,8 @@ export class Hiding {
   /** False once they're out again. */
   update(dt: number) {
     this.age += dt;
+    // Held as they got in, before there was any holding it.
+    if (!this.isHolding && this.leavingFor === null && controls.isHeld("breath")) this.holdBreath();
     this.updateBreath(dt);
     if (this.leavingFor !== null) this.leavingFor += dt;
     const t = Math.min(1, this.leavingFor === null ? this.age / GETS_IN : 1 - this.leavingFor / GETS_IN);

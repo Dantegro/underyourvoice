@@ -26,6 +26,9 @@ const NUDGES = 1.2;
 const BODY = { radius: 0.3, half: 0.85, centre: 0.9 };
 
 /** A drawer, or the door of something too small to walk through. */
+/** Further than this from its hinge, the player can't be in it, so there's no measuring how near. */
+const FAR = 3;
+
 export class Openable implements Interactable {
   /** Invisible, to aim at. */
   readonly mesh: Mesh;
@@ -180,7 +183,9 @@ export class Openable implements Interactable {
   update(dt: number) {
     this.turning = 0;
     // Not with them already in it, as they may be when they come out of hiding, or they'd be stuck.
-    this.barrier.checkCollisions = this.open >= AJAR && !this.isOverhead && this.playerGap(this.open).length() > this.inside;
+    const { position } = this.world.player;
+    const isFar = Math.hypot(position.x - this.root.position.x, position.z - this.root.position.z) > FAR;
+    this.barrier.checkCollisions = this.open >= AJAR && !this.isOverhead && (isFar || this.playerGap(this.open).length() > this.inside);
     if (!this.isMoving) return;
     const { target } = this;
     const step = dt / TAKES[this.spec.kind];

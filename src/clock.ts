@@ -34,7 +34,16 @@ export class Clock {
     if (!this.pending.some((p) => p.at <= this.time)) return;
     const due = this.pending.filter((p) => p.at <= this.time);
     this.pending = this.pending.filter((p) => p.at > this.time);
-    for (const p of due.sort((a, b) => a.at - b.at)) p.run();
+    // One that fails mustn't lose the others due with it, which may be what ends a flicker or moves something on.
+    let failed: unknown = null;
+    for (const p of due.sort((a, b) => a.at - b.at)) {
+      try {
+        p.run();
+      } catch (error) {
+        failed ??= error;
+      }
+    }
+    if (failed !== null) throw failed;
   }
 }
 
