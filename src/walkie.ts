@@ -1010,7 +1010,7 @@ export class Walkie {
     if (sighting) {
       return [
         {
-          label: "hear what I saw",
+          label: "tell them what I saw",
           say: () => sighting.moving ? this.speak("ask passing", ["Somebody walked past. I saw them, dispatch.", "Someone just went by. It wasn't me.", "There was someone, walking. I only saw them cross."], ["Somebody just walked by me.", "It went right past. I saw it."]) : this.speak("ask figure", ["There was someone. Tall. Just standing there.", "I saw it, dispatch. I'm not making this up.", "It had no face. I don't think it had a face."], ["There's someone in here.", "I saw it. I saw it.", "No face. Dispatch, no face."]),
           send: () => {
             this.described.add(sighting);

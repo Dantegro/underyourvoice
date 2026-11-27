@@ -3,7 +3,7 @@ import { controls, type Control } from "./controls";
 import { ENDINGS, record } from "./endings";
 import type { Statement } from "./statement";
 import { forget, read, write } from "./storage";
-import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
+import { imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings } from "./vary";
 
 /** What's kept of their visits. Settings and keys stay. */
@@ -136,7 +136,7 @@ export class Menu {
     if (standing.length === 0) return [isClean ? "Last statement: every line was yours." : "Unit 12. No statement on file."];
     const { at, from, text } = standing[Math.floor(Math.random() * standing.length)];
     const count = standing.length === 1 ? "1 line in your statement isn't yours." : `${standing.length} lines in your statement aren't yours.`;
-    return [count, `${at}, from the ${from}. "${text}"`];
+    return [count, `${at}, from the ${from}. "${sentence(text)}"`];
   }
 
   /** One of the panels, or none. */
