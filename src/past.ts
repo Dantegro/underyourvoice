@@ -1,6 +1,7 @@
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
 import { shuffled, vary } from "./vary";
+import { hideawaysIn } from "./hideaway";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const between = (min: number, max: number) => Math.round(min + Math.random() * (max - min));
@@ -83,7 +84,7 @@ interface Account {
 
 const ACCOUNTS: Record<Happening, Account> = {
   fire: {
-    suits: { unaware: 2, grieving: 1.2 },
+    suits: { unaware: 2, grieving: 1.2, unfound: 1.2 },
     filed: ["a fire that put itself out", "somebody burned, and nothing else was"],
     truth: (v, place) => `${cap(v)} died in a fire in the ${place}.`,
   },
@@ -93,12 +94,12 @@ const ACCOUNTS: Record<Happening, Account> = {
     truth: (v, place) => `${cap(v)} drowned in the ${place}. There was no water in it.`,
   },
   "shut away": {
-    suits: { unfinished: 2, grieving: 1.3 },
+    suits: { unfinished: 2, grieving: 1.3, unfound: 1.4 },
     filed: ["somebody kept locked in, a long time", "bolts, on the outside of a door"],
     truth: (v, place) => `${cap(v)} was shut in the ${place}, and left there.`,
   },
   vanished: {
-    suits: { unfinished: 2, unaware: 1.3 },
+    suits: { unfinished: 2, unaware: 1.3, unfound: 3 },
     filed: ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
     truth: (v, place) => `${cap(v)} went into the ${place} and was never seen again.`,
   },
@@ -163,9 +164,12 @@ export function rollPast(ghost: Ghost): Past {
   const homes = shuffled(Object.keys(HOMES) as Household[]).slice(0, 3).map((household, i) => ({ household, year: (gone += i ? between(YEARS_LATER[0], YEARS_LATER[1]) : 0) }));
   const [mine, theirs, third] = shuffled(homes);
 
-  const close = closeTo(ghost);
+  // Never found, it happened where there's somewhere to hide.
+  const canBe = (room: Room) => haunting.name !== "unfound" || hideawaysIn(world, room).length > 0;
+  const close = closeTo(ghost).filter(canBe);
   // A favorite with nothing close by but passages has only itself.
-  const place = Math.random() < SAME_PLACE || close.length === 0 ? favorite : pick(close);
+  const anywhere = world.rooms.filter((r) => !PASSAGES.includes(r.name) && canBe(r));
+  const place = canBe(favorite) && (Math.random() < SAME_PLACE || close.length === 0) ? favorite : close.length > 0 ? pick(close) : pick(anywhere);
   const elsewhere = close.filter((r) => r !== place);
   const otherPlace = place !== favorite && Math.random() < OTHER_THERE ? favorite : pick(elsewhere.length > 0 ? elsewhere : world.rooms.filter((r) => r !== place && !PASSAGES.includes(r.name)));
   const other: Event = { ...theirs, happening: pick(ANY.filter((h) => h !== happening)), place: otherPlace };

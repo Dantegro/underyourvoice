@@ -261,7 +261,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "stacked blocks",
-    fits: { unaware: 3 },
+    fits: { unaware: 3, unfound: 1.5 },
     leave: (s, room) =>
       s.onFloor(room, 0.3, (k, p) => {
         const size = 0.075;
@@ -316,7 +316,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "tally marks low in a corner",
-    fits: { grieving: 3 },
+    fits: { grieving: 3, unfound: 2.5 },
     leave: (s, room) => s.onWall(room, 0.4, 0.4, 0.5, (k) => k.picture("mark", MARK.tally, [0, 0.5, 0.004], 0.36, 0.36, rand(-0.1, 0.1)), { inCorner: true }),
   },
   {
@@ -345,6 +345,15 @@ const SIGNS: Sign[] = [
       }),
   },
   {
+    // Somebody small, steadying themselves low on the wall, again and again, by the same corner.
+    name: "small handprints low down",
+    fits: { unfound: 3 },
+    leave: (s, room) =>
+      s.onWall(room, 0.5, 0.4, 0.75, (k) => {
+        for (let i = 0; i < 4; i++) k.picture("mark", MARK.hand, [rand(-0.18, 0.18), 0.75 + rand(-0.12, 0.12), 0.004], 0.11, 0.14, rand(-0.6, 0.6));
+      }),
+  },
+  {
     name: "handprint",
     fits: {},
     leave: (s, room) => {
@@ -354,7 +363,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "mold",
-    fits: { grieving: 2.5, unaware: 2.5, unfinished: 2.5 },
+    fits: { grieving: 2.5, unaware: 2.5, unfinished: 2.5, unfound: 2.5 },
     around: 4,
     leave: (s, room) => {
       const size = rand(1, 1.5);

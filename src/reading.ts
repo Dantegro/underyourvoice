@@ -2,6 +2,7 @@ import { Vector3 } from "./babylon";
 import { ALL, CROOKED, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
+import { hideawaysIn, lookedInto, type Hideaway } from "./hideaway";
 import { PASSAGES, type Room } from "./house";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
@@ -82,10 +83,11 @@ const BROKEN_OFF = ["You've moved. It's no good without somebody standing there.
 
 /**
  * What letting it go takes, by why it's still here. Grieving, what happened has to be read out and heard. Unaware, it has to be
- * told it's dead, which it takes badly. Unfinished, its thing has to be put back where it was, and that said.
+ * told it's dead, which it takes badly. Unfinished, its thing has to be put back where it was, and that said. Never found, where
+ * it hid has to be opened, and it told it's been found.
  */
-export type Act = "read" | "truth" | "return";
-const ACT_FOR: Record<Ghost["haunting"]["name"], Act> = { grieving: "read", unaware: "truth", unfinished: "return" };
+export type Act = "read" | "truth" | "return" | "found";
+const ACT_FOR: Record<Ghost["haunting"]["name"], Act> = { grieving: "read", unaware: "truth", unfinished: "return", unfound: "found" };
 /** How much more each line frightens them while it's being told it's dead. */
 const DENIES = 1.6;
 
@@ -107,7 +109,9 @@ export class Reading {
   /** Where it's being read. */
   private place: Room;
   /** It's the wrong room, somebody else's thing, or not what it needs. */
-  private wrong: "place" | "thing" | "act" | null = null;
+  private wrong: "place" | "thing" | "act" | "hideaway" | null = null;
+  /** Never found: where it still hides, in the room where it happened. Null for any other. */
+  readonly hideaway: Hideaway | null;
   private act: Act = "read";
   /** What was done for it, once it has worked. */
   get doneAs() {
@@ -120,6 +124,8 @@ export class Reading {
     private figure: Figure,
   ) {
     this.place = world.past.place;
+    const places = ghost.haunting.name === "unfound" ? hideawaysIn(world, this.place) : [];
+    this.hideaway = places.length > 0 ? places[Math.floor(Math.random() * places.length)] : null;
   }
 
   get isOn() {
@@ -137,11 +143,14 @@ export class Reading {
     return this.wrong !== null;
   }
 
-  /** What they could ask for where they are. Putting it back takes it having been put down. */
+  /** What they could ask for where they are. Putting it back takes it having been put down, and found, looking into somewhere to hide. */
   get acts(): Act[] {
     const { keepsakes, player } = this.world;
     const isPutDown = keepsakes.all.some((k) => k.isFound && !k.held && k.isAt(player.room));
-    return isPutDown ? ["read", "truth", "return"] : ["read", "truth"];
+    const acts: Act[] = ["read", "truth"];
+    if (isPutDown) acts.push("return");
+    if (lookedInto(this.world)) acts.push("found");
+    return acts;
   }
 
   private get couldBeHere() {
@@ -159,7 +168,9 @@ export class Reading {
     this.act = act;
     // Put back means put down, not held.
     const isTheirs = keepsakes.own.isAt(this.place) && !(act === "return" && keepsakes.own.held);
-    this.wrong = this.place !== past.place ? "place" : !isTheirs ? "thing" : act !== ACT_FOR[this.ghost.haunting.name] ? "act" : null;
+    const into = lookedInto(this.world);
+    const isWrongHideaway = act === "found" && this.hideaway !== null && into?.of !== this.hideaway.of;
+    this.wrong = this.place !== past.place ? "place" : !isTheirs ? "thing" : act !== ACT_FOR[this.ghost.haunting.name] ? "act" : isWrongHideaway ? "hideaway" : null;
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.
     const said = told.slice(0, -1);
@@ -182,6 +193,13 @@ export class Reading {
         ...said.slice(1),
         "What was theirs is back where it was left. Nobody's going to move it again.",
         "Whatever it was waiting on has been seen to, and somebody stood there and saw it done. You can stop.",
+      ],
+      found: [
+        `This is for whoever's still hiding in the ${this.place.name}. You can stop now.`,
+        ...said.slice(1),
+        "They looked for you. They looked for a long time. They never stopped.",
+        "Somebody's opened it, and looked in, and found you. You were the best at it. Nobody ever found you till now.",
+        "You've been found. The game's over. You can come out, and go home.",
       ],
     };
     this.lines = this.isWrong ? [`This is for the record. The Lane house, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
@@ -325,6 +343,7 @@ export class Reading {
     const said = {
       thing: () => vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. It's coming.", "It's the wrong one's. Get out of that room, 12, and find the right one."]),
       place: () => vary("reading not there", ["It wasn't there. It wasn't in that room. Get out, 12. Get somewhere small.", "Wrong room. It didn't happen to them in there. Move, 12. It's coming."]),
+      hideaway: () => vary("reading not hidden", ["Right room. It isn't in that one. ...Can you hear it laughing? Move, 12.", "Not in there. It's somewhere else in that room, and it's coming out to look for you. Move."]),
       act: () => vary("reading not wanted", ["Right room, right thing. That's not what's keeping it here. Get out, 12. It's coming.", "It didn't want that from us. It's something else it needs. Move, 12."]),
     };
     this.breakOff(said[this.wrong ?? "place"]());

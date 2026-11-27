@@ -72,7 +72,7 @@ interface Happening {
  * for an intruder. Unfinished: it's waiting on something, and it's after them to see to it.
  */
 export interface Haunting {
-  name: "grieving" | "unaware" | "unfinished";
+  name: "grieving" | "unaware" | "unfinished" | "unfound";
   /** Metres per second. */
   speed: number;
   /** How often it acts; 1 is average. */
@@ -113,6 +113,16 @@ const HAUNTINGS: Haunting[] = [
     approach: 2.5,
     aggression: 0.75,
     likes: { door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, mimic: 0.4, parrot: 0.4, echo: 0.4, reply: 0.5, roll: 0.5, sob: 0.5, routine: 0.4 },
+  },
+  {
+    name: "unfound",
+    // Hid, and was never found. It's still playing: it hides, it counts, it comes looking, and it plays with what they do.
+    // Quick and seldom seen whole: a face round a doorway, gone. Not cruel, which is worse, since it doesn't know when to stop.
+    speed: 1.3,
+    activity: 1.15,
+    approach: 1.6,
+    aggression: 0.35,
+    likes: { count: 2.2, contrary: 2, pocket: 1.8, warmer: 1.6, peek: 1.9, dash: 1.7, corner: 1.5, gap: 1.5, lintel: 1.3, echo: 1.5, mimic: 1.6, parrot: 1.3, reply: 1.6, roll: 1.7, undo: 1.8, turn: 1.6, knock: 1.3, search: 1.5, door: 1.2, appear: 0.5, loom: 0.4, sob: 0.3, scratch: 0.6, throw: 0.6, routine: 0.3, tend: 0.4, scrawl: 0.6 },
   },
 ];
 
@@ -1081,6 +1091,10 @@ export class Ghost {
     let left = Math.random() * Object.values(BAIT_WAYS).reduce((a, b) => a + b, 0);
     let way = (Object.keys(BAIT_WAYS) as (keyof typeof BAIT_WAYS)[]).find((w) => (left -= BAIT_WAYS[w]) <= 0) ?? "nothing";
     if (way === "breath" && !lamp) way = "spot";
+    // A spot it has had to move them off before, it's waiting in when they come back.
+    if (spot.moved > 0 && way === "nothing" && Math.random() < 0.7) way = "spot";
+    spot.moved++;
+    spot.movedAt = spot.seconds;
     this.bait = { spot, lamp, at: this.world.clock.time, way, left: false, doorway: null };
   }
 
@@ -2020,7 +2034,10 @@ export class Ghost {
 }
 
 function rollHaunting() {
-  return HAUNTINGS[Math.floor(Math.random() * HAUNTINGS.length)];
+  // On the dev server, ?haunting=unfound and the like picks it.
+  const asked = import.meta.env.DEV ? HAUNTINGS.find((h) => h.name === new URLSearchParams(location.search).get("haunting")) : undefined;
+  const rolled = HAUNTINGS[Math.floor(Math.random() * HAUNTINGS.length)];
+  return asked ?? rolled;
 }
 
 function weighted<T>(options: T[], weights: number[]): T | null {

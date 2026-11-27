@@ -49,7 +49,7 @@ export function keep(visit: Kept) {
 const isLivingIn = ({ child }: World) => child !== null && !child.isOut;
 
 /** How it was let go, for the page. */
-const DONE_AS: Record<Act, string> = { read: "it was read out", truth: "it was told it was dead", return: "dispatch said it had been put back" };
+const DONE_AS: Record<Act, string> = { read: "it was read out", truth: "it was told it was dead", return: "dispatch said it had been put back", found: "it was told it had been found" };
 
 export function endingOf(world: World, wasTaken: boolean): Ending {
   const { child, leading, log, reading } = world;

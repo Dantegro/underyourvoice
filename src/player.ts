@@ -6,7 +6,7 @@ import { Door } from "./door";
 import { drawTexture } from "./drawn";
 import { Hiding, type HideSpot } from "./hide";
 import { BARRIER } from "./house";
-import { FrontDoor, Item } from "./props";
+import { FrontDoor, Item, LightSwitch } from "./props";
 import { drawBeam } from "./textures";
 import { vary } from "./vary";
 import type { Interactable, World } from "./world";
@@ -98,6 +98,7 @@ export class Player {
   private standing: number | null = null;
   private byMesh: Map<AbstractMesh, Interactable>;
   private used = new Map<Interactable, number>();
+  private left = new Map<Interactable, boolean>();
   /** How much of the picture the lens leaves at the middle of the sides and the top. */
   visible = new Vector2(1, 1);
   /** Metres a second, along the ground. */
@@ -465,7 +466,7 @@ export class Player {
     if (!grip) return;
     if (grip.easing) grip.door.stopPeek();
     else grip.door.interact();
-    this.used.set(grip.door, this.world.clock.time);
+    this.markUsed(grip.door);
     this.world.habits.used(grip.door);
   }
 
@@ -473,10 +474,37 @@ export class Player {
     if (this.hiding) this.hiding.leave();
     else if (this.putsDown) this.putDown();
     else if (this.aimedAt) {
-      this.used.set(this.aimedAt, this.world.clock.time);
       this.aimedAt.interact();
+      this.markUsed(this.aimedAt);
       this.world.habits.used(this.aimedAt);
     }
+  }
+
+  /** When, and for a door or a lamp, whether they left it open or lit. */
+  private markUsed(thing: Interactable) {
+    this.used.set(thing, this.world.clock.time);
+    if (thing instanceof Door) this.left.set(thing, thing.isOpen);
+    else if (thing instanceof LightSwitch) this.left.set(thing, thing.room.lit);
+  }
+
+  /** Whether they left a door open or a lamp lit, the last time they used it. */
+  leftAs(thing: Interactable) {
+    return this.left.get(thing) ?? null;
+  }
+
+  /** Which of these they used last, and when. */
+  lastUsed<T extends Interactable>(of: readonly T[]) {
+    let last: { thing: T; time: number } | null = null;
+    for (const thing of of) {
+      const time = this.used.get(thing);
+      if (time !== undefined && (!last || time > last.time)) last = { thing, time };
+    }
+    return last;
+  }
+
+  /** When they last used it, if they have. */
+  usedAt(thing: Interactable) {
+    return this.used.get(thing) ?? null;
   }
 
   /** They've used it themselves since then. */

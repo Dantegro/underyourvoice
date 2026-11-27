@@ -18,6 +18,10 @@ export interface Spot {
   taken: boolean;
   /** Times they've come back to it to stand again. */
   returns: number;
+  /** Times it has moved them off it. Each time, it's quicker to see they've gone back to it. */
+  moved: number;
+  /** Its `seconds` when it last moved them off. */
+  movedAt: number;
 }
 
 /** How near it has to be to notice what they do, in metres. */
@@ -230,7 +234,11 @@ export class Habits {
   get camp() {
     const { spot } = this;
     if (!spot || spot.taken) return null;
-    return (spot.returns > 0 && spot.seconds >= CAMPS) || spot.seconds >= CAMPS_AT_ONCE ? spot : null;
+    // Somewhere it has moved them off before is somewhere it's watching.
+    // Counted from when it last moved them off, or the whole spot would still count.
+    const sooner = 1 + spot.moved;
+    const stood = spot.seconds - spot.movedAt;
+    return (spot.returns > 0 && stood >= CAMPS / sooner) || stood >= CAMPS_AT_ONCE / sooner ? spot : null;
   }
 
   /** They run about the house. */
@@ -337,7 +345,7 @@ export class Habits {
       const again = this.spots.find(here);
       // Back after standing somewhere else.
       if (again && again !== this.lastSpot) again.returns++;
-      this.spot = again ?? { room, at: new Vector3(x, 0, z), heading: 0, seconds: 0, taken: false, returns: 0 };
+      this.spot = again ?? { room, at: new Vector3(x, 0, z), heading: 0, seconds: 0, taken: false, returns: 0, moved: 0, movedAt: 0 };
       if (!this.spots.includes(this.spot)) this.spots.push(this.spot);
       this.lastSpot = this.spot;
     }

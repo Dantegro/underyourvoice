@@ -449,6 +449,12 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
     "There's a warning on this file. Doesn't say what for. Just: don't go alone.",
     "A priest went out there once. Said it wasn't angry. It was waiting.",
   ],
+  unfound: [
+    "Kids used to dare each other in there. One came out saying somebody inside was counting.",
+    "A tenant said her things went missing. She'd find them all in the same place. Put away, neat.",
+    "There was a search, back when. Police, dogs, half the street. Every room, twice.",
+    "Caller heard a child laugh in there, and then shush itself.",
+  ],
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
@@ -503,6 +509,11 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   scratch: ["They opened the walls up for rats. No rats.", "Complaint about scratching. Dated the week after they laid poison."],
   sway: ["Electrician's note: fitting swings. No draft. Not coming back.", "Somebody filmed the lamps swinging. All of them. In time."],
   print: ["They painted over the hands four times, it says.", "Cleaner quit. Said she'd wash the walls and find more."],
+  count: ["Kids dared each other in there. Said you could hear it counting.", "Somebody wrote: if it's counting, it's your turn to hide."],
+  contrary: ["A tenant said she'd leave a light on and come back to it off. Every time. Like it was the opposite of her.", "It says here: whatever you do in there, it undoes."],
+  pocket: ["Things go missing in that house, and turn up all together. Put away.", "Somebody lost their keys in there. Found them a week later, in a cupboard they never opened."],
+  warmer: ["One caller said something played hot and cold with him, all the way to the cupboard.", "It's written down as a joke. 'Warmer.' Nobody laughed."],
+  notyet: ["A caller opened a cupboard in there and something inside said 'not yet'. She left the door open and the house too.", "Somebody wrote: don't open things in there unless you mean it."],
   near: ["A caller saw it at the end of the hall and went to look. It said they shouldn't have.", "It says when you've seen it, it hasn't gone. It's gone round the corner."],
   echo: ["One caller said they were never the last one walking.", "Somebody used to stop dead in the hall and count. Every night, it says."],
   "sign off": ["Somebody's marked one of these visits closed. Then somebody's crossed it out.", "Two people signed out of there the same night. One went in."],
@@ -553,7 +564,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "count" | "contrary" | "pocket" | "warmer" | "notyet" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -587,6 +598,7 @@ const DESCRIBED: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["Did it look at you? ...They say it doesn't, mostly. It looks at the floor.", "It went, didn't it? It always goes back to where it was.", "Sounds like it's still crying over something. I know how that sounds."],
   unaware: ["Did it look at you like you shouldn't be there? ...That's what the tenant said.", "Sounds like it was on its way somewhere. Don't stand in its way.", "It doesn't know, does it. I don't know why that's in here."],
   unfinished: ["That matches the last officer's statement. Word for word.", "If it comes at you again, it wants something. Work out what.", "Then it's seen you. It won't let you go now, not till it's done."],
+  unfound: ["Did it duck back? ...They all say that. It ducks back.", "It let you see it. It wants you to come looking.", "Small? ...Don't answer that. I don't want it on the log."],
 };
 
 const LOCKED_IN = [

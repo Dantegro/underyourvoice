@@ -53,6 +53,8 @@ const BY_HAUNTING: Record<string, Partial<Record<AimName, number>>> = {
   grieving: { alone: 1.6, noticed: 1.2 },
   unaware: { out: 1.5, alone: 1.4, noticed: 0.7 },
   unfinished: { noticed: 2, out: 0.7 },
+  // It wants to be looked for. Never to be rid of them.
+  unfound: { noticed: 2.2, alone: 0.5, out: 0.2 },
 };
 const A_LITTLE = 0.2;
 
@@ -98,9 +100,10 @@ const AIMS: Record<AimName, Aim> = {
     },
   },
   dislodge: {
-    leans: { unsettle: 3, lights: 1.8, knock: 1.6, scratch: 1.5, door: 1.3, window: 1.4, veil: 2 },
-    // Their room, and whatever they're watching.
-    draws: (g, room) => (room === g.world.player.room ? 3 : isInView(g, room) ? 2 : 1),
+    // Or it calls them away from it, in dispatch's voice or their own, and their light goes.
+    leans: { unsettle: 3, lights: 1.8, knock: 1.6, scratch: 1.5, door: 1.3, window: 1.4, veil: 2, lure: 1.8, call: 1.4, flashlight: 1.6 },
+    // Their room, whatever they're watching, and the other side of their walls.
+    draws: (g, room) => (room === g.world.player.room ? 3 : isInView(g, room) ? 2 : isNext(g.world, room, g.world.player.room) ? 2 : 1),
     defied: ({ world }) => (world.habits.camp ? 1 : -1),
   },
   hurt: {

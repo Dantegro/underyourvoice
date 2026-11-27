@@ -44,7 +44,7 @@ export class Openable implements Interactable {
   private readonly moving: TransformNode;
   /** What the player bumps into. Solid only some of the time. */
   readonly barrier: Mesh;
-  private readonly isOverhead: boolean;
+  readonly isOverhead: boolean;
   /** Nearer than this, the player is in it already: the body can't get this close at its height. */
   private readonly inside: number;
   /** Radians a second, for what it runs into. */
@@ -102,6 +102,10 @@ export class Openable implements Interactable {
 
     this.open = this.shutAt = spec.ajar ?? 0;
     this.pose();
+  }
+
+  get kind() {
+    return this.spec.kind;
   }
 
   get name() {

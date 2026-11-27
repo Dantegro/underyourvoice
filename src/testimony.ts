@@ -67,6 +67,7 @@ const ODD: Record<Ghost["haunting"]["name"], string[]> = {
   // Near a real note's wording, one of these would be taken for the player's. Keep them clear of the attic, the telephone and `parrot`.
   unaware: ["Somebody's left the kettle on", "Laid the table. Nobody came down", "Somebody's in my house", "Somebody keeps saying my call sign. Not you"],
   unfinished: ["Don't send anyone else", "It wants something. I'm going to find it", "Checked every room. It isn't where it should be", "I let myself in. I can let myself out"],
+  unfound: ["Somebody keeps putting my things away", "I've looked in there. I've looked in there twice", "I'm not playing", "It's quiet. Too quiet. Like somebody holding their breath"],
 };
 
 /** Added while the player listens to the rest of it. */
