@@ -50,6 +50,9 @@ const TURNING = 0.45;
 const TURNED_FOR = 0.3;
 /** As far as a neck goes, and how far its head hangs, head down. */
 const NECK = 1.35;
+/** Radians its head turns to follow them before its body starts to, and how fast its body turns then, a second. */
+const BODY_FOLLOWS = 0.7;
+const BODY_TURNS = 0.6;
 const HEAD_DOWN = 0.45;
 
 /** How solid it is. Far off there's little of it to see. */
@@ -219,7 +222,7 @@ export class Afar implements Glimpse {
       figure.hide();
       return false;
     }
-    if (!this.unaware) this.watch();
+    if (!this.unaware) this.watch(dt);
     figure.fade(Math.min(1, this.age / COMES) * (1 - this.gone / GOES));
     return true;
   }
@@ -230,8 +233,20 @@ export class Afar implements Glimpse {
     return to;
   }
 
-  private watch() {
-    this.figure.face(this.toThem());
+  /** Its head follows them. Its body only takes up what the neck can't, and slowly, so it doesn't swing round like a cut-out. */
+  private watch(dt = 0) {
+    const { figure } = this;
+    const to = this.toThem();
+    if (dt === 0) return figure.face(to);
+    const yaw = figure.root.rotation.y;
+    let off = Math.atan2(to.x, to.z) - yaw;
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    if (Math.abs(off) > BODY_FOLLOWS) {
+      const step = Math.sign(off) * Math.min(Math.abs(off) - BODY_FOLLOWS, BODY_TURNS * dt);
+      figure.root.rotation.y = yaw + step;
+      off -= step;
+    }
+    figure.pose(0, this.crooked, Math.max(-NECK, Math.min(NECK, off)));
   }
 
   /** Its head only, as far as a neck goes, toward them. */

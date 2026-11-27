@@ -75,3 +75,11 @@ The stages used to change only which sightings came and how often, and every one
 Needs playing: whether the routine comes often enough to be learned before the second stage, and whether the turn lands.
 
 Later: the light under a shut door, blocked by feet.
+
+## Fixed in review (2026-11-27)
+
+- Far off, aware of them, it follows with its head and its body only takes up what the neck can't, slowly (`BODY_FOLLOWS`, `BODY_TURNS` in `afar.ts`). It swung round whole, like a cut-out.
+- Going about its business, it goes once it's out of sight, not as soon as it's off the middle of the view: it blinked out at the side of the screen.
+- At a window its eyes are where they were meant to be, under the sash rail (`EYES` was missing `TALLER`), and passing it's as tall as it was placed for.
+- In a door's gap its fingers take the edge only once it has gathered, and let go as it leaves. They were there first and stayed behind.
+- Behind a curtain nobody pulled, it doesn't count as seen and ignored, which made it bolder.

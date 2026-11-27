@@ -202,7 +202,9 @@ export class Routine implements Glimpse {
       }
     }
     // Seen, and then not looked at: it isn't there.
-    this.away = this.seenFor > SEEN && !looking ? this.away + dt : 0;
+    // Out of sight, and not only off the middle of the view: it doesn't go while it's on screen.
+    const isOut = !looking && !this.world.player.canSee(this.head) && !this.world.player.canSee(this.at.add(new Vector3(0, 0.3, 0)));
+    this.away = this.seenFor > SEEN && isOut ? this.away + dt : 0;
     if (this.away > LOOKED_AWAY) return this.finish();
     const { player } = this.world;
     const isNear = player.room === this.room || Math.hypot(player.position.x - this.at.x, player.position.z - this.at.z) < TOO_NEAR;

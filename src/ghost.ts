@@ -1303,7 +1303,8 @@ export class Ghost {
     const inView = this.world.player.canSee(head);
     const looking = isLookedAt(this.world, head, NEEDS_LIGHT.has(glimpse.kind), inView);
     this.ranPast ||= looking && this.world.heart.isRunning;
-    if (inView) this.inViewFor += dt;
+    // Behind a curtain nobody pulled, it wasn't there to be ignored.
+    if (inView && !(glimpse instanceof Behind && !glimpse.shown)) this.inViewFor += dt;
     if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
     if (glimpse instanceof FarEnd && glimpse.isMistaken) return this.noteNerves(glimpse);

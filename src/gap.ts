@@ -132,6 +132,9 @@ function place(world: World, door: Door, room: Room, ghost: Vector3, isClose: bo
  * on the edge. It doesn't move, and a long look doesn't end it: not being sure is what it's for. Light on it, or coming near,
  * and it isn't there, and as they come something may answer them: the door easing toward shut, or a board.
  */
+/** How far gathered it is before its fingers are on the door. */
+const HOLDS_ONCE = 0.8;
+
 export class Gap implements Glimpse {
   readonly kind = "gap";
   readonly room: Room;
@@ -140,6 +143,8 @@ export class Gap implements Glimpse {
   private look = 0;
   private gone = 0;
   private slipped = 0;
+  /** Where its fingers will take hold of the door, once it has gathered. */
+  private edge: { at: Vector3; across: Vector3 } | null = null;
   private leaving: "lit" | "slip" | "away" | null = null;
   private readonly stays = between(STAYS);
   private readonly openedTo: number;
@@ -164,7 +169,8 @@ export class Gap implements Glimpse {
     figure.eyesOpen = aware && world.hold.stage >= 2 && Math.random() < GLINTS ? GLINT : 0;
     const edge = new Vector3(door.spec.x + Math.sin(door.angle), 1.2 + Math.random() * 0.25, door.spec.z + Math.cos(door.angle));
     // Round the edge of the door, if it swung open its way, so the edge is on its side.
-    if (isClose && Vector3.Dot(edge.subtract(door.center), at.subtract(door.center)) > 0) figure.holdEdge(edge, toThem.normalize());
+    // Only once it's gathered: fingers there before the rest of it would be what arrived.
+    if (isClose && Vector3.Dot(edge.subtract(door.center), at.subtract(door.center)) > 0) this.edge = { at: edge, across: toThem.normalize() };
     figure.fade(0);
   }
 
@@ -196,6 +202,7 @@ export class Gap implements Glimpse {
       if (this.leaving === "slip") this.answer();
     }
 
+    if (this.leaving) figure.letGo();
     if (this.leaving === "slip") {
       // Out of the line of the gap, the way that's hidden, as the dark shifts.
       this.slipped = Math.min(1, this.slipped + dt / SLIPS);
@@ -212,6 +219,10 @@ export class Gap implements Glimpse {
     }
     const there = Math.min(1, this.age / COMES);
     figure.fade(there * there);
+    if (this.edge && there > HOLDS_ONCE) {
+      figure.holdEdge(this.edge.at, this.edge.across);
+      this.edge = null;
+    }
     return true;
   }
 

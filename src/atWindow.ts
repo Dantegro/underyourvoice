@@ -1,5 +1,6 @@
 import { firstMet } from "./acoustics";
 import { Ray, Vector3 } from "./babylon";
+import { TALLER } from "./bend";
 import { rightOf } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Glimpse } from "./glimpse";
@@ -21,7 +22,8 @@ const BEHIND_OUT = 0.42;
 /** How far from the middle of the window, clear of the bunched curtain and the bar. */
 const BEHIND_ASIDE = [0.08, 0.16];
 /** How far up its body its eyes are, and how far up the opening they're put, so that there's no glass over its face. */
-const EYES = 1.655;
+/** Its eyes, above its feet, at a stature of 1. */
+const EYES = 1.69 * TALLER;
 const EYES_UP = 0.68;
 /** Half as wide as its head, and some. */
 const HEAD_CLEAR = 0.12;
@@ -103,6 +105,10 @@ export class Behind implements Glimpse {
   private age = 0;
   private shownFor = 0;
   private isShown = false;
+  /** Until the curtain's pulled, there's nothing of it to see. */
+  get shown() {
+    return this.isShown;
+  }
   private readonly standsFor = between(STANDS_FOR);
 
   constructor(
@@ -234,7 +240,8 @@ export class Pass implements Glimpse {
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
     figure.pose();
-    figure.stature = AT_WINDOW_STATURE * (0.96 + Math.random() * 0.1);
+    // As tall as it was placed for, or its face is behind the rail.
+    figure.stature = AT_WINDOW_STATURE;
     figure.girth = AT_WINDOW_GIRTH;
     figure.show({ tail: ALL, firm: FIRM });
   }
