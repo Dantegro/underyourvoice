@@ -2,6 +2,7 @@ import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode,
 import type { Obstacle } from "./body";
 import { BARRIER, CLIMBABLE, type Room } from "./house";
 import type { Kit, OpenableSpec } from "./kit";
+import { isItsOwn } from "./past";
 import type { Interactable, World } from "./world";
 
 /** Seconds to open or shut, by hand and slowly enough not to be heard. */
@@ -309,9 +310,17 @@ export function buildOpenables(world: World) {
   world.piano = new Piano(world, rooms["living room"], new Vector3(5.6, 0.69, 4.53));
 }
 
+/** Seconds between two notes for them to be one phrase, and how many of a phrase are kept. */
+const PHRASE_GAP = 2.5;
+const PHRASE_NOTES = 6;
+
 /** Every key but those that are gone. */
 export class Piano implements Interactable {
   readonly mesh: Mesh;
+  /** What they last played on it, along the keys and when, for it to answer, and whether it has. */
+  phrase: { along: number; at: number }[] = [];
+  playedAt = -Infinity;
+  answered = false;
 
   constructor(
     private world: World,
@@ -335,8 +344,17 @@ export class Piano implements Interactable {
     const { player } = this.world;
     const ray = player.camera.getForwardRay();
     const across = ray.direction.z > 0.05 ? ray.origin.x + (ray.direction.x * (this.at.z - ray.origin.z)) / ray.direction.z - this.at.x : 0;
-    this.play(Math.max(-1, Math.min(1, across / 0.65)));
+    const along = Math.max(-1, Math.min(1, across / 0.65));
+    this.play(along);
     this.world.makeNoise(this.at, 0.4);
+    const now = this.world.clock.time;
+    if (now - this.playedAt > PHRASE_GAP) {
+      this.phrase = [];
+      this.answered = false;
+    }
+    if (this.phrase.length < PHRASE_NOTES) this.phrase.push({ along, at: now });
+    this.playedAt = now;
+    if (isItsOwn(this.world.past, "piano")) this.world.hold.add("handled");
   }
 
   /** `along` from -1 to 1. */

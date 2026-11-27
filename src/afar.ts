@@ -32,6 +32,8 @@ const RUNNING_PACE = 2;
 const LEAD = 0.7;
 const AHEAD_FIELD = 0.3;
 const AHEAD = 0.9;
+/** How much it would rather stand where it was seen standing before, on the same scale as the far side. */
+const RETURNS = 2;
 
 /**
  * How often it isn't looking at them, by stage: far off, it and they have mostly caught each other unawares. Turned away,
@@ -93,7 +95,7 @@ function aheadOf(world: World) {
  * Somewhere near the ghost, in another room and far off, that the player has a clear line to, so every door between is open.
  * Running, somewhere they'll have a clear line to in a moment, the way they're going.
  */
-export function planAfar(world: World, from: Room, ghost: Vector3): AfarPlan | null {
+export function planAfar(world: World, from: Room, ghost: Vector3, haunt: Vector3 | null = null): AfarPlan | null {
   const { house, player, rooms } = world;
   if (!world.isIndoors(player.position)) return null;
   const ahead = aheadOf(world);
@@ -103,7 +105,7 @@ export function planAfar(world: World, from: Room, ghost: Vector3): AfarPlan | n
   const distanceTo = (at: Vector3) => Math.hypot(at.x - eye.x, at.z - eye.z);
   const options = rooms
     .filter((room) => room !== player.room && room !== world.roomAt(eye) && joined(room))
-    .flatMap((room) => Array.from({ length: TRIES }, () => ({ room, at: room.randomPoint() })))
+    .flatMap((room) => [...(haunt && world.roomAt(haunt) === room ? [{ room, at: haunt }] : []), ...Array.from({ length: TRIES }, () => ({ room, at: room.randomPoint() }))])
     .filter(({ room, at }) => {
       const distance = distanceTo(at);
       if (distance < NEAREST || distance > FURTHEST || Vector3.Distance(at, ghost) > IN_REACH || !room.isClear(at, SPACE)) return false;
@@ -119,7 +121,7 @@ export function planAfar(world: World, from: Room, ghost: Vector3): AfarPlan | n
       const head = up(at, HEAD_HEIGHT);
       const isLit = room.lit || (player.flashlight.intensity > 0 && player.isFacing(head, SPILL));
       const worth = (ahead ? AHEAD : player.canSee(head) ? IN_CORNER : UNSEEN) * (isLit ? 1 : UNLIT);
-      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, eye) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random()) };
+      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, eye) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random() + (at === haunt ? RETURNS : 0)) };
     });
   return options.sort((a, b) => b.order - a.order)[0] ?? null;
 }
@@ -182,6 +184,11 @@ export class Afar implements Glimpse {
 
   get head() {
     return this.figure.head;
+  }
+
+  /** Where it stands. */
+  get at() {
+    return this.plan.at;
   }
 
   update(dt: number, looking: boolean) {

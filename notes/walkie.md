@@ -20,7 +20,7 @@ They really do go: after "I've got another call", or now and then out of the blu
 
 How fast they talk goes by how they are: without hurry at first, quicker and less even the more they've been told, quickest with the player frightened, slow to soothe them on the line, and careful once the house has them. The ghost says everything at the one speed.
 
-Dispatch remembers what the player told them: the same kind of thing again, two things that may add up, a figure already described, being held in before. Their wording grows uneasy bit by bit, the more they've been told. All of it comes from what was said to them, never from what the ghost really did. When they call out of the blue stays random, but they may ask after the last thing they were told.
+Each figure described costs the officer a little: the second gets "again?", and from the third dispatch doubts them out loud (`DOUBTED`, 2026-11-27), whether or not anybody was there. Dispatch remembers what the player told them: the same kind of thing again, two things that may add up, a figure already described, being held in before. Their wording grows uneasy bit by bit, the more they've been told. All of it comes from what was said to them, never from what the ghost really did. When they call out of the blue stays random, but they may ask after the last thing they were told.
 
 When the player is frightened, the officer says things more urgently and dispatch hears it: they steady the player, or doubt a "nothing to report". Dispatch only calls out of the blue when the player is calm, so those calls have no frightened wording.
 

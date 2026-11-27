@@ -17,6 +17,7 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 - **Disowning their own** line strikes something true. The third time in a visit, dispatch stops listening and files the rest.
 - **Verdicts are plain**: dispatch used to doubt right and wrong objections alike, and players couldn't tell which they'd made. Now a right one is agreed with and the other voice comes through. After a wrong one the tape plays their heart alone. The panel and the report say it too, and dispatch explains the heart after the first of each. One of their own lines comes first, so they've heard it before it's missing.
 - **What's left standing** goes into the statement as theirs, and dispatch answers one more call from inside the house. The report says how many calls there were and how many were caught, but never which were missed.
+- **What they said they saw** (2026-11-27): the report also says how many times they described somebody to dispatch, and for how many of those there was nothing near them (their nerves, `nerves` on the entry). Never which. What they claimed against what was there is what real accounts are like.
 - **Laid to rest**, a call left standing is still signed for, but nothing answers from inside: there's nobody there.
 - **The report** no longer gives the truth away, or the ghost's temperament and room, the last words included. It lists what was never established, and ends on what came of it.
 

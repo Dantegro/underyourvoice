@@ -6,7 +6,7 @@ import type { Spot } from "./habits";
 import type { Room } from "./house";
 import { Lure } from "./lure";
 import type { EntryKind } from "./notebook";
-import type { Happening } from "./past";
+import { isItsOwn, type Happening } from "./past";
 import type { Item } from "./props";
 import { scrawl } from "./scrawl";
 import { Scene } from "./signs";
@@ -17,7 +17,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -72,6 +72,8 @@ const CURIOUS: Record<Stage, number> = { 0: 0, 1: 1, 2: 1.2, 3: 1 };
 const PRESENTING: Record<Stage, number> = { 0: 0, 1: 0.3, 2: 2, 3: 2.6 };
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
+/** How often, once it has noticed them, what it throws goes toward the room where it happened. */
+const TOWARD_PLACE = 0.5;
 
 export function nearestDoor(g: Ghost) {
   return g.world.doors
@@ -345,6 +347,63 @@ function mimicable(g: Ghost) {
   const items = itemsHere(g).filter((i) => !player.canSee(i.mesh.position) && g.world.canHear(i.mesh.position, MIMIC_SOUND, false));
   const likeness = (i: Item) => (i === lastThrow.item ? 2 : i.material === lastThrow.item.material ? 1 : 0);
   return items.sort((a, b) => likeness(b) - likeness(a))[0] ?? null;
+}
+
+/**
+ * Answering them on its own household's piano: seconds after they've played before it plays their notes back from out of sight,
+ * and how long it'll still do it. From the second stage it may play them as they come back to the piano, before they've touched
+ * it: within these metres, and from these seconds after. In the last, one note of it is wrong.
+ */
+const REPLY_FROM = 12;
+const REPLY_WITHIN = 240;
+const BEFORE_WITHIN = [1.5, 4.5];
+const BEFORE_FROM = 20;
+const WRONG_BY = 0.13;
+/** How loud it plays them, on the scale of an omen: louder than its own notes, since these are for them. Only played if they'd hear it. */
+const REPLY_SOUND = 1.6;
+
+/** What it'll answer them with on the piano, if anything, just now. */
+function replyable(g: Ghost) {
+  const { piano, player, clock, hold, past } = g.world;
+  if (!isItsOwn(past, "piano") || piano.phrase.length < 2 || piano.answered || g.room !== piano.room) return null;
+  const since = clock.time - piano.playedAt;
+  if (since > REPLY_WITHIN) return null;
+  const near = Math.hypot(player.position.x - piano.at.x, player.position.z - piano.at.z);
+  const isComing = near > BEFORE_WITHIN[0] && near < BEFORE_WITHIN[1] && player.isFacing(piano.at, 0.85) && player.pace.length() > 0.3;
+  if (hold.stage >= 2 && since > BEFORE_FROM && isComing) return "before";
+  if (since > REPLY_FROM && player.room !== piano.room && !player.canSee(piano.at) && g.world.canHear(piano.mesh.position, REPLY_SOUND, false)) return "after";
+  return null;
+}
+
+/**
+ * Answering them with its own household's ball: seconds after they threw it before it's rolled back, by stage (the first is
+ * never), and how long it'll still be. How fast it comes. In the last stage it may come out of the room it's in instead, next
+ * to theirs, wherever the ball was left.
+ */
+const ROLL_FROM = [Infinity, 10, 3, 3];
+const ROLL_WITHIN = 120;
+const ROLLS = [1.8, 2.6];
+/** How far the sound of it rolling carries, on the scale of an omen. Only rolled back if they'd hear it. */
+const ROLL_SOUND = 0.9;
+
+/** The ball, and where it'll come from if not where it lies, if it'll be rolled back to them just now. */
+function rollable(g: Ghost) {
+  const { habits, clock, player, hold, past, house } = g.world;
+  const thrown = habits.thrownBall;
+  if (!thrown || !thrown.item.isResting || !isItsOwn(past, "ball")) return null;
+  const since = clock.time - thrown.time;
+  const ball = thrown.item;
+  if (since < ROLL_FROM[hold.stage] || since > ROLL_WITHIN || player.canSee(ball.mesh.position)) return null;
+  const lies = g.world.roomAt(ball.mesh.position);
+  if (hold.stage === 3 && g.room !== lies && g.room !== player.room && !g.room.lit) {
+    const link = house.links.find((l) => l.rooms.includes(g.room) && l.rooms.includes(player.room));
+    if (link) {
+      const inward = new Vector3((g.room.minX + g.room.maxX) / 2 - link.point.x, 0, (g.room.minZ + g.room.maxZ) / 2 - link.point.z).normalize();
+      const from = new Vector3(link.point.x + inward.x * 0.9, 0.05, link.point.z + inward.z * 0.9);
+      if (!player.canSee(from.add(new Vector3(0, 0.2, 0)))) return { ball, from, lies };
+    }
+  }
+  return g.room === lies && g.world.canHear(ball.mesh.position, ROLL_SOUND, false) ? { ball, from: null, lies } : null;
 }
 
 /** How many things have to be shut in a room for it to be worth opening all of them, and how many it leaves at least this visit. */
@@ -718,11 +777,15 @@ export const ACTIONS: Action[] = [
       const item = thrownHere(g);
       const angle = between(0, Math.PI * 2);
       let direction = new Vector3(Math.sin(angle), 0, Math.cos(angle));
-      // A nasty one throws toward the player.
+      // A nasty one throws toward the player. Otherwise, once it has noticed them, what it throws tends toward where it happened,
+      // so that over a visit things gather on that side.
+      const { place } = g.world.past;
       if (g.playerInRoom && Math.random() < g.temperament.aggression) {
         direction = g.world.player.position.subtract(item.mesh.position);
         direction.y = 0;
         direction.normalize();
+      } else if (g.world.hold.stage > 0 && g.room !== place && Math.random() < TOWARD_PLACE) {
+        direction = new Vector3((place.minX + place.maxX) / 2 - item.mesh.position.x, 0, (place.minZ + place.maxZ) / 2 - item.mesh.position.z).normalize();
       }
       const velocity = direction.scale(between(1.5, 3 + 3 * g.agitation));
       velocity.y = between(1, 2.5);
@@ -980,6 +1043,85 @@ export const ACTIONS: Action[] = [
         sounding: () => tap.isRunning,
         lasts: isOn,
         ending: { after: 0.6 },
+      };
+    },
+  },
+  {
+    // Their own notes, back, on its own household's piano: later and from out of sight, then before they get to it, then wrong.
+    name: "reply",
+    byStage: NOTICING,
+    opportune: true,
+    fleeting: true,
+    cost: 0.25,
+    cooldown: 20,
+    score: (g) => (replyable(g) ? 0.7 : 0),
+    run: (g) => {
+      const how = replyable(g);
+      if (!how) return null;
+      const { piano, clock, hold } = g.world;
+      piano.answered = true;
+      const isWrong = hold.stage === 3;
+      const wrong = Math.floor(1 + Math.random() * (piano.phrase.length - 1));
+      const first = piano.phrase[0].at;
+      let last = 0;
+      piano.phrase.forEach(({ along, at }, i) => {
+        const off = isWrong && i === wrong ? (along > 0 ? -WRONG_BY : WRONG_BY) : 0;
+        last = 0.3 + (at - first) * (isWrong ? 1.15 : 1);
+        clock.after(last, () => piano.play(Math.max(-1, Math.min(1, along + off))));
+      });
+      const words = isWrong
+        ? ["The piano played my notes back. One was wrong", "It played what I'd played on the piano. Nearly", "My notes again, on the piano. Not quite mine"]
+        : how === "before"
+          ? ["The piano played what I was going to play", "I went back to the piano and it played my notes first", "It got to the piano before me. My notes"]
+          : ["Somebody played back what I'd played on the piano", "The piano. My notes, in the same order", "What I played on the piano, played again"];
+      return {
+        at: piano.mesh.position,
+        seen: note(g, "reply", "reply seen", ["The piano played my notes back. Nobody at it", ...words]),
+        heard: note(g, "reply", `reply ${isWrong ? "wrong" : how}`, words, ["It played my notes back again"]),
+        sound: REPLY_SOUND,
+        jolt: how === "before" ? 0.35 : 0.2,
+        sounding: () => true,
+        ending: { after: last + 1.2 },
+      };
+    },
+  },
+  {
+    // Their throw, answered: its own household's ball rolls back to them out of sight, sooner as it goes on, and in the last
+    // stage out of a room it was never in.
+    name: "roll",
+    byStage: NOTICING,
+    opportune: true,
+    fleeting: true,
+    cost: 0.25,
+    cooldown: 25,
+    score: (g) => (rollable(g) ? 0.6 : 0),
+    run: (g) => {
+      const plan = rollable(g);
+      if (!plan) return null;
+      const { ball, from, lies } = plan;
+      const { player, house, clock } = g.world;
+      g.world.habits.thrownBall = null;
+      if (from) ball.moveTo(from, 0);
+      const start = ball.mesh.position;
+      const toward = g.playerInRoom || from ? player.position : (house.links.find((l) => l.rooms.includes(g.room) && l.rooms.includes(player.room))?.point ?? player.position);
+      const way = toward.subtract(start);
+      way.y = 0;
+      const velocity = way.normalize().scale(between(ROLLS[0], ROLLS[1]));
+      velocity.y = 0.3;
+      ball.launch(velocity, false);
+      const since = clock.time;
+      const words = from
+        ? [`The ball came rolling out of the ${g.room.name}. I'd left it in the ${lies.name}`, `The ball rolled out of the ${g.room.name} to me. It wasn't in there`]
+        : ["The ball came rolling back to me", "I threw the ball. It came back, slowly", "Something rolled the ball back"];
+      return {
+        at: ball.mesh.position,
+        seen: note(g, "roll", from ? "roll from" : "roll seen", words),
+        heard: note(g, "roll", "roll heard", ["Something rolling, across the floor. Toward me", "Heard the ball. It was coming back"], ["The ball again"]),
+        sound: ROLL_SOUND,
+        jolt: 0.2,
+        sounding: () => !ball.isDone,
+        lasts: () => clock.time - since < 3 || !ball.isDone,
+        ending: { done: () => ball.isDone, after: 0.4 },
       };
     },
   },

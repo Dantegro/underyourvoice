@@ -113,6 +113,8 @@ export class GameAudio {
   private voices = new Set<Voice>();
   /** What's always there: the hum, the wind and the rain. */
   private bed = this.ctx.createGain();
+  /** When the last `hush` lets it come back, on the audio clock. */
+  private hushedUntil = 0;
   /** The same without the music, which never follows the ghost. */
   private outside = this.ctx.createGain();
   /** Everything that isn't the player's own goes by way of whatever they're hiding in. */
@@ -1144,12 +1146,15 @@ export class GameAudio {
     return level;
   }
 
-  /** Everything that's always there stops, and comes back little by little. */
-  hush(seconds: number) {
+  /** Everything that's always there stops, and comes back little by little, or as fast as `back` says (a time constant). */
+  hush(seconds: number, back = 2) {
     const t = this.ctx.currentTime;
+    // A longer one already going on isn't cut short.
+    if (t + seconds < this.hushedUntil) return;
+    this.hushedUntil = t + seconds;
     this.bed.gain.cancelScheduledValues(t);
     this.bed.gain.setTargetAtTime(0, t, 0.12);
-    this.bed.gain.setTargetAtTime(1, t + seconds, 2);
+    this.bed.gain.setTargetAtTime(1, t + seconds, back);
   }
 
   /** Only what's outside, for as long as it's kept up, and not all the way. */

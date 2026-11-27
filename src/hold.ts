@@ -25,6 +25,8 @@ const ADDS = {
   /** A second in the room where it happened, and a second of it being kept entirely from what it wants. */
   place: 0.0022,
   denied: 0.0013,
+  /** Each note played on its own household's piano, or throw of its own household's ball: it teaches them something, and it costs. */
+  handled: 0.005,
   /** Each line earlier visits left standing. */
   standing: 0.035,
 };

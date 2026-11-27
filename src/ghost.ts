@@ -1,7 +1,7 @@
 import { Afar, planAfar, type AfarPlan } from "./afar";
 import type { Door } from "./door";
 import { Gap, planGap, type GapPlan } from "./gap";
-import { FarEnd, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
+import { FarEnd, isFailing, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
@@ -248,6 +248,25 @@ const AHEAD_FACING = 0.5;
 const MISTAKES_FROM = 0.35;
 const MISTAKE_CHANCE = 0.035;
 const MISTAKES_APART = 40;
+/** How much sooner the next can be at their worst: the more frightened, the more they see. */
+const APART_SHAKEN = 0.5;
+/**
+ * Or, down a passage with their light failing, someone at the far end: the chance each second at their worst. The light failing
+ * is the moment for it, so it's likelier than the shadow. Only where it's dark down there, and noted as if it were there.
+ */
+const END_MISTAKE = 0.3;
+const NERVES_FRIGHT = 0.6;
+/**
+ * How they take being seen. Looked at for this long, it's been stared down: it keeps off, and resents it. In view this long and
+ * never looked at, it's been ignored, and comes bolder. How far each goes, and how much more it's worked up after a stare.
+ */
+const STARED_DOWN = 1.1;
+const IGNORED_FOR = 1;
+const KEEPS_OFF = 0.35;
+const BOLDER = 0.25;
+const RESENTS = 0.12;
+/** How much likelier to show itself at its boldest, and how much less when it's been stared down most. */
+const EMBOLDENED_TASTE = 0.35;
 
 /** Reused each frame it walks. */
 const TO_NEXT = new Vector3();
@@ -342,6 +361,11 @@ export class Ghost {
   /** The last door it eased or cracked open, which it may then stand behind. */
   easedDoor: Door | null = null;
   private farEndPlan: FarEndPlan | null = null;
+  /** Where it was last seen standing far off or down a passage, which it goes back to, and how often they walked toward it down there. */
+  private seenAt: Vector3 | null = null;
+  private walkedAt = 0;
+  /** Seconds what's showing has been in their view, looked at or not. */
+  private inViewFor = 0;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
   /** Where it goes about its routine, chosen the first time. Undefined until then. */
@@ -397,7 +421,7 @@ export class Ghost {
   private taste(action: Action, leans = this.want.leans(this)) {
     const { visibility } = this.world;
     const { name, visible } = action;
-    return this.rhythm.readiness(action) * (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE : 1) * (action.likelier ?? 1);
+    return this.rhythm.readiness(action) * (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) : 1) * (action.likelier ?? 1);
   }
 
   /** What it's after, which comes of what happened. */
@@ -467,7 +491,9 @@ export class Ghost {
     this.learnHeart(dt);
     if (!player.isOut) this.updateUnnoticed();
     if (this.isMistaken && !this.shade.isShowing) this.isMistaken = false;
-    const showing = this.manifested || this.glimpse !== null || (this.shade.isShowing && !this.isMistaken);
+    // Their own nerves' sightings aren't its.
+    const isNerves = this.glimpse instanceof FarEnd && this.glimpse.isMistaken;
+    const showing = this.manifested || (this.glimpse !== null && !isNerves) || (this.shade.isShowing && !this.isMistaken);
     // However it was shown, even if no action says so, it's then a while until the next.
     if (showing && !this.wasShowing) {
       this.rollShowsAgain();
@@ -475,7 +501,7 @@ export class Ghost {
       this.onlyShadow = true;
     }
     // Their own nerves' shadows aren't counted in showing, so this is only ever its own.
-    if (this.manifested || this.glimpse !== null) this.onlyShadow = false;
+    if (this.manifested || (this.glimpse !== null && !isNerves)) this.onlyShadow = false;
     if (showing) this.lastShown = clock.time;
     this.wasShowing = showing;
     this.updateShade(dt);
@@ -933,7 +959,7 @@ export class Ghost {
   }
 
   planAfar() {
-    return (this.afarPlan = planAfar(this.world, this.room, this.position));
+    return (this.afarPlan = planAfar(this.world, this.room, this.position, this.seenAt));
   }
 
   standAfar() {
@@ -953,7 +979,7 @@ export class Ghost {
   }
 
   planFarEnd() {
-    return (this.farEndPlan = planFarEnd(this.world, this.position));
+    return (this.farEndPlan = planFarEnd(this.world, this.position, { haunt: this.seenAt, nearer: this.walkedAt }));
   }
 
   /** At the far end of their passage while their light fails: standing there, or round a doorway if there's a lamp on. */
@@ -1120,6 +1146,7 @@ export class Ghost {
   private startGlimpse(glimpse: Glimpse) {
     this.glimpse = glimpse;
     this.ranPast = false;
+    this.inViewFor = 0;
     const red = this.seesRed();
     this.figure.redEyes = red;
     if (glimpse instanceof Peek) glimpse.redEyes = red;
@@ -1136,9 +1163,12 @@ export class Ghost {
     const needsLight = glimpse.kind === "peek" || glimpse.kind === "cross" || glimpse.kind === "dash" || glimpse.kind === "lurk" || glimpse.kind === "lintel" || glimpse.kind === "routine";
     const looking = isLookedAt(this.world, glimpse.head, needsLight);
     this.ranPast ||= looking && this.world.heart.isRunning;
+    if (this.world.player.canSee(glimpse.head)) this.inViewFor += dt;
     if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
+    if (glimpse instanceof FarEnd && glimpse.isMistaken) return this.noteNerves(glimpse);
     if (glimpse.kind === "audience") return;
+    if (!(glimpse instanceof Vigil) && !(glimpse instanceof Caught)) this.reactedTo(glimpse);
     if (glimpse instanceof Crossing || glimpse instanceof Routine) this.position.set(glimpse.end.x, 0, glimpse.end.z);
     if (glimpse instanceof Routine && glimpse.turned) this.hasTurned = true;
     const { player } = this.world;
@@ -1263,13 +1293,7 @@ export class Ghost {
           ]);
       this.noteSight(text, glimpse.plan.isClose ? "figure" : "glimpse", 2, glimpse.plan.isClose ? 0.6 : 0.25);
     } else if (glimpse.kind === "end") {
-      const text = vary("note end", [
-        `My light went, and there was somebody at the far end of the ${name}`,
-        `Someone was standing down in the ${name}. Only while my flashlight was going`,
-        `Saw someone at the end of the ${name}, in the flicker. The light came back and they weren't there`,
-        `Something at the far end of the ${name}, facing me. Then my light steadied`,
-      ]);
-      this.noteSight(text, "figure", 3, 0.8);
+      this.noteSight(noteEnd(name), "figure", 3, 0.8);
     } else if (glimpse instanceof Behind) {
       const text = vary("note behind", [
         `Pulled the ${name} curtain. Someone was standing right there`,
@@ -1379,15 +1403,52 @@ export class Ghost {
   private mistake() {
     const { clock, heart, reading } = this.world;
     const now = clock.time;
-    if (now < this.nextMistake || this.shade.isShowing || reading.isOn || this.rhythm.isHushed) return;
+    if (now < this.nextMistake || this.shade.isShowing || this.glimpse || reading.isOn || this.rhythm.isHushed) return;
     this.nextMistake = now + 1;
     const shaken = (heart.nerves - MISTAKES_FROM) / (1 - MISTAKES_FROM);
-    if (shaken <= 0 || Math.random() > MISTAKE_CHANCE * shaken * this.world.visibility) return;
+    if (shaken <= 0) return;
+    const apart = MISTAKES_APART * (1 - APART_SHAKEN * shaken);
+    if (isFailing(this.world) && Math.random() < END_MISTAKE * shaken * this.world.visibility) {
+      const end = planFarEnd(this.world, null, { haunt: this.seenAt, darkOnly: true });
+      if (end) {
+        this.nextMistake = now + apart;
+        // Not its own: it isn't moved, and only stops what it was at while this lasts.
+        this.glimpse = new FarEnd(this.world, this.figure, end, true);
+        this.figure.redEyes = false;
+        this.lightFigure();
+        return;
+      }
+    }
+    if (Math.random() > MISTAKE_CHANCE * shaken * this.world.visibility) return;
     const plan = this.shade.planStill();
     if (!plan) return;
     this.isMistaken = true;
-    this.nextMistake = now + MISTAKES_APART;
+    this.nextMistake = now + apart;
     this.shade.show(plan);
+  }
+
+  /** Somebody at the end of the passage, written down as if they were there. Nothing else comes of it. */
+  private noteNerves(glimpse: FarEnd) {
+    if (glimpse.seenFor < SURE_GLIMPSE || !this.world.isIndoors(this.world.player.position)) return;
+    this.world.notebook.addOnceOver({ text: noteEnd(glimpse.room.name), kind: "figure", room: glimpse.room.name, weight: Infinity, nerves: true }, { after: 0.6 });
+    this.world.heart.frighten(NERVES_FRIGHT);
+  }
+
+  /**
+   * What comes of how they took it: stared down, it keeps off and resents it, and ignored, it comes bolder. Seen standing far
+   * off or down a passage, it goes back there, and nearer down a passage they walked toward it in.
+   */
+  private reactedTo(glimpse: Glimpse) {
+    const { habits } = this.world;
+    if (glimpse.seenFor > STARED_DOWN) {
+      habits.emboldened = Math.max(-1, habits.emboldened - KEEPS_OFF);
+      this.agitation = Math.min(1, this.agitation + RESENTS);
+    } else if (this.inViewFor > IGNORED_FOR && glimpse.seenFor < SURE_GLIMPSE) habits.emboldened = Math.min(1, habits.emboldened + BOLDER);
+    if (glimpse.seenFor < SURE_GLIMPSE) return;
+    if (glimpse instanceof FarEnd) {
+      this.seenAt = glimpse.plan.at.clone();
+      if (glimpse.approached) this.walkedAt++;
+    } else if (glimpse instanceof Afar) this.seenAt = glimpse.at.clone();
   }
 
   noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false) {
@@ -1774,4 +1835,14 @@ function weighted<T>(options: T[], weights: number[]): T | null {
     if (weights[i] > 0 && pick <= 0) return options[i];
   }
   return null;
+}
+
+/** Somebody at the end of a passage, while the light failed. */
+function noteEnd(name: string) {
+  return vary("note end", [
+    `My light went, and there was somebody at the far end of the ${name}`,
+    `Someone was standing down in the ${name}. Only while my flashlight was going`,
+    `Saw someone at the end of the ${name}, in the flicker. The light came back and they weren't there`,
+    `Something at the far end of the ${name}, facing me. Then my light steadied`,
+  ]);
 }

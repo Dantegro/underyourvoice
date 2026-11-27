@@ -8,6 +8,7 @@ import { Hiding, type HideSpot } from "./hide";
 import { BARRIER } from "./house";
 import { FrontDoor, Item } from "./props";
 import { drawBeam } from "./textures";
+import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
@@ -32,6 +33,16 @@ const RADIO_IN_HAND = 0.9;
 const RADIO_TALKING = 0.8;
 /** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */
 const FLASHLIGHT_INTENSITY = 1.7;
+/**
+ * It's an old flashlight: now and then it stutters by itself, with nothing to do with anything, so that the light failing isn't
+ * always the house. Seconds of it on, on average, between one and the next, how much likelier when they run and it's jolted, how
+ * long it stutters, and how often it goes out for a moment as well.
+ */
+const STUTTERS_EVERY = 170;
+const JOLTED = 2.5;
+const STUTTERS_FOR = [0.3, 1];
+const GOES_OUT = 0.2;
+const OUT_FOR = [0.4, 1.3];
 /**
  * Where it's held, from the eyes: to the right, down, and forward. Turns with the body, but doesn't tip when looking up or
  * down. Hardly to the right, so that shadows fall away from the player instead of always showing on the left of things.
@@ -344,6 +355,7 @@ export class Player {
     audio.updateListener(this.camera);
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
+    this.stutter(dt);
 
     const aim = this.camera.getForwardRay(REACH);
     const isNear = along(aim);
@@ -484,6 +496,21 @@ export class Player {
     const under = firstMet(down, this.world.solid, blocksSight);
     point.y -= under ? Math.max(0, Math.min(0.15, under.distance - 0.1)) : 0.15;
     return point;
+  }
+
+  /** Now and then, by itself, and written down in the same words as when it isn't by itself. */
+  private stutter(dt: number) {
+    const { heart, notebook } = this.world;
+    // Not over anything the house is doing with it, a glare included.
+    if (!this.flashlightOn || this.flicker.level !== 1 || this.isOut || this.enteredAt === null || !this.world.isIndoors(this.position)) return;
+    if (Math.random() > (dt / STUTTERS_EVERY) * (heart.isRunning ? JOLTED : 1)) return;
+    const range = ([min, max]: number[]) => min + Math.random() * (max - min);
+    const out = Math.random() < GOES_OUT ? range(OUT_FOR) : 0;
+    const stutter = range(STUTTERS_FOR);
+    this.flicker.start(stutter, out);
+    const again = notebook.hasSeen("flashlight");
+    const text = out ? vary("note flashlight died", ["My flashlight died", "Flashlight went dead", "Lost my light", ...(again ? ["My flashlight died again"] : [])]) : vary("note flashlight flicker", ["My flashlight flickered", "Flashlight's acting up", "My light stuttered", ...(again ? ["Flashlight flickering again"] : [])]);
+    notebook.addOnceOver({ text, kind: "flashlight", room: this.room.name, weight: 1 }, { after: stutter + 0.3 });
   }
 
   private toggleFlashlight() {

@@ -61,7 +61,9 @@ const SHORTER_PEEK = { caught: 0.2, back: 0.22, hold: 4.5 };
  * it's curious about them it holds their eye a beat. How fast it goes is never changed: that's what makes it unsettling.
  */
 const HOLDS_EYE = [0, 0, 0.25, 0.4];
-export const holdsEye = (world: World) => HOLDS_EYE[world.hold.stage];
+/** And more for having been seen and not looked at, up to this at its boldest. */
+const BOLDER_EYE = 0.25;
+export const holdsEye = (world: World) => HOLDS_EYE[world.hold.stage] + BOLDER_EYE * Math.max(0, world.habits.emboldened);
 /**
  * How often, having been seen and pulled back, it looks again from the same place, by stage: what tells them it's curious.
  * Seconds they have to look elsewhere first, the most it waits for that, and how long it takes to come out again.

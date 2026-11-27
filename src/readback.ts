@@ -189,6 +189,11 @@ export class Readback {
       else if (call && this.taken) add(row, "em", "Not you.");
     }
     if (testimony.calls.length > 0) add(page, "p", `Calls made in your voice: ${testimony.calls.length}. Caught: ${log.caught.length}.`);
+    // What they said they saw, against what was there. Never which.
+    const seen = this.walkie.dispatch.toldSeen;
+    const nothing = seen.filter((e) => e.nerves).length;
+    const against = nothing === 0 ? "" : seen.length === 1 ? " There was nothing near you." : ` For ${nothing === 1 ? "one" : nothing} of them, there was nothing near you.`;
+    if (seen.length > 0) add(page, "p", `You described somebody to dispatch ${seen.length === 1 ? "once" : `${seen.length} times`}.${against}`);
 
     const came = this.taken ? null : outcome(this.world, left);
     if (came) add(page, "p", came);

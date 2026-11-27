@@ -33,7 +33,7 @@ const EARLY = 0.5;
 /** Done unseen, for somebody to come across. */
 const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
-const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass"]);
+const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll"]);
 
 /** How much less it's drawn to a way of showing itself for each time this visit, and more to one they've never had. */
 const WORN = 0.75;

@@ -32,6 +32,8 @@ interface Event {
   moving?: boolean;
   /** They'd need no telling: it's put down, and nothing's shown. */
   isPlain?: boolean;
+  /** Seen by their nerves, with nothing there. Nothing says so but the report, and that only counts them. */
+  nerves?: boolean;
 }
 
 /** How the officer was at the time, which is also on the tape. */

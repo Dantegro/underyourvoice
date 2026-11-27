@@ -109,4 +109,20 @@ The house used to be looked at more than touched: things were balls in a world o
 
 The ghost uses them: `rummage` opens or shuts one it's near, `water` sets a tap running, `play` is a few low notes on the piano and never a tune, and `ransack` leaves everything in a room open without a sound, for whoever comes back. That's at most twice a visit, from the second stage.
 
+### It answers with its own things (2026-11-27)
+
+What the player did with things used to be only noise. Now the ghost answers, but only with its own household's things: the ball was the child's (`family`), the piano the old couple's (`elderly`), fixed so that it can be learned (`isItsOwn` in `past.ts`). So whether anything answers is evidence for which of the two pasts is still going on, and silence is evidence too. Dispatch names whose it was only once an answer has been reported (`REACTIONS`), and the case file may list them among the habits.
+
+| Stage | The piano (`reply`): they play a few notes | The ball (`roll`): they throw it |
+| --- | --- | --- |
+| hasn't noticed them | nothing | nothing |
+| has noticed them | 12 s or more later, with them out of the room and out of sight of it but in earshot, their notes back, in their rhythm | 10 s or more after it's come to rest, out of their sight, it's rolled back toward them |
+| working against them | the same, or, coming back to the piano, it plays their notes before they get there | the same, after 3 s |
+| has them | as before, slower, with one note wrong | as before, or out of the dark room next to theirs, which it was never in |
+
+- **Handling them costs** (`handled` on the hold): each note on its own household's piano, and each throw of its ball, feeds the hold a little. Learning which it is costs something, and nothing says so.
+- Once per phrase or throw, only if they'd hear it (`REPLY_SOUND`, `ROLL_SOUND`), and never explained or rewarded. Taken when the moment comes, any time, since they're answers (`ANY_TIME` in `rhythm.ts`).
+- **What it throws gathers** (`TOWARD_PLACE`): once it has noticed them, half of what it throws goes toward the room where it happened, so over a visit things end up on that side. Found, not watched.
+- Needs playing: whether players ever find out the piano answers (it needs two notes, then leaving), and whether "before they get there" reads as an answer or a coincidence. Later: a thing each for the lodger and the nurse's households, which have none yet, so for them nothing ever answers.
+
 How it all feels needs playing: the weight of things, how loud easing a door should be, and whether kicking things is a nuisance.

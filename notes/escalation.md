@@ -39,6 +39,8 @@ Something the player does the same way every time, it turns against them. It's t
 | keep curtains drawn | one they drew is open (`bare`) |
 | shut windows | one is open again behind a drawn curtain, for them to come and shut (`veil`, then `behind`, or nothing) |
 | throw things | now and then, when theirs has landed, something like it is thrown where they can't see, in another room or behind them, or their own thing if it landed there (`mimic`). Worked up, it may throw that back at them |
+| stare it down when they see it, or ignore it | it shows itself less and is worked up, or comes bolder and holds their eye longer (`emboldened`, see sightings.md) |
+| play its household's piano, or throw its household's ball | it answers, more personally by stage (`reply`, `roll`, see house.md) |
 
 - **Only what it was near enough to notice** counts, and only what they do themselves.
 - **Silent, and never in view**: found, not watched. The note says how they left it, which is always true, and is only written while they'd still be sure. Only the throwing is heard, since it's an answer, but it too starts out of sight, and it isn't done unless they'd hear it. Putting something down doesn't count as throwing.

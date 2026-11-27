@@ -61,6 +61,13 @@ const HOMES: Record<Household, Home> = {
   nurse: { people: "a patient and a live-in nurse", victim: "the patient", listed: "somebody sick, and a live-in nurse" },
 };
 
+/**
+ * Whose things these were: the ball the child's, the piano the old couple's. It answers only with its own household's, so what
+ * answers says which of them is still there. The dispatcher's file may say whose they were, and never which is still there.
+ */
+const OWNS = { ball: "family", piano: "elderly" } as const satisfies Record<string, Household>;
+export const isItsOwn = (past: Past, thing: keyof typeof OWNS) => past.household === OWNS[thing];
+
 /** All of them, for when it was never one of them. */
 export const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
 

@@ -271,12 +271,16 @@ const DARK_CHANCE = 0.6;
 const STEADYING = ["Keep that heart down. You're not the only one who hears it.", "You're breathing hard.", "Slow down.", "Breathe first.", "Easy. I'm here.", "I can hear it in your voice."];
 const STEADY_CHANCE = 0.6;
 
+/** Told of somebody seen a third time and after: it costs the officer, whether or not anybody was there. */
+const DOUBTED = ["Copy... You're sure, 12?", "Another one. ...Copy. I'm writing it down.", "That's three now, 12. I'm not saying you didn't. I'm saying it's three.", "Copy. When did you last eat, 12? ...Never mind. Go on."];
 const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afraid of that.", "That's not the first one you've told me about."];
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
   answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
+  reply: ["Your notes? ...Then play something else. See what it does with that.", "That piano came with the old couple. Nobody ever moved it out."],
+  roll: ["It rolled it back. ...Somebody liked that game, once.", "That'll be the kid's ball. From the family. ...Don't throw it again."],
   parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
   voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
@@ -473,6 +477,8 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   loom: ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
   afar: ["Caller kept seeing somebody at the other end of the house. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."],
   gap: ["Caller said never to leave a door half open in that house. Shut, or all the way.", "Somebody wrote that they kept looking at the gap in a door. They couldn't say what at."],
+  reply: ["The piano was the old couple's. Too heavy to move, so it stayed when they went.", "Inventory has a piano. The old couple's. Says they played it every night."],
+  roll: ["There's a ball on the inventory. The kid's. Nobody's thrown it out.", "The family with the kid left a ball. Somebody keeps finding it in the middle of the floor."],
   end: ["Says here batteries don't last in that house. Says they saw someone down the hall every time one went.", "A caller's flashlight kept going in the hallway. Wrote that they stopped looking down it when it did."],
   cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
   routine: ["Neighbor says there's somebody at one of the windows most nights. Same window. Never turns around.", "A caller watched somebody do the same thing in there, twice. Says the third time it noticed them."],
@@ -543,7 +549,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -1175,9 +1181,15 @@ export class Dispatch {
     this.lastTold = this.world.clock.time;
     const line = vary("described", DESCRIBED[this.ghost.temperament.name]);
     if (this.reports.includes(entry)) return line;
-    const again = this.timesTold("figure") > 0;
+    const times = this.timesTold("figure");
     this.reports.push(entry);
-    return again ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
+    if (times > 1) return `${vary("doubted", DOUBTED)} ${line}`;
+    return times > 0 ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
+  }
+
+  /** Everybody they said they saw. */
+  get toldSeen() {
+    return this.reports.filter((r) => r.kind === "figure");
   }
 
   /** What the ghost says to be let go, in the player's voice. */

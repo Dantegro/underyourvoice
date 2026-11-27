@@ -6,6 +6,7 @@ import { PASSAGES, type Room } from "./house";
 import type { Item } from "./props";
 import type { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
+import { isItsOwn } from "./past";
 
 /** Somewhere the player stood a while, and which way they faced. */
 export interface Spot {
@@ -64,6 +65,10 @@ export class Habits {
   private curtains: Kept<Curtain> = { open: new Map(), shut: 0 };
   private windows: Kept<HouseWindow> = { open: new Map(), shut: 0 };
   private throws = 0;
+  /** How they take being seen: ignored it comes bolder, up to 1, and stared down it keeps off, down to -1. */
+  emboldened = 0;
+  /** The last time they threw the ball, noticed or not, for it to answer. */
+  thrownBall: { item: Item; time: number } | null = null;
   /** The last thing they threw that it noticed. */
   lastThrow: { item: Item; time: number } | null = null;
 
@@ -115,6 +120,10 @@ export class Habits {
 
   /** The player has just thrown something, and not only put it down. */
   threw(item: Item) {
+    if (item.mesh.name === "ball" && this.world.isIndoors(this.world.player.position)) {
+      this.thrownBall = { item, time: this.world.clock.time };
+      if (isItsOwn(this.world.past, "ball")) this.world.hold.add("handled", 3);
+    }
     if (!this.isNoticed || !this.world.isIndoors(this.world.player.position)) return;
     this.throws++;
     this.lastThrow = { item, time: this.world.clock.time };
