@@ -11,7 +11,7 @@ const EASE_SPEED = 0.13;
 /** How far a slam sets the lamps on either side of it swinging. */
 const SHAKES_LAMPS = 0.16;
 /** Pushed open by hand, slowly, and quietly enough that the ghost doesn't hear it as it would a door opened or shut. */
-const PEEK_SPEED = 0.578;
+const PEEK_SPEED = 0.7225;
 const PEEKING_HEARD = 0.07;
 const PEEK_CREAKS = 1.5;
 /** A swing gathers speed over this many radians and gives it up over these, down to this share of it. A slam only gathers. */

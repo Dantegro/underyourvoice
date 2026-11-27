@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc && vite build --base=./",
     "perf": "node scripts/perf.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {

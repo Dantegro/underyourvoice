@@ -34,6 +34,8 @@ Nothing is networked. What's there for it: two machines given a case number make
 
 `npm run perf` (`scripts/perf.mjs`) stands in each room and then switches off each costly part of the picture in turn, and prints what a frame costs. `--profile` adds where the processor's time goes while walking. It fakes mouse capture, so it runs in a window that isn't in front (2026-11-26).
 
+`npm run smoke` (`scripts/smoke.mjs`) goes into four houses, one for each haunting, weather and number of rooms, stands in every room, runs a few simulated minutes and fails on console errors or its checks. Kept small on purpose: the ghost is random and the design moves, so it checks that things run and that fixed bugs stay fixed, not how play goes (2026-11-27).
+
 ### To do: play script
 
-Once there are more mechanics in the game loop. One command that plays a short route with real input, takes screenshots, and reports errors, frame rate and sound levels. Playwright (`playwright-core`) is a dev dependency now, for `perf`.
+A short route played with real input, with screenshots, frame rate and sound levels. `smoke` covers errors and regressions without it.

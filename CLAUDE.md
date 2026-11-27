@@ -11,7 +11,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 
 ## Checking work
 
-- Type-check with `npx tsc --noEmit`. There are no tests yet.
+- Type-check with `npx tsc --noEmit`. After a change that runs in the game, `npm run smoke` (dev server running, about a minute): four visits covering every weather, haunting and number of rooms, each failing on console errors and the checks in `checks()`. When a fixed bug is worth guarding, add a check there instead of a one-off script. It isn't a test of feel: it fakes mouse capture and moves the camera, not the player.
 - Use the `verify` skill for changes that show, sound or behave differently in the game.
 - For speed, start with `npm run perf` (dev server running, about a minute): per-room cpu, gpu and draw calls, and what each part of the picture costs. To try a variant, switch it live with `perf` in the dev console (`perf.corners = false`, `perf.hold(1)`) rather than reloading. `Pace` lowers the sharpness by itself when frames are slow, so hold it (`perf.hold()`) or numbers won't compare. The user's laptop has an RTX 4060 and Radeon 780M integrated graphics. Playwright's Chromium gets the integrated one unless launched with `--force_high_performance_gpu`, which `perf` does (`--igpu` for the other).
 - Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
