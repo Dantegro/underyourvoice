@@ -394,6 +394,7 @@ export class Item implements Interactable {
     mesh.position.copyFrom(position).y += this.body.hangs() + 0.004;
     // Let down onto whatever is really there.
     for (let i = 0; i < 90 && !this.body.update(1 / 60, obstaclesNear(world, mesh.position, this.body.reach + 0.2, this)); i++);
+    this.settled();
     this.home = mesh.position.clone();
     this.updateLighting();
   }
@@ -527,6 +528,7 @@ export class Item implements Interactable {
     if (this.resting) return;
     const { body, mesh } = this;
     this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(this.world, body, dt), this));
+    if (this.resting) this.settled();
     this.updateLighting();
     this.knockInto();
     this.sound(dt);
@@ -661,7 +663,16 @@ export class Item implements Interactable {
     this.velocity.setAll(0);
     this.body.spin.setAll(0);
     this.resting = true;
+    this.settled();
     this.updateLighting();
+  }
+
+  /**
+   * Where it lies is read from its box, which is only brought up to date as it's drawn: out of sight, it would be left where it was.
+   * Forced, since moving it doesn't mark it as moved.
+   */
+  settled() {
+    this.mesh.computeWorldMatrix(true);
   }
 
   /** Only when it changes rooms: it's asked every frame something moves, of every room's list of what it lights. */

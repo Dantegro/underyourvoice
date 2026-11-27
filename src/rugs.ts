@@ -11,7 +11,7 @@ const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.len
 /** They're side by side on one sheet. Runners go on for as long as they need to. */
 export const RUG_SHEET = { width: 2048, height: 1024 };
 const RUG = { red: 0, dark: 1, worn: 2, runner: 3 };
-export type RugStyle = keyof typeof RUG;
+type RugStyle = keyof typeof RUG;
 const EACH = RUG_SHEET.width / 4;
 /** Knots across one, and down it. */
 const ACROSS = 118;

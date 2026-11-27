@@ -231,13 +231,13 @@ export class Reading {
 
   private far() {
     const { player } = this.world;
-    let best = this.place.randomPoint();
+    let best: Vector3 | null = null;
     for (let i = 0; i < 30; i++) {
       const p = this.place.randomPoint();
-      if (!player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) continue;
-      if (Vector3.DistanceSquared(p, player.position) > Vector3.DistanceSquared(best, player.position)) best = p;
+      if (!this.place.isClear(p, 0.22) || !player.hasLineOfSight(p.add(new Vector3(0, 1.6, 0)))) continue;
+      if (!best || Vector3.DistanceSquared(p, player.position) > Vector3.DistanceSquared(best, player.position)) best = p;
     }
-    return best;
+    return best ?? this.near(NEARER[0]);
   }
 
   private say(line: string, ended: () => void) {

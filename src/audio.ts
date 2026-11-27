@@ -85,6 +85,8 @@ const LOCAL_AHEAD = new Vector3(0, 0, 1);
 const BEHIND_QUIETER = 0.2;
 /** Milliseconds a line in the neural voice is waited for before it's said in the other. Longer, and the radio sounds broken. */
 const NEURAL_WAITS = 6000;
+/** Lines in a row given up on before the neural voice is, as too slow on this machine. */
+const LATE_GIVES_UP = 2;
 /** Who dispatch is, in the neural voice. Others: af_bella, am_michael, am_adam, bf_emma, bm_george. */
 const NEURAL_DISPATCH = "af_heart";
 
@@ -461,7 +463,7 @@ export class GameAudio {
 
   /** Somebody small saying something, hardly out loud. The same voice whoever it is: only somebody alive says it unevenly. */
   smallVoice(at: Vector3, duration: number, line: string, isLiving: boolean) {
-    this.say(this.at(at, duration + 2), line, isLiving ? THROATS.child : THROATS.asChild, 0.4, duration);
+    this.say(this.at(at), line, isLiving ? THROATS.child : THROATS.asChild, 0.4, duration);
   }
 
   /** Through the nose, and trying not to. */
@@ -511,7 +513,7 @@ export class GameAudio {
 
   /** Somebody small, crying with their mouth shut. */
   whimper(at: Vector3) {
-    this.play("sob", this.at(at, 4));
+    this.play("sob", this.at(at));
   }
 
   /** Close by, in or out. */
@@ -531,7 +533,7 @@ export class GameAudio {
 
   /** The ghost, in the player's voice, in another room or in this one. */
   mutter(at: Vector3, duration: number, line: string) {
-    this.say(this.at(at, duration + 2), line, THROATS.copied, 0.62, duration);
+    this.say(this.at(at), line, THROATS.copied, 0.62, duration);
   }
 
   /**
@@ -623,7 +625,7 @@ export class GameAudio {
   piano(at: Vector3, along: number, strength: number) {
     const key = Math.round(-24 + 24 * (along + 1));
     const near = PIANO_KEYS.reduce((best, k) => (Math.abs(Number(k) - key) < Math.abs(Number(best) - key) ? k : best));
-    this.play(`piano ${near}`, this.at(at, 4), { strength, pitch: 2 ** ((key - Number(near)) / 12) });
+    this.play(`piano ${near}`, this.at(at), { strength, pitch: 2 ** ((key - Number(near)) / 12) });
     this.onLoud(at, 0.8 * strength, 1);
   }
 
@@ -764,9 +766,10 @@ export class GameAudio {
   /** Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them. */
   dispatchVoice(line: string, duration: number, uneven: number): Spoken | null {
     if (!this.hearsDispatch) return null;
-    const made = this.neuralMade;
-    this.neuralMade = null;
-    return made?.line === line && made.isEven === !uneven ? this.neuralVoice(made.data, made.rate) : this.tapeVoice(line, duration, uneven);
+    const key = `${line}|${!uneven}`;
+    const made = this.neuralMade.get(key);
+    this.neuralMade.delete(key);
+    return made ? this.neuralVoice(made.data, made.rate) : this.tapeVoice(line, duration, uneven);
   }
 
   /** With the neural voice on, `then` waits until the line's made, so that it starts when it's heard. One at a time, in the order asked. */
@@ -780,6 +783,11 @@ export class GameAudio {
       setTimeout(() => {
         if (!this.neuralOrders.delete(id)) return;
         resolve({ id, data: null, rate: 0, ok: false });
+        // Too slow here to keep up: what it gave up on is still being made, and holds up every line after it.
+        if (++this.neuralLate >= LATE_GIVES_UP) {
+          this.naturalDispatch = false;
+          this.onNaturalLost?.();
+        }
       }, NEURAL_WAITS);
     });
     // Somebody alive goes at their own pace that day. The ghost, at the one speed.
@@ -787,8 +795,11 @@ export class GameAudio {
     this.neural!.postMessage({ id, line, voice: NEURAL_DISPATCH, speed, isEven: !uneven } satisfies NeuralOrder);
     this.neuralQueue = this.neuralQueue.then(async () => {
       const { data, rate } = await made;
-      if (data) console.info(`Neural voice: ${(data.length / rate).toFixed(2)} s said, made in ${((performance.now() - asked) / 1000).toFixed(2)} s`);
-      this.neuralMade = data ? { line, isEven: !uneven, data, rate } : null;
+      if (data) {
+        console.info(`Neural voice: ${(data.length / rate).toFixed(2)} s said, made in ${((performance.now() - asked) / 1000).toFixed(2)} s`);
+        this.neuralLate = 0;
+        this.neuralMade.set(`${line}|${!uneven}`, { data, rate });
+      }
       then();
     });
     // One that goes wrong mustn't hold up every line after it.
@@ -804,8 +815,10 @@ export class GameAudio {
   get makesDispatch() {
     return this.hearsDispatch && this.neuralReady;
   }
-  /** The line `readyToSay` last made, for `dispatchVoice` to say. */
-  private neuralMade: { line: string; isEven: boolean; data: Float32Array<ArrayBuffer>; rate: number } | null = null;
+  /** Lines `readyToSay` has made and `dispatchVoice` hasn't said yet, by line and evenness. Another can be made while one waits. */
+  private neuralMade = new Map<string, { data: Float32Array<ArrayBuffer>; rate: number }>();
+  /** Lines in a row that weren't made in time. */
+  private neuralLate = 0;
 
   /** Told when the neural voice couldn't load or stopped working, and dispatch has gone back to the other. */
   onNaturalLost: (() => void) | null = null;
@@ -822,6 +835,7 @@ export class GameAudio {
       return;
     }
     if (this.neural) return;
+    this.neuralLate = 0;
     this.neural = new Worker(new URL("./neuralVoice.ts", import.meta.url), { type: "module" });
     this.neural.onmessage = ({ data }: MessageEvent<NeuralMade>) => {
       const made = this.neuralOrders.get(data.id);
@@ -979,7 +993,7 @@ export class GameAudio {
 
   /** Under the breath, and somebody else a little behind it. Returns how long it lasts. */
   whisper(at: Vector3, line = this.whispered()) {
-    const out = this.at(at, 9);
+    const out = this.at(at);
     this.play("ghostIn", out, { strength: 0.22 });
     const seconds = this.say(out, line, THROATS.whisper, 0.36, undefined, 0.5);
     this.say(out, this.whispered(), THROATS.under, 0.13, undefined, 0.5 + 0.2 * Math.random());
@@ -988,7 +1002,7 @@ export class GameAudio {
 
   /** Nails, drawn down the inside of a wall. Returns how long it lasts. */
   scratch(at: Vector3) {
-    return this.play("nails", this.at(at, 5));
+    return this.play("nails", this.at(at));
   }
 
   /** A window sliding in its frame. */

@@ -92,6 +92,7 @@ export class Rocker {
   }
 
   private carryRiders() {
+    if (this.swing === 0 && this.riders.length === 0) return;
     this.riders = this.riders.filter(({ item }) => item.isResting);
     const { root } = this;
     const yaw = Quaternion.RotationYawPitchRoll(root.rotation.y, 0, 0);
@@ -113,6 +114,7 @@ export class Rocker {
     for (const { item, at, turned } of this.riders) {
       item.mesh.position.copyFrom(root.position).addInPlace(Vector3.TransformNormal(at, m));
       lean.multiplyToRef(turned, item.mesh.rotationQuaternion!);
+      item.settled();
     }
     if (this.swing === 0) this.riders = [];
   }

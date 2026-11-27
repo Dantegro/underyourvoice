@@ -101,7 +101,7 @@ const LOOKS: Record<Household, Look> = {
 };
 
 /** Something small that one household left behind. */
-export class Keepsake extends Item {
+class Keepsake extends Item {
   /** They've had it in their hand. */
   isFound = false;
   /** Where they put it themselves, if it's been left alone since, and when. */

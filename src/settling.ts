@@ -47,8 +47,10 @@ export class Settling {
   ) {}
 
   update(dt: number) {
-    const { house, player, reading } = this.world;
+    const { player, reading } = this.world;
     if (player.enteredAt === null || this.ghost.rhythm.isHushed || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
+    // These pass for the ghost's own doing, so they stop once it's let go.
+    if (reading.isDone) return this.settleOnly(dt);
     this.nextLamp -= dt;
     if (this.nextLamp <= 0) {
       this.nextLamp = between(LAMP_GAP);
@@ -59,6 +61,11 @@ export class Settling {
       this.nextDraught = between(DRAUGHT_GAP);
       this.draught();
     }
+    this.settleOnly(dt);
+  }
+
+  private settleOnly(dt: number) {
+    const { house, player } = this.world;
     this.next -= dt;
     if (this.next > 0) return;
     this.next = between(GAP);

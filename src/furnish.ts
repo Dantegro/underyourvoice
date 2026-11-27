@@ -835,6 +835,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     west(8.65, () => chest(k, "nightstand", 0.5, 0.5, 0.55, DARK, 1, 2));
     k.place([-7.6, 0, 5.175], Math.PI / 2, () => {
       k.solid("wardrobe", [-0.575, 0, 0], [0.575, 2, 0.6]);
+      // Its door that isn't quite shut.
+      k.solid("wardrobe", [0.02, 0.1, 0.6], [0.575, 1.92, 0.69]);
       k.box("wood", [-0.575, 0, 0], [0.575, 1.99, 0.56], DARK);
       k.box("wood", [-0.64, 1.97, -0.02], [0.64, 2, 0.655], shade(DARK, 1.25));
       k.box("wood", [-0.615, 1.935, -0.02], [0.615, 1.97, 0.63], shade(DARK, 1.05));

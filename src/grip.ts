@@ -87,6 +87,8 @@ export class Grip {
   private pull = 0;
   private nextPull = 4;
   private closed = 0;
+  /** How far it's closing, ahead of what the mesh has been reshaped to. */
+  private closing = 0;
   private time = 0;
 
   constructor(
@@ -157,7 +159,7 @@ export class Grip {
     this.raised += ((isHeld ? 1 : 0) - this.raised) * (1 - Math.exp(-(isHeld ? RISES : FALLS) * dt));
     this.root.setEnabled(this.raised > 0.01);
     if (this.raised <= 0.01) {
-      this.close(0);
+      this.close((this.closing = 0));
       return;
     }
     if (isLiving) {
@@ -168,8 +170,11 @@ export class Grip {
       }
     }
     this.pull *= Math.exp(-PULL_FADES * dt);
-    if (ghost.hand?.isGripping) this.close(Math.min(1, this.closed + dt / LENGTHENS));
-    else if (isLiving) this.close(0);
+    if (ghost.hand?.isGripping) {
+      // Reshaping the hand is a whole mesh's normals, so only in steps that show.
+      this.closing = Math.min(1, this.closing + dt / LENGTHENS);
+      if (this.closing - this.closed >= 0.02 || this.closing === 1) this.close(this.closing);
+    } else if (isLiving) this.close((this.closing = 0));
 
     const halfHeight = Math.tan(this.camera.fov / 2) * DISTANCE;
     const halfWidth = halfHeight * this.visible.x * this.scene.getEngine().getAspectRatio(this.camera);

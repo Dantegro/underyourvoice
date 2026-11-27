@@ -137,7 +137,7 @@ const LAMP_EVERY = 22;
  * Shadows of what each lamp lights. They're drawn again only when something in the room has moved, or the lamp has, since
  * each takes six passes over the room.
  */
-export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[], sight: Sight, size: number) {
+export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[], sight: Sight, size: number, held: () => AbstractMesh | null) {
   const able = new Set(casters.filter((m) => !SHELL.includes(m.name)));
   for (const room of rooms) {
     const { light } = room;
@@ -154,6 +154,11 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     shadows.darkness = 0.3;
     const map = shadows.getShadowMap()!;
     map.refreshRate = 0;
+    // As for the moon's: what's in their hand moves every frame, so it has none while it's held.
+    map.getCustomRenderList = (_, list) => {
+      const hand = held();
+      return hand && list ? list.filter((m) => m !== hand) : null;
+    };
     // Worked out again only when what the lamp lights has changed, since it's asked every frame the room is in view.
     let kept: AbstractMesh[] = [];
     /** Of those, what can move: the rest stays put, so only that it's on the list counts, and that's in `keptFor`. */
@@ -180,7 +185,10 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
       const meshes = inRoom();
       // Looked at as often as it would be drawn while something moves, and no more.
       next = now + LAMP_EVERY;
-      const state = stateOf(moving, ((keptFor[0] * 31 + keptFor[1]) * 31 + Math.round(light.position.x * 5000)) * 31 + Math.round(light.position.z * 5000));
+      const hand = held();
+      // Picking it up or putting it down draws it once, without it or with it.
+      const seed = (((keptFor[0] * 31 + keptFor[1]) * 31 + Math.round(light.position.x * 5000)) * 31 + Math.round(light.position.z * 5000)) * 31 + (hand?.uniqueId ?? 0);
+      const state = stateOf(hand ? moving.filter((m) => m !== hand) : moving, seed);
       if (state === drawn) return;
       map.renderList = meshes;
       if (!map.isReadyForRendering()) return;

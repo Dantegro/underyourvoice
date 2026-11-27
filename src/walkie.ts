@@ -596,7 +596,8 @@ export class Walkie {
     if (this.isOff) return this.switchOff();
     const offFor = this.now - this.offSince;
     const { hasAnswered } = this;
-    this.hasAnswered = false;
+    // Kept till dispatch is back to bring it up.
+    if (!this.isAway) this.hasAnswered = false;
     this.nextContact = this.now + contactDelay();
     audio.squelch();
     this.world.makeNoise(player.position, SPEAKER_NOISE / 2);
@@ -766,7 +767,7 @@ export class Walkie {
     }
     if (this.world.claim.isOpen) return [...choices, this.contest()];
     if (this.isAway) return [this.callAnyway()];
-    return [...choices, ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls().slice(0, MOST_CALLS))];
+    return [...choices, ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls().slice(0, Math.max(MOST_CALLS, this.world.reading.isOffered ? this.world.reading.acts.length : 0)))];
   }
 
   /** To dispatch they're on their way out, so this is all they can call about. */
@@ -1125,9 +1126,10 @@ export class Walkie {
     const { audio, clock, player } = this.world;
     this.toggle();
     if (this.speech?.reply.impostor) {
+      const { inHouse } = this.speech.reply;
       this.cutOff(this.speech);
-      // What it wants comes last, so they haven't heard it.
-      this.ghost.lure = null;
+      // What it wants comes last, so they haven't heard it. Unless it was the house talking, not their radio.
+      if (!inHouse) this.ghost.lure = null;
     }
 
     this.inCall = true;
@@ -1451,7 +1453,7 @@ export class Walkie {
       this.cutOff(this.speech);
     }
     this.reaction = this.watching = this.unclear = null;
-    this.inCall = false;
+    this.inCall = this.isTeaching = false;
     this.askedUntil = this.companyUntil = 0;
     this.busyUntil = this.now;
   }

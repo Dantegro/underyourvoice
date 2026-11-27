@@ -494,7 +494,7 @@ scene.onBeforeRenderObservable.add(() => {
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024);
 castMoonShadows(scene, moon, casters, sight, () => player.holding?.mesh ?? null);
-castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512);
+castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512, () => player.holding?.mesh ?? null);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
 const noLock = import.meta.env.DEV && new URLSearchParams(location.search).has("nolock");

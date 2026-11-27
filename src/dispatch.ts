@@ -829,8 +829,8 @@ export class Dispatch {
   /** How it can be ended, once there's something to end. */
   canEnd() {
     return vary("can end", [
-      "Listen. It stops when it's let go. Take something of theirs to the room it happened in, and ask me. If it can't let go of what happened, I read it out. If it doesn't know it's dead, I tell it. If it's waiting on its thing, put it back. Two of them in that file. Get the right one.",
-      "There's a way. Find what's keeping it. Can't let go, it needs it read out. Doesn't know it's dead, it needs telling. Waiting on its thing, put it back. Either way, something of theirs, in the room it happened in, and you ask me there.",
+      "Listen. It stops when it's let go. Take something of theirs to the room it happened in, and ask me. If it can't let go of what happened, I read it out. If it doesn't know it's dead, I tell it. If it's waiting on its thing, put it back. If it did it and won't own it, I charge it. Two of them in that file. Get the right one.",
+      "There's a way. Find what's keeping it. Can't let go, it needs it read out. Doesn't know it's dead, it needs telling. Waiting on its thing, put it back. Did it and won't own it, I charge it. Either way, something of theirs, in the room it happened in, and you ask me there.",
     ]);
   }
 

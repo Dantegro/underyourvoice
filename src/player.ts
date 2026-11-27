@@ -275,11 +275,6 @@ export class Player {
     this.byMesh.set(thing.mesh, thing);
   }
 
-  /** It's gone. */
-  forget(thing: Interactable) {
-    this.byMesh.delete(thing.mesh);
-  }
-
   /** What's in their hand, if anything is. */
   get holding() {
     return this.held;
@@ -375,8 +370,8 @@ export class Player {
     const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && isNear(m) && m.isEnabled())?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     if (this.grip) this.easeDoor(this.grip);
-    const surface = this.held ? this.surfaceAimedAt() : null;
     this.putsDown = this.held !== null && (!this.aimedAt || this.aimedAt instanceof Item);
+    const surface = this.putsDown ? this.surfaceAimedAt() : null;
     const uses = this.held?.useLabel();
     const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
     const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;

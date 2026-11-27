@@ -332,18 +332,20 @@ export class Weather {
     this.wet.specularColor = new Color3(0.1, 0.1, 0.1);
     this.wet.backFaceCulling = false;
     this.wet.useAlphaFromDiffuseTexture = true;
-    // What's been on the glass a while stays where it is. What's arriving and running down is `RainOnGlass`.
-    const beads = drawTexture(scene, "beads", 512, 512, drawBeads, true);
-    beads.wrapU = beads.wrapV = Texture.WRAP_ADDRESSMODE;
-    beads.uScale = 2;
-    this.wet.diffuseTexture = beads;
     this.onGlass = new RainOnGlass(this.wet);
-    for (const pane of scene.meshes.filter((m) => m.name === "glass")) {
-      const film = (pane as Mesh).clone("wet-glass", pane.parent);
-      film.material = this.wet;
-      film.position.z -= 0.006;
-      film.isPickable = false;
-      film.setEnabled(SKIES[kind].rain > 0);
+    // A night that can't rain has no water on the glass to draw, or to make ready while loading.
+    if (SKIES[kind].rain > 0) {
+      // What's been on the glass a while stays where it is. What's arriving and running down is `RainOnGlass`.
+      const beads = drawTexture(scene, "beads", 512, 512, drawBeads, true);
+      beads.wrapU = beads.wrapV = Texture.WRAP_ADDRESSMODE;
+      beads.uScale = 2;
+      this.wet.diffuseTexture = beads;
+      for (const pane of scene.meshes.filter((m) => m.name === "glass")) {
+        const film = (pane as Mesh).clone("wet-glass", pane.parent);
+        film.material = this.wet;
+        film.position.z -= 0.006;
+        film.isPickable = false;
+      }
     }
     this.update(0.001);
   }

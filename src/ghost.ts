@@ -1647,6 +1647,7 @@ export class Ghost {
     if ((glimpse instanceof FarEnd || glimpse instanceof Afar) && Math.random() < STILL_NEAR) {
       const at = glimpse instanceof FarEnd ? glimpse.plan.at : glimpse.at;
       this.stoodAt = { at: at.clone(), room: this.world.roomAt(at), until: this.world.clock.time + STILL_NEAR_FOR };
+      this.dwell = Math.max(this.dwell, STILL_NEAR_FOR);
     }
     if (glimpse instanceof FarEnd) {
       this.seenAt = glimpse.plan.at.clone();
@@ -2075,8 +2076,8 @@ export class Ghost {
       return false;
     }
     if (at.phase === "try" || at.phase === "struggle") {
-      if (door.isOpen) {
-        // They opened it for it.
+      if (door.isOpen || door.isHeld) {
+        // They opened it for it, or it's held: it goes through as ghosts do.
         this.atDoor = null;
         return false;
       }
@@ -2108,7 +2109,7 @@ export class Ghost {
     else door.fling(0.05 + 0.3 * this.agitation);
     if (Math.random() < SHUTS_BEHIND) {
       this.world.clock.after(1.4 + Math.random() * 1.4, () => {
-        if (!door.isMoving && door.isOpen && door.playerDistance > 1.2) door.shove(0.15);
+        if (!this.isAtRest && !this.world.reading.isOn && !door.isMoving && door.isOpen && door.playerDistance > 1.2) door.shove(0.15);
       });
     }
     return false;

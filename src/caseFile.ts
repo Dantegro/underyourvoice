@@ -27,10 +27,6 @@ export class CaseFile {
     });
   }
 
-  get isOpen() {
-    return !this.element.hidden;
-  }
-
   close() {
     this.element.hidden = true;
   }

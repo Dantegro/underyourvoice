@@ -111,7 +111,7 @@ const ACCOUNTS: Record<Happening, Account> = {
     truth: (v, place) => `${cap(v)} was killed in the ${place}.`,
   },
   left: {
-    suits: { unaware: 1.5, unfinished: 1.2, spiteful: 0.05 },
+    suits: { unaware: 1.5, unfinished: 1.2, spiteful: 0 },
     filed: ["a household that walked out overnight", "supper left on the table, and everybody gone"],
     truth: (_, place) => `Something in the ${place} drove them out in one night.`,
   },

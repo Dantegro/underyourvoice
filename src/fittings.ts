@@ -263,7 +263,8 @@ export function range(k: Kit) {
   k.box("shiny", [-0.58, 0.12, 0.02], [0.58, 0.86, 0.58], iron);
   k.box("shiny", [-0.6, 0.86, 0], [0.6, 0.9, 0.62], shade(iron, 1.3));
   for (const x of [-0.55, 0.47]) for (const z of [0.06, 0.48]) k.box("shiny", [x, 0, z], [x + 0.08, 0.12, z + 0.08], iron);
-  // The oven door's down.
+  // The oven door's down, and as solid as the rest.
+  k.solid("range", [-0.51, 0.2, 0.6], [0.07, 0.3, 0.98]);
   k.box("matte", [-0.5, 0.26, 0.575], [0.06, 0.72, 0.584], "#050404");
   k.place([-0.22, 0.26, 0.58], 0, () => {
     k.box("shiny", [-0.29, 0, 0], [0.29, 0.03, 0.4], iron);

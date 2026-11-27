@@ -200,7 +200,10 @@ export class Openable implements Interactable {
     this.pose();
     if (by === 0) return;
     const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
-    for (const item of carried) item.mesh.position.addInPlaceFromFloats(by * sin, 0, by * cos);
+    for (const item of carried) {
+      item.mesh.position.addInPlaceFromFloats(by * sin, 0, by * cos);
+      item.settled();
+    }
   }
 
   /** In its own terms: along it, up from its bottom, and out from what it's set in. */
