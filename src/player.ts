@@ -502,7 +502,7 @@ export class Player {
   private stutter(dt: number) {
     const { heart, notebook } = this.world;
     // Not over anything the house is doing with it, a glare included.
-    if (!this.flashlightOn || this.flicker.level !== 1 || this.isOut || this.enteredAt === null || !this.world.isIndoors(this.position)) return;
+    if (!this.flashlightOn || this.flicker.level !== 1 || this.isOut || this.enteredAt === null || !this.world.isIndoors(this.position) || this.world.reading.isDone) return;
     if (Math.random() > (dt / STUTTERS_EVERY) * (heart.isRunning ? JOLTED : 1)) return;
     const range = ([min, max]: number[]) => min + Math.random() * (max - min);
     const out = Math.random() < GOES_OUT ? range(OUT_FOR) : 0;

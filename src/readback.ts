@@ -90,7 +90,8 @@ export class Readback {
     if (!log.isSignedForIt) {
       return this.say(vary("readback clear", ["That's all of it. And it's only you on here now. Come home.", "Log's closed. Nobody on this channel but us. Come home."]), () => this.end());
     }
-    this.say(vary("readback signed", ["That's all of it, then. All yours. Closing the log.", "Good. I've got your name under all of it."]), () => (this.world.reading.isDone ? this.end() : this.stillInside()), 2.5);
+    // With the child in the car, nothing's still in there wearing them: they'd see.
+    this.say(vary("readback signed", ["That's all of it, then. All yours. Closing the log.", "Good. I've got your name under all of it."]), () => (this.world.reading.isDone || this.world.child?.isOut ? this.end() : this.stillInside()), 2.5);
   }
 
   /** Dispatch says good night to it, and the player hears that over their radio. */
@@ -177,7 +178,7 @@ export class Readback {
     const page = add(element, "div", "");
     add(page, "div", ENDINGS[ending].stamp).className = "stamp";
     add(page, "h1", `Statement of ${CALL_SIGN}`);
-    const time = this.taken ? `signed off at ${this.world.clock.timeOfNight(left)}. You are still inside` : formatTime(left - (player.enteredAt ?? 0));
+    const time = this.taken ? `signed off at ${this.world.clock.timeOfNight(left)}. You are still inside` : `${formatTime(left - (player.enteredAt ?? 0))} in the house`;
     add(page, "p", `Case ${caseNumber}, ${time}.`).className = "case";
 
     const list = add(page, "ul", "");

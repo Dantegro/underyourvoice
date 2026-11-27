@@ -50,7 +50,7 @@ export class Hints {
   update() {
     const { clock, finds, walkie, lost, reading } = this.world;
     if (clock.time > this.shownUntil) this.element.classList.remove("show");
-    if (clock.time < this.next || walkie.isSignedOff || lost.isOn || reading.isOn || finds.isReading) return;
+    if (clock.time < this.next || walkie.isSignedOff || lost.isOn || reading.isOn || reading.isDone || finds.isReading) return;
     const hint = HINTS.find((h) => !this.told.has(h.id ?? h.control) && h.when(this.world));
     if (!hint) return;
     this.know(hint.id ?? hint.control);

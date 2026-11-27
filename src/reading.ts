@@ -109,6 +109,10 @@ export class Reading {
   /** It's the wrong room, somebody else's thing, or not what it needs. */
   private wrong: "place" | "thing" | "act" | null = null;
   private act: Act = "read";
+  /** What was done for it, once it has worked. */
+  get doneAs() {
+    return this.act;
+  }
 
   constructor(
     private world: World,
@@ -340,7 +344,8 @@ export class Reading {
     walkie.drop();
     walkie.giveBackKeys();
     this.ghost.agitation = Math.min(1, this.ghost.agitation + AGITATES);
-    walkie.say({ line });
+    // Clear whatever's near: which of the three was wrong has to be heard.
+    walkie.say({ line, isClear: true });
   }
 
   private finish() {

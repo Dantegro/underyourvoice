@@ -798,7 +798,7 @@ export class Dispatch {
   hasFiled(verdict: Verdict | null) {
     const filed: Record<Verdict, string[]> = {
       living: ["I'm sending the second car in. Stay off the path.", "Then somebody's going in. I've got two on the way."],
-      nobody: ["Then I'm having it locked. Tonight.", "Nobody goes in, then. I'll have it boarded up."],
+      nobody: ["Then I'm having it locked up.", "Nobody goes in, then. I'll have it boarded up."],
     };
     return verdict ? vary(`filed ${verdict}`, filed[verdict]) : vary("filed nothing", ["Then I can't send anybody in. I'll leave it blank.", "All right. Blank. I hope there's nobody waiting on us."]);
   }

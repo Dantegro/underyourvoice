@@ -1,5 +1,6 @@
 import { recall, remember } from "./storage";
 import type { World } from "./world";
+import type { Act } from "./reading";
 
 /** How a visit came out, best first. */
 export type Ending = "rest" | "brought" | "sent" | "closed" | "open" | "wrong" | "signed" | "left" | "followed" | "taken";
@@ -47,15 +48,20 @@ export function keep(visit: Kept) {
 /** Somebody alive still is, now that the player's out. */
 const isLivingIn = ({ child }: World) => child !== null && !child.isOut;
 
+/** How it was let go, for the page. */
+const DONE_AS: Record<Act, string> = { read: "it was read out", truth: "it was told it was dead", return: "dispatch said it had been put back" };
+
 export function endingOf(world: World, wasTaken: boolean): Ending {
   const { child, leading, log, reading } = world;
   if (wasTaken) return "taken";
   if (leading.hasFollowed) return "followed";
   if (isLivingIn(world) && log.verdict !== "living") return "left";
   if (reading.isDone) return "rest";
+  // Somebody alive brought out is what they were sent in for, and comes before what was left on the log.
+  if (child?.isOut) return "brought";
   if (log.isSignedForIt) return "signed";
   if (!isLivingIn(world) && log.verdict === "living") return "wrong";
-  if (child) return child.isOut ? "brought" : "sent";
+  if (child) return "sent";
   return log.missing.length === 0 ? "closed" : "open";
 }
 
@@ -76,7 +82,7 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
   const place = reading.isDone || log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
   const tookOut = testimony.calls.length === 0 ? "You signed for nothing you didn't say." : "You took out what wasn't yours.";
   const words: Record<Ending, string[]> = {
-    rest: [`You stood in ${place} while it was read out, with it standing there, and then there was nobody standing there.`],
+    rest: [`You stood in ${place} while ${DONE_AS[reading.doneAs]}, with it standing there, and then there was nobody standing there.`],
     brought: ["Two hearts came out of that house. Dispatch played the tape back twice, to be sure."],
     sent: ["You said it, and somebody went. On the second car's tape there's one voice too many."],
     left: ["They were good. They waited till they heard your voice again. It wasn't long."],

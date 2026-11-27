@@ -61,7 +61,9 @@ export class Lesson {
 
   /** They're going before any of it has happened. True once, if they should be asked to stay. */
   wouldMiss() {
-    if (!this.isNeeded || this.hasNudged || this.world.testimony.calls.length > 0) return false;
+    const { testimony, reading, leading, child } = this.world;
+    // Not once it's over, or with somebody to bring out.
+    if (!this.isNeeded || this.hasNudged || testimony.calls.length > 0 || reading.isDone || leading.isLeading || child?.isOut) return false;
     this.hasNudged = true;
     return true;
   }
