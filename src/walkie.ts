@@ -466,11 +466,14 @@ export class Walkie {
     if (!this.signedOff && !this.world.lost.isOn) this.world.heart.hushed = false;
   }
 
-  /** The further the house has hold of them, the less dispatch takes their word for who they are. */
+  /**
+   * The further the house has hold of them, the less dispatch takes their word for who they are, but only with something in their
+   * name they can't square. A clean log has earned their trust.
+   */
   private doubts({ wantsProof }: Choice) {
     const { claim, hold, player } = this.world;
     const wavers = claim.level > WAVERS_ABOVE ? claim.level : 0;
-    if (!wantsProof || (hold.stage < 2 && wavers === 0) || !this.world.isIndoors(player.position)) return false;
+    if (!wantsProof || (hold.stage < 2 && wavers === 0) || claim.level <= 0 || !this.world.isIndoors(player.position)) return false;
     return this.isUnsure || (this.now > this.sureUntil && Math.random() < Math.max(wavers, hold.stage < 2 ? 0 : CHALLENGE_CHANCE));
   }
 

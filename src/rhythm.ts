@@ -57,6 +57,8 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
  */
 export class Rhythm {
   private phase: Phase = "lull";
+  /** Lulls that have come to an end this visit, so that the hold can wait for something to build before it goes further. */
+  lullsEnded = 0;
   private until: number | null = null;
   private stage = 0;
   /** When it's next due to go looking for them. */
@@ -76,6 +78,10 @@ export class Rhythm {
     private world: World,
     private ghost: Ghost,
   ) {}
+
+  get isLull() {
+    return this.phase === "lull";
+  }
 
   /** For the overlay. */
   get name() {
@@ -99,6 +105,7 @@ export class Rhythm {
   }
 
   private begin(phase: Phase) {
+    if (this.phase === "lull" && phase !== "lull") this.lullsEnded++;
     this.phase = phase;
     this.until = this.world.clock.time + this.length(phase);
   }

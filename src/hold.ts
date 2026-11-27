@@ -8,6 +8,11 @@ import type { World } from "./world";
 export type Stage = 0 | 1 | 2 | 3;
 
 const REACHED_AT = [0, 0.22, 0.52, 0.85];
+/**
+ * Lulls that have to have passed since the last stage before the next is taken, and then only as something builds. However fast
+ * it's earned, each stage gets room to be felt, and the last, which lasts until they leave, waits longest.
+ */
+const LULLS_BEFORE = [0, 1, 1, 2];
 /** What adds to it. None of it is time alone. */
 const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
@@ -62,6 +67,8 @@ export class Hold {
   private beats = 0;
   private thump = 0;
   private shown = 0;
+  /** How many lulls had ended when the stage was last reached. */
+  private lullsAtStage = 0;
 
   constructor(
     private world: World,
@@ -91,6 +98,7 @@ export class Hold {
     // The last has to take hold, which waits for its chance.
     if (stage === 3) return;
     this.stage = stage;
+    this.lullsAtStage = this.ghost.rhythm.lullsEnded;
     this.stopBeating();
   }
 
@@ -122,8 +130,12 @@ export class Hold {
   private advance() {
     const { stage } = this;
     if (stage === 3 || this.level < REACHED_AT[stage + 1]) return;
-    if (stage < 2) this.stage = (stage + 1) as Stage;
-    else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing && !this.world.lost.isOn && !this.world.reading.isOn) this.takeHold();
+    const { rhythm } = this.ghost;
+    if (rhythm.isLull || rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1]) return;
+    if (stage < 2) {
+      this.stage = (stage + 1) as Stage;
+      this.lullsAtStage = rhythm.lullsEnded;
+    } else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing && !this.world.lost.isOn && !this.world.reading.isOn) this.takeHold();
   }
 
   /** The lamps go, and the sounds outside. Then a heart, from where it happened, and every door opens a hand's width. */

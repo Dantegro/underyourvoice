@@ -45,6 +45,11 @@ const LESS_FAR_OFF = 0.5;
 const FAR_OFF = 12;
 /** How much more when they watched it happen. */
 const WATCHED = 1.2;
+/** Each time the same sort of thing happens again it counts this much less, down to the least share of it. Something new counts in full. */
+const USED_TO = 0.8;
+const LEAST_USED_TO = 0.5;
+/** How much slower fright wears off for each stage the house has hold of them. Never getting used to the place itself. */
+const WEARS = 0.15;
 
 /** Being out of breath alone never gets past this share of a full fright. */
 const EXERTION_SHARE = 0.3;
@@ -105,6 +110,8 @@ export class Heart {
   private runFor = 0;
   private speed = 0;
   private nextBeat = 0;
+  /** How many times each sort of thing has startled them. */
+  private readonly startledBy = new Map<string, number>();
 
   constructor(private world: World) {}
 
@@ -169,21 +176,28 @@ export class Heart {
     this.fright = this.felt = this.onEdge = 0;
   }
 
-  /** Something happened in the house, and they noticed. `jolt` is how much they'd jump with it right in front of them. */
-  startle(amount: number, at: Vector3, jolt: number, watched: boolean) {
+  /**
+   * Something happened in the house, and they noticed. `jolt` is how much they'd jump with it right in front of them. Given its
+   * `kind`, the same sort of thing again counts for less: what wears them down is what they haven't had yet.
+   */
+  startle(amount: number, at: Vector3, jolt: number, watched: boolean, kind?: string) {
     const { player } = this.world;
     const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
     const isHere = watched || this.world.roomAt(at) === player.room || player.hasLineOfSight(at);
     const near = Math.max(0, 1 - distance / JUMPS_WITHIN) * (isHere ? 1 : THROUGH_WALL);
     const carried = isHere ? 1 : 1 - LESS_FAR_OFF * Math.min(1, distance / FAR_OFF);
-    this.frighten((amount * carried + jolt * near) * (watched ? WATCHED : 1));
+    const times = kind ? (this.startledBy.get(kind) ?? 0) : 0;
+    if (kind) this.startledBy.set(kind, times + 1);
+    const usedTo = Math.max(LEAST_USED_TO, USED_TO ** times);
+    this.frighten((amount * carried + jolt * near) * (watched ? WATCHED : 1) * usedTo);
   }
 
   update(dt: number) {
     this.updateSpeed(dt);
     const still = this.isStill;
 
-    const calm = this.isRunning ? CALM_RUNNING : (still ? CALM_STILL : CALM_WALKING) * (1 + WINDED_SLOWS * this.exertion);
+    const worn = 1 + WEARS * this.world.hold.stage;
+    const calm = (this.isRunning ? CALM_RUNNING : (still ? CALM_STILL : CALM_WALKING) * (1 + WINDED_SLOWS * this.exertion)) * worn;
     this.updateLight(dt);
     if (this.steadied || this.world.clock.time >= this.lingersUntil) {
       const sooner = (IN_DARK + (IN_LIGHT - IN_DARK) * this.trusted) * (this.steadied ? STEADIED : 1);

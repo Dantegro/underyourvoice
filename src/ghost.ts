@@ -1825,7 +1825,7 @@ export class Ghost {
     const isPlain = jolt >= PLAIN_FROM && !omen.lasts && (seen || Vector3.Distance(this.world.player.position, omen.at) < PLAIN_WITHIN);
     this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound, isPlain }, omen.ending);
     this.pressure += cost * (1 - MISSED);
-    this.world.heart.startle(cost, omen.at, jolt, !!seen);
+    this.world.heart.startle(cost, omen.at, jolt, !!seen, kind);
     this.world.hold.add("noticed");
     return true;
   }
