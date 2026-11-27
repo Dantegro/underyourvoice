@@ -14,9 +14,9 @@ const FROM_WALL = 0.36;
 const PANE_NEAREST = 2.2;
 const PANE_FURTHEST = { outside: 13, inside: 8 };
 const PANE_SQUARE_ON = 0.35;
-/** How much of its head comes over a sill, or hangs down from the top. Never the whole of it. */
-const OVER_SILL = 0.32;
-const HANGS_DOWN = 0.32;
+/** How much of it comes over a sill, or hangs down from the top: its head and the slope of its shoulders, never more. */
+const OVER_SILL = 0.44;
+const HANGS_DOWN = 0.44;
 /** How far its head starts from showing. */
 const WELL_HIDDEN = 0.2;
 

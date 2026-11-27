@@ -43,8 +43,8 @@ const MURK = 0.4;
 export type Tail = [number, number];
 /** Thins out toward the floor, where its feet would be. */
 export const FROM_GROUND: Tail = [0.02, 0.55];
-/** Head and shoulders, with nothing under them. */
-export const HEAD_ONLY: Tail = [1.16, 1.44];
+/** Head and shoulders, with nothing under them: the line of the shoulders is what makes it somebody. */
+export const HEAD_ONLY: Tail = [1.1, 1.36];
 export const ALL: Tail = [-2, -1];
 
 const roll = ([min, max]: number[]) => min + Math.random() * (max - min);

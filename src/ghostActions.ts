@@ -78,6 +78,16 @@ const between = (min: number, max: number) => min + Math.random() * (max - min);
 const TOWARD_PLACE = 0.5;
 /** Seconds after it was out to be seen in which it's keener to shut, and slam, a door they're looking through. */
 const SHUT_OUT_WITHIN = 6;
+/**
+ * A slam is kept for when it means something, so that it still lands: only that nasty, and at least so many seconds after the
+ * last, by stage. One that isn't allowed yet is a firm shut instead. Flinging a door open hard enough to bang on its stop is
+ * kept for the nasty too. A door opened for nothing in particular is mostly eased open or let swing, and shut gently.
+ */
+const SLAMS_ABOVE = 0.75;
+const SLAM_APART = [120, 90, 65, 50];
+const FLINGS_HARD_ABOVE = 0.65;
+const EASES_OPEN = 0.35;
+let lastSlam = -Infinity;
 
 export function nearestDoor(g: Ghost) {
   return g.world.doors
@@ -128,10 +138,11 @@ function doorAhead(g: Ghost) {
 function aimedDoor(g: Ghost): { door: Door; how: DoorWay } | null {
   const { player, habits, heart, hold } = g.world;
   const { name, insistence } = g.purpose;
-  const nasty = g.temperament.aggression > 0.5 || insistence > 0.4;
+  // Shut, as a rule. Slammed once it has had to insist a good while, or sooner if it's nasty by nature.
+  const nasty = (g.temperament.aggression > 0.5 && insistence > 0.35) || insistence > 0.7;
   if (hold.stage === 0) return null;
   const ahead = doorAhead(g);
-  if (ahead?.isOpen && habits.runs && heart.isRunning) return { door: ahead, how: nasty ? "slam" : "shut" };
+  if (ahead?.isOpen && habits.runs && heart.isRunning) return { door: ahead, how: g.temperament.aggression > 0.5 && g.agitation > 0.6 ? "slam" : "shut" };
   const near = nearestDoor(g);
   switch (name) {
     case "hurt":
@@ -144,11 +155,11 @@ function aimedDoor(g: Ghost): { door: Door; how: DoorWay } | null {
       if (!near || !near.rooms.includes(player.room)) return null;
       if (!near.isOpen) return { door: near, how: "open" };
       // The one behind them.
-      return !player.isFacing(near.center, 0) && Math.hypot(player.position.x - near.center.x, player.position.z - near.center.z) < 4 ? { door: near, how: "slam" } : null;
+      return !player.isFacing(near.center, 0) && Math.hypot(player.position.x - near.center.x, player.position.z - near.center.z) < 4 ? { door: near, how: nasty ? "slam" : "shut" } : null;
     case "noticed":
       return near && !near.isOpen && player.isFacing(near.center, 0.6) && player.hasLineOfSight(near.center) ? { door: near, how: "ease" } : null;
     case "dislodge":
-      return near?.isOpen && habits.camp && player.isFacing(near.center, 0.6) && player.hasLineOfSight(near.center) ? { door: near, how: insistence > 0.5 ? "slam" : "shut" } : null;
+      return near?.isOpen && habits.camp && player.isFacing(near.center, 0.6) && player.hasLineOfSight(near.center) ? { door: near, how: insistence > 0.7 ? "slam" : "shut" } : null;
     default:
       return null;
   }
@@ -617,7 +628,11 @@ export const ACTIONS: Action[] = [
       const at = door.center;
       const ending = { done: () => !door.isMoving, after: 0.4 };
       const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation + (g.sinceShown < SHUT_OUT_WITHIN ? 0.25 : 0) + 0.3 * g.purpose.insistence;
-      const how: DoorWay = aimed?.how ?? (!door.isOpen ? "open" : Math.random() > nastiness ? "shut" : "slam");
+      const now = g.world.clock.time;
+      let how: DoorWay = aimed?.how ?? (!door.isOpen ? (Math.random() < EASES_OPEN * (1 - Math.min(1, nastiness)) ? "ease" : "open") : nastiness > SLAMS_ABOVE && Math.random() < 3 * (nastiness - SLAMS_ABOVE) ? "slam" : "shut");
+      // Too soon after the last: shut hard, but not slammed.
+      const firm = how === "slam" && now - lastSlam < SLAM_APART[g.world.hold.stage];
+      if (firm) how = "shut";
       if (how === "ease") {
         door.ease();
         g.easedDoor = door;
@@ -630,7 +645,7 @@ export const ACTIONS: Action[] = [
         };
       }
       if (how === "open") {
-        const strength = Math.min(1, between(0.1, 0.35) + nastiness * between(0.2, 0.8));
+        const strength = nastiness > FLINGS_HARD_ABOVE ? Math.min(1, between(0.2, 0.4) + nastiness * between(0.2, 0.6)) : between(0.05, 0.3);
         door.fling(strength);
         return {
           at,
@@ -642,7 +657,7 @@ export const ACTIONS: Action[] = [
         };
       }
       if (how === "shut") {
-        door.shove(between(0.1, 0.8));
+        door.shove(firm ? between(0.75, 0.95) : between(0.05, 0.4));
         return {
           at,
           seen: note(g, "door", "door close seen", [`Saw the ${name} close by itself`, `The ${name} shut on its own`, `Watched the ${name} swing shut`]),
@@ -653,6 +668,7 @@ export const ACTIONS: Action[] = [
         };
       }
       door.slam();
+      lastSlam = now;
       if (door.rooms.includes(g.world.player.room) && Math.random() < g.temperament.aggression) door.holdShut(between(3, 7));
       return {
         at,
