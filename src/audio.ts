@@ -76,9 +76,15 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 
+/** How much duller and quieter a sound straight behind is than one in front. */
+const BEHIND_DULLS = 0.45;
+const LOCAL_AHEAD = new Vector3(0, 0, 1);
+const BEHIND_QUIETER = 0.2;
+/** Milliseconds a line in the neural voice is waited for before it's said in the other. */
+const NEURAL_WAITS = 25000;
 /** Who dispatch is, in the neural voice. Others: af_bella, am_michael, am_adam, bf_emma, bm_george. */
 const NEURAL_DISPATCH = "af_heart";
 
@@ -94,7 +100,8 @@ interface Voice {
   /** How it got to the player when last worked out, and when that was. */
   path?: SoundPath;
   tracedAt?: number;
-  apply(path: SoundPath, pan: number, smoothing: number): void;
+  /** `behind` is 0 in front or to the side, up to 1 straight behind. */
+  apply(path: SoundPath, pan: number, smoothing: number, behind: number): void;
   end(): void;
   /** Makes no sound just now, so there's no need to follow it. */
   silent?(): boolean;
@@ -156,6 +163,7 @@ export class GameAudio {
   private bank = new Map<string, { buffers: AudioBuffer[]; last: number }>();
   private ear = new Vector3();
   private right = new Vector3(1, 0, 0);
+  private ahead = new Vector3(0, 0, 1);
   private toSound = new Vector3();
   /** Toward a value, and only told again when it's another. */
   private ease = (param: AudioParam, value: number, smoothing: number) => aim(this.ctx, param, value, smoothing);
@@ -326,7 +334,8 @@ export class GameAudio {
 
   updateListener(camera: Camera) {
     const p = camera.globalPosition;
-    const f = camera.getForwardRay().direction;
+    camera.getDirectionToRef(LOCAL_AHEAD, this.ahead);
+    const f = this.ahead;
     this.ear.copyFrom(p);
     Vector3.CrossToRef(Vector3.UpReadOnly, f, this.right);
     this.right.normalize();
@@ -591,6 +600,14 @@ export class GameAudio {
     if (Math.random() < 0.3) this.follow(out, this.play("rock", through, { strength: 0.8, pitch: 0.8, wait: 0.12 }));
   }
 
+  /** Small feet over the ceiling: only the low end of them comes through the plaster. */
+  scurry(at: Vector3) {
+    const through = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 650 + 300 * Math.random(), Q: 0.6 });
+    const out = this.at(at);
+    through.connect(new GainNode(this.ctx, { gain: 2.2 })).connect(out);
+    this.follow(out, this.play("impact wood", through, { strength: 0.07, pitch: 1.15 + 0.2 * Math.random() }));
+  }
+
   /** A sheet of it, picked up. */
   paper(at: Vector3) {
     this.play("sheet", this.at(at));
@@ -757,7 +774,14 @@ export class GameAudio {
     if (!this.makesDispatch) return then();
     const id = ++this.lastOrder;
     const asked = performance.now();
-    const made = new Promise<NeuralMade>((resolve) => this.neuralOrders.set(id, resolve));
+    const made = new Promise<NeuralMade>((resolve) => {
+      this.neuralOrders.set(id, resolve);
+      // Real time, not the game's: it's how long the worker's taking. Past this it's said in the other voice.
+      setTimeout(() => {
+        if (!this.neuralOrders.delete(id)) return;
+        resolve({ id, data: null, rate: 0, ok: false });
+      }, NEURAL_WAITS);
+    });
     // Somebody alive goes at their own pace that day. The ghost, at the one speed.
     const speed = uneven ? 1 + (Math.random() - 0.4) * uneven * 0.3 : 0.94;
     this.neural!.postMessage({ id, line, voice: NEURAL_DISPATCH, speed, isEven: !uneven } satisfies NeuralOrder);
@@ -797,6 +821,8 @@ export class GameAudio {
       this.neuralOrders.get(data.id)?.(data);
       this.neuralOrders.delete(data.id);
     };
+    // A worker that dies never answers: dispatch goes back to the other voice rather than waiting for good.
+    this.neural.onerror = () => (this.naturalDispatch = false);
     const id = ++this.lastOrder;
     const asked = performance.now();
     this.neuralOrders.set(id, ({ ok }) => {
@@ -1285,11 +1311,12 @@ export class GameAudio {
     const voice: Voice = {
       at: p.clone(),
       expires: this.ctx.currentTime + lifetime,
-      apply: ({ from, loss, distance }, pan, smoothing) => {
+      apply: ({ from, loss, distance }, pan, smoothing, behind) => {
         answerFrom(this.spaceAt(this.ear));
         set(wet.gain, (space ? ECHOES[space].wet : COMES_IN) / (1 + WET_FADES * Math.max(0, distance - 1)), smoothing);
-        set(filter.frequency, (300 + 19700 * Math.exp(-DULLS * loss)) * Math.exp(-AIR * Math.max(0, distance - 2)), smoothing);
-        set(volume.gain, Math.exp(-0.45 * loss), smoothing);
+        // The head is in the way of what's behind: duller and a little quieter, which carries on speakers too.
+        set(filter.frequency, (300 + 19700 * Math.exp(-DULLS * loss)) * Math.exp(-AIR * Math.max(0, distance - 2)) * (1 - BEHIND_DULLS * behind), smoothing);
+        set(volume.gain, Math.exp(-0.45 * loss) * (1 - BEHIND_QUIETER * behind), smoothing);
         set(panner.positionX, from.x, smoothing);
         set(panner.positionY, from.y, smoothing);
         set(panner.positionZ, -from.z, smoothing);
@@ -1315,8 +1342,11 @@ export class GameAudio {
       voice.tracedAt = now;
     }
     const toSound = voice.path.from.subtractToRef(this.ear, this.toSound);
-    const pan = toSound.lengthSquared() > 0.01 ? Vector3.Dot(toSound.normalize(), this.right) * EXTRA_PAN : 0;
-    voice.apply(voice.path, pan, smoothing);
+    const isAway = toSound.lengthSquared() > 0.01;
+    if (isAway) toSound.normalize();
+    const pan = isAway ? Vector3.Dot(toSound, this.right) * EXTRA_PAN : 0;
+    const behind = isAway ? Math.max(0, -Vector3.Dot(toSound, this.ahead)) : 0;
+    voice.apply(voice.path, pan, smoothing, behind);
   }
 
   /** Gain that rises over `attack` seconds, then decays to silence by `duration`. */

@@ -272,7 +272,8 @@ const STEADYING = ["Keep that heart down. You're not the only one who hears it."
 const STEADY_CHANCE = 0.6;
 
 /** Told of somebody seen a third time and after: it costs the officer, whether or not anybody was there. */
-const DOUBTED = ["Copy... You're sure, 12?", "Another one. ...Copy. I'm writing it down.", "That's three now, 12. I'm not saying you didn't. I'm saying it's three.", "Copy. When did you last eat, 12? ...Never mind. Go on."];
+const DOUBTED = (count: string) => ["Copy... You're sure, 12?", "Another one. ...Copy. I'm writing it down.", `That's ${count} now, 12. I'm not saying you didn't. I'm saying it's ${count}.`, "Copy. When did you last eat, 12? ...Never mind. Go on."];
+const COUNTS = ["three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afraid of that.", "That's not the first one you've told me about."];
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
@@ -1185,7 +1186,7 @@ export class Dispatch {
     if (this.reports.includes(entry)) return line;
     const times = this.timesTold("figure");
     this.reports.push(entry);
-    if (times > 1) return `${vary("doubted", DOUBTED)} ${line}`;
+    if (times > 1) return `${vary("doubted", DOUBTED(COUNTS[times - 2] ?? "more than ten"))} ${line}`;
     return times > 0 ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
   }
 

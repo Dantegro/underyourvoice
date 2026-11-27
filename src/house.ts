@@ -25,6 +25,9 @@ const BRASS_LIT = new Color3(0.3, 0.22, 0.11);
 const GLASS = "#57534a";
 const GLOW = new Color3(1, 0.85, 0.62);
 const LIGHT = new Color3(1, 0.82, 0.6);
+/** A flashbulb: bluer than any lamp, and at its brightest well over twice as bright as the room's. */
+const FLASHED = new Color3(0.86, 0.92, 1);
+const FLASH_LAMP = 1.8;
 const WARMING = new Color3(1, 0.5, 0.2);
 /** How fast a filament lights up and goes dark, per second. */
 const HEATS = 24;
@@ -174,6 +177,8 @@ export class Room {
   private isHeld = false;
   /** How hot its filament is. It takes a moment to light up and to go dark. */
   private glow = 0;
+  /** A camera's flash going off in here, 0..1 of the brightest. */
+  private flashed = 0;
   /** Furniture footprints, so things don't appear inside them. */
   readonly obstacles: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
 
@@ -228,6 +233,13 @@ export class Room {
 
   private get steady() {
     return this.lit ? this.flicker.level * (this.isHeld ? 1 - BETWEEN_BEATS : 1) : 0;
+  }
+
+  /** Only this room's lamp lights only this room, so a flash in it spills through its doorways and nowhere else. */
+  setFlash(flash: number) {
+    if (flash === this.flashed) return;
+    this.flashed = flash;
+    this.applyLight();
   }
 
   setBeat(beat: number, isHeld: boolean) {
@@ -306,6 +318,9 @@ export class Room {
     (isOn ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
     // Its own lamp doesn't light it.
     (isOn ? BRASS_LIT : EMBER).scaleToRef(0.35 * level, this.brass.emissiveColor);
+    if (this.flashed === 0) return;
+    Color3.LerpToRef(this.light.diffuse, FLASHED, this.flashed / (this.flashed + level), this.light.diffuse);
+    this.light.intensity += FLASH_LAMP * this.flashed;
   }
 }
 

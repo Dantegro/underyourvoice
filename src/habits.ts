@@ -137,8 +137,20 @@ export class Habits {
       this.counted = true;
       this.visits.set(room, (this.visits.get(room) ?? 0) + 1);
     }
-    if (heart.isStill && this.isNoticed) this.stand(room, dt);
-    else this.spot = null;
+    // Keeping still in a hiding place isn't standing about: hiding is learned once they've left it.
+    if (heart.isStill && this.isNoticed && !player.hiding) this.stand(room, dt);
+    else {
+      this.forgetPassing();
+      this.spot = null;
+    }
+  }
+
+  /** A moment's pause on the way somewhere isn't a place they stand, and would only pile up. */
+  private forgetPassing() {
+    const { spot } = this;
+    if (!spot || spot.seconds >= 1 || spot.returns > 0 || spot.taken) return;
+    this.spots.splice(this.spots.indexOf(spot), 1);
+    if (this.lastSpot === spot) this.lastSpot = null;
   }
 
   /** The player has just used something. */
@@ -321,6 +333,7 @@ export class Habits {
     const { x, z } = player.position;
     const here = (s: Spot) => s.room === room && Math.hypot(s.at.x - x, s.at.z - z) < SAME_SPOT;
     if (!this.spot || !here(this.spot)) {
+      this.forgetPassing();
       const again = this.spots.find(here);
       // Back after standing somewhere else.
       if (again && again !== this.lastSpot) again.returns++;

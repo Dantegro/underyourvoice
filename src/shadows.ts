@@ -66,9 +66,14 @@ const NEAR_SLACK = 1.5;
 const GROUND_PAST = 6;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
-export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight) {
+export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight, held: () => AbstractMesh | null) {
   const map = sharp(light, casters, MOON_SIZE);
   map.refreshRate = 0;
+  // What's in their hand moves every frame and would have the whole house drawn again each time. It has no moon shadow while it's held.
+  map.getCustomRenderList = (_, list) => {
+    const hand = held();
+    return hand && list ? list.filter((m) => m !== hand) : null;
+  };
   const movable = casters.filter((m) => !m.isWorldMatrixFrozen);
   const drawn = new Map<AbstractMesh, number>();
   // Lost with everything else on the graphics card.
@@ -77,7 +82,7 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   let near: AbstractMesh[] = [];
   let nearAt = 0;
   let sawBefore = new Set(sight.seen);
-  const hasMoved = (m: AbstractMesh) => drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
+  const hasMoved = (m: AbstractMesh) => m !== held() && drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
     // Every frame for something moving close by, such as a door being opened: a shadow a few frames old falls across it, and flickers.

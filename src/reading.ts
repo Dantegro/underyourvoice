@@ -169,7 +169,7 @@ export class Reading {
       truth: [
         `This is for whoever's still in the ${this.place.name}. Listen to me.`,
         ...said.slice(1),
-        `That was in ${past.year}. Nobody's lived here since.`,
+        past.year >= Math.max(past.other.year, past.third.year) ? `That was in ${past.year}. Nobody's lived here since.` : `That was in ${past.year}. Other people have lived here since. None of them were you.`,
         "You're dead. You've been dead a long time. There's nobody left to keep house for.",
         "That's the truth of it, and somebody stood in there and said it to you. You can go.",
       ],

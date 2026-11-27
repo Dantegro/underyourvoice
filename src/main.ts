@@ -493,7 +493,7 @@ scene.onBeforeRenderObservable.add(() => {
 });
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024);
-castMoonShadows(scene, moon, casters, sight);
+castMoonShadows(scene, moon, casters, sight, () => player.holding?.mesh ?? null);
 castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
@@ -566,8 +566,11 @@ async function resume() {
   }
 }
 
-canvas.addEventListener("pointerdown", () => {
-  if (playing && (noLock || document.pointerLockElement)) player.throwHeld();
+canvas.addEventListener("pointerdown", (e) => {
+  // Only the main button throws, and without the mouse captured, a press is the start of looking round.
+  if (playing && (noLock || document.pointerLockElement)) {
+    if (e.button === 0 && !noLock) player.throwHeld();
+  }
   else if (menu.isTitle) return;
   else if (noLock) setPlaying(true);
   else void resume();
@@ -662,6 +665,7 @@ engine.runRenderLoop(() => {
   try {
     frame();
   } catch (error) {
+    motion.take();
     if (String(error) !== lastError) console.error(error);
     lastError = String(error);
   }

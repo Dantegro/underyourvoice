@@ -292,6 +292,8 @@ export class Walkie {
   readonly told: string[] = [];
   /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
   private callId = 0;
+  /** Lines of dispatch's still being made by the neural voice. */
+  private making = 0;
   /** Which time they've listened for a heart, and whether they're at it. */
   private heartId = 0;
   private isHearing = false;
@@ -573,7 +575,7 @@ export class Walkie {
   }
 
   get isBusy() {
-    return this.now < this.busyUntil || this.listening !== null || this.tape !== null;
+    return this.now < this.busyUntil || this.making > 0 || this.listening !== null || this.tape !== null;
   }
 
   /** Nobody's saying anything, or about to. */
@@ -1566,6 +1568,8 @@ export class Walkie {
   /** The player is out. From here dispatch only says what it's given. */
   signOff() {
     const { audio } = this.world;
+    // Nothing still being made is said once they're out.
+    this.callId++;
     if (this.tape) this.closeLog();
     if (this.open) this.toggle();
     if (this.speech?.reply.impostor) this.cutOff(this.speech);
@@ -1754,8 +1758,16 @@ export class Walkie {
     const { audio, clock } = this.world;
     if (inHouse || reply.speaker || reply.voice || !audio.makesDispatch) return this.receiveNow(reply, cue);
     // A voice that takes a moment to make: nothing of the call starts before it, and nothing else meanwhile.
-    if (!impostor) this.busyUntil = Math.max(this.busyUntil, this.now + 5);
-    audio.readyToSay(reply.line, impostor ? 0 : DISPATCH_UNEVEN, () => clock.after(0, () => this.receiveNow(reply, cue)));
+    // Made after the call was dropped, it's never said. Made while another line's still being said, it waits its turn.
+    if (impostor) return audio.readyToSay(reply.line, 0, () => clock.after(0, () => this.receiveNow(reply, cue)));
+    this.making++;
+    const id = this.callId;
+    const say = () => {
+      if (id === this.callId && this.speech) return void clock.after(0.25, say);
+      this.making--;
+      if (id === this.callId) this.receiveNow(reply, cue);
+    };
+    audio.readyToSay(reply.line, DISPATCH_UNEVEN, () => clock.after(0, say));
   }
 
   private receiveNow(reply: Reply, cue: string) {

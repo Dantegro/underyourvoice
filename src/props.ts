@@ -442,6 +442,8 @@ export class Item implements Interactable {
     Vector3.LerpToRef(position, to, 1 - Math.exp((-15 * dt) / (0.8 + 0.4 * this.kind.mass)), position);
     // The hand's, and not its own: dropped on its way up, it would be flung.
     const going = to.subtract(this.hand ?? to).scaleInPlace(1 / Math.max(0.001, dt));
+    // Where it's held jumps when the view meets a wall: that isn't the hand moving, and dropped then, it would be flung.
+    going.scaleInPlace(Math.min(1, HAND_MOST / Math.max(1e-6, going.length())));
     this.hand = to.clone();
     Vector3.LerpToRef(this.swung, going, 1 - Math.exp(-10 * dt), this.swung);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
@@ -671,11 +673,29 @@ export class Item implements Interactable {
   private get isLost() {
     const { x, y, z } = this.mesh.position;
     if (y < -1) return true;
-    return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ);
+    return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ || this.isUnderneath);
+  }
+
+  /** Under a bed or a low table, too far in to be reached or kicked out. Only asked as it comes to rest. */
+  private get isUnderneath() {
+    const { x, y, z } = this.mesh.position;
+    // On the floor: on a counter, under a cupboard on the wall, it can still be reached.
+    if (y > ON_FLOOR) return false;
+    return this.world.solid.some((m) => {
+      const { minimumWorld: lo, maximumWorld: hi } = m.getBoundingInfo().boundingBox;
+      return lo.y > y + 0.05 && lo.y < y + UNDER && x > lo.x + REACHES_UNDER && x < hi.x - REACHES_UNDER && z > lo.z + REACHES_UNDER && z < hi.z - REACHES_UNDER;
+    });
   }
 }
 
 /** Draws something to carry around its own middle, all in one finish so it stays one mesh. */
+/** Metres above something resting within which furniture over it counts as low enough to hide it, and how far in it has to be. */
+const UNDER = 0.6;
+const REACHES_UNDER = 0.12;
+const ON_FLOOR = 0.25;
+/** Metres a second the hand can really move what it carries. */
+const HAND_MOST = 2.5;
+
 export function drawCarried(world: World, name: string, finish: Finish, draw: (k: Kit, finish: Finish) => void) {
   const kit = new Kit(world.scene, world.house.finishes);
   draw(kit, finish);

@@ -11,7 +11,7 @@ const AT = new Vector3(0.71, 0.905, 4.47);
 /** How many it has left in it. */
 const SHOTS = 3;
 /** How bright the flash is, as light from everywhere, and how fast it goes, per second. */
-const FLASH = 0.55;
+const FLASH = 1;
 const FLASH_FADES = 13;
 /** Seconds somebody can be seen by it, and how far off from them. */
 const SHOWN_FOR = 0.2;
@@ -60,6 +60,8 @@ export class FlashCamera {
   private readonly item: Item;
   private left = SHOTS;
   private flash = 0;
+  /** Where it went off: it's that room's light that flashes. */
+  private flashedIn: Room | null = null;
 
   constructor(
     private world: World,
@@ -98,6 +100,8 @@ export class FlashCamera {
     const at = this.item.mesh.position;
     audio.shutter(at);
     if (player.room !== ghost.room && !player.hasLineOfSight(at)) return { at, glimpse: null };
+    this.flashedIn?.setFlash(0);
+    this.flashedIn = this.item.room;
     this.flash = FLASH;
     const distance = ghost.playerDistance;
     const isInSight = distance > SHOWN_FROM[0] && distance < SHOWN_FROM[1] && ghost.room.isClear(ghost.position, 0.25) && player.canSee(ghost.head);
@@ -105,6 +109,8 @@ export class FlashCamera {
   }
 
   update(dt: number) {
+    if (this.flash === 0) return;
     this.flash = this.flash < 0.01 ? 0 : this.flash * Math.exp(-dt * FLASH_FADES);
+    this.flashedIn?.setFlash(this.flash);
   }
 }

@@ -68,6 +68,9 @@ Its mood used to say only how it did things. Now, from the first stage, it has a
 - **Chosen** by what happened and why it's still here (`BY_PAST`, `BY_HAUNTING`), thought over every 50 to 110 s, at once when they start camping somewhere new, and now and then when it's worked up enough to want to hurt them. It leans on the actions that serve it (`leans`) and goes where they're served (`draws`).
 - **Going against it** (in its rooms, a minute with nothing noticed, still camping, away from the hall) works it up, and it insists more and more (`insistence`): its leans and draws grow, and doors are slammed rather than shut. **Doing as it wants** after it had to insist settles it (`SETTLES`). Nothing says which aim it has: the doors and lamps do.
 - Doors used for an aim can be up to 6 m from it (`DOOR_REACH`), against 3.5 m otherwise, since it means it.
+- `out` doesn't hold the front door before the last stage (2026-11-27): it wanted them gone, and holding it made the aim read as noise.
+- Keeping still in a hiding place isn't camping: only standing about in the open counts, so hiding through a search doesn't bring on `dislodge` (2026-11-27).
+- Being given what it wants settles it into a lull only when it isn't in one already: it used to start the lull over each time, and a "left" ghost given company often never built (2026-11-27).
 
 ### What it makes of how they go about
 
@@ -86,7 +89,7 @@ It otherwise always knows where the player is. Worked up, from the first stage o
 
 - **How it's known**: it goes quiet outside, the lamps stutter, and steps go from room to room, opening doors and stopping to breathe. Never announced, and the note comes afterwards.
 - **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and it shows in how it goes about it: one that goes by light has lamps glare as it comes, one that goes by sound clicks its tongue and listens, and one that goes by the heart beats in time with theirs. So where light calms them, it may also show them.
-- **What they can do**: put the light out, stand still and be calm. Leave before it comes in. Or throw something, and it goes to look at that.
+- **What they can do**: put the light out, stand still and be calm. Leave before it comes in: it goes first to the room they were in when it went quiet (`hushedIn`, 2026-11-27), so the silence is a warning worth taking, where before it went straight to wherever they'd got to. Or throw something, and it goes to look at that.
 - **Dispatch can't help without giving them away**: the speaker is a noise like any other.
 - **Found costs time** (`lostTime.ts`): they go under, and come around on the floor of another room, as often as not the one where it happened, with 9 to 17 minutes gone off the clock. Meanwhile it had their radio, and they hear it make one of its calls, or answer for them if it has none left. It used to cost only their heart, which nobody could see.
   - **Each time is worse.** The second, they come around where it happened with their flashlight dead, every lamp out, their radio off and something breathing behind them. The third, they come around as far from the door as can be, and it's signing off as them already.

@@ -148,9 +148,10 @@ export class Search {
   constructor(
     private world: World,
     private ghost: Ghost,
+    from: Room,
   ) {
     this.endsAt = world.clock.time + LASTS;
-    this.goal = world.player.room;
+    this.goal = from;
     this.go(this.goal);
     // It goes quiet outside, and every lamp knows.
     world.audio.hold(true);

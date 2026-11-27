@@ -448,8 +448,10 @@ export class Ghost {
   }
 
   /** How drawn it is to an action at this stage of the hold. From the yard it's somebody in a house they haven't been in yet. */
-  private drawn({ byStage, fromOutside }: Action) {
+  private drawn({ name, byStage, fromOutside }: Action) {
     const { hold, player } = this.world;
+    // Sent for, it comes whatever the stage.
+    if (name === "search" && this.rhythm?.isDemanded) return 1;
     if (fromOutside && !this.world.isIndoors(player.position)) return 1;
     return byStage?.[hold.stage] ?? 1;
   }
@@ -652,7 +654,7 @@ export class Ghost {
 
   /** It takes hold of the player's coat, from behind, if it can. */
   takeHand() {
-    if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.world.reading.isOn) return false;
+    if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.world.reading.isOn || this.world.reading.isDone) return false;
     // It's no longer lying in wait anywhere.
     this.waiting = null;
     this.hand = new Hand(this.world, this);
@@ -831,6 +833,8 @@ export class Ghost {
     if (!this.canHoldExit) return false;
     // Once it has them, it has them by the heart. Calm, they can go.
     const { hold, heart } = this.world;
+    // What wants them out lets them go, until it has hold of them.
+    if (this.purpose.name === "out" && hold.stage < 3) return false;
     const lets = hold.stage === 3 ? !heart.isScared : Math.random() > this.haunting.aggression * this.agitation;
     if (lets) return false;
     this.holdExit();
@@ -1201,7 +1205,7 @@ export class Ghost {
   /** Does it now if it can, out of turn. */
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
-    if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || !this.isReady(action) || action.score(this) === 0) return false;
+    if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
     // Out of turn isn't twice in a row: what it would have decided next waits as it would after any other.
@@ -1237,7 +1241,7 @@ export class Ghost {
 
   startSearch() {
     this.waiting = null;
-    this.search = new Search(this.world, this);
+    this.search = new Search(this.world, this, this.rhythm.hushedIn ?? this.world.player.room);
   }
 
   /** Just inside, since anywhere outside counts as the hallway. */

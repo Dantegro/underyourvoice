@@ -1,4 +1,5 @@
 import type { Ghost } from "./ghost";
+import type { Room } from "./house";
 import { canSearchAgain, type Action, type ActionName } from "./ghostActions";
 import { recall, remember } from "./storage";
 import type { World } from "./world";
@@ -68,7 +69,7 @@ export class Rhythm {
   /** They've brought the next on themselves. */
   isDemanded = false;
   /** The silence before that, and when it's given up on. */
-  private hush: { until: number; end: number } | null = null;
+  private hush: { until: number; end: number; from: Room } | null = null;
   /** A search was on last frame. */
   private wasSearching = false;
   private readonly times = new Map<ActionName, number>();
@@ -156,12 +157,13 @@ export class Rhythm {
       if (walkie.isBusy || walkie.isTaping || notebook.isWriting || ghost.lure || ghost.hand) return;
       this.searchAt = Infinity;
       const until = now + between(HUSH);
-      this.hush = { until, end: until + GIVES_UP };
+      this.hush = { until, end: until + GIVES_UP, from: world.player.room };
       return;
     }
     if (now < this.hush.until) return;
     if (now > this.hush.end) {
       this.hush = null;
+      this.isDemanded = false;
       this.searchAt = now + between(SEARCH_DUE[3]);
       return;
     }
@@ -177,6 +179,11 @@ export class Rhythm {
   }
 
   /** There's to be nothing at all. */
+  /** Where they were when it went quiet: it comes there first, so that slipping away in the silence is worth it. */
+  get hushedIn() {
+    return this.hush?.from ?? null;
+  }
+
   get isHushed() {
     return this.hush !== null;
   }
@@ -190,7 +197,8 @@ export class Rhythm {
 
   /** It's had what it wanted, and leaves them be. */
   settle() {
-    this.begin("lull");
+    // Already quiet, it stays as long as it was going to.
+    if (this.phase !== "lull") this.begin("lull");
   }
 
   /** It has shown itself, however that was. */

@@ -384,7 +384,7 @@ export class Weather {
     const lamp = this.world.isIndoors(player.position) ? LAMP_BOUNCE * player.room.shining : 0;
     this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
     const bounced = player.bounce + this.lampBounce;
-    this.ambient.intensity = 0.04 + 0.09 * bolt + (this.world.camera?.light ?? 0) + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
+    this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
     Color3.LerpToRef(WHITE, BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
     // Most of a lamp's light comes back up off the floor.
     this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
