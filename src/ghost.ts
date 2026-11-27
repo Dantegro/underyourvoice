@@ -215,7 +215,14 @@ const STEADY_LOOK = 0.16;
 const GONE_DARK = 0.45;
 /** How often it looks for the chance to half show itself, and how likely it is to take one. */
 const CHANCE_EVERY = 0.5;
+/** Running, a doorway goes by in a third of a second, so it looks oftener. Each look is as likely to be taken. */
+const CHANCE_EVERY_RUNNING = 0.2;
 const TAKE_CHANCE = 0.5;
+/** Seen running, a look this long is enough to be written down, unsurely, and these are what's written that way. */
+const SURE_RUNNING = 0.1;
+const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine"]);
+/** In a lull, how much it's drawn to the rooms furthest from them, where it may be seen standing across the house. */
+const FAR_DRIFT = 1.6;
 const CHANCES_AT_ONCE = 2;
 /** Seconds from when it was last there to see until it can be again: usually, and now and then. Never under two. */
 const SHOWS_AGAIN = [16, 38];
@@ -330,6 +337,8 @@ export class Ghost {
   private loomPlan: LoomPlan | null = null;
   private afarPlan: AfarPlan | null = null;
   private gapPlan: GapPlan | null = null;
+  /** The player was running when they looked at what's showing. */
+  private ranPast = false;
   /** The last door it eased or cracked open, which it may then stand behind. */
   easedDoor: Door | null = null;
   private farEndPlan: FarEndPlan | null = null;
@@ -695,6 +704,10 @@ export class Ghost {
 
   pickDestination() {
     const { links } = this.world.house;
+    const away = (room: Room) => Math.hypot((room.minX + room.maxX) / 2 - this.world.player.position.x, (room.minZ + room.maxZ) / 2 - this.world.player.position.z);
+    const furthest = Math.max(...this.world.rooms.map(away));
+    /** 0 for theirs, to 1 for the room furthest from them, mostly the furthest few. */
+    const farthest = (room: Room) => (away(room) / furthest) ** 2;
     const weights = this.world.rooms.map((room) => {
       if (room === this.room) return 0;
       let w = room === this.favorite ? 3 : 1;
@@ -716,6 +729,8 @@ export class Ghost {
         // Curious, it goes where they're going.
         if (beside.some((l) => player.isFacing(l.point, AHEAD_FACING))) w *= AHEAD[this.world.hold.stage];
       } else if (room !== this.favorite && room !== this.world.player.room) w *= FAR_OFF;
+      // In a lull it keeps right off, to the far end of the house, where it's only standing when they come across it.
+      if (this.rhythm.name === "lull" && room !== player.room) w *= 1 + FAR_DRIFT * farthest(room);
       // Enough to bring even a shy one in, despite the player.
       const { approach } = this.temperament;
       if (room === this.world.player.room) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
@@ -773,7 +788,7 @@ export class Ghost {
     if (now < this.nextChance) return;
     const outside = !this.world.isIndoors(this.world.player.position);
     if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
-    this.nextChance = now + CHANCE_EVERY;
+    this.nextChance = now + (this.world.heart.isRunning ? CHANCE_EVERY_RUNNING : CHANCE_EVERY);
     const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a));
     const usual = shuffled(ready.filter((a) => !a.fleeting));
     for (const action of [...ready.filter((a) => a.fleeting), ...usual.slice(0, CHANCES_AT_ONCE)]) {
@@ -1104,6 +1119,7 @@ export class Ghost {
 
   private startGlimpse(glimpse: Glimpse) {
     this.glimpse = glimpse;
+    this.ranPast = false;
     const red = this.seesRed();
     this.figure.redEyes = red;
     if (glimpse instanceof Peek) glimpse.redEyes = red;
@@ -1118,17 +1134,30 @@ export class Ghost {
   private updateGlimpse(glimpse: Glimpse, dt: number) {
     // Against the sky, or by its own eyes.
     const needsLight = glimpse.kind === "peek" || glimpse.kind === "cross" || glimpse.kind === "dash" || glimpse.kind === "lurk" || glimpse.kind === "lintel" || glimpse.kind === "routine";
-    if (glimpse.update(dt, isLookedAt(this.world, glimpse.head, needsLight))) return;
+    const looking = isLookedAt(this.world, glimpse.head, needsLight);
+    this.ranPast ||= looking && this.world.heart.isRunning;
+    if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
     if (glimpse.kind === "audience") return;
     if (glimpse instanceof Crossing || glimpse instanceof Routine) this.position.set(glimpse.end.x, 0, glimpse.end.z);
     if (glimpse instanceof Routine && glimpse.turned) this.hasTurned = true;
     const { player } = this.world;
     if (glimpse instanceof Vigil && glimpse.wasDisturbed && player.hiding) this.tryTo("search");
-    if (glimpse.seenFor < SURE_GLIMPSE) return;
+    const ranPast = this.ranPast && RAN_PAST.has(glimpse.kind);
+    if (glimpse.seenFor < (ranPast ? SURE_RUNNING : SURE_GLIMPSE)) return;
     // Outside there's nothing written. They're on their own with it.
     if (!this.world.isIndoors(this.world.player.position)) return this.world.heart.frighten(OUTSIDE_FRIGHT);
     const { name } = glimpse.room;
+    if (ranPast) {
+      // Going past at a run, nobody's sure what they saw, and doesn't go back to look.
+      const text = vary("note ran past", [
+        `Something was in the ${name}. I didn't stop`,
+        `Ran past the ${name}. Somebody was in there`,
+        `There was someone in the ${name}, I think. I was running`,
+        `Saw somebody in the ${name} as I went by. I didn't look back`,
+      ]);
+      return this.noteSight(text, "glimpse", 2, 0.45);
+    }
     if (glimpse instanceof Vigil) {
       const { place } = this.world.past;
       if (glimpse.wasFollowed) {
@@ -1182,6 +1211,34 @@ export class Ghost {
         `It was standing in the dark in the ${name}. Looking at me`,
       ]);
       this.noteSight(text, "figure", 3, 0.8);
+    } else if (glimpse instanceof Afar && glimpse.turned && glimpse.down) {
+      const text = vary("note afar lifted", [
+        `Someone was standing in the ${name} with their head down. Then they lifted it`,
+        `Somebody in the ${name}, head hung. It came up, and they were looking at me`,
+        `There was someone facing me in the ${name}, head down. They looked up`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.75);
+    } else if (glimpse instanceof Afar && glimpse.unaware && glimpse.down) {
+      const text = vary("note afar hung", [
+        `Someone was standing in the ${name} with their head down`,
+        `Somebody in the ${name}, facing me, head down. Like they were asleep on their feet`,
+        `Thought I saw someone in the ${name}, standing with their head hung`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.5);
+    } else if (glimpse instanceof Afar && glimpse.turned) {
+      const text = vary("note afar turned", [
+        `Somebody in the ${name}. Their head came round to me, and then they weren't there`,
+        `There was someone in the ${name}, turned away. Then they looked at me`,
+        `Someone was standing in the ${name}. They turned their head. Just their head`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.7);
+    } else if (glimpse instanceof Afar && glimpse.unaware) {
+      const text = vary("note afar unaware", [
+        `Somebody was standing in the ${name} with their back to me`,
+        `Someone in the ${name}, just standing there. Not looking at anything`,
+        `There was somebody in the ${name}. They didn't know I was there`,
+      ]);
+      this.noteSight(text, "figure", 3, 0.45);
     } else if (glimpse.kind === "afar") {
       const text = vary("note afar", [
         `Someone was standing in the ${name}, a long way off. Then there wasn't anyone`,

@@ -8,7 +8,7 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** How far off it stands, and how near they can come before it's gone. */
 const NEAREST = 5;
-const FURTHEST = 15;
+const FURTHEST = 18;
 const TOO_NEAR = 4;
 /** How near the ghost has to be. */
 const IN_REACH = 8;
@@ -24,6 +24,31 @@ const UNSEEN = 0.5;
 const UNLIT = 0.4;
 /** How much it would rather be at the far side of its room from them than at the near side, by the door they'd see it through. */
 const FAR_SIDE = 3.5;
+/**
+ * Running, it's placed for where they'll be: metres a second to count as running, seconds ahead, and how near the way they're
+ * going it has to be (cosine), since that's where they look. It's then already there when the doorway goes by.
+ */
+const RUNNING_PACE = 2;
+const LEAD = 0.7;
+const AHEAD_FIELD = 0.3;
+const AHEAD = 0.9;
+
+/**
+ * How often it isn't looking at them, by stage: far off, it and they have mostly caught each other unawares. Turned away,
+ * side-on or turned away. Facing them is what it comes to. Mostly it's turned square to them all the same, with its head
+ * hung and its eyes shut: the shape of somebody standing toward them, and not looking.
+ */
+const UNAWARE = [1, 0.4, 0.3, 0.15];
+/** Of those, how often it's turned toward them with its head hung, and how often side-on. The rest have their backs to them. */
+const HEAD_HUNG = 0.6;
+const SIDE_ON = 0.25;
+/** From the second stage, how often an unaware one is caught as its head comes up or round to them, how fast, and how long it holds that. */
+const TURNS = 0.3;
+const TURNING = 0.45;
+const TURNED_FOR = 0.3;
+/** As far as a neck goes, and how far its head hangs, head down. */
+const NECK = 1.35;
+const HEAD_DOWN = 0.45;
 
 /** How solid it is. Far off there's little of it to see. */
 const FIRM = 0.6;
@@ -56,36 +81,65 @@ function farSide({ minX, maxX, minZ, maxZ }: Room, at: Vector3, from: Vector3) {
   return Math.min(1, Math.hypot(at.x - nearX, at.z - nearZ) / Math.hypot(maxX - minX, maxZ - minZ));
 }
 
-/** Somewhere near the ghost, in another room and far off, that the player has a clear line to, so every door between is open. */
+/** Where they'll be in a moment, if they're running and nothing's in the way. */
+function aheadOf(world: World) {
+  const { heart, player } = world;
+  if (!heart.isRunning || player.pace.length() < RUNNING_PACE) return null;
+  const eye = player.position.add(player.pace.scale(LEAD));
+  return world.isIndoors(eye) && player.hasLineOfSight(eye) ? eye : null;
+}
+
+/**
+ * Somewhere near the ghost, in another room and far off, that the player has a clear line to, so every door between is open.
+ * Running, somewhere they'll have a clear line to in a moment, the way they're going.
+ */
 export function planAfar(world: World, from: Room, ghost: Vector3): AfarPlan | null {
   const { house, player, rooms } = world;
   if (!world.isIndoors(player.position)) return null;
+  const ahead = aheadOf(world);
+  const eye = ahead ?? player.position;
+  const heading = player.pace.normalizeToNew();
   const joined = (room: Room) => room === from || house.links.some((l) => l.rooms.includes(room) && l.rooms.includes(from));
-  const distanceTo = (at: Vector3) => Math.hypot(at.x - player.position.x, at.z - player.position.z);
+  const distanceTo = (at: Vector3) => Math.hypot(at.x - eye.x, at.z - eye.z);
   const options = rooms
-    .filter((room) => room !== player.room && joined(room))
+    .filter((room) => room !== player.room && room !== world.roomAt(eye) && joined(room))
     .flatMap((room) => Array.from({ length: TRIES }, () => ({ room, at: room.randomPoint() })))
     .filter(({ room, at }) => {
       const distance = distanceTo(at);
       if (distance < NEAREST || distance > FURTHEST || Vector3.Distance(at, ghost) > IN_REACH || !room.isClear(at, SPACE)) return false;
       const head = up(at, HEAD_HEIGHT);
       // Not where they'd watch it come.
-      return !player.isFacing(head, DIRECT) && player.hasLineOfSight(head) && player.hasLineOfSight(up(at, 1.1));
+      if (player.isFacing(head, DIRECT) && player.hasLineOfSight(head)) return false;
+      if (!ahead) return player.hasLineOfSight(head) && player.hasLineOfSight(up(at, 1.1));
+      const way = head.subtract(eye);
+      way.y = 0;
+      return Vector3.Dot(way.normalize(), heading) > AHEAD_FIELD && player.hasLineOfSight(head, eye) && player.hasLineOfSight(up(at, 1.1), eye);
     })
     .map(({ room, at }) => {
       const head = up(at, HEAD_HEIGHT);
       const isLit = room.lit || (player.flashlight.intensity > 0 && player.isFacing(head, SPILL));
-      const worth = (player.canSee(head) ? IN_CORNER : UNSEEN) * (isLit ? 1 : UNLIT);
-      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, player.position) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random()) };
+      const worth = (ahead ? AHEAD : player.canSee(head) ? IN_CORNER : UNSEEN) * (isLit ? 1 : UNLIT);
+      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, eye) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random()) };
     });
   return options.sort((a, b) => b.order - a.order)[0] ?? null;
 }
 
-/** Stands in another room, far off, and watches them go about. Gone almost as soon as they look straight at it. */
+/**
+ * Stands in another room, far off, and watches them go about, or more often doesn't: it's only standing there, turned away,
+ * side-on or with its head down. Gone almost as soon as they look straight at it, unless its head is coming round.
+ */
 export class Afar implements Glimpse {
   readonly kind = "afar";
   readonly room: Room;
   seenFor = 0;
+  /** It wasn't looking at them. */
+  readonly unaware: boolean;
+  /** Its head came round to them as they looked. */
+  turned = false;
+  private turning = -1;
+  private readonly turns: boolean;
+  /** How far its head hangs, when it does. */
+  readonly down: number;
   private age = 0;
   /** Seconds of a steady look, in the corner of their eye, and out of their sight again. */
   private stared = 0;
@@ -103,9 +157,24 @@ export class Afar implements Glimpse {
     private plan: AfarPlan,
   ) {
     this.room = plan.room;
+    const { stage } = world.hold;
+    this.unaware = Math.random() < UNAWARE[stage];
+    this.turns = this.unaware && stage >= 2 && Math.random() < TURNS;
     figure.root.position.copyFrom(plan.at);
-    this.watch();
-    figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.5 + 1.5 * Math.random()));
+    const crooked = (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.5 + 1.5 * Math.random());
+    if (this.unaware) {
+      // Toward them with its head hung and its eyes shut, side-on, or its back to them.
+      const way = Math.random();
+      const turn = way < HEAD_HUNG ? (Math.random() - 0.5) * 0.3 : way < HEAD_HUNG + SIDE_ON ? (Math.random() < 0.5 ? 1 : -1) * (1.1 + Math.random() * 0.7) : Math.PI + (Math.random() - 0.5);
+      this.down = way < HEAD_HUNG ? HEAD_DOWN : 0;
+      figure.face(turned(this.toThem(), turn));
+      figure.pose(0, crooked, 0, this.down);
+      if (this.down) figure.eyesOpen = 0;
+    } else {
+      this.down = 0;
+      this.watch();
+      figure.pose(0, crooked);
+    }
     figure.stature = 0.98 + Math.random() * 0.16;
     figure.show({ firm: FIRM });
     figure.fade(0);
@@ -130,19 +199,51 @@ export class Afar implements Glimpse {
     else if (this.cornered > 0) this.hidden += dt;
 
     const isNear = Math.hypot(player.position.x - plan.at.x, player.position.z - plan.at.z) < TOO_NEAR;
+    // Caught unawares, now and then its head comes round to them as they look, and holds, before it's gone.
+    if (this.turns && this.turning < 0 && isDirect && !this.leaving) this.turning = 0;
+    const isTurning = this.turning >= 0 && this.turning < TURNING + TURNED_FOR;
+    if (isTurning) this.turnHead(dt);
     const isOver = this.stared > this.caught + holdsEye(world) || this.cornered > this.corner || this.hidden > HIDDEN_FOR || this.age > this.stays;
-    this.leaving ||= isOver || isNear || player.room === this.room || !world.isIndoors(player.position);
+    this.leaving ||= (isOver && !isTurning) || isNear || player.room === this.room || !world.isIndoors(player.position);
     if (this.leaving) this.gone += dt;
     if (this.gone > GOES) {
       figure.hide();
       return false;
     }
-    this.watch();
+    if (!this.unaware) this.watch();
     figure.fade(Math.min(1, this.age / COMES) * (1 - this.gone / GOES));
     return true;
   }
 
-  private watch() {
-    this.figure.face(this.world.player.position.subtract(this.plan.at));
+  private toThem() {
+    const to = this.world.player.position.subtract(this.plan.at);
+    to.y = 0;
+    return to;
   }
+
+  private watch() {
+    this.figure.face(this.toThem());
+  }
+
+  /** Its head only, as far as a neck goes, toward them. */
+  private turnHead(dt: number) {
+    const { figure } = this;
+    this.turning += dt;
+    const ahead = new Vector3(Math.sin(figure.root.rotation.y), 0, Math.cos(figure.root.rotation.y));
+    const to = this.toThem();
+    const right = new Vector3(ahead.z, 0, -ahead.x);
+    const angle = Math.max(-NECK, Math.min(NECK, Math.atan2(Vector3.Dot(to, right), Vector3.Dot(to, ahead))));
+    const t = Math.min(1, this.turning / TURNING);
+    const eased = t * t * (3 - 2 * t);
+    figure.pose(0, 0, angle * eased, this.down * (1 - eased));
+    // Hung, its head comes up and its eyes open on them.
+    if (this.down) figure.eyesOpen = eased;
+    if (t === 1) this.turned = true;
+  }
+}
+
+/** A horizontal direction turned about y. */
+function turned(direction: Vector3, angle: number) {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return new Vector3(direction.x * c + direction.z * s, 0, -direction.x * s + direction.z * c);
 }

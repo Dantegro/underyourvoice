@@ -20,7 +20,7 @@ Where: `src/hold.ts`, `Walkie.challenge`, `Room.setBeat`.
 Bots that walked about got two notes a minute and something to see every minute, evenly, from the first seconds on. It was busy and not tense. Now it goes in lulls, builds and peaks (`rhythm.ts`), none of them the same length twice and any of them cut short: a lull may end all at once, and what builds may come to nothing.
 
 - **It decides how ready, never what.** What's found later (a door changed, feet, a picture) goes on through lulls. What's heard is rare in them. What's seen is nearly all in peaks, and before the first stage only what it does unaware of them, and less of that.
-- **It also says where it tends to be** (`NEARS`, 2026-11-26): off somewhere in a lull, and coming to the rooms next to theirs as something builds, so that what's heard comes closer before anything's seen.
+- **It also says where it tends to be** (`NEARS`, 2026-11-26): off somewhere in a lull, and coming to the rooms next to theirs as something builds, so that what's heard comes closer before anything's seen. In a lull it's also drawn to the rooms furthest from them (`FAR_DRIFT`, 2026-11-27), up to 2.6 times for the furthest, so that it can be come across standing at the far end of the house, sometimes behind them. Bots' worth of picks put it about 6.7 m off in a lull against 5.3 m as something builds.
 - **Nothing was taken out.** What it has done lately it does less, and a way of showing itself they've never had, in any visit, comes sooner. So new ones added to `ACTIONS` turn up by themselves.
 - **Searches** come of it too: one is due some time after each stage is reached, with seven to fourteen seconds of nothing at all first. Going wrong at the reading brings one on at once, however many there have been.
 
