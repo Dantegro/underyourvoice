@@ -77,7 +77,7 @@ export interface Temperament {
   likes: Partial<Record<ActionName, number>>;
 }
 
-export const TEMPERAMENTS: Temperament[] = [
+const TEMPERAMENTS: Temperament[] = [
   {
     name: "shy",
     speed: 0.9,
@@ -220,6 +220,8 @@ const CHANCE_EVERY_RUNNING = 0.2;
 const TAKE_CHANCE = 0.5;
 /** Seen running, a look this long is enough to be written down, unsurely, and these are what's written that way. */
 const SURE_RUNNING = 0.1;
+/** Seen against the sky, or by its own eyes. */
+const NEEDS_LIGHT = new Set<Glimpse["kind"]>(["peek", "cross", "dash", "lurk", "lintel", "routine"]);
 const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine"]);
 /** In a lull, how much it's drawn to the rooms furthest from them, where it may be seen standing across the house. */
 const FAR_DRIFT = 1.6;
@@ -669,6 +671,8 @@ export class Ghost {
     this.goingOut = true;
     this.hand?.letGo();
     this.lure = this.hand = this.waiting = null;
+    this.search?.stopNow();
+    this.search = null;
     this.path = [...this.route(this.world.house.rooms.hallway).slice(0, -1), ...by.map((p) => p.clone())];
     this.audible = true;
     // Every step of it is heard, whatever walk it was on before.
@@ -703,7 +707,7 @@ export class Ghost {
     if (player.flashlightOn && player.flicker.level > 0) player.flicker.start(0.5, 1);
     this.lured(vary("note breath", ["Something breathed on my neck", "It was right behind me. I felt it breathe", "Something was standing at my back, breathing"]));
     clock.after(3.2, () => {
-      if (!this.manifested && !this.settled && !this.search) this.walkTo(this.pickDestination(), true);
+      if (!this.isShowing && !this.settled && !this.lure && !this.hand && !this.waiting && !this.goingOut && !this.isAtRest) this.walkTo(this.pickDestination(), true);
     });
   }
 
@@ -1040,6 +1044,7 @@ export class Ghost {
   private isIn(spot: HideSpot) {
     const isCoat = spot.kind === "coats" && this.glimpse instanceof Guise && this.glimpse.thing.likeness.kind === "coat";
     if ((this.waiting?.spot !== spot && !isCoat) || this.world.warnsOfScares || this.world.noAttacks || this.search) return false;
+    if (this.glimpse) this.figure.hide();
     this.glimpse?.stop?.();
     this.glimpse = null;
     this.waiting = null;
@@ -1068,7 +1073,7 @@ export class Ghost {
   /** Does it now if it can, out of turn. */
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
-    if (!action || this.isAtRest || this.hand || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || !this.isReady(action) || action.score(this) === 0) return false;
+    if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
     return true;
@@ -1159,16 +1164,17 @@ export class Ghost {
 
   /** No sting. It's only written down if the player got a clear look. */
   private updateGlimpse(glimpse: Glimpse, dt: number) {
-    // Against the sky, or by its own eyes.
-    const needsLight = glimpse.kind === "peek" || glimpse.kind === "cross" || glimpse.kind === "dash" || glimpse.kind === "lurk" || glimpse.kind === "lintel" || glimpse.kind === "routine";
-    const looking = isLookedAt(this.world, glimpse.head, needsLight);
+    const { head } = glimpse;
+    const inView = this.world.player.canSee(head);
+    const looking = isLookedAt(this.world, head, NEEDS_LIGHT.has(glimpse.kind), inView);
     this.ranPast ||= looking && this.world.heart.isRunning;
-    if (this.world.player.canSee(glimpse.head)) this.inViewFor += dt;
+    if (inView) this.inViewFor += dt;
     if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
     if (glimpse instanceof FarEnd && glimpse.isMistaken) return this.noteNerves(glimpse);
     if (glimpse.kind === "audience") return;
-    if (!(glimpse instanceof Vigil) && !(glimpse instanceof Caught)) this.reactedTo(glimpse);
+    // Its own business is there to be watched, and isn't stared down.
+    if (!(glimpse instanceof Vigil) && !(glimpse instanceof Caught) && !(glimpse instanceof Routine)) this.reactedTo(glimpse);
     if (glimpse instanceof Crossing || glimpse instanceof Routine) this.position.set(glimpse.end.x, 0, glimpse.end.z);
     if (glimpse instanceof Routine && glimpse.turned) this.hasTurned = true;
     const { player } = this.world;
@@ -1403,7 +1409,8 @@ export class Ghost {
   private mistake() {
     const { clock, heart, reading } = this.world;
     const now = clock.time;
-    if (now < this.nextMistake || this.shade.isShowing || this.glimpse || reading.isOn || this.rhythm.isHushed) return;
+    // Not over what it's doing itself, which a glimpse would stop until it ended.
+    if (now < this.nextMistake || this.shade.isShowing || this.glimpse || this.search || this.hand || this.lure || this.pending || this.goingOut || reading.isOn || this.rhythm.isHushed) return;
     this.nextMistake = now + 1;
     const shaken = (heart.nerves - MISTAKES_FROM) / (1 - MISTAKES_FROM);
     if (shaken <= 0) return;
@@ -1693,6 +1700,7 @@ export class Ghost {
 
   /** The player may turn and catch something, or come within earshot, before it's over. */
   private updateUnnoticed() {
+    if (this.unnoticed.length === 0) return;
     this.unnoticed = this.unnoticed.filter((happening) => {
       const { omen, until } = happening;
       if (this.witness(happening, false)) return false;

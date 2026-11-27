@@ -204,6 +204,8 @@ function isThroughGlass({ player, windows }: World, room: Room, point: Vector3) 
 /** Behind something in a room, hidden by it from where the player is, with somewhere to look out from. */
 export function planLurk(world: World, room: Room): EmergePlan | null {
   const { player, doors } = world;
+  // Nothing in the room to be behind.
+  if (room.obstacles.length === 0) return null;
   const isOutside = !world.isIndoors(player.position);
   if (isOutside && !world.windows.some((w) => w.spec.room === room && w.curtain.isOpen && player.hasLineOfSight(w.center))) return null;
   const isShown = (point: Vector3) => player.hasLineOfSight(point) && (!isOutside || isThroughGlass(world, room, point));

@@ -264,7 +264,8 @@ export class Figure {
 
   /** Turns to face along a horizontal direction. */
   face(direction: Vector3) {
-    this.root.rotation.y = Math.atan2(direction.x, direction.z);
+    const yaw = Math.atan2(direction.x, direction.z);
+    if (this.root.rotation.y !== yaw) this.root.rotation.y = yaw;
   }
 
   /** `lean` tips it sideways from the feet, `crane` bends its neck and `toward` turns its head on it, all toward its own right. `down` hangs its head forward. Told neither, it's as it likes. */

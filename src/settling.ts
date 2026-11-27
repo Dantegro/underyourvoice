@@ -77,7 +77,8 @@ export class Settling {
     }
     // Along over the ceiling.
     const at = new Vector3(p.x, 2.75, p.z);
-    const heading = Math.random() * Math.PI * 2;
+    // Toward the middle, give or take, so it stays over the room it's noted in.
+    const heading = Math.atan2((room.minX + room.maxX) / 2 - p.x, (room.minZ + room.maxZ) / 2 - p.z) + (Math.random() - 0.5) * 1.2;
     const count = Math.round(between(SCURRIES));
     for (let i = 0; i < count; i++) {
       clock.after(i * SCURRY_GAP * (0.8 + 0.4 * Math.random()), () => audio.impact(at.add(new Vector3(Math.sin(heading) * i * 0.14, 0, Math.cos(heading) * i * 0.14)), 0.07, "wood"));

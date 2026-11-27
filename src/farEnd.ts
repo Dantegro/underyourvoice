@@ -77,7 +77,7 @@ const isWellInside = (room: Room, { x, z }: Vector3) => x > room.minX + SPACE &&
 export const isFailing = (world: World) => world.player.flashlightOn && world.player.flicker.level < 1;
 
 /** Where it's done this before, how many times they've walked toward it, and whether it may only be dark down there. */
-export interface FarEndAsk {
+interface FarEndAsk {
   haunt?: Vector3 | null;
   nearer?: number;
   darkOnly?: boolean;
@@ -111,10 +111,11 @@ export function planFarEnd(world: World, ghost: Vector3 | null, { haunt = null, 
   }
   const spots = [...(returnTo ? [returnTo] : []), ...SHORTER.flatMap((shorter) => ASIDE.map((aside) => point(ahead + aside, end - shorter)))];
   for (const at of spots) {
+    if (at !== returnTo && Math.hypot(at.x - player.position.x, at.z - player.position.z) < NEAREST) continue;
     const room = world.roomAt(at);
     if (!isWellInside(room, at) || !room.isClear(at, SPACE) || (ghost && Vector3.Distance(at, up(ghost, 0)) > IN_REACH) || !isClearTo(at)) continue;
     const lit = room.lit && room.flicker.level > 0;
-    if (lit && darkOnly) return null;
+    if (lit && darkOnly) continue;
     const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
     const worth = Math.min(1, (lit ? LIT : DARK) * (0.7 + 0.3 * Math.min(1, (distance - NEAREST) / 6)) * (at === returnTo ? RETURNS : 1));
     const peek = lit && !darkOnly && Math.random() < PEEKS_IN_LIGHT ? peekNear(world, room, at) : null;

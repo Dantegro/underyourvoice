@@ -206,6 +206,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
   const [start] = shuffled(ends.filter((e) => e.isHidden));
   if (!start) return null;
   const end = ends.find((e) => e !== start)!;
+  if (end.most < end.reach) return null;
   return { window, from: point(start.side * start.reach), to: point(end.side * Math.min(end.most, end.reach + PASS_ON)) };
 }
 

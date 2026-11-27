@@ -207,7 +207,7 @@ export class Search {
       else if (!this.checking && this.notice > SUSPECTS && ghost.playerDistance < SEES && !this.looked.has(ghost.room)) this.stop(STOPS_FOR);
       return true;
     }
-    if (ghost.playerInRoom && world.canHear(ghost.head, 1.1, false)) this.wasCloseBy = true;
+    if (!this.wasCloseBy && ghost.playerInRoom && world.canHear(ghost.head, 1.1, false)) this.wasCloseBy = true;
     this.breathe(now);
     if (now < this.until) return true;
     if (!this.checking && this.startChecking()) return true;

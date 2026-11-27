@@ -46,6 +46,8 @@ const HUSH = [7, 14];
 /** Seconds it's let wait for the chance before that's given up, and how worked up it is by then. */
 const GIVES_UP = 45;
 const READY = 0.45;
+/** Seconds between asking whether it can search. */
+const ASKS_EVERY = 0.25;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
@@ -59,6 +61,8 @@ export class Rhythm {
   private stage = 0;
   /** When it's next due to go looking for them. */
   private searchAt = Infinity;
+  /** When it next asks whether a search could come of it. */
+  private nextAsk = 0;
   /** They've brought the next on themselves. */
   isDemanded = false;
   /** The silence before that, and when it's given up on. */
@@ -108,7 +112,8 @@ export class Rhythm {
       // Whatever comes of it, it's quiet afterwards. It's also what was due.
       this.hush = null;
       this.isDemanded = false;
-      this.searchAt = Infinity;
+      // Once there's no stage left to bring one, a long visit's extra one is asked for later.
+      this.searchAt = this.stage === 3 ? now + between(SEARCH_DUE[3]) : Infinity;
       this.begin("lull");
       return;
     }
@@ -125,7 +130,9 @@ export class Rhythm {
         this.searchAt = now + between(SEARCH_DUE[3]);
         return;
       }
-      // No silence for something that couldn't come of it.
+      // No silence for something that couldn't come of it. Asking isn't free, so not every frame.
+      if (now < this.nextAsk) return;
+      this.nextAsk = now + ASKS_EVERY;
       if (!ghost.isReadyFor("search")) return;
       this.searchAt = Infinity;
       const until = now + between(HUSH);
@@ -139,6 +146,8 @@ export class Rhythm {
       return;
     }
     ghost.agitation = Math.max(ghost.agitation, READY);
+    if (now < this.nextAsk) return;
+    this.nextAsk = now + ASKS_EVERY;
     ghost.tryTo("search");
   }
 

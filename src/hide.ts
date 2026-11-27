@@ -3,7 +3,7 @@ import { controls } from "./controls";
 import type { Room } from "./house";
 import type { Interactable, World } from "./world";
 
-export type HideKind = "wardrobe" | "bed" | "coats";
+type HideKind = "wardrobe" | "bed" | "coats";
 
 /** Where they are while they're in it, and what they can see from there. */
 interface Place {
@@ -124,6 +124,8 @@ export class Hiding {
   private readonly fromYaw: number;
   private readonly fromPitch: number;
   private readonly element = document.getElementById("hide")!;
+  /** What was last written to its style, so it isn't written again every frame. */
+  private readonly written = new Map<string, string>();
 
   constructor(
     private world: World,
@@ -194,7 +196,7 @@ export class Hiding {
     const { camera } = this;
     camera.position.copyFrom(this.from);
     camera.checkCollisions = camera.applyGravity = true;
-    this.element.style.opacity = "0";
+    this.setStyle("opacity", "0");
     this.world.audio.hideIn(null);
   }
 
@@ -221,12 +223,17 @@ export class Hiding {
       camera.rotation.x = Math.min(down, Math.max(-up, camera.rotation.x));
     }
     // What's in front of their eyes, which doesn't turn with them.
-    const { style } = this.element;
-    style.opacity = String(Math.max(0, eased * 2 - 1));
-    style.setProperty("--turn", (camera.rotation.y - heading).toFixed(3));
-    style.setProperty("--tip", camera.rotation.x.toFixed(3));
-    style.setProperty("--air", (this.isHolding ? this.air : 1).toFixed(2));
+    this.setStyle("opacity", Math.max(0, eased * 2 - 1).toFixed(3));
+    this.setStyle("--turn", (camera.rotation.y - heading).toFixed(3));
+    this.setStyle("--tip", camera.rotation.x.toFixed(3));
+    this.setStyle("--air", (this.isHolding ? this.air : 1).toFixed(2));
     return true;
+  }
+
+  private setStyle(name: string, value: string) {
+    if (this.written.get(name) === value) return;
+    this.written.set(name, value);
+    this.element.style.setProperty(name, value);
   }
 
   private updateBreath(dt: number) {

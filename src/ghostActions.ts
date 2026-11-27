@@ -253,6 +253,11 @@ function revive({ world }: Ghost, room: Room, isTried: () => boolean) {
   let goneFor = 0;
   const check = () => {
     if (!room.dead) return;
+    // At rest after the reading, it does nothing more to the house.
+    if (world.reading.isDone) {
+      room.dead = false;
+      return;
+    }
     // Not with it being read to.
     if (world.reading.isOn) return clock.after(1, check);
     if (isTried()) triedFor++;
@@ -390,7 +395,7 @@ const ROLL_SOUND = 0.9;
 function rollable(g: Ghost) {
   const { habits, clock, player, hold, past, house } = g.world;
   const thrown = habits.thrownBall;
-  if (!thrown || !thrown.item.isResting || !isItsOwn(past, "ball")) return null;
+  if (!thrown || !thrown.item.isResting || !isItsOwn(past, "ball") || !g.world.isIndoors(thrown.item.mesh.position)) return null;
   const since = clock.time - thrown.time;
   const ball = thrown.item;
   if (since < ROLL_FROM[hold.stage] || since > ROLL_WITHIN || player.canSee(ball.mesh.position)) return null;
@@ -564,7 +569,8 @@ export const ACTIONS: Action[] = [
     byStage: ORDINARY,
     cost: 0.2,
     cooldown: 25,
-    score: (g) => (g.room.lit ? 1.8 : 0.4),
+    // Not a lamp it has just made dead.
+    score: (g) => (g.room.dead ? 0 : g.room.lit ? 1.8 : 0.4),
     run: (g) => {
       const { room, world } = g;
       // Anyone in the room notices; from outside you have to be looking in.

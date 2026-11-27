@@ -142,6 +142,7 @@ export class Afar implements Glimpse {
   private readonly turns: boolean;
   /** How far its head hangs, when it does. */
   readonly down: number;
+  private readonly crooked: number;
   private age = 0;
   /** Seconds of a steady look, in the corner of their eye, and out of their sight again. */
   private stared = 0;
@@ -163,7 +164,7 @@ export class Afar implements Glimpse {
     this.unaware = Math.random() < UNAWARE[stage];
     this.turns = this.unaware && stage >= 2 && Math.random() < TURNS;
     figure.root.position.copyFrom(plan.at);
-    const crooked = (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.5 + 1.5 * Math.random());
+    const crooked = (this.crooked = (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.5 + 1.5 * Math.random()));
     if (this.unaware) {
       // Toward them with its head hung and its eyes shut, side-on, or its back to them.
       const way = Math.random();
@@ -171,7 +172,6 @@ export class Afar implements Glimpse {
       this.down = way < HEAD_HUNG ? HEAD_DOWN : 0;
       figure.face(turned(this.toThem(), turn));
       figure.pose(0, crooked, 0, this.down);
-      if (this.down) figure.eyesOpen = 0;
     } else {
       this.down = 0;
       this.watch();
@@ -179,6 +179,8 @@ export class Afar implements Glimpse {
     }
     figure.stature = 0.98 + Math.random() * 0.16;
     figure.show({ firm: FIRM });
+    // Shown opens its eyes, so a hung head shuts them after.
+    if (this.down) figure.eyesOpen = 0;
     figure.fade(0);
   }
 
@@ -242,7 +244,7 @@ export class Afar implements Glimpse {
     const angle = Math.max(-NECK, Math.min(NECK, Math.atan2(Vector3.Dot(to, right), Vector3.Dot(to, ahead))));
     const t = Math.min(1, this.turning / TURNING);
     const eased = t * t * (3 - 2 * t);
-    figure.pose(0, 0, angle * eased, this.down * (1 - eased));
+    figure.pose(0, this.crooked * (1 - eased), angle * eased, this.down * (1 - eased));
     // Hung, its head comes up and its eyes open on them.
     if (this.down) figure.eyesOpen = eased;
     if (t === 1) this.turned = true;

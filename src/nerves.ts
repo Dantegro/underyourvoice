@@ -81,7 +81,7 @@ function slipAt(words: string[], i: number, kind: Slip, level: number, aloud: bo
  * The same words as they come out of somebody frightened, 0..1: caught on, said twice, lost, run together. `aloud` is over
  * the radio, with somebody listening. Nothing is left out of them, and at 0 they're as they were.
  */
-export function falter(line: string, level: number, aloud: boolean) {
+function falter(line: string, level: number, aloud: boolean) {
   if (level <= STEADY) return line;
   const shaken = (level - STEADY) / (1 - STEADY);
   const words = line.split(" ");
@@ -147,7 +147,7 @@ export class Delivery {
   private lead: number;
   readonly seconds: number;
   /** When each word is out, 0..1 of what's left after the lead. */
-  private ends: number[];
+  private starts: number[];
   private words: string[];
 
   private constructor(
@@ -163,7 +163,7 @@ export class Delivery {
     });
     const total = shares.reduce((a, b) => a + b, 0);
     let sum = 0;
-    this.ends = shares.map((share) => {
+    this.starts = shares.map((share) => {
       const starts = sum / total;
       sum += share;
       return starts;
@@ -192,7 +192,7 @@ export class Delivery {
   said(after: number) {
     if (after >= this.seconds) return this.text;
     const t = (after - this.lead) / (this.seconds - this.lead);
-    const out = this.ends.filter((start) => start <= t).length;
+    const out = this.starts.filter((start) => start <= t).length;
     return this.words.slice(0, out).join(" ");
   }
 }

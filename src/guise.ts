@@ -365,7 +365,7 @@ export class Guise implements Glimpse {
     const { bows, figure, glance, home, look, reach, side, thing, turned } = this;
     const { crane, bow = 0, turns } = thing.pose;
     figure.eyesOpen = this.eyes;
-    figure.root.rotation.y = home;
+    if (figure.root.rotation.y !== home) figure.root.rotation.y = home;
     const most = Math.max(look, GLANCES * Math.sin(Math.PI * glance) ** 2);
     const eased = most * most * (3 - 2 * most);
     // Only its head.
