@@ -139,10 +139,10 @@ function aimedDoor(g: Ghost): { door: Door; how: DoorWay } | null {
   const { player, habits, heart, hold } = g.world;
   const { name, insistence } = g.purpose;
   // Shut, as a rule. Slammed once it has had to insist a good while, or sooner if it's nasty by nature.
-  const nasty = (g.temperament.aggression > 0.5 && insistence > 0.35) || insistence > 0.7;
+  const nasty = (g.haunting.aggression > 0.5 && insistence > 0.35) || insistence > 0.7;
   if (hold.stage === 0) return null;
   const ahead = doorAhead(g);
-  if (ahead?.isOpen && habits.runs && heart.isRunning) return { door: ahead, how: g.temperament.aggression > 0.5 && g.agitation > 0.6 ? "slam" : "shut" };
+  if (ahead?.isOpen && habits.runs && heart.isRunning) return { door: ahead, how: g.haunting.aggression > 0.5 && g.agitation > 0.6 ? "slam" : "shut" };
   const near = nearestDoor(g);
   switch (name) {
     case "hurt":
@@ -616,9 +616,11 @@ export const ACTIONS: Action[] = [
       if (aimedDoor(g)) return 2.4;
       const door = nearestDoor(g);
       if (!door) return 0;
-      if (!g.world.player.canSee(door.center)) return 1.5;
+      // Waiting on something, it does it where they'll know, and seldom anywhere else.
+      const toThem = g.haunting.name === "unfinished" ? (door.rooms.includes(g.world.player.room) ? 1.8 : 0.5) : 1;
+      if (!g.world.player.canSee(door.center)) return 1.5 * toThem;
       // Just seen, it shuts them out: the open door they saw it through.
-      return door.isOpen && g.sinceShown < SHUT_OUT_WITHIN ? 2 : 0.5;
+      return (door.isOpen && g.sinceShown < SHUT_OUT_WITHIN ? 2 : 0.5) * toThem;
     },
     run: (g) => {
       const aimed = aimedDoor(g);
@@ -627,7 +629,7 @@ export const ACTIONS: Action[] = [
       const { name } = door.spec;
       const at = door.center;
       const ending = { done: () => !door.isMoving, after: 0.4 };
-      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation + (g.sinceShown < SHUT_OUT_WITHIN ? 0.25 : 0) + 0.3 * g.purpose.insistence;
+      const nastiness = 0.5 * g.haunting.aggression + 0.5 * g.agitation + (g.sinceShown < SHUT_OUT_WITHIN ? 0.25 : 0) + 0.3 * g.purpose.insistence;
       const now = g.world.clock.time;
       let how: DoorWay = aimed?.how ?? (!door.isOpen ? (Math.random() < EASES_OPEN * (1 - Math.min(1, nastiness)) ? "ease" : "open") : nastiness > SLAMS_ABOVE && Math.random() < 3 * (nastiness - SLAMS_ABOVE) ? "slam" : "shut");
       // Too soon after the last: shut hard, but not slammed.
@@ -669,7 +671,7 @@ export const ACTIONS: Action[] = [
       }
       door.slam();
       lastSlam = now;
-      if (door.rooms.includes(g.world.player.room) && Math.random() < g.temperament.aggression) door.holdShut(between(3, 7));
+      if (door.rooms.includes(g.world.player.room) && Math.random() < g.haunting.aggression) door.holdShut(between(3, 7));
       return {
         at,
         seen: note(g, "door", "door slam seen", [`Saw the ${name} slam`, `Watched the ${name} slam`, `Something slammed the ${name}`]),
@@ -904,7 +906,7 @@ export const ACTIONS: Action[] = [
       // A nasty one throws toward the player. Otherwise, once it has noticed them, what it throws tends toward where it happened,
       // so that over a visit things gather on that side.
       const { place } = g.world.past;
-      if (g.playerInRoom && Math.random() < g.temperament.aggression) {
+      if (g.playerInRoom && Math.random() < g.haunting.aggression) {
         direction = g.world.player.position.subtract(item.mesh.position);
         direction.y = 0;
         direction.normalize();
@@ -979,7 +981,7 @@ export const ACTIONS: Action[] = [
           ending,
         };
       }
-      if (Math.random() > 0.5 * g.temperament.aggression + 0.5 * g.agitation) {
+      if (Math.random() > 0.5 * g.haunting.aggression + 0.5 * g.agitation) {
         window.close();
         return {
           at,

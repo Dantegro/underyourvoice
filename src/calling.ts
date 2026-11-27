@@ -18,8 +18,8 @@ const WAITS = 5;
 /** How far off the ghost hears them, if it isn't in their room or the next. */
 const HEARS = 7;
 /** How often it does anything about it, and how often that's to answer as somebody alive would. */
-const ANSWERS: Record<Ghost["temperament"]["name"], number> = { shy: 0.6, playful: 0.9, hostile: 0.75 };
-const PRETENDS: Record<Ghost["temperament"]["name"], number> = { shy: 0.45, playful: 0.65, hostile: 0.4 };
+const ANSWERS: Record<Ghost["haunting"]["name"], number> = { grieving: 0.6, unaware: 0.9, unfinished: 0.75 };
+const PRETENDS: Record<Ghost["haunting"]["name"], number> = { grieving: 0.45, unaware: 0.65, unfinished: 0.4 };
 /** How near it has to be to come when it's called. */
 const COMES_WITHIN = 7;
 const COMES_IN = 2.6;
@@ -139,7 +139,7 @@ export class Calling {
   private ghostReplies(call: Call) {
     const { ghost } = this;
     const { player } = this.world;
-    const { name, approach } = ghost.temperament;
+    const { name, approach } = ghost.haunting;
     ghost.agitation = Math.min(1, ghost.agitation + STIRS);
     this.patience -= TRIES_IT;
     if (this.patience < 0) {

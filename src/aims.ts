@@ -49,10 +49,10 @@ const BY_PAST: Record<Happening, Partial<Record<AimName, number>>> = {
   // It wants them to stay, so it never wants them out.
   left: { noticed: 1.5, alone: 0.6, out: 0 },
 };
-const BY_TEMPERAMENT: Record<string, Partial<Record<AimName, number>>> = {
-  shy: { alone: 1.8, noticed: 0.7 },
-  playful: { noticed: 2, alone: 0.7 },
-  hostile: { out: 1.6, alone: 1.2 },
+const BY_HAUNTING: Record<string, Partial<Record<AimName, number>>> = {
+  grieving: { alone: 1.6, noticed: 1.2 },
+  unaware: { out: 1.5, alone: 1.4, noticed: 0.7 },
+  unfinished: { noticed: 2, out: 0.7 },
 };
 const A_LITTLE = 0.2;
 
@@ -150,7 +150,7 @@ export class Purpose {
       return;
     }
     // Some things can't wait for it to think it over.
-    const wantsToHurt = g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM && g.temperament.aggression >= 0.5;
+    const wantsToHurt = g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM && g.haunting.aggression >= 0.5;
     // A spot they keep to is thought over once, when it first is one.
     const camp = habits.camp;
     const newCamp = camp !== null && camp !== this.camp;
@@ -179,9 +179,9 @@ export class Purpose {
     const now = g.world.clock.time;
     const weight = (name: AimName) => {
       if (name === "dislodge") return habits.camp ? 4 : 0;
-      if (name === "hurt") return g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM ? 3 * g.temperament.aggression * g.agitation : 0;
+      if (name === "hurt") return g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM ? 3 * g.haunting.aggression * g.agitation : 0;
       const byPast = BY_PAST[past.happening][name] ?? A_LITTLE;
-      return byPast * (BY_TEMPERAMENT[g.temperament.name]?.[name] ?? 1);
+      return byPast * (BY_HAUNTING[g.haunting.name]?.[name] ?? 1);
     };
     const names: AimName[] = ["alone", "out", "noticed", "dislodge", "hurt"];
     const weights = names.map(weight);

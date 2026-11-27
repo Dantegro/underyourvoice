@@ -81,9 +81,18 @@ class Audience implements Glimpse {
 const BROKEN_OFF = ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."];
 
 /**
- * The end of it: stand where it happened, with something of theirs, and have dispatch read it out. It comes to listen, and nearer
- * with every line. They have to stay, and stay calm. Which room and whose thing is for them to have worked out: anything else
- * starts as well, and goes wrong.
+ * What letting it go takes, by why it's still here. Grieving, what happened has to be read out and heard. Unaware, it has to be
+ * told it's dead, which it takes badly. Unfinished, its thing has to be put back where it was, and that said.
+ */
+export type Act = "read" | "truth" | "return";
+const ACT_FOR: Record<Ghost["haunting"]["name"], Act> = { grieving: "read", unaware: "truth", unfinished: "return" };
+/** How much more each line frightens them while it's being told it's dead. */
+const DENIES = 1.6;
+
+/**
+ * The end of it: stand where it happened, with something of theirs, and have dispatch say what lets it go. It comes to listen,
+ * and nearer with every line. They have to stay, and stay calm. Which room, whose thing and what it needs is for them to have
+ * worked out: anything else starts as well, and goes wrong.
  */
 export class Reading {
   isDone = false;
@@ -97,8 +106,9 @@ export class Reading {
   private last = Vector3.Zero();
   /** Where it's being read. */
   private place: Room;
-  /** It's the wrong room, or somebody else's thing. */
-  private isWrong = false;
+  /** It's the wrong room, somebody else's thing, or not what it needs. */
+  private wrong: "place" | "thing" | "act" | null = null;
+  private act: Act = "read";
 
   constructor(
     private world: World,
@@ -119,6 +129,17 @@ export class Reading {
     return this.couldBeHere;
   }
 
+  private get isWrong() {
+    return this.wrong !== null;
+  }
+
+  /** What they could ask for where they are. Putting it back takes it having been put down. */
+  get acts(): Act[] {
+    const { keepsakes, player } = this.world;
+    const isPutDown = keepsakes.all.some((k) => k.isFound && !k.held && k.isAt(player.room));
+    return isPutDown ? ["read", "truth", "return"] : ["read", "truth"];
+  }
+
   private get couldBeHere() {
     const { keepsakes, player } = this.world;
     const { room } = player;
@@ -127,20 +148,39 @@ export class Reading {
   }
 
   /** In the room they asked for it in. */
-  begin(room: Room) {
+  begin(room: Room, act: Act) {
     const { keepsakes, past, player, walkie } = this.world;
-    if (player.room !== room || !this.couldBeHere) return walkie.say({ line: vary("reading broken", BROKEN_OFF) });
+    if (player.room !== room || !this.couldBeHere || !this.acts.includes(act)) return walkie.say({ line: vary("reading broken", BROKEN_OFF) });
     this.place = room;
-    this.isWrong = this.place !== past.place || !keepsakes.own.isAt(this.place);
+    this.act = act;
+    // Put back means put down, not held.
+    const isTheirs = keepsakes.own.isAt(this.place) && !(act === "return" && keepsakes.own.held);
+    this.wrong = this.place !== past.place ? "place" : !isTheirs ? "thing" : act !== ACT_FOR[this.ghost.haunting.name] ? "act" : null;
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.
     const said = told.slice(0, -1);
-    this.lines = this.isWrong ? [`This is for the record. The Lane house, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : [
-      `This is for the record. ${said[0]}`,
-      ...said.slice(1),
-      "It was seen. It was written down, and nobody has put their own name to it.",
-      "That's the whole of it, and it's been read, and somebody stood there and heard. You can stop.",
-    ];
+    const right: Record<Act, string[]> = {
+      read: [
+        `This is for the record. ${said[0]}`,
+        ...said.slice(1),
+        "It was seen. It was written down, and nobody has put their own name to it.",
+        "That's the whole of it, and it's been read, and somebody stood there and heard. You can stop.",
+      ],
+      truth: [
+        `This is for whoever's still in the ${this.place.name}. Listen to me.`,
+        ...said.slice(1),
+        `That was in ${past.year}. Nobody's lived here since.`,
+        "You're dead. You've been dead a long time. There's nobody left to keep house for.",
+        "That's the truth of it, and somebody stood in there and said it to you. You can go.",
+      ],
+      return: [
+        `This is for the record. The Lane house, the ${this.place.name}.`,
+        ...said.slice(1),
+        "What was theirs is back where it was left. Nobody's going to move it again.",
+        "Whatever it was waiting on has been seen to, and somebody stood there and saw it done. You can stop.",
+      ],
+    };
+    this.lines = this.isWrong ? [`This is for the record. The Lane house, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
     this.at = 0;
     this.leftFor = 0;
     this.ghost.hand?.letGo();
@@ -220,8 +260,14 @@ export class Reading {
       this.ghost.attend(this.audience, at);
       const head = new Vector3(at.x, 1.6, at.z);
       audio.breath(head, step % 2 === 0);
-      if (step > 2) audio.whisper(head);
-      heart.frighten(FRIGHTENS);
+      // Told it's dead, it won't have it, until it does.
+      const isDenied = this.act === "truth" && !this.isWrong;
+      if (isDenied && step === 2) {
+        audio.whisper(head, vary("denies", ["...no. No, this is my house...", "...that isn't so. I'm right here..."]));
+        audio.sting(this.world.warnsOfScares ? 0.25 : 0.5);
+        player.flicker.start(1.2, DARK * 3);
+      } else if (step > 2) audio.whisper(head);
+      heart.frighten(FRIGHTENS * (isDenied ? DENIES : 1));
     });
     if (step === 1) for (const door of doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
     if (step === 2) for (let i = 0; i < 5; i++) clock.after(1 + i * 0.5, () => this.isOn && audio.knock(new Vector3(this.place.minX + 0.2, 1.3, player.position.z)));
@@ -253,7 +299,7 @@ export class Reading {
 
   /** It's the wrong place, or it's been brought something of somebody else's. */
   private refuse() {
-    const { audio, clock, heart, keepsakes, past, player } = this.world;
+    const { audio, clock, heart, keepsakes, player } = this.world;
     // What they've got out of there meanwhile is out of its reach.
     const here = keepsakes.all.filter((k) => k.isAt(this.place));
     const thing = here.find((k) => k !== keepsakes.own) ?? here[0];
@@ -271,11 +317,13 @@ export class Reading {
     clock.after(0.4, () => audio.whisper(at.add(new Vector3(0, 1.6, 0))));
     this.ghost.agitation = 1;
     clock.after(COMES_IN, () => this.ghost.rhythm.demandSearch());
-    // Which of them it was is said, so that the next try is less of a guess.
-    const isPlace = this.place === past.place;
-    this.breakOff(isPlace
-      ? vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. It's coming.", "It's the wrong one's. Get out of that room, 12, and find the right one."])
-      : vary("reading not there", ["It wasn't there. It wasn't in that room. Get out, 12. Get somewhere small.", "Wrong room. It didn't happen to them in there. Move, 12. It's coming."]));
+    // What was wrong is said, so that the next try is less of a guess.
+    const said = {
+      thing: () => vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. It's coming.", "It's the wrong one's. Get out of that room, 12, and find the right one."]),
+      place: () => vary("reading not there", ["It wasn't there. It wasn't in that room. Get out, 12. Get somewhere small.", "Wrong room. It didn't happen to them in there. Move, 12. It's coming."]),
+      act: () => vary("reading not wanted", ["Right room, right thing. That's not what's keeping it here. Get out, 12. It's coming.", "It didn't want that from us. It's something else it needs. Move, 12."]),
+    };
+    this.breakOff(said[this.wrong ?? "place"]());
   }
 
   /** They've gone. Nothing's been lost but the place. */

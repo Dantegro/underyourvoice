@@ -67,8 +67,16 @@ const OF_THE_PLACE: Record<Happening, string[]> = {
   killed: ["...he's always sorry after...", "...under the board. Under the rug. Under the board..."],
   left: ["...don't go. Sit down. Supper's...", "...they left the lamp on for me..."],
 };
+/** How often what it says unprompted is about why it's still here. */
+const SAYS_WHY = 0.5;
 /** Anywhere. */
 const OF_NOTHING = ["...who left this on...", "...one, two. One, two. Is it listening...", "...they put it down and they go out, and they think...", "...I don't sound like that..."];
+/** What it says when nothing in particular prompts it, by why it's still here: the likeliest thing on a tape to give that away. */
+const WHY_STILL: Record<Ghost["haunting"]["name"], string[]> = {
+  grieving: ["...I should have... I should have...", "...it keeps happening. Every night it happens again...", "...don't go in there. Please don't go in there..."],
+  unaware: ["...who are you? Who let you in...", "...this is my house. Get out of my house...", "...why doesn't anybody answer me..."],
+  unfinished: ["...not yet. Not till it's back...", "...you have to... you have to find it...", "...it isn't where I left it..."],
+};
 const NOT_ITS = ["...whose is that...", "...take it away. It smells of them...", "...that isn't... no. No..."];
 
 /** Something on the tape. */
@@ -322,6 +330,8 @@ export class Recorder extends Item {
     }
     if (isOther && Math.random() < SAYS_WHO) return vary("tape not its", NOT_ITS);
     if (isHome && Math.random() < SAYS_WHO) return vary(`tape place ${past.happening}`, OF_THE_PLACE[past.happening]);
+    const { name } = this.ghost.haunting;
+    if (Math.random() < SAYS_WHY) return vary(`tape why ${name}`, WHY_STILL[name]);
     return vary("tape nothing", OF_NOTHING);
   }
 

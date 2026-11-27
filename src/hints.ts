@@ -8,6 +8,8 @@ const GAP = 9;
 
 interface Hint {
   control: Control;
+  /** Remembered by this instead of the key, for a second hint on a key they already know. */
+  id?: string;
   text: string;
   /** It would be of use now. */
   when(world: World): boolean;
@@ -22,6 +24,7 @@ const HINTS: Hint[] = [
   { control: "file", text: "Your case file", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "tool", text: "Use what you're holding", when: ({ player }) => Boolean(player.holding?.useLabel()) },
   { control: "speak", text: "Call out. Somebody may answer", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45 },
+  { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", when: ({ reading }) => reading.isOffered },
   { control: "breath", text: "Hold your breath. It listens for it", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
 ];
 
@@ -38,7 +41,7 @@ export class Hints {
     controls.onPress.add(({ control, down }) => down && world.player.isActive && control !== "choose" && control !== "use" && this.know(control));
   }
 
-  private know(control: Control) {
+  private know(control: string) {
     if (this.told.has(control)) return;
     this.told.add(control);
     remember(STORED, [...this.told]);
@@ -48,9 +51,9 @@ export class Hints {
     const { clock, finds, walkie, lost, reading } = this.world;
     if (clock.time > this.shownUntil) this.element.classList.remove("show");
     if (clock.time < this.next || walkie.isSignedOff || lost.isOn || reading.isOn || finds.isReading) return;
-    const hint = HINTS.find((h) => !this.told.has(h.control) && h.when(this.world));
+    const hint = HINTS.find((h) => !this.told.has(h.id ?? h.control) && h.when(this.world));
     if (!hint) return;
-    this.know(hint.control);
+    this.know(hint.id ?? hint.control);
     this.element.textContent = `[${controls.label(hint.control)}]  ${hint.text}`;
     this.element.classList.add("show");
     this.shownUntil = clock.time + SHOWS_FOR;

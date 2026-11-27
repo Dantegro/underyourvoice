@@ -9,6 +9,7 @@ import type { Handset } from "./handset";
 import type { Room } from "./house";
 import { Delivery, speakingTime } from "./nerves";
 import type { LogLine } from "./log";
+import type { Act } from "./reading";
 import type { Entry } from "./notebook";
 import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation } from "./tape";
 import type { Call } from "./testimony";
@@ -964,13 +965,24 @@ export class Walkie {
 
     if (world.reading.isOffered) {
       const { room } = world.player;
-      return [
-        {
+      const asks: Record<Act, Choice> = {
+        read: {
           label: "have it read out, here",
           say: () => this.speak("ask reading", ["Read it out. All of it. I'm standing where it was.", "I know who it was, dispatch. Say it. Out loud, in here."], ["Read it out. Read it, please.", "Say it. Say what happened. It's here."]),
-          send: () => world.reading.begin(room),
+          send: () => world.reading.begin(room, "read"),
         },
-      ];
+        truth: {
+          label: "have it told it's dead",
+          say: () => this.speak("ask truth", ["Tell it, dispatch. It doesn't know. Tell it it's dead.", "Read it the notice. It has to hear it's dead."], ["Tell it. Tell it it's dead, please.", "It doesn't know. Say it."]),
+          send: () => world.reading.begin(room, "truth"),
+        },
+        return: {
+          label: "say it's been put back",
+          say: () => this.speak("ask return", ["It's back where it was, dispatch. Put that on the record.", "I've put it back. Say so. Out loud, in here."], ["It's back. Say it's back.", "I put it back. Tell it."]),
+          send: () => world.reading.begin(room, "return"),
+        },
+      };
+      return world.reading.acts.map((act) => asks[act]);
     }
 
     const vigil = notebook.entries.filter((e) => e.kind === "alone" && this.now - e.time < FRESH_VIGIL && !this.described.has(e)).at(-1);

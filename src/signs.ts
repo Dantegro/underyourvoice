@@ -13,7 +13,7 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 
 const COUNT = { min: 10, max: 13 };
-/** Signs of a temperament the ghost doesn't have still turn up, so that no single one proves anything. */
+/** Signs of a haunting the ghost doesn't have still turn up, so that no single one proves anything. */
 const MISLEADING = 1;
 /** Each kind gets less likely every time it's used. */
 const REPEAT = 0.45;
@@ -24,8 +24,8 @@ const TRIES = 150;
 
 interface Sign {
   name: string;
-  /** How well it fits each temperament. Unlisted ones are `MISLEADING`. */
-  fits: Partial<Record<Ghost["temperament"]["name"], number>>;
+  /** How well it fits each haunting. Unlisted ones are `MISLEADING`. */
+  fits: Partial<Record<Ghost["haunting"]["name"], number>>;
   /** The habit it's left by, if any. */
   habit?: ActionName;
   /** Overrides `AROUND`. */
@@ -39,7 +39,7 @@ export function leaveSigns(world: World, ghost: Ghost) {
   const { house } = world;
   const scene = new Scene(world);
   const near = new Set([ghost.favorite, ...house.links.filter((l) => l.rooms.includes(ghost.favorite)).flatMap((l) => l.rooms)]);
-  const { name, likes } = ghost.temperament;
+  const { name, likes } = ghost.haunting;
   const weights = SIGNS.map(({ fits, habit }) => (fits[name] ?? MISLEADING) * (habit ? (likes[habit] ?? 1) : 1));
 
   const count = Math.round(rand(COUNT.min, COUNT.max));
@@ -190,7 +190,7 @@ export function shards(k: Kit, room: Room, from: number, to: number, spread: num
 const SIGNS: Sign[] = [
   {
     name: "claw marks",
-    fits: { hostile: 3 },
+    fits: { unfinished: 3 },
     leave: (s, room) => {
       const size = rand(0.6, 0.9);
       const y = rand(1.2, 1.6);
@@ -199,7 +199,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "door clawed on both sides",
-    fits: { hostile: 3 },
+    fits: { unfinished: 3 },
     habit: "door",
     leave: (s, room) => {
       const door = s.aDoor(room);
@@ -214,7 +214,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "door frame split by slamming",
-    fits: { hostile: 2 },
+    fits: { unfinished: 2 },
     habit: "door",
     leave: (s, room) => {
       const door = s.aDoor(room);
@@ -232,12 +232,12 @@ const SIGNS: Sign[] = [
   },
   {
     name: "face scratched out of a picture",
-    fits: { hostile: 3 },
+    fits: { unfinished: 3 },
     leave: (s, room) => s.onPicture(room, "art", scratchedOut),
   },
   {
     name: "chair knocked over",
-    fits: { hostile: 2.5 },
+    fits: { unfinished: 2.5 },
     habit: "throw",
     leave: (s, room) =>
       // Room to walk around every side of it.
@@ -251,7 +251,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "dent from something thrown",
-    fits: { hostile: 1.5, playful: 1.5 },
+    fits: { unfinished: 1.5, unaware: 1.5 },
     habit: "throw",
     leave: (s, room) =>
       s.onWall(room, 0.4, 0.4, 1.5, (k) => {
@@ -261,7 +261,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "stacked blocks",
-    fits: { playful: 3 },
+    fits: { unaware: 3 },
     leave: (s, room) =>
       s.onFloor(room, 0.3, (k, p) => {
         const size = 0.075;
@@ -273,7 +273,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "drawing in an odd place",
-    fits: { playful: 3 },
+    fits: { unaware: 3 },
     leave: (s, room) => {
       const y = rand(1.1, 1.25);
       return s.onWall(room, 0.4, 0.4, y, (k) => k.picture("art", pick(ART.drawings), [0, y, 0.004], 0.3, 0.3, rand(-0.15, 0.15)));
@@ -281,7 +281,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "cups in a ring",
-    fits: { playful: 3 },
+    fits: { unaware: 3 },
     habit: "throw",
     leave: (s, room) =>
       s.onFloor(room, 0.5, (k, p) => {
@@ -295,17 +295,17 @@ const SIGNS: Sign[] = [
   },
   {
     name: "picture upside down",
-    fits: { playful: 3 },
+    fits: { unaware: 3 },
     leave: (s, room) => s.onPicture(room, "art", (_, p) => (p.upsideDown = true)),
   },
   {
     name: "picture turned to the wall",
-    fits: { shy: 3 },
+    fits: { grieving: 3 },
     leave: (s, room) => s.onPicture(room, "art", turnedToWall),
   },
   {
     name: "mirror covered",
-    fits: { shy: 3 },
+    fits: { grieving: 3 },
     leave: (s, room) =>
       s.onPicture(room, "mirror", (k, p) => {
         // Over the crest too, if the frame has one.
@@ -316,12 +316,12 @@ const SIGNS: Sign[] = [
   },
   {
     name: "tally marks low in a corner",
-    fits: { shy: 3 },
+    fits: { grieving: 3 },
     leave: (s, room) => s.onWall(room, 0.4, 0.4, 0.5, (k) => k.picture("mark", MARK.tally, [0, 0.5, 0.004], 0.36, 0.36, rand(-0.1, 0.1)), { inCorner: true }),
   },
   {
     name: "bare footprints",
-    fits: { shy: 1.5 },
+    fits: { grieving: 1.5 },
     habit: "footsteps",
     leave: (s, room) =>
       s.onFloor(room, 0.35, (k, start) => {
@@ -354,7 +354,7 @@ const SIGNS: Sign[] = [
   },
   {
     name: "mold",
-    fits: { shy: 2.5, playful: 2.5, hostile: 2.5 },
+    fits: { grieving: 2.5, unaware: 2.5, unfinished: 2.5 },
     around: 4,
     leave: (s, room) => {
       const size = rand(1, 1.5);

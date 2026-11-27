@@ -9,7 +9,7 @@ const between = (min: number, max: number) => Math.round(min + Math.random() * (
 const SAME_PLACE = 1 / 2;
 /** How often the other thing happened there, when this didn't. */
 const OTHER_THERE = 1 / 2;
-/** How often something fits a temperament it isn't listed for. */
+/** How often something fits a haunting it isn't listed for. */
 const UNLIKELY = 1;
 /** When the first of them were gone, and how long after each other. */
 const FIRST_GONE = [1958, 1966];
@@ -74,8 +74,8 @@ export const OF: Record<Household, string> = { family: "the family with a child"
 export const VICTIMS = Object.fromEntries(Object.entries(HOMES).map(([h, { victim }]) => [h, victim])) as Record<Household, string>;
 
 interface Account {
-  /** How well it explains each temperament. */
-  suits: Partial<Record<Ghost["temperament"]["name"], number>>;
+  /** How well it explains each haunting. */
+  suits: Partial<Record<Ghost["haunting"]["name"], number>>;
   /** As it's put on file, to whomever it happened. */
   filed: string[];
   truth: (victim: string, place: string) => string;
@@ -83,32 +83,32 @@ interface Account {
 
 const ACCOUNTS: Record<Happening, Account> = {
   fire: {
-    suits: { hostile: 2, playful: 1.2 },
+    suits: { unaware: 2, grieving: 1.2 },
     filed: ["a fire that put itself out", "somebody burned, and nothing else was"],
     truth: (v, place) => `${cap(v)} died in a fire in the ${place}.`,
   },
   drowned: {
-    suits: { playful: 2, shy: 1.5 },
+    suits: { grieving: 2, unaware: 1.5 },
     filed: ["a drowning, with the water off", "somebody drowned, in a dry room"],
     truth: (v, place) => `${cap(v)} drowned in the ${place}. There was no water in it.`,
   },
   "shut away": {
-    suits: { shy: 2.5, hostile: 1.3 },
+    suits: { unfinished: 2, grieving: 1.3 },
     filed: ["somebody kept locked in, a long time", "bolts, on the outside of a door"],
     truth: (v, place) => `${cap(v)} was shut in the ${place}, and left there.`,
   },
   vanished: {
-    suits: { playful: 1.8, shy: 1.5 },
+    suits: { unfinished: 2, unaware: 1.3 },
     filed: ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
     truth: (v, place) => `${cap(v)} went into the ${place} and was never seen again.`,
   },
   killed: {
-    suits: { hostile: 2.5 },
+    suits: { grieving: 2.5, unfinished: 1.3 },
     filed: ["a killing, nobody charged", "a fall, that somebody's crossed out"],
     truth: (v, place) => `${cap(v)} was killed in the ${place}.`,
   },
   left: {
-    suits: { shy: 1.2, playful: 1.2, hostile: 1.2 },
+    suits: { unaware: 1.5, unfinished: 1.2 },
     filed: ["a household that walked out overnight", "supper left on the table, and everybody gone"],
     truth: (_, place) => `Something in the ${place} drove them out in one night.`,
   },
@@ -153,8 +153,8 @@ const HOUSE_PAGES = [
 
 /** Chosen to suit the ghost: what it's like follows from this, as far as the player can tell. */
 export function rollPast(ghost: Ghost): Past {
-  const { world, temperament, favorite } = ghost;
-  const weights = ANY.map((n) => ACCOUNTS[n].suits[temperament.name] ?? UNLIKELY);
+  const { world, haunting, favorite } = ghost;
+  const weights = ANY.map((n) => ACCOUNTS[n].suits[haunting.name] ?? UNLIKELY);
   let left = Math.random() * weights.reduce((a, b) => a + b, 0);
   const happening = ANY[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
 

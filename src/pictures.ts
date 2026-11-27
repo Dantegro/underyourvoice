@@ -1,6 +1,6 @@
 import { Quaternion, TransformNode, Vector3, type Mesh } from "./babylon";
 import { scratchedOut, turnedToWall } from "./furniture";
-import type { Ghost, Temperament } from "./ghost";
+import type { Ghost, Haunting } from "./ghost";
 import type { Stage } from "./hold";
 import type { Room } from "./house";
 import { Kit, type Picture } from "./kit";
@@ -39,8 +39,8 @@ interface Change {
   name: string;
   /** The stage of the hold it takes. */
   from: Stage;
-  /** How well it suits each temperament. 1 if left out. */
-  fits?: Partial<Record<Temperament["name"], number>>;
+  /** How well it suits each haunting. 1 if left out. */
+  fits?: Partial<Record<Haunting["name"], number>>;
   /** Only pictures of somebody. */
   portraits?: boolean;
   /** How far it's turned on the wall. */
@@ -51,13 +51,13 @@ interface Change {
 
 const CHANGES: Change[] = [
   { name: "hanging by a corner", from: 1, turn: () => (Math.random() < 0.5 ? 1 : -1) * (0.3 + Math.random() * 0.25) },
-  { name: "upside down", from: 2, fits: { playful: 3 }, turn: () => Math.PI },
-  { name: "turned to the wall", from: 2, fits: { shy: 3 }, draw: turnedToWall },
-  { name: "scratched out", from: 3, fits: { hostile: 3 }, portraits: true, draw: scratchedOut },
+  { name: "upside down", from: 2, fits: { unaware: 3 }, turn: () => Math.PI },
+  { name: "turned to the wall", from: 2, fits: { grieving: 3 }, draw: turnedToWall },
+  { name: "scratched out", from: 3, fits: { unfinished: 3 }, portraits: true, draw: scratchedOut },
   {
     name: "nobody in it",
     from: 3,
-    fits: { shy: 2 },
+    fits: { grieving: 2 },
     portraits: true,
     draw: (k, p) => k.picture("art", ART.empties[ART.portraits.indexOf(p.cell)], [0, 0, 0.016], p.width, p.height),
   },
@@ -246,7 +246,7 @@ export class Pictures {
   }
 
   private pickChange(hung: Hung) {
-    const { name } = this.ghost.temperament;
+    const { name } = this.ghost.haunting;
     const { stage } = this.world.hold;
     const options = this.changesFor(hung).map((change) => ({ change, weight: (change.fits?.[name] ?? 1) * OUTGROWN[stage - change.from] }));
     let left = Math.random() * options.reduce((sum, o) => sum + o.weight, 0);

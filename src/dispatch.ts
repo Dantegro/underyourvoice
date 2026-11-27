@@ -429,24 +429,24 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
 };
 const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there.", "Copy. It's going in the log.", "Copy. Keep telling me."];
 
-const TEMPERAMENT_CLUES: Record<Ghost["temperament"]["name"], string[]> = {
-  shy: [
-    "Neighbors say whatever's in there keeps away from people.",
-    "One note here just says: it hides.",
-    "Every caller said the same. It's gone when you get there.",
-    "Somebody wrote that it doesn't like the light on it.",
+const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
+  grieving: [
+    "Neighbors hear crying from that house. Same time, most nights.",
+    "One note here says it keeps going back to the same room.",
+    "Somebody wrote: it isn't after anybody. It's sorry.",
+    "A caller covered every mirror before she'd stay the night. Said it couldn't stand to see itself.",
   ],
-  playful: [
-    "Old reports say things got moved around in there, like a game.",
-    "One kid told an officer it wanted to play.",
-    "Caller last year said it felt like being teased.",
-    "A babysitter reported hide and seek. She was alone.",
+  unaware: [
+    "Old reports say somebody still keeps house in there. Cups put out, beds turned down.",
+    "A tenant said it told her to get out of its house. Like she was the stranger.",
+    "Caller last year said it walked right past him, like it was late for something.",
+    "A babysitter said the kettle went on every evening at six. The power was off.",
   ],
-  hostile: [
-    "The last officer out there wouldn't go back in. Said it was angry.",
-    "Two people have been hurt at that address.",
+  unfinished: [
+    "The last officer out there wouldn't go back in. Said it followed him room to room, like it wanted something.",
+    "Every report says the same. It won't leave you alone. It wants something done.",
     "There's a warning on this file. Doesn't say what for. Just: don't go alone.",
-    "A priest went out there once. Stayed four minutes.",
+    "A priest went out there once. Said it wasn't angry. It was waiting.",
   ],
 };
 
@@ -580,11 +580,11 @@ const SIGHTINGS = (when: string) => [
 const SIGHTING_WITHIN = 180;
 const SIGHTING_CHANCE = 0.5;
 
-/** After the player has seen it clearly. Hints at its temperament. */
-const DESCRIBED: Record<Ghost["temperament"]["name"], string[]> = {
-  shy: ["Did it leave when you looked? ...They all say that.", "It went, didn't it? Maybe it wanted you gone, that's all.", "Sounds like you scared it. I know how that sounds."],
-  playful: ["Was it waiting for you to look? ...That's what the kid said.", "Sounds like it wanted to be seen.", "Don't smile at it. I don't know why that's in here."],
-  hostile: ["That matches the last officer's statement. Word for word.", "If you see it again, don't stand and look. Move.", "Then it's seen you too. Keep the exit behind you."],
+/** After the player has seen it clearly. Hints at its haunting. */
+const DESCRIBED: Record<Ghost["haunting"]["name"], string[]> = {
+  grieving: ["Did it look at you? ...They say it doesn't, mostly. It looks at the floor.", "It went, didn't it? It always goes back to where it was.", "Sounds like it's still crying over something. I know how that sounds."],
+  unaware: ["Did it look at you like you shouldn't be there? ...That's what the tenant said.", "Sounds like it was on its way somewhere. Don't stand in its way.", "It doesn't know, does it. I don't know why that's in here."],
+  unfinished: ["That matches the last officer's statement. Word for word.", "If it comes at you again, it wants something. Work out what.", "Then it's seen you. It won't let you go now, not till it's done."],
 };
 
 const LOCKED_IN = [
@@ -678,13 +678,13 @@ export class Dispatch {
     private world: World,
     private ghost: Ghost,
   ) {
-    const { temperament, favorite } = ghost;
-    const likes = Object.entries(temperament.likes) as [keyof typeof HABIT_CLUES, number][];
+    const { haunting, favorite } = ghost;
+    const likes = Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][];
     // What it likes more than most do, and likelier what it likes best.
     const habit = pick(likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)));
     this.clues = [
       vary("clue area", AREA_CLUES(this.areaOf(favorite))),
-      vary(`clue ${temperament.name}`, TEMPERAMENT_CLUES[temperament.name]),
+      vary(`clue ${haunting.name}`, HAUNTING_CLUES[haunting.name]),
       vary(`clue ${habit}`, HABIT_CLUES[habit]),
       vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
       vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
@@ -817,8 +817,8 @@ export class Dispatch {
   /** How it can be ended, once there's something to end. */
   canEnd() {
     return vary("can end", [
-      "Listen. It stops if it's read out to it. Take something that was theirs to the room it happened in, and ask me. Two things happened in there. Get the right one.",
-      "There's a way. Find something of theirs. Stand where it happened, and have me read it out. There were two of them in that file, so be sure which.",
+      "Listen. It stops when it's let go. Take something of theirs to the room it happened in, and ask me. If it can't let go of what happened, I read it out. If it doesn't know it's dead, I tell it. If it's waiting on its thing, put it back. Two of them in that file. Get the right one.",
+      "There's a way. Find what's keeping it. Can't let go, it needs it read out. Doesn't know it's dead, it needs telling. Waiting on its thing, put it back. Either way, something of theirs, in the room it happened in, and you ask me there.",
     ]);
   }
 
@@ -1072,7 +1072,7 @@ export class Dispatch {
     const { known, missing } = this.world.log;
     const list = (pieces: typeof known) => pieces.map((p) => OPEN_QUESTIONS[p]).join(", or ");
     if (this.world.reading.isDone) return "That's everything, and it's been read. Come on out, 12.";
-    if (missing.length === 0) return `That's everything. You can come out now, 12. Or take something of theirs, and stand in the ${this.world.past.place.name}, and ask me to read it out. Nobody's ever stayed for that.`;
+    if (missing.length === 0) return `That's everything. You can come out now, 12. Or take something of theirs, and stand in the ${this.world.past.place.name}, and ask me for what lets it go. Nobody's ever stayed for that.`;
     if (known.length === 0) return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
     return `That's all that's new. So we know ${known.map((p) => OPEN_QUESTIONS[p]).join(" and ")}. We don't know ${list(missing)}.`;
   }
@@ -1165,7 +1165,7 @@ export class Dispatch {
     const options = (Object.keys(fits) as Warning[]).filter((w) => fits[w]);
     // Ones already given for other rooms are less likely, so they don't all sound alike.
     const given = [...this.warnings.values()];
-    const weights = options.map((w) => (this.ghost.temperament.likes[w] ?? 1) / (1 + 3 * given.filter((g) => g === w).length));
+    const weights = options.map((w) => (this.ghost.haunting.likes[w] ?? 1) / (1 + 3 * given.filter((g) => g === w).length));
     let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
     return options.find((_, i) => (roll -= weights[i]) <= 0) ?? options[0];
   }
@@ -1181,7 +1181,7 @@ export class Dispatch {
 
   aboutFigure(entry: Entry) {
     this.lastTold = this.world.clock.time;
-    const line = vary("described", DESCRIBED[this.ghost.temperament.name]);
+    const line = vary("described", DESCRIBED[this.ghost.haunting.name]);
     if (this.reports.includes(entry)) return line;
     const times = this.timesTold("figure");
     this.reports.push(entry);

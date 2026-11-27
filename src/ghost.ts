@@ -66,8 +66,13 @@ interface Happening {
   watchedFrom: number | null;
 }
 
-export interface Temperament {
-  name: "shy" | "playful" | "hostile";
+/**
+ * Why it's still here, which decides how it goes about things and what it takes to let go (`Reading`). Grieving: it won't let
+ * go of what happened, keeps to itself and relives it. Unaware: it doesn't know it's dead, goes about its life and takes them
+ * for an intruder. Unfinished: it's waiting on something, and it's after them to see to it.
+ */
+export interface Haunting {
+  name: "grieving" | "unaware" | "unfinished";
   /** Metres per second. */
   speed: number;
   /** How often it acts; 1 is average. */
@@ -80,30 +85,34 @@ export interface Temperament {
   likes: Partial<Record<ActionName, number>>;
 }
 
-const TEMPERAMENTS: Temperament[] = [
+const HAUNTINGS: Haunting[] = [
   {
-    name: "shy",
+    name: "grieving",
+    // Keeps to itself, cries, and goes over it again: what it hears, it says back.
     speed: 0.9,
-    activity: 0.8,
-    approach: 0.3,
-    aggression: 0.15,
-    likes: { footsteps: 1.6, knock: 1.4, throw: 0.4, flashlight: 0.5, appear: 0.6, watch: 1.5, peek: 1.5, pane: 1.2, lurk: 1.6, search: 0.4, afar: 1.4, shadow: 1.2, whisper: 1.4, creep: 1.5, ring: 1.2, scratch: 1.3, stand: 1.3, guise: 1.4, veil: 1.4, play: 1.4, rummage: 1.2, crack: 1.6, sob: 1.4 },
+    activity: 0.85,
+    approach: 0.4,
+    aggression: 0.25,
+    likes: { sob: 2, whisper: 1.5, lurk: 1.5, watch: 1.4, stand: 1.4, creep: 1.4, crack: 1.4, echo: 1.5, parrot: 1.5, mimic: 1.3, veil: 1.3, alter: 1.3, scratch: 1.2, knock: 1.2, guise: 1.2, throw: 0.4, flashlight: 0.6, search: 0.5, ransack: 0.5, routine: 0.6 },
   },
   {
-    name: "playful",
-    speed: 1.1,
-    activity: 1.2,
-    approach: 2,
-    aggression: 0.35,
-    likes: { throw: 1.8, radio: 1.6, lights: 1.4, knock: 1.3, curtain: 1.5, appear: 0.8, peek: 1.4, pane: 1.5, lurk: 1.2, search: 1.3, shadow: 1.4, rock: 1.6, ring: 1.6, turn: 1.6, sway: 1.3, undo: 1.5, alter: 1.3, sob: 1.4, mimic: 1.6, bare: 1.4, rummage: 1.5, play: 1.5, ransack: 1.3, crack: 1.2 },
+    name: "unaware",
+    // Goes about the house as it did alive, and the player is somebody who shouldn't be in it.
+    speed: 1,
+    activity: 1.15,
+    // Not below 1: under that it keeps out of the beam and away from what it hears, and this one comes to see who's there.
+    approach: 1,
+    aggression: 0.4,
+    likes: { routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, parrot: 0.6, mimic: 0.7, search: 0.8, appear: 0.7 },
   },
   {
-    name: "hostile",
-    speed: 1.4,
-    activity: 1,
+    name: "unfinished",
+    // After them, near them, to get something seen to. It doesn't copy them: it wants something of them.
+    speed: 1.35,
+    activity: 1.05,
     approach: 2.5,
-    aggression: 0.9,
-    likes: { door: 1.6, flashlight: 1.6, throw: 1.4, window: 1.4, appear: 1.5, cross: 1.4, knock: 0.7, scratch: 1.3, sway: 1.4, print: 1.4, deaden: 1.5, guise: 1.4, search: 1.5, ransack: 1.5, gape: 1.4 },
+    aggression: 0.75,
+    likes: { door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, mimic: 0.4, parrot: 0.4, echo: 0.4, reply: 0.5, roll: 0.5, sob: 0.5, routine: 0.4 },
   },
 ];
 
@@ -125,6 +134,9 @@ const QUIET_BELOW = 0.2;
 const PRESSURE_DECAY = 1 / 40;
 /** How fast it gets worked up while it's kept from what it wants, and settles while it's given it, per second. */
 const WANTS_BADLY = 0.01;
+/** How much more a grieving one is stirred by its own thing being carried, and how much by somebody where it happened, per second. */
+const REMINDED = 2.5;
+const REMINDED_THERE = 0.006;
 /** Seconds of being kept from it, or given it, for that to sink in. */
 const SINKS_IN = 45;
 export const STEP_LENGTH = 0.7;
@@ -413,7 +425,7 @@ export class Ghost {
   constructor(
     readonly world: World,
     private figure: Figure,
-    readonly temperament: Temperament = rollTemperament(),
+    readonly haunting: Haunting = rollHaunting(),
   ) {
     const choices = world.rooms.filter((r) => !PASSAGES.includes(r.name));
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
@@ -446,7 +458,7 @@ export class Ghost {
   private taste(action: Action, leans = this.want.leans(this)) {
     const { visibility } = this.world;
     const { name, visible } = action;
-    return this.rhythm.readiness(action) * (this.temperament.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name);
+    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name);
   }
 
   /** They always go to see what a sound was, and they've just come to see. */
@@ -801,8 +813,8 @@ export class Ghost {
       } else if (room !== this.favorite && room !== this.world.player.room) w *= FAR_OFF;
       // In a lull it keeps right off, to the far end of the house, where it's only standing when they come across it.
       if (this.rhythm.name === "lull" && room !== player.room) w *= 1 + FAR_DRIFT * farthest(room);
-      // Enough to bring even a shy one in, despite the player.
-      const { approach } = this.temperament;
+      // Enough to bring even a grieving one in, despite the player.
+      const { approach } = this.haunting;
       if (room === this.world.player.room) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
       return w;
     });
@@ -818,7 +830,7 @@ export class Ghost {
     if (!this.canHoldExit) return false;
     // Once it has them, it has them by the heart. Calm, they can go.
     const { hold, heart } = this.world;
-    const lets = hold.stage === 3 ? !heart.isScared : Math.random() > this.temperament.aggression * this.agitation;
+    const lets = hold.stage === 3 ? !heart.isScared : Math.random() > this.haunting.aggression * this.agitation;
     if (lets) return false;
     this.holdExit();
     if (!this.isShowing && !this.goingOut) this.walkTo(this.world.house.rooms.hallway, true);
@@ -1621,7 +1633,7 @@ export class Ghost {
   }
 
   private updateMood(dt: number) {
-    const { aggression } = this.temperament;
+    const { aggression } = this.haunting;
     let change = -0.006;
     if (this.world.player.room === this.favorite) change = 0.008 + 0.01 * aggression;
     else if (this.playerInRoom) change = 0.006 * aggression;
@@ -1630,7 +1642,11 @@ export class Ghost {
       change += WANTS_BADLY * denied;
       this.longing += (denied - this.longing) * (1 - Math.exp(-dt / SINKS_IN));
       if (!this.settled) this.wanting.update(dt, denied);
-      change += this.world.keepsakes.mood;
+      // Grieving, what reminds it sets it off: its own thing in somebody's hand, somebody where it happened.
+      const { mood } = this.world.keepsakes;
+      const isGrieving = this.haunting.name === "grieving";
+      change += isGrieving && mood > 0 ? REMINDED * mood : mood;
+      if (isGrieving && this.world.player.room === this.world.past.place) change += REMINDED_THERE;
       if (!this.settled) change += DEFIED_ANGERS * Math.max(0, this.purpose.defied) * (0.5 + this.purpose.insistence);
     }
     // The more hold it has, the less it settles, unless it's given what it wants.
@@ -1656,21 +1672,21 @@ export class Ghost {
     const distance = Vector3.Distance(at, this.position);
     const heard = loudness / (1 + distance / 5);
     if (heard < 0.1 || this.isAtRest || this.hand) return;
-    this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.temperament.aggression));
+    this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.haunting.aggression));
     if (this.search) return this.search.hear(at, heard);
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
     // Lying in wait where they hide, it keeps still for them, whatever it hears.
     if (this.isShowing || this.lure || this.goingOut || this.waiting || Math.random() > heard * 1.5) return;
     const room = this.world.roomAt(at);
-    if (this.temperament.approach >= 1) this.walkTo(room);
+    if (this.haunting.approach >= 1) this.walkTo(room);
     else if (room === this.room) this.walkTo(this.pickDestination());
   }
 
   private move(dt: number) {
     this.isStepping = false;
-    // A shy ghost won't stay in the beam.
+    // A grieving ghost won't stay in the beam.
     const isBusy = this.goingOut || this.lure || this.search || this.hand || this.waiting;
-    if (!isBusy && !this.isMoving && this.temperament.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
+    if (!isBusy && !this.isMoving && this.haunting.approach < 1 && this.playerDistance < 5 && this.world.player.isLighting(this.head)) {
       this.walkTo(this.pickDestination());
     }
 
@@ -1680,7 +1696,7 @@ export class Ghost {
       return;
     }
 
-    let left = this.temperament.speed * (1 + this.agitation * 0.5) * dt;
+    let left = this.haunting.speed * (1 + this.agitation * 0.5) * dt;
     while (left > 0 && this.path.length > 0) {
       const toNext = this.path[0].subtractToRef(this.position, TO_NEXT);
       const distance = toNext.length();
@@ -1710,7 +1726,7 @@ export class Ghost {
   private decide() {
     const now = this.world.clock.time;
     const interval = 9 - 4.5 * this.agitation;
-    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / (this.temperament.activity * this.world.wakefulness);
+    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / (this.haunting.activity * this.world.wakefulness);
     if (this.quiet) return;
 
     const temptation = this.temptationIn(this.room);
@@ -1877,7 +1893,7 @@ export class Ghost {
       this.seenFor += dt;
       if (this.seenFor > STEADY_LOOK) this.gutter();
     }
-    if (this.backTurned && this.seenFor > BACK_TURNED_FOR && this.temperament.aggression > Math.random()) {
+    if (this.backTurned && this.seenFor > BACK_TURNED_FOR && this.haunting.aggression > Math.random()) {
       this.backTurned = false;
       this.seenFor = 0.01;
       this.shownFor = SHOWS_AT_MOST / 3;
@@ -1886,7 +1902,7 @@ export class Ghost {
     }
     const distance = Vector3.Distance(player.position, target);
     const sooner = SOONER + (1 - SOONER) * Math.min(1, distance / SOONER_WITHIN);
-    const patience = this.backTurned ? BACK_TURNED_FOR : (SHOWS_FOR + SHOWS_LONGER * this.temperament.aggression) * sooner;
+    const patience = this.backTurned ? BACK_TURNED_FOR : (SHOWS_FOR + SHOWS_LONGER * this.haunting.aggression) * sooner;
     if (this.seenFor > patience || this.shownFor > (this.backTurned ? BACK_AT_MOST : SHOWS_AT_MOST) || this.glimpsedFor > GLIMPSE || this.manifestAge > 12 || distance < (watching ? TOO_NEAR_WINDOW : TOO_NEAR)) this.vanish();
   }
 
@@ -1958,8 +1974,8 @@ export class Ghost {
   }
 }
 
-function rollTemperament() {
-  return TEMPERAMENTS[Math.floor(Math.random() * TEMPERAMENTS.length)];
+function rollHaunting() {
+  return HAUNTINGS[Math.floor(Math.random() * HAUNTINGS.length)];
 }
 
 function weighted<T>(options: T[], weights: number[]): T | null {

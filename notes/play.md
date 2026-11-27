@@ -11,7 +11,7 @@ Added on 2026-11-25, after a review as a first-time player: nothing said what th
   - In the photograph somebody who isn't one of them is nearer each time it's looked at. From the third stage, something read again may have a line more on it. Both were kept from being noted.
   - A notebook page is the 12 before's, or what the player really let stand, in their own hand.
 - **The verdict**: out by the car, dispatch asks one thing: is anybody alive in there? Not at all, if the child's in the car. "I can't say" sends nobody in. The right answer about somebody living saves them without bringing them out. The quiz about who, what and where that came after it went: the reading is how that's proven.
-- **The reading** (`reading.ts`): the way to end it, and the proof of having worked it out. Dispatch says how, once something's been caught: something of theirs, in the room it happened in. From then on it can be asked for in any room with either keepsake. In the wrong room, or with the other household's thing, it starts, goes wrong, says which of the two was wrong, and brings on a search. It comes to listen and is nearer with each line. They have to stay in the room, and not hide: it won't start from a hiding place, and hiding during it breaks it off, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. If there's a child still in there, that's when dispatch can hear it.
+- **The reading** (`reading.ts`): the way to end it, and the proof of having worked it out. What's asked for depends on why it's still here (Letting go, below). Dispatch says how, once something's been caught: something of theirs, in the room it happened in. From then on it can be asked for in any room with either keepsake. In the wrong room, with the other household's thing, or asking for the wrong thing, it starts, goes wrong, says which it was, and brings on a search. It comes to listen and is nearer with each line. They have to stay in the room, and not hide: it won't start from a hiding place, and hiding during it breaks it off, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. If there's a child still in there, that's when dispatch can hear it.
 - **Endings** (`endings.ts`): laid to rest, brought out, second car, closed, left open, sent for nobody, signed, left behind, two came out, signed off. Each visit that ends is kept in the record on the title. The page is short and ends on one line.
 - **How it takes to you**: drowsy, awake or wide awake, a setting. It scales how often the ghost acts, how fast the hold grows and how readily it looks for them.
 
@@ -51,6 +51,22 @@ Added on 2026-11-25: there was plenty to take in and little to try. Which of the
 Nothing found out in any of these ways establishes anything. It's for the reading.
 
 Needs playing: how soon `tend` gives its own away, how loud the tapes are, and whether carrying one thing is a nuisance.
+
+## Letting go (2026-11-27)
+
+The point of a visit is to let the ghost go, by working out why it's still here and giving it what that needs. Leaving early still finishes the shift. Built in one go and not yet played.
+
+- **Why it's still here** (`Haunting` in `ghost.ts`, `haunting` on the ghost) replaced the temperament (shy, playful, hostile), which every ghost game has. Same numbers and tables, new meaning, rolled first, and the past is rolled to suit it (`suits` in `past.ts`):
+  - *Grieving* (was shy): keeps to itself, cries, repeats what it hears (`sob`, `echo`, `parrot`). Reminders set it off: its own thing carried stirs it 2.5 times as much, and somebody standing where it happened works it up (`REMINDED`). Mourning signs: covered mirrors, pictures to the wall, tally marks. Suits killed, drowned.
+  - *Unaware* (was playful): doesn't know it's dead. Goes about the house as it did (`routine`, `rummage`, `play`, `water`), answers with its own things, and wants the intruder out (`out` aim). Signs of somebody still keeping house: cups in a ring, blocks. Suits fire, left.
+  - *Unfinished* (was hostile): waiting on something, and after the player to see to it. Doors near them, seldom elsewhere (`toThem` in `door`), knocks, moves its own thing (`tend`). Hardly copies them. The only one that can want to hurt them. Suits shut away, vanished.
+  - Told by: dispatch's file (`HAUNTING_CLUES`), what dispatch says after a sighting (`DESCRIBED`), the recorder half the time when nothing prompts it (`WHY_STILL`), stray log lines (`ODD`), signs, how it behaves.
+- **Letting go** (`Act` in `reading.ts`): in the room it happened in, with its thing, the radio offers what to ask dispatch for. Grieving: have it read out (the reading as it was). Unaware: have it told it's dead, which it takes badly (a denial, a sting, longer dark, each line frightens 1.6 times as much). Unfinished: put its thing down, then have dispatch say it's been put back (only offered with a keepsake put down there). Wrong room, wrong thing, or the wrong act starts, goes wrong, and says which of the three it was.
+  - Said by dispatch once something's been learned (`canEnd`), kept in the case file goal, and hinted once ever on the radio key when it's first on offer (`let go` in `hints.ts`).
+- **Residual** (`residual.ts`): what happened, heard again from one spot in the room it happened in, the same way each time, every 2.5 to 4.5 minutes, whatever the ghost is doing. It's how what happened can be learned without papers. Noted when heard, and the second time as the same again.
+- **Kept**: the heart (the log, the child, the hand, `mistake` and the reading depend on it) and the voice (its calls hide pieces of the past). Heaven or hell is never said. The title stays until the voice stops being central.
+
+Needs playing: whether the three kinds can be told apart in one visit, whether the right act can be worked out before guessing, whether being told it's dead is frightening enough, and how often the replay should come.
 
 ## Witness notes are picky
 

@@ -57,13 +57,13 @@ Its mood used to say only how it did things. Now, from the first stage, it has a
 
 | Aim | Comes of | Doors | Lamps |
 | --- | --- | --- | --- |
-| `alone` in its rooms (its favourite and where it happened) | shy, fire, drowned, shut away | shut in their face as they make for one of its rooms, slammed once it insists | its room goes dark as they come in or look in |
-| `out` | hostile, killed; never for "left", which wants them to stay | theirs opened, and the one behind them slammed | theirs off, the hall's on |
-| `noticed` | playful, vanished, left | eased open where they're looking | a dark room they can see into comes on |
+| `alone` in its rooms (its favourite and where it happened) | grieving, unaware, fire, drowned, shut away | shut in their face as they make for one of its rooms, slammed once it insists | its room goes dark as they come in or look in |
+| `out` | unaware (they're an intruder), killed; never for "left", which wants them to stay | theirs opened, and the one behind them slammed | theirs off, the hall's on |
+| `noticed` | unfinished, grieving, vanished, left | eased open where they're looking | a dark room they can see into comes on |
 | `dislodge` them from a spot they keep to | camping, always first | a door they watch through is shut | a lamp they watch by goes (`unsettle`) |
 | `hurt` | worked up past 0.55, aggressive, from the second stage | slammed in front of them as they reach it | |
 
-- **Chosen** by what happened and the temperament (`BY_PAST`, `BY_TEMPERAMENT`), thought over every 50 to 110 s, at once when they start camping somewhere new, and now and then when it's worked up enough to want to hurt them. It leans on the actions that serve it (`leans`) and goes where they're served (`draws`).
+- **Chosen** by what happened and why it's still here (`BY_PAST`, `BY_HAUNTING`), thought over every 50 to 110 s, at once when they start camping somewhere new, and now and then when it's worked up enough to want to hurt them. It leans on the actions that serve it (`leans`) and goes where they're served (`draws`).
 - **Going against it** (in its rooms, a minute with nothing noticed, still camping, away from the hall) works it up, and it insists more and more (`insistence`): its leans and draws grow, and doors are slammed rather than shut. **Doing as it wants** after it had to insist settles it (`SETTLES`). Nothing says which aim it has: the doors and lamps do.
 - Doors used for an aim can be up to 6 m from it (`DOOR_REACH`), against 3.5 m otherwise, since it means it.
 
@@ -76,7 +76,7 @@ On top of the habits above, three ways of going about the house, each only as fa
 - **Going to see** (`investigates`): at least three times, and half the times something was heard from another room, they went there within 15 s. Then for 12 s after they get there it's 2.5 times likelier to show itself (`LURED`): its sounds are bait.
 - Hiding was already learned (below).
 
-Needs playing: whether the aims can be told apart by doors and lamps alone, whether "out" is too steady a pressure for hostile ghosts, and how often a camp is worn down.
+Needs playing: whether the aims can be told apart by doors and lamps alone, whether "out" is too steady a pressure for unaware ghosts, and how often a camp is worn down.
 
 ## When it looks for them
 

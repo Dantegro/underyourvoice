@@ -16,7 +16,7 @@ const MOST = 40;
 
 /** What's stamped on it, and as it's put in the record. */
 export const ENDINGS: Record<Ending, { stamp: string; kept: string }> = {
-  rest: { stamp: "Laid to rest", kept: "It was read out, and it stopped." },
+  rest: { stamp: "Laid to rest", kept: "It was let go, and it stopped." },
   brought: { stamp: "Brought out", kept: "You walked somebody out of there." },
   sent: { stamp: "Second car", kept: "You said they were in there. They were." },
   closed: { stamp: "Case closed", kept: "All of it on paper. It's still in there." },

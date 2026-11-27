@@ -40,7 +40,7 @@ export class DebugOverlay {
     if (child) this.childMarker.position.set(child.position.x, 0.7, child.position.z);
     const state = g.hand ? "HAS THEIR COAT" : g.manifested ? "VISIBLE" : g.search ? "SEARCHING" : g.quiet ? "quiet" : g.isMoving ? "walking" : "lurking";
     this.element.textContent = [
-      `${g.temperament.name}, favorite: ${g.favorite.name}, goes by ${g.sense}`,
+      `${g.haunting.name}, favorite: ${g.favorite.name}, goes by ${g.sense}`,
       g.isAtRest ? "ghost: none" : `ghost: ${g.room.name}, ${g.playerDistance.toFixed(1)}m, ${state}`,
       child ? `child: ${child.isOut ? "out" : `${child.room.name}, ${child.state === "hidden" || child.state === "asking" ? `${child.where}, ` : ""}${child.state}, ${Math.hypot(child.position.x - this.world.player.position.x, child.position.z - this.world.player.position.z).toFixed(1)}m`}` : "child: none",
       ...(child ? [`its fear  ${bar(child.fear)}`] : []),

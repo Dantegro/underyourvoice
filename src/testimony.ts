@@ -62,11 +62,11 @@ const WHAT: Record<Happening, string[]> = {
 const WHERE = (place: string) => [`Stood in the ${place} for a while. It's quiet in there`, `Back in the ${place}. I keep ending up in the ${place}`, `Sat down in the ${place}. Just for a minute`];
 
 /** Could be anyone's, except that they aren't the player's. */
-const ODD: Record<Ghost["temperament"]["name"], string[]> = {
-  shy: ["Nobody here. I'm sure of it", "I'd like to stay a little longer", "Please don't shout", "I stayed very still and it passed me"],
+const ODD: Record<Ghost["haunting"]["name"], string[]> = {
+  grieving: ["Nobody here. I'm sure of it", "I'd like to stay a little longer", "I keep going back to that room", "I stayed very still and it passed me"],
   // Near a real note's wording, one of these would be taken for the player's. Keep them clear of the attic, the telephone and `parrot`.
-  playful: ["Counted to a hundred. I'm still it", "Picked up the telephone. Somebody was already on it", "Somebody keeps saying my call sign. Not you", "Something laughed, so I laughed"],
-  hostile: ["Don't send anyone else", "Turned my light off. It's better like this", "Checked every room. I'm alone in here", "I let myself in. I can let myself out"],
+  unaware: ["Somebody's left the kettle on", "Laid the table. Nobody came down", "Somebody's in my house", "Somebody keeps saying my call sign. Not you"],
+  unfinished: ["Don't send anyone else", "It wants something. I'm going to find it", "Checked every room. It isn't where it should be", "I let myself in. I can let myself out"],
 };
 
 /** Added while the player listens to the rest of it. */
@@ -195,7 +195,7 @@ export class Testimony {
 
   private passingFor(piece: Piece, ghost: Ghost) {
     const { past } = this.world;
-    const { name } = ghost.temperament;
+    const { name } = ghost.haunting;
     if (Math.random() < ODD_CHANCE) return vary(`log ${name}`, ODD[name]);
     if (piece === "who") return vary("log who", WHO[past.household]);
     if (piece === "what") return vary("log what", WHAT[past.happening]);

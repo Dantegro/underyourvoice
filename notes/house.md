@@ -2,7 +2,7 @@
 
 ## Signs of the ghost
 
-The house starts with 10 to 13 signs of what its ghost has been doing, different every visit: claw marks, covered mirrors, pictures turned or upside down, drawings, footprints, a knocked-over chair and so on. They're weighted by the same temperament and habits the dispatcher's file draws on, so the two can be put together.
+The house starts with 10 to 13 signs of what its ghost has been doing, different every visit: claw marks, covered mirrors, pictures turned or upside down, drawings, footprints, a knocked-over chair and so on. They're weighted by the same haunting (why it's still here) and habits the dispatcher's file draws on, so the two can be put together.
 
 They're hints and never proof. Any ghost can leave any sign, a fitting one is only two or three times likelier. They're commoner in its favorite room and the rooms next to it alike, so they don't single it out.
 
@@ -33,7 +33,7 @@ Where: `src/house.ts`, `src/furnish.ts`, `src/fittings.ts`, `src/exterior.ts`.
 
 ## What happened in the house
 
-Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. There's no sequence to it, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
+Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. There's no sequence to it, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its haunting is likelier.
 
 **Two things happened, and one is over.** It used to be one, and a headline, a page or a glance into a room gave it away. Now three households had the house, one after another, and something happened to two of them, in different rooms. Both left as much behind, so nothing that's found says which of them is still there. Everything written is worded so that it could be about several things:
 
@@ -54,7 +54,7 @@ What's true of one household only (crib, small shoes, drawings on the fridge) is
 
 ### What it wants
 
-The past used to choose the props and the lines only, so a drowning haunted like a fire. Now the ghost wants something because of it, and the temperament is how it goes about it.
+The past used to choose the props and the lines only, so a drowning haunted like a fire. Now the ghost wants something because of it, and why it's still here (play.md) is how it goes about it.
 
 | Past | Wants | Only it does this |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
 - **Turning**: the doll, and the scarecrow in the yard, face the player once nobody's looking. Never noted, so that it has to be noticed.
 - **Pictures** (`alter`): one the player has had a good look at is different when they look again. It takes 1.5 seconds of looking, near and with light on it, and off to the side counts for a third. Then it has to be wholly off screen for a moment, and they have to remember it still, about a minute.
   - Four at most in a visit. Hanging by a corner from the first stage of the hold, upside down or turned to the wall from the second, and from the third the face scratched out, the eyes gone, or nobody in it. Never before it has noticed them, so that they learn what's normal. In the last stage it may be every picture in the room, once.
-  - The temperament leans it the same way as the signs. One that hung upside down from the start may be the right way up.
+  - Why it's still here leans it the same way as the signs. One that hung upside down from the start may be the right way up.
   - Put back once they've found it and left the room. Sometimes as soon as they look away, and now and then never, so that there's no rule to learn.
   - Silent and never noted: it's their memory against the house. Only one at a time, and a chance and not a rule, or turning around becomes a trick.
   - Not furniture: what's in the way would have to move too.
