@@ -83,8 +83,8 @@ export type Taped = (typeof TAPED)[number] | "footstep";
 const BEHIND_DULLS = 0.45;
 const LOCAL_AHEAD = new Vector3(0, 0, 1);
 const BEHIND_QUIETER = 0.2;
-/** Milliseconds a line in the neural voice is waited for before it's said in the other. */
-const NEURAL_WAITS = 25000;
+/** Milliseconds a line in the neural voice is waited for before it's said in the other. Longer, and the radio sounds broken. */
+const NEURAL_WAITS = 6000;
 /** Who dispatch is, in the neural voice. Others: af_bella, am_michael, am_adam, bf_emma, bm_george. */
 const NEURAL_DISPATCH = "af_heart";
 
@@ -791,6 +791,8 @@ export class GameAudio {
       this.neuralMade = data ? { line, isEven: !uneven, data, rate } : null;
       then();
     });
+    // One that goes wrong mustn't hold up every line after it.
+    this.neuralQueue = this.neuralQueue.catch((error) => console.warn("Neural voice:", error));
   }
 
   private neural: Worker | null = null;
@@ -805,28 +807,41 @@ export class GameAudio {
   /** The line `readyToSay` last made, for `dispatchVoice` to say. */
   private neuralMade: { line: string; isEven: boolean; data: Float32Array<ArrayBuffer>; rate: number } | null = null;
 
+  /** Told when the neural voice couldn't load or stopped working, and dispatch has gone back to the other. */
+  onNaturalLost: (() => void) | null = null;
+
   /** Player setting, on trial: dispatch in a neural voice. Its model is fetched the first time. */
   set naturalDispatch(isOn: boolean) {
     if (!isOn) {
       this.neural?.terminate();
       [this.neural, this.neuralReady] = [null, false];
       // What's waiting goes ahead in the other voice.
-      for (const [id, made] of this.neuralOrders) made({ id, data: null, rate: 0, ok: false });
+      const waiting = [...this.neuralOrders];
       this.neuralOrders.clear();
+      for (const [id, made] of waiting) made({ id, data: null, rate: 0, ok: false });
       return;
     }
     if (this.neural) return;
     this.neural = new Worker(new URL("./neuralVoice.ts", import.meta.url), { type: "module" });
     this.neural.onmessage = ({ data }: MessageEvent<NeuralMade>) => {
-      this.neuralOrders.get(data.id)?.(data);
+      const made = this.neuralOrders.get(data.id);
+      // Gone before it's answered: answering may turn the voice off, which answers everything still waiting.
       this.neuralOrders.delete(data.id);
+      made?.(data);
     };
     // A worker that dies never answers: dispatch goes back to the other voice rather than waiting for good.
-    this.neural.onerror = () => (this.naturalDispatch = false);
+    const lost = () => {
+      this.naturalDispatch = false;
+      this.onNaturalLost?.();
+    };
+    this.neural.onerror = (error) => {
+      console.warn("Neural voice stopped:", error.message);
+      lost();
+    };
     const id = ++this.lastOrder;
     const asked = performance.now();
     this.neuralOrders.set(id, ({ ok }) => {
-      if (!ok) return;
+      if (!ok) return lost();
       this.neuralReady = true;
       console.info(`Neural voice loaded in ${((performance.now() - asked) / 1000).toFixed(1)} s`);
     });

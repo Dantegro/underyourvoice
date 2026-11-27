@@ -126,6 +126,5 @@ What the player did with things used to be only noise. Now the ghost answers, bu
 - **Handling them costs** (`handled` on the hold): each note on its own household's piano, and each throw of its ball, feeds the hold a little. Learning which it is costs something, and nothing says so.
 - Once per phrase or throw, only if they'd hear it (`REPLY_SOUND`, `ROLL_SOUND`), and never explained or rewarded. Taken when the moment comes, any time, since they're answers (`ANY_TIME` in `rhythm.ts`).
 - **What it throws gathers** (`TOWARD_PLACE`): once it has noticed them, half of what it throws goes toward the room where it happened, so over a visit things end up on that side. Found, not watched.
-- Needs playing: whether players ever find out the piano answers (it needs two notes, then leaving), and whether "before they get there" reads as an answer or a coincidence. Later: a thing each for the lodger and the nurse's households, which have none yet, so for them nothing ever answers.
+- Later: a thing each for the lodger and the nurse's households, which have none yet, so for them nothing ever answers.
 
-How it all feels needs playing: the weight of things, how loud easing a door should be, and whether kicking things is a nuisance.

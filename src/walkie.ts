@@ -475,6 +475,8 @@ export class Walkie {
   private doubts({ wantsProof }: Choice) {
     const { claim, hold, player } = this.world;
     const wavers = claim.level > WAVERS_ABOVE ? claim.level : 0;
+    // Nothing in their name left to doubt: a heart they couldn't steady earlier no longer counts against them.
+    if (claim.level <= 0) this.isUnsure = false;
     if (!wantsProof || (hold.stage < 2 && wavers === 0) || claim.level <= 0 || !this.world.isIndoors(player.position)) return false;
     return this.isUnsure || (this.now > this.sureUntil && Math.random() < Math.max(wavers, hold.stage < 2 ? 0 : CHALLENGE_CHANCE));
   }

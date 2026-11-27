@@ -303,11 +303,6 @@ const LURED = 2.5;
 /** Reused each frame it walks. */
 const TO_NEXT = new Vector3();
 
-/**
- * A ghost that lives in the house. It always has a real position and only acts on things near it.
- * `agitation` is how worked up it is. `pressure` is how much the player has been through lately: when it fills up,
- * the ghost goes quiet until it drains, so there are lulls between bursts of activity.
- */
 /** How often, after a sure sighting far off, it's still near for whoever goes to look; for how long; how close they have to come; and how much further on the step is. */
 const STILL_NEAR = 0.5;
 const STILL_NEAR_FOR = 14;
@@ -315,6 +310,11 @@ const COME_TO_LOOK = 2.2;
 const STEPS_ON = 2;
 const STILL_THERE = 3;
 
+/**
+ * A ghost that lives in the house. It always has a real position and only acts on things near it.
+ * `agitation` is how worked up it is. `pressure` is how much the player has been through lately: when it fills up,
+ * the ghost goes quiet until it drains, so there are lulls between bursts of activity.
+ */
 export class Ghost {
   readonly position = new Vector3();
   readonly favorite: Room;
@@ -412,6 +412,8 @@ export class Ghost {
   private inViewFor = 0;
   /** Where it was clearly seen standing, a moment ago. */
   private stoodAt: { at: Vector3; room: Room; until: number } | null = null;
+  /** Just past where it was seen, out of sight, while they've come to look: where `near` steps. */
+  nearStep: Vector3 | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
   /** Where it goes about its routine, chosen the first time. Undefined until then. */
@@ -1615,11 +1617,11 @@ export class Ghost {
     } else if (glimpse instanceof Afar) this.seenAt = glimpse.at.clone();
   }
 
-  /** They've come to where it was just seen: one step, from further on, out of sight. Only the once. */
+  /** They've come to where it was just seen: one step, from further on, out of sight (`near`). Only the once. */
   private updateStoodAt() {
     const was = this.stoodAt;
     if (!was) return;
-    const { player, clock, audio, reading } = this.world;
+    const { player, clock, reading } = this.world;
     // It really is still there, or it isn't heard.
     const hasMoved = Math.hypot(this.position.x - was.at.x, this.position.z - was.at.z) > STILL_THERE;
     if (clock.time > was.until || reading.isOn || reading.isDone || hasMoved) return void (this.stoodAt = null);
@@ -1632,7 +1634,9 @@ export class Ghost {
     step.x = Math.max(room.minX + 0.3, Math.min(room.maxX - 0.3, step.x));
     step.z = Math.max(room.minZ + 0.3, Math.min(room.maxZ - 0.3, step.z));
     if (player.canSee(step.add(new Vector3(0, 1.4, 0)))) return;
-    clock.after(0.3 + Math.random() * 0.6, () => audio.ghostStep(step));
+    this.nearStep = step;
+    this.tryTo("near");
+    this.nearStep = null;
   }
 
   noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name) {

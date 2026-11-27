@@ -10,9 +10,10 @@ export type Stage = 0 | 1 | 2 | 3;
 const REACHED_AT = [0, 0.22, 0.52, 0.85];
 /**
  * Lulls that have to have passed since the last stage before the next is taken, and then only as something builds. However fast
- * it's earned, each stage gets room to be felt, and the last, which lasts until they leave, waits longest.
+ * it's earned, each stage gets room to be felt. Two before the last held it back four or five minutes past being earned, and on a
+ * drowsy or short visit it often never came.
  */
-const LULLS_BEFORE = [0, 1, 1, 2];
+const LULLS_BEFORE = [0, 1, 1, 1];
 /** What adds to it. None of it is time alone. */
 const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
@@ -69,6 +70,8 @@ export class Hold {
   private shown = 0;
   /** How many lulls had ended when the stage was last reached. */
   private lullsAtStage = 0;
+  /** Every call has been caught. */
+  private isComplete = false;
 
   constructor(
     private world: World,
@@ -84,9 +87,11 @@ export class Hold {
     this.level = Math.min(1, this.level + ADDS[what] * amount * share * this.world.wakefulness);
   }
 
-  /** Everything it had to say has come out. */
+  /** Everything it had to say has come out. What's left comes with the next thing to build, without waiting out a lull. */
   complete() {
-    if (!this.isReleased && this.keptAt === null) this.level = 1;
+    if (this.isReleased || this.keptAt !== null) return;
+    this.level = 1;
+    this.isComplete = true;
   }
 
   /** For testing: goes to a stage and stays there, as if just reached. From null it goes on from where it is. */
@@ -131,7 +136,7 @@ export class Hold {
     const { stage } = this;
     if (stage === 3 || this.level < REACHED_AT[stage + 1]) return;
     const { rhythm } = this.ghost;
-    if (rhythm.isLull || rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1]) return;
+    if (rhythm.isLull || (!this.isComplete && rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1])) return;
     if (stage < 2) {
       this.stage = (stage + 1) as Stage;
       this.lullsAtStage = rhythm.lullsEnded;

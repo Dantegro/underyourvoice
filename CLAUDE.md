@@ -18,7 +18,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Test in Playwright's Chromium with a visible window (`headless: false`) first. Mouse capture, held keys and the graphics card are all real there.
 - Claude's preview pane is the fallback. It refuses mouse lock and can't hold a key, so use `localhost:5173/?nolock` there, and never make normal play depend on it.
 - 5173 is the main folder's server and may be in use. Run worktrees on another port.
-- Whether something is scary, feels right or sounds good is the user's call. Say what needs a person to play it.
+- Judge whether something is scary, feels right or sounds good yourself, from the code, a live run and reasoning, and decide. Never hand it back as "needs playing" or "for testers to say", in replies or in `notes/`.
 
 ## Gotchas
 

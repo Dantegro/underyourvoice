@@ -14,4 +14,3 @@ Small things that nothing points to, that hold together once somebody thinks abo
 - **Dust glints** as it turns (`dust.ts`). Orbs, out-of-focus discs close to the eye as on ghost photographs, were tried and taken out the same day: they're a camera's, and through the officer's own eyes they were only something always in the way.
 - **The edges close in** when frightened (`lens.ts`, natural and bodycam only): a little darker and a little nearer the middle with fear. Nothing moves, so it's no trouble for motion sickness.
 
-Needs playing: whether the edges closing in are noticed or too much, whether the breath is too strong or too blue, whether anyone sees the light on the title, and whether the dust is noticeable at all.

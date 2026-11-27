@@ -5,7 +5,7 @@
 How far the house has got hold of the player, so that a visit builds instead of carrying on the same. Four stages: it could all be explained, it has noticed them, it's working against them, it has them. Never shown, and a stage once reached is never lost.
 
 - **Moved by what they do, not by the clock**: what they notice, being where it happened, a frightened heart near it, keeping it from what it wants, doing as it says in dispatch's voice, catching its calls, taking back their own words, being found when it looks for them, and what earlier visits left standing. All three calls caught is all of it. Giving it what it wants takes up to a third off the first few, and what they do themselves counts in full.
-- **Each stage waits for its moment** (`LULLS_BEFORE` in `hold.ts`, 2026-11-27): however fast it's earned, a stage is only taken as something builds, never in a lull, and with a lull gone by since the last (two before the last stage). Played well and often, the last stage came too soon and the rest of the visit was all climax. Catching every call still brings the last stage on (`complete`), only now at the next build after that.
+- **Each stage waits for its moment** (`LULLS_BEFORE` in `hold.ts`, 2026-11-27): however fast it's earned, a stage is only taken as something builds, never in a lull, and with a lull gone by since the last. Played well and often, the last stage came too soon and the rest of the visit was all climax. Two lulls before the last stage was tried and dropped the same day: it held the climax back four or five minutes past being earned, and on a drowsy or short visit it often never came. Catching every call still brings the last stage on (`complete`) at the next build, without waiting out a lull. Simulated on these lengths, earned as fast as a good player earns it (all by 4.5 min), the last stage now comes at about 6 min (4.8 to 6.8), against 8 with two lulls; earned slowly, the lulls never hold it back.
 - **Each stage** changes what it's drawn to (`byStage` on the action), and how aware of them it is when seen (see How aware of them it is). Ordinary things get rarer as it goes on, and it only shows itself whole, speaks as dispatch or breaks in from the second. From the second, too, it may take one more step after they stop walking (`echo`). The colour drains and the dark closes in, too slowly to see.
 - **Getting used to it, and worn down** (`heart.ts`, 2026-11-27): the same sort of thing again counts for less, each time 0.8 of the last down to half (`USED_TO`, by the happening's kind), and one time of it is forgotten every minute and a half (`FORGETS`), so what hasn't happened in a while takes them by surprise again. Something new hits in full and the ghost's leaning to ways they've never had pays off in the heart too. Fright wears off 15% slower for each stage of the hold (`WEARS`): never used to the house itself. A curve that frightened less overall once they'd seen enough was turned down: calm is what the player's tools need (dispatch, the reading, the child), so it would have made the worst stage the easiest. Sightings, searches and what's done to them aren't by kind and stay in full.
 - **Dispatch's doubt**: from the third stage they may want to hear a heart before they listen in, check the file or look up a room, but only while something in the player's name doesn't add up (`claim.level` above nothing: a call left standing, a line from an earlier visit, the ghost answering for them). It was a flat 60% on every ask, which felt like a tax on the tools needed most; now catching every call earns their trust, and missing one costs it (2026-11-27). The player has to stand still, be calm, and not have the ghost near, or there are two. What a frightened player needs is never kept from them: company, power, help with the door.
@@ -26,7 +26,7 @@ Bots that walked about got two notes a minute and something to see every minute,
 - **Nothing was taken out.** What it has done lately it does less, and a way of showing itself they've never had, in any visit, comes sooner. So new ones added to `ACTIONS` turn up by themselves.
 - **Searches** come of it too: one is due some time after each stage is reached, with seven to fourteen seconds of nothing at all first. Going wrong at the reading brings one on at once, however many there have been.
 
-Bots now get about one shown note a minute, a sighting every two to three minutes from the first stage on, and one or two searches by the tenth. Needs playing: whether the lulls are too long.
+Bots now get about one shown note a minute, a sighting every two to three minutes from the first stage on, and one or two searches by the tenth.
 
 ## What it learns of them
 
@@ -81,8 +81,6 @@ On top of the habits above, three ways of going about the house, each only as fa
 - **Going to see** (`investigates`): at least three times, and half the times something was heard from another room, they went there within 15 s. Then for 12 s after they get there it's 2.5 times likelier to show itself (`LURED`): its sounds are bait.
 - Hiding was already learned (below).
 
-Needs playing: whether the aims can be told apart by doors and lamps alone, whether "out" is too steady a pressure for unaware ghosts, and how often a camp is worn down.
-
 ## When it looks for them
 
 It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most four times a visit (one more for each quarter of an hour they stay), it loses them and goes to find them (`search`). The extra ones come by the schedule too, silence first. It's the danger that comes of a moment, and the reason light isn't always a comfort.
@@ -103,8 +101,6 @@ Where: `src/search.ts`. How often, and how hard it is to hide, needs tuning by p
 ### Crouching
 
 C, pressed and not held: Ctrl with W closes the page. About half as fast as walking, and half as loud to a search. There's no running crouched (2026-11-26): the run key stands them up, and crouching stops a run. Walking and crouching were made 10% slower then, and running 20%, and walking 5% more after that. It's for being quiet and not for cover: hardly any furniture is high enough to come between them and it, and the body stays as tall, so nothing can be crawled under. It comes down to them when it finds them. Where they hide has its own height, and they come out as they went in. Coming around on the floor, they stand up.
-
-Needs playing: the speeds, and how quiet it is.
 
 ### Hiding
 

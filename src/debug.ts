@@ -1,5 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial } from "./babylon";
 import { caseNumber } from "./caseNumber";
+import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 
@@ -31,6 +32,8 @@ export class DebugOverlay {
     this.ghostMarker = marker(Color3.Green());
     this.childMarker = marker(Color3.Yellow());
     window.addEventListener("keydown", (e) => {
+      // A key they've put a control on is theirs.
+      if (controls.isTaken(e.code)) return;
       if (e.code === "KeyG" && !e.repeat) this.toggle();
       if (e.code === "KeyH" && !e.repeat) this.toggleDetails();
     });

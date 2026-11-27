@@ -19,7 +19,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -1537,6 +1537,22 @@ export const ACTIONS: Action[] = [
       for (let i = 0; i < steps; i++) clock.after(0.15 + i * 0.55, () => audio.ghostStep(at));
       const heard = note(g, "echo", "echo", ["I stopped walking. Something else stopped after me", "One more step, after I'd stopped", "Footsteps, just behind mine. They stopped late"], ["It stopped walking after me again"]);
       return { at, heard, sound: 1.4, jolt: 0.2, ending: { after: 0.4 + (steps - 1) * 0.55 } };
+    },
+  },
+  {
+    // Seen far off, and they go to where it stood: it's still there, a step further on, just out of sight. Only asked for by the ghost.
+    name: "near",
+    cost: 0.25,
+    cooldown: 30,
+    score: (g) => (g.nearStep && !g.rhythm.isHushed && !g.search ? 1 : 0),
+    run: (g) => {
+      const at = g.nearStep?.clone();
+      if (!at) return null;
+      const { audio, clock } = g.world;
+      const after = 0.3 + Math.random() * 0.6;
+      clock.after(after, () => audio.ghostStep(at));
+      const heard = note(g, "near", "near", ["Where I'd seen it, a step. Just past where I could see", "It hadn't gone. One step, just round from where it stood", "I went to where it was. Something moved, a step further on"], ["Still there again, just past where I could see"]);
+      return { at, heard, sound: 1.4, jolt: 0.3, ending: { after: after + 0.2 } };
     },
   },
   {

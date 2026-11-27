@@ -127,14 +127,14 @@ function place(world: World, door: Door, room: Room, ghost: Vector3, isClose: bo
   return null;
 }
 
+/** How far gathered it is before its fingers are on the door. */
+const HOLDS_ONCE = 0.8;
+
 /**
  * Standing in the dark behind a door left ajar, so that the gap frames a strip of it, or right behind the door with its fingers
  * on the edge. It doesn't move, and a long look doesn't end it: not being sure is what it's for. Light on it, or coming near,
  * and it isn't there, and as they come something may answer them: the door easing toward shut, or a board.
  */
-/** How far gathered it is before its fingers are on the door. */
-const HOLDS_ONCE = 0.8;
-
 export class Gap implements Glimpse {
   readonly kind = "gap";
   readonly room: Room;

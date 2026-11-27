@@ -55,7 +55,7 @@ export class CaseFile {
     const { child, leading, log, reading, walkie } = this.world;
     if (leading.isLeading) return "Somebody has hold of your coat. Walk them to the front door.";
     if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
-    if (walkie.hasToldEnd) return "Take something of theirs to the room it happened in, and ask dispatch there.";
+    if (walkie.hasToldEnd) return "Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back.";
     if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
     return "The Lane house. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
   }

@@ -688,7 +688,6 @@ export class Item implements Interactable {
   }
 }
 
-/** Draws something to carry around its own middle, all in one finish so it stays one mesh. */
 /** Metres above something resting within which furniture over it counts as low enough to hide it, and how far in it has to be. */
 const UNDER = 0.6;
 const REACHES_UNDER = 0.12;
@@ -696,6 +695,7 @@ const ON_FLOOR = 0.25;
 /** Metres a second the hand can really move what it carries. */
 const HAND_MOST = 2.5;
 
+/** Draws something to carry around its own middle, all in one finish so it stays one mesh. */
 export function drawCarried(world: World, name: string, finish: Finish, draw: (k: Kit, finish: Finish) => void) {
   const kit = new Kit(world.scene, world.house.finishes);
   draw(kit, finish);

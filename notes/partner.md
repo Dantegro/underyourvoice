@@ -35,4 +35,3 @@ Planned on 2026-11-27, nothing built yet. A second officer from the same car. Th
 - Whether the menu choice starts with them on.
 - How much quieter the house gets with them in the room.
 - A name and how they sound.
-- Needs playing: whether the yard at night with a light going round it is company or just a distraction, and whether coming in takes too long when frightened.

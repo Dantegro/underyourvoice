@@ -82,9 +82,20 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   let near: AbstractMesh[] = [];
   let nearAt = 0;
   let sawBefore = new Set(sight.seen);
+  // Picked up, its shadow is still where it lay until the map's drawn again without it.
+  let wasHeld: AbstractMesh | null = null;
   const hasMoved = (m: AbstractMesh) => m !== held() && drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
+    const hand = held();
+    if (hand !== wasHeld && map.isReadyForRendering()) {
+      const pickedUp = hand !== null;
+      wasHeld = hand;
+      if (pickedUp) {
+        for (const m of movable) drawn.set(m, m.getWorldMatrix().updateFlag);
+        return map.resetRefreshCounter();
+      }
+    }
     // Every frame for something moving close by, such as a door being opened: a shadow a few frames old falls across it, and flickers.
     const eye = scene.activeCamera?.globalPosition;
     const isWithin = (m: AbstractMesh, metres: number) => !!eye && Vector3.DistanceSquared(eye, m.getBoundingInfo().boundingSphere.centerWorld) < metres * metres;

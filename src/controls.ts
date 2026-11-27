@@ -80,6 +80,11 @@ export class Controls {
     return control === "throw" ? "Click" : printed(this.keys[control], this.layout);
   }
 
+  /** Some control is on this key. */
+  isTaken(code: string) {
+    return ALL.some((c) => this.keys[c] === code);
+  }
+
   isHeld(control: Control) {
     return this.held.has(control);
   }

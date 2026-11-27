@@ -295,12 +295,12 @@ export class Figure {
     );
   }
 
-  /** Puts its fingers around an edge, pointing along `across`. A sill or a lintel is `level`. */
   /** Its fingers come away from whatever they were holding. */
   letGo() {
     if (this.grip.isEnabled(false)) this.grip.setEnabled(false);
   }
 
+  /** Puts its fingers around an edge, pointing along `across`. A sill or a lintel is `level`. */
   holdEdge(at: Vector3, across: Vector3, level = false) {
     this.grip.position.copyFrom(at);
     this.grip.rotation.set(level ? Math.PI / 2 : 0, Math.atan2(-across.z, across.x), 0);

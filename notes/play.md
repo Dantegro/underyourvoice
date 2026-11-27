@@ -31,10 +31,6 @@ Everything that was heard was the ghost, so there was nothing to doubt. Now ther
 
 Left out on purpose: money and replacing gear (a light lost for good would be annoying), any fight that can be won, and people who are easily seen. No gun so far. One would have to cost more than it's worth.
 
-Needs playing: whether finding a heart under a sheet is tense, whether the hand on the sleeve looks right, how fast is too fast to turn, whether the child's easy enough to find, how often the ghost should come as them, and how the voice sounds.
-
-Needs playing: whether the reading frightens, whether the papers are fair and not too many, and how often being found should happen.
-
 ### Things to try
 
 Added on 2026-11-25: there was plenty to take in and little to try. Which of the two is still there had to be waited for. Now there are ways of putting it to the house, and none of them is proof.
@@ -50,8 +46,6 @@ Added on 2026-11-25: there was plenty to take in and little to try. Which of the
 
 Nothing found out in any of these ways establishes anything. It's for the reading.
 
-Needs playing: how soon `tend` gives its own away, how loud the tapes are, and whether carrying one thing is a nuisance.
-
 ## Letting go (2026-11-27)
 
 The point of a visit is to let the ghost go, by working out why it's still here and giving it what that needs. Leaving early still finishes the shift. Built in one go and not yet played.
@@ -65,8 +59,6 @@ The point of a visit is to let the ghost go, by working out why it's still here 
   - Said by dispatch once something's been learned (`canEnd`), kept in the case file goal, and hinted once ever on the radio key when it's first on offer (`let go` in `hints.ts`).
 - **Residual** (`residual.ts`): what happened, heard again from one spot in the room it happened in, the same way each time, every 2.5 to 4.5 minutes, whatever the ghost is doing. It's how what happened can be learned without papers. Noted when heard, and the second time as the same again.
 - **Kept**: the heart (the log, the child, the hand, `mistake` and the reading depend on it) and the voice (its calls hide pieces of the past). Heaven or hell is never said. The title stays until the voice stops being central.
-
-Needs playing: whether the three kinds can be told apart in one visit, whether the right act can be worked out before guessing, whether being told it's dead is frightening enough, and how often the replay should come.
 
 ## Witness notes are picky
 

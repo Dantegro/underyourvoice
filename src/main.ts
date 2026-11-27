@@ -566,10 +566,11 @@ async function resume() {
   }
 }
 
+if (noLock) canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
-  // Only the main button throws, and without the mouse captured, a press is the start of looking round.
+  // Only the main button throws. Without the mouse captured a left press is the start of looking round, so it's the right.
   if (playing && (noLock || document.pointerLockElement)) {
-    if (e.button === 0 && !noLock) player.throwHeld();
+    if (e.button === (noLock ? 2 : 0)) player.throwHeld();
   }
   else if (menu.isTitle) return;
   else if (noLock) setPlaying(true);
@@ -731,6 +732,8 @@ remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Numbe
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
 remember("dispatch-natural", (input) => (audio.naturalDispatch = (input as HTMLInputElement).checked));
+// Shown off when it fails, but kept on, so that it's tried again next time.
+audio.onNaturalLost = () => ((document.getElementById("dispatch-natural") as HTMLInputElement).checked = false);
 remember("music", (input) => (audio.score.volume = Number(input.value)));
 
 // Laptops often have a fast graphics card and a slow one, and the browser may pick the slow one whatever it's asked for.

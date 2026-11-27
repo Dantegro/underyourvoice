@@ -240,9 +240,9 @@ export class Pass implements Glimpse {
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
     figure.pose();
-    // As tall as it was placed for, or its face is behind the rail.
+    // As tall as it was placed for, or its face is behind the rail. Its build can vary instead.
     figure.stature = AT_WINDOW_STATURE;
-    figure.girth = AT_WINDOW_GIRTH;
+    figure.girth = AT_WINDOW_GIRTH * (0.94 + Math.random() * 0.12);
     figure.show({ tail: ALL, firm: FIRM });
   }
 

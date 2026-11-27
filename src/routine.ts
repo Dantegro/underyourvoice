@@ -46,6 +46,8 @@ const HELD = 0.5;
 const BODY_ROUND = 0.7;
 const LOOKS = 1.1;
 const NECK = 1.2;
+/** Reused each frame: just above its feet. */
+const FEET = new Vector3();
 
 /** Where it goes each time, chosen once a visit: to look out of a window, or to stand facing a wall. */
 export interface RoutinePlace {
@@ -201,10 +203,9 @@ export class Routine implements Glimpse {
         return true;
       }
     }
-    // Seen, and then not looked at: it isn't there.
-    // Out of sight, and not only off the middle of the view: it doesn't go while it's on screen.
-    const isOut = !looking && !this.world.player.canSee(this.head) && !this.world.player.canSee(this.at.add(new Vector3(0, 0.3, 0)));
-    this.away = this.seenFor > SEEN && isOut ? this.away + dt : 0;
+    // Seen, and then not looked at: it isn't there. Out of sight, and not only off the middle of the view: it doesn't go while it's on screen.
+    const isOut = this.seenFor > SEEN && !looking && !this.world.player.canSee(this.head) && !this.world.player.canSee(FEET.set(this.at.x, this.at.y + 0.3, this.at.z));
+    this.away = isOut ? this.away + dt : 0;
     if (this.away > LOOKED_AWAY) return this.finish();
     const { player } = this.world;
     const isNear = player.room === this.room || Math.hypot(player.position.x - this.at.x, player.position.z - this.at.z) < TOO_NEAR;

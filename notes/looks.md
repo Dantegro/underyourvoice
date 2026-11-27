@@ -36,8 +36,6 @@ The house used to be looked at more than touched: things were balls in a world o
 
 The ghost uses them: `rummage` opens or shuts one it's near, `water` sets a tap running, `play` is a few low notes on the piano and never a tune, and `ransack` leaves everything in a room open without a sound, for whoever comes back. That's at most twice a visit, from the second stage.
 
-How it all feels needs playing: the weight of things, how loud easing a door should be, and whether kicking things is a nuisance.
-
 ## What it's made to look like
 
 Beautiful first, and wrong second. Not realistic: shapes stay simple and a little large, the colours few, and the detail is in edges, wear and pattern. The same goes for what's held in front of the camera.
