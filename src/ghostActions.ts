@@ -5,8 +5,10 @@ import type { Stage } from "./hold";
 import type { Spot } from "./habits";
 import type { Room } from "./house";
 import { Lure } from "./lure";
+import type { Door } from "./door";
 import type { EntryKind } from "./notebook";
 import { isItsOwn, type Happening } from "./past";
+import { isInView, itsRooms } from "./aims";
 import type { Item } from "./props";
 import { scrawl } from "./scrawl";
 import { Scene } from "./signs";
@@ -17,7 +19,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -102,6 +104,87 @@ export function nearestWindow(g: Ghost) {
     .map((window) => ({ window, distance: Math.hypot(window.center.x - g.position.x, window.center.z - g.position.z) }))
     .filter(({ distance }) => distance < 3.5)
     .sort((a, b) => a.distance - b.distance)[0]?.window;
+}
+
+/** How far from it a door can be for it to use one for what it's after. */
+const DOOR_REACH = 6;
+type DoorWay = "open" | "ease" | "shut" | "slam";
+
+/** The door they're going for: in their room, a few steps ahead, as they walk at it. */
+function doorAhead(g: Ghost) {
+  const { player, doors } = g.world;
+  const distance = (at: Vector3) => Math.hypot(player.position.x - at.x, player.position.z - at.z);
+  return doors
+    .filter((d) => !d.isMoving && !d.isHeld && d.rooms.includes(player.room) && Math.hypot(g.position.x - d.center.x, g.position.z - d.center.z) < DOOR_REACH)
+    .filter((d) => distance(d.center) > 1.2 && distance(d.center) < 6 && player.isFacing(d.center, 0.8) && player.pace.length() > 0.4)
+    .sort((a, b) => distance(a.center) - distance(b.center))[0];
+}
+
+/**
+ * Which door, and how, for what it's after: shut in their face as they make for its rooms, slammed in front of them to hurt
+ * them or because they run everywhere, opened toward the way out and slammed behind them, eased open where they'll see it to
+ * be noticed, or shut on what they're watching from the spot they keep to. Null when what it's after has no door just now.
+ */
+function aimedDoor(g: Ghost): { door: Door; how: DoorWay } | null {
+  const { player, habits, heart, hold } = g.world;
+  const { name, insistence } = g.purpose;
+  const nasty = g.temperament.aggression > 0.5 || insistence > 0.4;
+  if (hold.stage === 0) return null;
+  const ahead = doorAhead(g);
+  if (ahead?.isOpen && habits.runs && heart.isRunning) return { door: ahead, how: nasty ? "slam" : "shut" };
+  const near = nearestDoor(g);
+  switch (name) {
+    case "hurt":
+      return ahead?.isOpen ? { door: ahead, how: "slam" } : null;
+    case "alone": {
+      const into = ahead?.isOpen && ahead.rooms.some((r) => r !== player.room && itsRooms(g).includes(r));
+      return into ? { door: ahead!, how: nasty ? "slam" : "shut" } : null;
+    }
+    case "out":
+      if (!near || !near.rooms.includes(player.room)) return null;
+      if (!near.isOpen) return { door: near, how: "open" };
+      // The one behind them.
+      return !player.isFacing(near.center, 0) && Math.hypot(player.position.x - near.center.x, player.position.z - near.center.z) < 4 ? { door: near, how: "slam" } : null;
+    case "noticed":
+      return near && !near.isOpen && player.isFacing(near.center, 0.6) && player.hasLineOfSight(near.center) ? { door: near, how: "ease" } : null;
+    case "dislodge":
+      return near?.isOpen && habits.camp && player.isFacing(near.center, 0.6) && player.hasLineOfSight(near.center) ? { door: near, how: insistence > 0.5 ? "slam" : "shut" } : null;
+    default:
+      return null;
+  }
+}
+
+/** Its lamp, on or off, for what it's after: its own rooms dark as they come in, theirs dark and the hall lit to show them out, or a lamp on to be noticed. */
+function aimedLamp(g: Ghost): "on" | "off" | null {
+  const { room, world } = g;
+  const { player, house, hold } = world;
+  if (room.dead || hold.stage === 0) return null;
+  switch (g.purpose.name) {
+    case "alone":
+      return room.lit && itsRooms(g).includes(room) && (player.room === room || isInView(g, room)) ? "off" : null;
+    case "out":
+      if (room.lit && room === player.room) return "off";
+      return !room.lit && room === house.rooms.hallway && player.room !== room ? "on" : null;
+    case "noticed":
+      return !room.lit && player.room !== room && isInView(g, room) ? "on" : null;
+    case "dislodge":
+      return room.lit && world.habits.camp && (player.room === room || isInView(g, room)) ? "off" : null;
+    default:
+      return null;
+  }
+}
+
+/** What it can do to move them from the spot they keep to, without being seen doing it. */
+function unsettling(g: Ghost) {
+  const { habits, player, windows } = g.world;
+  const camp = habits.camp;
+  if (!camp || g.purpose.name !== "dislodge" || g.bait || player.canSee(g.head)) return null;
+  // A lamp they're watching by, or sitting in.
+  if (g.room.lit && !g.room.dead && (g.room === player.room || isInView(g, g.room))) return { camp, way: "lamp" as const, window: null };
+  if (g.room !== player.room) return null;
+  // A window behind them, curtain drawn, for them to turn their back on the house to shut.
+  const window = windows.find((w) => w.spec.room === g.room && !w.isOpen && !w.isMoving && !player.isFacing(w.center, -0.2));
+  return { camp, way: window ? ("window" as const) : ("knock" as const), window: window ?? null };
 }
 
 /** Where a room's light would be noticed from where the player is: just inside the nearest open doorway. */
@@ -519,6 +602,7 @@ export const ACTIONS: Action[] = [
     cost: 0.25,
     cooldown: 20,
     score: (g) => {
+      if (aimedDoor(g)) return 2.4;
       const door = nearestDoor(g);
       if (!door) return 0;
       if (!g.world.player.canSee(door.center)) return 1.5;
@@ -526,13 +610,26 @@ export const ACTIONS: Action[] = [
       return door.isOpen && g.sinceShown < SHUT_OUT_WITHIN ? 2 : 0.5;
     },
     run: (g) => {
-      const door = nearestDoor(g);
+      const aimed = aimedDoor(g);
+      const door = aimed?.door ?? nearestDoor(g);
       if (!door) return null;
       const { name } = door.spec;
       const at = door.center;
       const ending = { done: () => !door.isMoving, after: 0.4 };
-      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation + (g.sinceShown < SHUT_OUT_WITHIN ? 0.25 : 0);
-      if (!door.isOpen) {
+      const nastiness = 0.5 * g.temperament.aggression + 0.5 * g.agitation + (g.sinceShown < SHUT_OUT_WITHIN ? 0.25 : 0) + 0.3 * g.purpose.insistence;
+      const how: DoorWay = aimed?.how ?? (!door.isOpen ? "open" : Math.random() > nastiness ? "shut" : "slam");
+      if (how === "ease") {
+        door.ease();
+        g.easedDoor = door;
+        return {
+          at,
+          seen: note(g, "creep", "creep seen", [`The ${name} was opening, very slowly`, `Watched the ${name} ease open. Just a crack`]),
+          heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
+          sound: 0.9,
+          ending: { done: () => !door.isMoving, after: 0.2 },
+        };
+      }
+      if (how === "open") {
         const strength = Math.min(1, between(0.1, 0.35) + nastiness * between(0.2, 0.8));
         door.fling(strength);
         return {
@@ -544,7 +641,7 @@ export const ACTIONS: Action[] = [
           ending,
         };
       }
-      if (Math.random() > nastiness) {
+      if (how === "shut") {
         door.shove(between(0.1, 0.8));
         return {
           at,
@@ -574,9 +671,10 @@ export const ACTIONS: Action[] = [
     cost: 0.2,
     cooldown: 25,
     // Not a lamp it has just made dead.
-    score: (g) => (g.room.dead ? 0 : g.room.lit ? 1.8 : 0.4),
+    score: (g) => (g.room.dead ? 0 : aimedLamp(g) ? 2.5 : g.room.lit ? 1.8 : 0.4),
     run: (g) => {
       const { room, world } = g;
+      const aimed = aimedLamp(g);
       // Anyone in the room notices; from outside you have to be looking in.
       // contains(…, 0): rooms overlap their neighbours by half a wall, so roomAt alone counts someone just outside as inside.
       const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
@@ -588,7 +686,7 @@ export const ACTIONS: Action[] = [
       }
       room.flicker.start(1.5);
       const since = world.clock.time;
-      if (Math.random() < 0.6) {
+      if (aimed === "off" || Math.random() < 0.6) {
         world.clock.after(1.5, () => {
           if (world.hasSwitched(room, since)) return;
           room.setLit(false);
@@ -1133,6 +1231,63 @@ export const ACTIONS: Action[] = [
         lasts: () => clock.time - since < 3 || !ball.isDone,
         ending: { done: () => ball.isDone, after: 0.4 },
       };
+    },
+  },
+  {
+    // They keep to one spot, where they feel safe. It takes that from them: the lamp they watch by goes, a window opens behind
+    // them, or something knocks at their back. And sometimes something's waiting when they come back (`usurp`).
+    name: "unsettle",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.2,
+    cooldown: 40,
+    score: (g) => (unsettling(g) ? 1 : 0),
+    run: (g) => {
+      const plan = unsettling(g);
+      if (!plan) return null;
+      const { room, world } = g;
+      const { player, clock, audio } = world;
+      if (plan.way === "lamp") {
+        const since = clock.time;
+        room.flicker.start(1.2);
+        clock.after(1.2, () => {
+          if (world.hasSwitched(room, since)) return;
+          room.setLit(false);
+          audio.click(room.light.position);
+        });
+        g.setBait(plan.camp, room);
+        const at = room.contains(player.position, 0) ? player.position.add(player.forward.scale(0.2)) : viewInto(g, room);
+        return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, jolt: 0.15, ending: { after: 1.6 } };
+      }
+      g.setBait(plan.camp, null);
+      if (plan.window) {
+        const { window } = plan;
+        if (window.curtain.isOpen) window.curtain.toggleSilently();
+        window.open();
+        window.openedByGhost = true;
+        trap = { window, until: clock.time + REMEMBERED };
+        return { at: window.center, heard: note(g, "unsettle", "unsettle window", ["A window opened behind me", "Heard a window slide open. Right behind me", "Something opened the window at my back"]), sound: 1.4, jolt: 0.3, ending: { done: () => !window.isMoving, after: 0.4 } };
+      }
+      const at = nearestWall(room, player.position.subtract(player.forward.scale(1)));
+      const count = Math.floor(between(2, 4));
+      for (let i = 0; i < count; i++) clock.after(i * 0.45, () => audio.knock(at));
+      return { at, heard: note(g, "unsettle", "unsettle knock", ["Something knocked behind me. Right behind me", "Knocking, on the wall at my back", "It knocked on the wall behind me"]), sound: 1.2, jolt: 0.35, sounding: () => true, ending: { after: count * 0.45 } };
+    },
+  },
+  {
+    // Come back to the spot they kept to, after it moved them off it, and someone's standing in it: where they stood, facing
+    // the way they faced. Or in the doorway they come back through.
+    name: "usurp",
+    byStage: NOTICING,
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.4,
+    cooldown: 30,
+    score: (g) => (g.planUsurp() ? 1 : 0),
+    run: (g) => {
+      g.usurp(); // noted if and when the player sees it
+      return null;
     },
   },
   {

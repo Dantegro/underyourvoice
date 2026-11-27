@@ -54,7 +54,9 @@ The aim is that it's hard to tell what's there. Its first two bodies were modele
 - **Worse after a shadow** (`WORSE_AFTER_SHADOW`, 2026-11-26): when all there was to see was its shadow, and something is building or at its peak, anything but another shadow may follow after 6 to 16 seconds, and a quarter of the time after 1 to 4. A shadow on the kitchen wall and the ghost on them a second later was far worse than the ghost alone: the lesser sight warns of the greater. Two alike in a row still wait the whole while, in a lull too, and since most shadows come to nothing, they can't be learned as a warning.
 - Peeks, shadows and these are taken when the moment comes (`opportune` on the action), since they depend on where the player happens to be looking. The two at a window it left open and the one far off are always weighed (`fleeting`), since the moment lasts a few seconds and the usual draw of two would mostly miss it.
 
-Where: `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/afar.ts`, `src/gap.ts`, `src/farEnd.ts`, `src/shade.ts`, `src/routine.ts` and `Ghost.planAppearance`.
+- **In their place** (`usurp`, `inTheirPlace.ts`, 2026-11-27): after it has moved them off a spot they keep to, sometimes somebody's standing in it when they turn back to it: where they stood, facing the way they faced, its back to what they had their back to. Or in the doorway they come back through, facing them. Put there unseen, 2.5 to 10 m from them, and gone after a look of about half a second, at 2 m, or after 12 s. It's been waited for, so it doesn't wait the usual while since the last sighting (two seconds at least). When, in escalation.md.
+
+Where: `src/inTheirPlace.ts`, `src/figure.ts`, `src/glimpse.ts`, `src/emerge.ts`, `src/atWindow.ts`, `src/guise.ts`, `src/loom.ts`, `src/afar.ts`, `src/gap.ts`, `src/farEnd.ts`, `src/shade.ts`, `src/routine.ts` and `Ghost.planAppearance`.
 
 ## How aware of them it is (2026-11-26)
 

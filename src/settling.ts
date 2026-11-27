@@ -19,12 +19,20 @@ const TICK_GAP = [0.5, 2.4];
 /** Wind enough to shake a pane loose in its frame, and how often it's that when it is. */
 const GUSTY = 0.45;
 const RATTLES = 0.4;
+/**
+ * A lamp failing by itself, so that one going is not always the ghost: seconds between, how long it stutters, how often it goes
+ * out after, and only one they could see.
+ */
+const LAMP_GAP = [140, 300];
+const LAMP_STUTTERS = [0.5, 1.4];
+const LAMP_DIES = 0.3;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** What an old house does on its own, so that not every sound is the ghost's. */
 export class Settling {
   private next = between(GAP);
+  private nextLamp = between(LAMP_GAP);
 
   constructor(
     private world: World,
@@ -34,6 +42,11 @@ export class Settling {
   update(dt: number) {
     const { house, player, reading } = this.world;
     if (player.enteredAt === null || this.ghost.rhythm.isHushed || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
+    this.nextLamp -= dt;
+    if (this.nextLamp <= 0) {
+      this.nextLamp = between(LAMP_GAP);
+      this.failLamp();
+    }
     this.next -= dt;
     if (this.next > 0) return;
     this.next = between(GAP);
@@ -44,6 +57,27 @@ export class Settling {
     const { at, text } = this.settle(room);
     if (Math.random() > NOTED || !this.world.canHear(at, 0.8, false)) return;
     this.world.notebook.addOnceOver({ text, kind: "settle", room: room.name, weight: 0.6 }, { after: 0.9 });
+  }
+
+  /** A lamp they can see stutters, and now and then goes out, as old wiring does. Noted in the words of when it isn't by itself. */
+  private failLamp() {
+    const { player, house, clock, audio, notebook } = this.world;
+    const beside = (r: Room) => r === player.room || house.links.some((l) => l.rooms.includes(r) && l.rooms.includes(player.room) && player.isFacing(l.point, 0.5));
+    const lamps = this.world.rooms.filter((r) => r.lit && !r.dead && r.flicker.level === 1 && beside(r));
+    if (lamps.length === 0) return;
+    const room = lamps[Math.floor(Math.random() * lamps.length)];
+    const stutter = between(LAMP_STUTTERS);
+    const since = clock.time;
+    room.flicker.start(stutter);
+    if (Math.random() < LAMP_DIES) {
+      clock.after(stutter, () => {
+        if (this.world.hasSwitched(room, since)) return;
+        room.setLit(false);
+        audio.click(room.light.position);
+      });
+    }
+    const text = vary("note light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`]);
+    notebook.addOnceOver({ text, kind: "lights", room: room.name, weight: 1 }, { after: stutter + 0.3 });
   }
 
   private settle(room: Room) {

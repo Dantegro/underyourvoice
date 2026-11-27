@@ -16,6 +16,8 @@ export interface Spot {
   seconds: number;
   /** The ghost has stood there since. */
   taken: boolean;
+  /** Times they've come back to it to stand again. */
+  returns: number;
 }
 
 /** How near it has to be to notice what they do, in metres. */
@@ -37,6 +39,21 @@ const KEEPS_RETURNING = 3;
 const STOOD = 8;
 const SAME_SPOT = 1;
 const DRAWN = 1.5;
+/**
+ * Keeping to one spot, as somewhere that feels safe: seconds stood there in all once they've come back to it, or in one go.
+ * It's the third or so time it stops feeling safe, not the first.
+ */
+const CAMPS = 25;
+const CAMPS_AT_ONCE = 45;
+/** Seconds of running, and the share of their moving about, that make them somebody who runs. */
+const RUNS_FOR = 15;
+const RUNS_SHARE = 0.3;
+/** Seconds after something's heard elsewhere that going there counts as going to see, how many times make a habit, and the share. */
+const GOES_TO_SEE_WITHIN = 15;
+const GOES_TO_SEE = 3;
+const GOES_TO_SEE_SHARE = 0.5;
+/** Seconds after they get there that it's worth being there. */
+const LURED_FOR = 12;
 /** Curtains drawn, or windows shut, before it's a habit. */
 const KEPT_SHUT = 2;
 /** Things thrown before it's a habit. */
@@ -62,7 +79,16 @@ export class Habits {
   private since = 0;
   private counted = false;
   private spot: Spot | null = null;
+  private lastSpot: Spot | null = null;
   private curtains: Kept<Curtain> = { open: new Map(), shut: 0 };
+  private running = 0;
+  private moving = 0;
+  /** Where it was heard from lately, and how often they went to see. */
+  private heard: { room: Room; time: number }[] = [];
+  private wentToSee = 0;
+  private couldHaveGone = 0;
+  /** They've just come to where it was heard, and until when it's worth being there. */
+  luredTo: { room: Room; until: number } | null = null;
   private windows: Kept<HouseWindow> = { open: new Map(), shut: 0 };
   private throws = 0;
   /** How they take being seen: ignored it comes bolder, up to 1, and stared down it keeps off, down to -1. */
@@ -84,7 +110,18 @@ export class Habits {
       return;
     }
     const { room } = player;
+    if (this.isNoticed && player.pace.length() > 0.5) {
+      this.moving += dt;
+      if (heart.isRunning) this.running += dt;
+    }
     if (room !== this.room) {
+      // Going to see what that was.
+      const went = this.heard.find((h) => h.room === room && clock.time - h.time < GOES_TO_SEE_WITHIN);
+      if (went) {
+        this.wentToSee++;
+        this.heard = this.heard.filter((h) => h !== went);
+        this.luredTo = { room, until: clock.time + LURED_FOR };
+      }
       const before = this.room;
       const door = doors.find((d) => before && d.rooms.includes(before) && d.rooms.includes(room));
       if (door) {
@@ -177,6 +214,31 @@ export class Habits {
     return times >= SAME_LAMP || (times > 0 && this.lit.size >= MANY_LAMPS);
   }
 
+  /** Where they're keeping to just now, if it's somewhere they keep to. */
+  get camp() {
+    const { spot } = this;
+    if (!spot || spot.taken) return null;
+    return (spot.returns > 0 && spot.seconds >= CAMPS) || spot.seconds >= CAMPS_AT_ONCE ? spot : null;
+  }
+
+  /** They run about the house. */
+  get runs() {
+    return this.running >= RUNS_FOR && this.running / Math.max(1, this.moving) >= RUNS_SHARE;
+  }
+
+  /** They go to see what every sound was. */
+  get investigates() {
+    return this.wentToSee >= GOES_TO_SEE && this.wentToSee / Math.max(1, this.couldHaveGone) >= GOES_TO_SEE_SHARE;
+  }
+
+  /** Something of its was heard from another room. */
+  heardFrom(room: Room) {
+    const { player, clock } = this.world;
+    if (!this.isNoticed || room === player.room) return;
+    this.couldHaveGone++;
+    this.heard = [...this.heard.filter((h) => clock.time - h.time < GOES_TO_SEE_WITHIN && h.room !== room), { room, time: clock.time }];
+  }
+
   /** The room they keep going back to, if there's one. */
   get haunt() {
     const often = [...this.visits].filter(([r, n]) => n >= KEEPS_RETURNING && !PASSAGES.includes(r.name)).sort((a, b) => b[1] - a[1]);
@@ -207,6 +269,9 @@ export class Habits {
       this.drawsCurtains && "draws curtains",
       this.shutsWindows && "shuts windows",
       this.throwsThings && "throws things",
+      this.camp && `camps in the ${this.camp.room.name}`,
+      this.runs && "runs",
+      this.investigates && "goes to see",
       hidden.length > 0 && `hides ${hidden.join(", ")}`,
       stood.length > 0 && `stands in the ${[...new Set(stood)].join(", ")}`,
     ]
@@ -256,8 +321,12 @@ export class Habits {
     const { x, z } = player.position;
     const here = (s: Spot) => s.room === room && Math.hypot(s.at.x - x, s.at.z - z) < SAME_SPOT;
     if (!this.spot || !here(this.spot)) {
-      this.spot = this.spots.find(here) ?? { room, at: new Vector3(x, 0, z), heading: 0, seconds: 0, taken: false };
+      const again = this.spots.find(here);
+      // Back after standing somewhere else.
+      if (again && again !== this.lastSpot) again.returns++;
+      this.spot = again ?? { room, at: new Vector3(x, 0, z), heading: 0, seconds: 0, taken: false, returns: 0 };
       if (!this.spots.includes(this.spot)) this.spots.push(this.spot);
+      this.lastSpot = this.spot;
     }
     this.spot.seconds += dt;
     this.spot.heading = Math.atan2(player.forward.x, player.forward.z);

@@ -84,6 +84,8 @@ Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
   - Not furniture: what's in the way would have to move too.
 - A slammed door or a hard throw of something heavy also sets lamps swinging, whoever did it. A bouncing ball did, every bounce, and the shadows under the lamp kept moving. The swing outside is only there in fog, the one weather with too little wind to move it (2026-11-26): the wind kept the moon's shadows of the whole house being drawn again. There, the player can set it going by walking into it, and the ghost can from the study. Nothing but the ghost ever moves the rocking chair.
 
+- **Lamps fail by themselves** (`Settling.failLamp`, 2026-11-27): every two to five minutes one they can see stutters, and three times in ten goes out, noted in the same words as when it's the ghost. So a lamp going is never sure to be it. Which doors and lamps it uses, and how, for what it's after, is in escalation.md.
+
 ## Weather
 
 Rolled for each visit: clear, fog, rain or storm, swelling and slackening as it goes on. Rain and wind are only a little louder than a clear night, because louder was wearing. Only the world's: thunder and rain cover sounds like any other noise, and nothing about it depends on the ghost. Lightning is the moon's light turned up, so it comes in at the windows with the same shadows, and shows whatever's outside. House noises with no cause were left out, so that every sound indoors was the ghost's or the player's. Since there may be nobody in the house, there are a few (`settling.ts`).

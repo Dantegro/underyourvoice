@@ -89,7 +89,7 @@ export interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed";
+  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed" | "spot";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;

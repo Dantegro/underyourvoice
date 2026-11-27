@@ -477,6 +477,8 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   loom: ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
   afar: ["Caller kept seeing somebody at the other end of the house. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."],
   gap: ["Caller said never to leave a door half open in that house. Shut, or all the way.", "Somebody wrote that they kept looking at the gap in a door. They couldn't say what at."],
+  unsettle: ["Somebody who sat up in there all night wrote that it doesn't like you settling. Anywhere.", "A caller said the lamp they sat by kept going. Only that one."],
+  usurp: ["One caller says she went to fix a lamp, and when she turned round someone was in her chair.", "Says here: don't keep to one spot in there. Doesn't say why."],
   reply: ["The piano was the old couple's. Too heavy to move, so it stayed when they went.", "Inventory has a piano. The old couple's. Says they played it every night."],
   roll: ["There's a ball on the inventory. The kid's. Nobody's thrown it out.", "The family with the kid left a ball. Somebody keeps finding it in the middle of the floor."],
   end: ["Says here batteries don't last in that house. Says they saw someone down the hall every time one went.", "A caller's flashlight kept going in the hallway. Wrote that they stopped looking down it when it did."],
@@ -549,7 +551,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {

@@ -51,6 +51,33 @@ Something the player does the same way every time, it turns against them. It's t
 
 Where: `src/habits.ts`, `lasts` on an omen.
 
+## What it is after (2026-11-27)
+
+Its mood used to say only how it did things. Now, from the first stage, it has an aim (`aims.ts`, `Purpose`): what it wants of them just now. The aim says what for (which door, which lamp, where it goes), and the mood how hard. It's a request, and what they do answers it.
+
+| Aim | Comes of | Doors | Lamps |
+| --- | --- | --- | --- |
+| `alone` in its rooms (its favourite and where it happened) | shy, fire, drowned, shut away | shut in their face as they make for one of its rooms, slammed once it insists | its room goes dark as they come in or look in |
+| `out` | hostile, killed; never for "left", which wants them to stay | theirs opened, and the one behind them slammed | theirs off, the hall's on |
+| `noticed` | playful, vanished, left | eased open where they're looking | a dark room they can see into comes on |
+| `dislodge` them from a spot they keep to | camping, always first | a door they watch through is shut | a lamp they watch by goes (`unsettle`) |
+| `hurt` | worked up past 0.55, aggressive, from the second stage | slammed in front of them as they reach it | |
+
+- **Chosen** by what happened and the temperament (`BY_PAST`, `BY_TEMPERAMENT`), thought over every 50 to 110 s, at once when they start camping somewhere new, and now and then when it's worked up enough to want to hurt them. It leans on the actions that serve it (`leans`) and goes where they're served (`draws`).
+- **Going against it** (in its rooms, a minute with nothing noticed, still camping, away from the hall) works it up, and it insists more and more (`insistence`): its leans and draws grow, and doors are slammed rather than shut. **Doing as it wants** after it had to insist settles it (`SETTLES`). Nothing says which aim it has: the doors and lamps do.
+- Doors used for an aim can be up to 6 m from it (`DOOR_REACH`), against 3.5 m otherwise, since it means it.
+
+### What it makes of how they go about
+
+On top of the habits above, three ways of going about the house, each only as far as it was near enough to notice (`habits.ts`):
+
+- **Camping** (`camp`): back at a spot they stood at before, 25 s in all, or 45 s at once. It wants them off it (`dislodge`): the lamp they watch by flickers and goes, a window behind them opens with its curtain drawn (so it's heard, and shutting it means turning their back on the house), or something knocks on the wall at their back (`unsettle`). Then, as they come back, by chance (`BAIT_WAYS`): nothing (30%); somebody standing in their spot, facing the way they faced (`usurp`, see sightings.md); somebody in the doorway they come back through; or, if it was the lamp, a breath right behind them as they switch it back on. It waits up to 75 s. Once it has stood in a spot, that spot isn't a camp any more. Lamps also fail by themselves (`Settling.failLamp`), so going back to the switch is never sure to be a trap. Meant to wear a safe spot down by the third time, not forbid it.
+- **Running** (`runs`): 15 s of running, and 30% of their moving about. A door they're running for may be shut or slammed in front of them, whatever its aim.
+- **Going to see** (`investigates`): at least three times, and half the times something was heard from another room, they went there within 15 s. Then for 12 s after they get there it's 2.5 times likelier to show itself (`LURED`): its sounds are bait.
+- Hiding was already learned (below).
+
+Needs playing: whether the aims can be told apart by doors and lamps alone, whether "out" is too steady a pressure for hostile ghosts, and how often a camp is worn down.
+
 ## When it looks for them
 
 It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most four times a visit (one more for each quarter of an hour they stay), it loses them and goes to find them (`search`). The extra ones come by the schedule too, silence first. It's the danger that comes of a moment, and the reason light isn't always a comfort.
