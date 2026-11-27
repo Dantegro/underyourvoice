@@ -48,6 +48,8 @@ const WATCHED = 1.2;
 /** Each time the same sort of thing happens again it counts this much less, down to the least share of it. Something new counts in full. */
 const USED_TO = 0.8;
 const LEAST_USED_TO = 0.5;
+/** Seconds for one time of it to be forgotten, so that what hasn't happened in a while takes them by surprise again. */
+const FORGETS = 90;
 /** How much slower fright wears off for each stage the house has hold of them. Never getting used to the place itself. */
 const WEARS = 0.15;
 
@@ -111,7 +113,7 @@ export class Heart {
   private speed = 0;
   private nextBeat = 0;
   /** How many times each sort of thing has startled them. */
-  private readonly startledBy = new Map<string, number>();
+  private readonly startledBy = new Map<string, { times: number; at: number }>();
 
   constructor(private world: World) {}
 
@@ -186,8 +188,10 @@ export class Heart {
     const isHere = watched || this.world.roomAt(at) === player.room || player.hasLineOfSight(at);
     const near = Math.max(0, 1 - distance / JUMPS_WITHIN) * (isHere ? 1 : THROUGH_WALL);
     const carried = isHere ? 1 : 1 - LESS_FAR_OFF * Math.min(1, distance / FAR_OFF);
-    const times = kind ? (this.startledBy.get(kind) ?? 0) : 0;
-    if (kind) this.startledBy.set(kind, times + 1);
+    const now = this.world.clock.time;
+    const last = kind ? this.startledBy.get(kind) : undefined;
+    const times = last ? Math.max(0, last.times - (now - last.at) / FORGETS) : 0;
+    if (kind) this.startledBy.set(kind, { times: times + 1, at: now });
     const usedTo = Math.max(LEAST_USED_TO, USED_TO ** times);
     this.frighten((amount * carried + jolt * near) * (watched ? WATCHED : 1) * usedTo);
   }
