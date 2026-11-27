@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
+import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer } from "./babylon";
 import type { Obstacle } from "./body";
 import type { DoorSpec, Room } from "./house";
 import { Kit } from "./kit";
@@ -10,8 +10,8 @@ const SLAM_SPEED = 14;
 const EASE_SPEED = 0.13;
 /** How far a slam sets the lamps on either side of it swinging. */
 const SHAKES_LAMPS = 0.16;
-/** Pushed open by hand, slowly. */
-const PEEK_SPEED = 0.462;
+/** Pushed open by hand, slowly, and quietly enough that the ghost doesn't hear it as it would a door opened or shut. */
+const PEEK_SPEED = 0.578;
 const PEEKING_HEARD = 0.07;
 const PEEK_CREAKS = 1.5;
 /** A swing gathers speed over this many radians and gives it up over these, down to this share of it. A slam only gathers. */
@@ -79,6 +79,9 @@ export class Door implements Interactable {
   private blockedFor = 0;
   /** They've been easing it open, and may go on. */
   private isPeeked = false;
+  /** Something's at the handle, the ghost or a draught, and they're leaning on it. */
+  private triedUntil = 0;
+  private bracedUntil = 0;
 
   constructor(
     protected world: World,
@@ -101,6 +104,16 @@ export class Door implements Interactable {
     this.mesh = MeshBuilder.CreateBox("door", { width: 0.05, height: 2.1, depth: 1 }, scene);
     this.mesh.parent = this.hinge;
     this.mesh.position.set(0, 1.05, 0.5);
+    // Metres across each face, with the grain along its longer side, as `Kit` maps wood.
+    const size = [0.05, 2.1, 1];
+    const positions = this.mesh.getVerticesData(VertexBuffer.PositionKind)!;
+    const normals = this.mesh.getVerticesData(VertexBuffer.NormalKind)!;
+    const uvs: number[] = [];
+    for (let i = 0; i < positions.length; i += 3) {
+      const [a, b] = [0, 1, 2].filter((axis) => Math.abs(normals[i + axis]) < 0.5).sort((p, q) => size[q] - size[p]);
+      uvs.push(positions[i + a], positions[i + b]);
+    }
+    this.mesh.setVerticesData(VertexBuffer.UVKind, uvs);
     this.mesh.material = mat;
     this.mesh.receiveShadows = true;
     this.mesh.checkCollisions = true;
@@ -201,8 +214,29 @@ export class Door implements Interactable {
 
   /** What holding the key does. */
   get holdLabel() {
+    if (this.isTried) return "Hold it shut";
     if (this.isPeeked && this.isOpen && !this.isWide) return "Further";
-    return this.isHalfOpen ? "Shut" : "Slowly";
+    return this.isHalfOpen ? "Shut quietly" : "Quietly";
+  }
+
+  /** Shut, with something at its handle just now. */
+  get isTried() {
+    return !this.isOpen && this.world.clock.time < this.triedUntil;
+  }
+
+  /** The handle's tried, for this long. */
+  tryHandle(seconds: number) {
+    this.triedUntil = Math.max(this.triedUntil, this.world.clock.time + seconds);
+    this.world.audio.rattle(this.center);
+  }
+
+  /** Every frame they lean on it. */
+  brace() {
+    this.bracedUntil = this.world.clock.time + 0.2;
+  }
+
+  get isBraced() {
+    return !this.isOpen && this.world.clock.time < this.bracedUntil;
   }
 
   /** Running while closing a door slams it, even one already swinging shut. */

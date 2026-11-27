@@ -1,7 +1,6 @@
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
 import { shuffled, vary } from "./vary";
-import { hideawaysIn } from "./hideaway";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const between = (min: number, max: number) => Math.round(min + Math.random() * (max - min));
@@ -51,15 +50,17 @@ interface Home {
   /** Who lived there, after "it was". */
   people: string;
   victim: string;
+  /** Who did it, if it was done: the one that stays out of spite. */
+  culprit: string;
   /** As it's put on file. */
   listed: string;
 }
 
 const HOMES: Record<Household, Home> = {
-  family: { people: "a couple and their child", victim: "the child", listed: "a family with one kid" },
-  elderly: { people: "an old couple", victim: "the old man", listed: "an old couple" },
-  lodger: { people: "a landlord and one lodger", victim: "the lodger", listed: "a landlord and a lodger" },
-  nurse: { people: "a patient and a live-in nurse", victim: "the patient", listed: "somebody sick, and a live-in nurse" },
+  family: { people: "a couple and their child", victim: "the child", culprit: "the father", listed: "a family with one kid" },
+  elderly: { people: "an old couple", victim: "the old man", culprit: "his wife", listed: "an old couple" },
+  lodger: { people: "a landlord and one lodger", victim: "the lodger", culprit: "the landlord", listed: "a landlord and a lodger" },
+  nurse: { people: "a patient and a live-in nurse", victim: "the patient", culprit: "the nurse", listed: "somebody sick, and a live-in nurse" },
 };
 
 /**
@@ -73,6 +74,7 @@ export const isItsOwn = (past: Past, thing: keyof typeof OWNS) => past.household
 export const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
 
 export const VICTIMS = Object.fromEntries(Object.entries(HOMES).map(([h, { victim }]) => [h, victim])) as Record<Household, string>;
+export const CULPRITS = Object.fromEntries(Object.entries(HOMES).map(([h, { culprit }]) => [h, culprit])) as Record<Household, string>;
 
 interface Account {
   /** How well it explains each haunting. */
@@ -84,32 +86,32 @@ interface Account {
 
 const ACCOUNTS: Record<Happening, Account> = {
   fire: {
-    suits: { unaware: 2, grieving: 1.2, unfound: 1.2 },
+    suits: { unaware: 2, grieving: 1.2, spiteful: 0.8 },
     filed: ["a fire that put itself out", "somebody burned, and nothing else was"],
     truth: (v, place) => `${cap(v)} died in a fire in the ${place}.`,
   },
   drowned: {
-    suits: { grieving: 2, unaware: 1.5 },
+    suits: { grieving: 2, unaware: 1.5, spiteful: 1 },
     filed: ["a drowning, with the water off", "somebody drowned, in a dry room"],
     truth: (v, place) => `${cap(v)} drowned in the ${place}. There was no water in it.`,
   },
   "shut away": {
-    suits: { unfinished: 2, grieving: 1.3, unfound: 1.4 },
+    suits: { unfinished: 2, grieving: 1.3, spiteful: 2.5 },
     filed: ["somebody kept locked in, a long time", "bolts, on the outside of a door"],
     truth: (v, place) => `${cap(v)} was shut in the ${place}, and left there.`,
   },
   vanished: {
-    suits: { unfinished: 2, unaware: 1.3, unfound: 3 },
+    suits: { unfinished: 2, unaware: 1.3, spiteful: 0.8 },
     filed: ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
     truth: (v, place) => `${cap(v)} went into the ${place} and was never seen again.`,
   },
   killed: {
-    suits: { grieving: 2.5, unfinished: 1.3 },
+    suits: { grieving: 2.5, unfinished: 1.3, spiteful: 2.5 },
     filed: ["a killing, nobody charged", "a fall, that somebody's crossed out"],
     truth: (v, place) => `${cap(v)} was killed in the ${place}.`,
   },
   left: {
-    suits: { unaware: 1.5, unfinished: 1.2 },
+    suits: { unaware: 1.5, unfinished: 1.2, spiteful: 0.05 },
     filed: ["a household that walked out overnight", "supper left on the table, and everybody gone"],
     truth: (_, place) => `Something in the ${place} drove them out in one night.`,
   },
@@ -164,12 +166,9 @@ export function rollPast(ghost: Ghost): Past {
   const homes = shuffled(Object.keys(HOMES) as Household[]).slice(0, 3).map((household, i) => ({ household, year: (gone += i ? between(YEARS_LATER[0], YEARS_LATER[1]) : 0) }));
   const [mine, theirs, third] = shuffled(homes);
 
-  // Never found, it happened where there's somewhere to hide.
-  const canBe = (room: Room) => haunting.name !== "unfound" || hideawaysIn(world, room).length > 0;
-  const close = closeTo(ghost).filter(canBe);
+  const close = closeTo(ghost);
   // A favorite with nothing close by but passages has only itself.
-  const anywhere = world.rooms.filter((r) => !PASSAGES.includes(r.name) && canBe(r));
-  const place = canBe(favorite) && (Math.random() < SAME_PLACE || close.length === 0) ? favorite : close.length > 0 ? pick(close) : pick(anywhere);
+  const place = Math.random() < SAME_PLACE || close.length === 0 ? favorite : pick(close);
   const elsewhere = close.filter((r) => r !== place);
   const otherPlace = place !== favorite && Math.random() < OTHER_THERE ? favorite : pick(elsewhere.length > 0 ? elsewhere : world.rooms.filter((r) => r !== place && !PASSAGES.includes(r.name)));
   const other: Event = { ...theirs, happening: pick(ANY.filter((h) => h !== happening)), place: otherPlace };

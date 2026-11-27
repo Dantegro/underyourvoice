@@ -133,6 +133,11 @@ export class HouseWindow implements Interactable {
     return this.travel !== this.target;
   }
 
+  /** How far up the lower sash is at the moment, in metres. */
+  get lift() {
+    return this.travel;
+  }
+
   /** How far up it is at the moment, as a share of all the way. */
   get gap() {
     return this.travel / this.openHeight;
@@ -186,7 +191,8 @@ export class HouseWindow implements Interactable {
 
   close() {
     this.slide(0, SLIDE_SPEED);
-    this.world.audio.slide(this.center);
+    // Not if what's lying in the way won't let it move at all.
+    if (this.propped() < this.travel) this.world.audio.slide(this.center);
   }
 
   slam() {
@@ -203,22 +209,27 @@ export class HouseWindow implements Interactable {
     const step = this.speed * eased * dt;
     this.travel = Math.abs(toGo) <= step ? this.target : this.travel + Math.sign(toGo) * step;
     this.lower.position.y = this.restY + this.travel;
-    if (this.isMoving || this.isOpen) return;
+    if (this.isMoving) return;
+    // Come down onto what's propping it: it's heard as it stops, and stays open.
+    if (this.isOpen) {
+      if (this.target < this.slidFrom) this.speed === SLAM_SPEED ? this.world.audio.sashSlam(this.center) : this.world.audio.sashShut(this.center);
+      return;
+    }
     if (this.speed === SLAM_SPEED) this.world.audio.sashSlam(this.center);
     else this.world.audio.sashShut(this.center);
     this.stopWind();
     this.stopWind = () => {};
   }
 
-  /** How high the sash has to stay for what's lying in the opening. */
+  /** How high the sash has to stay for what's lying in the opening: its own box, under the sash and not just near it. */
   private propped() {
     const { minimumWorld: min, maximumWorld: max } = this.mesh.getBoundingInfo().boundingBox;
     let most = 0;
     for (const item of this.world.items) {
-      const { x, y, z } = item.mesh.position;
-      const r = item.reach;
-      if (!item.isLying || x < min.x - r || x > max.x + r || z < min.z - r || z > max.z + r || y - r > this.spec.sill + this.travel) continue;
-      most = Math.max(most, Math.min(this.openHeight, y + r - this.spec.sill));
+      if (!item.isLying) continue;
+      const { minimumWorld: low, maximumWorld: high } = item.mesh.getBoundingInfo().boundingBox;
+      if (high.x < min.x || low.x > max.x || high.z < min.z || low.z > max.z || low.y > this.spec.sill + this.travel) continue;
+      most = Math.max(most, Math.min(this.openHeight, high.y - this.spec.sill));
     }
     return most;
   }

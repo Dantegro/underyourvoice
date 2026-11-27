@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3 } from "./babylon";
+import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3, type Ray } from "./babylon";
 import type { Obstacle } from "./body";
 import { BARRIER, CLIMBABLE, type Room } from "./house";
 import type { Kit, OpenableSpec } from "./kit";
@@ -11,6 +11,10 @@ const TAKES = { door: 0.75, flap: 0.8, drawer: 0.55 };
 const SLIDES = 0.72;
 /** How loud it is to the ghost. */
 const HEARD = 0.16;
+/** A drawer's bottom, how high its sides come up its front, and how thick they are (`drawer` in furniture.ts). */
+const DRAWER_BOTTOM = 0.022;
+const DRAWER_SIDES = 0.72;
+const DRAWER_SIDE = 0.032;
 
 /** Open less than this it's as good as shut, and in nobody's way. */
 const AJAR = 0.02;
@@ -44,7 +48,7 @@ export class Openable implements Interactable {
   private readonly moving: TransformNode;
   /** What the player bumps into. Solid only some of the time. */
   readonly barrier: Mesh;
-  readonly isOverhead: boolean;
+  private readonly isOverhead: boolean;
   /** Nearer than this, the player is in it already: the body can't get this close at its height. */
   private readonly inside: number;
   /** Radians a second, for what it runs into. */
@@ -102,10 +106,6 @@ export class Openable implements Interactable {
 
     this.open = this.shutAt = spec.ajar ?? 0;
     this.pose();
-  }
-
-  get kind() {
-    return this.spec.kind;
   }
 
   get name() {
@@ -167,20 +167,99 @@ export class Openable implements Interactable {
     else if (this.isOpen) audio.cupboard(this.center);
   }
 
-  /** Without a sound, for when nobody's looking. */
+  /** Without a sound, for when nobody's looking. It's there at once, so what it comes out into is woken to be shoved aside. */
   openSilently() {
     this.shutAt = 0;
     this.isOpen = true;
-    this.open = 1;
+    // What's in it goes with it. What it comes out into isn't in it, just because it's where it is now.
+    const outside = this.world.items.filter((item) => item.isResting && !this.carries(item.mesh.position));
+    const { kind, from, to, by } = this.spec;
+    const was = by * this.open;
+    this.moveTo(1);
+    const { obstacle, holds } = this;
+    if (!obstacle) return;
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    for (const item of outside) {
+      const { position: p } = item.mesh;
+      const r = item.reach;
+      // A drawer's front shoves what was in front of it out ahead of it.
+      const { across, up, out } = this.toOwn(p);
+      if (kind === "drawer" && across > from[0] - r && across < to[0] + r && up > from[1] - r && up < to[1] + r && out > was - r && out < by + r) {
+        const ahead = by + r + 0.01 - out;
+        p.addInPlaceFromFloats(ahead * sin, 0, ahead * cos);
+      } else if (![obstacle, ...holds].some((box) => inside(p, r, box))) continue;
+      item.launch(Vector3.Zero(), false);
+    }
+  }
+
+  /** Opened this far, carrying along whatever's lying in it if it's a drawer. */
+  private moveTo(open: number) {
+    const carried = this.spec.kind === "drawer" ? this.world.items.filter((item) => item.isResting && this.carries(item.mesh.position)) : [];
+    const by = this.spec.by * (open - this.open);
+    this.open = open;
     this.pose();
+    if (by === 0) return;
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    for (const item of carried) item.mesh.position.addInPlaceFromFloats(by * sin, 0, by * cos);
+  }
+
+  /** In its own terms: along it, up from its bottom, and out from what it's set in. */
+  private toOwn(p: Vector3) {
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    const [x, z] = [p.x - this.root.position.x, p.z - this.root.position.z];
+    return { across: x * cos - z * sin, up: p.y - this.root.position.y, out: x * sin + z * cos };
+  }
+
+  /** A drawer has this lying in it, and takes it along. */
+  carries(p: Vector3) {
+    const { kind, from, to, by } = this.spec;
+    if (kind !== "drawer") return false;
+    const { across, up, out } = this.toOwn(p);
+    const front = by * this.open;
+    return across > from[0] && across < to[0] && up > from[1] - 0.01 && up < to[1] && out > front - by / SLIDES && out < front;
+  }
+
+  /** In a drawer, and pushed in behind its face with it: out of reach inside what it's set in. */
+  shutsIn(p: Vector3) {
+    return this.carries(p) && this.toOwn(p).out < 0;
+  }
+
+  /** Where a line meets the bottom of an open drawer, as far out as something can be put down in it. */
+  bottomMet(ray: Ray) {
+    const { kind, from, to, by } = this.spec;
+    if (kind !== "drawer" || this.open < AJAR || ray.direction.y > -0.05) return null;
+    const along = (DRAWER_BOTTOM - (ray.origin.y - this.root.position.y)) / ray.direction.y;
+    if (along < 0 || along > ray.length) return null;
+    const point = ray.origin.add(ray.direction.scale(along));
+    const { across, out } = this.toOwn(point);
+    const fits = across > from[0] + DRAWER_SIDE + 0.02 && across < to[0] - DRAWER_SIDE - 0.02 && out > 0.03 && out < by * this.open - 0.05;
+    return fits ? { point, distance: along } : null;
+  }
+
+  /** What's lying in an open drawer stays in it: its bottom and sides. Its front is `obstacle`. */
+  get holds(): Required<Obstacle>[] {
+    const { kind, from, to, by } = this.spec;
+    if (kind !== "drawer" || this.open < AJAR) return [];
+    const hinge = { at: this.root.position, angle: this.yaw, turning: 0 };
+    const front = by * this.open;
+    const back = front - by / SLIDES;
+    const sides = from[1] + (to[1] - from[1]) * DRAWER_SIDES;
+    return [
+      { min: new Vector3(from[0], from[1], back), max: new Vector3(to[0], from[1] + DRAWER_BOTTOM, front), hinge },
+      { min: new Vector3(from[0], from[1], back), max: new Vector3(from[0] + DRAWER_SIDE, sides, front), hinge },
+      { min: new Vector3(to[0] - DRAWER_SIDE, from[1], back), max: new Vector3(to[0], sides, front), hinge },
+    ];
   }
 
   /** What loose things bump into, if it's a door or drawer that's open. A flap tips forward instead, and is left out. */
   get obstacle(): Required<Obstacle> | null {
     const { kind, from, to, by } = this.spec;
     if (kind === "flap" || this.open < AJAR) return null;
-    // A drawer slides straight out, so there's no turning to carry anything along.
-    if (kind === "drawer") return { min: new Vector3(from[0], from[1], BACK), max: new Vector3(to[0], to[1], this.reach(this.open)), hinge: { at: this.root.position, angle: this.yaw, turning: 0 } };
+    // A drawer slides straight out, so there's no turning to carry anything along. This is its front: what's in it is `holds`.
+    if (kind === "drawer") {
+      const reach = this.reach(this.open);
+      return { min: new Vector3(from[0], from[1], Math.max(BACK, reach - 0.03)), max: new Vector3(to[0], to[1], reach), hinge: { at: this.root.position, angle: this.yaw, turning: 0 } };
+    }
     return { min: new Vector3(from[0], from[1], BACK), max: new Vector3(to[0], to[1], FACE), hinge: { at: this.root.position, angle: this.yaw + by * this.open, turning: this.turning } };
   }
 
@@ -199,8 +278,7 @@ export class Openable implements Interactable {
     const next = Math.abs(left) <= step * pace ? target : this.open + Math.sign(left) * step * pace;
     if (this.isStopped(next, dt)) return;
     this.turning = (this.spec.by * (next - this.open)) / dt;
-    this.open = next;
-    this.pose();
+    this.moveTo(next);
     if (this.open === 0 && this.spec.kind !== "drawer") this.world.audio.cupboardShut(this.center);
   }
 
@@ -252,6 +330,14 @@ export class Openable implements Interactable {
 }
 
 const GLOW = new Color3(0.95, 0.87, 0.62);
+
+/** Within this of a box in its own turned terms, as `Body` sees it. */
+function inside(p: Vector3, r: number, { min, max, hinge }: Required<Obstacle>) {
+  const [sin, cos] = [Math.sin(hinge.angle), Math.cos(hinge.angle)];
+  const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
+  const [across, out] = [x * cos - z * sin, x * sin + z * cos];
+  return across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && out > min.z - r && out < max.z + r;
+}
 
 /** The water's been off at the street for years, so it only runs for the ghost. */
 export class Tap implements Interactable {

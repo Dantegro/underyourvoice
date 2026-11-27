@@ -1,6 +1,6 @@
 import { Color3, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { controls } from "./controls";
-import { between, firstMet } from "./acoustics";
+import { between, firstMet, met } from "./acoustics";
 import { Flicker } from "./clock";
 import { Door } from "./door";
 import { drawTexture } from "./drawn";
@@ -91,7 +91,7 @@ export class Player {
   /** What there is to walk on. */
   private grounds: AbstractMesh[] = [];
   /** The door they have by the handle, since when, and whether they've begun to ease it. */
-  private grip: { door: Door; since: number; easing: boolean } | null = null;
+  private grip: { door: Door; since: number; easing: boolean; bracing: boolean } | null = null;
   private aimedAt: Interactable | undefined;
   private lastStep: Vector3;
   /** Height of what the view is standing on. Null until the first update. */
@@ -323,12 +323,24 @@ export class Player {
     this.held = null;
   }
 
+  /** Where it would be put down: the top of what's solid, of something lying there, or the bottom of an open drawer. */
   private surfaceAimedAt() {
+    const { world } = this;
     const ray = this.camera.getForwardRay(REACH);
-    const isNear = along(ray);
-    const hit = this.world.scene.pickWithRay(ray, (m) => m.isPickable && blocksSight(m) && isNear(m));
+    const hit = firstMet(ray, world.solid, blocksSight);
     const normal = hit?.hit ? hit.getNormal(true) : null;
-    return normal && normal.y > 0.7 ? hit!.pickedPoint : null;
+    let best = hit ? { point: normal && normal.y > 0.7 ? hit.pickedPoint : null, distance: hit.distance } : null;
+    const lying = world.items.filter((item) => item.isResting).map((item) => item.mesh);
+    for (const on of met(ray, lying, () => true)) {
+      if (best && best.distance <= on.distance) continue;
+      const top = on.pickedMesh!.getBoundingInfo().boundingBox.maximumWorld.y;
+      best = { point: new Vector3(on.pickedPoint!.x, top, on.pickedPoint!.z), distance: on.distance };
+    }
+    for (const openable of world.openables) {
+      const bottom = openable.bottomMet(ray);
+      if (bottom && (!best || bottom.distance < best.distance)) best = bottom;
+    }
+    return best?.point ?? null;
   }
 
   /** Shoves the player sideways, still stopping at walls. */
@@ -446,14 +458,19 @@ export class Player {
   /** A door may only be wanted open a little, so it waits to see how long the key is held. */
   private takeHold() {
     if (this.world.finds.isReading) this.world.finds.putDown();
-    else if (!this.hiding && !this.putsDown && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false };
+    else if (!this.hiding && !this.putsDown && this.aimedAt && this.canEase(this.aimedAt)) this.grip = { door: this.aimedAt, since: this.world.clock.time, easing: false, bracing: false };
     else this.use();
   }
 
   private easeDoor(grip: NonNullable<Player["grip"]>) {
     const { door } = grip;
     if (this.hiding || door.playerDistance > EASES_WITHIN || door.isHeld) return this.letGoOfDoor();
-    if (!grip.easing && this.world.clock.time - grip.since > EASES_AFTER) {
+    // Leaning on it while something tries the handle, they keep holding it for as long as the key is down.
+    if (!grip.easing && (grip.bracing || door.isTried) && !door.isOpen && this.world.clock.time - grip.since > EASES_AFTER) {
+      grip.bracing = true;
+      return door.brace();
+    }
+    if (!grip.easing && !grip.bracing && this.world.clock.time - grip.since > EASES_AFTER) {
       grip.easing = true;
       door.startPeek();
     }
@@ -465,7 +482,7 @@ export class Player {
     this.grip = null;
     if (!grip) return;
     if (grip.easing) grip.door.stopPeek();
-    else grip.door.interact();
+    else if (!grip.bracing) grip.door.interact();
     this.markUsed(grip.door);
     this.world.habits.used(grip.door);
   }

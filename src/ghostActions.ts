@@ -18,10 +18,9 @@ import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
-import { hideawaysIn, lookedInto } from "./hideaway";
 import { floorAt } from "./rugs";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "count" | "contrary" | "pocket" | "warmer" | "notyet" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "contrary" | "pocket" | "taunt" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -228,10 +227,9 @@ function unsettling(g: Ghost, takesLight = true) {
 }
 
 
-/** The one that was never found. Others never count, play hot and cold, or hide things. */
-const isUnfound = (g: Ghost) => g.haunting.name === "unfound";
+/** The one who did it. Others seldom undo what they do, and never take their things or tell them what they did. */
+const isSpiteful = (g: Ghost) => g.haunting.name === "spiteful";
 
-const COUNTED = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 /** Seconds after a lamp or door they used before it'll undo it, and how long it remembers; how soon after they shut one that another follows. */
 const CONTRARY_AFTER = 5;
 const CONTRARY_WITHIN = 150;
@@ -240,14 +238,11 @@ const COPIES_WITHIN = 6;
 const COPIES_IN_LULL = 0.1;
 /** What it has undone, and when, so that it doesn't undo its own undoing. */
 const undone = new Map<unknown, number>();
-/** Things it has put away by where it hides, at most. */
+/** Things it has taken to where it happened, at most. */
 const MOST_POCKETED = 5;
 let pocketed = 0;
-/** How far they have to have come or gone, toward where it hides, for hot and cold, and over how long. */
-const WARMER_BY = 2.5;
-const WARMER_OVER = [6, 16];
-let trail: { time: number; far: number }[] = [];
-let saidNotYet = false;
+/** Whispered at their back: what it did, put on them. */
+const ACCUSED = ["you did it", "it was you", "say it was you", "they'll think it was you", "your name's on it", "you were here that night", "sign for it", "nobody will believe you", "it's yours now", "you did it, you did it"];
 
 /** A lamp or door they used here a while ago, out of their sight now and as they left it, or a door elsewhere to follow one they've just used. */
 function contrariable(g: Ghost) {
@@ -270,36 +265,19 @@ function contrariable(g: Ghost) {
   return door ? { lamp: null, door, copy: null, of: door } : null;
 }
 
-/** Something lying about here that it could take to where it hides. Not their things: those it has its own ways with. */
+/** Something lying about here that it could take to where it happened, out of sight. Not their things: those it has its own ways with. */
 function pocketable(g: Ghost) {
-  const { reading, keepsakes, player } = g.world;
-  const to = reading.hideaway;
-  if (!to || g.room === to.room || pocketed >= MOST_POCKETED || g.playerInRoom) return null;
+  const { past, keepsakes, player } = g.world;
+  const to = past.place;
+  if (g.room === to || pocketed >= MOST_POCKETED || g.playerInRoom || player.room === to) return null;
   const item = itemsHere(g).find((i) => !keepsakes.all.some((k) => k === i) && !player.canSee(i.mesh.position));
   if (!item) return null;
   for (let i = 0; i < 20; i++) {
-    const turn = Math.random() * Math.PI * 2;
-    const far = between(0.35, 0.9);
-    const p = new Vector3(to.at.x + Math.sin(turn) * far, 0, to.at.z + Math.cos(turn) * far);
+    const p = to.randomPoint();
     p.y = floorAt(p.x, p.z);
-    if (to.room.isClear(p, 0.15) && to.room.contains(p, 0.1) && !player.canSee(p.add(new Vector3(0, 0.06, 0)))) return { item, at: p };
+    if (to.isClear(p, 0.15) && !player.canSee(p.add(new Vector3(0, 0.06, 0)))) return { item, at: p };
   }
   return null;
-}
-
-/** Hot or cold: whether they've come nearer where it hides, or gone further, by enough to say. */
-function warmth(g: Ghost) {
-  const { reading, player, clock } = g.world;
-  const to = reading.hideaway;
-  if (!to || !isUnfound(g) || reading.isOn || reading.isDone) return null;
-  const now = clock.time;
-  const far = Math.hypot(player.position.x - to.at.x, player.position.z - to.at.z);
-  trail = [...trail.filter((t) => now - t.time < WARMER_OVER[1]), { time: now, far }];
-  if (g.playerDistance > 7 || player.canSee(g.head)) return null;
-  const then = trail.find((t) => now - t.time > WARMER_OVER[0]);
-  if (!then) return null;
-  if (far < 2.5 && then.far - far > 1) return "hot";
-  return then.far - far > WARMER_BY ? "warmer" : far - then.far > WARMER_BY ? "colder" : null;
 }
 
 /** Where a room's light would be noticed from where the player is: just inside the nearest open doorway. */
@@ -312,7 +290,8 @@ function viewInto(g: Ghost, room: Room) {
   return new Vector3(inside(nearest.point.x, room.minX, room.maxX), 1.4, inside(nearest.point.z, room.minZ, room.maxZ));
 }
 
-const itemsHere = (g: Ghost) => g.world.items.filter((i) => i.isResting && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room);
+const itemsHere = (g: Ghost) =>
+  g.world.items.filter((i) => i.isResting && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room && !g.world.openables.some((o) => o.shutsIn(i.mesh.position)));
 
 /** One of those, its own thing seldom and the other's for preference. */
 function thrownHere(g: Ghost) {
@@ -1660,30 +1639,6 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // Somebody small counting, slowly, from in a cupboard or behind a door. Then, once it's working against them: ready or not.
-    name: "count",
-    byStage: NOTICING,
-    cost: 0.25,
-    cooldown: 150,
-    score: (g) => (isUnfound(g) && !g.playerInRoom && g.playerDistance > 3 && g.playerDistance < 14 && !g.search ? 0.9 : 0),
-    run: (g) => {
-      const { audio, clock, hold } = g.world;
-      const cupboard = hideawaysIn(g.world, g.room).find((h) => !h.isOpen() && Vector3.Distance(h.at, g.position) < 3);
-      const at = cupboard ? cupboard.at.clone() : g.head.clone();
-      const from = Math.floor(between(3, 7));
-      const words = COUNTED.slice(from).join(". ") + ".";
-      const seconds = (COUNTED.length - from) * 0.75;
-      audio.smallVoice(at, seconds, words, false);
-      const isComing = hold.stage >= 2 && Math.random() < 0.6;
-      if (isComing) {
-        clock.after(seconds + 1.6, () => audio.smallVoice(at, 1.1, "Ready or not.", false));
-        clock.after(seconds + 4, () => g.rhythm.demandSearch());
-      }
-      const heard = note(g, "count", "count", ["Somebody was counting. A child, I'd say", "Counting, very quiet. Then it stopped", "Something counted to ten, somewhere in here"], ["Counting again", "It was counting again. I don't want to be found"]);
-      return { at, heard, sound: 1, jolt: 0.15, sounding: () => true, ending: { after: seconds + (isComing ? 2.8 : 0.4) } };
-    },
-  },
-  {
     // Whatever they did, the other way, once they've gone: the lamp they lit is off, the door they shut is open. Or straight
     // away, somewhere else in the house, the same as they just did.
     name: "contrary",
@@ -1696,7 +1651,7 @@ export const ACTIONS: Action[] = [
       if (!plan) return 0;
       // A door heard copying theirs is something happening, and in a lull that's seldom, whatever's undone unseen.
       const quiet = plan.copy && g.rhythm.name === "lull" ? COPIES_IN_LULL : 1;
-      return (isUnfound(g) ? 0.8 : 0.15) * quiet;
+      return (isSpiteful(g) ? 0.8 : 0.15) * quiet;
     },
     run: (g) => {
       const plan = contrariable(g);
@@ -1737,13 +1692,13 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // Something left lying about, put away by where it hides. Never noted: over a visit, things gather there.
+    // Something left lying about, gone, and later found where it happened. Never noted: over a visit, things gather there.
     name: "pocket",
     // Seldom before it has noticed them: then it's only things not where they were.
     byStage: { 0: 0.25, 1: 1, 2: 1, 3: 1 },
     cost: 0.05,
     cooldown: 120,
-    score: (g) => (isUnfound(g) && pocketable(g) ? 0.5 : 0),
+    score: (g) => (isSpiteful(g) && pocketable(g) ? 0.5 : 0),
     run: (g) => {
       const plan = pocketable(g);
       if (!plan) return null;
@@ -1753,50 +1708,22 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // Hot and cold, from somewhere they can't see, as they come nearer where it hides or go away from it.
-    name: "warmer",
+    // At their back, low: that they did it. What it did, it wants on somebody else, and they're who's here.
+    name: "taunt",
     byStage: NOTICING,
-    opportune: true,
-    cost: 0.15,
-    cooldown: 90,
-    score: (g) => (warmth(g) ? 1 : 0),
-    run: (g) => {
-      const how = warmth(g);
-      if (!how) return null;
-      trail = [];
-      const lines = { hot: ["Hot.", "Hot. Hot."], warmer: ["Warmer.", "Warm. Warmer."], colder: ["Colder.", "Cold.", "Freezing."] }[how];
-      const at = g.head.clone();
-      g.world.audio.smallVoice(at, 0.9, lines[Math.floor(Math.random() * lines.length)], false);
-      const heard = note(g, "warmer", "warmer", ["A small voice said 'warmer'. Like a game", "Somebody whispered 'cold' as I walked off", "Something's playing hot and cold with me"], ["Hot and cold again", "It said warmer. I don't want to be warmer"]);
-      return { at, heard, sound: 0.9, jolt: 0.25, sounding: () => true, ending: { after: 1.2 } };
-    },
-  },
-  {
-    // They've opened where it hides, too soon: from right beside it, a whisper, and small feet going.
-    name: "notyet",
-    byStage: NOTICING,
-    opportune: true,
-    fleeting: true,
-    cost: 0.4,
-    cooldown: 30,
+    cost: 0.3,
+    cooldown: 80,
     score: (g) => {
-      const { reading, player } = g.world;
-      const to = reading.hideaway;
-      if (saidNotYet || !to || reading.isOn || reading.isDone || player.canSee(g.head) || Vector3.Distance(g.position, to.at) > 4) return 0;
-      const into = lookedInto(g.world);
-      return into?.of === to.of ? 1 : 0;
+      const { player } = g.world;
+      if (!isSpiteful(g) || g.playerDistance > 4.5 || g.playerDistance < 0.8 || player.canSee(g.head)) return 0;
+      return player.isFacing(g.head, 0) ? 0.2 : 1.2;
     },
     run: (g) => {
-      const to = g.world.reading.hideaway;
-      if (!to) return null;
-      saidNotYet = true;
-      const { audio, clock } = g.world;
-      const at = new Vector3(to.at.x, 0.7, to.at.z);
-      audio.smallVoice(at, 0.9, Math.random() < 0.5 ? "Not yet." : "You're not it.", false);
-      const away = g.position.clone();
-      for (let i = 0; i < 4; i++) clock.after(1 + i * 0.22, () => audio.smallStep(Vector3.Lerp(at, away, (i + 1) / 4)));
-      const heard = note(g, "notyet", "not yet", ["I opened it and something in there said 'not yet'", "A whisper, right in there. Then little feet, running", "Something was in there. It said I'm not it"]);
-      return { at, heard, sound: 1.3, jolt: 0.7, sounding: () => true, ending: { after: 2 } };
+      const { audio } = g.world;
+      const at = g.head.clone();
+      const duration = audio.whisper(at, ACCUSED[Math.floor(Math.random() * ACCUSED.length)]);
+      const heard = note(g, "taunt", "taunt", ["Something whispered that I did it", "A whisper behind me. It said it was me", "It told me I did it. Did what?"], ["It said it was me again", "It keeps saying I did it"]);
+      return { at, heard, sound: 0.8, jolt: 0.35, thin: true, sounding: () => true, ending: { after: duration } };
     },
   },
   {

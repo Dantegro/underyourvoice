@@ -80,18 +80,34 @@ export class Rocker {
     this.wasForward = forward;
   }
 
+  /** What's lying on its seat. */
+  private onSeat() {
+    const { position: root } = this.root;
+    return this.items().filter(({ isResting, mesh }) => isResting && mesh.position.y > root.y + 0.4 && Math.hypot(mesh.position.x - root.x, mesh.position.z - root.z) < 0.3);
+  }
+
   private pickUpRiders() {
     const { position: root } = this.root;
-    const on = this.items().filter(({ isResting, mesh }) => isResting && mesh.position.y > root.y + 0.4 && Math.hypot(mesh.position.x - root.x, mesh.position.z - root.z) < 0.3);
-    this.riders = on.map((item) => ({ item, at: item.mesh.position.subtract(root), turned: item.mesh.rotationQuaternion!.clone() }));
+    this.riders = this.onSeat().map((item) => ({ item, at: item.mesh.position.subtract(root), turned: item.mesh.rotationQuaternion!.clone() }));
   }
 
   private carryRiders() {
     this.riders = this.riders.filter(({ item }) => item.isResting);
-    if (this.riders.length === 0) return;
     const { root } = this;
     const yaw = Quaternion.RotationYawPitchRoll(root.rotation.y, 0, 0);
     const lean = yaw.multiply(Quaternion.RotationYawPitchRoll(0, root.rotation.x, 0)).multiply(Quaternion.Inverse(yaw));
+    // Put on it while it's rocking, it goes too: kept as it would lie with the seat level.
+    if (this.swing > 0) {
+      const back = Quaternion.Inverse(lean);
+      const unlean = new Matrix();
+      back.toRotationMatrix(unlean);
+      for (const item of this.onSeat()) {
+        if (this.riders.some((r) => r.item === item)) continue;
+        const at = Vector3.TransformNormal(item.mesh.position.subtract(root.position), unlean);
+        this.riders.push({ item, at, turned: back.multiply(item.mesh.rotationQuaternion!) });
+      }
+    }
+    if (this.riders.length === 0) return;
     const m = new Matrix();
     lean.toRotationMatrix(m);
     for (const { item, at, turned } of this.riders) {

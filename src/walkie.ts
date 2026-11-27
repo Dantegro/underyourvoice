@@ -990,10 +990,10 @@ export class Walkie {
           say: () => this.speak("ask return", ["It's back where it was, dispatch. Put that on the record.", "I've put it back. Say so. Out loud, in here."], ["It's back. Say it's back.", "I put it back. Tell it."]),
           send: () => world.reading.begin(room, "return"),
         },
-        found: {
-          label: "say it's been found",
-          say: () => this.speak("ask found", ["It's in here, dispatch. I've opened it. Tell it it's been found.", "I've found where it hid. Say so. Out loud, in here."], ["Found it. Tell it. Please.", "It's in here. Say it's found."]),
-          send: () => world.reading.begin(room, "found"),
+        charge: {
+          label: "have it charged",
+          say: () => this.speak("ask charge", ["It's the one that did it, dispatch. Read its name in. Charge it.", "Put it on the record. Its name, not mine. Out loud, in here."], ["Charge it. Say its name. Please.", "It did it. Say so. Say who."]),
+          send: () => world.reading.begin(room, "charge"),
         },
       };
       return world.reading.acts.map((act) => asks[act]);

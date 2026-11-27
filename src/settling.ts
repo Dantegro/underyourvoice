@@ -27,12 +27,19 @@ const LAMP_GAP = [140, 300];
 const LAMP_STUTTERS = [0.5, 1.4];
 const LAMP_DIES = 0.3;
 
+/**
+ * A draught at a door by them, so that a handle rattling or a door drifting is not always the ghost: seconds between. Shut, it
+ * rattles in its frame as a handle tried would; ajar, it drifts a little, with a creak.
+ */
+const DRAUGHT_GAP = [120, 280];
+
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** What an old house does on its own, so that not every sound is the ghost's. */
 export class Settling {
   private next = between(GAP);
   private nextLamp = between(LAMP_GAP);
+  private nextDraught = between(DRAUGHT_GAP);
 
   constructor(
     private world: World,
@@ -47,6 +54,11 @@ export class Settling {
       this.nextLamp = between(LAMP_GAP);
       this.failLamp();
     }
+    this.nextDraught -= dt;
+    if (this.nextDraught <= 0) {
+      this.nextDraught = between(DRAUGHT_GAP);
+      this.draught();
+    }
     this.next -= dt;
     if (this.next > 0) return;
     this.next = between(GAP);
@@ -57,6 +69,18 @@ export class Settling {
     const { at, text } = this.settle(room);
     if (Math.random() > NOTED || !this.world.canHear(at, 0.8, false)) return;
     this.world.notebook.addOnceOver({ text, kind: "settle", room: room.name, weight: 0.6 }, { after: 0.9 });
+  }
+
+  /** A door in or next to their room moves in a draught. */
+  private draught() {
+    const { player, audio } = this.world;
+    const doors = this.world.doors.filter((d) => !d.isMoving && !d.isHeld && !d.isWide && d.rooms.includes(player.room) && d.playerDistance > 1);
+    const door = doors[Math.floor(Math.random() * doors.length)];
+    if (!door) return;
+    if (!door.isOpen) return door.tryHandle(0.8);
+    door.settle(Math.random() < 0.5 ? 1 : -1);
+    // Nearly shut already, it may not have gone any further, and then there's nothing to creak.
+    if (door.isMoving) audio.groan(door.center);
   }
 
   /** A lamp they can see stutters, and now and then goes out, as old wiring does. Noted in the words of when it isn't by itself. */

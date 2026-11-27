@@ -25,8 +25,9 @@ const CLEARS = 1.7;
 const MOST = 0.5;
 /** Its size in metres, thin and full. */
 const SIZE = [0.13, 0.24];
-/** How far off the glass, so that it's on the right side of the sash. */
-const OFF_GLASS = 0.045;
+/** Where each sash's glass is, out from the middle of the opening, and how far off it a patch sits, just past its rails. */
+const SASH_AT = 0.025;
+const OFF_GLASS = 0.022;
 /** Their mouth is this far under their eyes. */
 const MOUTH = 0.09;
 /** Seconds after it's gone before its breath shows, how fast it comes, how thick, and how much slower it clears. */
@@ -53,6 +54,9 @@ interface Patch {
   isCopy: boolean;
   /** Which side, in the window's own terms: 1 is the room. */
   side: number;
+  /** It's on the lower sash, and goes up with it, and how high it is with the sash shut. */
+  onLower: boolean;
+  shutY: number;
 }
 
 /** A window and the patches on it. */
@@ -88,7 +92,7 @@ export class Fog {
       mesh.isPickable = false;
       mesh.isVisible = false;
       window.spec.room.light.includedOnlyMeshes.push(mesh);
-      return { window, mesh, thick: 0, copyIn: 0, copyTo: 0, isCopy: false, side: 1 };
+      return { window, mesh, thick: 0, copyIn: 0, copyTo: 0, isCopy: false, side: 1, onLower: false, shutY: 0 };
     };
     this.panes = windows.map((window) => ({ window, patches: Array.from({ length: SPOTS }, () => patch(window)) }));
   }
@@ -159,10 +163,24 @@ export class Fog {
     this.place(patch, local.x, local.y);
   }
 
+  /**
+   * On whichever sash's glass their breath meets first: from the room that's the lower one wherever it is, from outside the
+   * upper one. The lower one's glass is under the meeting rail, which goes up with it.
+   */
   private place(patch: Patch, x: number, y: number) {
-    const { mesh, side } = patch;
-    const z = side * OFF_GLASS;
-    if (mesh.position.x !== x || mesh.position.y !== y || mesh.position.z !== z) mesh.position.set(x, y, z);
+    const lift = patch.window.lift;
+    patch.onLower = patch.side > 0 ? y < lift : y < 0;
+    patch.shutY = patch.onLower ? y - lift : y;
+    if (patch.mesh.position.x !== x) patch.mesh.position.x = x;
+    this.follow(patch);
+  }
+
+  /** Where it is on its glass, as the sash moves. */
+  private follow(patch: Patch) {
+    const { mesh, side, onLower, shutY } = patch;
+    const y = onLower ? shutY + patch.window.lift : shutY;
+    const z = (onLower ? SASH_AT : -SASH_AT) + side * OFF_GLASS;
+    if (mesh.position.y !== y || mesh.position.z !== z) mesh.position.set(mesh.position.x, y, z);
   }
 
   private show(patch: Patch) {
@@ -170,6 +188,7 @@ export class Fog {
     const isVisible = thick > 0;
     if (mesh.isVisible !== isVisible) mesh.isVisible = isVisible;
     if (!isVisible) return;
+    this.follow(patch);
     mesh.visibility = MOST * Math.min(1, thick * 1.4);
     // It spreads as it thickens, and doesn't shrink much as it clears.
     const size = SIZE[0] + (SIZE[1] - SIZE[0]) * Math.sqrt(thick);

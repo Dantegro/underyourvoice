@@ -53,8 +53,8 @@ const BY_HAUNTING: Record<string, Partial<Record<AimName, number>>> = {
   grieving: { alone: 1.6, noticed: 1.2 },
   unaware: { out: 1.5, alone: 1.4, noticed: 0.7 },
   unfinished: { noticed: 2, out: 0.7 },
-  // It wants to be looked for. Never to be rid of them.
-  unfound: { noticed: 2.2, alone: 0.5, out: 0.2 },
+  // It wants them to know it's there, and seldom wants them gone: somebody has to sign for it.
+  spiteful: { noticed: 2, alone: 0.4, out: 0.4 },
 };
 const A_LITTLE = 0.2;
 

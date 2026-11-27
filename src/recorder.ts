@@ -76,7 +76,7 @@ const WHY_STILL: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["...I should have... I should have...", "...it keeps happening. Every night it happens again...", "...don't go in there. Please don't go in there..."],
   unaware: ["...who are you? Who let you in...", "...this is my house. Get out of my house...", "...why doesn't anybody answer me..."],
   unfinished: ["...not yet. Not till it's back...", "...you have to... you have to find it...", "...it isn't where I left it..."],
-  unfound: ["...ninety-eight... ninety-nine...", "...you're not even looking...", "...nobody ever finds me..."],
+  spiteful: ["...you did it. Say you did it...", "...nobody saw. Nobody ever saw...", "...it wasn't me. It was never me..."],
 };
 const NOT_ITS = ["...whose is that...", "...take it away. It smells of them...", "...that isn't... no. No..."];
 

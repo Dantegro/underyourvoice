@@ -504,6 +504,8 @@ function buildDrops(scene: Scene) {
   const mesh = new Mesh("rain", scene);
   Object.assign(new VertexData(), { positions, uvs, uvs2, indices }).applyToMesh(mesh);
   mesh.alwaysSelectAsActiveMesh = true;
+  // Drawn after every other see-through thing, as dust is: it only adds light.
+  mesh.alphaIndex = Infinity;
   mesh.isPickable = false;
   return mesh;
 }

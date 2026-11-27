@@ -278,8 +278,8 @@ const KINDS: Record<string, Kind> = {
   "feeding cup": kind("china", 0.3, 0.2, 0.45, 1.6),
 };
 
-/** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned. */
-function obstaclesNear(world: World, at: Vector3, within: number) {
+/** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned, and other things lying still. */
+function obstaclesNear(world: World, at: Vector3, within: number, self?: Item) {
   const near: Obstacle[] = [];
   const add = ({ minimumWorld: min, maximumWorld: max }: Pick<BoundingBox, "minimumWorld" | "maximumWorld">) => {
     if (at.x > min.x - within && at.x < max.x + within && at.y > min.y - within && at.y < max.y + within && at.z > min.z - within && at.z < max.z + within) near.push({ min, max });
@@ -293,7 +293,9 @@ function obstaclesNear(world: World, at: Vector3, within: number) {
   ];
   for (const box of [...floors, LAWN]) add(box);
   for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
-  for (const { obstacle } of world.openables) if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle);
+  for (const { obstacle, holds } of world.openables) if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle, ...holds);
+  // Put down on something else that's lying there, it stands on it rather than in it.
+  for (const item of world.items) if (item !== self && item.isResting) add(item.mesh.getBoundingInfo().boundingBox);
   return near;
 }
 
@@ -391,7 +393,7 @@ export class Item implements Interactable {
     this.body = new Body(mesh.position, this.turned, mesh, this.kind);
     mesh.position.copyFrom(position).y += this.body.hangs() + 0.004;
     // Let down onto whatever is really there.
-    for (let i = 0; i < 90 && !this.body.update(1 / 60, obstaclesNear(world, mesh.position, this.body.reach + 0.2)); i++);
+    for (let i = 0; i < 90 && !this.body.update(1 / 60, obstaclesNear(world, mesh.position, this.body.reach + 0.2, this)); i++);
     this.home = mesh.position.clone();
     this.updateLighting();
   }
@@ -429,6 +431,7 @@ export class Item implements Interactable {
   }
 
   pickUp() {
+    this.wakeAbove();
     this.held = true;
     this.mesh.isPickable = false;
     this.hand = null;
@@ -461,6 +464,7 @@ export class Item implements Interactable {
 
   /** Put somewhere by nobody. */
   moveTo(on: Vector3, yaw: number) {
+    this.wakeAbove();
     Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, this.turned);
     this.mesh.position.copyFrom(on).y += this.body.hangs() + 0.006;
     this.launch(Vector3.Zero(), false);
@@ -500,6 +504,7 @@ export class Item implements Interactable {
   }
 
   launch(velocity: Vector3, byPlayer: boolean) {
+    if (this.resting && !this.held) this.wakeAbove();
     this.held = false;
     this.resting = false;
     this.mesh.isPickable = true;
@@ -521,7 +526,7 @@ export class Item implements Interactable {
     if (this.resting && this.isSwept(dt)) this.wake(false);
     if (this.resting) return;
     const { body, mesh } = this;
-    this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(this.world, body, dt)));
+    this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(this.world, body, dt), this));
     this.updateLighting();
     this.knockInto();
     this.sound(dt);
@@ -529,14 +534,29 @@ export class Item implements Interactable {
   }
 
   private wake(byPlayer: boolean) {
-    if (this.resting) this.thrownByPlayer = byPlayer;
+    if (this.resting) {
+      this.thrownByPlayer = byPlayer;
+      this.wakeAbove();
+    }
     this.resting = false;
     this.body.wake();
+  }
+
+  /** What's lying on top of it is let down as it goes, rather than left in the air. */
+  private wakeAbove() {
+    const { minimumWorld: min, maximumWorld: max } = this.mesh.getBoundingInfo().boundingBox;
+    for (const other of this.world.items) {
+      if (other === this || !other.isResting) continue;
+      const { minimumWorld: low, maximumWorld: high } = other.mesh.getBoundingInfo().boundingBox;
+      if (low.y > max.y - 0.03 && low.y < max.y + 0.03 && high.x > min.x && low.x < max.x && high.z > min.z && low.z < max.z) other.wake(false);
+    }
   }
 
   /** A door is swinging into it. */
   private isSwept(dt: number) {
     const { position: p } = this.mesh;
+    // In a drawer that's moving, it goes along with it.
+    if (this.world.openables.some((o) => o.isMoving && o.carries(p))) return false;
     const r = this.body.reach + 0.02;
     // A sash coming down onto it.
     const isShutOn = this.world.windows.some((w) => {

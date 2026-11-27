@@ -76,6 +76,10 @@ export function buildDust(scene: Scene, world: World, torch: () => { at: Vector3
   const mesh = new Mesh("dust", scene);
   Object.assign(new VertexData(), { positions, uvs, uvs2, indices }).applyToMesh(mesh);
   mesh.alwaysSelectAsActiveMesh = true;
+  // Its vertices are all near the origin, so sorted by where it is it would be drawn before or after other see-through
+  // things depending on the room. It only adds light and keeps no depth, so last is always right: past the default, which
+  // is the largest number.
+  mesh.alphaIndex = Infinity;
   mesh.isPickable = false;
   const mat = new ShaderMaterial("dust", scene, "dust", {
     attributes: ["position", "uv", "uv2"],

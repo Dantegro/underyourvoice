@@ -72,7 +72,7 @@ interface Happening {
  * for an intruder. Unfinished: it's waiting on something, and it's after them to see to it.
  */
 export interface Haunting {
-  name: "grieving" | "unaware" | "unfinished" | "unfound";
+  name: "grieving" | "unaware" | "unfinished" | "spiteful";
   /** Metres per second. */
   speed: number;
   /** How often it acts; 1 is average. */
@@ -115,14 +115,14 @@ const HAUNTINGS: Haunting[] = [
     likes: { door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, mimic: 0.4, parrot: 0.4, echo: 0.4, reply: 0.5, roll: 0.5, sob: 0.5, routine: 0.4 },
   },
   {
-    name: "unfound",
-    // Hid, and was never found. It's still playing: it hides, it counts, it comes looking, and it plays with what they do.
-    // Quick and seldom seen whole: a face round a doorway, gone. Not cruel, which is worse, since it doesn't know when to stop.
-    speed: 1.3,
-    activity: 1.15,
-    approach: 1.6,
-    aggression: 0.35,
-    likes: { count: 2.2, contrary: 2, pocket: 1.8, warmer: 1.6, peek: 1.9, dash: 1.7, corner: 1.5, gap: 1.5, lintel: 1.3, echo: 1.5, mimic: 1.6, parrot: 1.3, reply: 1.6, roll: 1.7, undo: 1.8, turn: 1.6, knock: 1.3, search: 1.5, door: 1.2, appear: 0.5, loom: 0.4, sob: 0.3, scratch: 0.6, throw: 0.6, routine: 0.3, tend: 0.4, scrawl: 0.6 },
+    name: "spiteful",
+    // The one who did it, not the one it was done to. It knows, it isn't sorry, and it wants somebody else to sign for it: in
+    // their voice, on their log. It undoes what they do, takes their things, lies when they call, and doesn't look away.
+    speed: 1.1,
+    activity: 1.1,
+    approach: 1.8,
+    aggression: 0.8,
+    likes: { call: 2, "sign off": 1.8, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, sob: 0.2, routine: 0.3, tend: 0.4, reply: 0.6, roll: 0.5, play: 0.5 },
   },
 ];
 
@@ -194,6 +194,23 @@ const SURE_GLIMPSE = 0.25;
 const SURE_SHADE = 0.4;
 /** How much it favors rooms next to the player's, where it can show itself in part. */
 const NEXT_DOOR = 2;
+/**
+ * A shut door on its way: how likely it is to use it rather than go through, before nastiness and mood take some off, and
+ * how much likelier if they shut it in the last while. Using it, it tries the handle and stands with it cracked a moment, which
+ * may be leant on (`DOOR_STRUGGLE`), then it swings open. Shut behind it after, sometimes.
+ */
+const between = ([min, max]: number[]) => min + Math.random() * (max - min);
+const USES_DOOR = 0.75;
+const USES_DOOR_RANGE = [0.15, 0.85];
+const SHUT_ON_IT = { within: 90, likelier: 0.15, longer: 1.6 };
+const DOOR_TRIES = [1.2, 2];
+const DOOR_CRACKED = [0.5, 2.2];
+const DOOR_STRUGGLE = [2.5, 5];
+const DOOR_RATTLES = [0.45, 0.9];
+/** Leant on to the end, how often it goes through anyway rather than going elsewhere. */
+const GOES_THROUGH_ANYWAY = 0.5;
+const DOOR_GAPES = 0.35;
+const SHUTS_BEHIND = 0.3;
 /** And to any of the rest, since it's a large house and it's easily too far off to be noticed. */
 const FAR_OFF = 0.55;
 /** How near an opening it has to be to use it. */
@@ -407,6 +424,10 @@ export class Ghost {
   private gapPlan: GapPlan | null = null;
   /** The player was running when they looked at what's showing. */
   private ranPast = false;
+  /** A shut door in its way that it's using, and how far it has got. */
+  private atDoor: { door: Door; phase: "try" | "struggle" | "open"; until: number; struggleEnds: number; slow: boolean } | null = null;
+  /** The door it last decided about, so it decides once. */
+  private metDoor: Door | null = null;
   /** The last door it eased or cracked open, which it may then stand behind. */
   easedDoor: Door | null = null;
   private farEndPlan: FarEndPlan | null = null;
@@ -1616,8 +1637,10 @@ export class Ghost {
   private reactedTo(glimpse: Glimpse) {
     const { habits } = this.world;
     if (glimpse.seenFor > STARED_DOWN) {
-      habits.emboldened = Math.max(-1, habits.emboldened - KEEPS_OFF);
-      this.agitation = Math.min(1, this.agitation + RESENTS);
+      // The one who did it takes being stared at as a dare, and comes bolder for it.
+      const dared = this.haunting.name === "spiteful";
+      habits.emboldened = dared ? Math.min(1, habits.emboldened + BOLDER) : Math.max(-1, habits.emboldened - KEEPS_OFF);
+      this.agitation = Math.min(1, this.agitation + RESENTS * (dared ? 1.5 : 1));
     } else if (this.inViewFor > IGNORED_FOR && glimpse.seenFor < SURE_GLIMPSE) habits.emboldened = Math.min(1, habits.emboldened + BOLDER);
     if (glimpse.seenFor < SURE_GLIMPSE) return;
     // Where it was seen, it may still be, just out of sight, for whoever goes to look.
@@ -1754,6 +1777,8 @@ export class Ghost {
       if (this.dwell <= 0) this.walkTo(this.pickDestination());
       return;
     }
+
+    if (this.atDoor ? this.useDoor(this.atDoor) : this.meetDoor()) return;
 
     let left = this.haunting.speed * (1 + this.agitation * 0.5) * dt;
     while (left > 0 && this.path.length > 0) {
@@ -2013,6 +2038,82 @@ export class Ghost {
     this.figure.face(p.subtract(at).scaleInPlace(this.backTurned ? -1 : 1));
   }
 
+  /** A shut door just ahead on its way: it goes through it as it goes through walls, or uses it. True while it stops for it. */
+  private meetDoor() {
+    const { world } = this;
+    if (this.metDoor && Math.hypot(this.metDoor.center.x - this.position.x, this.metDoor.center.z - this.position.z) > 1.5) this.metDoor = null;
+    if (this.hand || this.search || this.isAtRest) return false;
+    const next = this.path[0];
+    const door = world.doors.find(
+      (d) => d !== this.metDoor && !d.isWide && !d.isHeld && Math.hypot(d.center.x - next.x, d.center.z - next.z) < 0.3 && Math.hypot(d.center.x - this.position.x, d.center.z - this.position.z) < 0.8,
+    );
+    if (!door) return false;
+    this.metDoor = door;
+    const now = world.clock.time;
+    const shutOnIt = !door.isOpen && world.player.hasUsed(door, now - SHUT_ON_IT.within);
+    const [least, most] = USES_DOOR_RANGE;
+    const uses = USES_DOOR - 0.35 * this.haunting.aggression - 0.3 * this.agitation + (shutOnIt ? SHUT_ON_IT.likelier : 0);
+    if (Math.random() > Math.min(most, Math.max(least, uses))) return false;
+    // Already ajar, there's no handle to try.
+    if (door.isOpen) this.atDoor = { door, phase: "open", until: now + between(DOOR_CRACKED), struggleEnds: 0, slow: shutOnIt };
+    else {
+      const until = now + between(DOOR_TRIES);
+      door.tryHandle(until - now + 0.6);
+      this.atDoor = { door, phase: "try", until, struggleEnds: 0, slow: shutOnIt };
+    }
+    return true;
+  }
+
+  /** At the door: the handle, maybe a struggle with whoever leans on it, then a moment with it cracked, and through. */
+  private useDoor(at: NonNullable<Ghost["atDoor"]>) {
+    const { door } = at;
+    const now = this.world.clock.time;
+    // Sent elsewhere, or taken off somewhere, since.
+    const next = this.path[0];
+    if (this.hand || this.search || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
+      this.atDoor = null;
+      return false;
+    }
+    if (at.phase === "try" || at.phase === "struggle") {
+      if (door.isOpen) {
+        // They opened it for it.
+        this.atDoor = null;
+        return false;
+      }
+      if (door.isBraced) {
+        if (at.phase === "try") Object.assign(at, { phase: "struggle", struggleEnds: now + between(DOOR_STRUGGLE) });
+        if (now >= at.until) {
+          at.until = now + between(DOOR_RATTLES);
+          door.tryHandle(at.until - now + 0.6);
+        }
+        if (now < at.struggleEnds) return true;
+        this.atDoor = null;
+        this.agitation = Math.min(1, this.agitation + 0.1);
+        if (Math.random() < GOES_THROUGH_ANYWAY) return false;
+        // Elsewhere, and not by this door: kept out, it doesn't then come through it after all.
+        const isThrough = () => Math.hypot(door.center.x - this.path[0].x, door.center.z - this.path[0].z) < 0.3;
+        for (let i = 0; i < 4 && (i === 0 || isThrough()); i++) this.walkTo(this.pickDestination());
+        if (isThrough()) this.walkTo(this.room);
+        return true;
+      }
+      if (now < at.until) return true;
+      door.crack();
+      Object.assign(at, { phase: "open", until: now + between(DOOR_CRACKED) * (at.slow ? SHUT_ON_IT.longer : 1) });
+      return true;
+    }
+    if (now < at.until) return true;
+    this.atDoor = null;
+    if (door.isWide || door.isHeld) return false;
+    if (Math.random() < DOOR_GAPES) door.gape();
+    else door.fling(0.05 + 0.3 * this.agitation);
+    if (Math.random() < SHUTS_BEHIND) {
+      this.world.clock.after(1.4 + Math.random() * 1.4, () => {
+        if (!door.isMoving && door.isOpen && door.playerDistance > 1.2) door.shove(0.15);
+      });
+    }
+    return false;
+  }
+
   /** Waypoints through doorways to a random spot in the room. */
   private route(target: Room) {
     const { links } = this.world.house;
@@ -2034,7 +2135,7 @@ export class Ghost {
 }
 
 function rollHaunting() {
-  // On the dev server, ?haunting=unfound and the like picks it.
+  // On the dev server, ?haunting=spiteful and the like picks it.
   const asked = import.meta.env.DEV ? HAUNTINGS.find((h) => h.name === new URLSearchParams(location.search).get("haunting")) : undefined;
   const rolled = HAUNTINGS[Math.floor(Math.random() * HAUNTINGS.length)];
   return asked ?? rolled;

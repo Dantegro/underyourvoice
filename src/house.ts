@@ -766,7 +766,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   }
   const outside = outdoors.build([], { siding: sidingMat });
   yard.push(...outside, ...meshes.filter((m) => m.name === "porch"));
-  meshes.push(...outside);
+  meshes.push(...outside.filter((m) => m.material !== finishes.mark));
   for (const mesh of yard) mesh.freezeWorldMatrix();
 
   return { rooms, outline, links, doors, frontDoor, windows, meshes, yard, solids, finishes, kits, addSolid: hiddenBox };

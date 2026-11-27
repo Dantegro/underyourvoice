@@ -18,8 +18,8 @@ const WAITS = 5;
 /** How far off the ghost hears them, if it isn't in their room or the next. */
 const HEARS = 7;
 /** How often it does anything about it, and how often that's to answer as somebody alive would. */
-const ANSWERS: Record<Ghost["haunting"]["name"], number> = { grieving: 0.6, unaware: 0.9, unfinished: 0.75, unfound: 0.95 };
-const PRETENDS: Record<Ghost["haunting"]["name"], number> = { grieving: 0.45, unaware: 0.65, unfinished: 0.4, unfound: 0.85 };
+const ANSWERS: Record<Ghost["haunting"]["name"], number> = { grieving: 0.6, unaware: 0.9, unfinished: 0.75, spiteful: 0.9 };
+const PRETENDS: Record<Ghost["haunting"]["name"], number> = { grieving: 0.45, unaware: 0.65, unfinished: 0.4, spiteful: 0.75 };
 /** How near it has to be to come when it's called. */
 const COMES_WITHIN = 7;
 const COMES_IN = 2.6;
