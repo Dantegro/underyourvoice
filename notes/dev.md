@@ -1,0 +1,39 @@
+# Dev workflow
+
+## Dev workflow
+
+### Phase
+
+A setting for testing, changed at any time: keeps the hold at one of its stages, as if just reached. It can go back, which it can't in play. The last still waits for its chance to take hold, indoors. "As it goes" carries on from where it is. The ghost's temperament, past and mood are left alone, where the aggressive ghost this replaced set them all.
+
+Ghost sightings go to 600%, a setting for testing. Players always have them at 100%. Above 100% the sightings' cooldowns shorten too, since by then the chance alone is mostly used up. The lulls still limit it.
+
+### For testing only
+
+The phase, ghost sightings and the overlay (G) only show in dev, or with `?dev`. What gave the visit away in the menu went, since the overlay says it.
+
+### Case numbers
+
+What's in the browser, or how a browser draws, may not decide how many rolls something takes without starting a part of its own after it (`rollFromCase`). Never shuffle with `sort`, which each browser does its own way: `shuffled`.
+
+Everything made up for a visit (house, ghost, past, papers, weather) comes from its case number, which is on the report (`caseNumber.ts`). `?case=` asks for one, and the record links to them. Play itself is all chance.
+
+### Loading
+
+About half of it is the graphics card's driver working out shaders, which it does on threads of its own. So they're asked for as soon as the house is built, and the big textures are painted by workers meanwhile (`drawn.ts`, `recipes.ts`, `painter.ts`). Asked after while they're being worked out, each is waited for in turn. So is one whose textures weren't ready: it's worked out again. Nothing is kept of a painted texture outside the graphics card, and it's painted again if that loses it. Without workers it's all done on the one thread.
+
+### Left out
+
+It's for a PC with a mouse and keyboard. Controllers, inverted looking, sound captions, plain text for the papers and a toggle for running were tried or thought of, and left out to keep it light.
+
+### Toward multiplayer
+
+Nothing is networked. What's there for it: two machines given a case number make the same house, and nothing but `controls.ts` knows about keys, so a player can be driven from elsewhere. Still one player by design: `world.player`, the heart, the hold and the log. The natural second player is dispatch, who has the file, the log and the tape and can't see the house.
+
+### Measuring speed
+
+`npm run perf` (`scripts/perf.mjs`) stands in each room and then switches off each costly part of the picture in turn, and prints what a frame costs. `--profile` adds where the processor's time goes while walking. It fakes mouse capture, so it runs in a window that isn't in front (2026-11-26).
+
+### To do: play script
+
+Once there are more mechanics in the game loop. One command that plays a short route with real input, takes screenshots, and reports errors, frame rate and sound levels. Playwright (`playwright-core`) is a dev dependency now, for `perf`.

@@ -1,0 +1,91 @@
+# Escalation
+
+## The hold
+
+How far the house has got hold of the player, so that a visit builds instead of carrying on the same. Four stages: it could all be explained, it has noticed them, it's working against them, it has them. Never shown, and a stage once reached is never lost.
+
+- **Moved by what they do, not by the clock**: what they notice, being where it happened, a frightened heart near it, keeping it from what it wants, doing as it says in dispatch's voice, catching its calls, taking back their own words, being found when it looks for them, and what earlier visits left standing. All three calls caught is all of it. Giving it what it wants takes up to a third off the first few, and what they do themselves counts in full.
+- **Each stage** changes what it's drawn to (`byStage` on the action), and how aware of them it is when seen (see How aware of them it is). Ordinary things get rarer as it goes on, and it only shows itself whole, speaks as dispatch or breaks in from the second. From the second, too, it may take one more step after they stop walking (`echo`). The colour drains and the dark closes in, too slowly to see.
+- **Dispatch's doubt**: from the third stage they may want to hear a heart before they listen in, check the file or look up a room. The player has to stand still, be calm, and not have the ghost near, or there are two. What a frightened player needs is never kept from them: company, power, help with the door.
+- **The last**: the lamps go, and the wind and rain. Then the house beats like a heart, from the room where it happened, in every lamp, and every door eases open. It's the player's own heart, so fear makes it faster and brighter. With the ghost in their room it's the ghost's, and wrong, in the same ways as on the tape. So what they learned from the tape tells them when they aren't alone. It stops while a tape is playing, so that the two aren't mixed up.
+- **It gives away where**, by ear. That's meant: it costs getting that far, and the report still needs the call.
+- **Leaving then**: the front door is held only while they're frightened, at most four times, and dispatch says so when asked. Calm, they can walk out.
+- **After**: if a call was left standing, the house goes on beating behind them, and not with their heart.
+- Not a scripted scare: it happens when they've brought it on, wherever they are, and some visits never get there. Bots that walked about for 12 minutes got there in about 4.5 minutes catching every call, 6.5 to 9 doing nothing in particular, or not at all.
+
+Where: `src/hold.ts`, `Walkie.challenge`, `Room.setBeat`.
+
+## When it leaves them alone
+
+Bots that walked about got two notes a minute and something to see every minute, evenly, from the first seconds on. It was busy and not tense. Now it goes in lulls, builds and peaks (`rhythm.ts`), none of them the same length twice and any of them cut short: a lull may end all at once, and what builds may come to nothing.
+
+- **It decides how ready, never what.** What's found later (a door changed, feet, a picture) goes on through lulls. What's heard is rare in them. What's seen is nearly all in peaks, and before the first stage only what it does unaware of them, and less of that.
+- **It also says where it tends to be** (`NEARS`, 2026-11-26): off somewhere in a lull, and coming to the rooms next to theirs as something builds, so that what's heard comes closer before anything's seen.
+- **Nothing was taken out.** What it has done lately it does less, and a way of showing itself they've never had, in any visit, comes sooner. So new ones added to `ACTIONS` turn up by themselves.
+- **Searches** come of it too: one is due some time after each stage is reached, with seven to fourteen seconds of nothing at all first. Going wrong at the reading brings one on at once, however many there have been.
+
+Bots now get about one shown note a minute, a sighting every two to three minutes from the first stage on, and one or two searches by the tenth. Needs playing: whether the lulls are too long.
+
+## What it learns of them
+
+Something the player does the same way every time, it turns against them. It's the player's own doing, so no two visits are alike, and one who does nothing the same way twice gives it nothing.
+
+| They | So |
+| --- | --- |
+| shut doors behind them, or leave them open | one they left so is the other way (`undo`) |
+| keep lighting the same lamp, or light them as they go | that one won't come on, until they give up on it and leave (`deaden`) |
+| stand in the same place, as when using the radio | bare feet just behind it, facing as they did, or facing them if there's a wall behind (`stand`) |
+| keep going back to one room | it goes there oftener while they're out |
+| keep curtains drawn | one they drew is open (`bare`) |
+| shut windows | one is open again behind a drawn curtain, for them to come and shut (`veil`, then `behind`, or nothing) |
+| throw things | now and then, when theirs has landed, something like it is thrown where they can't see, in another room or behind them, or their own thing if it landed there (`mimic`). Worked up, it may throw that back at them |
+
+- **Only what it was near enough to notice** counts, and only what they do themselves.
+- **Silent, and never in view**: found, not watched. The note says how they left it, which is always true, and is only written while they'd still be sure. Only the throwing is heard, since it's an answer, but it too starts out of sight, and it isn't done unless they'd hear it. Putting something down doesn't count as throwing.
+- **The window is never noted** (`veil`): a note would give the trap away. The draft and the curtain moving are all there is, and often there's nobody behind it. One at a time, and it leaves that one alone for a while.
+- From the second stage on, since it's having noticed them. Nothing says what it has learned.
+- **The lamp comes back**, for the flashlight's reason. It comes on by itself behind them, except for a ghost that wants the dark. Anything else that lights it ends it, so getting the power on does.
+- Not kept between visits.
+
+Where: `src/habits.ts`, `lasts` on an omen.
+
+## When it looks for them
+
+It otherwise always knows where the player is. Worked up, from the first stage of the hold and at most four times a visit (one more for each quarter of an hour they stay), it loses them and goes to find them (`search`). The extra ones come by the schedule too, silence first. It's the danger that comes of a moment, and the reason light isn't always a comfort.
+
+- **How it's known**: it goes quiet outside, the lamps stutter, and steps go from room to room, opening doors and stopping to breathe. Never announced, and the note comes afterwards.
+- **What gives them away**: a lamp or the flashlight where it can see them, moving about, and a pounding heart near it. One of the three counts for far more than the others (`Ghost.sense`), and it shows in how it goes about it: one that goes by light has lamps glare as it comes, one that goes by sound clicks its tongue and listens, and one that goes by the heart beats in time with theirs. So where light calms them, it may also show them.
+- **What they can do**: put the light out, stand still and be calm. Leave before it comes in. Or throw something, and it goes to look at that.
+- **Dispatch can't help without giving them away**: the speaker is a noise like any other.
+- **Found costs time** (`lostTime.ts`): they go under, and come around on the floor of another room, as often as not the one where it happened, with 9 to 17 minutes gone off the clock. Meanwhile it had their radio, and they hear it make one of its calls, or answer for them if it has none left. It used to cost only their heart, which nobody could see.
+  - **Each time is worse.** The second, they come around where it happened with their flashlight dead, every lamp out, their radio off and something breathing behind them. The third, they come around as far from the door as can be, and it's signing off as them already.
+- **Found**: the light goes, and as it stutters back it's right in front of them, arms out, with red eyes. Three times in ten they hear it run at them first. Otherwise it's silent, since the steps gave it away when they always came. It learns a lot of their heart. Warned players get the countdown, and with sightings at 0 it's only a breath at their ear.
+- **Not found**: it settles down, as it does after finding them.
+- The rest of the time, too, it's likelier to come where they're giving themselves away like that, and less likely where they aren't.
+
+Where: `src/search.ts`. How often, and how hard it is to hide, needs tuning by playing.
+
+### Crouching
+
+C, pressed and not held: Ctrl with W closes the page. About half as fast as walking, and half as loud to a search. There's no running crouched (2026-11-26): the run key stands them up, and crouching stops a run. Walking and crouching were made 10% slower then, and running 20%, and walking 5% more after that. It's for being quiet and not for cover: hardly any furniture is high enough to come between them and it, and the body stays as tall, so nothing can be crawled under. It comes down to them when it finds them. Where they hide has its own height, and they come out as they went in. Coming around on the floor, they stand up.
+
+Needs playing: the speeds, and how quiet it is.
+
+### Hiding
+
+While they hide, it gets to be them. Hiding means keeping their voice and their heart from everyone, and that's all there is to tell them from it by. It's what the Unit 12 before was doing while it called in all night, though nobody says so.
+
+- **Three places**: in the wardrobe, under the bed, and among the coats in the hallway. Each shows something different: slats, a strip of floor (it has no feet, so it's mostly heard), and the hallway's doors. Being in reach of everything would make it a crouch button.
+- **The radio is theirs to switch off** (R). On, dispatch doesn't hear them moving and asks after them out loud, in there. In the silence of a search that carries, and it comes to look right there. Forgetting is the scare.
+- **Off, it answers for them**: dispatch asks, they can't hear it, and from somewhere in the house they hear their own voice say they're fine. Sometimes it says where they are, and comes. Its calls to the log and its signing off are said out loud in the house as well, so those are still always heard.
+- **So hiding can lose the visit, slowly**: each answer, and time spent silent, count toward leaving as them (`Claim`), and two answers count as a call left standing. Switched on again, dispatch lets on that they were just talking, and saying it wasn't them, and proving it, takes all of that back.
+- **Breath**: heard all the time while hidden, louder frightened, and held with Space. 15 seconds calm, 6 at worst. Run out and they gasp, which it hears. Toward the end of a breath the heart goes too. There's no meter: it's the breath, the heart and the edges closing in.
+- **It looks in places, theirs or not**. The first time in one it's fair even breathing. The second, they have to hold their breath. The third, it finds them. Now and then it sits down on the bed instead, and stays.
+- **It only learns of one once they've left it**, and only if it was near. After two, it may be in there already when they go to hide (`wait`), or be one of the coats. Never for players who want to be warned.
+- **"All clear, come out"** (`lure`): as dispatch, and with the radio off too. It's right outside.
+- **Watching it** (`alone`): with somebody hidden and no light of theirs on, it goes to where it happened, by itself, and stands there with its head down. Seen going there by a lamp that's on, that's where, and telling dispatch establishes it as a caught call does. That's the one note that says where, and it's earned. Any noise, light or coming out, and it looks back. Noticed within about ten seconds of hiding, so that hiding isn't waiting.
+- **No way to die**, and hiding is never needed: being found costs them their heart, and time.
+
+Where: `src/hide.ts`, `src/vigil.ts`, `Walkie.switchPower`, `Walkie.updateOff`, `hiddenExposure` in `src/search.ts`, `#hide` in `index.html`.
+
+Later, once it's been played: shower curtain, under the sheet, behind a window curtain, under the desk; tally marks inside from whoever hid there before, which are the player's own if they left calls standing; more that it does alone.

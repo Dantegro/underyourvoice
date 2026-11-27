@@ -45,6 +45,9 @@ const CRACKED = [0.045, 0.085];
 const CRACK_SPEED = 0.11;
 const GAPES = [0.6, 0.86];
 const GAPE_SPEED = 0.2;
+/** Radians it's eased toward shut by somebody on the other side, and how much it's left open at least. */
+const SETTLES = 0.05;
+const SETTLES_TO = 0.025;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 const lerp = ([min, max]: number[], t: number) => min + (max - min) * t;
@@ -147,6 +150,11 @@ export class Door implements Interactable {
   /** How far open it is at the moment, as a share of all the way. */
   get gap() {
     return Math.abs(this.hinge.rotation.y - this.spec.shutAngle) / OPEN_ANGLE;
+  }
+
+  /** Where it's turned to just now, about y. */
+  get angle() {
+    return this.hinge.rotation.y;
   }
 
   get isMoving() {
@@ -265,6 +273,16 @@ export class Door implements Interactable {
   ease() {
     this.swing(this.spec.shutAngle + OPEN_ANGLE * 0.17 * this.spec.turn, EASE_SPEED);
     this.world.audio.groan(this.center);
+  }
+
+  /** A few centimetres toward shut (or, `-1`, further open), slowly and without a sound, as if somebody on the other side had leaned on it. */
+  settle(way: 1 | -1 = 1) {
+    const { shutAngle, turn } = this.spec;
+    const open = (this.hinge.rotation.y - shutAngle) * turn;
+    if (way === 1 && open <= SETTLES_TO) return;
+    const to = way === 1 ? Math.max(SETTLES_TO, open - SETTLES) : Math.min(OPEN_ANGLE * WIDE * 0.9, open + 2 * SETTLES);
+    this.swing(shutAngle + to * turn, EASE_SPEED);
+    this.isSilent = true;
   }
 
   /** Without a sound, for when nobody's looking. */

@@ -1,0 +1,66 @@
+# Playing
+
+## What there is to do
+
+Added on 2026-11-25, after a review as a first-time player: nothing said what the game was, and somebody who looked around and left had missed all of it.
+
+- **The question**: is anybody alive in there, and what's using your voice? Said at the door in two sentences, and kept in the case file (Tab), which the house goes on behind and which says what there is to do now. From the third stage there's now and then a line in it that they never wrote.
+- **Teaching the log** (`lesson.ts`): until somebody has caught a call once, ever, dispatch doesn't wait to be asked. They read the log back soon after the first call, which comes sooner too, with a heart under every line, and play two again if it was let by. After that, hearts have to be asked for. Somebody who wants to leave before any of it is asked once to stay. After a first catch it's as it was: routine until there's cause.
+- **Hints** (`hints.ts`): each key once ever, when it first matters, small in the corner.
+- **Papers** (`papers.ts`, `finds.ts`): 12 or so in all, where there were 25, and only the best sort of each: who, what and the two together for both of those it happened to, a letter from whom nothing happened to, a photograph, and two pages of the 12 before's. Which of the two is still there they never say. That's still the seep, the wants, the calls and the vigil.
+  - In the photograph somebody who isn't one of them is nearer each time it's looked at. From the third stage, something read again may have a line more on it. Both were kept from being noted.
+  - A notebook page is the 12 before's, or what the player really let stand, in their own hand.
+- **The verdict**: out by the car, dispatch asks one thing: is anybody alive in there? Not at all, if the child's in the car. "I can't say" sends nobody in. The right answer about somebody living saves them without bringing them out. The quiz about who, what and where that came after it went: the reading is how that's proven.
+- **The reading** (`reading.ts`): the way to end it, and the proof of having worked it out. Dispatch says how, once something's been caught: something of theirs, in the room it happened in. From then on it can be asked for in any room with either keepsake. In the wrong room, or with the other household's thing, it starts, goes wrong, says which of the two was wrong, and brings on a search. It comes to listen and is nearer with each line. They have to stay in the room, and not hide: it won't start from a hiding place, and hiding during it breaks it off, and dispatch won't read over a pounding heart. Then it's gone, the house lets go, the lamps come on and it's morning. If there's a child still in there, that's when dispatch can hear it.
+- **Endings** (`endings.ts`): laid to rest, brought out, second car, closed, left open, sent for nobody, signed, left behind, two came out, signed off. Each visit that ends is kept in the record on the title. The page is short and ends on one line.
+- **How it takes to you**: drowsy, awake or wide awake, a setting. It scales how often the ghost acts, how fast the hold grows and how readily it looks for them.
+
+### Who's in the house
+
+Everything that was heard was the ghost, so there was nothing to doubt. Now there may be somebody alive as well, and what tells them apart is what always told the ghost from the player: a heart.
+
+- **Rolled, never announced** (`occupants.ts`): always the ghost, and 38% of visits a child as well. It comes of the case number alone, so a case is always the same house. The first ever is the ghost's alone. Empty houses and houses with only a child were tried and cut: a night with no ghost in it was a let-down. So was the setting that asked for one kind, which gave the answer away.
+- **The child** (`child.ts`): hides in the places to hide or under a sheet, is heard, runs when the ghost's near, and is never seen whole. They keep behind whoever leads them. They breathe, their feet can be heard, they talk unevenly, they're warm, and dispatch, or the recorder, can hear their heart. Too frightened to answer, with it close, they whisper at the player to be quiet: only sniffing, every time, sounded like nobody was there.
+  - **Only ever pieces of them.** With nothing to see at all it looked unfinished. The sheet over them, or the coats, go in and out with their breath, stop when they hold it, and jump when they're touched. Running, a dark shape goes through a doorway (`runner.ts`), half a second at most, and never near or in light. Led, there's a hand on the player's sleeve (`grip.ts`), which shakes and pulls.
+  - They won't come out for a voice, since the ghost does voices. They ask to hear a heart: near, still and not frightened. It's what dispatch asks of the player, the other way around.
+  - Leading them they can be lost: by running, by hiding, by spinning round, or by it showing itself. They add to what gives the player away.
+  - They only speak of "it" where it is, so what they say is evidence.
+  - A door the ghost is holding shut stops them too: they try the handle every second or two until it gives.
+- **The hand** (`leading.ts`): where it has answered as somebody alive, the ghost may come as them, and take hold of the player's coat in the same words. It never asks for a heart, makes no step, its hand keeps perfectly still, it can keep up with anyone running or spinning round, and it makes the radio crackle. Spun round on, it's still holding and there's nobody there, which is noted. At the front door dispatch counts hearts, with the radio on: "I've got your heart. Where's theirs?" Found out, its fingers get longer. It lets go if it's told to stay. Walked out of the door, it comes too.
+- **Settling** (`settling.ts`): boards, pipes, rats and the frame ticking in a wall as it cools, now and then, so that not every sound is the ghost's. In wind, a shut window rattles in its frame, each in its own voice (2026-11-26).
+
+Left out on purpose: money and replacing gear (a light lost for good would be annoying), any fight that can be won, and people who are easily seen. No gun so far. One would have to cost more than it's worth.
+
+Needs playing: whether finding a heart under a sheet is tense, whether the hand on the sleeve looks right, how fast is too fast to turn, whether the child's easy enough to find, how often the ghost should come as them, and how the voice sounds.
+
+Needs playing: whether the reading frightens, whether the papers are fair and not too many, and how often being found should happen.
+
+### Things to try
+
+Added on 2026-11-25: there was plenty to take in and little to try. Which of the two is still there had to be waited for. Now there are ways of putting it to the house, and none of them is proof.
+
+- **One hand**: no inventory. The recorder is on the chest in the hallway, as the 12 before left it, and is carried like anything else. Q uses what's in hand, and only says so when it would do something. The ghost can throw it.
+- **Keepsakes** (`keepsakes.ts`, `tend`): one small thing of each of the two, in rooms where neither happened. Put down and left, its own may be turned to face where it happened, moved that way, or carried there. The other's is moved anywhere, seldom, or thrown. Only what the player put down is touched, and only unseen.
+  - Carrying its own costs: it comes to where they are, gets worked up, and finds them sooner. Leaving it somewhere helps: it draws the ghost, a search stops longer at it, and where it happened it settles.
+  - The reading needs it, so the last of a visit is carrying it through the house.
+- **Recorder** (`recorder.ts`): put down or dropped it runs, thrown it doesn't. It keeps every sound made near it, as it was, with the gaps left out. No more than a third of a tape is the player's own heart and feet. It also hears what nobody can: bare feet that make no sound, breath, and hearts. Left alone with it the ghost may speak, oftener with something of somebody's beside the recorder, or where it happened. Beside its own, what it says is mostly about who it was. Once, from the third stage, a tape goes on after its end.
+  - A new sound is only recorded if it's in `TAPED` in `audio.ts`, and its place has to come first.
+- **Calling out** (`calling.ts`, `parrot`): V. Three things an officer would say: is anybody there, come out, stay where you are. It was a list of questions with one knock for yes and two for no, which was every other ghost game's spirit box, and asked for the answers outright. Nothing is asked of the ghost now. It may knock, come nearer, lose patience, or answer as somebody alive would, and it calls the same words back in the player's voice from another room. After that a child has heard them too, and says so.
+- **The camera and the thread** were the player's, and went: they're every ghost hunter's, and led away from the voice. What the ghost did with the camera stayed: the last 12's camera, which nobody can use, goes off by itself (`snap`, `flashCamera.ts`): where they can see in, somebody's standing by it for as long as the flash lasts.
+
+Nothing found out in any of these ways establishes anything. It's for the reading.
+
+Needs playing: how soon `tend` gives its own away, how loud the tapes are, and whether carrying one thing is a nuisance.
+
+## Witness notes are picky
+
+The ghost still acts and every sound still plays. Only the note is skipped, and it depends on the player's situation and on how much the event stands out. Leaving out something half-noticed makes it scarier, and fewer notes are easier to take in. Skipped events stay out of the final report too, since listing them would confirm they were real.
+
+Skipped when:
+
+- **Too far away** to have really noticed. Louder things and bigger sights carry further: a slam furthest, then the radio's voice, footsteps and windows, then doors, knocks and taps. Thin sounds such as a tap on glass hardly get through a wall or a shut door. The ranges follow how loud each sound measures, so something clearly heard gets its note.
+- **Corner of the eye**: on screen but well off the middle. Turning in time to catch it still counts, and so does coming within earshot of something still going on, such as footsteps or a voice. A figure there leaves after a moment with no sting and no note.
+- **Too noisy**: running, doors, windows, throwing, talking on the walkie-talkie, the house radio, wind from an open window or a pounding heart cover anything that isn't close. The louder it is, the closer something has to be, and it doesn't matter who made it. Footsteps count once two of them get through.
+- **Too much at once**: within 5 seconds of the last note, or 3 if this one stands out more. Seeing the figure and a held front door are always written.
+
+Where: `sight` and `sound` on each action, `Ghost.witness` in `src/ghost.ts`, `World.canHear` in `src/world.ts`, `Notebook.isCrowded` in `src/notebook.ts`.

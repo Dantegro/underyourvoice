@@ -1,0 +1,112 @@
+# The house
+
+## Signs of the ghost
+
+The house starts with 10 to 13 signs of what its ghost has been doing, different every visit: claw marks, covered mirrors, pictures turned or upside down, drawings, footprints, a knocked-over chair and so on. They're weighted by the same temperament and habits the dispatcher's file draws on, so the two can be put together.
+
+They're hints and never proof. Any ghost can leave any sign, a fitting one is only two or three times likelier. They're commoner in its favorite room and the rooms next to it alike, so they don't single it out.
+
+Because they mean something, these marks aren't part of the fixed decoration. New ones are entries in `SIGNS` in `src/signs.ts`.
+
+During the visit the ghost leaves more of them (`print`): hands and scratches, only in rooms the player isn't in, and never noted.
+
+Planned: **two sets of footprints in the rain**. On wet visits the player tracks muddy bootprints in from the yard, which dry as the visit goes on. From the second stage, now and then, bare prints walk inside theirs, the same stride, for a room or two. Never noted. Likely the `SIGNS` footprint decals.
+
+### More that it does, and that the house does
+
+- **The telephone** (`phone`, `telephone.ts`): off the hook, on a line cut off years ago. Answered, it's their own voice, with a note they haven't made yet and a time a few minutes off. When that comes, the ghost does it if it can. Or it's the house reporting a police officer.
+- **Writing** (`scrawl`): something they noted or it called in, word for word, on a wall of a room they weren't in. From the third stage.
+- **In the attic** (`overhead.ts`): whoever is up there walks to where the player is, overhead, and stops a step after they do. From the second stage. It has a place of its own, and it isn't the ghost. Noted once.
+
+## The house
+
+Nine or ten rooms most visits, now and then eleven or twelve. Twelve every time was too much to learn and to draw. Eight are always there; the utility, dining, spare and sewing rooms along the back each come and go (`LAYOUTS`), and where one's missing there's yard. There's always a loop, so that it can come from either way. From the front door there's one line of sight, past the stairs, to a window at the far end. `?rooms=9` to `12` picks in dev.
+
+- **One floor and an attic.** It used to have two floors outside and one inside. The stairs now go up to the attic's hatch, which is padlocked and nailed, and nobody gets up there. Seen from the hall they're only a wall: what they are shows from beyond them, looking back.
+- **Attic** (`attic.ts`): the window in the gable over the front door. Not quite every other visit there's a light in it from the yard, with somebody at the glass, out once it's been looked at for a moment or they're under it. It comes on behind their back. Seen again on the way out, always if a call was left standing. Never noted, and it isn't the ghost. With sightings at 0 there's only the light.
+- **Bells** (`bells.ts`, `ring`): a board in the passage, one for each room and one with its name scratched out. The ghost rings the one for the room it's in, so whoever gets there while it still swings knows where it was. In the last two stages it may be the one for no room. From the first stage of the hold.
+- **The plan** in the study is short of a room: one of the two that something happened in, as often the one that's over.
+- **In the file** there's one more entry about the house. About the same house every visit, whatever happened in it.
+- Furniture is meant to be mistaken for people, or to have been left by them: the forms, the sheets, the chairs facing the wall, the doll at the head of the table.
+
+Where: `src/house.ts`, `src/furnish.ts`, `src/fittings.ts`, `src/exterior.ts`.
+
+## What happened in the house
+
+Every visit makes up a past: who lived there, what happened, in which room and what year. It's a setting and not a plot. There's no sequence to it, and the player can leave without finding any of it. The ghost is rolled first, and a past that suits its temperament is likelier.
+
+**Two things happened, and one is over.** It used to be one, and a headline, a page or a glance into a room gave it away. Now three households had the house, one after another, and something happened to two of them, in different rooms. Both left as much behind, so nothing that's found says which of them is still there. Everything written is worded so that it could be about several things:
+
+| Found | Says |
+| --- | --- |
+| dispatch's file | who the three were and when each was gone, and both things that happened. Not which was whose |
+| two cuttings | a year each, which is a household, and a headline that fits several things |
+| two pages | what it was like, for several things. A third is about the house |
+| the calendar | the year any of the three was gone |
+| in each of the two rooms | what happened there, not all of it every time, and one thing of whoever it happened to |
+| bedroom and spare room (or living room, without one), shoes, fridge | who the two were, not in which order |
+
+**What tells them apart is that it's still going on.** Where it happened, there's more of it each time they come back (`Seep`): while nobody's looking, at most six times in a visit, hurried by the hold. The other room stays as it was. What it wants, its calls, its vigil and the house's heart say so too. None of it is needed, and nothing asks.
+
+The room it happened in is the ghost's favorite one time in two, and otherwise one close by. When it isn't, the other thing happened there half the time, so a busy room isn't proof of either. Dispatch's file and the written notes never say where; they're never hung in either room. The player's own do only if they've watched it go there. Only the traces and the ghost's own calls show it. The final report tells it all, and that the other is over, only if every call was caught.
+
+What's true of one household only (crib, small shoes, drawings on the fridge) isn't part of the fixed decoration. Facts and wording are in `src/past.ts`, what they leave behind in `src/traces.ts`, and what grows in `src/seep.ts`.
+
+### What it wants
+
+The past used to choose the props and the lines only, so a drowning haunted like a fire. Now the ghost wants something because of it, and the temperament is how it goes about it.
+
+| Past | Wants | Only it does this |
+| --- | --- | --- |
+| fire | the dark | a lamp glares, and goes out (`flare`) |
+| drowned | air: a window open where it is | drips, and wet footprints that dry (`drip`) |
+| shut away | someone shut in, as it was | shuts and bolts the player's room (`shut in`) |
+| vanished | to be looked at | taps behind them, and stops if they turn around (`beckon`) |
+| killed | to be believed | the fall, again, in another room (`fall`) |
+| left | them to stay | locks the front door in front of them (`latch`) |
+
+- **The player can give it or keep it from it.** Given it, the ghost settles right down. Kept from it, it goes on getting worse. Giving costs something: no light, a draft that covers sounds, shutting themselves in, looking, telling dispatch, standing still. Belief is what they tell dispatch, and is lost by "Nothing" and by taking back their own words.
+- **Shown, not explained** (`longing.ts`): given it for a few seconds, it lets its breath go, the house goes quiet, and the note says what they'd just done. Kept from it for half a minute, it does the one thing only it does. It had no reaction of its own before, and nobody could have told. One more entry in dispatch's file hints at it. There's no meter and no goal.
+- **It also leans** toward the ordinary things that suit it, and toward rooms where it might get it.
+- **Not proof of where**: what it does on its own account happens anywhere.
+
+Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
+
+## What it does with the house
+
+- **Rocking chair and swing**, **lamps** that swing and take every shadow in the room with them, **doors that ease open** a hand's width, **scratching** in walls and **whispers** from where it stands.
+- **Turning**: the doll, and the scarecrow in the yard, face the player once nobody's looking. Never noted, so that it has to be noticed.
+- **Pictures** (`alter`): one the player has had a good look at is different when they look again. It takes 1.5 seconds of looking, near and with light on it, and off to the side counts for a third. Then it has to be wholly off screen for a moment, and they have to remember it still, about a minute.
+  - Four at most in a visit. Hanging by a corner from the first stage of the hold, upside down or turned to the wall from the second, and from the third the face scratched out, the eyes gone, or nobody in it. Never before it has noticed them, so that they learn what's normal. In the last stage it may be every picture in the room, once.
+  - The temperament leans it the same way as the signs. One that hung upside down from the start may be the right way up.
+  - Put back once they've found it and left the room. Sometimes as soon as they look away, and now and then never, so that there's no rule to learn.
+  - Silent and never noted: it's their memory against the house. Only one at a time, and a chance and not a rule, or turning around becomes a trick.
+  - Not furniture: what's in the way would have to move too.
+- A slammed door or a hard throw of something heavy also sets lamps swinging, whoever did it. A bouncing ball did, every bounce, and the shadows under the lamp kept moving. The swing outside is only there in fog, the one weather with too little wind to move it (2026-11-26): the wind kept the moon's shadows of the whole house being drawn again. There, the player can set it going by walking into it, and the ghost can from the study. Nothing but the ghost ever moves the rocking chair.
+
+## Weather
+
+Rolled for each visit: clear, fog, rain or storm, swelling and slackening as it goes on. Rain and wind are only a little louder than a clear night, because louder was wearing. Only the world's: thunder and rain cover sounds like any other noise, and nothing about it depends on the ghost. Lightning is the moon's light turned up, so it comes in at the windows with the same shadows, and shows whatever's outside. House noises with no cause were left out, so that every sound indoors was the ghost's or the player's. Since there may be nobody in the house, there are a few (`settling.ts`).
+
+Where: `src/weather.ts`, `src/movers.ts`, `src/yard.ts`, `src/pictures.ts`. Decay that's the house's own, and no sign of the ghost, is in `src/decay.ts`.
+
+## How things behave
+
+The house used to be looked at more than touched: things were balls in a world of boxes, doors were open or shut, and nothing else moved.
+
+- **Loose things** (`body.ts`) have weight and a shape. They tip off edges, roll, come to lie on whichever side they land on, and knock each other over. Walking into one kicks it, and a door shoves it.
+- **Glass and china break** when thrown hard, and the pieces stay. Three of fifteen things can, so the ghost isn't left with nothing to throw.
+- **E puts things down** on whatever's looked at, upright. With a door, a switch or a place to hide looked at, it uses that and they keep hold of it (hiding, they drop it). Otherwise it lets go.
+- **Doors** have weight. Held, E eases one open and stops where it's let go, which is nearly silent: for looking around one, and for being looked for. So a tap acts as the key comes up. Not the front door. Found half open, or only a crack, a tap pushes it on and holding pulls it shut. A crack used to take two presses to walk through.
+- **The ghost's doors don't move like the player's.** Theirs are opened by a hand, smoothly and all the way. Its are flung: they fly, come off their stop, swing to and fro, and hang, all the way open only one time in ten. Shut, they may come back off the frame before the latch gets them. The harder for how nasty it is.
+  - **A crack** (`crack`): 8 to 15 cm, with hardly a click. Only noted if it's within about 3.5 m, lit, and looked straight at for half a second while it moves. If they'd shut it themselves it can be found for a while afterwards, after a second's look from as near. Never by ear.
+  - **Slowly wide** (`gape`): five or six seconds, creaking, to between 60 and 86%. From the second stage.
+- **The walkie-talkie and the hands** (`handset.ts`, `grip.ts`, `limb.ts`): a worn handheld in a black leather glove, and a child's hand, thin and pale. They were kept blocky after a rounded version whose fingers looked like bones. The glove is what got around that: thick fingers run into each other, with seams.
+- **Cupboards, drawers, the fridge, the oven and the machines** open (`openables.ts`, `leaf` and `drawer` in `furniture.ts`). Some have a paper in them. Open ones are solid to the player, and moving ones wait for them and nudge them along. Loose things bump into the doors and not the drawers.
+- **Taps are dry**, as dispatch says the water's off. Trying one only knocks in the pipes. They run for the ghost alone, until somebody turns them off.
+- **Curtains** ripple in a draft and when walked past, and not at all for `behind`, which is how it's noticed.
+- **Lamps** take a moment to light up and go dark, redder while they do. A switch's lever moves even when its lamp is dead.
+
+The ghost uses them: `rummage` opens or shuts one it's near, `water` sets a tap running, `play` is a few low notes on the piano and never a tune, and `ransack` leaves everything in a room open without a sound, for whoever comes back. That's at most twice a visit, from the second stage.
+
+How it all feels needs playing: the weight of things, how loud easing a door should be, and whether kicking things is a nuisance.

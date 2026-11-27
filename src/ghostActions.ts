@@ -17,7 +17,7 @@ import type { HouseWindow } from "./window";
 import type { World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -1028,6 +1028,7 @@ export const ACTIONS: Action[] = [
       const door = nearestDoor(g);
       if (!door) return null;
       door.ease();
+      g.easedDoor = door;
       return {
         at: door.center,
         seen: note(g, "creep", "creep seen", [`The ${door.spec.name} was opening, very slowly`, `Watched the ${door.spec.name} ease open. Just a crack`]),
@@ -1055,6 +1056,7 @@ export const ACTIONS: Action[] = [
       const since = clock.time;
       const isTheirs = habits.leftShut(door);
       door.crack();
+      g.easedDoor = door;
       const seen = isTheirs
         ? note(g, "crack", "crack found", [`I shut the ${name}. It's open a crack`, `The ${name} isn't quite shut. I shut it`, `There's a gap at the ${name}. There wasn't`])
         : note(g, "crack", "crack seen", [`The ${name} came open a crack`, `The ${name} moved. Only just`, `The latch went on the ${name}. There's a gap now`]);
@@ -1779,6 +1781,24 @@ export const ACTIONS: Action[] = [
     score: (g) => 0.3 * (g.planAfar()?.worth ?? 0),
     run: (g) => {
       g.standAfar(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // In the gap of a door left ajar onto a dark room: mostly a darker dark well back, now and then right behind the door with
+    // its fingers on the edge. A long look doesn't end it. Before it has noticed them it's only standing in there.
+    name: "gap",
+    likelier: PEEKS,
+    byStage: { 0: 0.6, 1: 1, 2: 1.2, 3: 1.1 },
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.25,
+    cooldown: 90,
+    // Weighed every moment there's a chance, like far off.
+    score: (g) => 0.5 * (g.planGap()?.worth ?? 0),
+    run: (g) => {
+      g.standInGap(); // noted if and when the player has a long look
       return null;
     },
   },

@@ -228,16 +228,16 @@ export class Player {
     return Vector3.Dot(this.forward, point.subtract(this.position).normalize()) > minDot;
   }
 
-  /** No wall, door or furniture between the player's eyes and the point. */
-  hasLineOfSight(point: Vector3) {
-    return this.blockerTo(point) === null;
+  /** No wall, door or furniture between the player's eyes, or where they will be, and the point. */
+  hasLineOfSight(point: Vector3, from: Vector3 = this.position) {
+    return this.blockerTo(point, from) === null;
   }
 
   /** The first thing between the player's eyes and the point, and how far short of the point it is. */
-  blockerTo(point: Vector3) {
-    const toPoint = point.subtract(this.position);
+  blockerTo(point: Vector3, from: Vector3 = this.position) {
+    const toPoint = point.subtract(from);
     // Stops short, so a shut door doesn't hide itself. Walls are thicker than that.
-    const ray = new Ray(this.position.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
+    const ray = new Ray(from.clone(), toPoint.normalizeToNew(), Math.max(0, toPoint.length() - 0.1));
     const hit = firstMet(ray, this.world.solid, blocksSight);
     return hit?.pickedMesh ? { mesh: hit.pickedMesh, gap: toPoint.length() - hit.distance } : null;
   }

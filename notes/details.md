@@ -1,0 +1,17 @@
+# For whoever notices
+
+## For whoever notices (2026-11-26)
+
+Small things that nothing points to, that hold together once somebody thinks about why. Two ideas run through them: **it has no breath and no warmth, and only does what the living do to be heard or to pass**, and **the house keeps the last 12, who may have been the player**. None is noted, and none is proof.
+
+- **Breath on the glass** (`fog.ts`): standing at a shut window, the player's breath clouds it on their side, coming and going with each breath out, faster when frightened. Its face at the glass leaves it clear. Once it knows all of their heart, and has watched them cloud a window, a face at the glass (`pane`) that they saw leaves a patch behind when it's gone: on *their* side, since that's the only side it saw it on, all at once, and never breathed again, only fading. The child would cloud glass too, but has no reason to be at one yet.
+- **The stopped clocks** (`stoppedAt` in `statement.ts`, `stopped.ts`): every clock in the house says the same time: a little after two, when the heart on dispatch's tape stops, or, if the last 12 was the player, the time they came out. When the night comes round to it, all of them go on for a tick and a tock, and stop, unless they're out cold through it. Once it's been read to and is at rest, they go on for good.
+- **It holds its breath when they do** (`breathe` in `search.ts`): standing still in a search it breathes, because the living do and it wants to be heard: a breath in and out, then mostly a silence of 3 to 7 seconds while it listens. Breathing without a stop went on for 6 to 8 seconds and was too much. Its breaths are shorter and a little quieter too. When they hold their breath near it, so does it, listening. When they let go it starts again, now a breath behind each of theirs, in or out as they did, like `echo`.
+- **The recorder** (`Recorder`, `Statement.recorderLeft`): when the last 12 was the player, it isn't on the chest. It's where they left it, already running.
+- **Signed off, on the title** (`leftInside.ts`): when the last visit ended with it walking out as them, the title is that night still: dispatch's car has gone, and somebody is going about a front room with a flashlight, the player's own, which goes out now and then and comes back, as theirs did. The room they were left in if its window can be seen, otherwise another. Faint on purpose.
+- **Which way the air goes** (`air.ts`, in `dust.ts`): warm air rises and cold air sinks, and the dust in a beam shows it. A child keeping still has dust drifting up off them. Where it has stood still a while the dust comes straight down in still air, with nothing to see; moving, it's only a stir, and at rest there's no cold. An open window pours cold in and down too, so a falling of dust by the glass could be either.
+
+- **Dust glints** as it turns (`dust.ts`). Orbs, out-of-focus discs close to the eye as on ghost photographs, were tried and taken out the same day: they're a camera's, and through the officer's own eyes they were only something always in the way.
+- **The edges close in** when frightened (`lens.ts`, natural and bodycam only): a little darker and a little nearer the middle with fear. Nothing moves, so it's no trouble for motion sickness.
+
+Needs playing: whether the edges closing in are noticed or too much, whether the breath is too strong or too blue, whether anyone sees the light on the title, and whether the dust is noticeable at all.

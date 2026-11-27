@@ -1,4 +1,6 @@
 import { Afar, planAfar, type AfarPlan } from "./afar";
+import type { Door } from "./door";
+import { Gap, planGap, type GapPlan } from "./gap";
 import { FarEnd, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { Vector3 } from "./babylon";
@@ -327,6 +329,9 @@ export class Ghost {
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
   private afarPlan: AfarPlan | null = null;
+  private gapPlan: GapPlan | null = null;
+  /** The last door it eased or cracked open, which it may then stand behind. */
+  easedDoor: Door | null = null;
   private farEndPlan: FarEndPlan | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
@@ -922,6 +927,16 @@ export class Ghost {
     this.startGlimpse(new Afar(this.world, this.figure, this.afarPlan));
   }
 
+  planGap() {
+    return (this.gapPlan = planGap(this.world, this.room, this.position, this.easedDoor));
+  }
+
+  standInGap() {
+    if (!this.gapPlan) return;
+    this.position.copyFrom(this.gapPlan.at);
+    this.startGlimpse(new Gap(this.world, this.figure, this.gapPlan));
+  }
+
   planFarEnd() {
     return (this.farEndPlan = planFarEnd(this.world, this.position));
   }
@@ -1175,6 +1190,21 @@ export class Ghost {
         `Somebody was watching me from the ${name}. Then they weren't there`,
       ]);
       this.noteSight(text, "figure", 3, 0.5);
+    } else if (glimpse instanceof Gap) {
+      const door = glimpse.door.spec.name;
+      const text = glimpse.plan.isClose
+        ? vary("note gap close", [
+            `There were fingers round the edge of the ${door}`,
+            `Something was right behind the ${door}, looking through the gap`,
+            `Somebody was standing behind the ${door}. Right behind it`,
+          ])
+        : vary("note gap", [
+            `Something behind the ${door}? Couldn't tell`,
+            `The ${door} was open a crack. I think somebody was standing in there`,
+            `Kept looking at the gap in the ${door}. It was darker in one place`,
+            `There was something in the gap of the ${door}. Or there wasn't`,
+          ]);
+      this.noteSight(text, glimpse.plan.isClose ? "figure" : "glimpse", 2, glimpse.plan.isClose ? 0.6 : 0.25);
     } else if (glimpse.kind === "end") {
       const text = vary("note end", [
         `My light went, and there was somebody at the far end of the ${name}`,
@@ -1510,7 +1540,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

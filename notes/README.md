@@ -1,0 +1,45 @@
+# Game notes
+
+Design decisions, ideas and planned work, split by topic. Written for whoever (mostly an AI) works on the game next: the user doesn't read these, so change the structure or the rules here whenever that serves the game better. Read the file for what you're changing before changing how the game plays, and keep it current when a decision changes.
+
+Direction: dynamic and interactive, no fixed story and no predetermined scare sequences.
+
+The title is **Under Your Voice**. Nobody has checked yet whether it's taken.
+
+## What it's for
+
+An almost too real night in a house: what people say happened to them, or what they half saw in a panic and talked themselves out of. Here it's true, and the game never quite says so. Two things run through every decision:
+
+- **Doubt over certainty.** The best sighting is one they can't be sure of, and the answer, if it comes, comes small and late (a door that has moved, a board that creaks), never as a reveal. Something seen clearly is somebody standing there; something maybe seen is a ghost. Most dark gaps, shapes and sounds are nothing, so that the real ones can't be learned.
+- **It escalates by attention, not by volume.** Early it's going about its own business and only caught at it. Later it has noticed them, then it's working against them. What changes is how much it seems to know they're there.
+
+It still has to be a game: something happens often enough, the player has things to try, and what they do changes what it does.
+
+## Files
+
+- [play.md](play.md): what the player does, who's in the house, things to try, witness notes
+- [house.md](house.md): the house, its past, signs, what the ghost wants, what it does with the house, how things behave
+- [escalation.md](escalation.md): the hold, lulls and builds, what it learns of them, searches, crouching and hiding
+- [sightings.md](sightings.md): how the ghost looks and when it's seen, and how aware of them it is
+- [log.md](log.md): the log, calls in their voice, carried over, leaving as them, why a heart
+- [walkie.md](walkie.md): the walkie-talkie and dispatch
+- [sound.md](sound.md): sound, voices, music
+- [details.md](details.md): small things for whoever notices
+- [looks.md](looks.md): how fear shows, what it's made to look like, how it's seen, the menu
+- [dev.md](dev.md): testing settings, case numbers, loading, measuring speed
+
+## Keep
+
+- **Witness notes** (bottom left): a great touch, so keep them. Each has several wordings, and only claims what the player could really have noticed. What nobody needs telling they saw (a figure, a door slammed right by them) goes on file and isn't shown (`isPlain`, `PLAIN`).
+- **Flashlight recovery**: after "My flashlight died" it comes back by itself in 2-5 seconds. Intended, because losing it for good would be annoying.
+- **Arriving**: the player starts outside and can't open the front door until dispatch's opening call and mic check are over. The text may still be up. E hurries the opening words, though not the mic check. Once the door's unlocked, dispatch says what they're there for: who's in the house. The ghost's grace period (12 seconds) and the report's times start when they step in.
+- **Jump scare warnings**: an option in the menu, off by default. Before the ghost shows itself it holds still through a 3 second countdown, and its sting is half as loud. Only for the figure, inside or at a window. It may not be able to appear once the countdown ends, so a warning can come to nothing.
+- **Front door**: shuts behind the player, so that leaving always means using it and an angry ghost can still hold it. That's for the rules, not a scare.
+- **Room names**: each shows at the top of the screen on the first visit, since the log says where. The hallway's waits until they come back to it from another room, because it's where they come in.
+
+## Bigger goals
+
+- Voices for dispatch and the officer
+- Danger: the hold, lost time and the ghost leaving as the player. How often they come off needs tuning by playing
+- Real art in place of the grey boxes
+- Saving in the middle of a visit

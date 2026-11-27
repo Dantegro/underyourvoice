@@ -7,7 +7,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 ## Design rules
 
 - Activity must emerge at runtime: no story, no fixed scare sequences. New ghost behaviour is an entry in `ACTIONS`.
-- Design decisions and planned work are in `NOTES.md`. Read it before changing how the game plays, and keep it current when a decision changes.
+- Design decisions and planned work are in `notes/` (start at `notes/README.md`, one file per topic). Read the relevant one before changing how the game plays, and keep it current when a decision changes.
 
 ## Checking work
 

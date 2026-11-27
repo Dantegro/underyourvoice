@@ -164,7 +164,7 @@ export function isDarkFor(world: World, room: Room) {
 }
 
 /** No lamp or lightning to see the room by, whatever their flashlight does. */
-function isUnlit({ weather }: World, room: Room) {
+export function isUnlit({ weather }: World, room: Room) {
   return !room.lit && room.light.intensity < DARK && weather.flash < 0.1;
 }
 
