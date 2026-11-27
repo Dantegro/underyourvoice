@@ -308,6 +308,13 @@ const TO_NEXT = new Vector3();
  * `agitation` is how worked up it is. `pressure` is how much the player has been through lately: when it fills up,
  * the ghost goes quiet until it drains, so there are lulls between bursts of activity.
  */
+/** How often, after a sure sighting far off, it's still near for whoever goes to look; for how long; how close they have to come; and how much further on the step is. */
+const STILL_NEAR = 0.5;
+const STILL_NEAR_FOR = 14;
+const COME_TO_LOOK = 2.2;
+const STEPS_ON = 2;
+const STILL_THERE = 3;
+
 export class Ghost {
   readonly position = new Vector3();
   readonly favorite: Room;
@@ -403,6 +410,8 @@ export class Ghost {
   private walkedAt = 0;
   /** Seconds what's showing has been in their view, looked at or not. */
   private inViewFor = 0;
+  /** Where it was clearly seen standing, a moment ago. */
+  private stoodAt: { at: Vector3; room: Room; until: number } | null = null;
   private behindPlan: BehindPlan | null = null;
   private passPlan: PassPlan | null = null;
   /** Where it goes about its routine, chosen the first time. Undefined until then. */
@@ -538,6 +547,7 @@ export class Ghost {
       this.nextDecision = this.started + GRACE;
     }
     this.updateMood(dt);
+    this.updateStoodAt();
     if (!this.settled) {
       this.rhythm.update();
       this.purpose.update(dt);
@@ -1594,10 +1604,35 @@ export class Ghost {
       this.agitation = Math.min(1, this.agitation + RESENTS);
     } else if (this.inViewFor > IGNORED_FOR && glimpse.seenFor < SURE_GLIMPSE) habits.emboldened = Math.min(1, habits.emboldened + BOLDER);
     if (glimpse.seenFor < SURE_GLIMPSE) return;
+    // Where it was seen, it may still be, just out of sight, for whoever goes to look.
+    if ((glimpse instanceof FarEnd || glimpse instanceof Afar) && Math.random() < STILL_NEAR) {
+      const at = glimpse instanceof FarEnd ? glimpse.plan.at : glimpse.at;
+      this.stoodAt = { at: at.clone(), room: this.world.roomAt(at), until: this.world.clock.time + STILL_NEAR_FOR };
+    }
     if (glimpse instanceof FarEnd) {
       this.seenAt = glimpse.plan.at.clone();
       if (glimpse.approached) this.walkedAt++;
     } else if (glimpse instanceof Afar) this.seenAt = glimpse.at.clone();
+  }
+
+  /** They've come to where it was just seen: one step, from further on, out of sight. Only the once. */
+  private updateStoodAt() {
+    const was = this.stoodAt;
+    if (!was) return;
+    const { player, clock, audio, reading } = this.world;
+    // It really is still there, or it isn't heard.
+    const hasMoved = Math.hypot(this.position.x - was.at.x, this.position.z - was.at.z) > STILL_THERE;
+    if (clock.time > was.until || reading.isOn || reading.isDone || hasMoved) return void (this.stoodAt = null);
+    if (Math.hypot(player.position.x - was.at.x, player.position.z - was.at.z) > COME_TO_LOOK) return;
+    this.stoodAt = null;
+    const away = was.at.subtract(player.position);
+    away.y = 0;
+    const step = was.at.add(away.normalize().scale(STEPS_ON));
+    const { room } = was;
+    step.x = Math.max(room.minX + 0.3, Math.min(room.maxX - 0.3, step.x));
+    step.z = Math.max(room.minZ + 0.3, Math.min(room.maxZ - 0.3, step.z));
+    if (player.canSee(step.add(new Vector3(0, 1.4, 0)))) return;
+    clock.after(0.3 + Math.random() * 0.6, () => audio.ghostStep(step));
   }
 
   noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name) {

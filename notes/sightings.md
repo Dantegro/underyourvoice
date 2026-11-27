@@ -83,3 +83,4 @@ Later: the light under a shut door, blocked by feet.
 - At a window its eyes are where they were meant to be, under the sash rail (`EYES` was missing `TALLER`), and passing it's as tall as it was placed for.
 - In a door's gap its fingers take the edge only once it has gathered, and let go as it leaves. They were there first and stayed behind.
 - Behind a curtain nobody pulled, it doesn't count as seen and ignored, which made it bolder.
+- **Still near** (`stoodAt` in `ghost.ts`): after a sure sighting far off or down the hall, half the time, if they go to where it stood within 14 s and it really hasn't moved, there's one step from just past it, out of sight. "It was there" becomes "it's still here". Needs playing: whether it's too often.
