@@ -46,6 +46,31 @@ export const lampAttenuation = (far: number) => LAMP_NORM * fading(far);
     );
   } else console.warn("Babylon's shader has changed, so lamps light their rooms evenly again");
 }
+/**
+ * What a lamp's light does after it has landed: it goes on off the floor, walls and ceiling and fills the room, into
+ * corners and under things, where its own light doesn't reach. Each lamp's, in the rooms it lights and nowhere else, so it
+ * doesn't change with where anybody is. It used to be the scene's one ambient light, turned up by the room the player was
+ * in: two steps from a lit hall into the dark doorway beside it and the hall's light went out of everything (2026-11-28).
+ * `LAMP_FILL` is how much of the lamp's light, falling off gently over `FILL_REACH` and to nothing at its range, more from
+ * the lamp's side of things. Not shadowed: it comes from everywhere. It flickers, warms and goes out with the lamp.
+ */
+const LAMP_FILL = 0.42;
+const FILL_REACH = 4.5;
+{
+  const { IncludesShadersStore: includes } = Effect;
+  const fragment = includes.lightFragment;
+  const end = fragment.trimEnd().lastIndexOf("#endif");
+  if (fragment.startsWith("#ifdef LIGHT{X}") && end > 0 && fragment.includes("diffuseBase+=info.diffuse*shadow;")) {
+    const f = (n: number) => n.toFixed(4);
+    includes.lightFragment =
+      fragment.slice(0, end) +
+      "#if defined(POINTLIGHT{X}) && !defined(PBR) && !defined(SHADOWONLY)\n" +
+      `{vec3 toLamp=light{X}.vLightData.xyz-vPositionW;float far2=dot(toLamp,toLamp);float edge=max(0.,1.0-far2/${f(LAMP_REACH ** 2)});` +
+      `diffuseBase+=light{X}.vLightDiffuse.rgb*${f(LAMP_FILL)}*edge*edge*(0.6+0.4*dot(normalW,normalize(toLamp)))/(1.0+far2/${f(FILL_REACH ** 2)});}\n` +
+      "#endif\n" +
+      fragment.slice(end);
+  } else console.warn("Babylon's shader has changed, so lamps don't fill their rooms");
+}
 /** How far a lamp hangs down, and how it swings. */
 const HANGS = 0.3;
 const SWAY_SPEED = 4.6;
@@ -54,7 +79,7 @@ const SWAY_STARTS = 4;
 const BRASS_LIT = new Color3(0.3, 0.22, 0.11);
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
-const GLOW = new Color3(0.82, 0.68, 0.48);
+const GLOW = new Color3(0.72, 0.58, 0.4);
 const LIGHT = new Color3(1, 0.82, 0.6);
 /** A flashbulb: bluer than any lamp, and at its brightest well over twice as bright as the room's. */
 const FLASHED = new Color3(0.86, 0.92, 1);
@@ -458,10 +483,11 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     return m;
   };
   const floors: Record<FloorStyle, StandardMaterial> = {
-    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.07),
-    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.09),
-    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.13),
-    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.16),
+    // Less shine than they had (0.07, 0.09, 0.13, 0.16): the flashlight is where the eye is, so it showed in every board.
+    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.035),
+    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.045),
+    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.07),
+    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.08),
     concrete: textured("concrete", ["concrete", "#5f5c56"], 1.6),
   };
   const ceilingMat = textured("ceiling", ["ceiling", "#8b877b"], 1.2);

@@ -34,8 +34,6 @@ const SKIES: Record<Sky, { odds: number; cloud: number; fog: number; rain: numbe
 const MOONLIGHT = 1.4;
 const MOON = new Color3(0.6, 0.72, 1);
 const BOUNCED = new Color3(1, 0.88, 0.7);
-/** What a lamp's light does after it has landed: some of it goes on to the ceiling and into corners. */
-const LAMP_BOUNCE = 0.085;
 const SUN = new Color3(1, 0.82, 0.62);
 const DAYLIGHT = 1.9;
 const DAY_BREAKS_IN = 75;
@@ -367,7 +365,6 @@ export class Weather {
   private isBreaking = false;
   /** 0..1, how far the morning has come. */
   private day = 0;
-  private lampBounce = 0;
   private horizon = new Color3();
   private mistLight = new Color3();
   private swell = Math.random() * 100;
@@ -485,13 +482,12 @@ export class Weather {
     this.moon.intensity = MOONLIGHT * (1 - 0.72 * sky.cloud) * (1 - day) + DAYLIGHT * day + 2.4 * this.flash;
     Color3.LerpToRef(MOON, BOLT, bolt, this.moon.diffuse);
     if (day > 0) Color3.LerpToRef(this.moon.diffuse, SUN, day, this.moon.diffuse);
-    const lamp = indoors ? LAMP_BOUNCE * player.room.shining : 0;
-    this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
-    const bounced = player.bounce + this.lampBounce;
+    // A lamp's light that has landed and gone on is each lamp's own (`LAMP_FILL` in `house.ts`), so it's in its room and
+    // nowhere else. It was here, one amount for the whole house, set by where they stood: crossing a doorway put it out.
+    const bounced = player.bounce;
     this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + bounced + (indoors ? 0.09 : 0.24) * day;
     Color3.LerpToRef(WHITE, BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
-    // Most of a lamp's light comes back up off the floor.
-    this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
+    this.ambient.groundColor.copyFrom(this.ambient.diffuse);
 
     const haze = 0.35 + (1.3 * Math.max(0, sky.fog - 0.011)) / 0.04;
     const { horizon } = this;

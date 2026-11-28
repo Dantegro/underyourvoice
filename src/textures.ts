@@ -23,8 +23,10 @@ export function drawBeam(c: Ctx, w: number, h: number) {
     c.fillRect(0, 0, w, h);
   };
   c.globalCompositeOperation = "lighter";
-  ring([[0, "#6e6d68"], [0.1, "#646259"], [0.24, "#5c584e"], [0.45, "#38342c"], [0.7, "#1a1713"], [0.86, "#060504"], [1, "#000"]]);
-  ring([[0, "#62615e"], [0.09, "#54524d"], [0.17, "#2c2a26"], [0.27, "#0c0b0a"], [0.4, "#000"], [1, "#000"]]);
+  // A wider soft spill and a gentler hot middle than it had (2026-11-28): pointed down a hall, the walls beside them were
+  // only at the very edge of it and went dark, and what the middle fell on glared.
+  ring([[0, "#6e6d68"], [0.1, "#646259"], [0.24, "#5c584e"], [0.45, "#433e35"], [0.7, "#28241d"], [0.86, "#100e0b"], [1, "#000"]]);
+  ring([[0, "#4e4d4a"], [0.09, "#44423e"], [0.17, "#24221f"], [0.27, "#0a0908"], [0.4, "#000"], [1, "#000"]]);
   ring([[0, "#000"], [0.2, "#000"], [0.255, "#17150f"], [0.3, "#000"], [0.66, "#000"], [0.75, "#0a0907"], [0.8, "#000"], [1, "#000"]]);
   c.globalCompositeOperation = "source-over";
   // Dust on the glass, and a scratch.

@@ -13,6 +13,9 @@ Check only what the change could affect, and report what you ran and saw. Skip i
 
 Driving it:
 
+- For anything that depends on moving through the game (light, sound, what's seen, frame time while walking), write a short script on `scripts/drive.mjs` instead of poking at the page: `open`, `place`, `hold("w", ms)`, `turn(radians)`, `glide` for exact paths, `sample`/`record` for numbers over time (brightness on screen, exposure, fps), `jumps` to flag sudden changes. `scripts/walk.mjs` is the example. Keep the script in `scripts/` if the check is worth running again, as an npm script; otherwise in the scratchpad.
+- Moving the camera in `onBeforeRenderObservable` is undone by `ViewMotion` after the frame, so the game never sees it: set it between frames or in `onBeforeAnimationsObservable`, as `drive.mjs` does.
+
 - `simulate(dt)` advances the game without playing. Call it with 0.05 to 0.15, for at most about two simulated minutes per call, because long calls time out or crash the pane.
 - After moving the camera, call `scene.render()` before anything that depends on the view, such as `canSee`. Moving it in the same call leaves old matrices.
 - Walking, collisions and being pushed only happen on rendered frames. `simulate` alone doesn't move the player.

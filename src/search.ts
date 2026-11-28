@@ -61,13 +61,14 @@ const THEIRS = 1.6;
 const BREATHING = 0.5;
 const BREATH_HEARD = 3.2;
 const MUFFLED = 0.75;
-/** Seconds behind theirs that it breathes, once it has listened for them. */
+/** Seconds behind theirs that it breathes, once it has listened for them, and how often it lets one of theirs go by unanswered. */
 const ECHOES_AFTER = 0.45;
+const SKIPS_ECHO = 0.3;
 /**
  * Seconds it stands before its first breath. Every noise of theirs sends it on a little, so starting at once had it breathing
  * all the way across a room, as easy to follow as footsteps.
  */
-const SETTLES = 1.5;
+const SETTLES = 2;
 /** A light on in there. */
 const GIVEAWAY = 0.35;
 /** How likely it goes on to the room they keep going back to, when that's next and it hasn't looked there yet. */
@@ -278,6 +279,7 @@ export class Search {
     if (hiding && this.echoes) {
       if (hiding.breathedAt <= this.answered) return;
       this.answered = hiding.breathedAt;
+      if (Math.random() < SKIPS_ECHO) return;
       const [at, inward] = [this.standsAt, hiding.breathedIn];
       clock.after(ECHOES_AFTER, () => this.isStill(at) && audio.breath(at, inward));
       return;
@@ -285,8 +287,8 @@ export class Search {
     if (now < this.breathAt) return;
     audio.breath(this.standsAt, this.breathIn);
     // A breath, in and out, and then it holds still and listens, as long as the breath took or longer. Now and then another.
-    const listens = !this.breathIn && Math.random() > 0.35;
-    this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3 + 4 * Math.random() : 1.4);
+    const listens = !this.breathIn && Math.random() > 0.2;
+    this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3.5 + 4 * Math.random() : 1.4);
     this.breathIn = !this.breathIn;
   }
 

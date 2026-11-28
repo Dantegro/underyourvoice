@@ -92,9 +92,10 @@ export function buildFinishes(scene: Scene): Finishes {
     wood: make("wood", paintTexture(scene, "grain", 1024, 1024, ["grain"]), 0.025, 1.5),
     matte: make("matte", wear, 0, 0.9),
     cloth,
-    shiny: make("shiny", wear, 0.35),
+    // Half the shine they had (0.35, 0.6): with the flashlight where the eye is, china and glass glared.
+    shiny: make("shiny", wear, 0.18),
     art: make("art", art),
-    mirror: make("mirror", art, 0.6),
+    mirror: make("mirror", art, 0.35),
     mark,
     rug: make("rug", paintTexture(scene, "rugs", RUG_SHEET.width, RUG_SHEET.height, ["rugs"])),
     brick: make("brick", paintTexture(scene, "bricks", 512, 512, ["bricks"]), 0, 2.6),

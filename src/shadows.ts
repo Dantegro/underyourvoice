@@ -8,6 +8,12 @@ const FLAT = ["floor", "ceiling", "detail-rug", "detail-art", "detail-mirror"];
 const TINY = 0.012;
 /** Walls, floors and ceilings surround a lamp, so they've nothing to cast a shadow on. */
 const SHELL = ["detail-wall", "floor", "ceiling"];
+/**
+ * Metres, the radius round it, under which something casts no shadow from the moon or a lamp. A cup's would be a blur in
+ * maps that coarse, and every flight of one had them drawn again over and over. The flashlight has its own rule.
+ */
+const SMALL = 0.1;
+const isSmall = (m: AbstractMesh) => m.getBoundingInfo().boundingSphere.radiusWorld < SMALL;
 /** The moon's covers the whole house, where a finer one hardly shows. The flashlight's is finer only on best. */
 const MOON_SIZE = 1024;
 
@@ -73,21 +79,27 @@ const GROUND_PAST = 6;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
 export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight, held: () => AbstractMesh | null) {
-  const map = sharp(light, casters, MOON_SIZE);
+  const map = sharp(light, casters.filter((m) => !isSmall(m)), MOON_SIZE);
   map.refreshRate = 0;
-  // What's in their hand moves every frame and would have the whole house drawn again each time. It has no moon shadow while it's held.
+  // Only what's in a space that can be seen: the rest is behind walls, which are in their own rooms, and was most of the
+  // cost of every redraw, the whole house each time something moved nearby (2026-11-28). What's in their hand moves every
+  // frame and would have it drawn again each time, so it has no moon shadow while it's held.
+  const listed: AbstractMesh[] = [];
   map.getCustomRenderList = (_, list) => {
     const hand = held();
-    return hand && list ? list.filter((m) => m !== hand) : null;
+    listed.length = 0;
+    for (const m of list ?? []) if (m !== hand && sight.couldShow(m)) listed.push(m);
+    return listed;
   };
-  const movable = casters.filter((m) => !m.isWorldMatrixFrozen);
+  const movable = map.renderList!.filter((m) => !m.isWorldMatrixFrozen);
   const drawn = new Map<AbstractMesh, number>();
   // Lost with everything else on the graphics card.
   scene.getEngine().onContextRestoredObservable.add(() => drawn.clear());
   let next = 0;
   let near: AbstractMesh[] = [];
   let nearAt = 0;
-  let sawBefore = new Set(sight.seen);
+  /** The spaces it was last drawn for. */
+  let drawnFor = new Set(sight.seen);
   // Picked up, its shadow is still where it lay until the map's drawn again without it.
   let wasHeld: AbstractMesh | null = null;
   let hand: AbstractMesh | null = null;
@@ -96,10 +108,15 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   let eye: Vector3 | undefined;
   const isWithin = (m: AbstractMesh, metres: number) => !!eye && Vector3.DistanceSquared(eye, m.getBoundingInfo().boundingSphere.centerWorld) < metres * metres;
   const isNear = (m: AbstractMesh) => isWithin(m, MOON_NEAR) && hasMoved(m);
-  // At once for a room that has just come into view, since what's in it may have moved out of sight.
+  // At once for a room that has just come into view, since what's in it wasn't drawn.
   const sawNew = () => {
-    for (const room of sight.seen) if (!sawBefore.has(room)) return true;
+    for (const room of sight.seen) if (!drawnFor.has(room)) return true;
     return false;
+  };
+  const draw = () => {
+    for (const m of movable) drawn.set(m, m.getWorldMatrix().updateFlag);
+    drawnFor = new Set(sight.seen);
+    map.resetRefreshCounter();
   };
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
@@ -107,10 +124,7 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
     if (hand !== wasHeld && map.isReadyForRendering()) {
       const pickedUp = hand !== null;
       wasHeld = hand;
-      if (pickedUp) {
-        for (const m of movable) drawn.set(m, m.getWorldMatrix().updateFlag);
-        return map.resetRefreshCounter();
-      }
+      if (pickedUp) return draw();
     }
     eye = scene.activeCamera?.globalPosition;
     // What's near enough to look at every frame is found again only now and then, a little further out than it has to be.
@@ -119,15 +133,18 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
       near = movable.filter((m) => isWithin(m, MOON_NEAR + NEAR_SLACK));
     }
     // Nearness first: asking whether it has moved works out where it is, which is most of a frame's cost here.
-    if (now < next && !sawNew() && !near.some(isNear)) return;
-    sawBefore = new Set(sight.seen);
+    if (now < next && !near.some(isNear)) return;
     next = now + MOON_EVERY;
     // Only for what may be seen to have moved: the swing outside moves in any wind.
     if (!movable.some(hasMoved)) return;
     // Drawing it before its shaders have compiled would leave it empty.
     if (!map.isReadyForRendering()) return;
-    for (const m of movable) drawn.set(m, m.getWorldMatrix().updateFlag);
-    map.resetRefreshCounter();
+    draw();
+  });
+  // A room that has just come into view is known only once what's to be drawn has been worked out, which is still before
+  // the shadows are drawn: in time, so that it's never seen a frame without them.
+  scene.onAfterActiveMeshesEvaluationObservable.add(() => {
+    if (sawNew() && map.isReadyForRendering()) draw();
   });
   // How far it has to reach is worked out from everything it's of, for every frame. Once will do: the house stays where it is.
   map.onAfterUnbindObservable.addOnce(() => {
@@ -147,7 +164,8 @@ const LAMP_EVERY = 22;
  * each takes six passes over the room.
  */
 export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMesh[], sight: Sight, size: number, held: () => AbstractMesh | null) {
-  const able = new Set(casters.filter((m) => !SHELL.includes(m.name)));
+  // Nor what's flat against a wall or the floor, whose shadow is under it.
+  const able = new Set(casters.filter((m) => !SHELL.includes(m.name) && !FLAT.includes(m.name) && !isSmall(m)));
   for (const room of rooms) {
     const { light } = room;
     // Past the globe it hangs in, and as far as it reaches.
@@ -163,10 +181,26 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     shadows.darkness = 0.3;
     const map = shadows.getShadowMap()!;
     map.refreshRate = 0;
-    // As for the moon's: what's in their hand moves every frame, so it has none while it's held.
-    map.getCustomRenderList = (_, list) => {
+    // Each of the six sides only what's in its quarter of the view from the lamp: Babylon draws everything in every one, and
+    // a room's took 350 draws (2026-11-28). As for the moon's, what's in their hand moves every frame, so it has none while
+    // it's held.
+    const faced: AbstractMesh[] = [];
+    const toward = new Vector3();
+    map.getCustomRenderList = (face, list) => {
       const hand = held();
-      return hand && list ? list.filter((m) => m !== hand) : null;
+      const at = light.getAbsolutePosition();
+      const aim = light.getShadowDirection(face);
+      faced.length = 0;
+      for (const mesh of list ?? []) {
+        if (mesh === hand) continue;
+        const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+        centerWorld.subtractToRef(at, toward);
+        const ahead = Vector3.Dot(toward, aim);
+        // The side's frustum is a square pyramid, 45 degrees off its axis each way; a sphere reaches it within root 2 times its radius.
+        const aside = Math.max(Math.abs(toward.x) * (1 - Math.abs(aim.x)), Math.abs(toward.y) * (1 - Math.abs(aim.y)), Math.abs(toward.z) * (1 - Math.abs(aim.z)));
+        if (ahead > -radiusWorld && aside <= ahead + radiusWorld * Math.SQRT2) faced.push(mesh);
+      }
+      return faced;
     };
     // Worked out again only when what the lamp lights has changed, since it's asked every frame the room is in view.
     let kept: AbstractMesh[] = [];

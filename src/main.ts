@@ -37,7 +37,7 @@ import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { allowEveryLight, buildSpills } from "./spill";
 import { Leading } from "./leading";
 import { Lesson } from "./lesson";
-import { Lens, usualDetail, type Look } from "./lens";
+import { CURVE_AT, Lens, usualDetail, type Look } from "./lens";
 import { Log } from "./log";
 import { LostTime } from "./lostTime";
 import { Menu } from "./menu";
@@ -255,15 +255,15 @@ lens.imageProcessing.vignetteWeight = 1.1;
 lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
 // Glow around bulbs, lightning and the hot middle of the beam.
 lens.bloomEnabled = true;
-lens.bloomThreshold = 0.7;
-lens.bloomWeight = 0.32;
+// Only the brightest glow (bulbs, the beam up close), and those a little more than the rest did.
+lens.bloomThreshold = 0.78;
+lens.bloomWeight = 0.3;
 /** Wider on best. Set with the quality. */
 const BLOOMS = { best: 72, other: 48 };
 lens.bloomScale = 0.5;
 // A little drained and a little yellow-green, like a screen of the eighties with its night light on low. The dark keeps some blue.
-// A film's curve (2026-11-28): blacks go to black and bright light rolls off gently, where straight out it was all a grey murk
-// with the flashlight lost in it. Brighter going in, since the curve darkens the middle. The tint below goes on after it.
-const EXPOSURE = 3.4;
+// The picture's curve is our own in ACES's place (`CURVE_AT` in `lens.ts`), fitted at this exposure. The tint below goes on after it.
+const EXPOSURE = CURVE_AT;
 lens.imageProcessing.toneMappingEnabled = true;
 lens.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
 lens.imageProcessing.exposure = EXPOSURE;
@@ -284,13 +284,15 @@ settle();
 // Materials take the scene's after they're added, so they're moved once they have.
 scene.onNewMaterialAddedObservable.add(() => void Promise.resolve().then(settle));
 const curves = new ColorCurves();
-const SATURATION = -8;
-const DARK_BLUE = 14;
+// Warmer than it was (2026-11-28: saturation -8, blue in the dark 14, middle tones 44 at 11): the user's yellow-green is kept
+// in the light, and the middle has more of a lamp's amber.
+const SATURATION = -4;
+const DARK_BLUE = 9;
 curves.globalSaturation = SATURATION;
 curves.shadowsHue = 215;
 curves.shadowsDensity = DARK_BLUE;
-curves.midtonesHue = 44;
-curves.midtonesDensity = 11;
+curves.midtonesHue = 38;
+curves.midtonesDensity = 15;
 curves.highlightsHue = 56;
 curves.highlightsDensity = 21;
 lens.imageProcessing.colorCurves = curves;
@@ -298,41 +300,59 @@ lens.imageProcessing.colorCurves = curves;
 /** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
 let grade = 0;
 /**
- * Eyes take time to change. Out of a lit room or with the flashlight just off, the dark is darker for a while, and what's in
- * it comes back slowly. A light coming on is too bright for a moment. Only the change: once they're used to it, it looks as
- * it always did. `level` is roughly how much light they're in, `used` what their eyes are used to, as logarithms.
+ * Eyes take time to change (reworked 2026-11-28). A light coming on is too bright for a moment, and used to the dark a while
+ * they see more in it, slowly. Never the other way: leaving the light used to darken the whole picture for ten seconds, which
+ * looked like the dark room going darker the moment they walked into it. What they're in counts by where they are and not
+ * where they look: a lit room's lamp by how near it is, through an open way into their room, as much as it's open. So
+ * nothing changes at a doorway, or with turning round. `level` is roughly how much light they're in, as a logarithm.
  */
 let used = NaN;
 let usedDark = NaN;
+let beamSeen = 0;
+/** Seconds for what the beam lands on to count. */
+const BEAM_SEEN = 3;
 let brightSetting = 1;
-const DARKENS = 5.5;
+/** Seconds for eyes to catch up with more light (the dazzle), and to get used to the dark, either way. */
 const BRIGHTENS = 0.7;
-/** How much more they see when they've been in the dark a while. */
-const NIGHT_EYES = 0.75;
+const ADAPTS = 4;
+/** The most a light coming on dazzles, and how much more they see when they've been in the dark a while. */
+const DAZZLE = 1.22;
+const NIGHT_EYES = 0.5;
+const ways = house.links.map((link) => ({ link, door: world.doors.find((d) => d.spec === link) }));
+/** How much light from lamps reaches where they are, from their own room's and those open to it. */
+function lampLight(at: Vector3) {
+  const here = world.isIndoors(at) ? world.player.room : null;
+  let most = 0;
+  for (const room of world.rooms) {
+    if (room.shining <= 0) continue;
+    let open = room === here ? 1 : 0;
+    if (here && room !== here)
+      for (const { link, door } of ways) if (link.rooms.includes(room) && link.rooms.includes(here)) open = Math.max(open, door ? Math.min(1, door.gap * 1.5) : 1);
+    if (open > 0) most = Math.max(most, open * room.shining * lampReaching(Vector3.Distance(at, room.light.position)));
+  }
+  return Math.min(1.5, most);
+}
 function updateEyes(dt: number) {
   const { player } = world;
   const at = player.camera.globalPosition;
   // The flashlight only counts by what it lights: pointed at the sky, nothing comes back to their eyes, and the night stays
-  // as dark as it was. Counting it whenever it was on flared the whole picture, sky and all, each time it was switched on.
-  const beam = player.beamLanding;
-  let level = 0.03 + 0.55 * beam + 0.6 * weather.flash;
-  if (world.isIndoors(at)) {
-    const { room } = player;
-    level += Math.min(1.5, room.shining * lampReaching(Vector3.Distance(at, room.light.position)));
-  } else level += 0.25 * (moon.intensity / 1.4);
+  // as dark as it was. Slowly: eyes don't change with where a beam is pointed. Off, it's gone at once.
+  if (!player.flashlightOn) beamSeen = 0;
+  beamSeen += (player.beamLanding - beamSeen) * (1 - Math.exp(-dt / BEAM_SEEN));
+  const beam = beamSeen;
+  let level = 0.03 + 0.55 * beam + 0.6 * weather.flash + lampLight(at);
+  if (!world.isIndoors(at)) level += 0.25 * (moon.intensity / 1.4);
   const now = Math.log(level);
-  // Used to wherever they start.
   if (Number.isNaN(used)) used = now;
-  used += (now - used) * (1 - Math.exp(-dt / (now < used ? DARKENS : BRIGHTENS)));
+  used += (now - used) * (1 - Math.exp(-dt / (now > used ? BRIGHTENS : ADAPTS)));
   // The beam is a small part of what they see, so with it they stay mostly used to the dark around it.
-  const dark = Math.log(level - 0.4 * beam);
+  const dark = Math.log(level - 0.25 * beam);
   if (Number.isNaN(usedDark)) usedDark = dark;
-  usedDark += (dark - usedDark) * (1 - Math.exp(-dt / (dark < usedDark ? DARKENS : BRIGHTENS)));
-  const [least, most] = Flicker.isGentle ? [0.82, 1.08] : [0.6, 1.3];
-  // And used to the dark, they see more in it: shapes come out of a dark room after a while, as they would. Nothing under a
-  // lamp. The film's curve takes the dark down further than the picture did before, so without it a dark room was black.
+  usedDark += (dark - usedDark) * (1 - Math.exp(-dt / ADAPTS));
+  const dazzle = Math.min(Flicker.isGentle ? 1.06 : DAZZLE, Math.max(1, Math.exp(0.3 * (now - used))));
   const night = 1 + NIGHT_EYES * Math.exp(-Math.exp(usedDark) / 0.3);
-  const eyes = Math.round(Math.min(most, Math.max(least, Math.exp(0.3 * (now - used)))) * night * 200) / 200;
+  // In steps too small to see.
+  const eyes = Math.round(dazzle * night * 200) / 200;
   lens.imageProcessing.exposure = EXPOSURE * brightSetting * eyes;
 }
 

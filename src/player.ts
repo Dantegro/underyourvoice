@@ -13,24 +13,32 @@ import type { Interactable, World } from "./world";
 
 const REACH = 2;
 /**
- * Spot lights fade in a straight line to their range, so the flashlight is at nearly full strength on anything held up in
- * front of it, and burned it out. Up close it's eased off, as a real beam's small hard middle is less than a wall of light:
- * to `NEAR_LEAST` of itself, coming back to all of it by `NEAR_FULL` metres. The other spot lights, the lamps through
- * doorways (`spill.ts`), shine from a lamp a room away, so this never reaches them.
+ * How the flashlight's light falls off (2026-11-28). Babylon's spot lights fade in a straight line to their range, which lit
+ * the far end of a hall nearly as well as the walls beside them. Now it's as a bulb's: the square of the distance, softened
+ * within `BEAM_SOFT`, and gone at the range. So the walls near them are lit and the end of the hall is left to the dark.
+ * Up close it's eased off as well, to `NEAR_LEAST` of itself and all of it by `NEAR_FULL` metres, or whatever's held up in
+ * it burns out: a real beam's small hard middle is less than a wall of light. `BEAM_NORM` keeps it as bright as it was at
+ * about a metre. Only spot lights with an exponent, which is only the flashlight: the lamps through doorways (`spill.ts`)
+ * have none, and keep the straight line their shape was worked out for.
  */
-const NEAR_LEAST = 0.45;
+const NEAR_LEAST = 0.62;
 const NEAR_FULL = 1.3;
+const BEAM_SOFT = 3;
+const BEAM_NORM = 1.03;
 {
   const { IncludesShadersStore: includes } = Effect;
   const LINEAR = "vec3 lightVectorW=normalize(direction);float attenuation=max(0.,1.0-length(direction)/range);float cosAngle";
   const lights = includes.lightsFragmentFunctions;
   const at = lights.indexOf(LINEAR);
   if (at > lights.indexOf("computeSpotLighting") && lights.indexOf(LINEAR, at + 1) < 0) {
+    const f = (n: number) => n.toFixed(4);
     includes.lightsFragmentFunctions = lights.replace(
       LINEAR,
-      `vec3 lightVectorW=normalize(direction);float attenuation=max(0.,1.0-length(direction)/range)*mix(${NEAR_LEAST.toFixed(3)},1.0,smoothstep(0.1,${NEAR_FULL.toFixed(3)},length(direction)));float cosAngle`,
+      "vec3 lightVectorW=normalize(direction);float far=length(direction);float attenuation=max(0.,1.0-far/range);" +
+        `if(lightData.w>0.5){float edge=max(0.,1.0-pow(far/range,4.0));attenuation=${f(BEAM_NORM)}*edge*edge/(1.0+far*far/${f(BEAM_SOFT ** 2)})` +
+        `*mix(${f(NEAR_LEAST)},1.0,smoothstep(0.1,${f(NEAR_FULL)},far));}float cosAngle`,
     );
-  } else console.warn("Babylon's shader has changed, so the flashlight burns out what's close to it again");
+  } else console.warn("Babylon's shader has changed, so the flashlight lights the end of a hall as well as what's near again");
 }
 /** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
 const EASES_AFTER = 0.28;
@@ -58,7 +66,8 @@ const FLASHLIGHT_INTENSITY = 1.45;
  * the ghost whole. Now a room is lit across and the far end of a passage only just, where what's there is half made out.
  * Up to `BEAM_FULL` something in the beam is lit fully, and less from there out (`beamReaching`).
  */
-const FLASHLIGHT_REACH = 10;
+// 9 since later on 2026-11-28 (was 10): with the picture brighter, the end of the hall came out of the dark again.
+const FLASHLIGHT_REACH = 9;
 const BEAM_FULL = 3;
 /** Radians across the cone its pattern is drawn over. It was 1.5, which lit most of what's off to the sides outdoors. */
 const BEAM_ANGLE = 1.32;
@@ -96,6 +105,9 @@ const ASIDE_DOWN = 0.1;
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
 const BOUNCE_EVERY = 0.06;
+/** Where across the beam that's looked for, and how much each counts: the middle, and four around it. */
+const BOUNCE_RAYS: [number, number, number][] = [[0, 0, 0.4], [0.3, 0, 0.15], [-0.3, 0, 0.15], [0, 0.22, 0.15], [0, -0.3, 0.15]];
+const BOUNCE_AXES = new Vector3();
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -661,13 +673,22 @@ export class Player {
     this.bounce += (this.bounceTo - this.bounce) * (1 - Math.exp(-dt * 10));
   }
 
+  /**
+   * Across the beam, not only down its middle: one ray at the end of a hall found nothing near, and all the light the walls
+   * beside them were sending back went with it.
+   */
   private findBounce() {
-    if (this.flashlight.intensity > 0) {
-      const ray = this.camera.getForwardRay(BOUNCE_REACH);
+    if (this.flashlight.intensity <= 0) return 0;
+    let sum = 0;
+    const ray = new Ray(this.camera.globalPosition.clone(), new Vector3(), BOUNCE_REACH);
+    for (const [x, y, weight] of BOUNCE_RAYS) {
+      this.camera.getDirectionToRef(BOUNCE_AXES.set(x, y, 1), ray.direction);
+      ray.direction.normalize();
       const hit = firstMet(ray, this.world.solid, blocksSight);
-      return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit ? 1 - hit.distance / BOUNCE_REACH : 0);
+      // Falling off as the beam does.
+      if (hit) sum += (weight * Math.max(0, 1 - hit.distance / BOUNCE_REACH)) / (1 + (hit.distance / BEAM_SOFT) ** 2);
     }
-    return 0;
+    return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * Math.min(1, sum * 1.25);
   }
 
   /** 0..1, how much of the beam lands on something near enough to light it back at them. None at the sky. */

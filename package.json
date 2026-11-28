@@ -12,6 +12,7 @@
     "build:desktop": "tsc && vite build --base=./ && electron-builder --win",
     "perf": "node scripts/perf.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "walk": "node scripts/walk.mjs",
     "packaged": "node scripts/packaged.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },

@@ -68,14 +68,18 @@ Effect.ShadersStore.bentLensFragmentShader = `
 
 /**
  * Materials cut each colour off at 1 on its own, so a warm light too many went white, then blue and green, in rings. Past
- * here the whole colour is eased off together, which keeps what colour it is.
+ * `KNEE` the whole colour is eased off together, which keeps what colour it is, toward `CEILING` and never past it. Low and
+ * gentle since 2026-11-28 (was 0.72 and 1): a pale paper under a lamp and the flashlight both glowed white, as lights added
+ * up in a straight line. Now a second light on something already lit adds less, and the dark keeps all of it.
  */
+const KNEE = 0.5;
+const CEILING = 0.9;
 const { ShadersStore } = Effect;
 const eased = ShadersStore.defaultPixelShader
   .replace("void main(void) {", `vec3 easeOff(vec3 c) {
     float most = max(c.r, max(c.g, c.b));
-    if (most <= 0.72) return max(c, 0.0);
-    float eased = 0.72 + 0.28 * (1.0 - exp((0.72 - most) / 0.28));
+    if (most <= ${KNEE.toFixed(3)}) return max(c, 0.0);
+    float eased = ${KNEE.toFixed(3)} + ${(CEILING - KNEE).toFixed(3)} * (1.0 - exp((${KNEE.toFixed(3)} - most) / ${(CEILING - KNEE).toFixed(3)}));
     return mix(c * (eased / most), vec3(eased), 0.1 * smoothstep(1.0, 2.5, most));
   }
   void main(void) {`)
@@ -83,6 +87,26 @@ const eased = ShadersStore.defaultPixelShader
 // Only as a whole: half of it wouldn't compile.
 if (eased.includes("vec3 easeOff") && eased.includes("finalDiffuse=easeOff")) ShadersStore.defaultPixelShader = eased;
 else console.warn("Babylon's shader has changed, so bright light will band again");
+
+/**
+ * The picture's curve, from light as it is to what's shown (2026-11-28). It stands in for Babylon's ACES, which is chosen in
+ * `main.ts` only to have a curve at all: ACES was too steep through the middle, so lit rooms were hard and cold and the
+ * brightest parts glared. This keeps black where ACES had it, lifts what's dim a little, and takes the middle and the top
+ * down: nothing goes past about nine tenths of white. Fitted at an exposure of `CURVE_AT`, as `main.ts` has it. Per colour,
+ * without ACES's turn toward blue in the light, so a lamp's warmth stays warm.
+ */
+export const CURVE_AT = 4.1;
+{
+  const { IncludesShadersStore } = Effect;
+  const functions = IncludesShadersStore.imageProcessingFunctions;
+  const aces = /vec3 ACESFitted\(vec3 color\)\s*\{[^}]*\}/;
+  if (aces.test(functions)) {
+    IncludesShadersStore.imageProcessingFunctions = functions.replace(
+      aces,
+      `vec3 ACESFitted(vec3 color){vec3 x=max(color,0.0)/${CURVE_AT.toFixed(2)};vec3 p=pow(x,vec3(1.267));return clamp(0.85*p/(p+0.118)*x/(x+0.008),0.0,1.0);}`,
+    );
+  } else console.warn("Babylon's shader has changed, so the picture's curve is ACES again");
+}
 
 /** A light that's out is worked out like any other, shadows included, and most lamps are. This skips it. */
 const { IncludesShadersStore } = Effect;
