@@ -62,6 +62,8 @@ const PUSH_SPEED = 1.2;
 const HALF_THICK = 0.025;
 const IN_BY = 0.01;
 
+/** How far above the floor it hangs: light from a lit room shows under it (`spill.ts`). */
+export const UNDER_DOOR = 0.012;
 /** The door itself, hanging from its hinge. */
 const LEAF_MIN = new Vector3(-0.035, 0, 0);
 const LEAF_MAX = new Vector3(0.035, 2.1, 1);
@@ -106,7 +108,8 @@ export class Door implements Interactable {
     mat.maxSimultaneousLights = 5;
     this.mesh = MeshBuilder.CreateBox("door", { width: 0.05, height: 2.1, depth: 1 }, scene);
     this.mesh.parent = this.hinge;
-    this.mesh.position.set(0, 1.05, 0.5);
+    // Raised by the gap under it. Its top goes as far into the wall over the doorway.
+    this.mesh.position.set(0, 1.05 + UNDER_DOOR, 0.5);
     // Metres across each face, with the grain along its longer side, as `Kit` maps wood.
     const size = [0.05, 2.1, 1];
     const positions = this.mesh.getVerticesData(VertexBuffer.PositionKind)!;

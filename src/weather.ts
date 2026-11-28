@@ -23,11 +23,12 @@ import type { World } from "./world";
 export type Sky = "clear" | "fog" | "rain" | "storm";
 
 /** How likely each is, and what it's like: cloud 0..1, fog per metre, rain and wind 0..1. */
-const SKIES: Record<Sky, { odds: number; cloud: number; fog: number; rain: number; wind: number }> = {
-  clear: { odds: 2, cloud: 0.35, fog: 0.011, rain: 0, wind: 0.25 },
-  fog: { odds: 2.5, cloud: 0.7, fog: 0.05, rain: 0, wind: 0.1 },
-  rain: { odds: 2.5, cloud: 0.85, fog: 0.02, rain: 0.6, wind: 0.45 },
-  storm: { odds: 3, cloud: 1, fog: 0.022, rain: 1, wind: 1 },
+/** `mist` is how much lies along the ground outside, 0..1: most on a still night, and torn up by wind. */
+const SKIES: Record<Sky, { odds: number; cloud: number; fog: number; rain: number; wind: number; mist: number }> = {
+  clear: { odds: 2, cloud: 0.35, fog: 0.011, rain: 0, wind: 0.25, mist: 0.75 },
+  fog: { odds: 2.5, cloud: 0.7, fog: 0.05, rain: 0, wind: 0.1, mist: 1 },
+  rain: { odds: 2.5, cloud: 0.85, fog: 0.02, rain: 0.6, wind: 0.45, mist: 0.4 },
+  storm: { odds: 3, cloud: 1, fog: 0.022, rain: 1, wind: 1, mist: 0.15 },
 };
 
 const MOONLIGHT = 1.4;
@@ -68,6 +69,10 @@ const EAVES = 0.4;
 /** What rain falls in, around the player. */
 const BOX = 18;
 const DROP_WIDTH = 0.009;
+/** Ground mist: thin sheets this high, over this much of the yard around the house's middle. */
+const MIST_AT = [0.06, 0.18, 0.32, 0.5, 0.72];
+const MIST_SIZE = 76;
+const MIST_CENTER = new Vector3(-1.5, 0, 7);
 
 // All of these write linear colour: the lens turns it into what's shown.
 Effect.ShadersStore.skyVertexShader = `
@@ -103,8 +108,12 @@ Effect.ShadersStore.skyFragmentShader = `
     vec3 d = normalize(vDirection);
     float up = max(d.y, 0.0);
     vec3 color = mix(horizon, vec3(0.0022, 0.0035, 0.008), smoothstep(0.0, 0.55, up));
+    // Low down the sky is never quite black: what the air holds of the moon and of towns far off. It's what the trees and the
+    // roof stand out against. Not in the fog's colour, which would lift the dark indoors.
+    color += vec3(0.011, 0.0125, 0.0155) * (1.0 - smoothstep(0.0, 0.32, up)) * (1.0 - 0.5 * day);
     vec2 sheet = d.xz / (up + 0.18);
-    float cover = smoothstep(0.75 - 0.6 * cloud, 1.0 - 0.35 * cloud, fbm(sheet * 1.3 + time * 0.012) + 0.25 * fbm(sheet * 4.0 - time * 0.02));
+    float shape = fbm(sheet * 1.3 + time * 0.012) + 0.25 * fbm(sheet * 4.0 - time * 0.02);
+    float cover = smoothstep(0.75 - 0.6 * cloud, 1.0 - 0.35 * cloud, shape);
     cover *= smoothstep(0.0, 0.15, up);
     // Stars, each in its own cell.
     vec2 cell = sheet * 38.0;
@@ -112,12 +121,18 @@ Effect.ShadersStore.skyFragmentShader = `
     float star = step(0.93, hash(floor(cell) + 3.1)) * smoothstep(0.09, 0.0, length(fract(cell) - 0.5 - at * 0.6));
     color += star * (0.15 + 0.1 * sin(time * 2.0 + hash(floor(cell)) * 40.0)) * smoothstep(0.02, 0.3, up) * (1.0 - cover);
     float near = max(dot(d, moon), 0.0);
-    float glow = pow(near, 220.0) * 0.12 + pow(near, 14.0) * 0.012;
-    color += vec3(0.75, 0.85, 1.0) * glow * (1.0 - 0.75 * cloud);
+    // A tight glow, and a wide pale one in the haze round it.
+    float glow = pow(near, 220.0) * 0.12 + pow(near, 14.0) * 0.012 + pow(near, 4.0) * 0.006;
+    color += vec3(0.75, 0.85, 1.0) * glow * (1.0 - 0.6 * cloud);
     // The moon, with its darker plains.
     float disc = smoothstep(0.99964, 0.99974, near);
     color = mix(color, vec3(0.36, 0.4, 0.46) * (0.72 + 0.5 * fbm(d.xy * 120.0 + 3.0)) * (1.0 - 0.9 * cloud), disc * (1.0 - 0.8 * cloud));
-    vec3 clouds = mix(vec3(0.0022, 0.0028, 0.0045), vec3(0.011, 0.0135, 0.0185), fbm(sheet * 2.2 + 4.0)) + vec3(0.05, 0.055, 0.065) * pow(near, 10.0) * (1.0 - 0.6 * cloud);
+    // Clouds are grey from underneath, lit by the moon through them: brighter the nearer it, and brightest at their thin edges,
+    // where it gets through. Dark heavy middles. So the sky has a shape, and isn't only a darker black.
+    float thin = 1.0 - smoothstep(0.0, 0.5, cover);
+    vec3 clouds = mix(vec3(0.0028, 0.0034, 0.005), vec3(0.016, 0.019, 0.025), fbm(sheet * 2.2 + 4.0)) * (0.8 + 0.5 * pow(near, 2.0));
+    clouds += vec3(0.05, 0.055, 0.065) * pow(near, 10.0) * (1.0 - 0.6 * cloud);
+    clouds += vec3(0.07, 0.078, 0.09) * pow(near, 24.0) * thin * (1.0 - 0.5 * cloud);
     clouds += vec3(0.75, 0.82, 1.0) * flash * (0.12 + 0.5 * fbm(sheet * 1.7 + 9.0));
     color = mix(color + vec3(0.1, 0.11, 0.14) * flash, clouds, cover * 0.92);
     // Day comes up from the edges.
@@ -191,6 +206,53 @@ Effect.ShadersStore.rainFragmentShader = `
     float streak = (1.0 - abs(c.x)) * (1.0 - abs(c.y));
     float a = vAlpha * mix(streak, ring, step(0.5, vSplash));
     gl_FragColor = vec4(vec3(0.55, 0.62, 0.75) * glow * a, a);
+  }`;
+
+// Ground mist, in thin sheets one over another, so that it's thickest along the ground and thins upward. Drifting with the wind,
+// in patches, faded out near the eye (or each sheet shows as a line across whatever stands in it) and never in the house.
+Effect.ShadersStore.mistVertexShader = `
+  precision highp float;
+  attribute vec3 position;
+  uniform mat4 viewProjection;
+  varying vec3 vPosition;
+  void main() {
+    vPosition = position;
+    gl_Position = viewProjection * vec4(position, 1.0);
+  }`;
+Effect.ShadersStore.mistFragmentShader = `
+  precision highp float;
+  uniform vec3 eye;
+  uniform vec3 light;
+  uniform float time;
+  uniform float wind;
+  uniform float amount;
+  uniform vec4 roofs[3];
+  varying vec3 vPosition;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float outside(vec2 p, vec4 r) {
+    vec2 d = max(vec2(r.x - p.x, r.z - p.y), vec2(p.x - r.y, p.y - r.w));
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+  }
+  void main() {
+    vec2 p = vPosition.xz;
+    float h = vPosition.y;
+    // Under the roofs first: indoors the sheets cover the floor of every room, five deep, and there's nothing to draw.
+    float away = min(outside(p, roofs[0]), min(outside(p, roofs[1]), outside(p, roofs[2])));
+    if (away < 0.1) discard;
+    vec2 drift = vec2(0.6, 0.25) * time * (0.025 + 0.09 * wind);
+    float n = 0.55 * noise(p * 0.11 + drift + h) + 0.3 * noise(p * 0.27 - drift * 1.7 + 3.1) + 0.15 * noise(p * 0.7 + drift * 2.3);
+    float patches = smoothstep(0.25, 0.75, n);
+    float a = patches * exp(-h / 0.32) * amount;
+    a *= smoothstep(0.1, 1.4, away);
+    a *= smoothstep(0.8, 3.2, distance(eye.xz, p));
+    a *= 1.0 - smoothstep(${(MIST_SIZE * 0.3).toFixed(2)}, ${(MIST_SIZE * 0.48).toFixed(2)}, distance(p, vec2(${MIST_CENTER.x.toFixed(2)}, ${MIST_CENTER.z.toFixed(2)})));
+    a *= 0.32;
+    gl_FragColor = vec4(light, a);
   }`;
 
 /**
@@ -292,6 +354,7 @@ export class Weather {
   readonly dome: Mesh;
   private drops: ShaderMaterial;
   private rainMesh: Mesh;
+  private mist: ShaderMaterial;
   private wet: StandardMaterial;
   private onGlass: RainOnGlass;
 
@@ -327,6 +390,22 @@ export class Weather {
     this.drops.setArray4("roofs", Object.values(world.house.outline).flatMap((r) => [r.minX - EAVES, r.maxX + EAVES, r.minZ - EAVES, r.maxZ + EAVES]));
     this.rainMesh = buildDrops(scene);
     this.rainMesh.material = this.drops;
+
+    this.mist = new ShaderMaterial("mist", scene, "mist", { attributes: ["position"], uniforms: ["viewProjection", "eye", "light", "time", "wind", "amount", "roofs"], needAlphaBlending: true });
+    this.mist.backFaceCulling = false;
+    this.mist.disableDepthWrite = true;
+    this.mist.setArray4("roofs", Object.values(world.house.outline).flatMap((r) => [r.minX, r.maxX, r.minZ, r.maxZ]));
+    const sheets = MIST_AT.map((y) => {
+      const sheet = MeshBuilder.CreateGround("mist", { width: MIST_SIZE, height: MIST_SIZE }, scene);
+      sheet.position.set(MIST_CENTER.x, y, MIST_CENTER.z);
+      sheet.bakeCurrentTransformIntoVertices();
+      return sheet;
+    });
+    const mist = Mesh.MergeMeshes(sheets)!;
+    mist.name = "mist";
+    mist.material = this.mist;
+    mist.isPickable = false;
+    mist.freezeWorldMatrix();
 
     this.wet = new StandardMaterial("wet", scene);
     this.wet.diffuseColor = new Color3(0.5, 0.55, 0.6);
@@ -426,6 +505,13 @@ export class Weather {
       this.onGlass.amount = this.rain;
       this.wet.alpha = 0.6 + 0.4 * this.rain;
     }
+
+    this.mist.setVector3("eye", scene.activeCamera!.globalPosition);
+    this.mist.setFloat("time", this.time);
+    this.mist.setFloat("wind", this.wind);
+    this.mist.setFloat("amount", sky.mist * (1 - 0.6 * this.wind) * (1 - 0.5 * day));
+    // Moonlit, a little brighter than the sky, and lit up by lightning.
+    this.mist.setColor3("light", this.moon.diffuse.scale(0.05 * this.moon.intensity + 0.012));
 
     if (clock.time >= this.nextExposure) {
       this.nextExposure = clock.time + EXPOSED_EVERY;

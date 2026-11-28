@@ -168,8 +168,13 @@ export function books(k: Kit, from: number, to: number, y: number, depth: number
     const front = rand(-0.02, 0);
     const bands = Math.random() < 0.45 ? pick([[0.14, 0.8], [0.1, 0.16, 0.84], [0.2, 0.5, 0.8]]) : [];
     k.place([x + Math.sin(lean) * height, y, depth], 0, () => {
-      k.box("matte", [0, 0, rand(-0.165, -0.155)], [thick, height, front], color);
+      const back = rand(-0.165, -0.155);
+      k.box("matte", [0, 0, back], [thick, height, front], color);
+      // The pages show between the boards at the top, paler and browned: what makes a row of them read as books.
+      k.box("matte", [0.003, height - 0.003, back + 0.004], [thick - 0.003, height + 0.0015, front - 0.006], shade("#9c8f72", rand(0.8, 1.05)));
       for (const at of bands) k.box("shiny", [0.001, height * at, front - 0.004], [thick - 0.001, height * at + 0.005, front + 0.001], "#7d6531");
+      // A paper label on some, gone the colour of tea.
+      if (bands.length === 0 && thick > 0.028 && Math.random() < 0.35) k.box("matte", [0.003, height * 0.7, front - 0.003], [thick - 0.003, height * 0.8, front + 0.0012], shade("#a8997a", rand(0.75, 1)));
     }, 0, lean);
     x += thick + 0.003 + lean * height;
   }
@@ -335,7 +340,22 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
     }),
   );
   k.surface("cloth", rows.map((row) => row.reverse()), blanket);
-  for (const x of [-w / 2, w / 2]) k.ball("cloth", [x, height + 0.05, 0.28], [width * 0.4, 0.15, 0.36], "#9c9580");
+  // Pillows, plump in the middle and pinched at the corners. One still has the hollow of a head in it.
+  const dented = Math.random() < 0.5 ? -1 : 1;
+  for (const side of [-1, 1]) {
+    const [across, deep, plump] = [width * 0.4, 0.36, rand(0.11, 0.14)];
+    const pillow = Array.from({ length: 9 }, (_, r) =>
+      Array.from({ length: 11 }, (_, i): [number, number, number] => {
+        const [u, v] = [i / 10, r / 8];
+        const pinch = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+        const head = side === dented ? 0.055 * Math.exp(-((u - 0.5) ** 2 + (v - 0.55) ** 2) / 0.025) : 0;
+        // The corners stick out a little past the sides.
+        const ears = 1 + 0.06 * (1 - Math.sin(Math.PI * v));
+        return [(side * w) / 2 + (u - 0.5) * across * ears, height + 0.002 + Math.max(0.004, plump * pinch ** 0.55 - head), 0.1 + v * deep + 0.015 * Math.sin(u * 9 + side)];
+      }),
+    );
+    k.surface("cloth", pillow.map((row) => row.reverse()), "#9c9580");
+  }
 }
 
 /** Sheet over an armchair. Nothing says what's under it. */

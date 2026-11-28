@@ -32,7 +32,16 @@ const CROUCH_EASE = 9;
 const RADIO_IN_HAND = 0.9;
 const RADIO_TALKING = 0.8;
 /** Materials cut light off at 1, one colour at a time, so much more than that burns a pale disc with a yellow rim. */
-const FLASHLIGHT_INTENSITY = 1.7;
+const FLASHLIGHT_INTENSITY = 1.45;
+/**
+ * How far it reaches, in metres, fading to nothing there. It was 14 at 1.7: bright enough at the end of a passage to show
+ * the ghost whole. Now a room is lit across and the far end of a passage only just, where what's there is half made out.
+ * Up to `BEAM_FULL` something in the beam is lit fully, and less from there out (`beamReaching`).
+ */
+const FLASHLIGHT_REACH = 10;
+const BEAM_FULL = 3;
+/** Radians across the cone its pattern is drawn over. It was 1.5, which lit most of what's off to the sides outdoors. */
+const BEAM_ANGLE = 1.32;
 /**
  * It's an old flashlight: now and then it stutters by itself, with nothing to do with anything, so that the light failing isn't
  * always the house. Seconds of it on, on average, between one and the next, how much likelier when they run and it's jolted, how
@@ -56,6 +65,9 @@ const HAND_BEHIND = 0.2;
 /** How far fear wanders it and shakes it, in radians, and shakes what's carried, in metres. Never the view: that's queasy. */
 const WANDERS = 0.01155;
 const TREMBLES = 0.00819;
+/** The hand swings with the walk, a little across and a dip at each footfall, in radians at a walk. */
+const SWINGS = 0.016;
+const DIPS = 0.01;
 const CARRIED_TREMBLES = 0.0153;
 /** How far to the right and down what they have to see past is held. */
 const ASIDE = 0.2;
@@ -113,6 +125,9 @@ export class Player {
   private lastYaw = 0;
   private lastPitch = 0;
   private handTime = 0;
+  /** Metres walked, for the hand's swing, and how fast they're going, eased. */
+  private handWalked = 0;
+  private handPace = 0;
 
   constructor(
     private world: World,
@@ -137,13 +152,13 @@ export class Player {
     this.walkLevel();
     this.lastStep = camera.position.clone();
 
-    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), 1.5, 1.5, scene);
+    const flashlight = new SpotLight("flashlight", HAND.clone(), new Vector3(0, 0, 1), BEAM_ANGLE, 1.5, scene);
     flashlight.parent = camera;
     flashlight.diffuse = new Color3(1, 0.93, 0.78);
     flashlight.specular = flashlight.diffuse;
-    flashlight.range = 14;
+    flashlight.range = FLASHLIGHT_REACH;
     flashlight.shadowMinZ = 0.1;
-    flashlight.shadowMaxZ = 14;
+    flashlight.shadowMaxZ = FLASHLIGHT_REACH;
     this.flashlight = flashlight;
     // Its pattern. The light's own falloff is left wide, and this does the rest.
     const beam = drawTexture(scene, "beam", 512, 512, drawBeam);
@@ -271,9 +286,15 @@ export class Player {
     return inView && this.hasLineOfSight(point);
   }
 
-  /** The point is in the flashlight's beam. */
+  /** The point is in the flashlight's beam, and near enough for it to show anything. */
   isLighting(point: Vector3) {
-    return this.flashlightOn && this.flicker.level > 0 && this.isFacing(point, 0.88) && this.hasLineOfSight(point);
+    return this.flashlightOn && this.flicker.level > 0 && this.beamReaching(point) > 0 && this.isFacing(point, 0.88) && this.hasLineOfSight(point);
+  }
+
+  /** 0..1, how much of the beam is left this far off: all of it near, fading out toward the end of its reach. */
+  beamReaching(point: Vector3) {
+    const far = Vector3.Distance(point, this.camera.globalPosition);
+    return Math.max(0, Math.min(1, (FLASHLIGHT_REACH - far) / (FLASHLIGHT_REACH - BEAM_FULL)));
   }
 
   /** Something more that can be used. */
@@ -596,8 +617,14 @@ export class Player {
     const shake = 0.004 + WANDERS * (heart?.intensity ?? 0);
     const hand = heart?.tremor(1) ?? { x: 0, y: 0 };
     const t = this.handTime;
-    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x;
-    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y;
+    // Swung with the walk, once each way for two steps, a step behind the head, which the view's own dip already moves it with.
+    const speed = this.hiding || this.isOut ? 0 : Math.min(3, this.pace.length());
+    this.handPace += (speed - this.handPace) * (1 - Math.exp(-dt * 6));
+    this.handWalked += speed * dt;
+    const step = (this.handWalked / this.gait.stride) * Math.PI;
+    const walking = Math.min(1.6, this.handPace / 1.4);
+    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x + SWINGS * walking * Math.sin(step - 0.6);
+    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y + DIPS * walking * (Math.abs(Math.sin(step - 0.4)) - 0.5);
     const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
     // Assigned rather than changed in place, which is how the light knows to move its pattern too.
     this.flashlight.position = position;

@@ -1,5 +1,9 @@
 import { Constants, Effect, ShaderMaterial, Vector3, type Mesh, type Scene } from "./babylon";
 
+/** As far as the flashlight reaches, and lights fully (`player.ts`), and how far behind the glass the lens is still its full size. */
+const REACH = 10;
+const FULL = 3;
+const LENS_FULL = 3;
 /** Off the pane, so that it isn't in it. */
 const OFF = 0.003;
 
@@ -47,12 +51,18 @@ Effect.ShadersStore.glareFragmentShader = `
     // Panes were never quite flat.
     vec3 wave = vec3(noise(vOn * 5.0) - 0.5, noise(vOn * 5.0 + 19.0) - 0.5, noise(vOn * 5.0 + 41.0) - 0.5) * 0.006;
     float off = length(normalize(vPosition - eye + wave) - toLamp);
+    // The lens is a point of light whatever the distance, only smaller and smaller as it's further behind the glass. What the
+    // glass scatters round it is the flashlight lighting the pane, so it goes as the beam does: none past its reach.
+    float far = distance(behind, eye);
+    float small = min(1.0, ${LENS_FULL.toFixed(1)} / far);
+    float onPane = clamp((${REACH.toFixed(1)} - distance(torch, vPosition)) / ${(REACH - FULL).toFixed(1)}, 0.0, 1.0);
     // How squarely it's pointed back at them, by way of the glass.
     float back = smoothstep(0.8, 0.985, dot(reflect(aim, n), -toLamp));
-    float lens = exp(-off * off / (0.015 * 0.015));
-    float glow = 0.13 * exp(-off / 0.028) + 0.03 * exp(-off / 0.085);
+    // The lens is the flashlight itself, so it shows at any distance, only smaller.
+    float lens = exp(-off * off / (0.015 * 0.015 * small * small)) * (0.45 + 0.55 * small);
+    float glow = (0.13 * exp(-off / 0.028) + 0.03 * exp(-off / 0.085)) * onPane * onPane;
     float dirt = 0.72 + 0.56 * noise(vOn * 9.0) * noise(vOn * vec2(40.0, 13.0) + 7.0);
-    float light = power * back * (0.75 * lens + glow * dirt) * mix(1.0, 0.45, smoothstep(1.5, 7.0, distance(behind, eye)));
+    float light = power * back * (0.75 * lens + glow * dirt);
     gl_FragColor = vec4(vec3(1.0, 0.95, 0.84) * light, 1.0);
   }`;
 

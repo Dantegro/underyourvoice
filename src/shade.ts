@@ -12,7 +12,7 @@ const FADE = 0.7;
 const NEAR = 3.2;
 const FAR = 10;
 /** How fast it goes when nobody's looking straight at it, and when somebody is. */
-const DRIFT = 0.75;
+const DRIFT = 0.55;
 const FLEE = 2.6;
 /** Cosines: straight ahead, and the edge of what the player can see. */
 const MIDDLE = 0.95;
@@ -152,8 +152,13 @@ export class Shade {
           const at = wall.at(along).addInPlace(wall.inward.scale(OFF_WALL)).addInPlaceFromFloats(0, HEIGHT / 2, 0);
           return { room, still, from: at, to: at, inward: wall.inward, middle: at.add(wall.inward.scale(0.15)).addInPlaceFromFloats(0, 0.5, 0) };
         }
-        const travel = Math.min(2.8, span[1] - span[0] - WIDTH * 0.5);
-        const start = span[0] + WIDTH * 0.25 + Math.random() * (span[1] - span[0] - WIDTH * 0.5 - travel);
+        const travel = Math.min(1.8, span[1] - span[0] - WIDTH * 0.5);
+        // Leaning toward a corner of the room, though it can still be anywhere along the wall.
+        const slack = span[1] - span[0] - WIDTH * 0.5 - travel;
+        const atMin = span[0] === wall.min, atMax = span[1] === wall.max;
+        const towardMin = atMin && atMax ? Math.random() < 0.5 : atMin || (!atMax && Math.random() < 0.5);
+        const off = slack * Math.random() ** 1.7;
+        const start = span[0] + WIDTH * 0.25 + (towardMin ? off : slack - off);
         const point = (p: number) => wall.at(p).addInPlace(wall.inward.scale(OFF_WALL)).addInPlaceFromFloats(0, HEIGHT / 2, 0);
         const ends = [point(start), point(start + travel)];
         if (Math.random() < 0.5) ends.reverse();
@@ -243,8 +248,8 @@ export class Shade {
     const t = this.gone / this.length;
     Vector3.LerpToRef(from, to, t, this.mesh.position);
     // Swaying, like someone walking in front of a lamp.
-    const sway = Math.sin(this.age * 4.5);
-    this.mesh.scaling.set(1 + sway * 0.04, 1 - Math.abs(sway) * 0.02, 1);
+    const sway = Math.sin(this.age * 3.5);
+    this.mesh.scaling.set(1 + sway * 0.025, 1 - Math.abs(sway) * 0.013, 1);
     const fade = Math.min(1, this.age / FADE, (1 - t) * this.length * 1.6);
     this.mesh.visibility = DARKNESS * Math.max(0, fade) * room.flicker.level * (1 - BEAM_FILLS * this.beam);
   }

@@ -23,7 +23,8 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 ## Gotchas
 
 - Lamps shine through walls: their shadows (`shadows.ts`) are only of what's in the room. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
-- A material that two rooms' lamps reach needs `maxSimultaneousLights = 5` (two lamps, flashlight, moon, ambient). The default of 4 silently drops one.
+- Each room has a second light, the lamp next door through the doorway (`spill.ts`), sharing its lamp's `includedOnlyMeshes`. So a material may get seven lights (two rooms' lamps and spills, flashlight, moon, ambient), and `allowEveryLight` raises every material to that, those made in play too. Below it Babylon silently drops one.
+- A spot light's projection is only worked out again when `position`, `direction` or `angle` is set through its setter: changing the vector in place leaves it aimed where it was.
 - `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
 - Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.
 - Shapes drawn with `Kit` are only for show, and end up as one mesh per room and finish. What's in the way is `house.solids`: invisible boxes added by `solid` or `block`. Keep the two matching, or the ghost is seen through things.

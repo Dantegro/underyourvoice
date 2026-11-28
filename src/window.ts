@@ -344,6 +344,11 @@ export class Curtain implements Interactable {
     return this.mesh.scaling.x !== this.target;
   }
 
+  /** 0..1, how much of the window it leaves uncovered. */
+  get letsIn() {
+    return Math.min(1, Math.max(0, (1 - this.mesh.scaling.x) / (1 - BUNCHED)));
+  }
+
   /** How far it reaches, from the middle of the window toward the end it's drawn to. */
   get edge() {
     return this.width * (this.mesh.scaling.x - 0.5);

@@ -13,7 +13,7 @@ import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type 
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, type Guises } from "./guise";
 import type { HideSpot } from "./hide";
-import { PASSAGES, type Room } from "./house";
+import { lampReaching, PASSAGES, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
 import { Hand } from "./leading";
@@ -286,6 +286,12 @@ const WORSE_AT_ONCE_CHANCE = 0.25;
 const SHADOWS = new Set<ActionName>(["shadow", "corner"]);
 /** How much likelier it is to be seen, and sooner again, on top of the player's setting. */
 const SEEN_MORE = 1.1;
+/**
+ * How much likelier what can be seen in the light is, while they have some (a lamp on in their room, or their flashlight
+ * working). With both dimmer (2026-11-28) the light shows less and leaves more doubt, and people who say they saw somebody
+ * mostly say it was in an ordinary lit room. What needs the dark only comes in the dark anyway, so the dark still has more.
+ */
+const IN_LIGHT = 1.2;
 /** Once it's curious about them, how much more it's drawn to a room they're on their way to, by stage of the hold. */
 const AHEAD = [1, 1.6, 1.8, 1.4];
 const AHEAD_FACING = 0.5;
@@ -502,11 +508,17 @@ export class Ghost {
     return byStage?.[hold.stage] ?? 1;
   }
 
+  /** They have something to see by: a lamp on where they are, or their flashlight working. */
+  private get playerHasLight() {
+    const { player } = this.world;
+    return (this.world.isIndoors(player.position) && player.room.shining > 0.5) || (player.flashlightOn && player.flicker.level > 0.5);
+  }
+
   /** How it takes to an action, apart from whether it's the moment for it. */
   private taste(action: Action, leans = this.want.leans(this)) {
     const { visibility } = this.world;
     const { name, visible } = action;
-    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name);
+    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (this.playerHasLight ? IN_LIGHT : 1) * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name);
   }
 
   /** They always go to see what a sound was, and they've just come to see. */
@@ -1580,8 +1592,11 @@ export class Ghost {
   private lightFigure() {
     const { camera, player } = this.world;
     const at = this.figure.head;
-    const lamp = this.world.isIndoors(at) ? this.world.roomAt(at).shining * 0.7 : Math.min(1, 0.35 + this.world.weather.flash);
-    const beam = player.isLighting(at) ? Math.min(1, player.flicker.level) : 0;
+    // A lamp lights it as it does the room: fully under it, and less the further into a corner it stands.
+    const room = this.world.isIndoors(at) ? this.world.roomAt(at) : null;
+    const lamp = room ? room.shining * 0.7 * Math.min(1, lampReaching(Vector3.Distance(at, room.light.position))) : Math.min(1, 0.35 + this.world.weather.flash);
+    // Far down the beam it's only partly lit, a shape more than somebody.
+    const beam = player.isLighting(at) ? Math.min(1, player.flicker.level) * player.beamReaching(at) : 0;
     this.figure.lit = Math.max(beam, lamp, Math.min(1, 2 * camera.light));
   }
 

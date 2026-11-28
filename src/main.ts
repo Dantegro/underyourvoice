@@ -1,5 +1,5 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
-import { Attic } from "./attic";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
+import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
 import { Calling } from "./calling";
@@ -30,9 +30,10 @@ import { Heart } from "./heart";
 import { buildHides } from "./hide";
 import { Hints } from "./hints";
 import { Hold, type Stage } from "./hold";
-import { buildAdditions, buildHouse } from "./house";
+import { buildAdditions, buildHouse, lampReaching } from "./house";
 import { Keepsakes } from "./keepsakes";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
+import { allowEveryLight, buildSpills } from "./spill";
 import { Leading } from "./leading";
 import { Lesson } from "./lesson";
 import { Lens, usualDetail, type Look } from "./lens";
@@ -142,7 +143,7 @@ rollFromCase(3);
 world.finds = new Finds(world, ghost, document.getElementById("read")!);
 leaveTraces(world, world.past);
 rollFromCase(4);
-const attic = new Attic(world, ghost);
+buildAtticPane(scene);
 leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
@@ -209,7 +210,7 @@ const torch = () => {
   return beam;
 };
 const air = new Air(world, ghost);
-buildDust(scene, world, torch, () => air.sources, () => moon.intensity);
+buildDust(scene, world, torch, () => air.sources, moon);
 const glare = buildGlare(scene, torch);
 
 /** What quality was chosen when the page loaded. Shadows' sizes and contact shadows go by it, and change from the next visit. */
@@ -258,9 +259,13 @@ lens.bloomWeight = 0.32;
 const BLOOMS = { best: 72, other: 48 };
 lens.bloomScale = 0.5;
 // A little drained and a little yellow-green, like a screen of the eighties with its night light on low. The dark keeps some blue.
-const EXPOSURE = 1.6;
+// A film's curve (2026-11-28): blacks go to black and bright light rolls off gently, where straight out it was all a grey murk
+// with the flashlight lost in it. Brighter going in, since the curve darkens the middle. The tint below goes on after it.
+const EXPOSURE = 3.9;
+lens.imageProcessing.toneMappingEnabled = true;
+lens.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
 lens.imageProcessing.exposure = EXPOSURE;
-lens.imageProcessing.contrast = 1.1;
+lens.imageProcessing.contrast = 1;
 lens.imageProcessing.colorCurvesEnabled = true;
 const curves = new ColorCurves();
 const SATURATION = -8;
@@ -276,6 +281,43 @@ lens.imageProcessing.colorCurves = curves;
 
 /** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
 let grade = 0;
+/**
+ * Eyes take time to change. Out of a lit room or with the flashlight just off, the dark is darker for a while, and what's in
+ * it comes back slowly. A light coming on is too bright for a moment. Only the change: once they're used to it, it looks as
+ * it always did. `level` is roughly how much light they're in, `used` what their eyes are used to, as logarithms.
+ */
+let used = NaN;
+let usedDark = NaN;
+let brightSetting = 1;
+const DARKENS = 5.5;
+const BRIGHTENS = 0.7;
+/** How much more they see when they've been in the dark a while. */
+const NIGHT_EYES = 0.75;
+function updateEyes(dt: number) {
+  const { player } = world;
+  const at = player.camera.globalPosition;
+  let level = 0.03 + (player.flashlightOn ? 0.55 * player.flicker.level : 0) + 0.6 * weather.flash;
+  if (world.isIndoors(at)) {
+    const { room } = player;
+    level += Math.min(1.5, room.shining * lampReaching(Vector3.Distance(at, room.light.position)));
+  } else level += 0.25 * (moon.intensity / 1.4);
+  const now = Math.log(level);
+  // Used to wherever they start.
+  if (Number.isNaN(used)) used = now;
+  used += (now - used) * (1 - Math.exp(-dt / (now < used ? DARKENS : BRIGHTENS)));
+  // The beam is a small part of what they see, so with it they stay mostly used to the dark around it.
+  const dark = Math.log(level - (player.flashlightOn ? 0.4 * player.flicker.level : 0));
+  if (Number.isNaN(usedDark)) usedDark = dark;
+  usedDark += (dark - usedDark) * (1 - Math.exp(-dt / (dark < usedDark ? DARKENS : BRIGHTENS)));
+  const [least, most] = Flicker.isGentle ? [0.82, 1.08] : [0.6, 1.3];
+  // And used to the dark, they see more in it: shapes come out of a dark room after a while, as they would. Nothing under a
+  // lamp. The film's curve takes the dark down further than the picture did before, so without it a dark room was black.
+  const night = 1 + NIGHT_EYES * Math.exp(-Math.exp(usedDark) / 0.3);
+  // In steps too small to see: every change of exposure marks every material's shader to be checked again.
+  const eyes = Math.round(Math.min(most, Math.max(least, Math.exp(0.3 * (now - used)))) * night * 200) / 200;
+  lens.imageProcessing.exposure = EXPOSURE * brightSetting * eyes;
+}
+
 function updateGrade(dt: number) {
   const target = world.hold.stage === 3 ? 1 : 0.8 * world.hold.level;
   const before = grade;
@@ -346,9 +388,9 @@ function simulate(dt: number) {
   world.camera.update(dt);
   world.calling.update(dt);
   overhead.update(dt);
-  attic.update(dt);
   world.hold.update(dt);
   updateGrade(dt);
+  updateEyes(dt);
   audio.insects = world.hold.stage < 2;
   if (!hasEntered && player.enteredAt !== null) {
     hasEntered = true;
@@ -515,6 +557,9 @@ world.claim.onTaken = () => closeVisit(true);
 scene.onBeforeRenderObservable.add(() => {
   if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
 });
+// A lit room's light through its doorways and under its doors, after doors and lamps have moved for the frame.
+buildSpills(scene, world, ghost);
+allowEveryLight(scene);
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024, () => player.holding?.mesh ?? null);
 castMoonShadows(scene, moon, moonCasters, sight, () => player.holding?.mesh ?? null);
@@ -753,7 +798,7 @@ remember("corners-strength", (input) => corners && (corners.totalStrength = CORN
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
-remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (Number(input.value) || 1)));
+remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (brightSetting = Number(input.value) || 1)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
 remember("dispatch-natural", (input) => (audio.naturalDispatch = (input as HTMLInputElement).checked));

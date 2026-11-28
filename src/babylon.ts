@@ -17,6 +17,7 @@ export { PointLight } from "@babylonjs/core/Lights/pointLight";
 export { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 export { SpotLight } from "@babylonjs/core/Lights/spotLight";
 export { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
+export { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 export { Effect } from "@babylonjs/core/Materials/effect";
 export { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 export { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
