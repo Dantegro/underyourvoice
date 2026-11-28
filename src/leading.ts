@@ -98,6 +98,11 @@ export class Hand {
     this.isOver = true;
     notebook.addOnceOver({ text: vary("note let go", ["The hand let go", "They've let go of my coat", "There's nobody holding on any more"]), kind: "hand", room: player.room.name, weight: Infinity }, { after: 0.3 });
   }
+
+  /** The visit is over: nothing more comes of it, and nothing is noted. */
+  drop() {
+    this.isOver = true;
+  }
 }
 
 /** Whoever has hold of the player's coat, and seeing them out of the house. */

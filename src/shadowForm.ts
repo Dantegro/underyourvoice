@@ -59,7 +59,13 @@ Effect.ShadersStore.shadowFormVertexShader = `
   // How lumpy its outline is: 1 for its body, less for what's thin.
   uniform float lumpy;
   varying float vHeight;
-  float jolt(float t) { return fract(sin(t * 91.7) * 4375.5); }
+  // Without sine, which the desktop app gets wrong far from zero, and time only grows.
+  float jolt(float t) {
+    t = fract(t * 0.1031);
+    t *= t + 33.33;
+    t *= t + t;
+    return fract(t);
+  }
   void main() {
     vec4 p = world * vec4(position, 1.0);
     vec3 side = normalize(mat3(world) * vec3(1.0, 0.0, 0.0));
@@ -107,7 +113,12 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   varying vec3 vNormal;
   varying vec2 vUv;
   varying float vHeight;
-  float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  // Without sine: it's given pixels and time, far past where the desktop app's is right.
+  float hash(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
   float noise(vec3 p) {
     vec3 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);

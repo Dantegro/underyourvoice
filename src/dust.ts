@@ -27,6 +27,7 @@ const MOST_MOON = 3;
  * 1 on the floor under it, about 2.4 m away).
  */
 const LAMP_GLOW = 0.07;
+const WHITE = Color3.White();
 
 Effect.ShadersStore.dustVertexShader = `
   precision highp float;
@@ -224,7 +225,7 @@ export function buildDust(scene: Scene, world: World, torch: () => { at: Vector3
     shaftsFor = scene.getFrameId();
     const step = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000) / SHAFT_FADES;
     // The moon's colour changes with lightning and toward day.
-    Color3.LerpToRef(moon.diffuse, Color3.White(), 0.3, moonTint);
+    Color3.LerpToRef(moon.diffuse, WHITE, 0.3, moonTint);
     const camera = scene.activeCamera!;
     near.length = 0;
     const moonNow = world.isIndoors(camera.globalPosition) ? Math.min(MOST_MOON, moon.intensity / FULL_MOON) : 0;
@@ -252,9 +253,18 @@ export function buildDust(scene: Scene, world: World, torch: () => { at: Vector3
       shaftAt[4 * i + 3] = 0;
       if (!window) continue;
       const { spec, curtain } = window;
-      shaftAt.set([spec.x, spec.z, spec.width / 2, SHAFT_GLOW * moonNow * curtain.letsIn * level * level * (3 - 2 * level)], 4 * i);
-      shaftSide.set([spec.inward.x, spec.inward.z, spec.sill, spec.top], 4 * i);
-      shaftRoom.set([spec.room.minX, spec.room.minZ, spec.room.maxX, spec.room.maxZ], 4 * i);
+      shaftAt[4 * i] = spec.x;
+      shaftAt[4 * i + 1] = spec.z;
+      shaftAt[4 * i + 2] = spec.width / 2;
+      shaftAt[4 * i + 3] = SHAFT_GLOW * moonNow * curtain.letsIn * level * level * (3 - 2 * level);
+      shaftSide[4 * i] = spec.inward.x;
+      shaftSide[4 * i + 1] = spec.inward.z;
+      shaftSide[4 * i + 2] = spec.sill;
+      shaftSide[4 * i + 3] = spec.top;
+      shaftRoom[4 * i] = spec.room.minX;
+      shaftRoom[4 * i + 1] = spec.room.minZ;
+      shaftRoom[4 * i + 2] = spec.room.maxX;
+      shaftRoom[4 * i + 3] = spec.room.maxZ;
     }
   };
   /** What both kinds have. Straight to the shader, since by now the material's own values for this frame have already gone. */

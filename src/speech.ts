@@ -236,13 +236,14 @@ export function speak({ throat, steps, track }: Utterance): Sample {
   const open = 1 + 0.2 * (1 - voiced);
   let [phase, catches, tilt, lastTilt, lastHiss, soft] = [0, 0, 0, 0, 0, 0];
   let flutter = 0;
+  const breathy = 1 - voiced;
+  // The upper two stay where they are.
+  mouth[3].tune(3500 * size, 260);
+  mouth[4].tune(4400 * size, 380);
   for (let i = 0; i < steps; i++) {
-    const breathy = 1 - voiced;
     mouth[0].tune(track.f1[i] * size * open, 70 + 90 * breathy);
     mouth[1].tune(track.f2[i] * size, 95 + 80 * breathy);
     mouth[2].tune(track.f3[i] * size, 140 + 90 * breathy);
-    mouth[3].tune(3500 * size, 260);
-    mouth[4].tune(4400 * size, 380);
     teeth[0].tune(track.at[i] * Math.sqrt(size), track.wide[i]);
     teeth[1].tune(track.at[i] * 1.25 * Math.sqrt(size), track.wide[i] * 1.3);
     flutter += (rand(-1, 1) - flutter) * 0.25;

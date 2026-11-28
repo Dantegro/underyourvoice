@@ -289,6 +289,27 @@ function viewInto(g: Ghost, room: Room) {
   return new Vector3(inside(nearest.point.x, room.minX, room.maxX), 1.4, inside(nearest.point.z, room.minZ, room.maxZ));
 }
 
+/** Where a lamp going on or off would be noticed: by anyone in the room, and from outside only by looking in. */
+function lampSeenAt(g: Ghost, room: Room) {
+  const { player } = g.world;
+  // contains(…, 0): rooms overlap their neighbours by half a wall, so roomAt alone counts someone just outside as inside.
+  return room.contains(player.position, 0) ? player.position.add(player.forward.scale(0.2)) : viewInto(g, room);
+}
+
+/** A shut door, eased open so slowly that it's mostly found, not seen. */
+function easeOpen(g: Ghost, door: Door): Omen {
+  const { name } = door.spec;
+  door.ease();
+  g.easedDoor = door;
+  return {
+    at: door.center,
+    seen: note(g, "creep", "creep seen", [`The ${name} was opening, very slowly`, `Watched the ${name} ease open. Just a crack`]),
+    heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
+    sound: 0.9,
+    ending: { done: () => !door.isMoving, after: 0.2 },
+  };
+}
+
 const itemsHere = (g: Ghost) =>
   g.world.items.filter((i) => i.isResting && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room && !g.world.openables.some((o) => o.shutsIn(i.mesh.position)));
 
@@ -717,17 +738,7 @@ export const ACTIONS: Action[] = [
       // Too soon after the last: shut hard, but not slammed.
       const firm = how === "slam" && now - lastSlam < SLAM_APART[g.world.hold.stage];
       if (firm) how = "shut";
-      if (how === "ease") {
-        door.ease();
-        g.easedDoor = door;
-        return {
-          at,
-          seen: note(g, "creep", "creep seen", [`The ${name} was opening, very slowly`, `Watched the ${name} ease open. Just a crack`]),
-          heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
-          sound: 0.9,
-          ending: { done: () => !door.isMoving, after: 0.2 },
-        };
-      }
+      if (how === "ease") return easeOpen(g, door);
       if (how === "open") {
         const strength = nastiness > FLINGS_HARD_ABOVE ? Math.min(1, between(0.2, 0.4) + nastiness * between(0.2, 0.6)) : between(0.05, 0.3);
         door.fling(strength);
@@ -775,9 +786,7 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { room, world } = g;
       const aimed = aimedLamp(g);
-      // Anyone in the room notices; from outside you have to be looking in.
-      // contains(…, 0): rooms overlap their neighbours by half a wall, so roomAt alone counts someone just outside as inside.
-      const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
+      const at = lampSeenAt(g, room);
       if (!room.lit) {
         room.setLit(true);
         room.flicker.start(0.6);
@@ -1357,7 +1366,7 @@ export const ACTIONS: Action[] = [
           audio.click(room.light.position);
         });
         g.setBait(plan.camp, room);
-        const at = room.contains(player.position, 0) ? player.position.add(player.forward.scale(0.2)) : viewInto(g, room);
+        const at = lampSeenAt(g, room);
         return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, jolt: 0.15, ending: { after: 1.6 } };
       }
       g.setBait(plan.camp, null);
@@ -1449,16 +1458,7 @@ export const ACTIONS: Action[] = [
     },
     run: (g) => {
       const door = nearestDoor(g);
-      if (!door) return null;
-      door.ease();
-      g.easedDoor = door;
-      return {
-        at: door.center,
-        seen: note(g, "creep", "creep seen", [`The ${door.spec.name} was opening, very slowly`, `Watched the ${door.spec.name} ease open. Just a crack`]),
-        heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
-        sound: 0.9,
-        ending: { done: () => !door.isMoving, after: 0.2 },
-      };
+      return door ? easeOpen(g, door) : null;
     },
   },
   {
@@ -2018,7 +2018,7 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.room.lit && (g.playerInRoom || g.world.player.canSee(viewInto(g, g.room))) ? 0.4 : 0),
     run: (g) => {
       const { room, world } = g;
-      const at = room.contains(world.player.position, 0) ? world.player.position.add(world.player.forward.scale(0.2)) : viewInto(g, room);
+      const at = lampSeenAt(g, room);
       room.flicker.surge(FLARES_FOR, FLARE);
       world.audio.surge(room.light.position, FLARES_FOR);
       const since = world.clock.time;

@@ -11,6 +11,7 @@ import { Claim } from "./claim";
 import { Clock, Flicker } from "./clock";
 import { controls } from "./controls";
 import { DebugOverlay } from "./debug";
+import { desktop, isDemo } from "./desktop";
 import { DevTools } from "./devTools";
 import { drawAgain, drawNow, drawSome } from "./drawn";
 import { buildDust } from "./dust";
@@ -82,7 +83,8 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
 /** For testing, and not for players: it gives things away. `?dev` in a build. */
-const isDev = import.meta.env.DEV || new URLSearchParams(location.search).has("dev");
+// The public demo is the whole game, and only leaves out the testing settings that ?dev shows in a build.
+const isDev = import.meta.env.DEV || (!isDemo && new URLSearchParams(location.search).has("dev"));
 document.getElementById("dev")!.hidden = !isDev;
 
 // Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
@@ -253,7 +255,7 @@ lens.imageProcessing.vignetteWeight = 1.1;
 lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
 // Glow around bulbs, lightning and the hot middle of the beam.
 lens.bloomEnabled = true;
-lens.bloomThreshold = 0.62;
+lens.bloomThreshold = 0.7;
 lens.bloomWeight = 0.32;
 /** Wider on best. Set with the quality. */
 const BLOOMS = { best: 72, other: 48 };
@@ -261,12 +263,26 @@ lens.bloomScale = 0.5;
 // A little drained and a little yellow-green, like a screen of the eighties with its night light on low. The dark keeps some blue.
 // A film's curve (2026-11-28): blacks go to black and bright light rolls off gently, where straight out it was all a grey murk
 // with the flashlight lost in it. Brighter going in, since the curve darkens the middle. The tint below goes on after it.
-const EXPOSURE = 3.9;
+const EXPOSURE = 3.4;
 lens.imageProcessing.toneMappingEnabled = true;
 lens.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
 lens.imageProcessing.exposure = EXPOSURE;
 lens.imageProcessing.contrast = 1;
 lens.imageProcessing.colorCurvesEnabled = true;
+// Materials listen to the scene's settings, and every change (exposure follows the eyes every frame) had all of them checked
+// again: a fifth of the processor while walking. The lens does all of it after, so they get settings of their own that
+// never change and give the same shaders.
+const settled = new ImageProcessingConfiguration();
+settled.applyByPostProcess = true;
+const settle = () => {
+  for (const material of scene.materials) {
+    const m = material as { imageProcessingConfiguration?: ImageProcessingConfiguration };
+    if (m.imageProcessingConfiguration === scene.imageProcessingConfiguration) m.imageProcessingConfiguration = settled;
+  }
+};
+settle();
+// Materials take the scene's after they're added, so they're moved once they have.
+scene.onNewMaterialAddedObservable.add(() => void Promise.resolve().then(settle));
 const curves = new ColorCurves();
 const SATURATION = -8;
 const DARK_BLUE = 14;
@@ -296,7 +312,10 @@ const NIGHT_EYES = 0.75;
 function updateEyes(dt: number) {
   const { player } = world;
   const at = player.camera.globalPosition;
-  let level = 0.03 + (player.flashlightOn ? 0.55 * player.flicker.level : 0) + 0.6 * weather.flash;
+  // The flashlight only counts by what it lights: pointed at the sky, nothing comes back to their eyes, and the night stays
+  // as dark as it was. Counting it whenever it was on flared the whole picture, sky and all, each time it was switched on.
+  const beam = player.beamLanding;
+  let level = 0.03 + 0.55 * beam + 0.6 * weather.flash;
   if (world.isIndoors(at)) {
     const { room } = player;
     level += Math.min(1.5, room.shining * lampReaching(Vector3.Distance(at, room.light.position)));
@@ -306,14 +325,13 @@ function updateEyes(dt: number) {
   if (Number.isNaN(used)) used = now;
   used += (now - used) * (1 - Math.exp(-dt / (now < used ? DARKENS : BRIGHTENS)));
   // The beam is a small part of what they see, so with it they stay mostly used to the dark around it.
-  const dark = Math.log(level - (player.flashlightOn ? 0.4 * player.flicker.level : 0));
+  const dark = Math.log(level - 0.4 * beam);
   if (Number.isNaN(usedDark)) usedDark = dark;
   usedDark += (dark - usedDark) * (1 - Math.exp(-dt / (dark < usedDark ? DARKENS : BRIGHTENS)));
   const [least, most] = Flicker.isGentle ? [0.82, 1.08] : [0.6, 1.3];
   // And used to the dark, they see more in it: shapes come out of a dark room after a while, as they would. Nothing under a
   // lamp. The film's curve takes the dark down further than the picture did before, so without it a dark room was black.
   const night = 1 + NIGHT_EYES * Math.exp(-Math.exp(usedDark) / 0.3);
-  // In steps too small to see: every change of exposure marks every material's shader to be checked again.
   const eyes = Math.round(Math.min(most, Math.max(least, Math.exp(0.3 * (now - used)))) * night * 200) / 200;
   lens.imageProcessing.exposure = EXPOSURE * brightSetting * eyes;
 }
@@ -801,9 +819,6 @@ remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1
 remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (brightSetting = Number(input.value) || 1)));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
-remember("dispatch-natural", (input) => (audio.naturalDispatch = (input as HTMLInputElement).checked));
-// Shown off when it fails, but kept on, so that it's tried again next time.
-audio.onNaturalLost = () => ((document.getElementById("dispatch-natural") as HTMLInputElement).checked = false);
 remember("music", (input) => (audio.score.volume = Number(input.value)));
 
 // Laptops often have a fast graphics card and a slow one, and the browser may pick the slow one whatever it's asked for.
@@ -817,7 +832,12 @@ if (/intel(?!.*\barc.* [ab]\d{3})|radeon(?!.*\b(rx|pro|vii|r9|hd)\b)|swiftshader
 }
 
 const fullScreen = document.getElementById("full-screen") as HTMLInputElement;
-fullScreen.addEventListener("input", () => void (fullScreen.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}));
+// The desktop app's window is full screen, not the page, so Escape doesn't leave it.
+if (desktop) {
+  fullScreen.checked = desktop.isFullScreen();
+  fullScreen.addEventListener("input", () => desktop!.setFullScreen(fullScreen.checked));
+  desktop.onFullScreen((on) => (fullScreen.checked = on));
+} else fullScreen.addEventListener("input", () => void (fullScreen.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}));
 document.addEventListener("fullscreenchange", () => {
   fullScreen.checked = document.fullscreenElement !== null;
   // Escape pauses and stays in full screen, and Ctrl with W no longer closes anything, where that's allowed.

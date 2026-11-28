@@ -35,7 +35,7 @@ const MOONLIGHT = 1.4;
 const MOON = new Color3(0.6, 0.72, 1);
 const BOUNCED = new Color3(1, 0.88, 0.7);
 /** What a lamp's light does after it has landed: some of it goes on to the ceiling and into corners. */
-const LAMP_BOUNCE = 0.05;
+const LAMP_BOUNCE = 0.085;
 const SUN = new Color3(1, 0.82, 0.62);
 const DAYLIGHT = 1.9;
 const DAY_BREAKS_IN = 75;
@@ -93,7 +93,13 @@ Effect.ShadersStore.skyFragmentShader = `
   uniform float flash;
   uniform float day;
   varying vec3 vDirection;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // No sine: out here its argument runs to a hundred thousand, and in the desktop app (Direct3D 11 on 12) sine is only
+  // good near zero. There the hash went flat along straight lines, and the clouds and stars came out in big flat facets.
+  float hash(vec2 p) {
+    vec3 q = fract(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -157,6 +163,12 @@ Effect.ShadersStore.rainVertexShader = `
   varying float vAlpha;
   varying float vSplash;
   bool under(vec2 p, vec4 r) { return p.x > r.x && p.x < r.y && p.y > r.z && p.y < r.w; }
+  // Without sine, which the desktop app gets wrong far from zero (see the sky's).
+  float hash(vec2 p) {
+    vec3 q = fract(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
   void main() {
     vUv = uv;
     vSplash = uv2.x;
@@ -180,7 +192,7 @@ Effect.ShadersStore.rainVertexShader = `
     } else {
       // Each lands somewhere new every time it comes around.
       float life = time * 2.2 + uv2.y * 7.0;
-      vec2 jump = vec2(fract(sin(floor(life) * 12.9 + position.x * 90.0) * 437.5), fract(sin(floor(life) * 78.2 + position.z * 90.0) * 437.5));
+      vec2 jump = vec2(hash(vec2(floor(life), position.x * 977.0)), hash(vec2(floor(life) + 51.0, position.z * 977.0)));
       vec2 w = (position.xz + jump) * ${BOX}.0;
       p.xz = eye.xz + mod(w - eye.xz, ${BOX}.0) - ${BOX / 2}.0;
       p.y = -0.145;
@@ -228,7 +240,11 @@ Effect.ShadersStore.mistFragmentShader = `
   uniform float amount;
   uniform vec4 roofs[3];
   varying vec3 vPosition;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float hash(vec2 p) {
+    vec3 q = fract(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -290,7 +306,11 @@ class RainOnGlass extends MaterialPluginBase {
     // TILE: a tile of the film's texture is about this many metres across and down.
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `
-        float rainHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rainHash(vec2 p) {
+          vec3 q = fract(p.xyx * 0.1031);
+          q += dot(q, q.yzx + 33.33);
+          return fract((q.x + q.y) * q.z);
+        }
         float rainOnGlass(vec2 uv, float time, float amount) {
           const vec2 TILE = vec2(0.45, 0.7);
           // Landing: one in a cell, each at its own moment, then slowly drying.
@@ -349,6 +369,7 @@ export class Weather {
   private day = 0;
   private lampBounce = 0;
   private horizon = new Color3();
+  private mistLight = new Color3();
   private swell = Math.random() * 100;
   private sky: ShaderMaterial;
   readonly dome: Mesh;
@@ -511,7 +532,7 @@ export class Weather {
     this.mist.setFloat("wind", this.wind);
     this.mist.setFloat("amount", sky.mist * (1 - 0.6 * this.wind) * (1 - 0.5 * day));
     // Moonlit, a little brighter than the sky, and lit up by lightning.
-    this.mist.setColor3("light", this.moon.diffuse.scale(0.05 * this.moon.intensity + 0.012));
+    this.mist.setColor3("light", this.moon.diffuse.scaleToRef(0.05 * this.moon.intensity + 0.012, this.mistLight));
 
     if (clock.time >= this.nextExposure) {
       this.nextExposure = clock.time + EXPOSED_EVERY;

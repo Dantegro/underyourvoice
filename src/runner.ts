@@ -27,7 +27,6 @@ export class Runner {
     const dark = new StandardMaterial("runner", scene);
     dark.diffuseColor = Color3.FromHexString("#15120f");
     dark.specularColor = Color3.Black();
-    dark.maxSimultaneousLights = 5;
     const part = (parent: TransformNode, height: number, bottom: number, top: number, [x, y, z]: number[], lean = 0) => {
       const mesh = MeshBuilder.CreateCylinder("runner", { height, diameterBottom: bottom, diameterTop: top, tessellation: 12 }, scene);
       mesh.position.set(x, y, z);

@@ -48,6 +48,8 @@ const LOOKS = 1.1;
 const NECK = 1.2;
 /** Reused each frame: just above its feet. */
 const FEET = new Vector3();
+/** Reused each frame it walks. */
+const TO = new Vector3();
 
 /** Where it goes each time, chosen once a visit: to look out of a window, or to stand facing a wall. */
 export interface RoutinePlace {
@@ -221,7 +223,7 @@ export class Routine implements Glimpse {
 
   private walk(dt: number) {
     const { figure, plan } = this;
-    const to = plan.place.at.subtract(this.at);
+    const to = plan.place.at.subtractToRef(this.at, TO);
     to.y = 0;
     const step = SPEED * dt;
     if (to.length() <= step) {

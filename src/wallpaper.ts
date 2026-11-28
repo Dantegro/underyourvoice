@@ -134,7 +134,7 @@ function roses(base: string) {
         c.lineTo(x, y + 3);
         c.fill();
       }
-      if (i % 8 === 2) leaf(c, x, y, (i % 8 === 2 ? 1 : -1) * rand(0.9, 1.5), rand(34, 46), 15, green, under);
+      if (i % 8 === 2) leaf(c, x, y, (i % 16 === 2 ? 1 : -1) * rand(0.9, 1.5), rand(34, 46), 15, green, under);
     });
     rose(c, w * 0.71, h * 0.25, 40, petal);
     rose(c, w * 0.3, h * 0.75, 32, petal);

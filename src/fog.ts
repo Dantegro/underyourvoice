@@ -129,6 +129,8 @@ export class Fog {
 
   /** A breath out at the glass thickens the patch where their mouth is, or starts one there. What's left elsewhere stays put. */
   private breathe(window: HouseWindow, patches: Patch[], mouth: Vector3, dt: number) {
+    // Most windows are too far off to need working out, every frame of every breath.
+    if (Math.hypot(mouth.x - window.spec.x, mouth.z - window.spec.z) > REACHES + window.spec.width / 2) return;
     const local = window.toLocal(mouth);
     const away = Math.abs(local.z);
     if (away >= REACHES || !window.hasGlassAt(local.x, local.y, 0.04)) return;

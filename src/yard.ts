@@ -215,10 +215,9 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     const quad = MeshBuilder.CreatePlane("tuft", { width: 0.9, height: 0.45 }, scene);
     quad.position.y = 0.2;
     quad.rotation.y = a;
-    // Lit as the ground is, whichever way it faces.
-    quad.setVerticesData("normal", Array.from({ length: 4 }, () => [0, 1, 0]).flat());
     return quad;
   }))!;
+  // Lit as the ground is, whichever way it faces.
   tuft.setVerticesData("normal", Array.from({ length: tuft.getTotalVertices() }, () => [0, 1, 0]).flat());
   tuft.material = blades;
   tuft.receiveShadows = true;

@@ -152,7 +152,8 @@ export class Controls {
     }
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit) {
-      if (down) this.onPress.notifyObservers({ control: "choose", down, index: Number(digit[1]) - 1 });
+      // Not with Ctrl, which is the browser's: Ctrl+2 goes to the second tab.
+      if (down && !e.ctrlKey && !e.metaKey && !e.altKey) this.onPress.notifyObservers({ control: "choose", down, index: Number(digit[1]) - 1 });
       return;
     }
     // With Ctrl it's the browser's, such as Ctrl+F to find: not the flashlight as well.

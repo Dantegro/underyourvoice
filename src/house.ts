@@ -23,8 +23,8 @@ const LAMP_INTENSITY = 0.6;
  * corners are left to the dark. `LAMP_SOFT` is how near it stays soft, `LAMP_REACH` its range, and at `LAMP_AS_WAS`, about
  * the floor under it, it's as bright as it was. Only lamps are point lights.
  */
-export const LAMP_SOFT = 2;
-const LAMP_REACH = 8;
+export const LAMP_SOFT = 2.8;
+const LAMP_REACH = 9;
 export const LAMP_AS_WAS = 2.4;
 const fading = (far: number) => (1 / (1 + (far / LAMP_SOFT) ** 2)) * Math.max(0, 1 - (far / LAMP_REACH) ** 4) ** 2;
 const LAMP_NORM = (1 - LAMP_AS_WAS / LAMP_REACH) / fading(LAMP_AS_WAS);
@@ -54,7 +54,7 @@ const SWAY_STARTS = 4;
 const BRASS_LIT = new Color3(0.3, 0.22, 0.11);
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
-const GLOW = new Color3(1, 0.85, 0.62);
+const GLOW = new Color3(0.82, 0.68, 0.48);
 const LIGHT = new Color3(1, 0.82, 0.6);
 /** A flashbulb: bluer than any lamp, and at its brightest well over twice as bright as the room's. */
 const FLASHED = new Color3(0.86, 0.92, 1);

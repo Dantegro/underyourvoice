@@ -276,6 +276,7 @@
           <button data-open="controls">Controls</button>
           <button data-open="credits">Credits</button>
           <button data-open="leave">Leave the house</button>
+          <button id="quit">Quit</button>
         </nav>
         <p id="trouble" role="status"></p>
         <p id="file"></p>
@@ -286,7 +287,6 @@
         <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
         <label>Music <input id="music" type="range" min="0" max="1" step="0.05" value="1" /> <output></output></label>
         <label class="check"><span>Dispatch out loud <small>An electronic voice, as on the tapes</small></span> <input id="dispatch-voice" type="checkbox" /></label>
-        <label class="check"><span>Natural dispatch voice <small>On trial. A neural voice, fetched the first time (about 330 MB)</small></span> <input id="dispatch-natural" type="checkbox" /></label>
         <label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /> <output></output></label>
         <h3>Picture</h3>
         <label>Camera
@@ -369,6 +369,11 @@
         <h2>Leave the house</h2>
         <p>This visit ends here, and nothing from it is filed. To sign a statement, walk out by the front door.</p>
         <div class="row"><button class="back" data-open="">Stay</button><button id="leave">Leave</button></div>
+      </section>
+      <section id="panel-quit" class="panel" hidden>
+        <h2>Quit</h2>
+        <p>This visit ends here, and nothing from it is filed.</p>
+        <div class="row"><button class="back" data-open="">Stay</button><button id="quit-now">Quit</button></div>
       </section>
       <div id="gate"><p class="first">Wear headphones.</p><p class="first small">It has flashing lights and sudden sounds. Settings has gentler ones.</p><p id="cue">Loading</p></div>
     </div>

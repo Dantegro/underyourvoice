@@ -2,6 +2,7 @@ import type { GameAudio } from "./audio";
 import { controls, type Control } from "./controls";
 import { ENDINGS, record } from "./endings";
 import type { Statement } from "./statement";
+import { desktop } from "./desktop";
 import { forget, read, write } from "./storage";
 import { imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings } from "./vary";
@@ -51,6 +52,8 @@ export class Menu {
   private glow = 0;
   private drawnAt = 0;
   private nextSlip = 0;
+  /** A frame of it is asked for: showing it again while it's up mustn't start a second loop. */
+  private isDrawing = false;
   private readonly imitation: Imitation | null;
 
   constructor(private hooks: Hooks) {
@@ -69,6 +72,11 @@ export class Menu {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-open]")) button.addEventListener("click", () => this.open(button.dataset.open!));
     this.go.addEventListener("click", () => hooks.play());
     byId("leave").addEventListener("click", () => hooks.leave());
+    // A tab is closed, so only the desktop app has a way out. On the title it's straight away, in a visit it's asked.
+    if (desktop) {
+      byId("quit").addEventListener("click", () => (this.isTitle ? desktop!.quit() : this.open("quit")));
+      byId("quit-now").addEventListener("click", () => desktop!.quit());
+    } else byId("quit").remove();
     window.addEventListener("keydown", (e) => this.key(e));
     for (const range of this.root.querySelectorAll<HTMLInputElement>("input[type=range]")) {
       const show = () => (range.parentElement!.querySelector("output")!.textContent = `${Math.round(Number(range.value) * 100)}%`);
@@ -122,6 +130,8 @@ export class Menu {
       this.thumps = [];
       this.beginHeart(0.3);
     }
+    if (this.isDrawing) return;
+    this.isDrawing = true;
     requestAnimationFrame(() => this.draw());
   }
 
@@ -271,7 +281,10 @@ export class Menu {
   }
 
   private draw() {
-    if (!this.isShowing) return;
+    if (!this.isShowing) {
+      this.isDrawing = false;
+      return;
+    }
     requestAnimationFrame(() => this.draw());
     const now = performance.now() / 1000;
     const isBeating = this.isReady && (this.root.classList.contains("opened") || !this.isTitle);

@@ -127,6 +127,7 @@ export class DebugOverlay {
 }
 
 function bar(value: number) {
-  const filled = Math.round(Math.min(1, value) * 10);
+  // Clamped both ways: repeat() throws on a negative count, and the overlay would take the frame with it.
+  const filled = Math.round(Math.max(0, Math.min(1, value)) * 10);
   return `${"#".repeat(filled)}${"-".repeat(10 - filled)} ${value.toFixed(2)}`;
 }

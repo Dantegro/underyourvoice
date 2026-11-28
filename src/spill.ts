@@ -305,7 +305,10 @@ function buildUnderDoors(scene: Scene, world: World, ghost: Ghost) {
       const lamp = lit.light;
       // How lit the floor is just the other side, and its colour.
       const behind = shut <= 0 || lamp.intensity <= DIM ? 0 : lamp.intensity * lampAttenuation(Vector3.Distance(lamp.position, door.spec.point)) * shut;
-      glow.set([lamp.diffuse.r * behind, lamp.diffuse.g * behind, lamp.diffuse.b * behind, behind > DIM ? 1 : 0], 4 * i);
+      glow[4 * i] = lamp.diffuse.r * behind;
+      glow[4 * i + 1] = lamp.diffuse.g * behind;
+      glow[4 * i + 2] = lamp.diffuse.b * behind;
+      glow[4 * i + 3] = behind > DIM ? 1 : 0;
       feet[4 * i + 1] = 0;
       if (behind <= DIM || ghost.isAtRest) return;
       // Standing just the other side, on the lit side, within the door's width.

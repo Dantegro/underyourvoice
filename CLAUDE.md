@@ -13,6 +13,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 
 - Type-check with `npx tsc --noEmit`. After a change that runs in the game, `npm run smoke` (dev server running, about a minute): four visits covering every weather, haunting and number of rooms, each failing on console errors and the checks in `checks()`. When a fixed bug is worth guarding, add a check there instead of a one-off script. It isn't a test of feel: it fakes mouse capture and moves the camera, not the player.
 - Use the `verify` skill for changes that show, sound or behave differently in the game.
+- It ships as a desktop app (Electron, `desktop/`) and as a web demo, from the same code (`notes/desktop.md`). `smoke` and `perf` take `--desktop` to run in the app; after `npm run build:desktop`, `npm run packaged` checks the packaged one.
 - For speed, start with `npm run perf` (dev server running, about a minute): per-room cpu, gpu and draw calls, and what each part of the picture costs. To try a variant, switch it live with `perf` in the dev console (`perf.corners = false`, `perf.hold(1)`) rather than reloading. `Pace` lowers the sharpness by itself when frames are slow, so hold it (`perf.hold()`) or numbers won't compare. The user's laptop has an RTX 4060 and Radeon 780M integrated graphics. Playwright's Chromium gets the integrated one unless launched with `--force_high_performance_gpu`, which `perf` does (`--igpu` for the other).
 - Git hooks in `.githooks` type-check what's being committed or pushed, not the working folder. `npm install` turns them on. Fix what they report instead of skipping them.
 - Test in Playwright's Chromium with a visible window (`headless: false`) first. Mouse capture, held keys and the graphics card are all real there.
@@ -31,6 +32,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `checkCollisions` also decides what blocks sight (except meshes named "barrier", which only stop the player climbing low furniture), and acoustics only treats meshes named "wall" as walls.
 - Everything in `house.meshes` casts moon shadows. Adding things far from the house makes all of them coarser.
 - Walls and furniture must stay axis-aligned: item physics uses their bounding boxes.
+- In the desktop app (Direct3D 11 on 12) a shader's `sin` is only accurate near zero. The usual `fract(sin(dot(...)) * 43758.5)` hash goes flat along straight lines once its argument is in the hundreds, as the sky's did: hash without `sin` there. Chromium on the same card doesn't show it.
 - Shaders of our own write linear colour, because the lens pipeline turns it into what's shown. Anything that stores it on the way needs half floats, or the dark bands.
 - The ambient occlusion (`corners` in `main.ts`) has to be attached before the lens pipeline, and the bent lens last.
 - What's held in front of the camera (`handset.ts`, `grip.ts`) has its own light, strong enough to burn out anything pale. Give `lightToo` its meshes, and colours darker than they should look.
@@ -53,5 +55,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
 - How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.
 - Delays run on `world.clock`, never `setTimeout`, so that pausing and fast simulation work.
+- Only `window.desktop` (`src/desktop.ts`) tells the game it's in the app. Nothing in `src/` may import Electron, and the web build must work without it.
+- In the app, the page refusing to close during a visit (`beforeunload`) would keep the window from closing at all: `desktop/main.mjs` asks the player instead. Anything else that holds on to the page has to go through there too.
 - `devTools.ts` (goofy ghost, always-seen figure, no attacks, no jump scare sound) exists only on the dev server: main.ts makes it under `import.meta.env.DEV`, so a build leaves the module out, settings and all. Don't import it anywhere else, and keep what it needs from the game to small hooks.
 - The player only bumps into what `bumps.ts` lists: whatever had `checkCollisions` when a mesh was last added or removed. Something made solid later in play has to go in `bumps.toggling` (doors and openables' barriers are), or it's walked through.

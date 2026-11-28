@@ -1,4 +1,4 @@
-import { Color3, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
+import { Color3, Effect, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { controls } from "./controls";
 import { firstMet, met } from "./acoustics";
 import { Flicker } from "./clock";
@@ -12,6 +12,26 @@ import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
 const REACH = 2;
+/**
+ * Spot lights fade in a straight line to their range, so the flashlight is at nearly full strength on anything held up in
+ * front of it, and burned it out. Up close it's eased off, as a real beam's small hard middle is less than a wall of light:
+ * to `NEAR_LEAST` of itself, coming back to all of it by `NEAR_FULL` metres. The other spot lights, the lamps through
+ * doorways (`spill.ts`), shine from a lamp a room away, so this never reaches them.
+ */
+const NEAR_LEAST = 0.45;
+const NEAR_FULL = 1.3;
+{
+  const { IncludesShadersStore: includes } = Effect;
+  const LINEAR = "vec3 lightVectorW=normalize(direction);float attenuation=max(0.,1.0-length(direction)/range);float cosAngle";
+  const lights = includes.lightsFragmentFunctions;
+  const at = lights.indexOf(LINEAR);
+  if (at > lights.indexOf("computeSpotLighting") && lights.indexOf(LINEAR, at + 1) < 0) {
+    includes.lightsFragmentFunctions = lights.replace(
+      LINEAR,
+      `vec3 lightVectorW=normalize(direction);float attenuation=max(0.,1.0-length(direction)/range)*mix(${NEAR_LEAST.toFixed(3)},1.0,smoothstep(0.1,${NEAR_FULL.toFixed(3)},length(direction)));float cosAngle`,
+    );
+  } else console.warn("Babylon's shader has changed, so the flashlight burns out what's close to it again");
+}
 /** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
 const EASES_AFTER = 0.28;
 const EASES_WITHIN = 2.4;
@@ -648,6 +668,11 @@ export class Player {
       return (this.flashlight.intensity / FLASHLIGHT_INTENSITY) * BOUNCE * (hit ? 1 - hit.distance / BOUNCE_REACH : 0);
     }
     return 0;
+  }
+
+  /** 0..1, how much of the beam lands on something near enough to light it back at them. None at the sky. */
+  get beamLanding() {
+    return Math.min(1, this.bounce / (0.5 * BOUNCE));
   }
 
   private applyFlashlight() {

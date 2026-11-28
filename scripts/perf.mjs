@@ -4,9 +4,10 @@
 //   npm run perf -- --profile          also the functions that took the most processor time while walking
 //   npm run perf -- --rooms kitchen,study --case 777 --screen 1920x1080
 //   npm run perf -- --igpu             on the laptop's integrated graphics, which a browser gets unless told otherwise
+//   npm run perf -- --desktop          in the desktop app, whose screen is the real one (--screen is left out)
 // Times are milliseconds a frame, medians: cpu is scene.render(), sim the game's own update inside it, gpu from a timer
 // query. The picture is held at the quality's sharpness ("balanced" unless --quality), so runs compare.
-import { chromium } from "playwright-core";
+import { launch } from "./launch.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -27,11 +28,8 @@ try {
   process.exit(1);
 }
 
-const browser = await chromium.launch({ headless: has("headless"), args: ["--mute-audio", ...(has("igpu") ? [] : ["--force_high_performance_gpu"])] }).catch((error) => {
-  console.error(String(error).split("\n")[0], "\nInstall its browser with: npx playwright-core install chromium");
-  process.exit(1);
-});
-const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, screen: { width: screenWidth, height: screenHeight } });
+const runner = await launch({ desktop: has("desktop"), headless: has("headless"), igpu: has("igpu"), width: 1600, height: 900 });
+const page = await runner.open({ viewport: { width: 1600, height: 900 }, screen: { width: screenWidth, height: screenHeight } });
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -210,4 +208,4 @@ if (has("profile")) {
 }
 
 if (errors.length) console.log("\nErrors in the console:\n" + [...new Set(errors)].slice(0, 10).join("\n"));
-await browser.close();
+await runner.close();

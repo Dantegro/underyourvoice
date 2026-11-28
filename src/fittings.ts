@@ -310,6 +310,8 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
     if (!isInHatch) k.rod("shiny", [x - 0.012, y - rise + 0.014, width * 0.26], [x - 0.012, y - rise + 0.014, width * 0.8], 0.013, "#6f5c33", 0.013, 6);
   }
   k.box("wood", [length - 0.04, 0, 0.042], [length, top - 0.045, width], shade(color, 0.6));
+  // The newel post, at the foot, out past the first step.
+  k.solid("stairs", [-0.095, 0, -0.005], [0.015, 1.32, 0.105]);
   turned(k, [-0.04, 0, 0.05], 0.36, 0.1, shade(color, 0.8));
   k.box("wood", [-0.095, 0, -0.005], [0.015, 0.2, 0.105], shade(color, 0.75));
   k.lathe("wood", [-0.04, 0.36, 0.05], [[0, 0.1], [0.02, 0.124], [0.04, 0.07], [0.1, 0.066], [0.3, 0.1], [0.42, 0.086], [0.52, 0.06], [0.55, 0.1], [0.57, 0.11], [0.59, 0.07]], shade(color, 0.85), 18);
@@ -347,6 +349,8 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
 
 /** Cloth on rolls, stood against z = 0. */
 export function rolls(k: Kit, count: number) {
+  const half = (count - 1) * 0.075 + 0.12;
+  k.solid("rolls", [-half, 0, 0], [half, 1.5, 0.38]);
   for (let i = 0; i < count; i++) {
     const x = (i - (count - 1) / 2) * 0.15;
     k.rod("cloth", [x, 0, rand(0.14, 0.24)], [x + rand(-0.06, 0.06), rand(0.95, 1.5), 0.08], rand(0.09, 0.13), pick(["#4a2a2c", "#3c4238", "#6b6350", "#2c3038", "#57493a"]), 0.1, 12);

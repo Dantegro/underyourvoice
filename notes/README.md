@@ -28,6 +28,7 @@ It still has to be a game: something happens often enough, the player has things
 - [details.md](details.md): small things for whoever notices
 - [looks.md](looks.md): how fear shows, what it's made to look like, how it's seen, the menu
 - [dev.md](dev.md): testing settings, case numbers, loading, measuring speed
+- [desktop.md](desktop.md): the desktop app in Electron, and the web demo from the same code
 
 ## Keep
 

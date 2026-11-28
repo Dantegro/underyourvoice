@@ -105,7 +105,6 @@ export class Door implements Interactable {
     // As shiny as the rails drawn over it.
     mat.specularColor = world.house.finishes.wood.specularColor;
     mat.specularPower = world.house.finishes.wood.specularPower;
-    mat.maxSimultaneousLights = 5;
     this.mesh = MeshBuilder.CreateBox("door", { width: 0.05, height: 2.1, depth: 1 }, scene);
     this.mesh.parent = this.hinge;
     // Raised by the gap under it. Its top goes as far into the wall over the doorway.

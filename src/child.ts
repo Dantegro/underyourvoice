@@ -249,8 +249,9 @@ export class Child {
     return this.isFollowing ? GIVES_AWAY * Math.max(0, 1 - distance / GIVES_AWAY_WITHIN) : 0;
   }
 
-  flashed() {
-    if (this.room === this.world.player.room) this.fear = Math.min(1, this.fear + FLASHED);
+  /** A flash went off in this room. */
+  flashed(room: Room | null) {
+    if (this.room === room) this.fear = Math.min(1, this.fear + FLASHED);
   }
 
   // ---- Being spoken to ----

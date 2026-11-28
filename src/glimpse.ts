@@ -167,7 +167,7 @@ export class Peek implements Glimpse {
   private waiting = false;
   private waited = 0;
   private away = 0;
-  private out = PEEK_OUT;
+  private out: number;
   /** As it was shown the first time, since hiding between looks turns them pale. */
   redEyes = false;
 

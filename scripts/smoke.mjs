@@ -4,9 +4,10 @@
 //   npm run smoke -- --case 777        other houses (each visit adds 1 to it)
 //   npm run smoke -- --minutes 10      longer in each house, simulated
 //   npm run smoke -- --headless        no window, though the graphics may then be the processor's
+//   npm run smoke -- --desktop         in the desktop app instead of the browser
 // Each visit goes in, stands in every room for a few real frames, then lets the night run fast. It fails on any error in the
 // console, and on the checks below, each for something that once went wrong. Add one when a bug is worth not seeing again.
-import { chromium } from "playwright-core";
+import { launch } from "./launch.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -31,15 +32,12 @@ try {
   process.exit(1);
 }
 
-const browser = await chromium.launch({ headless: has("headless"), args: ["--mute-audio", "--force_high_performance_gpu"] }).catch((error) => {
-  console.error(String(error).split("\n")[0], "\nInstall its browser with: npx playwright-core install chromium");
-  process.exit(1);
-});
+const runner = await launch({ desktop: has("desktop"), headless: has("headless") });
 
 let failed = 0;
 for (const [i, visit] of VISITS.entries()) {
   const query = `case=${firstCase + i}&haunting=${visit.haunting}&weather=${visit.weather}&rooms=${visit.rooms}`;
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await runner.open({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e)));
@@ -103,9 +101,9 @@ for (const [i, visit] of VISITS.entries()) {
   console.log(`${problems.length ? "FAIL" : "ok  "}  ${query}  (${seconds} s)`);
   for (const p of problems) console.log(`      ${p}`);
   if (problems.length) failed++;
-  await page.close();
+  await runner.release(page);
 }
-await browser.close();
+await runner.close();
 console.log(failed ? `\n${failed} of ${VISITS.length} visits had problems.` : `\nAll ${VISITS.length} visits ran clean.`);
 process.exit(failed ? 1 : 0);
 

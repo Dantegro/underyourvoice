@@ -909,7 +909,7 @@ function glazed(c: Ctx) {
 }
 
 /** Through points, as a pen would. */
-function pen(c: Ctx, points: [number, number][], width = 1.4, color = INK, isShut = false) {
+function pen(c: Ctx, points: [number, number][], width = 1.4, color = INK) {
   c.strokeStyle = color;
   c.lineWidth = width;
   c.lineCap = c.lineJoin = "round";
@@ -919,7 +919,6 @@ function pen(c: Ctx, points: [number, number][], width = 1.4, color = INK, isShu
     const [px, py] = points[i - 1];
     c.quadraticCurveTo(px * CELL, py * CELL, ((px + x) / 2) * CELL, ((py + y) / 2) * CELL);
   });
-  if (isShut) c.closePath();
   c.stroke();
 }
 

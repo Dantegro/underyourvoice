@@ -101,6 +101,7 @@ export class FlashCamera {
     this.left--;
     const at = this.item.mesh.position;
     audio.shutter(at);
+    this.world.child?.flashed(this.item.room);
     if (player.room !== ghost.room && !player.hasLineOfSight(at)) return { at, glimpse: null };
     this.flashedIn?.setFlash(0);
     this.flashedIn = this.item.room;

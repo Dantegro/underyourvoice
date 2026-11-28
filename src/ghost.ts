@@ -702,6 +702,7 @@ export class Ghost {
     this.position.set(at.x, 0, at.z);
     this.dwell = Math.max(this.dwell, 2);
     this.nextDecision = Math.max(this.nextDecision, this.world.clock.time + 12);
+    this.isStepping = false;
     this.glimpse = audience;
   }
 
@@ -714,8 +715,9 @@ export class Ghost {
   /** It takes hold of the player's coat, from behind, if it can. */
   takeHand() {
     if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.world.reading.isOn || this.world.reading.isDone) return false;
-    // It's no longer lying in wait anywhere.
+    // It's no longer lying in wait anywhere, and doesn't set off anywhere else on the next frame.
     this.waiting = null;
+    this.dwell = Math.max(this.dwell, 1);
     this.hand = new Hand(this.world, this);
     return true;
   }
@@ -736,6 +738,7 @@ export class Ghost {
     this.leaveOff();
     // Whoever it has followed out, it keeps hold of.
     if (this.world.leading.hasFollowed) this.hand = hand;
+    else hand?.drop();
   }
 
   /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
@@ -1149,7 +1152,7 @@ export class Ghost {
     const { spot } = bait;
     if (!bait.left && Math.hypot(player.position.x - spot.at.x, player.position.z - spot.at.z) > LEFT_SPOT) {
       bait.left = true;
-      if (bait.way === "nothing") this.bait = null;
+      if (bait.way === "nothing") return void (this.bait = null);
     }
     // The way out of that room they went, which is the way they'll come back.
     if (bait.left && !bait.doorway && player.room !== spot.room) {
@@ -1643,6 +1646,8 @@ export class Ghost {
         this.nextMistake = now + apart;
         // Not its own: it isn't moved, and only stops what it was at while this lasts.
         this.glimpse = new FarEnd(this.world, this.figure, end, true);
+        // Nor is it heard walking meanwhile: the frames of this skip `move`, which would clear its last step.
+        this.isStepping = false;
         this.figure.redEyes = false;
         this.lightFigure();
         return;

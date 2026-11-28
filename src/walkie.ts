@@ -295,8 +295,6 @@ export class Walkie {
   readonly told: string[] = [];
   /** Goes up with each call they make, and when one's broken off, so that nothing more comes of those before. */
   private callId = 0;
-  /** Lines of dispatch's still being made by the neural voice. */
-  private making = 0;
   /** Which time they've listened for a heart, and whether they're at it. */
   private heartId = 0;
   private isHearing = false;
@@ -580,7 +578,7 @@ export class Walkie {
   }
 
   get isBusy() {
-    return this.now < this.busyUntil || this.making > 0 || this.listening !== null || this.tape !== null;
+    return this.now < this.busyUntil || this.listening !== null || this.tape !== null;
   }
 
   /** Nobody's saying anything, or about to. */
@@ -718,7 +716,7 @@ export class Walkie {
 
   /** R would do something. */
   get canSwitchPower() {
-    return !this.signedOff && !this.tape;
+    return !this.signedOff && !this.tape && !this.isTeaching && !this.keys;
   }
 
   private toggle() {
@@ -1694,12 +1692,14 @@ export class Walkie {
   private updateCompany() {
     const onLine = this.now < this.companyUntil;
     this.world.heart.steadied = (onLine || this.now < this.talkedDownUntil) && this.interference < CANT_HEAR;
-    if (this.companyUntil > 0 && !onLine && !this.isBusy) {
+    // Not over the telephone or a voice in the house, which would go on under it and lose its words.
+    if (this.isBusy || this.now < this.impostorUntil) return;
+    if (this.companyUntil > 0 && !onLine) {
       this.companyUntil = 0;
       // They only leave somebody who'll be all right without them.
       const { isScared } = this.world.heart;
       this.receive({ line: this.unprompted(this.dispatch.companyEnd()), ended: () => isScared || this.isNeeded || this.world.claim.isOpen || this.goAway() });
-    } else if (onLine && this.now >= this.nextCompany && !this.isBusy) {
+    } else if (onLine && this.now >= this.nextCompany) {
       this.nextCompany = this.now + 7 + Math.random() * 3;
       if (!this.hasConfided && this.confide()) this.hasConfided = true;
       else this.receive({ line: this.dispatch.company(), micOpen: true, pace: this.world.heart.isScared ? SOOTHING : undefined });
@@ -1785,34 +1785,16 @@ export class Walkie {
 
   /** `cue` is shown once the words have been said but isn't spoken, and is left off if they're lost. */
   private receive(reply: Reply, cue = "") {
-    const { impostor = false, inHouse = false } = reply;
-    if (this.isOff && !impostor) return;
-    const { audio, clock } = this.world;
-    if (inHouse || reply.speaker || reply.voice || !audio.makesDispatch) return this.receiveNow(reply, cue);
-    // Lost to static, it's never said, so there's nothing to wait for. Unless something before it is still being made.
-    if (!impostor && !reply.isClear && this.interference >= CANT_HEAR && this.making === 0) return this.receiveNow(reply, cue);
-    // A voice that takes a moment to make: nothing of the call starts before it, and nothing else meanwhile.
-    // Made after the call was dropped, it's never said. Made while another line's still being said, it waits its turn.
-    if (impostor) return audio.readyToSay(reply.line, 0, () => clock.after(0, () => this.receiveNow(reply, cue)));
-    this.making++;
-    const id = this.callId;
-    const say = () => {
-      if (id === this.callId && this.speech) return void clock.after(0.25, say);
-      this.making--;
-      if (id === this.callId) this.receiveNow(reply, cue);
-      else audio.forget(reply.line, DISPATCH_UNEVEN);
-    };
-    audio.readyToSay(reply.line, DISPATCH_UNEVEN, () => clock.after(0, say));
+    if (this.isOff && !reply.impostor) return;
+    this.receiveNow(reply, cue);
   }
 
   private receiveNow(reply: Reply, cue: string) {
     const { audio, clock, player } = this.world;
     const { impostor = false, inHouse = false } = reply;
-    // A line made for the neural voice that won't be said is let go of.
-    if (this.isOff && !impostor) return audio.forget(reply.line, DISPATCH_UNEVEN);
+    if (this.isOff && !impostor) return;
     const interference = impostor || reply.isClear ? 0 : this.interference;
     const lost = interference >= CANT_HEAR;
-    if (lost && !inHouse && !reply.speaker) audio.forget(reply.line, impostor ? 0 : DISPATCH_UNEVEN);
     // The ghost says everything at the one speed.
     const takes = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
     // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.

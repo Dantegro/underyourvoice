@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial, type DynamicTexture, type Mesh } from "./babylon";
+import { Color3, MeshBuilder, StandardMaterial, Vector3, type DynamicTexture, type Mesh } from "./babylon";
 import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
@@ -182,7 +182,7 @@ export class Finds {
     const { reading } = this;
     if (!reading) return;
     const { player } = this.world;
-    const away = player.position.subtract(reading.mesh.getAbsolutePosition()).length() > PUT_DOWN;
+    const away = Vector3.Distance(player.position, reading.mesh.getAbsolutePosition()) > PUT_DOWN;
     // Nobody goes on reading with it in front of them.
     if (away || player.isOut || player.hiding || this.ghost.isInTheirFace) this.putDown();
   }

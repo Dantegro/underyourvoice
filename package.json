@@ -1,21 +1,50 @@
 {
   "name": "ghost",
   "private": true,
+  "version": "0.1.0",
+  "description": "Under Your Voice, a first-person horror game",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build --base=./",
+    "build:demo": "tsc && vite build --base=./ --mode demo",
+    "desktop": "electron . --dev",
+    "build:desktop": "tsc && vite build --base=./ && electron-builder --win",
     "perf": "node scripts/perf.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "packaged": "node scripts/packaged.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },
-  "dependencies": {
-    "@babylonjs/core": "^9.37.2",
-    "kokoro-js": "^1.2.1"
-  },
   "devDependencies": {
+    "@babylonjs/core": "^9.37.2",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "playwright-core": "1.65.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "main": "desktop/main.mjs",
+  "build": {
+    "appId": "game.underyourvoice",
+    "productName": "Under Your Voice",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**",
+      "dist/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "dir"
+      ],
+      "icon": "desktop/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
