@@ -1,4 +1,4 @@
-import { Color3, FresnelParameters, Mesh, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh } from "./babylon";
+import { Color3, DynamicTexture, FresnelParameters, Mesh, MeshBuilder, PointLight, Scene, StandardMaterial, Texture, TransformNode, Vector3, type AbstractMesh } from "./babylon";
 import { Flicker, type Clock } from "./clock";
 import { emboss, paintTexture } from "./drawn";
 import { buildExterior, buildFence } from "./exterior";
@@ -195,6 +195,9 @@ export class Room {
     this.light.diffuse = LIGHT.clone();
     this.light.specular = this.light.diffuse;
     this.light.range = 8;
+    // Falls off with distance as a real bulb does, so each lamp makes a pool and the corners go dark, instead of the whole room
+    // lit evenly. Which meshes a lamp lights is still `includedOnlyMeshes`, so this doesn't spill through walls.
+    this.light.falloffType = PointLight.FALLOFF_PHYSICAL;
     this.bulb = new StandardMaterial("bulb", scene);
     this.bulb.diffuseColor = Color3.FromHexString(GLASS);
     // Frosted: it's brightest straight through.
@@ -321,6 +324,38 @@ export class Room {
   }
 }
 
+/**
+ * Where a surface's shine is worn away, as a grey map: soft patches, dark where the varnish has gone. It makes its own random
+ * numbers from the name, so the house built around it stays as it was.
+ */
+function wornGloss(scene: Scene, name: string): Texture {
+  const size = 256;
+  const texture = new DynamicTexture(`${name}-gloss`, { width: size, height: size }, scene, false);
+  const ctx = texture.getContext();
+  let seed = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const next = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  ctx.fillStyle = "#9a9a9a";
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 48; i++) {
+    const x = next() * size;
+    const y = next() * size;
+    const r = 10 + next() * 46;
+    const v = next() < 0.45 ? 40 : 255;
+    // Drawn at each edge too, so the map tiles without a seam.
+    for (const dx of [-size, 0, size])
+      for (const dy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        g.addColorStop(0, `rgba(${v},${v},${v},0.8)`);
+        g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+      }
+  }
+  texture.update();
+  texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
+  return texture;
+}
+
 /** Two rooms joined at a point: a door, or an open archway. */
 export interface Link {
   rooms: [Room, Room];
@@ -418,19 +453,21 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     m.specularColor = Color3.Black();
     return m;
   };
-  const textured = (name: string, recipe: Recipe, relief: number, shine = 0) => {
+  const textured = (name: string, recipe: Recipe, relief: number, shine = 0, power = 40) => {
     const m = material(name, "#ffffff");
     m.diffuseTexture = paintTexture(scene, name, 1024, 1024, recipe);
     emboss(m, relief);
     m.specularColor = new Color3(shine, shine, shine);
-    m.specularPower = 40;
+    m.specularPower = power;
+    // Varnish and glaze wear unevenly, so the shine comes in patches and not all over.
+    if (shine > 0) m.specularTexture = wornGloss(scene, name);
     return m;
   };
   const floors: Record<FloorStyle, StandardMaterial> = {
-    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.07),
-    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.09),
-    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.13),
-    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.16),
+    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.2, 28),
+    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.24, 28),
+    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.3, 36),
+    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.42, 60),
     concrete: textured("concrete", ["concrete", "#5f5c56"], 1.6),
   };
   const ceilingMat = textured("ceiling", ["ceiling", "#8b877b"], 1.2);

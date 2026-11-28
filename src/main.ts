@@ -209,7 +209,7 @@ const torch = () => {
   return beam;
 };
 const air = new Air(world, ghost);
-buildDust(scene, world, torch, () => air.sources);
+buildDust(scene, world, torch, () => air.sources, () => moon.intensity);
 const glare = buildGlare(scene, torch);
 
 /** What quality was chosen when the page loaded. Shadows' sizes and contact shadows go by it, and change from the next visit. */

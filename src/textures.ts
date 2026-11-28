@@ -445,22 +445,24 @@ const COLUMNS = "in the matter of the lane the council has nothing to add and wi
 const HEADLINES = ["NO CHANGE AT THE LANE", "LAMPS SEEN AGAIN", "COUNCIL SAYS NOTHING", "ROAD TO STAY SHUT"];
 const TYPED = ["Sir,", "I write again about the noise.", "You say there can be none.", "I have moved my bed.", "It has been moved back.", "I enclose the last of it.", "Please do not send anyone", "after dark. They are let in,", "and then we have to", "explain. I have not slept", "and am told that I have.", "I remain", "I remain", "I remain"];
 
-/** One part of so many. Nothing is drawn where the others' are. `stopped` is the minutes past midnight that the clocks say. */
-export function drawArt(c: Ctx, w: number, h: number, part: number, of: number, stopped: number) {
+/**
+ * One part of so many: its cells, one at a time, each drawn where `c` begins, which is a cell's size, and handed to `take`
+ * before the next. `stopped` is the minutes past midnight that the clocks say.
+ */
+export function drawArt(c: Ctx, part: number, of: number, stopped: number, take: (index: number) => void) {
   let count = 0;
   const isMine = () => count++ % of === part;
   const size = DRAWN;
-  const place = (index: number): [number, number] => [(index % ART_GRID.columns) * (w / ART_GRID.columns), Math.floor(index / ART_GRID.columns) * (h / ART_GRID.rows)];
   const cell = (index: number, draw: () => void) => {
     if (!isMine()) return;
     c.save();
-    c.translate(...place(index));
     c.beginPath();
     c.rect(0, 0, CELL, CELL);
     c.clip();
     c.scale(CELL / size, CELL / size);
     draw();
     c.restore();
+    take(index);
   };
   const fill = (color: string) => {
     c.fillStyle = color;
@@ -506,11 +508,18 @@ export function drawArt(c: Ctx, w: number, h: number, part: number, of: number, 
   ART.portraits.forEach((index, n) => {
     if (!isMine()) return;
     const { empty, full } = portrait(n);
-    c.drawImage(full.canvas, ...place(index));
-    c.drawImage(empty.canvas, ...place(ART.empties[n]));
+    c.drawImage(full.canvas, 0, 0);
+    take(index);
+    c.drawImage(empty.canvas, 0, 0);
+    take(ART.empties[n]);
   });
-  ART.landscapes.forEach((index, n) => isMine() && c.drawImage(landscape(n).canvas, ...place(index)));
-  ART.prints.forEach((index, n) => isMine() && c.drawImage(print(n).canvas, ...place(index)));
+  for (const [cells, painted] of [[ART.landscapes, landscape], [ART.prints, print]] as const) {
+    cells.forEach((index, n) => {
+      if (!isMine()) return;
+      c.drawImage(painted(n).canvas, 0, 0);
+      take(index);
+    });
+  }
 
   ART.drawings.forEach((index, n) =>
     cell(index, () => {

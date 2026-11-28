@@ -2,10 +2,10 @@ import { ART_GRID, drawArt, drawBricks, drawConcrete, drawFloorTiles, drawGrain,
 import { drawRugs } from "./rugs";
 import { drawBrocade, drawCeiling, drawWall } from "./wallpaper";
 import { rollOf } from "./caseNumber";
+import { CELL } from "./paintings";
 
 /** What takes long enough to draw that it's done apart from the game, where nothing but a name can be sent. */
 const RECIPES = {
-  art: (part: number, of: number, stopped: number): Draw => (c, w, h) => drawArt(c, w, h, part, of, stopped),
   bricks: (): Draw => drawBricks,
   brocade: (): Draw => drawBrocade,
   ceiling: drawCeiling,
@@ -22,7 +22,8 @@ const RECIPES = {
   wear: (): Draw => drawWear,
 };
 type Recipes = typeof RECIPES;
-export type Recipe = { [K in keyof Recipes]: [K, ...Parameters<Recipes[K]>] }[keyof Recipes];
+/** Or a part of the pictures on the walls: which, of how many, and the minutes past midnight that the clocks say. */
+export type Recipe = { [K in keyof Recipes]: [K, ...Parameters<Recipes[K]>] }[keyof Recipes] | ["art", number, number, number];
 
 /** To be drawn, or the relief of one that was. */
 export type Order = { id: number; seed: number; recipe: Recipe; width: number; height: number } | { id: number; of: number; strength: number; size: number };
@@ -42,26 +43,41 @@ const RELIEF_MOST = 512;
 export function cook(order: Order): Drawn {
   if ("of" in order) return { id: order.id, width: order.size, height: order.size, pixels: relief(canvases.get(order.of)!, order.strength, order.size) };
   const { id, recipe, seed, width, height } = order;
-  const canvas = new OffscreenCanvas(width, height);
-  const c = canvas.getContext("2d", { willReadFrequently: true }) as unknown as CanvasRenderingContext2D;
   const usual = Math.random;
   Math.random = rollOf(seed);
-  const [name, ...parameters] = recipe;
   try {
+    if (recipe[0] === "art") return { id, width, height, ...artCells(recipe[1], recipe[2], recipe[3]) };
+    const canvas = new OffscreenCanvas(width, height);
+    const c = canvas.getContext("2d", { willReadFrequently: true }) as unknown as CanvasRenderingContext2D;
+    const [name, ...parameters] = recipe;
     (RECIPES[name] as (...p: unknown[]) => Draw)(...parameters)(c, width, height);
+    canvases.set(id, width * height > RELIEF_MOST * RELIEF_MOST ? shrunk(canvas) : canvas);
+    const pixels = c.getImageData(0, 0, width, height).data;
+    if (name === "marks") fillClear(pixels, width, width / MARK_GRID.columns);
+    return { id, width, height, pixels };
   } finally {
     Math.random = usual;
   }
-  // Each part of those is a whole sheet with only a few of its cells drawn. The rest isn't sent, and nothing's kept for a relief.
-  if (name === "art") {
-    const drawn = { id, width, height, ...ownCells(c, width, height) };
-    canvas.width = canvas.height = 1;
-    return drawn;
-  }
-  canvases.set(id, width * height > RELIEF_MOST * RELIEF_MOST ? shrunk(canvas) : canvas);
-  const pixels = c.getImageData(0, 0, width, height).data;
-  if (name === "marks") fillClear(pixels, width, width / MARK_GRID.columns);
-  return { id, width, height, pixels };
+}
+
+/**
+ * The cells of a part of the pictures, each drawn on its own on a canvas a cell's size, and where each goes. A whole sheet for
+ * each part was six times the size of the whole thing at once, and a browser short of memory may let a canvas go blank.
+ */
+function artCells(part: number, of: number, stopped: number) {
+  const c = new OffscreenCanvas(CELL, CELL).getContext("2d", { willReadFrequently: true }) as unknown as CanvasRenderingContext2D;
+  const cells: number[] = [];
+  const found: Uint8ClampedArray[] = [];
+  drawArt(c, part, of, stopped, (index) => {
+    const { data } = c.getImageData(0, 0, CELL, CELL);
+    if (data.every((v) => v === 0)) console.warn(`Picture ${index} came out blank.`);
+    found.push(data);
+    cells.push((index % ART_GRID.columns) * CELL, Math.floor(index / ART_GRID.columns) * CELL);
+    c.clearRect(0, 0, CELL, CELL);
+  });
+  const pixels = new Uint8ClampedArray(found.length * CELL * CELL * 4);
+  found.forEach((data, i) => pixels.set(data, i * CELL * CELL * 4));
+  return { cells, pixels };
 }
 
 /** Drawn as a relief of the biggest size will draw it, so that one's the same as from the whole. */
@@ -69,27 +85,6 @@ function shrunk(canvas: OffscreenCanvas) {
   const small = new OffscreenCanvas(RELIEF_MOST, RELIEF_MOST);
   small.getContext("2d")!.drawImage(canvas, 0, 0, RELIEF_MOST, RELIEF_MOST);
   return small;
-}
-
-/** The cells of the pictures that have anything in them, and where each was. */
-function ownCells(c: CanvasRenderingContext2D, width: number, height: number) {
-  const [w, h] = [width / ART_GRID.columns, height / ART_GRID.rows];
-  const cells: number[] = [];
-  const found: Uint8ClampedArray[] = [];
-  for (let y = 0; y < height; y += h) {
-    for (let x = 0; x < width; x += w) {
-      const { data } = c.getImageData(x, y, w, h);
-      const words = new Uint32Array(data.buffer);
-      let i = 0;
-      while (i < words.length && words[i] === 0) i++;
-      if (i === words.length) continue;
-      cells.push(x, y);
-      found.push(data);
-    }
-  }
-  const pixels = new Uint8ClampedArray(found.length * w * h * 4);
-  found.forEach((data, i) => pixels.set(data, i * w * h * 4));
-  return { cells, pixels };
 }
 
 /** Gives what's see-through the colour of what's drawn in its cell, or pale marks would darken from afar, mixed with black. */
