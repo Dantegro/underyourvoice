@@ -133,9 +133,9 @@ function plan(line: string, { uneven }: Throat): Moment[] {
   const out: Moment[] = [];
   const words = figuresSaid(line).toLowerCase().replace(/[’]/g, "'").replace(/—/g, ", ").split(/\s+/).filter(Boolean);
   const push = (phone: Phone, seconds: number, pitch: number) => out.push({ ...phone, seconds, pitch });
+  const isAsked = line.includes("?");
   words.forEach((word, n) => {
     const through = n / Math.max(1, words.length - 1);
-    const isAsked = /\?/.test(line);
     // It falls as it goes on, or lifts to ask.
     const lilt = 1 + (0.1 - 0.2 * through + (isAsked && through > 0.75 ? 0.22 : 0)) * Math.min(1, uneven * 2) + rand(-0.06, 0.06) * uneven;
     const pace = 1 + rand(-0.24, 0.34) * uneven;

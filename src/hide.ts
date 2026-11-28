@@ -1,14 +1,19 @@
 import { MeshBuilder, Vector3, type AbstractMesh, type UniversalCamera } from "./babylon";
 import { controls } from "./controls";
-import type { Room } from "./house";
+import type { Room, RoomName } from "./house";
 import type { Interactable, World } from "./world";
 
-type HideKind = "wardrobe" | "bed" | "coats";
+/** What it's like to be in: shut in, under something, or behind something hanging. */
+type HideKind = "wardrobe" | "bed" | "coats" | "curtain";
+/** A curtain looks and sounds like coats from behind, but the ghost can only stand among the coats. */
+const feltAs = (kind: HideKind) => (kind === "curtain" ? "coats" : kind);
 
 /** Where they are while they're in it, and what they can see from there. */
 interface Place {
-  room: "bedroom" | "hallway";
-  /** Of the box that stands in for it, if it has one of its own. */
+  kind: HideKind;
+  /** The back rooms may not be there. */
+  room: RoomName;
+  /** Of the boxes in that room that stand in for it, if it has some of its own. The first is the main one. */
   solid?: string;
   /** Their eyes, and which way they look out. */
   eye: [number, number, number];
@@ -25,11 +30,18 @@ interface Place {
   where: string;
 }
 
-const PLACES: Record<HideKind, Place> = {
-  wardrobe: { room: "bedroom", solid: "wardrobe", eye: [-6.96, 1.5, 5.175], heading: Math.PI / 2, turn: 0.5, up: 0.25, down: 0.3, front: [-6.2, 5.35], shows: 0.07, where: "in the wardrobe" },
-  bed: { room: "bedroom", solid: "bed", eye: [-7.72, 0.15, 7.4], heading: Math.PI / 2, turn: 0.95, up: 0.1, down: 0.12, front: [-6.85, 7.4], shows: 0.1, where: "under the bed" },
-  coats: { room: "hallway", eye: [-0.7, 1.5, 3.42], heading: Math.PI / 2, turn: 1.15, up: 0.35, down: 0.4, front: [0.1, 3.5], shows: 0.22, where: "among the coats" },
-};
+/** In furniture that's there anyway (`furnish.ts`), so it has to move with it. */
+const PLACES: Place[] = [
+  { kind: "wardrobe", room: "bedroom", solid: "wardrobe", eye: [-6.96, 1.5, 5.175], heading: Math.PI / 2, turn: 0.5, up: 0.25, down: 0.3, front: [-6.2, 5.35], shows: 0.07, where: "in the wardrobe" },
+  { kind: "bed", room: "bedroom", solid: "bed", eye: [-7.72, 0.15, 7.4], heading: Math.PI / 2, turn: 0.95, up: 0.1, down: 0.12, front: [-6.85, 7.4], shows: 0.1, where: "under the bed" },
+  { kind: "coats", room: "hallway", eye: [-0.7, 1.5, 3.42], heading: Math.PI / 2, turn: 1.15, up: 0.35, down: 0.4, front: [0.1, 3.5], shows: 0.22, where: "among the coats" },
+  // Standing in the bath, behind the half of the curtain that's drawn.
+  { kind: "curtain", room: "bathroom", solid: "shower-curtain", eye: [-4.2, 1.55, 9.8], heading: Math.PI, turn: 0.6, up: 0.3, down: 0.35, front: [-4.2, 9], shows: 0.2, where: "behind the shower curtain" },
+  // Iron, with nothing hanging down: more shows than under the other.
+  { kind: "bed", room: "spare room", solid: "bedstead", eye: [-3.6, 0.12, 12.03], heading: 0, turn: 0.95, up: 0.1, down: 0.12, front: [-3.6, 12.85], shows: 0.16, where: "under the bed" },
+  // Between the chairs, under the cloth.
+  { kind: "bed", room: "dining room", solid: "table", eye: [4.9, 0.15, 12.65], heading: Math.PI, turn: 0.95, up: 0.1, down: 0.12, front: [4.9, 11.2], shows: 0.12, where: "under the table" },
+];
 
 /** Seconds to get in or out. */
 const GETS_IN = 0.6;
@@ -56,9 +68,11 @@ const lerp = ([calm, scared]: number[], t: number) => calm + (scared - calm) * t
 
 /** Something in the house that somebody could get into, behind or under. */
 export class HideSpot implements Interactable {
-  readonly room: Room;
+  readonly kind: HideKind;
   readonly eye: Vector3;
   readonly front: Vector3;
+  /** The main one of `meshes`, all of which are aimed at as it. */
+  readonly mesh: AbstractMesh;
   /** Times they've hidden here that the ghost knows of. */
   known = 0;
   /** There's something in it already. Set by the ghost, which then does what it does. */
@@ -66,17 +80,15 @@ export class HideSpot implements Interactable {
 
   constructor(
     private world: World,
-    readonly kind: HideKind,
-    readonly mesh: AbstractMesh,
+    readonly place: Place,
+    readonly room: Room,
+    readonly meshes: AbstractMesh[],
   ) {
-    const { room, eye, front } = PLACES[kind];
-    this.room = world.house.rooms[room];
+    const { kind, eye, front } = place;
+    this.kind = kind;
+    this.mesh = meshes[0];
     this.eye = new Vector3(...eye);
     this.front = new Vector3(front[0], 0, front[1]);
-  }
-
-  get place() {
-    return PLACES[this.kind];
   }
 
   label() {
@@ -91,18 +103,23 @@ export class HideSpot implements Interactable {
 /** Before the player, who needs to be able to aim at them. */
 export function buildHides(world: World) {
   const { scene, house } = world;
-  for (const kind of Object.keys(PLACES) as HideKind[]) {
-    const { solid, eye } = PLACES[kind];
-    let mesh: AbstractMesh | undefined = house.solids.find((m) => m.name === solid);
-    if (!mesh) {
+  for (const place of PLACES) {
+    const { solid, eye } = place;
+    const room = house.rooms[place.room];
+    if (!room) continue;
+    // Others elsewhere may have the same name.
+    const isIn = (m: AbstractMesh) => m.position.x > room.minX && m.position.x < room.maxX && m.position.z > room.minZ && m.position.z < room.maxZ;
+    const meshes: AbstractMesh[] = house.solids.filter((m) => m.name === solid && isIn(m));
+    if (meshes.length === 0) {
       // Only to aim at: it's in nobody's way, and nothing's hidden by it.
-      mesh = MeshBuilder.CreateBox("hide", { width: 0.28, height: 1, depth: 1.1 }, scene);
+      const mesh = MeshBuilder.CreateBox("hide", { width: 0.28, height: 1, depth: 1.1 }, scene);
       mesh.position.set(eye[0] - 0.16, 1.15, eye[2]);
       mesh.visibility = 0;
       // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
       mesh.computeWorldMatrix(true);
+      meshes.push(mesh);
     }
-    world.hides.push(new HideSpot(world, kind, mesh));
+    world.hides.push(new HideSpot(world, place, room, meshes));
   }
 }
 
@@ -139,8 +156,8 @@ export class Hiding {
     const off = y - spot.place.heading;
     this.fromYaw = spot.place.heading + Math.atan2(Math.sin(off), Math.cos(off));
     camera.checkCollisions = camera.applyGravity = false;
-    this.element.dataset.kind = spot.kind;
-    world.audio.hideIn(spot.kind);
+    this.element.dataset.kind = feltAs(spot.kind);
+    world.audio.hideIn(feltAs(spot.kind));
     this.rustle();
   }
 

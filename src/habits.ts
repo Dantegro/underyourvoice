@@ -346,7 +346,7 @@ export class Habits {
       // Back after standing somewhere else.
       if (again && again !== this.lastSpot) again.returns++;
       this.spot = again ?? { room, at: new Vector3(x, 0, z), heading: 0, seconds: 0, taken: false, returns: 0, moved: 0, movedAt: 0 };
-      if (!this.spots.includes(this.spot)) this.spots.push(this.spot);
+      if (!again) this.spots.push(this.spot);
       this.lastSpot = this.spot;
     }
     this.spot.seconds += dt;

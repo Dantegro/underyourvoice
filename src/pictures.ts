@@ -181,7 +181,7 @@ export class Pictures {
 
   update() {
     const now = this.world.clock.time;
-    if (now < this.nextCheck) return;
+    if (now < this.nextCheck || this.all.length === 0) return;
     this.nextCheck = now + CHECK_EVERY;
     for (let i = 0; i < CHECKED; i++) this.check(this.all[this.next++ % this.all.length]);
   }

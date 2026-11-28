@@ -46,27 +46,31 @@ export interface Light {
   lit: number;
 }
 
-/** Tipped forward about the base of its neck. */
-export function bowed({ neck, neckForward }: Build, height: number, forward: number, by: number) {
-  const [up, ahead] = [height - neck[0], forward - neckForward];
-  return {
-    height: neck[0] + up * Math.cos(by) - ahead * Math.sin(by),
-    forward: neckForward + ahead * Math.cos(by) + up * Math.sin(by),
-  };
-}
+/** Tipped forward about the base of its neck: how high that leaves a point, and how far forward. */
+export const bowedHeight = ({ neck, neckForward }: Build, height: number, forward: number, by: number) =>
+  neck[0] + (height - neck[0]) * Math.cos(by) - (forward - neckForward) * Math.sin(by);
+export const bowedForward = ({ neck, neckForward }: Build, height: number, forward: number, by: number) =>
+  neckForward + (forward - neckForward) * Math.cos(by) + (height - neck[0]) * Math.sin(by);
 
 /** A point on it, across from the middle and ahead of it, as it's bent. */
-export function bent(build: Build, y: number, across: number, ahead: number, forward: number, { crane, turn, bow }: Bend) {
+export function bent(build: Build, y: number, across: number, ahead: number, forward: number, bend: Bend) {
+  return bentToRef(build, y, across, ahead, forward, bend, new Vector3());
+}
+
+/** The same into `ref`, since a turning body asks for hundreds of them a frame. */
+function bentToRef(build: Build, y: number, across: number, ahead: number, forward: number, { crane, turn, bow }: Bend, ref: Vector3) {
   const { neck, shoulder } = build;
   const t = Math.max(0, (y - CRANE_FROM) / (MODEL_HEAD - CRANE_FROM));
   const aside = crane * CRANE_REACH * Math.min(1.2, t * t);
   const tilt = crane * 0.9 * Math.min(1, t);
   const up = Math.min(1, Math.max(0, (y - neck[0]) / (neck[1] - neck[0])));
-  const [sin, cos] = [Math.sin(turn * up), Math.cos(turn * up)];
+  const sin = Math.sin(turn * up);
+  const cos = Math.cos(turn * up);
   const x = across * cos + ahead * sin;
   const shrug = (x / shoulder[0]) * (UNEVEN / 2) * Math.max(0, 1 - Math.abs(y - shoulder[1] + 0.05) / 0.2);
-  const point = bowed(build, y + shrug - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t, forward + ahead * cos - across * sin, bow * up);
-  return new Vector3(aside + x * Math.cos(tilt), point.height, point.forward);
+  const height = y + shrug - x * Math.sin(tilt) - Math.abs(crane) * 0.06 * t;
+  const ahead2 = forward + ahead * cos - across * sin;
+  return ref.set(aside + x * Math.cos(tilt), bowedHeight(build, height, ahead2, bow * up), bowedForward(build, height, ahead2, bow * up));
 }
 
 /** Its rings, the upper ones pushed sideways and tilted as it cranes, and the head's turned and bowed. */
@@ -96,8 +100,23 @@ export function buildBody(scene: Scene, build: Build, parent: TransformNode, mat
   return dress(MeshBuilder.CreateRibbon("figure-body", { pathArray: paths(build, STRAIGHT), closePath: true, updatable: true, uvs }, scene), parent, material);
 }
 
+/** Each body's rings, kept from one bending to the next. */
+const kept = new WeakMap<Mesh, Vector3[][]>();
+
 export function bendBody(body: Mesh, build: Build, bend: Bend) {
-  MeshBuilder.CreateRibbon("figure-body", { pathArray: paths(build, bend), closePath: true, instance: body });
+  let rings = kept.get(body);
+  if (!rings) kept.set(body, (rings = paths(build, bend)));
+  else {
+    for (let ring = 0; ring < rings.length; ring++) {
+      const [y, width, depth, forward] = build.rings[ring];
+      for (let i = 0; i < AROUND; i++) {
+        const a = (i / AROUND) * Math.PI * 2;
+        bentToRef(build, y, Math.cos(a) * width, -Math.sin(a) * depth, forward, bend, rings[ring][i]);
+      }
+    }
+  }
+  // Updating the ribbon writes into its own position and normal arrays.
+  MeshBuilder.CreateRibbon("figure-body", { pathArray: rings, closePath: true, instance: body });
 }
 
 /** Something that hangs from a joint. Drawn where it is on the body, which is what it's faded by. */

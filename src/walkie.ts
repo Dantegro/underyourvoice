@@ -18,6 +18,9 @@ import type { World } from "./world";
 
 export const CALL_SIGN = "Unit 12";
 const SAY_AGAIN = "say again";
+/** What the keys do while the log plays. */
+const TAKE_VOICE_OFF = "Take the voice off it (once)";
+const HANG_UP = "Hang up";
 
 /** Interference 0..1. Above these, the player can't get through, or can't make out the reply. */
 const CANT_SEND = 0.55;
@@ -610,7 +613,7 @@ export class Walkie {
         this.denyUntil = this.now + DENY_WITHIN;
         this.isTalkedFor = true;
       };
-      if (!this.signedOff && !this.world.claim.isOpen) this.receive({ line: this.dispatch.backOn(hasAnswered), heard });
+      if (!this.signedOff && !this.world.claim.isOpen) this.receive({ line: this.unprompted(this.dispatch.backOn(hasAnswered)), heard });
     });
   }
 
@@ -624,9 +627,9 @@ export class Walkie {
   private switchOff() {
     this.callId++;
     this.stopHearing();
+    // What's said in the house, the telephone too, isn't theirs to switch off.
     if (this.speech && !this.speech.reply.inHouse) this.cutOff(this.speech);
-    // The telephone isn't theirs to switch off.
-    if (!this.speech?.reply.voice) this.world.audio.cutWalkie();
+    this.world.audio.cutWalkie();
     if (this.listening) this.stopListening(this.listening);
     this.reaction = this.unclear = this.watching = null;
     this.inCall = this.isTeaching = false;
@@ -684,7 +687,7 @@ export class Walkie {
     }
     if (this.hasWondered || this.now < this.wondersAt || this.isOff || this.isBusy || this.isAway || this.signedOff || this.world.claim.isOpen || this.now < this.companyUntil || this.now < this.impostorUntil) return;
     this.hasWondered = true;
-    this.receive({ line: this.dispatch.wentStill() });
+    this.receive({ line: this.unprompted(this.dispatch.wentStill()) });
   }
 
   /** Dispatch has left the radio. Nobody answers, or nobody who should. */
@@ -837,8 +840,12 @@ export class Walkie {
       this.doubtUntil = this.now + DOUBT_WITHIN;
       this.wasImpostor = false;
     };
-    const time = this.givesTime ? `${this.world.clock.timeOfNight()}. ` : "";
-    this.receive({ line: `${time}${this.dispatch.back(isNeeded, hasMessage)}`, heard });
+    this.receive({ line: this.unprompted(this.dispatch.back(isNeeded, hasMessage)), heard });
+  }
+
+  /** Anything dispatch starts saying themselves. Once the ghost has been caught as them, it opens with the time, as they promised. */
+  private unprompted(line: string) {
+    return this.givesTime ? `${this.world.clock.timeOfNight()}. ${line}` : line;
   }
 
   /** What's never kept from a frightened player, even by a question. */
@@ -1191,7 +1198,7 @@ export class Walkie {
 
   /** Dispatch calls on its own: usually a question, now and then something to do. */
   private makeContact() {
-    const opening = `${this.givesTime ? `${this.world.clock.timeOfNight()}. ` : ""}${CALL_SIGN}.`;
+    const opening = this.unprompted(`${CALL_SIGN}.`);
     const called = () => {
       this.doubtUntil = this.now + DOUBT_WITHIN;
       this.wasImpostor = false;
@@ -1381,7 +1388,7 @@ export class Walkie {
       if (this.signedOff) return;
       if (this.isAway) this.hasMessage = true;
       if (this.isAway || Math.random() > COPY_CHANCE) return;
-      this.receive({ line: this.dispatch.copy(), heard: () => this.mayDeny() });
+      this.receive({ line: this.unprompted(this.dispatch.copy()), heard: () => this.mayDeny() });
     });
     return KEYED_FOR;
   }
@@ -1399,7 +1406,7 @@ export class Walkie {
     this.keyItself();
     const answer = () => {
       if (this.signedOff) return;
-      this.receive({ line: this.dispatch.signedOff(), linger: 2, ended: () => this.finishSignOff() }, `  [${controls.label("radio")} to answer]`);
+      this.receive({ line: this.unprompted(this.dispatch.signedOff()), linger: 2, ended: () => this.finishSignOff() }, `  [${controls.label("radio")} to answer]`);
     };
     const pause = () => {
       this.busyUntil = this.now + CHECK_PAUSE + 0.1;
@@ -1432,7 +1439,7 @@ export class Walkie {
     if (!isFirst) return play();
     this.inCall = this.isTeaching = true;
     this.receive({
-      line: this.dispatch.lesson(),
+      line: this.unprompted(this.dispatch.lesson()),
       ended: () => {
         this.isTeaching = false;
         play();
@@ -1448,9 +1455,12 @@ export class Walkie {
     if (this.tape) this.closeLog();
     if (this.open) this.toggle();
     if (this.listening) this.stopListening(this.listening);
-    if (this.speech) {
+    // What's said in the house, the telephone too, isn't on the radio they've let go of.
+    if (this.speech && !this.speech.reply.inHouse) {
       this.speech.reply.ended = undefined;
       this.cutOff(this.speech);
+      // As when it's switched off: a sign-off it was saying as them has been heard, and isn't left waiting.
+      this.finishSignOff();
     }
     this.reaction = this.watching = this.unclear = null;
     this.inCall = this.isTeaching = false;
@@ -1468,7 +1478,7 @@ export class Walkie {
       if (this.signedOff) return;
       const answer = () => {
         this.busyUntil = this.now + CHECK_PAUSE + 0.1;
-        clock.after(CHECK_PAUSE, () => this.receive({ line: this.dispatch.copy(), linger: 1, ended: then }));
+        clock.after(CHECK_PAUSE, () => this.receive({ line: this.unprompted(this.dispatch.copy()), linger: 1, ended: then }));
       };
       this.receive({ line: sentence(text), speaker: "Your voice", softly: true, linger: 1, ended: answer, voice: () => audio.lineVoice(speakingTime(text), text) });
     });
@@ -1476,14 +1486,14 @@ export class Walkie {
 
   /** Out of the telephone, in the player's own voice, or nothing but the line. */
   overPhone(line: string, isVoice: boolean) {
-    const voice = isVoice ? () => this.world.audio.lineVoice(speakingTime(line), line) : undefined;
+    const voice = isVoice ? () => this.world.audio.phoneVoice(this.world.telephone.at, speakingTime(line), line) : undefined;
     this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5, voice });
   }
 
   /** Something they could say wasn't them, if it's a moment to bring it up. */
   remark(line: string) {
     if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
-    this.receive({ line, heard: () => this.mayDeny() });
+    this.receive({ line: this.unprompted(line), heard: () => this.mayDeny() });
   }
 
   /** Puts something to the player, who has to choose. */
@@ -1509,10 +1519,18 @@ export class Walkie {
     const { log, clock } = this.world;
     const caught = log.caught.length;
     const says = `${controls.label("radio")}  I never said that`;
-    const panel = (canCheck: boolean) => `Your log\n\n${says}${canCheck ? "\n1  Take the voice off it (once)" : ""}\n2  Hang up`;
+    // Numbered by what's left to do this time it plays, not this moment, so that a key never changes under them mid-line.
+    let isChecking = false;
+    let hasChecked = hearts !== "once";
+    const options = () => (hasChecked ? [HANG_UP] : [TAKE_VOICE_OFF, HANG_UP]);
+    const panel = (canCheck: boolean) => {
+      // The voice has just been taken off one.
+      if (isChecking && !canCheck) hasChecked = true;
+      return `Your log\n\n${says}\n${numbered(options())}`;
+    };
     const tape: Tape = new Tape(this.world, this, log, lines, {
       hearts,
-      panel: hearts === "always" ? () => `Your log\n\nYour heart is under every line you said.\n\n${says}\n2  Hang up` : panel,
+      panel: hearts === "always" ? () => `Your log\n\nYour heart is under every line you said.\n\n${says}\n${numbered(options())}` : panel,
       caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
       done: () => {
         this.closeLog();
@@ -1532,7 +1550,12 @@ export class Walkie {
       this.closeLog();
       this.world.audio.squelch();
     };
-    this.takeKeys({ object: () => tape.object(), choose: (i) => (i === 0 ? tape.check() : i === 1 ? hangUp() : undefined) });
+    const check = () => {
+      isChecking = true;
+      tape.check();
+      isChecking = false;
+    };
+    this.takeKeys({ object: () => tape.object(), choose: (i) => (options()[i] === HANG_UP ? hangUp() : options()[i] === TAKE_VOICE_OFF ? check() : undefined) });
     tape.begin(intro);
   }
 
@@ -1675,7 +1698,7 @@ export class Walkie {
       this.companyUntil = 0;
       // They only leave somebody who'll be all right without them.
       const { isScared } = this.world.heart;
-      this.receive({ line: this.dispatch.companyEnd(), ended: () => isScared || this.isNeeded || this.world.claim.isOpen || this.goAway() });
+      this.receive({ line: this.unprompted(this.dispatch.companyEnd()), ended: () => isScared || this.isNeeded || this.world.claim.isOpen || this.goAway() });
     } else if (onLine && this.now >= this.nextCompany && !this.isBusy) {
       this.nextCompany = this.now + 7 + Math.random() * 3;
       if (!this.hasConfided && this.confide()) this.hasConfided = true;
@@ -1700,7 +1723,7 @@ export class Walkie {
     if (!this.hasToldEnd && log.known.length > 0) {
       if (this.now < this.tellsAt) return;
       if (this.tellsAt === 0) return void (this.tellsAt = this.now + TELLS_AFTER);
-      return this.receive({ line: this.dispatch.canEnd(), linger: 2.5, ...this.heardOut(() => (this.hasToldEnd = true)) });
+      return this.receive({ line: this.unprompted(this.dispatch.canEnd()), linger: 2.5, ...this.heardOut(() => (this.hasToldEnd = true)) });
     }
     // One at a time, however far it's gone meanwhile. What nobody heard is said again, and at once.
     const next = this.isUnsureUnheard ? this.saidUnsure : this.saidUnsure + 1;
@@ -1710,7 +1733,7 @@ export class Walkie {
       this.unsureAt = this.now;
       this.isUnsureUnheard = false;
     };
-    this.receive({ line: `${CALL_SIGN}. ${this.dispatch.unsure(next)}`, linger: 1.5, ...this.heardOut(told) });
+    this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.dispatch.unsure(next)}`), linger: 1.5, ...this.heardOut(told) });
   }
 
   /**
@@ -1766,6 +1789,8 @@ export class Walkie {
     if (this.isOff && !impostor) return;
     const { audio, clock } = this.world;
     if (inHouse || reply.speaker || reply.voice || !audio.makesDispatch) return this.receiveNow(reply, cue);
+    // Lost to static, it's never said, so there's nothing to wait for. Unless something before it is still being made.
+    if (!impostor && !reply.isClear && this.interference >= CANT_HEAR && this.making === 0) return this.receiveNow(reply, cue);
     // A voice that takes a moment to make: nothing of the call starts before it, and nothing else meanwhile.
     // Made after the call was dropped, it's never said. Made while another line's still being said, it waits its turn.
     if (impostor) return audio.readyToSay(reply.line, 0, () => clock.after(0, () => this.receiveNow(reply, cue)));
@@ -1775,6 +1800,7 @@ export class Walkie {
       if (id === this.callId && this.speech) return void clock.after(0.25, say);
       this.making--;
       if (id === this.callId) this.receiveNow(reply, cue);
+      else audio.forget(reply.line, DISPATCH_UNEVEN);
     };
     audio.readyToSay(reply.line, DISPATCH_UNEVEN, () => clock.after(0, say));
   }
@@ -1782,14 +1808,19 @@ export class Walkie {
   private receiveNow(reply: Reply, cue: string) {
     const { audio, clock, player } = this.world;
     const { impostor = false, inHouse = false } = reply;
-    if (this.isOff && !impostor) return;
+    // A line made for the neural voice that won't be said is let go of.
+    if (this.isOff && !impostor) return audio.forget(reply.line, DISPATCH_UNEVEN);
     const interference = impostor || reply.isClear ? 0 : this.interference;
+    const lost = interference >= CANT_HEAR;
+    if (lost && !inHouse && !reply.speaker) audio.forget(reply.line, impostor ? 0 : DISPATCH_UNEVEN);
     // The ghost says everything at the one speed.
     const takes = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
     // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.
-    const isDispatch = !inHouse && !reply.speaker && interference < CANT_HEAR;
-    const spoken = interference >= CANT_HEAR ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease) : null));
-    const duration = Math.max(takes, spoken?.seconds ?? 0);
+    const isDispatch = !inHouse && !reply.speaker && !lost;
+    const spoken = lost ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease) : null));
+    // Said in the house, where it is, and broken off with the rest of it.
+    const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false) : null;
+    const duration = Math.max(takes, spoken?.seconds ?? 0, placed?.seconds ?? 0);
     this.nextContact = this.now + contactDelay();
     if (impostor) {
       this.impostorUntil = this.now + duration + 0.3;
@@ -1804,13 +1835,11 @@ export class Walkie {
     const cutStatic = () => {
       noise();
       spoken?.cut();
+      placed?.cut();
     };
-    if (inHouse && reply.speaker === IN_THE_HOUSE) audio.mutter(this.ghost.head, duration, reply.line);
-    if (reply.from) audio.smallVoice(reply.from, duration, reply.line, reply.isLiving ?? false);
     // The ghost doesn't come to its own voice.
     if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
 
-    const lost = interference >= CANT_HEAR;
     if (!impostor) this.unclear = interference > CRACKLES && !reply.speaker ? reply : null;
     if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
     const text = lost ? "(static)" : garble(reply.line, interference);

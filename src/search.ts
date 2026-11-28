@@ -193,7 +193,8 @@ export class Search {
     const { world, ghost } = this;
     const { clock, player } = world;
     const now = clock.time;
-    if (!world.isIndoors(player.position)) return this.end();
+    // Gone outside, they're lost to it, as when it gives up anywhere else.
+    if (!world.isIndoors(player.position)) return this.giveUp();
     if (this.arrivesAt !== null) {
       if (now < this.arrivesAt) return true;
       this.catch();

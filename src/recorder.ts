@@ -175,7 +175,8 @@ export class Recorder extends Item {
   }
 
   override get downNote() {
-    return ", recording";
+    // Only where it will.
+    return this.world.isIndoors(this.mesh.position) ? ", recording" : "";
   }
 
   override setDown(on: Vector3, yaw: number) {

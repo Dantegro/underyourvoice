@@ -4,7 +4,7 @@ import type { Room } from "./house";
 import type { Happening } from "./past";
 
 /** What the ghost is after, because of what happened. The player can give it or keep it from it, knowing or not. */
-export interface Want {
+interface Want {
   /** For the menu. */
   what: string;
   /** How far it's kept from it right now: 1 is denied, and -1 is given it. */

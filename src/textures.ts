@@ -288,7 +288,7 @@ export function drawGrass(base: string): Draw {
     for (let i = 0; i < 40; i++) {
       const [y, ry] = [rand(0, h), rand(40, 170)];
       const [x, rx, rgb, strength] = [rand(0, w), rand(40, 170), pick(["12,16,8", "12,16,8", "110,104,78"]), rand(0.08, 0.3)];
-      for (const dy of [-h, 0, h]) blotch(c, w, x, y + dy, rx, ry, rgb, strength);
+      mottle(c, w, h, x, y, rx, ry, rgb, strength);
     }
     for (let i = 0; i < 9000; i++) {
       const [x, y, lean, length] = [rand(0, w), rand(0, h), rand(-5, 5), rand(5, 14)];

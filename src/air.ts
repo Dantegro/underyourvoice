@@ -32,6 +32,9 @@ export class Air {
   private last = new Vector3();
   private childStill = 0;
   private childLast = new Vector3();
+  /** Each open window's draft, how far it is from them, and whether it's been put in yet: kept, since it's every frame. */
+  private readonly drafts: { x: number; y: number; z: number; strength: number; away: number; isUsed: boolean }[] = [];
+  private count = 0;
 
   constructor(
     private world: World,
@@ -47,26 +50,49 @@ export class Air {
     const isCold = this.stillFor > COLD_AFTER && !ghost.isAtRest;
     this.cold = Math.min(1, Math.max(0, this.cold + (isCold ? dt / COLDS_IN : -dt / WARMS_IN)));
 
-    const found: { at: Vector3; strength: number }[] = [];
-    if (this.cold > 0) found.push({ at: ghost.position, strength: -COLD * this.cold });
+    this.sources.fill(0);
+    this.count = 0;
+    // The cold and the child first, then the drafts nearest first, as many as there's room for.
+    if (this.cold > 0) this.add(ghost.position.x, ghost.position.y, ghost.position.z, -COLD * this.cold);
     if (child && !child.isOut) {
       const childMoved = Vector3.DistanceSquared(this.childLast, child.position) > STILL * STILL;
       this.childLast.copyFrom(child.position);
       this.childStill = childMoved ? 0 : Math.min(1, this.childStill + dt / COLDS_IN);
-      if (this.childStill > 0) found.push({ at: child.position, strength: WARM * this.childStill });
+      if (this.childStill > 0) this.add(child.position.x, child.position.y, child.position.z, WARM * this.childStill);
     }
-    const drafts = world.windows
-      .filter((w) => w.gap > 0.05)
-      .map((w) => ({ at: w.center.add(w.spec.inward.scale(DRAFT_IN)), strength: -DRAFT * Math.min(1, w.gap) }))
-      .sort((a, b) => Vector3.DistanceSquared(a.at, player.position) - Vector3.DistanceSquared(b.at, player.position));
-    found.push(...drafts);
+    const { drafts } = this;
+    let open = 0;
+    for (const w of world.windows) {
+      if (w.gap <= 0.05) continue;
+      const draft = (drafts[open++] ??= { x: 0, y: 0, z: 0, strength: 0, away: 0, isUsed: false });
+      const { center, spec } = w;
+      draft.x = center.x + spec.inward.x * DRAFT_IN;
+      draft.y = center.y + spec.inward.y * DRAFT_IN;
+      draft.z = center.z + spec.inward.z * DRAFT_IN;
+      draft.strength = -DRAFT * Math.min(1, w.gap);
+      const dx = draft.x - player.position.x;
+      const dy = draft.y - player.position.y;
+      const dz = draft.z - player.position.z;
+      draft.away = dx * dx + dy * dy + dz * dz;
+      draft.isUsed = false;
+    }
+    while (this.count < AIRS) {
+      let nearest: (typeof drafts)[number] | null = null;
+      for (let i = 0; i < open; i++) if (!drafts[i].isUsed && (!nearest || drafts[i].away < nearest.away)) nearest = drafts[i];
+      if (!nearest) break;
+      nearest.isUsed = true;
+      this.add(nearest.x, nearest.y, nearest.z, nearest.strength);
+    }
+  }
 
-    this.sources.fill(0);
-    let i = 0;
-    for (const { at, strength } of found) {
-      if (i >= AIRS) break;
-      if (Math.hypot(at.x - player.position.x, at.z - player.position.z) > NEAR) continue;
-      this.sources.set([at.x, at.y, at.z, strength], i++ * 4);
-    }
+  /** Into the next place there is, if it's near enough them to show. */
+  private add(x: number, y: number, z: number, strength: number) {
+    const { player } = this.world;
+    if (this.count >= AIRS || Math.hypot(x - player.position.x, z - player.position.z) > NEAR) return;
+    const i = this.count++ * 4;
+    this.sources[i] = x;
+    this.sources[i + 1] = y;
+    this.sources[i + 2] = z;
+    this.sources[i + 3] = strength;
   }
 }

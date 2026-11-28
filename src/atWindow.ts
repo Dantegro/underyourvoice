@@ -259,7 +259,7 @@ export class Pass implements Glimpse {
       figure.hide();
       return false;
     }
-    figure.root.position.copyFrom(plan.from.add(direction.scale(this.gone)));
+    direction.scaleToRef(this.gone, figure.root.position).addInPlace(plan.from);
     figure.fade(Math.min(1, (this.length - this.gone) / THINS));
     if (this.stares) {
       const to = this.world.player.position.subtract(figure.root.position);

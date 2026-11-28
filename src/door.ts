@@ -54,8 +54,13 @@ const lerp = ([min, max]: number[], t: number) => min + (max - min) * t;
 /** Player radius plus half the door's thickness, with a little slack. */
 const CLEARANCE = 0.345;
 const PUSH_SPEED = 1.2;
-/** Nearer than this they're in the door itself, as they may be when they come out of hiding or come around. */
-const INSIDE = 0.26;
+/**
+ * Half the door's thickness. Nearer than their own width and that they're in the door itself, as they may be when they come out of
+ * hiding or come around. Less this, which is more than collisions leave between them and a door they walk into, so that one stays solid.
+ * The door is as tall as the body, so the body's full width counts at any height.
+ */
+const HALF_THICK = 0.025;
+const IN_BY = 0.01;
 
 /** The door itself, hanging from its hinge. */
 const LEAF_MIN = new Vector3(-0.035, 0, 0);
@@ -77,8 +82,6 @@ export class Door implements Interactable {
   /** How fast it's swinging, opening being positive, while it swings freely. */
   private free: number | null = null;
   private blockedFor = 0;
-  /** They've been easing it open, and may go on. */
-  private isPeeked = false;
   /** Something's at the handle, the ghost or a draught, and they're leaning on it. */
   private triedUntil = 0;
   private bracedUntil = 0;
@@ -215,8 +218,9 @@ export class Door implements Interactable {
   /** What holding the key does. */
   get holdLabel() {
     if (this.isTried) return "Hold it shut";
-    if (this.isPeeked && this.isOpen && !this.isWide) return "Further";
-    return this.isHalfOpen ? "Shut quietly" : "Quietly";
+    // Ajar, whoever left it so, it's eased wider: that's what a door left a crack is for.
+    if (this.isHalfOpen) return "Further";
+    return "Quietly";
   }
 
   /** Shut, with something at its handle just now. */
@@ -330,12 +334,11 @@ export class Door implements Interactable {
     this.swing(this.spec.shutAngle, SLAM_SPEED);
   }
 
-  /** Pushed slowly, as far as it's wanted: open, or further if they've begun, or else shut. */
+  /** Pushed slowly, as far as it's wanted: open, or further if it's ajar, or else shut. */
   startPeek() {
     const { shutAngle, turn } = this.spec;
     const opens = !this.isOpen || this.holdLabel === "Further";
     this.swing(opens ? shutAngle + OPEN_ANGLE * turn : shutAngle, PEEK_SPEED);
-    this.isPeeked = opens;
   }
 
   /** Every frame that it's being pushed. */
@@ -363,8 +366,8 @@ export class Door implements Interactable {
     this.move(dt);
     this.turning = dt > 0 ? (this.hinge.rotation.y - from) / dt : 0;
     // Or they'd be stuck in it.
-    const { x, z } = this.world.player.position;
-    const isInside = Math.abs(x - this.spec.x) < 1.5 && Math.abs(z - this.spec.z) < 1.5 && this.playerDistance < INSIDE;
+    const { position, camera } = this.world.player;
+    const isInside = Math.abs(position.x - this.spec.x) < 1.5 && Math.abs(position.z - this.spec.z) < 1.5 && this.playerDistance < camera.ellipsoid.x + HALF_THICK - IN_BY;
     if (this.mesh.checkCollisions === isInside) this.mesh.checkCollisions = !isInside;
   }
 
@@ -500,7 +503,7 @@ export class Door implements Interactable {
     this.target = target;
     this.speed = speed;
     this.swungFrom = this.hinge.rotation.y;
-    this.isSilent = this.isPeeked = false;
+    this.isSilent = false;
     this.free = null;
     this.blockedFor = 0;
   }

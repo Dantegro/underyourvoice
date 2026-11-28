@@ -20,7 +20,7 @@ Everything made up for a visit (house, ghost, past, papers, weather) comes from 
 
 ### Loading
 
-About half of it is the graphics card's driver working out shaders, which it does on threads of its own. So they're asked for as soon as the house is built, and the big textures are painted by workers meanwhile (`drawn.ts`, `recipes.ts`, `painter.ts`). Asked after while they're being worked out, each is waited for in turn. So is one whose textures weren't ready: it's worked out again. Nothing is kept of a painted texture outside the graphics card, and it's painted again if that loses it. Without workers it's all done on the one thread.
+About half of it is the graphics card's driver working out shaders, which it does on threads of its own. So they're asked for as soon as the house is built, and the big textures are painted by workers meanwhile (`drawn.ts`, `recipes.ts`, `painter.ts`). Asked after while they're being worked out, each is waited for in turn. So is one whose textures weren't ready: it's worked out again. Nothing is kept of a painted texture outside the graphics card, and it's painted again if that loses it. Without workers it's all done on the one thread. The pictures on the walls are six parts of one big sheet: each part sends back only the cells it drew, put in place a row at a time as it comes, and keeps nothing (each whole sheet was 38 MB, all six at once). The painters keep a 512 pixel copy of the rest, which is as big as a relief is made.
 
 ### Left out
 
@@ -32,7 +32,9 @@ Nothing is networked. What's there for it: two machines given a case number make
 
 ### Measuring speed
 
-`npm run perf` (`scripts/perf.mjs`) stands in each room and then switches off each costly part of the picture in turn, and prints what a frame costs. `--profile` adds where the processor's time goes while walking. It fakes mouse capture, so it runs in a window that isn't in front (2026-11-26).
+`npm run perf` (`scripts/perf.mjs`) stands in each room and then switches off each costly part of the picture in turn, and prints what a frame costs. `--profile` adds where the processor's time goes while walking. It fakes mouse capture, so it runs in a window that isn't in front (2026-11-26). After switching a part it waits for the frames to settle: the corners take the pre-pass with them, so every shader is worked out again, never having been while loading, and meanwhile shadows are drawn frame after frame. That was the "no corners" row once reading 772 draws. It can't happen in play, where the corners only change from the next visit.
+
+The moon's shadows leave out what's in rooms it can't get into, those without windows (the hallway counts, for the front door), except walls and ceilings, so it can't get anywhere it couldn't. Something moving in there no longer has the whole house drawn again.
 
 `npm run smoke` (`scripts/smoke.mjs`) goes into four houses, one for each haunting, weather and number of rooms, stands in every room, runs a few simulated minutes and fails on console errors or its checks. Kept small on purpose: the ghost is random and the design moves, so it checks that things run and that fixed bugs stay fixed, not how play goes (2026-11-27).
 

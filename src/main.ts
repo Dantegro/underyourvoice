@@ -51,7 +51,7 @@ import { Reading } from "./reading";
 import { Rehearsal } from "./rehearsal";
 import { Fog } from "./fog";
 import { StoppedClocks } from "./stopped";
-import { LeftInside } from "./leftInside";
+import { dropFlashlight, LeftInside } from "./leftInside";
 import { record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
@@ -163,6 +163,7 @@ const caseFile = new CaseFile(world, document.getElementById("case")!, String(ca
 rollFromCase(7);
 world.keepsakes = new Keepsakes(world);
 world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
+if (record().at(-1)?.ending === "taken") dropFlashlight(world, world.statement.leftIn);
 world.camera = new FlashCamera(world, figure);
 world.calling = new Calling(world, ghost, document.getElementById("ask")!);
 world.leading = new Leading(world, ghost);
@@ -191,7 +192,22 @@ const sight = new Sight(world, [...house.yard, ...yard, ...world.car.meshes, ...
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
 const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
-const torch = () => ({ at: player.flashlight.getAbsolutePosition(), aim: player.flashlight.getShadowDirection(), power: player.flashlight.intensity });
+// The moon only gets into rooms with windows, and the hallway by the front door. What's in the others and stays there has no
+// moon shadow anybody could see, and moving would have the whole house drawn again. Their walls and ceilings stay, so it
+// can't get anywhere it couldn't before.
+const moonLit = new Set([house.rooms.hallway, ...house.windows.map((w) => w.room)]);
+const staysPut = new Set<AbstractMesh>([...world.doors.map((d) => d.mesh), ...opens, ...world.rooms.flatMap((r) => r.fittings)]);
+const unseenByMoon = new Map<AbstractMesh, boolean>();
+for (const room of world.rooms) for (const mesh of [...room.light.includedOnlyMeshes, ...room.fittings]) unseenByMoon.set(mesh, (unseenByMoon.get(mesh) ?? true) && !moonLit.has(room));
+const moonCasters = casters.filter((m) => !(unseenByMoon.get(m) && !["detail-wall", "ceiling"].includes(m.name) && (m.isWorldMatrixFrozen || staysPut.has(m))));
+// One, filled in each time, since the dust and the glare both ask every frame.
+const beam = { at: Vector3.Zero(), aim: Vector3.Zero(), power: 0 };
+const torch = () => {
+  beam.at = player.flashlight.getAbsolutePosition();
+  beam.aim = player.flashlight.getShadowDirection();
+  beam.power = player.flashlight.intensity;
+  return beam;
+};
 const air = new Air(world, ghost);
 buildDust(scene, world, torch, () => air.sources);
 const glare = buildGlare(scene, torch);
@@ -227,8 +243,10 @@ const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
 lens.samples = hasCorners ? 1 : 2;
 lens.fxaaEnabled = hasCorners;
 lens.grainEnabled = true;
-lens.grain.intensity = 14.3; // of 255, so 5.6%
+const GRAIN = 14.3; // of 255, so 5.6%
+lens.grain.intensity = GRAIN;
 lens.grain.animated = true;
+let hasGrain = true;
 lens.imageProcessing.vignetteEnabled = true;
 lens.imageProcessing.vignetteWeight = 1.1;
 lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
@@ -270,6 +288,12 @@ function updateGrade(dt: number) {
 
 const view = new Lens(player.camera);
 player.visible = handset.visible = grip.visible = view.visible;
+// Before the bent lens, grain is blown up in the middle and split into colours by the fringe, so then it goes on after it.
+const placeGrain = (isBent: boolean) => {
+  lens.grainEnabled = hasGrain && !isBent;
+  view.grain = hasGrain ? GRAIN : 0;
+};
+view.onBend = placeGrain;
 
 /** Milliseconds the picture goes on being drawn after a change while paused, and before asking for the mouse again. */
 const STILL_DRAWS = 1500;
@@ -492,8 +516,8 @@ scene.onBeforeRenderObservable.add(() => {
   if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
 });
 // After everything has moved, so that shadows aren't a frame behind.
-castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024);
-castMoonShadows(scene, moon, casters, sight, () => player.holding?.mesh ?? null);
+castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024, () => player.holding?.mesh ?? null);
+castMoonShadows(scene, moon, moonCasters, sight, () => player.holding?.mesh ?? null);
 castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512, () => player.holding?.mesh ?? null);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
@@ -590,7 +614,8 @@ document.addEventListener("visibilitychange", () => {
 // What the ghost shows of itself is there for less time than its shaders take to compile.
 const shown = [...figure.meshes, ghost.shade.mesh, ...(world.child?.runner.meshes ?? [])];
 for (const item of world.items) item.prepare();
-const rehearsal = new Rehearsal(scene, world, shown);
+// The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
+const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
 /** Since the page opened. Past this, a shader or a picture has most likely failed for good, and nothing else would say so. */
@@ -698,7 +723,7 @@ function remember(id: string, apply: (input: HTMLInputElement | HTMLSelectElemen
   });
 }
 // Somebody who has asked their system for less of it gets less, until they say otherwise.
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+if (lessMotion.matches) {
   (document.getElementById("motion") as HTMLInputElement).value = "0";
   (document.getElementById("gentle") as HTMLInputElement).checked = true;
 }
@@ -791,7 +816,10 @@ const perf = import.meta.env.DEV
           keepingOrder(() => (lens.bloomEnabled = on));
         },
         set grain(on: boolean) {
-          keepingOrder(() => (lens.grainEnabled = on));
+          keepingOrder(() => {
+            hasGrain = on;
+            placeGrain(false);
+          });
         },
         set shadows(on: boolean) {
           scene.shadowsEnabled = on;

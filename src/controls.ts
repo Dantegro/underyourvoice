@@ -12,7 +12,7 @@ const CONTROLS: Record<Control, { name?: string; key: string }> = {
   run: { name: "Run", key: "ShiftLeft" },
   crouch: { name: "Crouch or stand up", key: "KeyC" },
   use: { name: "Use, pick up or put down. Hold it on a door to ease it open", key: "KeyE" },
-  throw: { key: "" },
+  throw: { name: "Throw what you're holding. A click always does", key: "" },
   tool: { name: "Use what you're holding", key: "KeyQ" },
   speak: { name: "Call out", key: "KeyV" },
   flashlight: { name: "Flashlight", key: "KeyF" },
@@ -26,8 +26,8 @@ const STORED = "keys";
 /** Held for as long as the key is, rather than pressed once. */
 const STEADY = new Set<Control>(["forward", "back", "left", "right", "run"]);
 
-/** A browser has its own use for these with other keys, and closes the page with some. */
-const TAKEN = /^((Digit|Numpad)[1-9]$|Arrow|Control|Meta|Alt)/;
+/** A browser has its own use for these with other keys, and closes the page with some. Arrows are kept from scrolling in play, like Tab. */
+const TAKEN = /^((Digit|Numpad)[1-9]$|Control|Meta|Alt)/;
 
 export interface Press {
   control: Control | "choose";
@@ -77,7 +77,8 @@ export class Controls {
 
   /** What's printed on it. */
   label(control: Control) {
-    return control === "throw" ? "Click" : printed(this.keys[control], this.layout);
+    // Throwing has no key until one's given it.
+    return this.keys[control] ? printed(this.keys[control], this.layout) : "Click";
   }
 
   /** Some control is on this key. */
@@ -101,16 +102,17 @@ export class Controls {
   /** Lets go of everything. */
   release() {
     for (const control of [...this.held]) this.press(control, false);
-    this.held.clear();
   }
 
   /** Waits for a key. If something else had it, they change places. */
   rebind(control: Control, done: () => void, refused: () => void) {
     this.refused = refused;
     this.rebinding = (code) => {
+      const other = code === null ? undefined : ALL.find((c) => this.keys[c] === code);
+      // Throwing without a key has none to give in exchange.
+      if (other && other !== control && !this.keys[control]) return this.refused();
       this.rebinding = null;
       if (code !== null) {
-        const other = ALL.find((c) => this.keys[c] === code);
         if (other) this.keys[other] = this.keys[control];
         this.keys[control] = code;
         remember(STORED, this.keys);

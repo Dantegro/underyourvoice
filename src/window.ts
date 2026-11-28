@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, type Texture } from "./babylon";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Texture } from "./babylon";
 import { paintTexture } from "./drawn";
 import type { WindowSpec } from "./house";
 import type { Interactable, World } from "./world";
@@ -262,6 +262,9 @@ export class Curtain implements Interactable {
   /** Where each point is when nothing's moving it. */
   private readonly hung: ArrayLike<number>;
   private readonly moved: Float32Array;
+  /** Worked out again as it ripples, or its folds keep the light of when it hung still. */
+  private readonly normals: Float32Array;
+  private readonly indices: NonNullable<ReturnType<Mesh["getIndices"]>>;
   private readonly height: number;
   private rippled = 0;
   private brushed = 0;
@@ -308,6 +311,8 @@ export class Curtain implements Interactable {
 
     this.hung = this.mesh.getVerticesData(VertexBuffer.PositionKind)!.slice();
     this.moved = Float32Array.from(this.hung);
+    this.normals = Float32Array.from(this.mesh.getVerticesData(VertexBuffer.NormalKind)!);
+    this.indices = this.mesh.getIndices()!;
     this.height = height;
 
     // Different every visit.
@@ -354,6 +359,9 @@ export class Curtain implements Interactable {
       moved[i + 2] = hung[i + 2] + size * down * (Math.sin(hung[i] * 5.2 - t * 3.1 + down * 2.6) + 0.5 * Math.sin(hung[i] * 11 + t * 4.7 - down * 4));
     }
     this.mesh.updateVerticesData(VertexBuffer.PositionKind, moved);
+    // Both sides are vertices of their own, wound each its own way, so each gets its own side's.
+    VertexData.ComputeNormals(moved, this.indices, this.normals);
+    this.mesh.updateVerticesData(VertexBuffer.NormalKind, this.normals);
   }
 
   label() {

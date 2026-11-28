@@ -143,8 +143,8 @@ export class Gap implements Glimpse {
   private look = 0;
   private gone = 0;
   private slipped = 0;
-  /** Where its fingers will take hold of the door, once it has gathered. */
-  private edge: { at: Vector3; across: Vector3 } | null = null;
+  /** Where its fingers will take hold of the door, once it has gathered. `door` is where it hangs from, which they curl round toward. */
+  private edge: { at: Vector3; across: Vector3; door: Vector3 } | null = null;
   private leaving: "lit" | "slip" | "away" | null = null;
   private readonly stays = between(STAYS);
   private readonly openedTo: number;
@@ -170,7 +170,7 @@ export class Gap implements Glimpse {
     const edge = new Vector3(door.spec.x + Math.sin(door.angle), 1.2 + Math.random() * 0.25, door.spec.z + Math.cos(door.angle));
     // Round the edge of the door, if it swung open its way, so the edge is on its side.
     // Only once it's gathered: fingers there before the rest of it would be what arrived.
-    if (isClose && Vector3.Dot(edge.subtract(door.center), at.subtract(door.center)) > 0) this.edge = { at: edge, across: toThem.normalize() };
+    if (isClose && Vector3.Dot(edge.subtract(door.center), at.subtract(door.center)) > 0) this.edge = { at: edge, across: toThem.normalize(), door: new Vector3(door.spec.x, edge.y, door.spec.z) };
     figure.fade(0);
   }
 
@@ -193,9 +193,10 @@ export class Gap implements Glimpse {
     // Somebody touched the door, or it did: there's nothing in the gap any more.
     if (Math.abs(plan.door.angle - this.openedTo) > 0.01 || player.room === this.room || !world.isIndoors(player.position)) return this.end();
     if (!this.leaving) {
-      const isLit = this.room.lit || isInBeam(world, this.head) || isInBeam(world, up(plan.at, 1.2));
+      const { head } = this;
+      const isLit = this.room.lit || isInBeam(world, head) || isInBeam(world, up(plan.at, 1.2));
       const isNear = Math.hypot(player.position.x - plan.door.center.x, player.position.z - plan.door.center.z) < TOO_NEAR;
-      const isWatched = player.canSee(this.head) && player.isFacing(this.head, DIRECT);
+      const isWatched = player.canSee(head) && player.isFacing(head, DIRECT);
       if (isLit) this.leaving = "lit";
       else if (isNear) this.leaving = "slip";
       else if ((this.age > this.stays && !isWatched) || this.age > STAYS_AT_MOST) this.leaving = "away";
@@ -206,7 +207,7 @@ export class Gap implements Glimpse {
     if (this.leaving === "slip") {
       // Out of the line of the gap, the way that's hidden, as the dark shifts.
       this.slipped = Math.min(1, this.slipped + dt / SLIPS);
-      figure.root.position.copyFrom(plan.at.add(plan.aside.scale(SLIPS_ASIDE * this.slipped * this.slipped)));
+      plan.aside.scaleToRef(SLIPS_ASIDE * this.slipped * this.slipped, figure.root.position).addInPlace(plan.at);
       figure.fade(1 - this.slipped);
       return this.slipped < 1 || this.end();
     }
@@ -220,7 +221,7 @@ export class Gap implements Glimpse {
     const there = Math.min(1, this.age / COMES);
     figure.fade(there * there);
     if (this.edge && there > HOLDS_ONCE) {
-      figure.holdEdge(this.edge.at, this.edge.across);
+      figure.holdEdge(this.edge.at, this.edge.across, false, this.edge.door);
       this.edge = null;
     }
     return true;

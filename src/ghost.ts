@@ -161,8 +161,12 @@ const LENGTH_ADDS = 0.1;
 /** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
 const WARNING = 3;
 const WARNING_HOLDS = 4;
-/** Seconds it waits in a place to hide. */
-const LIES_IN_WAIT = 75;
+/**
+ * Seconds it waits in a place to hide, and metres off they can go before it gives up on them coming back. It does nothing else
+ * meanwhile, and 75 s of that was a minute and more of nothing.
+ */
+const LIES_IN_WAIT = 30;
+const WAITS_WITHIN = 10;
 /** How far in from the side of a bed it lies. */
 const BED_EDGE = 0.32;
 /** How loud something has to be to it, 0..1, for it to know it isn't alone. */
@@ -194,12 +198,12 @@ const SURE_GLIMPSE = 0.25;
 const SURE_SHADE = 0.4;
 /** How much it favors rooms next to the player's, where it can show itself in part. */
 const NEXT_DOOR = 2;
+const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 /**
  * A shut door on its way: how likely it is to use it rather than go through, before nastiness and mood take some off, and
  * how much likelier if they shut it in the last while. Using it, it tries the handle and stands with it cracked a moment, which
  * may be leant on (`DOOR_STRUGGLE`), then it swings open. Shut behind it after, sometimes.
  */
-const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 const USES_DOOR = 0.75;
 const USES_DOOR_RANGE = [0.15, 0.85];
 const SHUT_ON_IT = { within: 90, likelier: 0.15, longer: 1.6 };
@@ -639,7 +643,7 @@ export class Ghost {
       return;
     }
     if (this.waiting) {
-      if (!this.isMoving && clock.time < this.waiting.until) {
+      if (!this.isMoving && clock.time < this.waiting.until && this.playerDistance < WAITS_WITHIN) {
         this.dwell = Math.max(this.dwell, 1);
         return;
       }
@@ -831,12 +835,15 @@ export class Ghost {
 
   pickDestination() {
     const { links } = this.world.house;
-    const away = (room: Room) => Math.hypot((room.minX + room.maxX) / 2 - this.world.player.position.x, (room.minZ + room.maxZ) / 2 - this.world.player.position.z);
+    const { player } = this.world;
+    const here = this.room;
+    const theirs = player.room;
+    const away = (room: Room) => Math.hypot((room.minX + room.maxX) / 2 - player.position.x, (room.minZ + room.maxZ) / 2 - player.position.z);
     const furthest = Math.max(...this.world.rooms.map(away));
     /** 0 for theirs, to 1 for the room furthest from them, mostly the furthest few. */
     const farthest = (room: Room) => (away(room) / furthest) ** 2;
     const weights = this.world.rooms.map((room) => {
-      if (room === this.room) return 0;
+      if (room === here) return 0;
       let w = room === this.favorite ? 3 : 1;
       const tempted = this.temptationIn(room) !== null;
       if (tempted) w *= TEMPTED_TO_GO;
@@ -845,23 +852,23 @@ export class Ghost {
       w *= this.world.habits.draw(room);
       w *= this.world.keepsakes.draw(room);
       w *= this.purpose.draws(room);
-      if (room === this.world.player.room) w *= drawToThem(this);
-      const { player } = this.world;
+      if (room === theirs) w *= drawToThem(this);
       // Their own room is touched by all of its doorways, but isn't next to itself.
-      const beside = room === player.room ? [] : links.filter((l) => l.rooms.includes(room) && l.rooms.includes(player.room));
+      const beside = room === theirs ? [] : links.filter((l) => l.rooms.includes(room) && l.rooms.includes(theirs));
       // In a lull it keeps off, and as something builds it comes closer, so that what's heard comes nearer before anything's seen.
       const { nears } = this.rhythm;
-      if (room === player.room) w *= Math.min(1, nears);
+      // In the silence before it looks for them it keeps out of their room, or it would be too near them to start.
+      if (room === theirs) w *= this.rhythm.isHushed ? 0 : Math.min(1, nears);
       if (beside.length > 0) {
         w *= NEXT_DOOR * nears;
         // Curious, it goes where they're going.
         if (beside.some((l) => player.isFacing(l.point, AHEAD_FACING))) w *= AHEAD[this.world.hold.stage];
-      } else if (room !== this.favorite && room !== this.world.player.room) w *= FAR_OFF;
+      } else if (room !== this.favorite && room !== theirs) w *= FAR_OFF;
       // In a lull it keeps right off, to the far end of the house, where it's only standing when they come across it.
-      if (this.rhythm.name === "lull" && room !== player.room) w *= 1 + FAR_DRIFT * farthest(room);
+      if (this.rhythm.name === "lull" && room !== theirs) w *= 1 + FAR_DRIFT * farthest(room);
       // Enough to bring even a grieving one in, despite the player.
       const { approach } = this.haunting;
-      if (room === this.world.player.room) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
+      if (room === theirs) w *= tempted ? Math.max(1.5, approach * (0.5 + this.agitation)) : approach * (0.5 + this.agitation);
       return w;
     });
     return weighted(this.world.rooms, weights) ?? this.favorite;
@@ -1245,13 +1252,24 @@ export class Ghost {
 
   /** Alone, as far as it knows. */
   keepVigil() {
-    const path = this.route(this.world.past.place);
+    const { place } = this.world.past;
+    const path = this.route(place);
+    // It's watched there, so it stands clear of the furniture, somewhere it can walk straight to from the doorway.
+    const from = path.at(-2) ?? this.position;
+    for (let i = 0; i < 24; i++) {
+      const at = place.randomPoint();
+      if (!place.isClear(at, 0.3) || !isClearWalk(place, from, at)) continue;
+      path[path.length - 1] = at;
+      break;
+    }
     this.startGlimpse(new Vigil(this.world, this, this.figure, path));
   }
 
   /** Does it now if it can, out of turn. */
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
+    // Nothing breaks the silence before a search but the search, or signing off as them.
+    if (this.rhythm.isHushed && name !== "search" && name !== "sign off") return false;
     if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
@@ -2140,6 +2158,16 @@ function rollHaunting() {
   const asked = import.meta.env.DEV ? HAUNTINGS.find((h) => h.name === new URLSearchParams(location.search).get("haunting")) : undefined;
   const rolled = HAUNTINGS[Math.floor(Math.random() * HAUNTINGS.length)];
   return asked ?? rolled;
+}
+
+/** Nothing in the way of walking straight from one to the other, once it's through the doorway. */
+function isClearWalk(room: Room, from: Vector3, to: Vector3) {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  for (let d = 0.6; d < length; d += 0.2) {
+    const t = d / length;
+    if (!room.isClear(new Vector3(from.x + (to.x - from.x) * t, 0, from.z + (to.z - from.z) * t), 0.2)) return false;
+  }
+  return true;
 }
 
 function weighted<T>(options: T[], weights: number[]): T | null {

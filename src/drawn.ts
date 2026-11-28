@@ -141,24 +141,35 @@ export function paintArt(scene: Scene) {
   const seed = seedOf(partOf("art"));
   const stopped = stoppedAt();
   const parts: Order[] = Array.from({ length: ART_PARTS }, (_, i) => ({ id: ++lastId, seed: seed + i, recipe: ["art", i, ART_PARTS, stopped], width, height }));
-  let pieces: Drawn[] = [];
+  // Each part sends back only the cells it drew, and they're put in place as they come, a row at a time.
+  const [cellWidth, cellHeight] = [width / ART_GRID.columns, height / ART_GRID.rows];
+  let whole: Uint8ClampedArray<ArrayBuffer> | null = null;
+  let placed = 0;
   jobs.push({
     texture,
     isDone: false,
     finish: () => {
-      for (const { id } of parts.slice(pieces.length)) {
-        const drawn = collect(id);
+      whole ??= new Uint8ClampedArray(width * height * 4);
+      for (; placed < parts.length; placed++) {
+        const drawn = collect(parts[placed].id);
         if (!drawn) return false;
-        pieces.push(drawn);
+        const { cells = [], pixels } = drawn;
+        const row = cellWidth * 4;
+        for (let n = 0; n < cells.length / 2; n++) {
+          const [x, y, from] = [cells[n * 2], cells[n * 2 + 1], n * row * cellHeight];
+          for (let r = 0; r < cellHeight; r++) whole.set(pixels.subarray(from + r * row, from + (r + 1) * row), ((y + r) * width + x) * 4);
+        }
       }
-      // Each has drawn some of it, and left the rest see-through.
-      const [first, ...rest] = pieces.map(({ pixels }) => new Uint32Array(pixels.buffer));
-      for (const piece of rest) for (let i = 0; i < first.length; i++) if (piece[i]) first[i] = piece[i];
-      upload(texture, new ImageData(pieces[0].pixels, width, height));
-      pieces = [];
+      upload(texture, new ImageData(whole, width, height));
+      whole = null;
+      placed = 0;
       return true;
     },
-    again: () => parts.forEach(send),
+    again: () => {
+      whole = null;
+      placed = 0;
+      parts.forEach(send);
+    },
   });
   parts.forEach(send);
   return texture;

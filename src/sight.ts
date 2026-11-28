@@ -48,6 +48,8 @@ export class Sight {
   private readonly rank = new Map<AbstractMesh, number>();
   private isStale = true;
   private sortedAt = -1;
+  /** The spaces looked through to get where `visit` is, kept from frame to frame. */
+  private readonly path: Space[] = [];
 
   constructor(
     private world: World,
@@ -72,7 +74,11 @@ export class Sight {
 
   /** Any of its spaces was seen in the last picture. What belongs nowhere in particular always may have been. */
   couldShow(mesh: AbstractMesh) {
-    return this.spaces.get(mesh)?.some((s) => this.seen.has(s)) ?? true;
+    const spaces = this.spaces.get(mesh);
+    if (!spaces) return true;
+    // A loop and not `some`, since it's asked of every shadow's every mesh, every frame.
+    for (const space of spaces) if (this.seen.has(space)) return true;
+    return false;
   }
 
   private findPortals() {
@@ -136,7 +142,8 @@ export class Sight {
     const { candidates, rank, seen } = this;
     const eye = scene.activeCamera!.globalPosition;
     seen.clear();
-    this.visit(this.world.rooms.find((r) => r.contains(eye)) ?? null, eye, scene.getTransformMatrix(), -1, -1, 1, 1, []);
+    this.path.length = 0;
+    this.visit(this.world.rooms.find((r) => r.contains(eye)) ?? null, eye, scene.getTransformMatrix(), -1, -1, 1, 1);
     if (this.isLoading) for (const space of this.held.keys()) seen.add(space);
 
     rank.clear();
@@ -158,10 +165,11 @@ export class Sight {
   }
 
   /** Looks through everything that shows inside this part of the picture, -1 to 1 each way. */
-  private visit(space: Space, eye: Vector3, project: Matrix, left: number, bottom: number, right: number, top: number, via: Space[]) {
+  private visit(space: Space, eye: Vector3, project: Matrix, left: number, bottom: number, right: number, top: number) {
     this.seen.add(space);
-    if (via.length >= MOST_DEEP) return;
-    const path = [...via, space];
+    const { path } = this;
+    if (path.length >= MOST_DEEP) return;
+    path.push(space);
     const m = project.m;
     for (const portal of this.portals.get(space)!) {
       const isFirst = portal.spaces[0] === space;
@@ -169,14 +177,21 @@ export class Sight {
       // A straight line is never in the same room twice.
       if (path.includes(next)) continue;
       const { middle, across } = portal;
-      const [dx, dz] = [eye.x - middle.x, eye.z - middle.z];
+      const dx = eye.x - middle.x;
+      const dz = eye.z - middle.z;
       if (portal.isShut(isFirst, Math.hypot(dx, dz))) continue;
       const beyond = (dx * across.x + dz * across.z) * (isFirst ? 1 : -1);
       if (beyond > WALL) continue;
-      let [l, b, r, t] = [left, bottom, right, top];
+      let l = left;
+      let b = bottom;
+      let r = right;
+      let t = top;
       const aside = Math.abs(dx * across.z - dz * across.x);
       if (Math.abs(beyond) > IN_IT || aside > portal.halfWidth + IN_IT) {
-        let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
+        let x1 = Infinity;
+        let y1 = Infinity;
+        let x2 = -Infinity;
+        let y2 = -Infinity;
         let behind = 0;
         for (const { x, y, z } of portal.corners) {
           const w = x * m[3] + y * m[7] + z * m[11] + m[15];
@@ -186,14 +201,23 @@ export class Sight {
           }
           const px = (x * m[0] + y * m[4] + z * m[8] + m[12]) / w;
           const py = (x * m[1] + y * m[5] + z * m[9] + m[13]) / w;
-          [x1, y1, x2, y2] = [Math.min(x1, px), Math.min(y1, py), Math.max(x2, px), Math.max(y2, py)];
+          x1 = Math.min(x1, px);
+          y1 = Math.min(y1, py);
+          x2 = Math.max(x2, px);
+          y2 = Math.max(y2, py);
         }
         if (behind === 4) continue;
         // Partly behind, where it ends in the picture isn't known.
-        if (behind === 0) [l, b, r, t] = [Math.max(l, x1), Math.max(b, y1), Math.min(r, x2), Math.min(t, y2)];
+        if (behind === 0) {
+          l = Math.max(l, x1);
+          b = Math.max(b, y1);
+          r = Math.min(r, x2);
+          t = Math.min(t, y2);
+        }
         if (l >= r || b >= t) continue;
       }
-      this.visit(next, eye, project, l, b, r, t, path);
+      this.visit(next, eye, project, l, b, r, t);
     }
+    path.pop();
   }
 }

@@ -60,7 +60,6 @@ const note = (g: Ghost, kind: EntryKind, what: string, options: string[], again:
 /** What anyone's house might do, what it does once it has noticed them, and what it keeps for later. */
 const ORDINARY: Record<Stage, number> = { 0: 1.2, 1: 1, 2: 0.7, 3: 0.5 };
 const NOTICING: Record<Stage, number> = { 0: 0, 1: 1, 2: 1.3, 3: 1.5 };
-const BOLD: Record<Stage, number> = { 0: 0, 1: 1, 2: 2, 3: 2.6 };
 /**
  * The same, for being seen whole and the most blatant of the peeks: held back while it has only noticed them, so that early on
  * it's peeks, shadows and things half seen, and the whole of it comes later.
@@ -1622,6 +1621,8 @@ export const ACTIONS: Action[] = [
     name: "echo",
     byStage: NOTICING,
     opportune: true,
+    // The moment is under a second after they stop.
+    fleeting: true,
     cost: 0.2,
     cooldown: 45,
     score: (g) => {

@@ -11,7 +11,7 @@ import type { World } from "./world";
  * where it goes. It's a request, and the player answers it by what they do. Doing as it wants settles it; going against it, it
  * insists, more and more.
  */
-export type AimName = "alone" | "out" | "noticed" | "dislodge" | "hurt";
+type AimName = "alone" | "out" | "noticed" | "dislodge" | "hurt";
 
 interface Aim {
   /** What it does more of for it. Anything left out is 1. */
@@ -154,11 +154,13 @@ export class Purpose {
     }
     // Some things can't wait for it to think it over.
     const wantsToHurt = g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM && g.haunting.aggression >= 0.5;
-    // A spot they keep to is thought over once, when it first is one.
+    // Camping somewhere, or back at a spot it was camped on before, it wants them off it before anything else.
     const camp = habits.camp;
     const newCamp = camp !== null && camp !== this.camp;
-    this.camp = camp ?? this.camp;
-    if (now >= this.until || !this.name || newCamp) this.choose();
+    this.camp = camp;
+    // Not over wanting to hurt them, which it has come to on its own.
+    if (newCamp && this.name !== "hurt") this.take("dislodge");
+    else if (now >= this.until || !this.name) this.choose();
     // Only a change to hurting them: re-rolling to another aim would throw away how much it has come to insist.
     else if (wantsToHurt && this.name !== "hurt" && Math.random() < dt / 10) this.choose("hurt");
     const defied = this.defied;
@@ -179,7 +181,6 @@ export class Purpose {
   private choose(onlyIf?: AimName) {
     const g = this.ghost;
     const { past, habits, hold } = g.world;
-    const now = g.world.clock.time;
     const weight = (name: AimName) => {
       if (name === "dislodge") return habits.camp ? 4 : 0;
       if (name === "hurt") return g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM && g.haunting.aggression >= 0.5 ? 3 * g.haunting.aggression * g.agitation : 0;
@@ -191,6 +192,11 @@ export class Purpose {
     let left = Math.random() * weights.reduce((a, b) => a + b, 0);
     const chosen = names[Math.max(0, weights.findIndex((w) => (left -= w) <= 0))];
     if (onlyIf && chosen !== onlyIf) return;
+    this.take(chosen);
+  }
+
+  private take(chosen: AimName) {
+    const now = this.ghost.world.clock.time;
     this.until = now + LASTS[0] + Math.random() * (LASTS[1] - LASTS[0]);
     if (chosen !== this.name) {
       this.insistence = 0;

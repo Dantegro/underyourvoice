@@ -236,17 +236,30 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
   tuft.freezeWorldMatrix();
 }
 
+/**
+ * Mostly seen as a shape against the sky, so that's what's spent on: tiers of branches that droop to their tips, uneven
+ * all the way round, with gaps, a lean, and now and then a dead top. Each of the few made is its own tree.
+ */
 function fir(scene: Scene) {
   const data = new VertexData();
   const [positions, indices, colors]: number[][] = [[], [], []];
-  const layers = 9;
-  const ring = (y: number, r: number, jag: number, sides: number, tone: number) => {
+  const height = rand(5.4, 7.2);
+  const widest = rand(1.35, 1.9);
+  /** Over 1 it narrows quickly, under it stays broad up high. */
+  const taper = rand(0.75, 1.3);
+  const [leanX, leanZ] = [rand(-0.25, 0.25), rand(-0.25, 0.25)];
+  const lowest = rand(0.45, 1.5);
+  const deadFrom = Math.random() < 0.3 ? rand(0.72, 0.85) : 1;
+  const tiers = Math.round(rand(10, 14));
+  const SIDES = 24;
+  /** A ring around the trunk at `y`, `out` of each angle's reach, tinted. */
+  const ring = (y: number, cx: number, cz: number, reach: (i: number) => number, out: number, drop: (i: number) => number, tone: number) => {
     const first = positions.length / 3;
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2;
-      const reach = r * (1 + (i % 2 ? -jag : jag * rand(0.3, 1)));
-      positions.push(Math.sin(a) * reach, y - (i % 2 ? 0 : jag * r * 0.35), Math.cos(a) * reach);
-      const t = tone * rand(0.7, 1.2);
+    for (let i = 0; i < SIDES; i++) {
+      const a = (i / SIDES) * Math.PI * 2;
+      const r = reach(i) * out;
+      positions.push(cx + Math.sin(a) * r, y - drop(i), cz + Math.cos(a) * r);
+      const t = tone * rand(0.8, 1.15);
       colors.push(0.1 * t, 0.125 * t, 0.1 * t, 1);
     }
     return first;
@@ -257,47 +270,89 @@ function fir(scene: Scene) {
       indices.push(a + i, b + i, a + j, a + j, b + i, b + j);
     }
   };
-  const trunk = [ring(0, 0.17, 0, 8, 0.8), ring(1.2, 0.13, 0, 8, 0.8)];
-  skin(trunk[1], trunk[0], 8);
-  for (let i = 0; i < layers; i++) {
-    const t = i / layers;
-    const y = 0.75 + t * 4.6;
-    const r = (1.55 - 1.4 * t) * rand(0.85, 1.12);
-    const low = ring(y, r, 0.22, 18, 0.75);
-    const high = ring(y + 1.15 - 0.4 * t, r * 0.12, 0, 18, 1.1);
-    skin(high, low, 18);
+  const flat = () => 0;
+  const trunk = [ring(0, 0, 0, () => 0.17, 1, flat, 0.7), ring(height, leanX, leanZ, () => 0.025, 1, flat, 0.7)];
+  skin(trunk[1], trunk[0], SIDES);
+  for (let k = 0; k < tiers; k++) {
+    const t = Math.pow(k / tiers, 0.92);
+    // Now and then one's missing, broken off or never grown, which shows as a gap in the outline.
+    if (k > 0 && k < tiers - 2 && Math.random() < 0.13) continue;
+    const y = lowest + (height * 0.95 - lowest) * (t + rand(-0.015, 0.015));
+    if (y / height > deadFrom) break;
+    const r = Math.max(0.12, widest * Math.pow(1 - t, taper) * rand(0.82, 1.15));
+    const [cx, cz] = [(leanX * y) / height, (leanZ * y) / height];
+    // Branches: where each points, and how far round it spreads. Between them the tier pulls in, and one side may be bare.
+    const count = Math.round(rand(5, 8));
+    const tips = Array.from({ length: count }, (_, i) => ((i + rand(-0.3, 0.3)) / count) * Math.PI * 2);
+    const bare = Math.random() < 0.35 ? rand(0, Math.PI * 2) : NaN;
+    const reaches = Array.from({ length: SIDES }, (_, i) => {
+      const a = (i / SIDES) * Math.PI * 2;
+      const near = Math.max(...tips.map((tip) => Math.exp(-((Math.atan2(Math.sin(a - tip), Math.cos(a - tip)) / 0.3) ** 2))));
+      const gap = Math.abs(Math.atan2(Math.sin(a - bare), Math.cos(a - bare))) < 0.45 ? 0.35 : 1;
+      return r * (0.42 + 0.58 * near * rand(0.85, 1.1)) * gap;
+    });
+    const reach = (i: number) => reaches[i];
+    // Heavier toward the tips, so they hang lowest.
+    const sag = rand(0.22, 0.4);
+    const top = ring(y + 0.3 * r, cx, cz, () => 0.06, 1, flat, 0.55);
+    const mid = ring(y + 0.1 * r, cx, cz, reach, 0.55, (i) => 0.06 * reaches[i], 0.7);
+    const edge = ring(y, cx, cz, reach, 1, (i) => sag * reaches[i], 1.05);
+    const under = ring(y + 0.08 * r, cx, cz, () => 0.06, 1, flat, 0.45);
+    skin(top, mid, SIDES);
+    skin(mid, edge, SIDES);
+    skin(edge, under, SIDES);
   }
   return finish(scene, data, positions, indices, colors, "fir");
 }
 
+/** Dead, and seen against the sky: limbs that bend as they go, taper to nothing and fork, with twigs off them. */
 function bare(scene: Scene) {
   const data = new VertexData();
   const [positions, indices, colors]: number[][] = [[], [], []];
-  const limb = (from: Vector3, aim: Vector3, length: number, width: number) => {
-    const to = from.add(aim.scale(length));
+  /** One straight piece, `r1` thick at `from` to `r2` at `to`. */
+  const piece = (from: Vector3, to: Vector3, r1: number, r2: number) => {
+    const aim = to.subtract(from).normalize();
     const side = Vector3.Cross(aim, Math.abs(aim.y) > 0.9 ? Vector3.Right() : Vector3.Up()).normalize();
     const other = Vector3.Cross(aim, side);
     const first = positions.length / 3;
-    const sides = width > 0.06 ? 7 : 4;
-    for (const [at, r] of [[from, width], [to, width * 0.66]] as const) {
+    const sides = r1 > 0.06 ? 7 : r1 > 0.025 ? 4 : 3;
+    const tone = 0.9 + Math.min(0.15, r1);
+    for (const [at, r] of [[from, r1], [to, r2]] as const) {
       for (let i = 0; i < sides; i++) {
         const a = (i / sides) * Math.PI * 2;
         const p = at.add(side.scale(Math.cos(a) * r)).add(other.scale(Math.sin(a) * r));
         positions.push(p.x, p.y, p.z);
-        colors.push(0.11, 0.105, 0.1, 1);
+        colors.push(0.11 * tone, 0.105 * tone, 0.1 * tone, 1);
       }
     }
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
       indices.push(first + i, first + sides + i, first + j, first + j, first + sides + i, first + sides + j);
     }
-    if (width < 0.022) return;
-    for (let i = 0; i < (width > 0.09 ? 3 : 2); i++) {
-      const bent = aim.add(new Vector3(rand(-0.8, 0.8), rand(-0.35, 0.6), rand(-0.8, 0.8))).normalize();
-      limb(to, bent, length * rand(0.6, 0.85), width * 0.62);
-    }
   };
-  limb(Vector3.Zero(), new Vector3(rand(-0.1, 0.1), 1, rand(-0.1, 0.1)).normalize(), 2, 0.2);
+  const jolt = (aim: Vector3, by: number, up: number) => aim.add(new Vector3(rand(-by, by), rand(-by, by) + up, rand(-by, by))).normalize();
+  const limb = (from: Vector3, aim: Vector3, length: number, width: number) => {
+    // Thin ones end in a point; thick ones fork before they would.
+    const end = width < 0.03 ? 0.2 : 0.62;
+    const pieces = width > 0.05 ? 3 : width > 0.02 ? 2 : 1;
+    let [at, r] = [from, width];
+    for (let s = 1; s <= pieces; s++) {
+      // Thick limbs reach up; twigs wander and hang.
+      aim = jolt(aim, 0.28, width > 0.05 ? 0.06 : -0.04);
+      const to = at.add(aim.scale(length / pieces));
+      const r2 = width * (1 + (end - 1) * (s / pieces));
+      piece(at, to, r, r2);
+      if (s < pieces && width > 0.03 && Math.random() < 0.6) {
+        const across = Vector3.Cross(aim, new Vector3(rand(-1, 1), rand(-0.3, 0.3), rand(-1, 1))).normalize();
+        limb(to, aim.add(across.scale(rand(0.8, 1.3))).normalize(), length * rand(0.4, 0.6), r2 * 0.55);
+      }
+      [at, r] = [to, r2];
+    }
+    if (r < 0.014) return;
+    const forks = width > 0.12 ? 3 : 2;
+    for (let i = 0; i < forks; i++) limb(at, jolt(aim, 0.75, 0.15), length * rand(0.6, 0.82), r * rand(0.72, 0.92));
+  };
+  limb(Vector3.Zero(), new Vector3(rand(-0.1, 0.1), 1, rand(-0.1, 0.1)).normalize(), rand(1.8, 2.5), 0.2);
   return finish(scene, data, positions, indices, colors, "bare-tree");
 }
 

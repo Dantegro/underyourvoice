@@ -1,4 +1,7 @@
+import { seedOf } from "./caseNumber";
+import { established } from "./past";
 import { recall, remember } from "./storage";
+import { vary } from "./vary";
 import type { World } from "./world";
 import type { Act } from "./reading";
 
@@ -65,12 +68,22 @@ export function endingOf(world: World, wasTaken: boolean): Ending {
   return log.missing.length === 0 ? "closed" : "open";
 }
 
+/** How old the child is: the same for the same case, like everything else about it. */
+const AGES = ["six", "seven", "eight", "nine"];
+const ageOf = () => AGES[seedOf(AGED) % AGES.length];
+/** The part of the case number the age comes of. */
+const AGED = 31;
+
 /** What came of what they said, for the page. `left` is when they came out. */
 export function outcome(world: World, left: number) {
   const { child, clock, log, reading } = world;
-  if (child?.isOut) return `A child of eight came out with you at ${clock.timeOfNight(left)}. They wouldn't let go of your coat.`;
-  if (child && log.verdict === "living") return `The second car found a child of eight ${child.where}. They asked to hear the officer's heart first.`;
-  if (child) return `A child of eight was still in there, ${child.where}. They'd been told to wait for a voice, and one came.`;
+  const age = ageOf();
+  if (child?.isOut) {
+    const at = clock.timeOfNight(left);
+    return vary("outcome brought", [`A child of ${age} came out with you at ${at}. They wouldn't let go of your coat.`, `You came out at ${at} with a child of ${age}. They'd been missing since supper. They wouldn't say who else was in there.`]);
+  }
+  if (child && log.verdict === "living") return vary("outcome sent", [`The second car found a child of ${age} ${child.where}. They asked to hear the officer's heart first.`, `A child of ${age} was found ${child.where}. They wouldn't come out until the officer stood still and let them listen.`]);
+  if (child) return vary("outcome left", [`A child of ${age} was still in there, ${child.where}. They'd been told to wait for a voice, and one came.`, `There was a child of ${age} ${child.where} the whole time. They heard you leave.`]);
   if (log.verdict === "living" && reading.isDone) return "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
   if (log.verdict === "living") return "The second car went in after a voice. Two officers. One came out, and said there was nobody.";
   return null;
@@ -81,17 +94,59 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
   // It isn't for the report to say, if they never found out.
   const place = reading.isDone || log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
   const tookOut = testimony.calls.length === 0 ? "You signed for nothing you didn't say." : "You took out what wasn't yours.";
+  const who = established(past, "who");
+  // One of several, as everything said is. The last of being taken is always said.
   const words: Record<Ending, string[]> = {
-    rest: [`You stood in ${place} while ${DONE_AS[reading.doneAs]}, with it standing there, and then there was nobody standing there.`],
-    brought: ["Two hearts came out of that house. Dispatch played the tape back twice, to be sure."],
-    sent: ["You said it, and somebody went. On the second car's tape there's one voice too many."],
-    left: ["They were good. They waited till they heard your voice again. It wasn't long."],
-    followed: ["Dispatch had one heart on the line, all the way home. It sat in the back. It has hold of your coat now."],
-    closed: ["It's all on paper, and none of it is in your voice by mistake. That isn't the same as it being over."],
-    open: [`${tookOut} There's still a light on in ${place}. It comes and goes, as if somebody's walking past it.`],
-    wrong: ["It had only said what you came to hear."],
-    signed: ["Dispatch rang you at home, to thank you for calling in. You hadn't."],
-    taken: [`It got in at ${clock.timeOfNight()}, and said it was a nice night. It's sleeping on your side of the bed.`, `You're in the ${player.room.name}. Somebody will be sent.`],
+    rest: [
+      `You stood in ${place} while ${DONE_AS[reading.doneAs]}, with it standing there, and then there was nobody standing there.`,
+      `What happened to ${who} is on file now, and nobody else has signed for it. The morning shift drove past at seven. Every curtain in the house was open.`,
+      `The house went up for sale that spring. Whoever views it gets shown ${place} last. Nothing in it has moved since.`,
+    ],
+    brought: [
+      "Two hearts came out of that house. Dispatch played the tape back twice, to be sure.",
+      "In the car they asked whether the other one was coming too. Dispatch said there was no other one.",
+      "Dispatch logged two hearts at the door. On the tape there's a third, a step behind. Dispatch says it's the porch.",
+    ],
+    sent: [
+      "You said it, and somebody went. On the second car's tape there's one voice too many.",
+      "The second car brought them out in a blanket. They said they'd been waiting for the one with a heart.",
+      "Somebody went in because you said so, and came out with them. Neither of them will say who kept them company.",
+    ],
+    left: [
+      "They were good. They waited till they heard your voice again. It wasn't long.",
+      "They'd been told to stay hidden till somebody came back for them. Somebody did, in your voice.",
+      "The house was boarded up that week. The neighbors say something small knocks, some nights, from the inside.",
+    ],
+    followed: [
+      "Dispatch had one heart on the line, all the way home. It sat in the back. It has hold of your coat now.",
+      "Dispatch logged one heart in the car. In the morning there were two cups on your table, and you'd put out one.",
+      "You walked it out by the hand. It hasn't let go.",
+    ],
+    closed: [
+      "It's all on paper, and none of it is in your voice by mistake. That isn't the same as it being over.",
+      "Every line on the log is yours. The house is up for sale again by the end of the month.",
+      "The file's signed and in a drawer. The neighbors still call about the noise.",
+    ],
+    open: [
+      `${tookOut} There's still a light on in ${place}. It comes and goes, as if somebody's walking past it.`,
+      `${tookOut} Nobody's said yet what happened to ${log.known.includes("who") ? who : "whoever it was"}. The next unit gets your file, and your call sign.`,
+    ],
+    wrong: [
+      "It had only said what you came to hear.",
+      "The second car found an empty house. On their tape, something small asks them to stay.",
+      "They went through it twice, room by room. Something kept asking them where you'd gone.",
+    ],
+    signed: [
+      "Dispatch rang you at home, to thank you for calling in. You hadn't.",
+      "It went in under your name. You'd remember saying most of it.",
+      "Your statement went in as it was. One line of it is in a voice that isn't yours, and it's signed.",
+    ],
+    taken: [
+      `It got in at ${clock.timeOfNight()}, and said it was a nice night. It's sleeping on your side of the bed.`,
+      `Dispatch said good night to it at ${clock.timeOfNight()}. It knew which house was yours.`,
+      "It drove home with dispatch and talked the whole way. Dispatch says you were never so chatty.",
+    ],
   };
-  return words[ending];
+  const last = vary(`last words ${ending}`, words[ending]);
+  return ending === "taken" ? [last, `You're in the ${player.room.name}. Somebody will be sent.`] : [last];
 }

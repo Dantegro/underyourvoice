@@ -282,7 +282,8 @@ export class Emerge implements Glimpse {
     // Up there it's quicker, so that it's hard to say it was there at all.
     if (plan.kind === "lintel") Object.assign(this.pace, { out: this.pace.out * LINTEL_QUICKER, hold: this.pace.hold * LINTEL_QUICKER });
     const { grip } = plan;
-    if (grip) figure.holdEdge(grip.at, grip.across, plan.way === "below");
+    // What it holds on to is between it and where it's seen.
+    if (grip) figure.holdEdge(grip.at, grip.across, plan.way === "below", plan.from);
     figure.face(plan.facing);
     this.place();
     figure.show({ tail: HEAD_ONLY });
@@ -302,11 +303,13 @@ export class Emerge implements Glimpse {
       const near = Vector3.Distance(this.world.player.position, this.head) < TOO_NEAR;
       this.leaving = this.seenFor > pace.caught || this.age > lead + pace.out + pace.hold || near || isShut === true;
     }
+    const was = this.out;
     if (this.leaving) this.out -= dt / pace.back;
     // It doesn't move while it's being looked at, unless that's all there's time for.
     else if (this.age > lead && (direct || !looking)) this.out += dt / pace.out;
     this.out = Math.min(1, Math.max(0, this.out));
-    this.place();
+    // Placed only as it moves, since placing it counts as moving it.
+    if (this.out !== was) this.place();
     if (!this.leaving || this.out > 0) return true;
     // Its fingers let go last.
     figure.hideBody();

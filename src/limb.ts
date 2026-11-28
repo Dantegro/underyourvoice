@@ -71,7 +71,7 @@ function weave(rows: number, across: number) {
   return indices;
 }
 
-export interface Sweep {
+interface Sweep {
   around?: number;
   /** How often its texture repeats, in a metre. All of it just once if it's left out. */
   density?: number;

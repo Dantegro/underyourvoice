@@ -56,6 +56,8 @@ Effect.ShadersStore.shadowFormVertexShader = `
   varying vec2 vUv;
   // Where it's uneven, this time.
   uniform float odd;
+  // How lumpy its outline is: 1 for its body, less for what's thin.
+  uniform float lumpy;
   varying float vHeight;
   float jolt(float t) { return fract(sin(t * 91.7) * 4375.5); }
   void main() {
@@ -64,7 +66,7 @@ Effect.ShadersStore.shadowFormVertexShader = `
     // Clothes, or hair, or neither: only that nothing about its outline is smooth.
     float around = uv.x * 6.2832;
     float lumps = sin(around * 3.0 + odd + position.y * 9.0) + sin(around * 5.0 - odd * 2.0 + position.y * 17.0) + sin(position.y * 31.0 + odd * 3.0 + around);
-    p.xyz += normalize(mat3(world) * normal) * lumps * mix(0.0055, 0.0038, smoothstep(1.5, 1.6, position.y));
+    p.xyz += normalize(mat3(world) * normal) * lumps * lumpy * mix(0.0055, 0.0038, smoothstep(1.5, 1.6, position.y));
     // As if it had been filmed, at fewer frames a second than everything else: it sways by steps, and now and then is a little over.
     float held = floor(time * 8.0);
     float sway = sin(held * 0.11) * 0.011 + sin(held * 0.29 + 1.0) * 0.005;
@@ -98,6 +100,9 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   uniform vec2 tail;
   // Testing: a cartoon of itself, flat purple with a dark edge, and all of it there.
   uniform float goofy;
+  // The scene's. Babylon's own materials mix it in before they turn their colour linear, so it's mixed in the same way here.
+  uniform vec3 fogColor;
+  uniform float fogDensity;
   varying vec3 vPosition;
   varying vec3 vNormal;
   varying vec2 vUv;
@@ -151,7 +156,11 @@ Effect.ShadersStore.shadowFormFragmentShader = `
       tone = vec3(0.16, 0.05, 0.42) * (0.55 + 0.45 * facing) * (0.85 + 0.3 * blotch);
     }
     if (max(solid, shines) < 0.01) discard;
-    gl_FragColor = vec4(max(tone, 0.0) + shine * shines, max(solid, min(1.0, shines * step(0.001, shine.r))));
+    // Far off in fog it goes the way everything else does, or it's a cutout.
+    float far = distance(eye, vPosition) * fogDensity;
+    float clear = clamp(exp(-far * far), 0.0, 1.0);
+    vec3 color = pow(mix(fogColor, pow(max(tone, 0.0) + shine * shines, vec3(1.0 / 2.2)), clear), vec3(2.2));
+    gl_FragColor = vec4(color, max(solid, min(1.0, shines * step(0.001, shine.r))));
   }`;
 
 const roll = ([min, max]: number[]) => min + Math.random() * (max - min);
@@ -185,7 +194,7 @@ export class ShadowForm {
     this.node = buildJoint(scene, Vector3.Zero(), parent);
     this.mat = new ShaderMaterial("shadowForm", scene, "shadowForm", {
       attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "eye", "time", "odd", "fade", "tail", "gaze", "firm", "alive", "lit", "grain", "shine", "features", "goofy"],
+      uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
       needAlphaBlending: true,
     });
     this.body = buildBody(scene, SHADOW, this.node, this.mat);
@@ -206,6 +215,7 @@ export class ShadowForm {
     }
     this.meshes.push(this.body);
     this.mat.setFloat("goofy", 0);
+    this.mat.setFloat("lumpy", 1);
     this.roll();
   }
 

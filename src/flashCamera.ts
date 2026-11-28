@@ -79,6 +79,8 @@ export class FlashCamera {
       for (let i = 0; i < 4; i++) k.box(f, [-0.07, 0.008 - i * 0.006, 0.0285], [0.07, 0.011 - i * 0.006, 0.0315], ["#7a231a", "#8a5a22", "#7f7a3a", "#34505a"][i]);
     });
     this.item = new Item(world, mesh, AT);
+    // Nobody can use it: the button gives, and nothing happens.
+    this.item.use = () => world.audio.deadClick(this.item.mesh.position);
     world.items.push(this.item);
     world.player.knowOf(this.item);
   }

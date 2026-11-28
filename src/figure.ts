@@ -1,5 +1,5 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
-import { bowed, CRANE_REACH, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
+import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3, Vector4 } from "./babylon";
+import { bowedForward, bowedHeight, CRANE_REACH, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
 import { ShadowForm } from "./shadowForm";
@@ -38,6 +38,21 @@ const MOVED = 6;
 const HELD = 1 / 10;
 /** How much there is of the murk around it. */
 const MURK = 0.4;
+/**
+ * Its fingers round an edge, from the little one up, each from behind the edge to its tip on the near side: where along the
+ * edge it is, how long it is, and how thick at the knuckle, in metres. Uneven, a little long, and not quite in a row.
+ */
+const FINGERS = [
+  [0, 0.112, 0.0085],
+  [0.021, 0.142, 0.0098],
+  [0.047, 0.158, 0.0102],
+  [0.07, 0.149, 0.0096],
+];
+/** How far each twelfth of a finger turns it round the edge, from the knuckle out, in radians, and where along it the joints are. */
+const CURLS = [0.01, 0.17, 0.22];
+const JOINTS = [0.48, 0.78];
+/** Lumpy as the rest of it, they'd be twice as thick. */
+const FINGERS_LUMPY = 0.25;
 
 /** How much of it shows, in metres up its body: nothing below the first, all of it above the second. */
 export type Tail = [number, number];
@@ -56,8 +71,9 @@ export class Figure {
   private readonly form: ShadowForm;
   /** Murk around it, so that even a good look doesn't settle anything. */
   private murk: Mesh;
-  /** Fingers around the edge of a doorway, for peeking. */
+  /** Fingers around the edge of a doorway, for peeking. Made of what the rest of it is, and faded with it. */
   private grip: TransformNode;
+  private fingers: ShaderMaterial;
   private bend = { crane: 0, turn: 0, bow: 0 };
   /** 1 when it's being looked straight at, and has been for a moment. */
   private gaze = 0;
@@ -72,11 +88,12 @@ export class Figure {
   private askance = 0.3;
   private hangs = 0.1;
   /** How far its arms are held out. */
-  private held = [0, 0];
+  private readonly held = [0, 0];
   /** Where it was last frame. Null when it's only just come. */
   private was: Vector3 | null = null;
   private readonly last = new Vector3();
   private readonly ahead = new Vector3();
+  private readonly toHead = new Vector3();
   private walked = 0;
   private stride = 0;
   private nextStep = 0;
@@ -94,9 +111,9 @@ export class Figure {
     this.meshes.push(...meshes);
     mat.setFloat("fade", 1);
     mat.setVector2("tail", new Vector2(...FROM_GROUND));
-    mat.onBindObservable.add(() => {
+    const bind = (material: ShaderMaterial) => {
       // Straight to the shader, since by now the material's own values for this frame have already gone.
-      const effect = mat.getEffect()!;
+      const effect = material.getEffect()!;
       effect.setFloat("time", clock.time);
       effect.setFloat("gaze", this.gaze);
       effect.setFloat("firm", this.firm);
@@ -104,7 +121,10 @@ export class Figure {
       effect.setFloat("lit", this.light);
       effect.setFloat("grain", Math.max(FINEST, scene.getEngine().getRenderHeight() / PIXELS));
       effect.setVector3("eye", scene.activeCamera!.globalPosition);
-    });
+      effect.setColor3("fogColor", scene.fogColor);
+      effect.setFloat("fogDensity", scene.fogEnabled && scene.fogMode === Scene.FOGMODE_EXP2 ? scene.fogDensity : 0);
+    };
+    mat.onBindObservable.add(() => bind(mat));
 
     scene.onBeforeRenderObservable.add(() => {
       if (!this.root.isEnabled()) {
@@ -143,21 +163,42 @@ export class Figure {
     );
     this.murk.material = murkMat;
 
-    const fingers = new StandardMaterial("figure-fingers", scene);
-    fingers.diffuseColor = fingers.specularColor = fingers.emissiveColor = Color3.Black();
-    fingers.disableLighting = true;
+    // The same shader as the rest of it, all of it showing, with no face or shine, and less lumpy for being thin.
+    const fingers = (this.fingers = mat.clone("figure-fingers"));
+    fingers.setVector2("tail", new Vector2(...ALL));
+    fingers.setVector4("features", new Vector4(10, 0, 0.001, 0));
+    fingers.setColor3("shine", Color3.Black());
+    fingers.setFloat("lumpy", FINGERS_LUMPY);
+    fingers.onBindObservable.add(() => bind(fingers));
     this.grip = new TransformNode("figure-grip", scene);
-    for (let i = 0; i < 4; i++) {
-      // Across the edge, from behind the wall around to the face of it.
-      const finger = MeshBuilder.CreateCylinder("figure-finger", { height: 0.15, diameterTop: 0.02, diameterBottom: 0.012, tessellation: 8 }, scene);
-      finger.parent = this.grip;
-      finger.position.y = i * 0.03;
-      finger.rotation.z = Math.PI / 2 + (i - 1.5) * 0.1;
-      finger.material = fingers;
-      finger.isPickable = false;
-      this.meshes.push(finger);
-    }
-    this.meshes.push(this.murk);
+    // Across the edge along x, from behind it, then round it toward +z and flat to the face of it. One above another in y,
+    // spread a little.
+    const each = FINGERS.map(([up, length, thick], n) => {
+      const path: Vector3[] = [];
+      const widths: number[] = [];
+      let [x, z, angle] = [-length * 0.55, -0.012, 0];
+      const step = length / 12;
+      for (let i = 0; i <= 12; i++) {
+        const along = i / 12;
+        path.push(new Vector3(x, up + (n - 1.5) * 0.05 * along * length - 0.04 * along * along * length, z));
+        // Thickest at the knuckles, thinner between them, and blunt at the tip.
+        const knuckle = Math.max(...JOINTS.map((at) => Math.exp(-(((along - at) / 0.05) ** 2))));
+        const tip = along > 0.92 ? 0.55 + 0.45 * Math.cos(((along - 0.92) / 0.08) * 1.2) : 1;
+        widths.push(thick * (1 - 0.35 * along) * (0.88 + 0.16 * knuckle) * tip);
+        // Past each joint it turns further round, as a hand hanging on does.
+        const joint = along < JOINTS[0] ? 0 : along < JOINTS[1] ? 1 : 2;
+        angle += CURLS[joint] * (0.8 + 0.08 * n);
+        x += Math.cos(angle) * step;
+        z += Math.sin(angle) * step;
+      }
+      return MeshBuilder.CreateTube("figure-finger", { path, radiusFunction: (i) => widths[i] / 2, tessellation: 7, cap: Mesh.CAP_ALL }, scene);
+    });
+    const hand = Mesh.MergeMeshes(each, true)!;
+    hand.name = "figure-fingers";
+    hand.parent = this.grip;
+    hand.material = fingers;
+    hand.isPickable = false;
+    this.meshes.push(hand, this.murk);
     this.hide();
   }
 
@@ -223,9 +264,10 @@ export class Figure {
     for (const leg of this.form.legs) leg.rotation.x = 0;
   }
 
-  /** 1 is as solid as it gets. */
+  /** 1 is as solid as it gets. Its fingers too, wherever they are. */
   fade(level: number) {
     this.form.mat.setFloat("fade", level);
+    this.fingers.setFloat("fade", level);
     this.murk.visibility = level * MURK;
     this.form.fadeGetup(level);
   }
@@ -234,6 +276,7 @@ export class Figure {
   set isGoofy(on: boolean) {
     this.goofy = on;
     this.form.setGoofy(on);
+    this.fingers.setFloat("goofy", on ? 1 : 0);
   }
 
   /** How tall it is. 1 is about as tall as a person. */
@@ -252,7 +295,8 @@ export class Figure {
 
   /** How far each arm is held out in front of it, in radians. */
   reach(left: number, right: number) {
-    this.held = [left, right];
+    this.held[0] = left;
+    this.held[1] = right;
     this.applyArms();
   }
 
@@ -281,18 +325,19 @@ export class Figure {
 
   /** Where its head is. */
   get head() {
+    return this.headToRef(new Vector3());
+  }
+
+  private headToRef(ref: Vector3) {
     const r = this.root.rotation;
     const x = this.bend.crane * CRANE_REACH;
-    const { height: headHeight, forward } = bowed(this.form.build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow);
-    const height = headHeight * this.root.scaling.y;
+    const { build } = this.form;
+    const height = bowedHeight(build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow) * this.root.scaling.y;
+    const forward = bowedForward(build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow);
     const right = Math.cos(r.z) * x - Math.sin(r.z) * height;
     const up = Math.sin(r.z) * x + Math.cos(r.z) * height;
     const p = this.root.position;
-    return new Vector3(
-      p.x + Math.cos(r.y) * right + Math.sin(r.y) * forward,
-      p.y + up,
-      p.z - Math.sin(r.y) * right + Math.cos(r.y) * forward,
-    );
+    return ref.set(p.x + Math.cos(r.y) * right + Math.sin(r.y) * forward, p.y + up, p.z - Math.sin(r.y) * right + Math.cos(r.y) * forward);
   }
 
   /** Its fingers come away from whatever they were holding. */
@@ -300,10 +345,16 @@ export class Figure {
     if (this.grip.isEnabled(false)) this.grip.setEnabled(false);
   }
 
-  /** Puts its fingers around an edge, pointing along `across`. A sill or a lintel is `level`. */
-  holdEdge(at: Vector3, across: Vector3, level = false) {
+  /**
+   * Puts its fingers around an edge, pointing along `across`. A sill or a lintel is `level`. `solid` is anywhere in what it
+   * holds on to, which they curl round onto the face of: by itself, where it stands, behind what it holds.
+   */
+  holdEdge(at: Vector3, across: Vector3, level = false, solid: Vector3 = this.root.position) {
     this.grip.position.copyFrom(at);
     this.grip.rotation.set(level ? Math.PI / 2 : 0, Math.atan2(-across.z, across.x), 0);
+    // Their curl is toward +z, which is down for a sill and to the side for an upright edge. Mirrored if that's the open side.
+    const toward = level ? at.y - solid.y : (solid.z - at.z) * across.x - (solid.x - at.x) * across.z;
+    this.grip.scaling.z = toward < 0 ? -1 : 1;
     this.grip.setEnabled(true);
   }
 
@@ -311,7 +362,7 @@ export class Figure {
   private updateGaze(dt: number) {
     const camera = this.scene.activeCamera;
     if (!camera) return;
-    const toHead = this.head.subtractInPlace(camera.globalPosition);
+    const toHead = this.headToRef(this.toHead).subtractInPlace(camera.globalPosition);
     const distance = toHead.length();
     camera.getDirectionToRef(Vector3.LeftHandedForwardReadOnly, this.ahead);
     const dot = Vector3.Dot(this.ahead, toHead.normalize());

@@ -18,6 +18,8 @@ const ACROSS = 118;
 const DOWN = 168;
 /** A runner's pattern repeats in this many metres. */
 const REPEATS = 1.7;
+/** The colour of the threads it's knotted on. */
+const THREAD = [112, 98, 74];
 
 type Palette = { field: string; ground: string; accent: string; line: string; pale: string; blue: string };
 const PALETTES: Record<RugStyle, Palette> = {
@@ -112,14 +114,14 @@ export function drawRugs(c: Ctx, w: number, h: number) {
         const color = parts[knot(style, i, j, ACROSS, DOWN)];
         const gone = worn(i, j) + rand(-0.1, 0.1);
         const tone = lot * rand(0.86, 1.1);
+        const left = Math.max(0, Math.min(1, (gone - 0.42) * 3));
         for (let y = 0; y < size; y++) {
           for (let x = 0; x < size; x++) {
             const at = ((j * size + y) * ACROSS * size + i * size + x) * 4;
             const lit = y === size - 1 ? 0.7 : x === 0 ? 0.88 : 1;
             for (let k = 0; k < 3; k++) {
               // Down to the threads it's knotted on.
-              const thread = [112, 98, 74][k] * (x === 1 ? 0.95 : 0.62);
-              const left = Math.max(0, Math.min(1, (gone - 0.42) * 3));
+              const thread = THREAD[k] * (x === 1 ? 0.95 : 0.62);
               image.data[at + k] = (color[k] * tone * (1 - left) + thread * left) * lit * (1 - 0.2 * Math.min(1, gone));
             }
             image.data[at + 3] = 255;

@@ -1,10 +1,10 @@
 import { Color3, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { controls } from "./controls";
-import { between, firstMet, met } from "./acoustics";
+import { firstMet, met } from "./acoustics";
 import { Flicker } from "./clock";
 import { Door } from "./door";
 import { drawTexture } from "./drawn";
-import { Hiding, type HideSpot } from "./hide";
+import { HideSpot, Hiding } from "./hide";
 import { BARRIER } from "./house";
 import { FrontDoor, Item, LightSwitch } from "./props";
 import { drawBeam } from "./textures";
@@ -64,7 +64,6 @@ const ASIDE_DOWN = 0.1;
 const BOUNCE = 0.075;
 const BOUNCE_REACH = 8;
 const BOUNCE_EVERY = 0.06;
-const along = (ray: Ray) => between(ray.origin, ray.origin.add(ray.direction.scale(ray.length)));
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -97,6 +96,7 @@ export class Player {
   /** Height of what the view is standing on. Null until the first update. */
   private standing: number | null = null;
   private byMesh: Map<AbstractMesh, Interactable>;
+  private aimables: { solid: AbstractMesh[]; meshes: AbstractMesh[] } | null = null;
   private used = new Map<Interactable, number>();
   private left = new Map<Interactable, boolean>();
   /** How much of the picture the lens leaves at the middle of the sides and the top. */
@@ -130,6 +130,9 @@ export class Player {
     camera.inertia = 0.5;
     camera.movement.rotationInertia = 0; // smoothing the mouse only makes it late
     camera.angularSensibility = 1000;
+    // Babylon's own would move the view past everything here that decides where they can go, walls included while they're out.
+    camera.inputs.removeByType("FreeCameraGamepadInput");
+    camera.inputs.removeByType("FreeCameraTouchInput");
     this.camera = camera;
     this.walkLevel();
     this.lastStep = camera.position.clone();
@@ -157,10 +160,13 @@ export class Player {
     this.applyFlashlight();
 
     this.byMesh = new Map(world.interactables.map((i) => [i.mesh, i]));
+    // Every part of a place to hide is aimed at as it.
+    for (const spot of world.hides) for (const mesh of spot.meshes) this.byMesh.set(mesh, spot);
 
     controls.onPress.add(({ control, down }) => {
       if (!this.active || this.isOut) return;
-      if (control === "run") this.sprinting = down;
+      // Not from a hiding place: it would only work their heart up.
+      if (control === "run") this.sprinting = down && !this.hiding;
       // Nobody runs crouched: running stands them up.
       if (control === "run" && down && !this.hiding) this.isCrouched = false;
       if (control === "breath" && !down) this.hiding?.letGo();
@@ -203,8 +209,8 @@ export class Player {
     this.sprinting = false;
     this.hiding?.letGo(true);
     if (!active) controls.release();
-    if (this.grip?.easing) this.letGoOfDoor();
-    this.grip = null;
+    // Let go of as if the key were, so that a tap just before still opens or shuts it.
+    this.letGoOfDoor();
     if (active) this.camera.attachControl(true);
     else this.camera.detachControl();
   }
@@ -273,6 +279,14 @@ export class Player {
   /** Something more that can be used. */
   knowOf(thing: Interactable) {
     this.byMesh.set(thing.mesh, thing);
+    this.aimables = null;
+  }
+
+  /** What's used, and everything solid that could be in front of it. Made again when what's solid is, as meshes come and go. */
+  private get aimable() {
+    const { solid } = this.world;
+    if (this.aimables?.solid !== solid) this.aimables = { solid, meshes: [...this.byMesh.keys(), ...solid] };
+    return this.aimables.meshes;
   }
 
   /** What's in their hand, if anything is. */
@@ -344,12 +358,15 @@ export class Player {
   }
 
   update(dt: number) {
-    const { scene, audio, walkie } = this.world;
+    const { audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
     this.camera.speed = this.gait.speed * slowed;
     if (this.hiding) {
       this.camera.speed = 0;
-      if (!this.hiding.update(dt)) this.hiding = null;
+      if (!this.hiding.update(dt)) {
+        this.hiding = null;
+        this.sprinting = controls.isHeld("run") && !this.isCrouched;
+      }
     } else {
       this.followGround(dt);
       this.crouch(dt);
@@ -365,13 +382,15 @@ export class Player {
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
     this.stutter(dt);
 
+    // Only what can be used, and what's in the way of it.
     const aim = this.camera.getForwardRay(REACH);
-    const isNear = along(aim);
-    const hit = scene.pickWithRay(aim, (m) => m.isPickable && m.isVisible && isNear(m) && m.isEnabled())?.pickedMesh;
+    const hit = firstMet(aim, this.aimable, (m) => m.isPickable && m.isVisible && m.isEnabled())?.pickedMesh;
     this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
     if (this.grip) this.easeDoor(this.grip);
-    this.putsDown = this.held !== null && (!this.aimedAt || this.aimedAt instanceof Item);
-    const surface = this.putsDown ? this.surfaceAimedAt() : null;
+    const surface = this.held ? this.surfaceAimedAt() : null;
+    // Something with nothing to do just now, such as the front door open, or the top of a bed or a table, is somewhere to put it.
+    const aimed = this.aimedAt;
+    this.putsDown = this.held !== null && (!aimed || aimed instanceof Item || !aimed.label() || (aimed instanceof HideSpot && surface !== null));
     const uses = this.held?.useLabel();
     const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
     const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
@@ -443,6 +462,7 @@ export class Player {
   hide(spot: HideSpot) {
     // It wouldn't go in with them.
     this.putDown();
+    this.sprinting = false;
     this.hiding ??= new Hiding(this.world, spot, this.camera);
   }
 

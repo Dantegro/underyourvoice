@@ -41,7 +41,7 @@ const COLORS = new Map<string, Color3>();
 /** Made once each, since they are asked for every frame. */
 const colorOf = (hex: string) => COLORS.get(hex) ?? COLORS.set(hex, Color3.FromHexString(hex)).get(hex)!;
 
-export interface HandsetState {
+interface HandsetState {
   up: boolean;
   off: boolean;
   sending: boolean;
@@ -156,7 +156,7 @@ export class Handset {
     // As fast however many frames are drawn.
     if (this.time >= this.nextNoise) {
       this.nextNoise = this.time + NOISE_EVERY;
-      this.noise = [0, 1, 2, 3].map(() => Math.random());
+      for (let i = 0; i < this.noise.length; i++) this.noise[i] = Math.random();
     }
     const [aside, up, breaks, weak] = this.noise;
     // Brought toward the mouth to talk, and jittery when the signal is.

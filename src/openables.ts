@@ -29,10 +29,10 @@ const NUDGES = 1.2;
 /** The player's body is an ellipsoid this wide and half this tall, centred this high, so it's narrower near the top. */
 const BODY = { radius: 0.3, half: 0.85, centre: 0.9 };
 
-/** A drawer, or the door of something too small to walk through. */
 /** Further than this from its hinge, the player can't be in it, so there's no measuring how near. */
 const FAR = 3;
 
+/** A drawer, or the door of something too small to walk through. */
 export class Openable implements Interactable {
   /** Invisible, to aim at. */
   readonly mesh: Mesh;

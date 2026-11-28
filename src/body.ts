@@ -85,6 +85,9 @@ export class Body {
   /** Its middle and one of its points, in an obstacle's own terms. */
   private readonly middle = new Vector3();
   private readonly p = new Vector3();
+  /** Worked out many times a step, so kept. */
+  private readonly speed = new Vector3();
+  private readonly cross = new Vector3();
 
   constructor(
     readonly at: Vector3,
@@ -186,8 +189,9 @@ export class Body {
     spin.scaleInPlace(left);
   }
 
+  /** Into a kept vector, good until the next time it's asked. */
   private speedAt({ arm, carried }: Contact) {
-    return Vector3.Cross(this.spin, arm).addInPlace(this.velocity).subtractInPlace(carried);
+    return Vector3.CrossToRef(this.spin, arm, this.speed).addInPlace(this.velocity).subtractInPlace(carried);
   }
 
   private resolve(c: Contact) {
@@ -212,12 +216,12 @@ export class Body {
 
   /** How easily it's moved at a point, in a direction. */
   private give(arm: Vector3, direction: Vector3) {
-    return 1 / this.make.mass + Vector3.Cross(arm, direction).lengthSquared() / this.inertia;
+    return 1 / this.make.mass + Vector3.CrossToRef(arm, direction, this.cross).lengthSquared() / this.inertia;
   }
 
   private kick(arm: Vector3, direction: Vector3, push: number) {
-    this.velocity.addInPlace(direction.scale(push / this.make.mass));
-    this.spin.addInPlace(Vector3.Cross(arm, direction).scaleInPlace(push / this.inertia));
+    direction.scaleAndAddToRef(push / this.make.mass, this.velocity);
+    Vector3.CrossToRef(arm, direction, this.cross).scaleAndAddToRef(push / this.inertia, this.spin);
   }
 
   private contacts(obstacles: Obstacle[], ahead: number) {

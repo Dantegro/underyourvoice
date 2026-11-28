@@ -81,6 +81,8 @@ export class Notebook {
   update() {
     const now = this.clock.time;
     this.updateWriting();
+    // Every frame, so no new list while there's nothing waiting.
+    if (this.pending.length === 0) return;
     this.pending = this.pending.filter((p) => {
       if (p.doneAt === undefined && (p.ending.done?.() ?? true)) p.doneAt = now;
       if (p.doneAt === undefined || now < p.doneAt + (p.ending.after ?? 0)) return true;
@@ -98,7 +100,8 @@ export class Notebook {
 
   /** Too much is going on to take this in as well. */
   private isCrowded({ weight }: Event) {
-    const last = this.entries.at(-1);
+    // The last that was shown: `wroteFor` is how long that one took.
+    const last = this.shownEntry;
     if (!last || weight === Infinity) return false;
     return this.clock.time - last.time - this.wroteFor < (weight > last.weight ? SHOW_FOR : TOO_SOON);
   }

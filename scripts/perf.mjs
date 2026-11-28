@@ -129,6 +129,23 @@ async function measure(ms = 1500) {
   const s = await page.evaluate(() => ({ ...window.__stats, took: performance.now() - window.__stats.from }));
   return { fps: (s.frames / s.took) * 1000, cpu: median(s.cpu), sim: median(s.sim), gpu: median(s.gpu), draws: median(s.draws), active: median(s.active) };
 }
+/**
+ * Waits until what a frame draws has stopped changing. Switching a part off or on (the corners above all, which take the
+ * pre-pass with them) has every material's shader worked out again, never asked for while loading, and meanwhile shadows
+ * are drawn again frame after frame: once that was most of the 2.5 s measured, and "no corners" read 772 draws.
+ */
+async function settle(most = 15000) {
+  await page.waitForFunction(() => window.scene.meshes.every((m) => !m.isEnabled() || m.isReady(true)), null, { timeout: most, polling: 250 }).catch(() => {});
+  let last = NaN;
+  for (const until = Date.now() + most; Date.now() < until; ) {
+    await page.evaluate(() => window.__reset());
+    await page.waitForTimeout(400);
+    const draws = await page.evaluate(() => [...window.__stats.draws].sort((a, b) => a - b)[Math.floor(window.__stats.draws.length / 2)]);
+    if (draws === last) return;
+    last = draws;
+  }
+  console.log("(still settling)");
+}
 const row = (name, r) => `${name.padEnd(26)}${fixed(r.cpu).padStart(7)}${fixed(r.sim).padStart(7)}${fixed(r.gpu).padStart(7)}${String(r.draws).padStart(7)}${String(r.active).padStart(8)}${r.fps.toFixed(0).padStart(6)}`;
 const HEAD = `${"".padEnd(26)}${"cpu".padStart(7)}${"sim".padStart(7)}${"gpu".padStart(7)}${"draws".padStart(7)}${"meshes".padStart(8)}${"fps".padStart(6)}`;
 
@@ -155,17 +172,17 @@ console.log(row("mean", { cpu: mean("cpu"), sim: mean("sim"), gpu: mean("gpu"), 
 // Each part off on its own, against the same view with everything on.
 const there = setup.rooms.includes("living room") ? "living room" : setup.rooms[0];
 await page.evaluate((r) => window.__place(r), there);
-await page.waitForTimeout(800);
+await settle();
 console.log(`\nIn the ${there}, each part off on its own:\n${HEAD}`);
 const all_on = await measure(2500);
 console.log(row("everything", all_on));
 for (const part of ["corners", "bloom", "grain", "bend", "shadows"]) {
   await page.evaluate((p) => (window.perf[p] = false), part);
-  await page.waitForTimeout(800);
+  await settle();
   const r = await measure(2500);
   console.log(row(`no ${part}`, r));
   await page.evaluate((p) => (window.perf[p] = true), part);
-  await page.waitForTimeout(500);
+  await settle();
 }
 
 if (has("profile")) {

@@ -276,6 +276,7 @@ const KINDS: Record<string, Kind> = {
   "pocket watch": kind("watch", 0.15, 0.25, 0.5, 3),
   latchkey: kind("key", 0.12, 0.25, 0.5, 3),
   "feeding cup": kind("china", 0.3, 0.2, 0.45, 1.6),
+  flashlight: kind("tin", 0.6, 0.2, 0.45, 1.2),
 };
 
 /** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned, and other things lying still. */
@@ -290,10 +291,14 @@ function obstaclesNear(world: World, at: Vector3, within: number, self?: Item) {
     ...Object.values(world.house.outline).map((r) => new BoundingBox(new Vector3(r.minX, -0.6, r.minZ), new Vector3(r.maxX, 0, r.maxZ))),
     // Not solids of their own: those would also stop the player walking onto them.
     ...RUGS.map((r) => new BoundingBox(new Vector3(r.minX, 0, r.minZ), new Vector3(r.maxX, RUG_TOP, r.maxZ))),
+    LAWN,
   ];
-  for (const box of [...floors, LAWN]) add(box);
+  for (const box of floors) add(box);
   for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
-  for (const { obstacle, holds } of world.openables) if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle, ...holds);
+  for (const openable of world.openables) {
+    const { obstacle } = openable;
+    if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle, ...openable.holds);
+  }
   // Put down on something else that's lying there, it stands on it rather than in it.
   for (const item of world.items) if (item !== self && item.isResting) add(item.mesh.getBoundingInfo().boundingBox);
   return near;
@@ -593,10 +598,9 @@ export class Item implements Interactable {
   private knockInto() {
     for (const other of this.world.items) {
       if (other === this || other.held || other.broken) continue;
-      const apart = other.mesh.position.subtract(this.mesh.position);
-      const distance = apart.length();
+      const distance = Vector3.Distance(other.mesh.position, this.mesh.position);
       if (distance > (this.body.reach + other.body.reach) * TOUCHING || distance < 0.001) continue;
-      apart.scaleInPlace(1 / distance);
+      const apart = other.mesh.position.subtract(this.mesh.position).scaleInPlace(1 / distance);
       const closing = Vector3.Dot(this.velocity.subtract(other.velocity), apart);
       if (closing < KNOCKS_FROM) continue;
       const [mine, theirs] = [this.kind.mass, other.kind.mass];

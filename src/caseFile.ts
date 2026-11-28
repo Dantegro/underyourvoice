@@ -73,7 +73,7 @@ export class CaseFile {
     add("p", this.goal(), "goal");
     if (calling.heard.length > 0) add("h3", "Voices");
     for (const { time, text } of calling.heard) add("p", `${clock.timeOfNight(time)}. ${text}`, "told");
-    add("h3", "What it is");
+    add("h3", "Findings");
     for (const piece of PIECES) {
       const row = add("div", "", "piece");
       const name = document.createElement("span");

@@ -70,6 +70,13 @@ Skipped when:
 - **Too far away** to have really noticed. Louder things and bigger sights carry further: a slam furthest, then the radio's voice, footsteps and windows, then doors, knocks and taps. Thin sounds such as a tap on glass hardly get through a wall or a shut door. The ranges follow how loud each sound measures, so something clearly heard gets its note.
 - **Corner of the eye**: on screen but well off the middle. Turning in time to catch it still counts, and so does coming within earshot of something still going on, such as footsteps or a voice. A figure there leaves after a moment with no sting and no note.
 - **Too noisy**: running, doors, windows, throwing, talking on the walkie-talkie, the house radio, wind from an open window or a pounding heart cover anything that isn't close. The louder it is, the closer something has to be, and it doesn't matter who made it. Footsteps count once two of them get through.
-- **Too much at once**: within 5 seconds of the last note, or 3 if this one stands out more. Seeing the figure and a held front door are always written.
+- **Too much at once**: within 5 seconds of the last note shown (plain ones don't count), or 3 if this one stands out more. Seeing the figure and a held front door are always written.
 
 Where: `sight` and `sound` on each action, `Ghost.witness` in `src/ghost.ts`, `World.canHear` in `src/world.ts`, `Notebook.isCrowded` in `src/notebook.ts`.
+
+## Hands and hiding (2026-11-27)
+
+- **Places to hide** (`PLACES` in `hide.ts`): six, each in furniture that's there anyway, so that bigger houses have some at the back. The wardrobe and under the bed in the bedroom, among the coats, behind the half-drawn shower curtain in the bath, and, where those rooms are, under the iron bed in the spare room and under the dining table between the chairs. Every box of the piece is aimed at as it, posts and headboard too. With something in hand, the top of a bed or the table is for putting it down on, and the rest of it for hiding. The curtain looks and sounds like the coats from inside, but the ghost can't stand among it as it does the coats.
+- **Doors**: held on one that's ajar, whoever left it so, E eases it wider. Only a wide one is shut quietly.
+- **Keys**: throwing can have a key as well as the click, and arrows can be used. Ctrl, Alt and the digits still can't: the browser has them. Gamepad and touch are taken off the camera: they moved it outside the game's own rules, through walls while out.
+- The flash camera clicks dead under Q and says nothing, like an empty recorder. Put down outdoors, the recorder doesn't say it's recording, since it isn't.

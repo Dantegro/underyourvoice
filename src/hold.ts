@@ -100,8 +100,11 @@ export class Hold {
     this.keptAt = stage;
     if (stage === null) return;
     this.level = REACHED_AT[stage];
-    // The last has to take hold, which waits for its chance.
-    if (stage === 3) return;
+    // The last has to take hold, which waits for its chance, and only for that: not for the stages before it to come in turn.
+    if (stage === 3) {
+      if (this.stage < 2) this.stage = 2;
+      return;
+    }
     this.stage = stage;
     this.lullsAtStage = this.ghost.rhythm.lullsEnded;
     this.stopBeating();
@@ -136,7 +139,8 @@ export class Hold {
     const { stage } = this;
     if (stage === 3 || this.level < REACHED_AT[stage + 1]) return;
     const { rhythm } = this.ghost;
-    if (rhythm.isLull || (!this.isComplete && rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1])) return;
+    const isKept = this.keptAt === 3;
+    if (!isKept && (rhythm.isLull || (!this.isComplete && rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1]))) return;
     if (stage < 2) {
       this.stage = (stage + 1) as Stage;
       this.lullsAtStage = rhythm.lullsEnded;

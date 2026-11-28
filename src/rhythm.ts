@@ -32,7 +32,7 @@ const ENOUGH_NOTED = 2;
 const EARLY = 0.5;
 
 /** Done unseen, for somebody to come across. */
-const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket"]);
+const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
 const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near"]);
 
@@ -44,9 +44,14 @@ const SHOWN = "shown";
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
 const SEARCH_DUE = [[0, 0], [70, 150], [60, 160], [50, 120]];
 const HUSH = [7, 14];
-/** Seconds it's let wait for the chance before that's given up, and how worked up it is by then. */
-const GIVES_UP = 45;
+/**
+ * Seconds past the silence it's let wait for the chance before that's given up, and how worked up it is by then. Waiting 45 s
+ * made a minute of nothing whenever it was too near them to start, or dispatch was talking.
+ */
+const GIVES_UP = 6;
 const READY = 0.45;
+/** Seconds before it tries again, having gone quiet and never looked. */
+const TRIES_AGAIN = [25, 45];
 /** Seconds between asking whether it can search. */
 const ASKS_EVERY = 0.25;
 
@@ -99,7 +104,8 @@ export class Rhythm {
       this.searchAt = Math.min(this.searchAt, now + between(SEARCH_DUE[this.stage]));
     }
     this.updateSearch(now);
-    if (this.hush || now < this.until) return;
+    // The quiet after a search starts once it's over, so it's held meanwhile.
+    if (this.hush || this.ghost.search || now < this.until) return;
     if (this.phase === "lull") this.begin(Math.random() < ALL_AT_ONCE && hold.stage > 0 ? "peak" : "build");
     else if (this.phase === "build") this.begin(Math.random() < COMES_TO_NOTHING ? "lull" : "peak");
     else this.begin("lull");
@@ -134,6 +140,8 @@ export class Rhythm {
       this.wasSearching = false;
       // Not straight after this one, whatever stage came meanwhile.
       this.searchAt = Math.max(this.searchAt, now + between(HUSH));
+      // The whole of the quiet afterwards, from now.
+      this.begin("lull");
     }
     if (!world.isIndoors(world.player.position) || world.lost.isOn || world.reading.isOn || world.claim.isOpen) {
       // Put off until it's the time for it.
@@ -162,9 +170,9 @@ export class Rhythm {
     }
     if (now < this.hush.until) return;
     if (now > this.hush.end) {
+      // It never looked, so it's still due, and soon: what was asked for still is.
       this.hush = null;
-      this.isDemanded = false;
-      this.searchAt = now + between(SEARCH_DUE[3]);
+      this.searchAt = now + between(TRIES_AGAIN);
       return;
     }
     ghost.agitation = Math.max(ghost.agitation, READY);
@@ -222,6 +230,8 @@ export class Rhythm {
     const hush = isOutside ? null : this.hush;
     if (ANY_TIME.has(name)) return hush && name !== "sign off" ? 0 : 1 / (1 + 0.3 * times);
     if (hush) return name === "search" && this.world.clock.time >= hush.until ? 1 : 0;
+    // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.
+    if (name === "search") return 0;
     if (visible) {
       const fresh = (this.everShown.has(name) ? 1 : NEW) / (1 + WORN * times);
       // From the yard it's somebody in the house they haven't been in yet.

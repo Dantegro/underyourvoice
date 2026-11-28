@@ -176,7 +176,7 @@ export class Car {
       return;
     }
     this.speed = Math.min(TOP_SPEED, this.speed + PULLS * dt);
-    this.root.position.addInPlace(OFF.scale(this.speed * dt));
+    OFF.scaleAndAddToRef(this.speed * dt, this.root.position);
     this.engine?.follow(this.root.position, this.speed / TOP_SPEED);
   }
 

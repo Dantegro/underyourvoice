@@ -9,6 +9,7 @@ import {
   ShaderMaterial,
   StandardMaterial,
   Texture,
+  Vector3,
   VertexData,
   type DirectionalLight,
   type HemisphericLight,
@@ -368,6 +369,7 @@ export class Weather {
 
   update(dt: number) {
     const { scene, player, audio, clock } = this.world;
+    const indoors = this.world.isIndoors(player.position);
     this.time += dt;
     if (this.isBreaking) this.day = Math.min(1, this.day + dt / DAY_BREAKS_IN);
     const day = this.day * this.day * (3 - 2 * this.day);
@@ -383,10 +385,10 @@ export class Weather {
     this.moon.intensity = MOONLIGHT * (1 - 0.72 * sky.cloud) * (1 - day) + DAYLIGHT * day + 2.4 * this.flash;
     Color3.LerpToRef(MOON, BOLT, bolt, this.moon.diffuse);
     if (day > 0) Color3.LerpToRef(this.moon.diffuse, SUN, day, this.moon.diffuse);
-    const lamp = this.world.isIndoors(player.position) ? LAMP_BOUNCE * player.room.shining : 0;
+    const lamp = indoors ? LAMP_BOUNCE * player.room.shining : 0;
     this.lampBounce += (lamp - this.lampBounce) * (1 - Math.exp(-dt * 7));
     const bounced = player.bounce + this.lampBounce;
-    this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + bounced + (this.world.isIndoors(player.position) ? 0.09 : 0.24) * day;
+    this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + bounced + (indoors ? 0.09 : 0.24) * day;
     Color3.LerpToRef(WHITE, BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
     // Most of a lamp's light comes back up off the floor.
     this.ambient.diffuse.scaleToRef(1 + 0.6 * (this.lampBounce / (bounced + 0.04)), this.ambient.groundColor);
@@ -425,14 +427,13 @@ export class Weather {
       this.wet.alpha = 0.6 + 0.4 * this.rain;
     }
 
-    const indoors = this.world.isIndoors(player.position);
     if (clock.time >= this.nextExposure) {
       this.nextExposure = clock.time + EXPOSED_EVERY;
       this.exposure = indoors ? this.getsIn() : 1;
       this.panes = indoors ? this.nearPanes() : FAR_PANES;
     }
     audio.setWeather(this.rain, this.wind, this.exposure, this.panes);
-    this.strikes = this.strikes.filter((s) => {
+    if (this.strikes.length > 0) this.strikes = this.strikes.filter((s) => {
       if (clock.time < s.at) return true;
       audio.thunder(s.power, this.exposure);
       audio.onLoud(player.position, 0.9 * s.power, 2);
@@ -456,7 +457,7 @@ export class Weather {
   private nearPanes() {
     const { audio, player, windows } = this.world;
     const near = windows.reduce((most, { center, curtain }) => {
-      if (center.subtract(player.position).length() > PANES_WITHIN) return most;
+      if (Vector3.Distance(center, player.position) > PANES_WITHIN) return most;
       const { distance, loss } = audio.tracePath(center);
       return Math.max(most, Math.exp(-1.2 * loss) * Math.min(1, BY_PANE / Math.max(0.1, distance)) * (curtain.isOpen ? 1 : 0.75));
     }, 0);

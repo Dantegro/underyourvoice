@@ -17,7 +17,7 @@ const PROCESSOR = 0.75;
 /** Each step down, the least that's left, and how many good stretches before trying a step up. A step that failed takes longer. */
 const STEP = 0.86;
 const LEAST = 0.55;
-/** Every share there may be. */
+/** Every share there may be, and the only ones it steps between: the glow's shaders for each are worked out while loading. */
 export const SHARES = [1];
 while (SHARES[SHARES.length - 1] > LEAST) SHARES.push(Math.max(LEAST, SHARES[SHARES.length - 1] * STEP));
 /** Where half as many frames would still be this many, they're halved sooner than draw less finely than this. */
@@ -138,7 +138,7 @@ export class Pace {
       }
       if (this.tried) this.recovers = RECOVERS_AGAIN;
       this.tried = false;
-      this.draw(Math.max(LEAST, this.share * STEP));
+      this.draw(SHARES[SHARES.indexOf(this.share) + 1]);
       return;
     }
     this.slow = 0;
@@ -146,7 +146,7 @@ export class Pace {
     else if (this.share < 1 && ++this.good > this.recovers) {
       this.good = 0;
       this.tried = true;
-      this.draw(Math.min(1, this.share / STEP));
+      this.draw(SHARES[SHARES.indexOf(this.share) - 1]);
     } else if (this.share === 1 && this.isHalved && !this.hasReturned && ++this.good > RECOVERS_AGAIN) {
       this.good = 0;
       this.hasReturned = true;

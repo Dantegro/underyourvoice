@@ -14,7 +14,7 @@ const OAK = "#57402c";
 const DARK = "#3a281c";
 
 /** Something that swings to and fro on its own, and slows down by itself. */
-export class Rocker {
+class Rocker {
   readonly root: TransformNode;
   readonly meshes: Mesh[];
   /** How far it's swinging, in radians. */
@@ -26,7 +26,7 @@ export class Rocker {
 
   constructor(
     scene: Scene,
-    readonly name: string,
+    name: string,
     /** None, if it's outside. */
     readonly room: Room | null,
     at: Vector3,
@@ -171,8 +171,8 @@ class Swing extends Rocker {
     const isNear = Math.hypot(p.x - root.position.x, p.z - root.position.z) < FURTHEST.y + SEAT.x + BODY + 0.2;
     for (let left = dt; left > 1e-6; left -= SWING_STEP) {
       const step = Math.min(left, SWING_STEP);
-      going.subtractInPlace(off.scale(rate ** 2 * step)).scaleInPlace(Math.exp((-2 * step) / this.kind.settles));
-      off.addInPlace(going.scale(step));
+      off.scaleAndAddToRef(-(rate ** 2) * step, going).scaleInPlace(Math.exp((-2 * step) / this.kind.settles));
+      going.scaleAndAddToRef(step, off);
       this.meetPlayer(isNear);
     }
     const touch = isNear ? this.touching() : null;
@@ -234,7 +234,7 @@ class Swing extends Rocker {
 }
 
 /** Something shaped like a person that faces somewhere, and sometimes somewhere else. */
-export class Scarecrow {
+class Scarecrow {
   readonly root: TransformNode;
 
   constructor(scene: Scene, kit: Kit, at: Vector3) {

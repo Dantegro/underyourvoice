@@ -159,6 +159,8 @@ export class Peek implements Glimpse {
   /** Seconds they've looked at it since it last came out. */
   private looked = 0;
   private readonly returns: boolean;
+  /** Which way it leans and cranes, toward its own right or left. */
+  private readonly toward: number;
   /** It looked again, after it had pulled back. */
   hasReturned = false;
   /** Out of sight, waiting for them to look elsewhere. */
@@ -178,6 +180,9 @@ export class Peek implements Glimpse {
   ) {
     this.out = out;
     this.room = plan.opening.room;
+    // Its own right, when facing out through the opening.
+    const { inward, along } = plan.opening;
+    this.toward = Math.sign(Vector3.Dot(Vector3.Cross(Vector3.UpReadOnly, inward.scale(-1)), along.scale(-plan.side)));
     const { caught, back, hold } = Math.random() < 0.5 ? PEEK : SHORTER_PEEK;
     const far = farOff(world, plan.out);
     this.pace = { caught: caught * (1 + FAR_CAUGHT * far) + holdsEye(world), back, hold: hold * (1 + FAR_HOLDS * far) };
@@ -247,11 +252,8 @@ export class Peek implements Glimpse {
   }
 
   private tip() {
-    const { opening, side } = this.plan;
+    const { toward } = this;
     const eased = this.lean * this.lean * (3 - 2 * this.lean);
-    // Its own right, when facing out through the opening.
-    const right = Vector3.Cross(Vector3.UpReadOnly, opening.inward.scale(-1));
-    const toward = Math.sign(Vector3.Dot(right, opening.along.scale(-side)));
     this.figure.pose(toward * PEEK_LEAN * eased, toward * PEEK_CRANE * eased);
   }
 }
@@ -353,7 +355,7 @@ export class Crossing implements Glimpse {
       this.upright();
     }
     this.gone += this.speed * (this.isDash ? 1 : 1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
-    this.figure.root.position.copyFrom(this.plan.from.add(this.direction.scale(Math.min(this.gone, this.length))));
+    this.direction.scaleToRef(Math.min(this.gone, this.length), this.figure.root.position).addInPlace(this.plan.from);
     if (this.gone < this.length) return true;
     this.figure.hide();
     return false;

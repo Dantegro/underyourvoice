@@ -86,9 +86,8 @@ export class Attic {
     if (!indoors) this.outside += dt;
 
     const at = this.somebody.position;
-    const isLooking = !indoors && player.isFacing(at, LOOKING);
     if (this.isOn) {
-      if (isLooking) this.lookedAt += dt;
+      if (!indoors && player.isFacing(at, LOOKING)) this.lookedAt += dt;
       const isNear = Math.hypot(player.position.x - at.x, player.position.z - at.z) < UNDER;
       if (indoors || isNear || this.lookedAt > LOOKED_AT || this.ghost.isShowing) this.isOn = false;
     } else if (!indoors && this.outside > this.comesOn && !player.isFacing(at, IN_VIEW) && !this.ghost.isShowing) {

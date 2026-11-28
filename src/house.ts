@@ -139,7 +139,7 @@ function lampParts(scene: Scene, kind: Lamp) {
 }
 
 /** A stretch of the ground, seen from above. */
-export interface Rect {
+interface Rect {
   minX: number;
   maxX: number;
   minZ: number;
@@ -180,7 +180,7 @@ export class Room {
   /** A camera's flash going off in here, 0..1 of the brightest. */
   private flashed = 0;
   /** Furniture footprints, so things don't appear inside them. */
-  readonly obstacles: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+  readonly obstacles: Rect[] = [];
 
   constructor(
     scene: Scene,
@@ -291,10 +291,7 @@ export class Room {
   isClear(p: Vector3, margin = 0.4) {
     const inside =
       p.x > this.minX + margin && p.x < this.maxX - margin && p.z > this.minZ + margin && p.z < this.maxZ - margin;
-    const blocked = this.obstacles.some(
-      (o) => p.x > o.minX - margin && p.x < o.maxX + margin && p.z > o.minZ - margin && p.z < o.maxZ + margin,
-    );
-    return inside && !blocked;
+    return inside && !this.obstacles.some((o) => p.x > o.minX - margin && p.x < o.maxX + margin && p.z > o.minZ - margin && p.z < o.maxZ + margin);
   }
 
   randomPoint() {

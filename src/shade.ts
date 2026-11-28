@@ -28,6 +28,15 @@ const STILL_STAYS = [1.25, 2.75];
 const STILL_GOES = 0.8;
 const STARED_AWAY = [0.45, 0.9];
 const STARED_GOES = 0.5;
+/**
+ * It's drawn, not cast, so a flashlight on it would leave it as dark as ever, like a sticker. It's filled in by as much of
+ * the beam as is on it: at most this much, from this far out from the middle of the beam (cosines) to the middle, full at this
+ * many metres, and as fast as this.
+ */
+const BEAM_FILLS = 0.85;
+const BEAM_EDGE = [0.86, 0.97];
+const BEAM_FULL = 4.5;
+const BEAM_FOLLOWS = 8;
 
 interface Run {
   room: Room;
@@ -57,6 +66,9 @@ export class Shade {
   planned: Run | null = null;
   /** The last one found standing still in a corner. */
   plannedStill: Run | null = null;
+  /** How much of the flashlight's beam is on it, 0..1, eased. */
+  private beam = 0;
+  private readonly toward = new Vector3();
 
   constructor(private world: World) {
     const { scene } = world;
@@ -175,6 +187,9 @@ export class Shade {
     this.length = Math.max(0.01, Vector3.Distance(run.from, run.to));
     this.mesh.rotation.y = Math.atan2(-run.inward.x, -run.inward.z);
     this.mesh.setEnabled(true);
+    // Where it starts, for how much of the beam is on it there.
+    this.mesh.position.copyFrom(run.from);
+    this.beam = this.beamOn();
     this.place();
   }
 
@@ -186,6 +201,7 @@ export class Shade {
   update(dt: number) {
     if (!this.run) return;
     this.age += dt;
+    this.beam += (this.beamOn() - this.beam) * (1 - Math.exp(-dt * BEAM_FOLLOWS));
     const { player } = this.world;
     if (this.run.still) return this.stand(dt);
     // It makes off once looked at. Coming closer does the same.
@@ -193,8 +209,7 @@ export class Shade {
     this.gone += (noticed ? FLEE : DRIFT) * dt;
     // It goes with the light.
     if (this.gone < this.length && this.run.room.lit) return this.place();
-    this.run = null;
-    this.mesh.setEnabled(false);
+    this.hide();
   }
 
   /** It stays where it is, and is gone without going anywhere. Sooner for being looked at, or come near. */
@@ -205,14 +220,22 @@ export class Shade {
     const goes = this.stared > this.staredAway ? STARED_GOES : STILL_GOES;
     if (this.stared > this.staredAway) this.stays = Math.min(this.stays, this.age);
     const fade = Math.min(1, this.age / STILL_COMES, 1 - (this.age - this.stays) / goes);
-    if (fade <= 0 || !room.lit) {
-      this.run = null;
-      this.mesh.setEnabled(false);
-      return;
-    }
+    if (fade <= 0 || !room.lit) return this.hide();
     // Barely breathing.
     this.mesh.scaling.set(0.92, 0.99 + 0.006 * Math.sin(this.age * 1.3), 1);
-    this.mesh.visibility = STILL_DARKNESS * fade * room.flicker.level;
+    this.mesh.visibility = STILL_DARKNESS * fade * room.flicker.level * (1 - BEAM_FILLS * this.beam);
+  }
+
+  /** How much of the beam is on its middle now, 0..1. */
+  private beamOn() {
+    const { player } = this.world;
+    const { flashlight } = player;
+    if (flashlight.intensity <= 0) return 0;
+    this.center.subtractToRef(flashlight.getAbsolutePosition(), this.toward);
+    const away = this.toward.length();
+    const t = Math.min(1, Math.max(0, (Vector3.Dot(this.toward, flashlight.getShadowDirection()) / away - BEAM_EDGE[0]) / (BEAM_EDGE[1] - BEAM_EDGE[0])));
+    if (t === 0 || !player.hasLineOfSight(this.center)) return 0;
+    return t * t * (3 - 2 * t) * Math.min(1, BEAM_FULL / away) * player.flicker.level;
   }
 
   private place() {
@@ -223,7 +246,7 @@ export class Shade {
     const sway = Math.sin(this.age * 4.5);
     this.mesh.scaling.set(1 + sway * 0.04, 1 - Math.abs(sway) * 0.02, 1);
     const fade = Math.min(1, this.age / FADE, (1 - t) * this.length * 1.6);
-    this.mesh.visibility = DARKNESS * Math.max(0, fade) * room.flicker.level;
+    this.mesh.visibility = DARKNESS * Math.max(0, fade) * room.flicker.level * (1 - BEAM_FILLS * this.beam);
   }
 
   private walls(room: Room) {

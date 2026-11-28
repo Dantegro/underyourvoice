@@ -93,11 +93,13 @@ export class Log {
   }
 
   get known() {
-    return PIECES.filter((p) => this.witnessed.has(p) || this.caught.some((c) => c.piece === p));
+    const { caught } = this;
+    return PIECES.filter((p) => this.witnessed.has(p) || caught.some((c) => c.piece === p));
   }
 
   get missing() {
-    return PIECES.filter((p) => !this.known.includes(p));
+    const { known } = this;
+    return PIECES.filter((p) => !known.includes(p));
   }
 
   /** What's new, or the most memorable of it. The rest is let pass. */

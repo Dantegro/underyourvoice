@@ -414,10 +414,10 @@ export class Child {
   private follow(dt: number) {
     const { audio, clock, heart, lost, player } = this.world;
     const isSpun = this.spin.update(dt, player.camera.rotation.y) && clock.time > this.holdsFrom;
-    const before = this.position.clone();
+    const { x, z } = this.position;
     // However they turn, it's behind them.
     Vector3.LerpToRef(this.position, behind(this.world), 1 - Math.exp(-7 * dt), this.position);
-    this.stepped += Math.min(STEP, Math.hypot(this.position.x - before.x, this.position.z - before.z));
+    this.stepped += Math.min(STEP, Math.hypot(this.position.x - x, this.position.z - z));
     if (this.stepped >= STEP) {
       this.stepped = 0;
       audio.smallStep(this.position);

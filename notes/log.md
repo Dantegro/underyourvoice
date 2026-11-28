@@ -19,7 +19,7 @@ Dispatch keeps a log of the visit and plays it back when asked, and once more at
 - **What's left standing** goes into the statement as theirs, and dispatch answers one more call from inside the house. The report says how many calls there were and how many were caught, but never which were missed.
 - **What they said they saw** (2026-11-27): the report also says how many times they described somebody to dispatch, and for how many of those there was nothing near them (their nerves, `nerves` on the entry). Never which. What they claimed against what was there is what real accounts are like.
 - **Laid to rest**, a call left standing is still signed for, but nothing answers from inside: there's nobody there.
-- **The report** no longer gives the truth away, or why the ghost is still here, or its room, the last words included. It lists what was never established, and ends on what came of it.
+- **The report** no longer gives the truth away, or why the ghost is still here, or its room, the last words included. It lists what was never established, and ends on what came of it. What came of it and the last line are each one of several wordings (2026-11-27), and the child's age (six to nine) comes of the case number, so the same house has the same child.
 
 ### Carried over
 

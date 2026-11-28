@@ -24,8 +24,11 @@ function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[], siz
   return shadows.getShadowMap()!;
 }
 
-/** Shadows of what's in reach of the flashlight and in front of it, not behind walls, and none while it's off. */
-export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight, size: number) {
+/**
+ * Shadows of what's in reach of the flashlight and in front of it, not behind walls, and none while it's off. None of what's
+ * in their other hand, which is right in front of it and would throw its shadow over everything.
+ */
+export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight, size: number, held: () => AbstractMesh | null) {
   const map = sharp(light, casters.filter((m) => !FLAT.includes(m.name)), size);
   const reached: AbstractMesh[] = [];
   const toward = new Vector3();
@@ -33,8 +36,11 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
     reached.length = 0;
     const at = light.getAbsolutePosition();
     const aim = light.getShadowDirection();
-    const [sin, cos] = [Math.sin(light.angle / 2), Math.cos(light.angle / 2)];
+    const sin = Math.sin(light.angle / 2);
+    const cos = Math.cos(light.angle / 2);
+    const hand = held();
     for (const mesh of list ?? []) {
+      if (mesh === hand) continue;
       // It's held next to the eyes, so it's the same walls that are in the way.
       if (!sight.couldShow(mesh)) continue;
       const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
@@ -84,10 +90,20 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   let sawBefore = new Set(sight.seen);
   // Picked up, its shadow is still where it lay until the map's drawn again without it.
   let wasHeld: AbstractMesh | null = null;
-  const hasMoved = (m: AbstractMesh) => m !== held() && drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
+  let hand: AbstractMesh | null = null;
+  const hasMoved = (m: AbstractMesh) => m !== hand && drawn.get(m) !== m.getWorldMatrix().updateFlag && sight.couldShow(m);
+  // Every frame for something moving close by, such as a door being opened: a shadow a few frames old falls across it, and flickers.
+  let eye: Vector3 | undefined;
+  const isWithin = (m: AbstractMesh, metres: number) => !!eye && Vector3.DistanceSquared(eye, m.getBoundingInfo().boundingSphere.centerWorld) < metres * metres;
+  const isNear = (m: AbstractMesh) => isWithin(m, MOON_NEAR) && hasMoved(m);
+  // At once for a room that has just come into view, since what's in it may have moved out of sight.
+  const sawNew = () => {
+    for (const room of sight.seen) if (!sawBefore.has(room)) return true;
+    return false;
+  };
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
-    const hand = held();
+    hand = held();
     if (hand !== wasHeld && map.isReadyForRendering()) {
       const pickedUp = hand !== null;
       wasHeld = hand;
@@ -96,21 +112,14 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
         return map.resetRefreshCounter();
       }
     }
-    // Every frame for something moving close by, such as a door being opened: a shadow a few frames old falls across it, and flickers.
-    const eye = scene.activeCamera?.globalPosition;
-    const isWithin = (m: AbstractMesh, metres: number) => !!eye && Vector3.DistanceSquared(eye, m.getBoundingInfo().boundingSphere.centerWorld) < metres * metres;
-    // At once for a room that has just come into view, since what's in it may have moved out of sight.
-    const sawNew = () => {
-      for (const room of sight.seen) if (!sawBefore.has(room)) return true;
-      return false;
-    };
+    eye = scene.activeCamera?.globalPosition;
     // What's near enough to look at every frame is found again only now and then, a little further out than it has to be.
     if (now >= nearAt) {
       nearAt = now + MOON_EVERY;
       near = movable.filter((m) => isWithin(m, MOON_NEAR + NEAR_SLACK));
     }
     // Nearness first: asking whether it has moved works out where it is, which is most of a frame's cost here.
-    if (now < next && !sawNew() && !near.some((m) => isWithin(m, MOON_NEAR) && hasMoved(m))) return;
+    if (now < next && !sawNew() && !near.some(isNear)) return;
     sawBefore = new Set(sight.seen);
     next = now + MOON_EVERY;
     // Only for what may be seen to have moved: the swing outside moves in any wind.

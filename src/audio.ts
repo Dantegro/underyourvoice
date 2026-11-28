@@ -76,8 +76,10 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
+/** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
+const REPLAYED = 3;
 
 /** How much duller and quieter a sound straight behind is than one in front. */
 const BEHIND_DULLS = 0.45;
@@ -105,8 +107,6 @@ interface Voice {
   /** `behind` is 0 in front or to the side, up to 1 straight behind. */
   apply(path: SoundPath, pan: number, smoothing: number, behind: number): void;
   end(): void;
-  /** Makes no sound just now, so there's no need to follow it. */
-  silent?(): boolean;
 }
 
 // All sounds are synthesized, so there are no audio files to load.
@@ -164,6 +164,8 @@ export class GameAudio {
   private stream: AudioBuffer;
   private bank = new Map<string, { buffers: AudioBuffer[]; last: number }>();
   private ear = new Vector3();
+  /** How the room they're in answers, as of the last `updateListener`. */
+  private earSpace: Space | null = null;
   private right = new Vector3(1, 0, 0);
   private ahead = new Vector3(0, 0, 1);
   private toSound = new Vector3();
@@ -174,6 +176,9 @@ export class GameAudio {
   private wide = this.ctx.createBuffer(2, this.ctx.sampleRate * 11, this.ctx.sampleRate);
 
   constructor() {
+    // Held until something's pressed (`resume`). Left to wait for that by itself, every sound started meanwhile asks the browser
+    // again, and is refused with a warning.
+    if (this.ctx.state === "suspended") void this.ctx.suspend();
     // A safety net for several loud sounds at once. Single sounds must stay below it, or near and far sound the same.
     // The output gain offsets its built-in makeup gain.
     const limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.12 });
@@ -339,6 +344,7 @@ export class GameAudio {
     camera.getDirectionToRef(LOCAL_AHEAD, this.ahead);
     const f = this.ahead;
     this.ear.copyFrom(p);
+    this.earSpace = this.spaceAt(this.ear);
     Vector3.CrossToRef(Vector3.UpReadOnly, f, this.right);
     this.right.normalize();
     // Deprecated, but Firefox has no AudioListener.positionX.
@@ -348,9 +354,7 @@ export class GameAudio {
       if (this.ctx.currentTime > voice.expires) {
         voice.end();
         this.voices.delete(voice);
-      } else if (!voice.silent?.()) {
-        this.place(voice, 0.06);
-      }
+      } else this.place(voice, 0.06);
     }
   }
 
@@ -463,7 +467,20 @@ export class GameAudio {
 
   /** Somebody small saying something, hardly out loud. The same voice whoever it is: only somebody alive says it unevenly. */
   smallVoice(at: Vector3, duration: number, line: string, isLiving: boolean) {
-    this.say(this.at(at), line, isLiving ? THROATS.child : THROATS.asChild, 0.4, duration);
+    return this.sayAt(at, line, isLiving ? THROATS.child : THROATS.asChild, 0.4, duration);
+  }
+
+  /** Said at a place, and can be stopped there. `tone` is what it goes through on the way, first to last. */
+  private sayAt(at: Vector3, line: string, throat: Throat, volume: number, seconds?: number, tone: AudioNode[] = []): Spoken {
+    const { input, voice } = this.voiceAt(at, SHORT_SOUND);
+    const level = new GainNode(this.ctx);
+    level.connect(input);
+    const mouth = tone[0] ?? level;
+    tone.forEach((node, i) => node.connect(tone[i + 1] ?? level));
+    // Followed for as long as it's said, however late it's made.
+    this.following.set(mouth, voice);
+    const took = this.say(mouth, line, throat, volume, seconds);
+    return { seconds: took, cut: () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
   }
 
   /** Through the nose, and trying not to. */
@@ -533,7 +550,12 @@ export class GameAudio {
 
   /** The ghost, in the player's voice, in another room or in this one. */
   mutter(at: Vector3, duration: number, line: string) {
-    this.say(this.at(at), line, THROATS.copied, 0.62, duration);
+    return this.sayAt(at, line, THROATS.copied, 0.62, duration);
+  }
+
+  /** The player's voice out of a telephone receiver, where it lies. */
+  phoneVoice(at: Vector3, duration: number, line: string) {
+    return this.sayAt(at, line, THROATS.line, 0.85, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
   }
 
   /**
@@ -637,7 +659,12 @@ export class GameAudio {
     level.gain.setTargetAtTime(0.5, this.ctx.currentTime + 0.25, 0.2);
     water.connect(level).connect(input);
     water.start(0, 4 * Math.random());
+    // Taped along with it.
     this.play("pipes", input);
+    if (this.speaker) {
+      level.gain.setTargetAtTime(0, this.ctx.currentTime + REPLAYED, 0.06);
+      water.stop(this.ctx.currentTime + REPLAYED + 0.6);
+    }
     return () => {
       const t = this.ctx.currentTime;
       level.gain.setTargetAtTime(0, t, 0.06);
@@ -646,50 +673,55 @@ export class GameAudio {
     };
   }
 
-  /** Looping static at a fixed spot, silent until switched on. */
+  /** A radio at a fixed spot, silent until switched on. */
   createRadio(at: Vector3) {
-    const { input: out, voice: heard } = this.voiceAt(at, Infinity);
-    let on = false;
-    let talksUntil = 0;
-    let endTalk: void | (() => void);
-    heard.silent = () => !on && this.ctx.currentTime > talksUntil;
-    const hiss = this.ctx.createBufferSource();
-    hiss.buffer = this.noise;
-    hiss.loop = true;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = 1800;
-    const volume = this.ctx.createGain();
-    volume.gain.value = 0;
-    // Whatever comes out of it stops when it's switched off.
-    const speaker = this.ctx.createGain();
-    hiss.connect(filter).connect(volume).connect(speaker).connect(out);
-    hiss.start();
-
+    let stopHiss: (() => void) | null = null;
+    let talk: { cut: () => void; endLoud: void | (() => void) } | null = null;
     return {
       setOn: (now: boolean) => {
-        if (!on && now) this.place(heard, 0);
-        if (on && !now) talksUntil = Math.max(talksUntil, this.ctx.currentTime + 0.3); // as it fades
-        if (!now) endTalk?.();
-        on = now;
-        volume.gain.setTargetAtTime(on ? 0.225 : 0, this.ctx.currentTime, 0.03);
-        speaker.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.03);
+        if (now) stopHiss ??= this.radioHiss(at);
+        if (now) return;
+        // Whatever comes out of it stops when it's switched off.
+        stopHiss?.();
+        stopHiss = null;
+        talk?.cut();
+        talk?.endLoud?.();
+        talk = null;
       },
       /** Returns how long it lasts. */
       voice: () => {
         const line = MUMBLED[Math.floor(Math.random() * MUMBLED.length)].split(" ");
         const from = Math.floor(Math.random() * Math.max(1, line.length - 6));
-        // As much as a small speaker makes of it, with the station drifting off.
-        const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1350, Q: 0.8 });
-        const drift = new GainNode(this.ctx);
-        for (let s = 0.2; s < 3.5; s += 0.25) drift.gain.setTargetAtTime(Math.random() < 0.18 ? 0.25 : 0.75 + 0.35 * Math.random(), this.ctx.currentTime + s, 0.06);
-        tone.connect(drift).connect(speaker);
-        const duration = this.say(tone, line.slice(from, from + 6).join(" "), THROATS.radio, 1.5, 1.7 + 0.8 * Math.random());
-        talksUntil = this.ctx.currentTime + duration + 0.2;
-        endTalk = this.onLoud(at, 1, duration);
-        return duration;
+        const { seconds, cut } = this.radioTalk(at, line.slice(from, from + 6).join(" "), 1.7 + 0.8 * Math.random());
+        talk = { cut, endLoud: this.onLoud(at, 1, seconds) };
+        return seconds;
       },
     };
+  }
+
+  /** The radio's static, from when it's switched on. Returns how to stop it. */
+  radioHiss(at: Vector3) {
+    const { input, voice } = this.voiceAt(at, Infinity);
+    const hiss = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+    const volume = new GainNode(this.ctx, { gain: 0 });
+    volume.gain.setTargetAtTime(0.225, this.ctx.currentTime, 0.03);
+    hiss.connect(new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1800 })).connect(volume).connect(input);
+    hiss.start(0, Math.random());
+    const stop = (after = 0) => {
+      const t = this.ctx.currentTime + after;
+      volume.gain.setTargetAtTime(0, t, 0.03);
+      hiss.stop(t + 0.3);
+      voice.expires = t + 0.3;
+    };
+    if (this.speaker) stop(REPLAYED);
+    return () => stop();
+  }
+
+  /** Words on the radio: as much as a small speaker makes of them, with the station drifting off. */
+  radioTalk(at: Vector3, words: string, seconds: number) {
+    const drift = new GainNode(this.ctx);
+    for (let s = 0.2; s < 3.5; s += 0.25) drift.gain.setTargetAtTime(Math.random() < 0.18 ? 0.25 : 0.75 + 0.35 * Math.random(), this.ctx.currentTime + s, 0.06);
+    return this.sayAt(at, words, THROATS.radio, 1.5, seconds, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1350, Q: 0.8 }), drift]);
   }
 
   /** Walkie-talkie key click. */
@@ -770,6 +802,11 @@ export class GameAudio {
     const made = this.neuralMade.get(key);
     this.neuralMade.delete(key);
     return made ? this.neuralVoice(made.data, made.rate) : this.tapeVoice(line, duration, uneven);
+  }
+
+  /** A line made for `dispatchVoice` that won't be said after all: lost to static, or the call was dropped. */
+  forget(line: string, uneven: number) {
+    this.neuralMade.delete(`${line}|${!uneven}`);
   }
 
   /** With the neural voice on, `then` waits until the line's made, so that it starts when it's heard. One at a time, in the order asked. */
@@ -1080,16 +1117,18 @@ export class GameAudio {
     wind.connect(filter).connect(level).connect(input);
     wind.start(0, Math.random());
     drift.start();
-    return () => {
-      const t = this.ctx.currentTime;
+    const stop = (after = 0) => {
+      const t = this.ctx.currentTime + after;
       level.gain.setTargetAtTime(0, t, 0.1);
       wind.stop(t + 1);
       drift.stop(t + 1);
       voice.expires = t + 1;
     };
+    if (this.speaker) stop(REPLAYED);
+    return () => stop();
   }
 
-  /** A car starting, and idling there. It can be followed as it drives off. */
+  /** A car starting, and idling there. It can be followed as it drives off. Not taped: it's parked too far out for a recorder. */
   startEngine(at: Vector3) {
     const t = this.ctx.currentTime;
     const { input, voice } = this.voiceAt(at, Infinity);
@@ -1341,7 +1380,7 @@ export class GameAudio {
       at: p.clone(),
       expires: this.ctx.currentTime + lifetime,
       apply: ({ from, loss, distance }, pan, smoothing, behind) => {
-        answerFrom(this.spaceAt(this.ear));
+        answerFrom(this.earSpace);
         set(wet.gain, (space ? ECHOES[space].wet : COMES_IN) / (1 + WET_FADES * Math.max(0, distance - 1)), smoothing);
         // The head is in the way of what's behind: duller and a little quieter, which carries on speakers too.
         set(filter.frequency, (300 + 19700 * Math.exp(-DULLS * loss)) * Math.exp(-AIR * Math.max(0, distance - 2)) * (1 - BEHIND_DULLS * behind), smoothing);

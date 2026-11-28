@@ -1,5 +1,5 @@
 /** What the music follows. Never the ghost, so that nothing about where it is or what it's doing can be heard in it. */
-export interface Mood {
+interface Mood {
   /** How far the house has hold of the player, 0..1, and its stage. */
   hold: number;
   stage: number;

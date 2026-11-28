@@ -35,9 +35,15 @@ Effect.ShadersStore.bentLensFragmentShader = `
   uniform float fringe;
   uniform float dark;
   uniform float pulse;
+  // Of 255, and a new one each frame. Put on here, after the bending, so it's as fine in the middle as at the edges and the
+  // fringe doesn't split it into colours.
+  uniform float grain;
+  uniform float seed;
+  // Half a pixel of what's bent, so the fringe never reads past the edge.
+  uniform vec2 inside;
   vec2 through(vec2 p, float r, float size) {
     float bent = mix(r, tan(r * corner) / tan(corner), bend) * size;
-    return 0.5 + p * (bent / max(r, 0.0001)) * 0.5 / vec2(aspect, 1.0);
+    return clamp(0.5 + p * (bent / max(r, 0.0001)) * 0.5 / vec2(aspect, 1.0), inside, 1.0 - inside);
   }
   vec3 at(vec2 p, float r) {
     float f = fringe * (r * r + 0.6 * pulse);
@@ -51,6 +57,10 @@ Effect.ShadersStore.bentLensFragmentShader = `
     float diagonal = length(vec2(aspect, 1.0));
     float r = length(p) / diagonal;
     vec3 color = at(p, r);
+    // As Babylon's grain has it: most in the middle tones, none in black or white.
+    float lum = clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float speck = mix(-grain, grain, fract(sin(dot(vUV * seed, vec2(12.9898, 78.233))) * 43758.5453)) / 255.0;
+    color = max(color + speck * (cos(-3.14159265 + lum * 6.2831853) + 1.0) / 2.0, 0.0);
     // Frightened, the edges of what they see close in a little, as eyes do.
     color *= 1.0 - (dark + 0.22 * pulse) * smoothstep(0.62 - 0.14 * pulse, 1.04, r);
     gl_FragColor = vec4(color, 1.0);
@@ -92,6 +102,10 @@ export class Lens {
   shake = 1;
   /** How hard the heart is pounding, 0..1. */
   pulse = 0;
+  /** How much grain there is, of 255. Only put on here while the picture is bent, which is after everything else. */
+  grain = 0;
+  /** Told when the picture starts and stops being bent, before it does, so that the grain can be put on before it or here. */
+  onBend: (isBent: boolean) => void = () => {};
   private look: Look = "bodycam";
   private detail = DETAIL[1];
   /** What's left of that where the machine can't keep up (`Pace`). */
@@ -110,10 +124,14 @@ export class Lens {
     const { fov, shake, bend } = LOOKS[look];
     this.camera.fov = (Math.min(118, fov * zoom) * Math.PI) / 180;
     this.shake = shake;
-    if (bend > 0 && !this.post) this.post = this.build();
-    if (bend === 0) {
-      this.post?.dispose(this.camera);
+    if (bend > 0 && !this.post) {
+      this.onBend(true);
+      this.post = this.build();
+    }
+    if (bend === 0 && this.post) {
+      this.post.dispose(this.camera);
       this.post = null;
+      this.onBend(false);
     }
     this.measure();
   }
@@ -151,7 +169,8 @@ export class Lens {
   }
 
   private build() {
-    const post = new PostProcess("bentLens", "bentLens", ["aspect", "corner", "bend", "fringe", "dark", "pulse"], null, 1, this.camera, Texture.BILINEAR_SAMPLINGMODE);
+    const post = new PostProcess("bentLens", "bentLens", ["aspect", "corner", "bend", "fringe", "dark", "pulse", "grain", "seed", "inside"], null, 1, this.camera, Texture.BILINEAR_SAMPLINGMODE);
+    const inside = new Vector2();
     post.onApply = (effect) => {
       const aspect = this.camera.getEngine().getAspectRatio(this.camera);
       const { bend, fringe, dark } = LOOKS[this.look];
@@ -161,6 +180,9 @@ export class Lens {
       effect.setFloat("fringe", fringe);
       effect.setFloat("dark", dark);
       effect.setFloat("pulse", this.pulse);
+      effect.setFloat("grain", this.grain);
+      effect.setFloat("seed", Math.random() + 1);
+      effect.setVector2("inside", inside.set(0.5 / post.width, 0.5 / post.height));
     };
     return post;
   }

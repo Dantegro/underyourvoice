@@ -102,8 +102,8 @@ interface Way {
 }
 
 export class Acoustics {
-  /** What's shut, and how much each stops, as things are just now. */
-  private shut: { time: number; losses: Map<AbstractMesh, number>; ways: Way[] } = { time: -1, losses: new Map(), ways: [] };
+  /** What's shut, and how much each stops, as things are just now. And each doorway: its middle, and what going through costs. */
+  private shut: { time: number; losses: Map<AbstractMesh, number>; ways: Way[]; links: Map<Link, { point: Vector3; loss: number }> } = { time: -1, losses: new Map(), ways: [], links: new Map() };
 
   constructor(private world: World) {}
 
@@ -114,7 +114,8 @@ export class Acoustics {
       for (const w of windows) losses.set(w.mesh, paneLoss(w));
       const ways = windows.filter((w) => w.gap > LEAST_OPEN).map((w): Way => ({ room: w.spec.room, at: new Vector3(w.spec.x, w.center.y, w.spec.z), inside: w.center, loss: DOORWAY_LOSS + paneLoss(w) }));
       if (frontDoor.gap > LEAST_OPEN) ways.push({ room: house.rooms.hallway, at: frontDoor.center, inside: frontDoor.center.add(new Vector3(0, 0, 0.3)), loss: DOORWAY_LOSS + SHUT_DOOR_LOSS * shutness(frontDoor) });
-      this.shut = { time: clock.time, losses, ways };
+      const links = new Map(house.links.map((l) => [l, { point: opening(l), loss: this.linkLoss(l) }]));
+      this.shut = { time: clock.time, losses, ways, links };
     }
     return this.shut;
   }
@@ -163,6 +164,7 @@ export class Acoustics {
 
   private bestRoute(ear: Vector3, source: Vector3) {
     const { links } = this.world.house;
+    const through = this.now.links;
     const earRoom = this.world.roomAt(ear);
     const sourceRoom = this.world.roomAt(source);
     const best = new Map<Link, Route>();
@@ -176,8 +178,8 @@ export class Acoustics {
 
     for (const link of links) {
       if (!link.rooms.includes(earRoom)) continue;
-      const point = opening(link);
-      offer({ link, points: [point], length: Vector3.Distance(ear, point), loss: this.linkLoss(link) });
+      const { point, loss } = through.get(link)!;
+      offer({ link, points: [point], length: Vector3.Distance(ear, point), loss });
     }
     // Routes through the house are at most a few doorways long.
     for (let pass = 0; pass < links.length && improved; pass++) {
@@ -185,9 +187,9 @@ export class Acoustics {
       for (const from of [...best.values()]) {
         for (const link of links) {
           if (link === from.link || !sharesRoom(link, from.link.rooms)) continue;
-          const point = opening(link);
+          const { point, loss } = through.get(link)!;
           const length = from.length + Vector3.Distance(from.points[from.points.length - 1], point);
-          offer({ link, points: [...from.points, point], length, loss: from.loss + this.linkLoss(link) });
+          offer({ link, points: [...from.points, point], length, loss: from.loss + loss });
         }
       }
     }

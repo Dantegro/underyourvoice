@@ -25,7 +25,6 @@ export interface Order {
 }
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
-const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
@@ -97,14 +96,16 @@ const BEFORE = {
 /** The same, when the 12 before was the player. All of it is what they really left behind. */
 function beforeYou({ standing, out, wasTaken }: Statement) {
   const { at, from, text } = pick([...standing]);
-  const count = standing.length === 1 ? "one line on it nobody" : `${standing.length} lines on it nobody`;
+  const count = standing.length === 1 ? "There's one line on it nobody" : `There are ${COUNTED[standing.length] ?? "more"} lines on it nobody`;
   return {
     who: ["There was a 12 here before you. Same call sign. Same voice, near enough.", "You're not the first 12 through that door. You move about the place just like the last one."],
     calls: [`${at}, from the ${from}, they told me: "${sentence(text)}" I said copy.`, `One of theirs was "${sentence(text)}" ${at}, from the ${from}. I wrote it down and thought nothing of it.`],
     end: wasTaken ? [`They signed off at ${out}. I saw them out, and drove them home. They never said a word. I don't know who I drove.`, `${out}, somebody walked out of there and got in my car. I said good night to it. They were still inside.`] : [`They came out at ${out}. I saw them out, and they signed. Then the radio keyed up, inside, and I answered it.`, `${out}, they walked out of there and put their name to all of it. And something knocked on the door behind them.`],
-    tape: [`I played their statement back, after. There's ${count} alive said. That's why I listen for a heart.`, `I went back over the statement. There's ${count} with a heart could have made. I signed off on it. Now I listen.`],
+    tape: [`I played their statement back, after. ${count} alive said. That's why I listen for a heart.`, `I went back over the statement. ${count} with a heart could have made. I signed off on it. Now I listen.`],
   };
 }
+/** Said out loud, so in words. Six at most are kept. */
+const COUNTED = ["no", "one", "two", "three", "four", "five", "six"];
 
 /** How much the player has to have told them, or caught, for each part of it. A catch counts as two. */
 const CONFIDES_AFTER = [1, 3, 5, 7];
@@ -140,7 +141,7 @@ const UNEASY_QUESTIONS = [
 const RECALLING = (what: string) => [
   `Anything more about ${what}?`,
   `You told me about ${what}. Has it happened again?`,
-  `Can't stop thinking about ${what}. What's happening now?`,
+  `I keep going back to what you said about ${what}. What's happening now?`,
 ];
 const RECALL_CHANCE = 0.35;
 
@@ -229,19 +230,25 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   eased: "it going quiet",
   sob: "somebody crying",
   snap: "that camera",
+  taunt: "it saying you did it",
+  near: "it keeping just out of sight",
+  contrary: "it undoing what you do",
+  unsettle: "things at your back",
+  residual: "those sounds that come back the same",
 };
 
+/** Only ever "about" what it is, since some of the names are things it did, which can't stand alone. */
 const TOLD_TWICE = (what: string) => [
   `That's twice you've told me about ${what}.`,
-  `${cap(what)}, again. I'm writing the times down now.`,
+  `You've told me about ${what} before. I'm writing the times down now.`,
   `You told me about ${what} before. Is it the same, or worse? ...Okay.`,
 ];
-const TOLD_OFTEN = (what: string, times: string) => [
-  `I've got ${what} down ${times} tonight.`,
-  `${cap(what)}, again. It isn't going to stop, is it?`,
-  `I'm running out of ways to write down ${what}.`,
+const TOLD_OFTEN = (what: string, times?: string) => [
+  ...(times ? [`That's ${times} you've told me about ${what} tonight.`] : []),
+  `More about ${what}? It isn't going to stop, is it?`,
+  "Again. I'm running out of ways to write that down.",
 ];
-const TIMES = ["", "once", "twice", "three times", "four times", "five times"];
+const TIMES = ["", "once", "twice", "three times", "four times", "five times", "six times", "seven times"];
 const REMEMBER_CHANCE = 0.75;
 
 /** What two things the player told them might add up to, in either order. Each is only said once. */
@@ -278,6 +285,20 @@ const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afr
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
+  sob: [
+    "Crying? How small did it sound? ...Get near it, keep still, and have me listen. If there's a heart, I'll hear it.",
+    "Could be a kid. Could be something that knows we're looking for one. Let me listen before you go to it.",
+    "Don't call out to it. A kid that's hiding won't come out for a voice. Get close, and ask me to listen.",
+  ],
+  taunt: ["Did what? ...Don't argue with it. You weren't here. I can say so.", "It wants somebody to pin it on. It doesn't get to pick you.", "Don't answer it. Whatever it says you did, it's the one saying it."],
+  near: ["It hadn't gone, then. Don't go round after it.", "Let it keep its distance. Keep yours.", "Where you saw it? ...Stop going to where you saw it."],
+  contrary: ["Undone behind you? ...Then it's keeping up with you. Do less, for a bit.", "It's answering whatever you do. Don't give it so much to answer.", "Leave things how they are for a while. See what it does with nothing."],
+  unsettle: ["Behind you? ...Don't stand with your back to a wall in there.", "It doesn't want you settled. Keep moving.", "Pick somewhere else to stand. Then somewhere else again."],
+  residual: [
+    "The same each time? Like a tape. ...Then listen to all of it, the way you'd listen to one.",
+    "Note where you were standing. It may be telling you what happened, and where.",
+    "If it's the same to the second, it isn't happening now. Something did, though. Listen to it again.",
+  ],
   tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
   answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
   reply: ["Your notes? ...Then play something else. See what it does with that.", "That piano came with the old couple. Nobody ever moved it out."],
@@ -287,29 +308,29 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
   settle: ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
   snap: ["Leave it where it is.", "There's no film in that. The last 12 used all of it."],
-  eased: ["Copy. Quiet isn't the same as gone.", "It let you be? ...Copy. Don't thank it.", "It went quiet? ...I don't like that either."],
+  eased: ["Quiet isn't the same as gone.", "It let you be? ...Copy. Don't thank it.", "It went quiet? ...I don't like that either."],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
-  undo: ["Copy. You're sure? ...No, I believe you.", "Then something knows which way you leave them.", "Copy. Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
-  deaden: ["Copy. Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
-  stand: ["Which way are they facing? ...Copy.", "Copy. Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
-  bare: ["Copy. Anything on the other side of it? ...Don't answer that.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
-  mimic: ["You threw first? ...Copy. Stop throwing things.", "Copy. Then it's watching your hands.", "Don't start a game with it, officer."],
+  undo: ["You're sure? ...No. I believe you.", "Then something knows which way you leave them.", "Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
+  deaden: ["Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
+  stand: ["Which way are they facing? ...Copy.", "Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
+  bare: ["Leave them how they are now. Don't go drawing them again.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
+  mimic: ["You threw first? ...Copy. Stop throwing things.", "Then it's watching your hands.", "Don't start a game with it, officer."],
   alone: ["You watched it? ...And it never knew. Copy."],
-  search: ["If it comes again, get in somewhere small. And turn me off first. I'm loud.", "Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Copy. Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
+  search: ["If it comes again, get in somewhere small. And turn me off first. I'm loud.", "Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
   lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
   call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
     "Copy. It's you in there and me out here. That's everybody.",
     "Copy. I've had my eyes on that door, officer. Nobody's followed you in.",
     "Footsteps. Copy. Don't follow them.",
-    "Copy. Were they coming or going? No, never mind.",
+    "Were they coming or going? ...No, never mind.",
     "How heavy? ...All right. Keep your light up.",
-    "Copy. If they stop when you stop, tell me.",
+    "If they stop when you stop, tell me.",
   ],
   knock: [
     "Copy knocking. Don't answer it.",
-    "Copy. The last caller said the same.",
-    "Copy. How many knocks? ...All right.",
+    "The last caller said the same.",
+    "How many? ...All right.",
     "Don't knock back. Copy?",
     "From inside the walls, or outside? Don't go and check.",
     "Copy. It's in the report from last winter, too.",
@@ -317,113 +338,113 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   door: [
     "Copy. Keep a clear path to the exit.",
     "Doors. That's in the old reports too.",
-    "Copy. Don't let one close behind you.",
+    "Don't let one close behind you.",
     "Copy that. Which ones did you leave open?",
     "Did you see a hand on it? ...Good. I think.",
-    "Copy. Keep count of which ones are shut.",
+    "Keep count of which ones are shut.",
   ],
   lights: [
-    "Copy. Power company shows no faults on that street.",
+    "Power company shows no faults on that street.",
     "Copy. Keep that flashlight close.",
     "Nobody else in there to flip a switch, officer.",
-    "Copy. If they go out, stay where you are.",
+    "If they go out, stay where you are.",
     "At least there's power. Keep moving.",
     "Copy. Somebody's home, then. Be careful.",
   ],
   radio: [
     "That's not us, officer.",
-    "Copy. Nothing's broadcasting on that band.",
+    "Nothing's broadcasting on that band.",
     "Copy. Don't listen to it.",
     "A voice. Copy. Did it know your name?",
     "If it starts answering you, turn it off and walk away.",
-    "Copy. Was it talking to you, or to someone else?",
+    "Was it talking to you, or to someone else?",
   ],
   walkie: [
     "That wasn't me, officer.",
     "Nobody else is on this channel.",
     "I didn't send anything. What did it say?",
-    "Copy. I've got nothing on this end. Not a click.",
+    "I've got nothing on this end. Not a click.",
     "Copy. If it says your name, don't answer.",
   ],
   throw: [
-    "Copy. Keep moving, don't stand in one place.",
+    "Keep moving. Don't stand in one place.",
     "Things don't move on their own, officer.",
-    "Copy. Was it thrown at you, or near you?",
+    "At you, or near you?",
     "Copy. Keep something solid at your back.",
     "It's getting your attention. Don't give it.",
-    "Copy. Put down anything you're carrying.",
+    "Put down anything you're carrying.",
   ],
   flashlight: [
     "That's a new flashlight, officer.",
     "Copy. If you can't see, don't move.",
-    "Copy. Find a light switch, just in case.",
-    "Copy. Same thing happened to the last unit.",
+    "Find a light switch, just in case.",
+    "Same thing happened to the last unit.",
     "That means it's close. Somebody wrote that in the file.",
     "Copy. Count to ten. It comes back, they say.",
   ],
   window: [
     "That house was locked up, officer.",
     "Copy. Shut it, and stay away from the glass.",
-    "Copy. Nothing should be able to open those.",
+    "Nothing should be able to open those.",
     "Windows. Copy. Was anything outside?",
-    "Copy. Did it get colder in there?",
-    "Copy. Don't lean out to look.",
+    "Did it get colder in there?",
+    "Don't lean out to look.",
   ],
   curtain: [
     "Copy. Don't look behind it.",
     "Curtains. Copy.",
-    "Copy. Leave it alone.",
-    "Copy. Is the window behind it shut?",
+    "Leave it alone.",
+    "Is the window behind it shut?",
     "Someone looking out, or looking in?",
     "Copy. Pull them all open, if it helps.",
   ],
-  flare: ["Brighter? Not just out? ...Copy.", "Copy. Was the glass hot?", "That's not how a bulb goes, officer."],
-  drip: ["Copy. There's nothing in those pipes to drip.", "Copy. Dripping on what?", "Copy. Check your boots aren't wet."],
+  flare: ["Brighter? Not just out? ...Copy.", "Was the glass hot?", "That's not how a bulb goes, officer."],
+  drip: ["There's nothing in those pipes to drip.", "Copy. Dripping on what?", "Check your boots aren't wet."],
   "shut in": ["Bolted? Which side was the bolt on?", "Copy. Don't fight the door. Wait.", "Was it in there with you? ...Don't answer that."],
-  beckon: ["Copy. Did you look?", "It wants your attention. I'd think about whether to give it.", "Copy. Then it knows exactly where you are."],
-  fall: ["I'm not showing anyone else in there to fall.", "Copy. One person, or two?", "Copy. Did anybody get up?"],
+  beckon: ["Did you look?", "It wants your attention. I'd think about whether to give it.", "Copy. Then it knows exactly where you are."],
+  fall: ["I'm not showing anyone else in there to fall.", "One person, or two?", "Copy. Did anybody get up?"],
   echo: ["Copy. Then it's keeping up with you.", "How many more? One? ...Copy.", "Walk, and stop, and tell me if it does it again. No. Don't."],
   hold: ["In the walls. And it goes when yours goes? ...Come out of there. Slowly.", "I've been hearing it on your mic. I thought it was you. Listen to it. If it goes wrong, it's in the room.", "Whose does it sound like? ...Then you'll know when it isn't."],
-  latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Copy. Give it a moment. Step back from it, maybe."],
+  latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Give it a moment. Step back from it, maybe."],
   phone: ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
-  scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Copy. Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
-  attic: ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop? Copy.", "Nobody's been up there since they built it. Copy."],
-  rock: ["Copy. Don't sit in it.", "Copy. Is there anybody sitting in it? ...Don't answer that.", "Leave it. Let it stop by itself."],
-  ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Copy. Don't go because you're called."],
-  rummage: ["Copy. Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
-  ransack: ["Everything? ...And you heard nothing. Copy.", "Copy. Don't go putting it all back.", "How long were you out of there? ...Copy."],
+  scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
+  attic: ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since they built it."],
+  rock: ["Don't sit in it.", "Is it still going? ...Don't put a hand on it to stop it.", "Leave it. Let it stop by itself."],
+  ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."],
+  rummage: ["Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
+  ransack: ["Everything? ...And you heard nothing. Copy.", "Don't go putting it all back.", "How long were you out of there? ...Copy."],
   water: ["Water's been off at the street for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."],
-  play: ["Copy. Was it a tune? ...Good.", "Nobody's tuned that since it went in. Copy.", "Copy. Don't sit down at it."],
-  crack: ["Copy. Shut it and put something against it.", "How wide? ...Wide enough. Copy.", "Copy. Don't put your eye to it."],
-  gape: ["Copy. Is there anyone in the doorway?", "It's being polite, then. Let it go first.", "Copy. Wait till it stops before you go near."],
-  creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "Copy. How far is it open? ...Keep an eye on that."],
-  whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Copy. Was it talking to you?"],
-  scratch: ["Copy. From which side?", "They've had pest control out there. Twice.", "Copy. Keep away from that wall."],
-  sway: ["Copy. Are the windows shut?", "Copy. Don't watch the light. Watch what it isn't lighting.", "Something's walking about, then. Or hanging on it. Sorry. Copy."],
+  play: ["Was it a tune? ...Good.", "Nobody's tuned that since it went in. Copy.", "Copy. Don't sit down at it."],
+  crack: ["Copy. Shut it and put something against it.", "How wide? ...Wide enough.", "Copy. Don't put your eye to it."],
+  gape: ["Anyone in the doorway?", "It's being polite, then. Let it go first.", "Copy. Wait till it stops before you go near."],
+  creep: ["Copy. Don't look through the gap.", "Shut it again. Then tell me if it stays.", "How far open? ...Keep an eye on that."],
+  whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Was it talking to you?"],
+  scratch: ["From which side?", "They've had pest control out there. Twice.", "Copy. Keep away from that wall."],
+  sway: ["Are the windows shut?", "Copy. Don't watch the light. Watch what it isn't lighting.", "Something's walking about, then. Or hanging on it. Sorry. Copy."],
   figure: [
     "Say again? That house is supposed to be empty.",
     "Copy. Don't go near it.",
     "...Copy. What did it look like? Actually, don't tell me.",
-    "Copy. If you want out, the door's your call.",
+    "If you want out, the door's your call.",
     "Nobody here is going to laugh at you. Keep your distance.",
     "Copy. Don't turn your back on where it was.",
   ],
   glimpse: [
     "Copy. Did it know you saw it?",
     "Only part of it? Give corners some room, then.",
-    "Copy. If it's hiding, let it hide.",
+    "If it's hiding, let it hide.",
     "That's how it starts, going by these.",
   ],
   shadow: [
     "Copy. Is there anyone in the room with you?",
     "Check where the light's coming from. Then don't think about it.",
-    "Copy. Keep your own shadow in front of you.",
+    "Keep your own shadow in front of you.",
     "Somebody else said that. Same wall, I'd bet.",
   ],
   exit: [
     "Stay calm. Wait, then try it again.",
     "Copy. Don't stop trying that door.",
-    "Copy. Give it a few seconds. Don't turn your back.",
+    "Give it a few seconds. Don't turn your back.",
     "It opened fine for you on the way in. Try again.",
     "The last unit waited it out. You can too.",
   ],
@@ -463,7 +484,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   sob: ["There's a page of these. Neighbors, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."],
   snap: ["There's a roll of film in evidence. Nobody's ever owned up to taking it.", "One of ours took a camera in. All the pictures were of one of ours."],
   search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
-  lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. That's all it says here."],
+  lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. It doesn't say whose."],
   call: ["The last officer we sent there denied half their own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
   knock: ["One caller kept asking who was knocking.", "There's a list here of times. All of them say: knocked again."],
@@ -479,7 +500,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   pane: ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who lives there."],
   lurk: ["They cleared the furniture out of there once. Said there was nowhere left for it to be.", "One caller kept moving the sofa away from the wall. To check."],
   guise: ["One caller counted the coats in the hall. Every time they went past.", "They pulled the sheets off everything in there. Had to be sure, it says."],
-  behind: ["Last one who went to shut a window in there had to draw the curtain first. Wouldn't say what was behind it.", "There's a line here. Leave the curtains open, so you know."],
+  behind: ["Last one who went to shut a window in there had to draw the curtain first. Wouldn't say what was behind it.", "One caller kept every curtain in the place open. So they'd know, they said."],
   pass: ["Callers kept seeing someone go by the window. There's nothing on that side to walk to.", "One tenant stopped shutting the windows. Didn't like what went past."],
   loom: ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
   afar: ["Caller kept seeing somebody at the other end of the house. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."],
@@ -531,7 +552,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
 /** What it's after, as somebody who lived with it found out. */
 const WANT_CLUES: Record<Happening, string[]> = {
   fire: ["One tenant lived in there in the dark. Said it was quieter that way.", "Somebody took out every bulb in the house. Complaints stopped for a month."],
-  drowned: ["One tenant slept with the windows up, all winter. Only one who lasted.", "There's a line here. If it gets bad, let some air in."],
+  drowned: ["One tenant slept with the windows up, all winter. Only one who lasted.", "Somebody's written in the margin: if it gets bad, open a window."],
   "shut away": ["One caller said it only let up when they shut themselves in a room.", "A note here says: shut the door. With you on the inside."],
   vanished: ["Somebody wrote: it's worse if you don't look.", "One kid said it stops if you turn around. So they turned around."],
   killed: ["One tenant wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."],
@@ -540,9 +561,9 @@ const WANT_CLUES: Record<Happening, string[]> = {
 
 /** What it goes by when it's looking for somebody. */
 const SENSE_CLUES: Record<Sense, string[]> = {
-  light: ["One tenant lit the place up like a church. It found them every time. Then the bulb went, and it walked right past.", "There's a line here. If it comes looking, put your light out."],
-  sound: ["Somebody here hid with every light on. Says it came in, and stood there, and left. They hadn't moved a finger.", "There's a line here. If it comes looking, don't take a step."],
-  heart: ["One caller said it walked past her husband, with the light on, and came straight to her. She was the one who was frightened.", "There's a line here. If it comes looking, don't be afraid. Underlined. As if you could help it."],
+  light: ["One tenant lit the place up like a church. It found them every time. Then the bulb went, and it walked right past.", "Somebody wrote this inside the cover. When it comes looking, put your light out."],
+  sound: ["Somebody here hid with every light on. Says it came in, and stood there, and left. They hadn't moved a finger.", "A tenant wrote: when it's looking for you, don't take a step. Not one."],
+  heart: ["One caller said it walked past her husband, with the light on, and came straight to her. She was the one who was frightened.", "One note just says: when it comes, don't be afraid. As if you could help it."],
 };
 
 /** About the house and not who's in it. It doesn't add up, and nobody says why. */
@@ -570,8 +591,8 @@ const WARNINGS: Record<Warning, string[]> = {
   knock: ["If something knocks in there, don't knock back.", "There's a knocking complaint. They opened up the walls. Nothing.", "Caller said the walls answer, in there."],
   door: ["Watch that door. Two people mentioned it.", "Keep something between you and the door in there.", "One report just says: the door, the door, the door."],
   lights: ["Don't trust the light in there. That's a quote.", "The lamp in there's been replaced five times.", "Caller said the light gives you away in there."],
-  radio: ["Keep your hands off the radio. That's all it says.", "If the radio comes on in there, don't answer it.", "Someone left a radio running in there. Nobody plugged it in."],
-  throw: ["Watch the shelves in there. Someone got hit.", "Don't leave anything loose in there. That's all I've got.", "Caller said things don't stay where you put them."],
+  radio: ["Keep your hands off the radio in there. No reason given.", "If the radio comes on in there, don't answer it.", "Someone left a radio running in there. Nobody plugged it in."],
+  throw: ["Watch the shelves in there. Someone got hit.", "Don't leave anything loose in there. It gets thrown.", "Caller said things don't stay where you put them."],
   flashlight: ["Last unit lost their light in there.", "Check your batteries before you stay in there.", "Somebody wrote: it goes dark in there. Not the room. You."],
   window: ["Keep those windows shut in there.", "Caller said the windows in there let something in.", "Stand clear of the glass in there. It's underlined."],
   creep: ["Shut the door in there and watch it. Somebody wrote that.", "Doors don't stay shut in there. They go slowly, it says.", "Count how far that door's open when you go in."],
@@ -829,8 +850,8 @@ export class Dispatch {
   /** How it can be ended, once there's something to end. */
   canEnd() {
     return vary("can end", [
-      "Listen. It stops when it's let go. Take something of theirs to the room it happened in, and ask me. If it can't let go of what happened, I read it out. If it doesn't know it's dead, I tell it. If it's waiting on its thing, put it back. If it did it and won't own it, I charge it. Two of them in that file. Get the right one.",
-      "There's a way. Find what's keeping it. Can't let go, it needs it read out. Doesn't know it's dead, it needs telling. Waiting on its thing, put it back. Did it and won't own it, I charge it. Either way, something of theirs, in the room it happened in, and you ask me there.",
+      "Listen. There's a way to stop it. Something of theirs, in the room it happened in, and you call me from there. What I do depends on what's keeping it. That's in your case file.",
+      "This can end. Take one of their things to where it happened, and ask me there. Work out why it's still here first. Your case file has what each one needs.",
     ]);
   }
 
@@ -885,7 +906,7 @@ export class Dispatch {
     this.reports.push(entry);
     if (times > 1 && Math.random() < REMEMBER_CHANCE) {
       const what = NAMES[kind] ?? "that";
-      return times === 2 ? vary("told twice", TOLD_TWICE(what)) : vary("told often", TOLD_OFTEN(what, TIMES[times] ?? "more times than I'd like"));
+      return times === 2 ? vary("told twice", TOLD_TWICE(what)) : vary("told often", TOLD_OFTEN(what, TIMES[times]));
     }
     if (times === 1 && connection && Math.random() < CONNECT_CHANCE) {
       this.connected.add(connection.line);
@@ -1261,10 +1282,12 @@ export class Dispatch {
     const asked = clock.time;
     const elsewhere = rooms.filter((r) => r !== player.room);
 
-    const options: Order[] = [];
+    // Only the one that's given is worded, so the others' wordings aren't used up unsaid.
+    const options: (Omit<Order, "line"> & { key: string; lines: string[] })[] = [];
     const least = elsewhere.sort((a, b) => (this.visited.get(a) ?? 0) - (this.visited.get(b) ?? 0))[0];
     options.push({
-      line: vary("order check", [`When you can, check the ${least.name}.`, `Have you been through the ${least.name} yet? Take a look.`, `Do me a walk-through of the ${least.name}.`]),
+      key: "order check",
+      lines: [`When you can, check the ${least.name}.`, `Have you been through the ${least.name} yet? Take a look.`, `Do me a walk-through of the ${least.name}.`],
       report: `Checked the ${least.name}`,
       check: this.spend(least, 4),
     });
@@ -1273,7 +1296,8 @@ export class Dispatch {
     if (dark.length > 0) {
       const room = pick(dark);
       options.push({
-        line: vary("order light", [`See if you can get a light on in the ${room.name}.`, `I'd feel better with a light on in the ${room.name}.`]),
+        key: "order light",
+        lines: [`See if you can get a light on in the ${room.name}.`, `I'd feel better with a light on in the ${room.name}.`],
         report: `Light's on in the ${room.name}`,
         check: () => room.lit && switches.some((s) => s.room === room && player.hasUsed(s, asked)),
       });
@@ -1283,16 +1307,18 @@ export class Dispatch {
       const door = pick(open);
       const { name } = door.spec;
       options.push({
-        line: vary("order door", [`Do me a favor and shut the ${name}.`, `Don't leave the ${name} open.`]),
+        key: "order door",
+        lines: [`Do me a favor and shut the ${name}.`, `Don't leave the ${name} open.`],
         report: `Shut the ${name}`,
         check: () => !door.isOpen && !door.isMoving && player.hasUsed(door, asked),
       });
     }
-    const ajar = this.world.windows.filter((w) => w.isOpen).map((w) => w.spec.room);
+    const ajar = windows.filter((w) => w.isOpen).map((w) => w.spec.room);
     if (ajar.length > 0) {
       const room = pick(ajar);
       options.push({
-        line: vary("order window", [`Shut that ${room.name} window if you pass it.`, `Get the ${room.name} window closed, would you?`]),
+        key: "order window",
+        lines: [`Shut that ${room.name} window if you pass it.`, `Get the ${room.name} window closed, would you?`],
         report: `Shut the ${room.name} window`,
         check: () => {
           const here = windows.filter((w) => w.spec.room === room);
@@ -1303,12 +1329,14 @@ export class Dispatch {
     if (this.reports.length >= 2) {
       const room = pick(elsewhere);
       options.push({
-        line: vary("order wait", [`If you're up to it, wait in the ${room.name} for twenty seconds. Just listen.`, `Try something for me. Twenty seconds in the ${room.name}. Don't do anything.`]),
+        key: "order wait",
+        lines: [`If you're up to it, wait in the ${room.name} for twenty seconds. Just listen.`, `Try something for me. Twenty seconds in the ${room.name}. Don't do anything.`],
         report: `Waited in the ${room.name}`,
         check: this.spend(room, 20),
       });
     }
-    return pick(options);
+    const { key, lines, ...order } = pick(options);
+    return { ...order, line: vary(key, lines) };
   }
 
   /** True after the player has spent this long in the room in one go. */
