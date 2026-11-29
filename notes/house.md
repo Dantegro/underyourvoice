@@ -31,6 +31,8 @@ Nine or ten rooms most visits, now and then eleven or twelve. Twelve every time 
 - **In the file** there's one more entry about the house. About the same house every visit, whatever happened in it.
 - Furniture is meant to be mistaken for people, or to have been left by them: the forms, the sheets, the chairs facing the wall, the doll at the head of the table.
 
+- **The yard changes with the house** (`rollYard` in `yard.ts`, 2026-11-29): the graves and the well each take one of three plots (east, west, back east), the graves' rail always open toward the house. The dead tree with the swing stands either in front of the study's west window or the living room's front window, both between the moon and the glass, so its branches are in the moonlight indoors either way. The scarecrow is out front on either side or behind the house. The paint is one of six faded colours with trim to match: nothing bright, which reads as plastic under the flashlight. A red went pink under the blue moon and was dulled to a brown-red.
+
 Where: `src/house.ts`, `src/furnish.ts`, `src/fittings.ts`, `src/exterior.ts`.
 
 ## What happened in the house

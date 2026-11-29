@@ -166,6 +166,7 @@ wind:w.ih1.n.d window:w.ih1.n.d.ow winter:w.ih1.n.t.er wire:w.ay1.er with:w.ih.d
 woman:w.uh1.m.ax.n won't:w.ow1.n.t wonder:w.ah1.n.d.er wood:w.uh1.d word:w.er1.d work:w.er1.k worry:w.er1.iy worse:w.er1.s would:w.uh.d
 wouldn't:w.uh1.d.ax.n.t wound:w.uw1.n.d wreck:r.eh1.k write:r.ay1.t writing:r.ay1.t.ih.ng written:r.ih1.t.ax.n wrong:r.ao1.ng wrote:r.ow1.t
 year:y.iy1.r yes:y.eh1.s yet:y.eh1.t you:y.uw you'd:y.uw.d you'll:y.uw.l you're:y.er you've:y.uw.v your:y.er yours:y.uh1.r.z
+engage:ih.n.g.ey1.j entry:eh1.n.t.r.iy prior:p.r.ay1.er received:r.ih.s.iy1.v.d sarge:s.aa1.r.j subject:s.ah1.b.j.eh.k.t supervisor:s.uw1.p.er.v.ay.z.er treat:t.r.iy1.t unknown:ah.n.n.ow1.n update:ah1.p.d.ey.t
 `;
 
 const LEXICON = new Map(

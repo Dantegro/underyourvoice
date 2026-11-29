@@ -5,7 +5,7 @@ import type { Floor, Material } from "./samples";
 import { aim, Score } from "./score";
 import type { MadeSound, SoundOrder } from "./soundMaker";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
-import { speak, SPOKEN_RATE, takes, utter, type Throat, type Utterance } from "./speech";
+import { slipsFor, speak, SPOKEN_RATE, takes, utter, type Slips, type Throat, type Utterance } from "./speech";
 
 /**
  * Seconds a sound at a place is tracked for at least. What's played there says how much longer it lasts (`follow`), so
@@ -32,10 +32,24 @@ const MADE_UP = 1.217;
 const LINGERS = 0.3;
 /** A small speaker pushed hard: as it was below, flattening above. */
 const DRIVEN = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(2 * (i / 512 - 1)) / 2);
-/** About 2.4 dB over what matched the plain filter it had before: through it, everything on the radio sat under the house. */
-const WALKIE_LEVEL = 0.62;
+/** About 3.5 dB over what matched the plain filter it had before: through it, everything on the radio sat under the house. */
+const WALKIE_LEVEL = 0.7;
+/** After the receiver's gain control, so that what it doesn't hold down (beeps, clicks, static between words) comes up. */
+/** The radio up in the hand, and at the belt: further round, muffled by the body, and quieter. */
+const HELD = { pan: 0.18, top: 9000, level: 1, chest: 0 };
+/** Down at the belt or on the chest: the body takes the top off and makes it boxy, and it's about 4.5 dB quieter. */
+const WORN = { pan: 0.35, top: 1600, level: 0.6, chest: 4 };
+/** Seconds to get most of the way, about as long as raising or lowering it takes. */
+const RAISES = 0.22;
+/** How much of the room the radio is heard in, against a footstep's share. */
+const RADIO_ECHO = 1.1;
+const AGC_MAKEUP = 0.43;
+/** A transmitter's limiter: as it was up to the loudest of a voice, held there beyond. */
+const LIMITED = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(1.8 * (i / 512 - 1)) / 1.8);
 /** Dispatch, a little over the 0.8 of the tapes and the ghost on the line: at 0.6 they hardly cleared the house at night. */
-const DISPATCH_VOLUME = 0.85;
+const DISPATCH_VOLUME = 2.2;
+/** The ghost as dispatch, which goes through no limiter: at `DISPATCH_VOLUME` it was far louder than dispatch, and clipped. */
+const IMPOSTOR_VOLUME = 0.85;
 /** Lower than this, something knocked is on the floor, or near enough, and the floor is heard too. */
 const LANDS_BELOW = 0.25;
 /** Output gain at full volume. */
@@ -58,12 +72,10 @@ const WET_FADES = 0.3;
 const THROATS = {
   whisper: { size: 1, pitch: 90, voiced: 0, uneven: 0.12, slow: 1.45 },
   under: { size: 0.94, pitch: 80, voiced: 0, uneven: 0.3, slow: 1.7 },
-  /** The player's own, copied. */
-  copied: { size: 1, pitch: 104, voiced: 0.5, uneven: 0, rough: 0.12 },
-  /** The player's, on a tape, and dispatch's. */
-  officer: { size: 0.98, pitch: 106, voiced: 0.6, uneven: 0.5, rough: 0.18, fillers: 0.12 },
-  /** At the desk all night: more voice than breath, a little hoarse, and an "uh" now and then. */
-  dispatch: { size: 0.97, pitch: 114, voiced: 0.8, uneven: 0.4, rough: 0.12, fillers: 0.3 },
+  /** The player's, on a tape: three and a half semitones under dispatch, breathier and rougher, so the two are never mixed up. A shorter or longer mouth told them apart more but was harder to make out. */
+  officer: { size: 1, pitch: 100, voiced: 0.66, uneven: 0.5, rough: 0.18, fillers: 0.12 },
+  /** At the desk all night: higher and clearer, more voice than breath, an "uh" now and then. */
+  dispatch: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.4, rough: 0.1, fillers: 0.3 },
   /** Over the air. */
   line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
   radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
@@ -75,6 +87,14 @@ const THROATS = {
   child: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0.85 },
   asChild: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0 },
 } satisfies Record<string, Throat>;
+/**
+ * The ghost in the player's voice: close, with some of their unevenness, but never all of it, and something always
+ * wrong (`slipsFor`). `tell` 0..1 is how much: mostly slight, now and then plain.
+ */
+function mimicked(tell = Math.min(1, rand01(0.15, 0.55) + (Math.random() < 0.25 ? rand01(0.25, 0.5) : 0))): Throat {
+  return { ...THROATS.officer, uneven: rand01(0.12, 0.3), rough: 0.24, fillers: 0.05, slips: slipsFor(tell) };
+}
+const rand01 = (min: number, max: number) => min + Math.random() * (max - min);
 /** Heard, if they're heard at all, as words. None of them says anything about whose house it was. */
 const WHISPERED = ["come here", "don't turn around", "I can hear your heart", "stay with me", "over here", "behind you", "you came back", "don't leave", "say it again", "let me in", "I know you're there", "put out the light", "who is that with you", "not yet", "I'm right here", "listen", "you said you would stay", "it isn't locked", "that isn't your voice", "so warm"];
 const MUMBLED = ["and in the early hours, rain, and after that nothing at all", "if you are listening, stay where you are and do not answer", "she was last seen going in, and she was last seen coming out", "and now the names again, and now the names again", "this is a message for the officer, this is a message", "it is the same time as it was"];
@@ -126,6 +146,8 @@ export class GameAudio {
   /** Small-speaker tone for the walkie-talkie, which the player carries, so it has no direction. */
   private walkie!: BiquadFilterNode;
   private walkieLevel!: GainNode;
+  /** Where the walkie-talkie is: in the hand in front of them, or down at the belt, and the room it fills (`holdWalkie`). */
+  private walkieOut: { pan: StereoPannerNode; body: BiquadFilterNode; chest: BiquadFilterNode; level: GainNode; wet: GainNode; echo: Space | null; held: boolean } | null = null;
   /** How a sound made at a point reaches the player. */
   tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
   /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. Returns how to end one early. */
@@ -238,9 +260,85 @@ export class GameAudio {
     const top = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 3100, Q: 0.8 });
     const steeper = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 3600, Q: 0.6 });
     const cone = new BiquadFilterNode(this.ctx, { type: "peaking", frequency: 1800, Q: 1.1, gain: 4 });
+    // The receiver's own gain control, shared by everything that comes in: a voice pulls the static down under it, and
+    // between words it swells back. That's what makes the two one sound and not a voice with static laid over it.
+    // Gentle and not too quick, or it pulls down the soft syllables after a loud one and the ends of words go.
+    const agc = new DynamicsCompressorNode(this.ctx, { threshold: -27, knee: 10, ratio: 2.2, attack: 0.012, release: 0.3 });
+    const makeUp = new GainNode(this.ctx, { gain: AGC_MAKEUP });
     const driven = new WaveShaperNode(this.ctx, { curve: DRIVEN, oversample: "2x" });
     this.walkieLevel = new GainNode(this.ctx, { gain: WALKIE_LEVEL });
-    this.walkie.connect(top).connect(steeper).connect(cone).connect(driven).connect(this.walkieLevel).connect(this.master);
+    this.walkie.connect(top).connect(steeper).connect(cone).connect(agc).connect(makeUp).connect(driven).connect(this.walkieLevel).connect(this.radioHand().pan);
+  }
+
+  /**
+   * A small speaker in the hand, not a voice in the head: a little to the right, and heard in the room they're in as well as
+   * straight from it. Made once; what comes out of the radio is joined to it each time it's opened.
+   */
+  private radioHand() {
+    if (this.walkieOut) return this.walkieOut;
+    const pan = new StereoPannerNode(this.ctx, { pan: HELD.pan });
+    const body = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: HELD.top, Q: 0.7 });
+    const chest = new BiquadFilterNode(this.ctx, { type: "peaking", frequency: 480, Q: 0.9, gain: HELD.chest });
+    const level = new GainNode(this.ctx, { gain: HELD.level });
+    const wet = new GainNode(this.ctx, { gain: 0 });
+    pan.connect(body).connect(chest).connect(level).connect(this.master);
+    chest.connect(wet);
+    this.walkieOut = { pan, body, chest, level, wet, echo: null, held: true };
+    return this.walkieOut;
+  }
+
+  /** Each frame: whether it's up in their hand, and which room answers it. Only changes are set. */
+  holdWalkie(held: boolean) {
+    const out = this.radioHand();
+    const t = this.ctx.currentTime;
+    if (held !== out.held) {
+      out.held = held;
+      const at = held ? HELD : WORN;
+      out.pan.pan.setTargetAtTime(at.pan, t, RAISES);
+      out.body.frequency.setTargetAtTime(at.top, t, RAISES);
+      out.chest.gain.setTargetAtTime(at.chest, t, RAISES);
+      out.level.gain.setTargetAtTime(at.level, t, RAISES);
+    }
+    if (this.earSpace !== out.echo) {
+      out.wet.disconnect();
+      out.echo = this.earSpace;
+      if (out.echo) out.wet.connect(this.spaces[out.echo]);
+      out.wet.gain.setTargetAtTime(out.echo ? RADIO_ECHO * ECHOES[out.echo].wet : 0, t, 0.1);
+    }
+  }
+
+  /**
+   * Somebody's radio sending: a hand mic close to the mouth, its limiter holding the voice to the channel, the hum and room
+   * of where they are, and on the way here, as much of the static as gets into the signal itself, roughening the voice and
+   * dropping out with the interference. Returns where to say into, and when to stop it.
+   */
+  private transmitter(interference: number, room = 1, out: AudioNode = this.walkie) {
+    const t = this.ctx.currentTime;
+    const input = new GainNode(this.ctx);
+    const mic = new BiquadFilterNode(this.ctx, { type: "peaking", frequency: 2400, Q: 0.9, gain: 3 });
+    const bassCut = new BiquadFilterNode(this.ctx, { type: "highpass", frequency: 260, Q: 0.6 });
+    const limiter = new WaveShaperNode(this.ctx, { curve: LIMITED, oversample: "2x" });
+    const signal = new GainNode(this.ctx);
+    input.connect(bassCut).connect(mic).connect(limiter).connect(signal).connect(out);
+    // Static in the signal: the voice's strength flutters with it, more the weaker it is.
+    const flutter = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+    flutter.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1100 })).connect(new GainNode(this.ctx, { gain: 0.1 + 0.4 * interference })).connect(signal.gain);
+    // The mains hum of the desk's set, and the room around the mic.
+    const hum = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: 60 });
+    hum.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 700 })).connect(new GainNode(this.ctx, { gain: 0.006 * room })).connect(limiter);
+    const air = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+    air.connect(new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 650, Q: 0.6 })).connect(new GainNode(this.ctx, { gain: 0.012 * room })).connect(limiter);
+    for (const source of [flutter, hum, air]) source.start(t, source instanceof AudioBufferSourceNode ? Math.random() * 2 : 0);
+    return {
+      input,
+      /** Seconds from now. Interference, it drops out now and then meanwhile. */
+      stopAfter: (seconds: number) => {
+        for (let s = 0.1; s < seconds && interference > 0.15; s += 0.08 + 0.25 * Math.random()) {
+          if (Math.random() < 0.35 * interference) signal.gain.setTargetAtTime(0.1, t + s, 0.01).setTargetAtTime(1, t + s + 0.04 + 0.08 * Math.random(), 0.02);
+        }
+        for (const source of [flutter, hum, air]) source.stop(t + seconds + 0.3);
+      },
+    };
   }
 
   /** Whatever's coming out of the walkie-talkie stops. */
@@ -472,7 +570,8 @@ export class GameAudio {
   /** A shutter, and the print being pushed out. */
   shutter(at: Vector3) {
     const out = this.at(at, 1.7);
-    this.play("button", out, { strength: 1.8, pitch: 1.25 });
+    // The shutter's clack, about 4 dB under where it peaked nearly as high as a slammed door.
+    this.play("button", out, { strength: 1.1, pitch: 1.25 });
     const t = this.ctx.currentTime;
     const motor = new OscillatorNode(this.ctx, { type: "sawtooth", frequency: 92 });
     const level = new GainNode(this.ctx, { gain: 0 });
@@ -511,7 +610,7 @@ export class GameAudio {
 
   /** Somebody small saying something, hardly out loud. The same voice whoever it is: only somebody alive says it unevenly. */
   smallVoice(at: Vector3, duration: number, line: string, isLiving: boolean) {
-    return this.sayAt(at, line, isLiving ? THROATS.child : THROATS.asChild, 0.4, duration);
+    return this.sayAt(at, line, isLiving ? THROATS.child : THROATS.asChild, 1.2, duration);
   }
 
   /** Said at a place, and can be stopped there. `tone` is what it goes through on the way, first to last. */
@@ -598,12 +697,12 @@ export class GameAudio {
 
   /** The ghost, in the player's voice, in another room or in this one. */
   mutter(at: Vector3, duration: number, line: string) {
-    return this.sayAt(at, line, THROATS.copied, 0.62, duration);
+    return this.sayAt(at, line, mimicked(), 0.62, duration);
   }
 
   /** The player's voice out of a telephone receiver, where it lies. */
   phoneVoice(at: Vector3, duration: number, line: string) {
-    return this.sayAt(at, line, THROATS.line, 0.85, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
+    return this.sayAt(at, line, { ...mimicked(), rough: 0.4 }, 0.85, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
   }
 
   /**
@@ -657,7 +756,8 @@ export class GameAudio {
   telephone(at: Vector3) {
     const out = this.at(at, 4);
     const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 2300, Q: 0.7 });
-    const level = new GainNode(this.ctx);
+    // A fifth louder than it was, and heard that much further off (`sound` on "phone").
+    const level = new GainNode(this.ctx, { gain: 1.2 });
     tone.connect(level).connect(out);
     for (const from of [0, 0.75]) for (let i = 0; i < 9; i++) this.play("servantBell", tone, { strength: 0.34 + 0.1 * (i % 2), pitch: i % 2 ? 1.42 : 1.5, wait: from + i * 0.05 });
     return () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
@@ -802,7 +902,8 @@ export class GameAudio {
 
   /** The other end letting go: the rush as their carrier drops, and the squelch shutting. */
   carrierDrop(strength = 1) {
-    this.play("squelchTail", this.walkie, { strength });
+    // A moment late: a voice made in a worker can start late, and the rush landed on its last syllable.
+    this.play("squelchTail", this.walkie, { strength, wait: 0.2 });
   }
 
   /**
@@ -816,8 +917,10 @@ export class GameAudio {
     level.connect(this.walkie);
     this.play("key", level, { strength: 0.7 });
     const throat = [THROATS.unit0, THROATS.unit1, THROATS.unit2, THROATS.unit3][unit % 4];
-    const seconds = lost ? 0.06 * line.length : this.say(level, line, throat, 0.8, undefined, 0.1);
     const breaking = Math.max(interference, 0.25 + 0.5 * faint);
+    const sent = this.transmitter(breaking, 0.7, level);
+    const seconds = lost ? 0.06 * line.length : this.say(sent.input, line, throat, 0.8, undefined, 0.1);
+    sent.stopAfter(seconds + 0.1);
     const { hiss, level: noise } = this.lineStatic(level);
     for (let s = 0.05; s < seconds; s += 0.1 + Math.random() * 0.2) noise.setTargetAtTime(staticLevel(breaking), t + s, 0.04);
     noise.setTargetAtTime(0, t + seconds + 0.1, 0.02);
@@ -833,7 +936,9 @@ export class GameAudio {
     const level = new GainNode(this.ctx);
     level.connect(this.walkie);
     this.play("key", level);
-    const seconds = this.say(level, line, { ...THROATS.dispatch, uneven: 0.4 }, DISPATCH_VOLUME, undefined, 0.08);
+    const sent = this.transmitter(0, 1, level);
+    const seconds = this.say(sent.input, line, { ...THROATS.dispatch, uneven: 0.4 }, DISPATCH_VOLUME, undefined, 0.08);
+    sent.stopAfter(seconds + 0.1);
     const { hiss, level: noise } = this.lineStatic(level);
     for (let s = 0.05; s < seconds; s += 0.1 + Math.random() * 0.2) noise.setTargetAtTime(0.4 * staticLevel(0), t + s, 0.04);
     noise.setTargetAtTime(0, t + seconds + 0.08, 0.02);
@@ -847,10 +952,10 @@ export class GameAudio {
    * With `carrier` there's a signal under it, and FM keeps the static down as long as nothing gets in the way.
    * Returns how to cut it short.
    */
-  dispatchNoise(duration: number, interference: number, carrier = false) {
+  dispatchNoise(duration: number, interference: number, carrier = false, volume = 1) {
     const t = this.ctx.currentTime;
     const { hiss, level } = this.lineStatic();
-    const quiets = carrier ? 0.5 + 0.5 * interference : 1;
+    const quiets = (carrier ? 0.6 + 0.4 * interference : 1) * volume;
     for (let s = 0; s < duration - 0.15; s += 0.1 + Math.random() * 0.2) {
       level.setTargetAtTime(staticLevel(interference) * quiets, t + s, 0.04);
     }
@@ -911,25 +1016,31 @@ export class GameAudio {
   hearsDispatch = true;
 
   /** Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them. */
-  dispatchVoice(line: string, duration: number, uneven: number): Spoken | null {
+  dispatchVoice(line: string, duration: number, uneven: number, interference = 0): Spoken | null {
     if (!this.hearsDispatch) return null;
-    return this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, DISPATCH_VOLUME, duration);
+    // What the ghost does as dispatch isn't sent from anywhere: no desk, no mic, nothing in the signal.
+    if (uneven === 0) return this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, IMPOSTOR_VOLUME, duration);
+    const sent = this.transmitter(interference);
+    const spoken = this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, DISPATCH_VOLUME, duration, sent.input);
+    sent.stopAfter(spoken.seconds + 0.2);
+    return spoken;
   }
 
-  /** A line on a tape, in the player's voice. `uneven` is 0 if it isn't. */
-  tapeVoice(line: string, duration: number, uneven: number): Spoken {
-    return this.sayUntilCut(line, { ...THROATS.officer, uneven }, 0.8, duration);
+  /** A line on a tape in the player's voice: theirs, how unevenly they said it, or with `slips` the ghost's copy of it. */
+  tapeVoice(line: string, duration: number, uneven: number, slips?: Slips): Spoken {
+    return this.sayUntilCut(line, slips ? { ...mimicked(), slips } : { ...THROATS.officer, uneven }, 0.8, duration);
   }
 
-  /** The ghost's speech over the walkie-talkie. Anything, if it isn't to be made out. */
-  lineVoice(duration: number, line = this.whispered()): Spoken {
-    return this.sayUntilCut(line, THROATS.line, 0.85, duration);
+  /** The ghost's speech over the walkie-talkie: anything, if it isn't to be made out, or `line` in the player's voice, with `slips` if it's to give itself away as it did before. */
+  lineVoice(duration: number, line?: string, slips?: Slips): Spoken {
+    const copied = () => ({ ...mimicked(), rough: 0.4, ...(slips && { slips }) });
+    return this.sayUntilCut(line ?? this.whispered(), line ? copied() : THROATS.line, 0.85, duration);
   }
 
   /** It may take longer than it's given: a mouth only goes so fast. */
-  private sayUntilCut(line: string, throat: Throat, volume: number, duration: number): Spoken {
+  private sayUntilCut(line: string, throat: Throat, volume: number, duration: number, into: AudioNode = this.walkie): Spoken {
     const level = new GainNode(this.ctx);
-    level.connect(this.walkie);
+    level.connect(into);
     const seconds = this.say(level, line, throat, volume, duration);
     return { seconds, cut: () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
   }
@@ -966,8 +1077,9 @@ export class GameAudio {
   /** A tongue, off the roof of a mouth. */
   tick(at: Vector3) {
     const out = this.at(at, 0.5);
-    this.burst(out, 0.018, 2600, 2.6, 0.001);
-    this.burst(out, 0.05, 900, 1.1, 0.002);
+    // A clock's tick, 7 dB down from where it peaked as high as a slammed door.
+    this.burst(out, 0.018, 2600, 1.15, 0.001);
+    this.burst(out, 0.05, 900, 0.5, 0.002);
   }
 
   knock(at: Vector3) {
@@ -1175,19 +1287,24 @@ export class GameAudio {
     };
   }
 
-  /** All of it at once, and then strings that take a while to let go. Never the same chord, and it goes up as often as down. */
+  /**
+   * All of it at once, and then strings that take a while to let go. Never the same chord, and it goes up as often as down.
+   * Never the same length either: everything after the hit is drawn out by `s`, mostly toward the short end, where it
+   * jolts and is gone rather than hanging about.
+   */
   sting(volume = 1) {
     if (!this.stings) return;
     const t = this.ctx.currentTime;
-    const lasts = 2.8;
+    const s = 0.65 + 0.25 * Math.random() ** 1.5;
+    const lasts = 2.8 * s;
     // Bows bitten into, and let up.
     // Bright for most of a second: let up at once, it read as a thud rather than a shriek.
     const pressed = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 9000, Q: 0.6 });
-    pressed.frequency.setTargetAtTime(3400, t + 0.6, 0.4);
+    pressed.frequency.setTargetAtTime(3400, t + 0.6 * s, 0.4 * s);
     const out = new GainNode(this.ctx, { gain: 0 });
     out.gain.setValueAtTime(0, t).linearRampToValueAtTime(volume, t + 0.006);
-    out.gain.setTargetAtTime(0.75 * volume, t + 0.1, 0.25);
-    out.gain.setTargetAtTime(0, t + 1.1, 0.45);
+    out.gain.setTargetAtTime(0.75 * volume, t + 0.1 * s, 0.25 * s);
+    out.gain.setTargetAtTime(0, t + 1.1 * s, 0.45 * s);
     pressed.connect(out).connect(this.master);
     out.connect(new GainNode(this.ctx, { gain: 0.6 })).connect(this.spaces.hall);
     const base = 208 + 50 * Math.random();
@@ -1199,7 +1316,7 @@ export class GameAudio {
       // Steady as it hits, and shaking after.
       const shakes = new OscillatorNode(this.ctx, { frequency: 9 + 5 * Math.random() });
       const shaking = new GainNode(this.ctx, { gain: 0 });
-      shaking.gain.setTargetAtTime(0.06, t + 0.2, 0.3);
+      shaking.gain.setTargetAtTime(0.06, t + 0.2 * s, 0.3 * s);
       shakes.connect(shaking).connect(bow.gain);
       bow.connect(new StereoPannerNode(this.ctx, { pan: (i / (cluster.length - 1) - 0.5) * 1.3 })).connect(pressed);
       for (const detune of [-11, 9]) {
@@ -1215,26 +1332,30 @@ export class GameAudio {
     // A semitone grinding near 1 kHz, above the chord and around its filter, where the ear is sharpest. Without it the
     // chord could land low and the hit was all body and no edge.
     const shriek = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 7000, Q: 0.5 });
-    shriek.connect(this.fade(0.16 * volume, 1.6, 0.004)).connect(out);
+    shriek.connect(this.fade(0.16 * volume, 1.6 * s, 0.004)).connect(out);
     const high = 940 + 120 * Math.random();
     for (const [i, frequency] of [high, high * 2 ** (1 / 12)].entries()) {
       const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency, detune: 6 * (Math.random() - 0.5) });
       osc.frequency.setValueAtTime(frequency, t).linearRampToValueAtTime(frequency * glide, t + lasts);
       osc.connect(new StereoPannerNode(this.ctx, { pan: i ? 0.35 : -0.35 })).connect(shriek);
       osc.start(t);
-      osc.stop(t + 1.7);
+      osc.stop(t + 1.7 * s);
     }
     // Dragged across the strings, either way.
     const scrape = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
     const [from, to] = Math.random() < 0.5 ? [1800 + 1500 * Math.random(), 700] : [900, 2600 + 900 * Math.random()];
     const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: from, Q: 2.5 });
-    tone.frequency.setValueAtTime(from, t).linearRampToValueAtTime(to, t + 0.7);
-    scrape.connect(tone).connect(this.fade(0.7 * volume, 0.9, 0.006)).connect(this.master);
+    tone.frequency.setValueAtTime(from, t).linearRampToValueAtTime(to, t + 0.7 * s);
+    scrape.connect(tone).connect(this.fade(0.7 * volume, 0.9 * s, 0.006)).connect(this.master);
     scrape.start(t, Math.random());
-    scrape.stop(t + 0.9);
-    this.play("strings", this.master, { strength: 0.5 * volume, wait: 0.1 });
+    scrape.stop(t + 0.9 * s);
+    // Made at full length, so let go of sooner, ending where the rest does.
+    const strings = new GainNode(this.ctx, { gain: 1 });
+    strings.gain.setValueAtTime(1, t + 0.1 + 1.9 * s).linearRampToValueAtTime(0, t + 0.1 + 2.8 * s);
+    strings.connect(this.master);
+    this.play("strings", strings, { strength: 0.5 * volume, wait: 0.1 });
     // Under the rest, not over it: louder, the limiter pulled the shriek down with it.
-    this.drop(this.master, 95 + 30 * Math.random(), 30, 1.2, 0.55 * volume);
+    this.drop(this.master, 95 + 30 * Math.random(), 30, 1.2 * s, 0.55 * volume);
   }
 
   /**
@@ -1473,5 +1594,5 @@ export class GameAudio {
 /** How loud the static is at a moment. It wavers, and interference makes it louder and drops it out. */
 function staticLevel(interference: number) {
   if (Math.random() < interference * 0.35) return 0.01;
-  return 0.055 * (1 + 0.8 * interference) * (0.75 + Math.random() * 0.25);
+  return 0.095 * (1 + 0.8 * interference) * (0.75 + Math.random() * 0.25);
 }

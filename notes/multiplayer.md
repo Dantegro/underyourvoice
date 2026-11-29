@@ -10,6 +10,7 @@ Planned on 2026-11-29, nothing built yet. Co-op for invited people, not public m
 - **Connection**: a small WebSocket relay on a cheap server. Players join by a short code, with no accounts and no matchmaking, and a shared password or a list of who's allowed keeps it to invited people. Works the same in the desktop app and on the web.
 - **The host leaving ends the visit.** No moving the host, and no joining a visit that's under way.
 - **No pausing.** The menu doesn't stop the house. Fast simulation is for one player only.
+- **The house is big enough for two as it is** (2026-11-29): 9 to 12 rooms, the loop, the yard. The risk is the other way: two keeping together make it small and safe, which is for the ghost to answer (it goes for whoever's alone), not a bigger map. What does crowd is the sightings, each placed for one person (below). Four only in 11 or 12 rooms, or more rooms then.
 - **Solo stays as it is.** No AI partner for now. If one comes back, it takes an empty slot and uses the same code as a human officer.
 
 ## The other officer
@@ -26,7 +27,12 @@ From the partner plan, and still true with a person in the role:
 Everything assumes one person. Each of these needs a rule:
 
 - **Who it's after**: each action picks one player. Prefer whoever's alone, quiet, or carrying its keepsake, so that splitting up is what it rewards. How aware it is of them (escalation.md) is kept for each player.
-- **Sightings**: checked against every player's view, not one. One seeing it while the other doesn't is the best kind: it can't be proven.
+- **Sightings** (2026-11-29): drawing the ghost for everyone is the easy part, since it has a real position. What isn't is that nearly every sighting is written for one viewer: gone when looked at, the corner of the eye, never in their beam, its back to them, the gap on the line from their eyes, the trail's shadow ahead of them. So:
+  - **First, every sighting is one player's**, and the others have to be out of view of it: one check added to each, the window rule everywhere. "Did you see that?" "See what?" is the doubt the game is built on, for free.
+  - **Then a few become shared, and stay rare**, so that both seeing it is the night's big moment. Already shared, since the house itself changes: steps, doors, bells, things thrown, lamps failing, wall shadows, `cast`, `pass`, crossing far down a hall; "looked at" becomes anyone looking. Shared with a rule each, for one staring while the other has it at the edge: standing at the end of a hall, peeking, `lurk`, `loom`, `waiting.ts`.
+  - **Always one player's**: `gap`, `trail`, `present`, the hand, being taken, `lure`.
+  - Roughly a few days for the out-of-view check, and a week more for the best five or six shared.
+- **Noise**: one player running or on the radio covers quiet sounds for the other, by where each of them is.
 - **Witness notes**: local to each player, from what they could have noticed.
 - **The radio**: one dispatcher, call signs, and everyone hears the radio. Each player has their own menu. Dispatch remembers who told them what.
 - **The hold, hiding, the hand**: for each player. At the front door dispatch counts every heart: one short means somebody's still inside, or something's holding a hand.

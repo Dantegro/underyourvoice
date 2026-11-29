@@ -1,7 +1,7 @@
 import { Color3, DirectionalLight, MeshBuilder, Scene, StandardMaterial, Vector3 } from "./babylon";
 import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
-import { buildPlants } from "./yard";
+import { buildDistance, buildPlants, TREELINE } from "./yard";
 
 /** Roughly the middle of the house. */
 const CENTER = new Vector3(-1.5, 0, 7);
@@ -19,11 +19,22 @@ export function buildOutside(scene: Scene, outline: Outline) {
     return m;
   };
 
-  const ground = MeshBuilder.CreateGround("ground", { width: 120, height: 120 }, scene);
+  // Out past the treeline, so no edge shows under it from upstairs.
+  const ground = MeshBuilder.CreateGround("ground", { width: 160, height: 160, subdivisions: 40 }, scene);
   ground.position.set(CENTER.x, -0.15, CENTER.z);
+  // Darker toward the treeline, as under trees, so a gap between them shows dark ground and not a lit field.
+  const positions = ground.getVerticesData("position")!;
+  const shades: number[] = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    const out = Math.hypot(positions[i] / TREELINE.x, positions[i + 2] / TREELINE.z);
+    const t = Math.min(1, Math.max(0, (out - 0.6) / 0.35));
+    const tone = 1 - 0.8 * t * t * (3 - 2 * t);
+    shades.push(tone, tone, tone, 1);
+  }
+  ground.setVerticesData("color", shades);
   const grass = material("ground", "#ffffff");
   const blades = paintTexture(scene, "grass", 1024, 1024, ["grass", "#3c4436"]);
-  blades.uScale = blades.vScale = 24; // 5 m to the tile
+  blades.uScale = blades.vScale = 32; // 5 m to the tile
   grass.diffuseTexture = blades;
   emboss(grass, 1.2);
   ground.material = grass;
@@ -55,6 +66,7 @@ export function buildOutside(scene: Scene, outline: Outline) {
   }
 
   buildPlants(scene, CENTER, outline);
+  buildDistance(scene, CENTER);
 
   // Low in the southwest, so it reaches in through the study, bedroom and living room windows.
   const direction = new Vector3(0.55, -0.6, 0.6).normalize();

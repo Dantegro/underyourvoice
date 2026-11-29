@@ -1935,7 +1935,7 @@ export const ACTIONS: Action[] = [
       phoned++;
       telephone.ring();
       const heard = note(g, "phone", "phone", ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
-      return { at: telephone.at, heard, sound: 1.5, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
+      return { at: telephone.at, heard, sound: 1.8, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
     },
   },
   {
@@ -2013,7 +2013,7 @@ export const ACTIONS: Action[] = [
     byStage: NOTICING,
     cost: 0.15,
     cooldown: 110,
-    score: (g) => (g.playerInRoom || g.isMoving || g.playerDistance > 11 ? 0 : 0.9),
+    score: (g) => (g.playerInRoom || g.isMoving || g.playerDistance > 6 ? 0 : 0.9),
     run: (g) => {
       const at = new Vector3(g.position.x, 0.7, g.position.z);
       const text = makeSmallSound(g.world, at);

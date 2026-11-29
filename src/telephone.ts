@@ -14,7 +14,7 @@ const AHEAD = [2, 4];
 const TRIES_FOR = 70;
 /** How often it says what's going to happen, rather than something of its own. */
 const FORETELLS = 0.65;
-const LOUD = 0.5;
+const LOUD = 0.6;
 
 /** Things it could do, as they'd write them down. */
 const TO_COME: Partial<Record<ActionName, string[]>> = {

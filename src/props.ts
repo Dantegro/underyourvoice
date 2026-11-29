@@ -631,7 +631,10 @@ export class Item implements Interactable {
     const { world, mesh } = this;
     // It may be hit by more than one thing at once.
     if (this.broken) return;
-    if (this.kind.breaks && speed > BREAKS) return this.shatter(this.kind.breaks);
+    // What it lands on: grass gives, tiles and concrete don't. A bottle thrown on the lawn thuds; on a stone floor it goes easier.
+    const lands = this.mesh.position.y < 0.25 ? world.audio.floorAt(this.mesh.position) : null;
+    const breaksAt = lands === "grass" ? Infinity : lands === "tiles" || lands === "concrete" ? 0.75 * BREAKS : BREAKS;
+    if (this.kind.breaks && speed > breaksAt) return this.shatter(this.kind.breaks);
     if (world.clock.time < this.nextKnock || speed < HEARD_FROM) return;
     this.nextKnock = world.clock.time + KNOCK_GAP;
     const blow = speed * this.kind.mass;

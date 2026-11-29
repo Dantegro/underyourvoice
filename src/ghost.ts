@@ -1689,13 +1689,18 @@ export class Ghost {
     this.startGlimpse(new Vigil(this.world, this, this.figure, path));
   }
 
+  /** They're in, and the house is still only itself (`OPENING` in rhythm.ts). */
+  private get isOpeningQuiet() {
+    return this.rhythm.isOpening && this.world.player.enteredAt !== null && this.world.isIndoors(this.world.player.position);
+  }
+
   /** Does it now if it can, out of turn. */
   tryTo(name: ActionName) {
     const action = this.actions.find((a) => a.name === name);
     // Nothing breaks the silence before a search but the search, or signing off as them.
     if (this.rhythm.isHushed && name !== "search" && name !== "sign off") return false;
     // Nor the house's opening quiet, once they're in.
-    if (this.rhythm.isOpening && this.world.player.enteredAt !== null && this.world.isIndoors(this.world.player.position)) return false;
+    if (this.isOpeningQuiet) return false;
     if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
@@ -2731,7 +2736,8 @@ export class Ghost {
   private meetDoor() {
     const { world } = this;
     if (this.metDoor && Math.hypot(this.metDoor.center.x - this.position.x, this.metDoor.center.z - this.position.z) > 1.5) this.metDoor = null;
-    if (this.hand || this.search || this.isAtRest) return false;
+    // Going about the house in its opening quiet, it goes through doors as ghosts do: a handle tried 5 s in was the first thing of it.
+    if (this.hand || this.search || this.isAtRest || this.isOpeningQuiet) return false;
     const next = this.path[0];
     const door = world.doors.find(
       (d) => d !== this.metDoor && !d.isWide && !d.isHeld && Math.hypot(d.center.x - next.x, d.center.z - next.z) < 0.3 && Math.hypot(d.center.x - this.position.x, d.center.z - this.position.z) < 0.8,
@@ -2760,7 +2766,7 @@ export class Ghost {
     const now = this.world.clock.time;
     // Sent elsewhere, or taken off somewhere, since.
     const next = this.path[0];
-    if (this.hand || this.search || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
+    if (this.hand || this.search || this.isOpeningQuiet || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
       this.atDoor = null;
       return false;
     }

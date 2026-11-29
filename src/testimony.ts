@@ -1,3 +1,4 @@
+import { MINUTE } from "./clock";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import type { Happening, Household } from "./past";
@@ -173,8 +174,8 @@ export class Testimony {
 
   /** The player could think they were there around then, going by the time on the log. */
   private wasIn(room: Room, time: number) {
-    const minute = 60 * Math.floor(time / 60);
-    return this.stays.some((s) => s.room === room && s.until > minute - ELSEWHERE && s.from < minute + 60 + ELSEWHERE);
+    const minute = MINUTE * Math.floor(time / MINUTE);
+    return this.stays.some((s) => s.room === room && s.until > minute - ELSEWHERE && s.from < minute + MINUTE + ELSEWHERE);
   }
 
   /** Something they once signed for, or it really did, or they really noted. All that's wrong with it is where they were. */

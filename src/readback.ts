@@ -2,7 +2,6 @@ import { caseNumber } from "./caseNumber";
 import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
-import { formatTime } from "./notebook";
 import { Tape } from "./tape";
 import { endingOf, ENDINGS, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
 import { vary } from "./vary";
@@ -173,14 +172,14 @@ export class Readback {
     };
     const { player, past, testimony, log, finds } = this.world;
     const ending: Ending = endingOf(this.world, this.taken);
-    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round((left - (player.enteredAt ?? left)) / 60)), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length });
+    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length });
     element.dataset.ending = ending;
     // Let go, the morning has said all there is.
     if (!this.world.reading.isDone) this.world.audio.closing(this.taken);
     const page = add(element, "div", "");
     add(page, "div", ENDINGS[ending].stamp).className = "stamp";
     add(page, "h1", `Statement of ${CALL_SIGN}`);
-    const time = this.taken ? `signed off at ${this.world.clock.timeOfNight(left)}. You are still inside` : `${formatTime(left - (player.enteredAt ?? 0))} in the house`;
+    const time = this.taken ? `signed off at ${this.world.clock.timeOfNight(left)}. You are still inside` : `in at ${this.world.clock.timeOfNight(player.enteredAt ?? left)}, out at ${this.world.clock.timeOfNight(left)}`;
     add(page, "p", `Case ${caseNumber}, ${time}.`).className = "case";
 
     const list = add(page, "ul", "");

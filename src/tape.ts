@@ -1,4 +1,5 @@
 import type { GameAudio } from "./audio";
+import { slipsFor } from "./speech";
 import { learned } from "./lesson";
 import { MAX_MISTAKES, type Log, type LogLine } from "./log";
 import { speakingTime } from "./nerves";
@@ -77,6 +78,18 @@ const IMITATIONS: Imitation[][] = [
 export function imitationOf(known: number, better = 0) {
   const step = Math.min(IMITATIONS.length - 1, Math.floor(known * IMITATIONS.length) + better);
   return vary(`imitation ${step}`, IMITATIONS[step]);
+}
+
+/**
+ * How much its copy of their voice gives away, 0..1, kept with the line so it's said the same way if it's played again.
+ * Mostly slight. Now and then plain, and plain more often where the rest blends in: its heart near enough to theirs, or
+ * their own words, which only the place gives away. Never a rule: a well hidden line can still come out nearly perfect.
+ */
+function tellOf({ call, imitated }: LogLine) {
+  const step = imitated ? IMITATIONS.findIndex((kinds) => kinds.includes(imitated)) / (IMITATIONS.length - 1) : -1;
+  const blends = (call?.forged ? 0.4 : 0) + (step >= 0 ? 0.25 + 0.35 * step : 0);
+  const plain = Math.random() < 0.2 + 0.5 * blends ? 0.25 + 0.3 * Math.random() : 0;
+  return Math.min(1, 0.12 + 0.4 * Math.random() + plain);
 }
 
 const IMITATED_STRENGTH = 0.75;
@@ -245,8 +258,8 @@ export class Tape {
       ended: () => {
         if (!isCurrent()) return;
         playing.hiss = audio.openLine();
-        // Somebody about to say something breathes in.
-        if (line.pulse) audio.lineBreath(0.55, true);
+        // Somebody about to say something breathes in. The ghost has learned to, now and then.
+        if (line.pulse || Math.random() < 0.3) audio.lineBreath(0.55, true);
         this.after(0.45, () => {
           if (!isCurrent()) return;
           const [calm, scared] = UNEVEN;
@@ -257,7 +270,7 @@ export class Tape {
             speaker: "On the tape",
             softly: true,
             voice: () => {
-              const spoken = audio.tapeVoice(words, speakingTime(words), line.pulse ? calm + (scared - calm) * line.pulse.strength : 0);
+              const spoken = line.pulse ? audio.tapeVoice(words, speakingTime(words), calm + (scared - calm) * line.pulse.strength) : audio.tapeVoice(words, speakingTime(words), 0, (line.slips ??= slipsFor(tellOf(line))));
               this.cutVoice = spoken.cut;
               return spoken;
             },
@@ -347,7 +360,7 @@ export class Tape {
     this.walkie.showPanel(isOld ? "NOT YOU. Struck from the log, and from the old statement." : "NOT YOU. Struck from the log.");
     this.say(agree, () => {
       this.answer(call);
-      const { seconds } = this.world.audio.lineVoice(1.6, call.words);
+      const { seconds } = this.world.audio.lineVoice(1.6, call.words, (line.slips ??= slipsFor(tellOf(line))));
       this.after(seconds + 0.2, () => this.say(`"${call.words}"`, () => this.say(why, next), 1.6, { speaker: "Your voice, on the tape" }));
     });
   }

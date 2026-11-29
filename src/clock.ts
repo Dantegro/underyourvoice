@@ -1,3 +1,9 @@
+/**
+ * Real seconds to a minute on the clocks. The night runs twice as fast as the player's time, so that things half a minute
+ * apart are seldom given the same time. Only the time shown or said runs fast: every delay is still in seconds.
+ */
+export const MINUTE = 30;
+
 /** Game time in seconds. Delays run on this rather than setTimeout so the ghost can be simulated faster than real time. */
 export class Clock {
   time = 0;
@@ -14,8 +20,13 @@ export class Clock {
   /** What a clock would say, then or now. */
   timeOfNight(time = this.time) {
     const skipped = this.skips.reduce((sum, s) => (s.at <= time ? sum + s.minutes : sum), 0);
-    const minutes = this.began + Math.floor(time / 60) + skipped;
+    const minutes = this.began + Math.floor(time / MINUTE) + skipped;
     return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  }
+
+  /** How long this many seconds is on the clocks, in minutes. */
+  minutesIn(seconds: number) {
+    return seconds / MINUTE;
   }
 
   /** The night goes on without them. Nothing else does. */

@@ -6,7 +6,7 @@ import { decay } from "./decay";
 import { furnish } from "./furnish";
 import { buildFinishes, Kit, mapFlat, type AddSolid, type Finishes, type Vec } from "./kit";
 import { type Recipe } from "./recipes";
-import { buildShutters, buildYard } from "./yard";
+import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
 import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
 
@@ -102,7 +102,6 @@ const WAINSCOT = 0.95;
 export const CLIMBABLE = 0.62;
 /** Name of what only the player bumps into. */
 export const BARRIER = "barrier";
-const OUTSIDE_TRIM = "#8c897c";
 
 export type RoomName =
   | "hallway"
@@ -425,6 +424,8 @@ export interface House {
   finishes: Finishes;
   /** For drawing more in a room. */
   kits: Map<Room, Kit>;
+  /** Where the graves, well, tree and scarecrow are, and the paint. */
+  grounds: YardLayout;
   /** For putting something in the way outside. */
   addSolid: AddSolid;
 }
@@ -468,6 +469,7 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
  */
 export function buildHouse(scene: Scene, clock: Clock): House {
   const { extras } = rollLayout();
+  const grounds = rollYard();
   const material = (name: string, color: string) => {
     const m = new StandardMaterial(name, scene);
     m.diffuseColor = Color3.FromHexString(color);
@@ -491,7 +493,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     concrete: textured("concrete", ["concrete", "#5f5c56"], 1.6),
   };
   const ceilingMat = textured("ceiling", ["ceiling", "#8b877b"], 1.2);
-  const sidingMat = textured("siding", ["siding", "#77766c"], 1.8);
+  const sidingMat = textured("siding", ["siding", grounds.siding], 1.8);
   const porchMat = material("porch", "#6e6a62");
   const finishes = buildFinishes(scene);
 
@@ -746,7 +748,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     const into = along === "z" ? inward.x : inward.z;
     const kit = kits.get(room)!;
     casing(kit, along, into > 0 ? at + THICK : at, into, gap.from, gap.to, sill, trimOf(room));
-    casing(outdoors, along, into > 0 ? at : at + THICK, -into, gap.from, gap.to, sill, OUTSIDE_TRIM);
+    casing(outdoors, along, into > 0 ? at : at + THICK, -into, gap.from, gap.to, sill, grounds.trim);
     const railAt = (p: number) => corner(along, p, DOOR_HEIGHT + 0.14, across + into * 0.17);
     const ends = [railAt(gap.from - 0.25), railAt(gap.to + 0.25)];
     kit.rod("shiny", ends[0], ends[1], 0.022, "#2a2620");
@@ -765,7 +767,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   wall("x", -THICK, 0.5, 1.1, [hall]);
   wall("x", -THICK, -0.5, 0.5, [hall], DOOR_HEIGHT);
   casing(kits.get(hall)!, "x", 0, 1, -0.5, 0.5, 0, trimOf(hall));
-  casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, OUTSIDE_TRIM);
+  casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, grounds.trim);
   outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
   outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
   outer("z", 6.5, 5.1, dining ? 10.3 : 10.4, kitchen, { from: 6.4, to: 7.8 });
@@ -806,11 +808,11 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   furnish(rooms, kits);
   decay(rooms, kits);
   buildShutters(outdoors, windows, outline);
-  buildExterior(outdoors, outline, [...windows, { x: doorway.x, z: doorway.z, width: frontDoor.width }]);
+  buildExterior(outdoors, outline, [...windows, { x: doorway.x, z: doorway.z, width: frontDoor.width }], grounds);
   // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
   const fence = new Kit(scene, finishes, hiddenBox);
   buildFence(fence);
-  buildYard(fence);
+  buildYard(fence, grounds);
   const yard = fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];
@@ -823,7 +825,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   meshes.push(...outside.filter((m) => m.material !== finishes.mark));
   for (const mesh of yard) mesh.freezeWorldMatrix();
 
-  return { rooms, outline, links, doors, frontDoor, windows, meshes, yard, solids, finishes, kits, addSolid: hiddenBox };
+  return { rooms, outline, links, doors, frontDoor, windows, meshes, yard, solids, finishes, kits, grounds, addSolid: hiddenBox };
 }
 
 /** Plaster, around where a lamp hangs. The plain ones are only a plate. */

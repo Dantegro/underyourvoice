@@ -1,4 +1,5 @@
 import type { Verdict } from "./endings";
+import type { Slips } from "./speech";
 import type { Entry, EntryKind, Stamp } from "./notebook";
 import { PIECES, type Call, type Piece } from "./testimony";
 import type { Imitation } from "./tape";
@@ -31,6 +32,8 @@ export interface LogLine {
   heard: boolean;
   /** The heart that isn't one that it was played with. */
   imitated: Imitation | null;
+  /** What gives away its copy of their voice, kept so it sounds the same every time it is played. */
+  slips?: Slips;
 }
 
 /** Everything dispatch has on file from tonight, as it's played, struck and signed for. */

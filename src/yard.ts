@@ -1,4 +1,4 @@
-import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3, VertexData, type Scene } from "./babylon";
+import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Texture, Vector3, VertexData, type Scene } from "./babylon";
 import { drawTexture } from "./drawn";
 import { FENCE } from "./exterior";
 import type { Outline, WindowSpec } from "./house";
@@ -20,19 +20,54 @@ const BARE = [
 ];
 /** The road past the gate, where the car is (`car.ts`). */
 const ROAD = { z: -10.9, halfWidth: 1.9 };
+/** Telephone poles along the far side of the road. */
+const POLES = { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
+const byPole = (x: number, z: number) => Math.abs(z - POLES.z) < 2 && POLES.xs.some((p) => Math.abs(x - p) < 2);
 /** Where the title looks at the house from, among the trees. */
 export const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
 const isBare = (outline: Outline, x: number, z: number) =>
   BARE.some(([x1, x2, z1, z2]) => x > x1 && x < x2 && z > z1 && z < z2) ||
   Object.values(outline).some((r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3);
 
+/**
+ * Where things stand in the yard and what colour the house is painted, rolled for each house. The plots are clear of the house
+ * however many rooms it has. Each tree spot is between the moon and a window, so its branches are in the moonlight indoors.
+ */
+const PLOTS = [
+  { x: 10.7, z: 4.7, way: 1 },
+  { x: -14.6, z: 4.7, way: -1 },
+  { x: 10.7, z: 17.6, way: 1 },
+];
+const TREES: Vec[] = [[-8, GROUND, -1.8], [2.4, GROUND, -3.6]];
+const SCARECROWS: [number, number][] = [[8.6, -5.4], [-12.5, -5], [4.2, 19.6]];
+/** Faded, never bright: pale walls under the flashlight read as plastic. With the trim that goes with each. */
+const PAINTS = [
+  { siding: "#77766c", trim: "#8c897c" },
+  { siding: "#6a7166", trim: "#8a887a" },
+  { siding: "#646a6e", trim: "#8b8a82" },
+  { siding: "#7a7360", trim: "#6a6252" },
+  { siding: "#5f514a", trim: "#878274" },
+  { siding: "#5b5e5f", trim: "#858378" },
+];
+export type YardLayout = ReturnType<typeof rollYard>;
+export function rollYard() {
+  const [graves, well] = [...PLOTS].sort(() => Math.random() - 0.5);
+  const [x, z] = pick(SCARECROWS);
+  return { graves, well, tree: pick(TREES), scarecrow: new Vector3(x, GROUND, z), ...pick(PAINTS) };
+}
+
 /** What stands in the yard, out of reach of the moon's shadows. */
-export function buildYard(k: Kit) {
-  for (let x = -40; x < 40; x += 2.5) {
+export function buildYard(k: Kit, { graves, well }: YardLayout) {
+  // Into the treeline both ways.
+  for (let x = -57.5; x < 55; x += 2.5) {
     for (const z of [-0.85, 0.85]) k.box("matte", [x, GROUND, ROAD.z + z - rand(0.38, 0.48)], [x + 2.5, GROUND + 0.012, ROAD.z + z + rand(0.38, 0.48)], "#26241f");
   }
+  // Laid out as if on the east side, `way` mirroring it so the gap in the rail always faces the house.
+  const g = (dx: number, dz: number): [number, number] => [graves.x + graves.way * dx, graves.z + dz];
+  const onGround = (dx: number, dz: number): Vec => [graves.x + graves.way * dx, GROUND, graves.z + dz];
   // A few graves with a rail around them. Whoever they were, the names have worn off.
-  for (const [x, z, height] of [[9.4, 4.2, 0.75], [10.6, 4.1, 0.95], [11.9, 4.3, 0.6], [9.9, 6.3, 0.5], [11.5, 6.4, 0.8]]) {
+  for (const [dx, dz, height] of [[-1.3, -0.5, 0.75], [-0.1, -0.6, 0.95], [1.2, -0.4, 0.6], [-0.8, 1.6, 0.5], [0.8, 1.7, 0.8]]) {
+    const [x, z] = g(dx, dz);
     const color = shade(STONE, rand(0.75, 1.1));
     const [w, lean] = [rand(0.22, 0.3), rand(-0.2, 0.2)];
     k.solid("grave", [x - w, GROUND, z - 0.1], [x + w, height, z + 0.1]);
@@ -58,13 +93,11 @@ export function buildYard(k: Kit) {
       k.rod("shiny", [foot[0] + aside, top, foot[2]], [foot[0] + aside, top + 0.1, foot[2]], 0.035, IRON, 0.002);
     }
   };
-  rail(8.5, 2.2, 12.9, 2.2);
-  rail(12.9, 2.2, 12.9, 7.2);
-  rail(12.9, 7.2, 8.5, 7.2);
-  rail(8.5, 7.2, 8.5, 5.4);
+  const corners = [g(-2.2, -2.5), g(2.2, -2.5), g(2.2, 2.5), g(-2.2, 2.5), g(-2.2, 0.7)];
+  for (let i = 0; i < 4; i++) rail(...corners[i], ...corners[i + 1]);
 
   // Well, its cover half off.
-  k.place([-13.2, 0, 2.6], 0, () => {
+  k.place([well.x, 0, well.z], 0, () => {
     k.solid("well", [-0.75, GROUND, -0.75], [0.75, 0.75, 0.75]);
     for (let row = 0; row < 4; row++) {
       for (let i = 0; i < 14; i++) {
@@ -84,18 +117,21 @@ export function buildYard(k: Kit) {
   });
 
   // A barrow left where it was put down, and a spade.
-  k.place([8.2, GROUND, 8.4], 0.8, () => {
+  k.place(onGround(-2.5, 3.7), 0.8 * graves.way, () => {
     // In slices along it, since it's at an angle: one box would be twice its size.
     for (let z = -0.6; z < 0.59; z += 0.3) k.solid("barrow", [-0.3, 0, z], [0.3, 0.8, z + 0.3]);
     k.place([0, 0.35, 0], 0, () => k.box("shiny", [-0.3, 0, -0.45], [0.3, 0.2, 0.4], "#3f3630"), 0.2);
     k.rod("shiny", [-0.04, 0.18, 0.6], [0.04, 0.18, 0.6], 0.36, "#191919", 0.36, 18);
     for (const x of [-0.24, 0.24]) k.rod("wood", [x, 0.2, 0.55], [x, 0.5, -0.95], 0.045, "#4d4030");
   });
-  k.place([10.7, GROUND, 5.5], 0.4, () => {
+  k.place(onGround(0, 0.8), 0.4 * graves.way, () => {
     k.solid("spade", [-0.08, 0, -0.03], [0.12, 1.15, 0.06]);
     k.rod("wood", [0, 0.1, 0], [0.12, 1.15, 0.06], 0.035, "#54452f");
     k.box("shiny", [-0.1, -0.12, -0.01], [0.08, 0.16, 0.01], "#3c3a38");
   });
+
+  wires(k);
+  litter(k);
 
   // Bones of a hen house against the back fence.
   k.place([-3, GROUND, 20.2], 0.1, () => {
@@ -106,6 +142,87 @@ export function buildYard(k: Kit) {
     for (const x of [-1.2, 1.2]) for (let z = -0.9; z < 0.8; z += 0.19) if (Math.random() > 0.08) k.box("wood", [x - 0.02, 0, z], [x + 0.02, 1.9 + rand(-0.06, 0.03), z + 0.17], shade("#57503f", rand(0.6, 1)));
     k.place([0, 2.05, 0], 0, () => k.box("shingle", [-1.4, 0, -1.2], [1.4, 0.06, 1.2], "#ffffff"), -0.14, 0.04);
     k.box("matte", [-0.35, 0, -0.85], [0.35, 1.8, -0.82], "#020202");
+  });
+}
+
+/** Telephone poles along the far side of the road, and the line from the nearest one to the house. */
+function wires(k: Kit) {
+  const Z = POLES.z;
+  const TOP = 6.6;
+  /** Hung between two points, sagging in the middle. */
+  const line = (from: Vec, to: Vec, sag: number) => {
+    const at = (t: number): Vec => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - sag * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t];
+    for (let i = 0; i < 14; i++) k.rod("matte", at(i / 14), at((i + 1) / 14), 0.014, "#0c0c0c", 0.014, 3);
+  };
+  const poles = POLES.xs;
+  for (const x of poles) {
+    k.solid("pole", [x - 0.14, GROUND, Z - 0.14], [x + 0.14, TOP, Z + 0.14]);
+    k.place([x, GROUND, Z], rand(-0.04, 0.04), () => {
+      k.rod("wood", [0, -0.3, 0], [0, TOP + 0.4, 0], 0.26, "#3a342b", 0.2, 8);
+      k.box("wood", [-0.06, TOP, -0.9], [0.06, TOP + 0.11, 0.9], "#3a342b");
+      for (const side of [-0.75, 0, 0.75]) k.cylinder("shiny", [0, TOP + 0.11, side], 0.12, 0.07, "#2a2f2c", 0.05, 8);
+      // Steps up it, a few missing.
+      for (let y = 2.2; y < TOP - 0.4; y += 0.45) if (Math.random() > 0.2) k.rod("shiny", [-0.24, y, 0], [0.24, y + 0.02, 0], 0.025, "#1c1c1c", 0.025, 4);
+    }, rand(-0.03, 0.03), rand(-0.03, 0.03));
+  }
+  // Past the last ones, into the trees.
+  const ends = [-70, ...poles, 70];
+  for (const side of [-0.75, 0.75]) {
+    for (let i = 0; i < ends.length - 1; i++) line([ends[i], GROUND + TOP + 0.2, Z + side], [ends[i + 1], GROUND + TOP + 0.2, Z + side], rand(0.8, 1));
+  }
+  // Across the road and the yard to the corner of the living room, where it goes in under the eaves.
+  const house: Vec = [6.35, 2.72, -0.3];
+  line([7.5, GROUND + TOP + 0.15, Z], house, 1.1);
+  k.box("shiny", [house[0] - 0.04, house[1] - 0.06, -0.24], [house[0] + 0.04, house[1] + 0.04, -0.2], "#202020");
+  k.rod("matte", [house[0], house[1] - 0.04, -0.27], [house[0], 0.9, -0.24], 0.016, "#0c0c0c", 0.016, 3);
+  k.box("shiny", [house[0] - 0.07, 0.75, -0.3], [house[0] + 0.07, 0.95, -0.2], "#242524");
+}
+
+/** Leaves blown against the fence and the porch steps, and stumps and a fallen fir where the wood begins. */
+function litter(k: Kit) {
+  const COLORS = ["#3a2e1f", "#4a3a24", "#2f2a1c", "#54432a", "#2c2519"];
+  const leaf = (x: number, z: number, y = GROUND + 0.004) => {
+    const [w, h] = [rand(0.03, 0.06), rand(0.04, 0.07)];
+    k.place([x, y, z], rand(0, 6.3), () => k.polygon("cloth", [[0, h], [-w, h * 0.2], [-w * 0.5, -h * 0.8], [0, -h], [w * 0.5, -h * 0.8], [w, h * 0.2]], pick(COLORS)), Math.PI / 2 + rand(-0.2, 0.2));
+  };
+  // Drifts along the inside of the fence, deepest in the corners.
+  const { minX, maxX, minZ, maxZ } = FENCE;
+  const corners: [number, number][] = [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]];
+  for (let i = 0; i < 4; i++) {
+    const [[x1, z1], [x2, z2]] = [corners[i], corners[(i + 1) % 4]];
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    // Toward the middle of the yard.
+    const [inX, inZ] = x1 === x2 ? [x1 === minX ? 1 : -1, 0] : [0, z1 === minZ ? 1 : -1];
+    for (let d = 0; d < length; d += rand(0.15, 0.55)) {
+      const deep = 0.15 + 0.6 * Math.exp(-Math.min(d, length - d) / 2) + rand(0, 0.25);
+      const off = 0.08 + Math.pow(Math.random(), 2) * deep;
+      const along = d / length;
+      leaf(x1 + (x2 - x1) * along + inX * off, z1 + (z2 - z1) * along + inZ * off);
+    }
+  }
+  // Against the porch steps, and in its corners.
+  for (let i = 0; i < 40; i++) leaf(rand(-0.95, 0.95), -2.05 - Math.pow(Math.random(), 2) * 0.5);
+  for (let i = 0; i < 26; i++) leaf(pick([-1, 1]) * rand(0.9, 1.25), rand(-1.6, -0.3), 0.012);
+
+  // Stumps, sawn level long ago.
+  for (let i = 0; i < 5; i++) {
+    const side = i % 4;
+    const [x, z] = side === 0 ? [rand(-24, -19.5), rand(-6, 20)] : side === 1 ? [rand(16.5, 21), rand(-6, 20)] : side === 2 ? [rand(-14, 12), rand(24, 28)] : [rand(-30, -22), rand(25, 30)];
+    const r = rand(0.22, 0.4);
+    k.cylinder("wood", [x, GROUND - 0.05, z], rand(0.25, 0.5), r * 2, "#3a3127", r * 1.8, 10);
+    k.cylinder("wood", [x, GROUND - 0.05, z], 0.08, r * 2.6, "#2e271f", r * 2, 10);
+  }
+  // A fir that came down, its roots up out of the ground.
+  k.place([-22.5, GROUND, 9], rand(-0.4, 0.4), () => {
+    const LENGTH = 7.5;
+    k.rod("wood", [0, 0.28, 0], [0, 0.12, LENGTH], 0.42, "#2e2820", 0.08, 9);
+    for (let z = 1.2; z < LENGTH - 0.4; z += rand(0.35, 0.7)) {
+      const a = rand(0, Math.PI * 2);
+      const long = rand(0.2, 0.6) * (1 - z / LENGTH);
+      const y = 0.28 - (0.16 * z) / LENGTH;
+      k.rod("wood", [0, y, z], [Math.cos(a) * long, y + Math.sin(a) * long, z + 0.1], 0.04, "#2b251d", 0.01, 4);
+    }
+    k.place([0, 0.4, -0.15], 0, () => k.ball("matte", [0, 0, 0], [1.6, 1.4, 0.35], "#2a241b"), 0.15);
   });
 }
 
@@ -165,6 +282,92 @@ export function buildShutters(k: Kit, windows: WindowSpec[], { main, rear, wing 
   vine("z", -9.6, -1, 8.6, 4.5, wing.maxZ - 0.1);
 }
 
+/** Somebody else's, far off through the trees, with a light on. Never any nearer. */
+const FAR_HOUSE = { x: 27, z: 48, yaw: 0.6 };
+/** How far out the treeline is from the middle of the house, across and along. Past the furthest trees, short of the ground's edge. */
+export const TREELINE = { x: 60, z: 56 };
+
+/** The wood beyond the trees, as one ring with their outline cut into it, and the lit window. */
+export function buildDistance(scene: Scene, center: Vector3) {
+  const HEIGHT = 15;
+  const ring = MeshBuilder.CreateCylinder("treeline", { diameter: 2, height: HEIGHT, tessellation: 96, cap: Mesh.NO_CAP, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  ring.scaling.set(TREELINE.x, 1, TREELINE.z);
+  ring.position.set(center.x, GROUND + HEIGHT / 2 - 0.5, center.z);
+  const woods = new StandardMaterial("treeline", scene);
+  const outline = drawTexture(scene, "treeline", 2048, 256, drawTreeline, true);
+  // Round and round, though a texture with see-through parts is otherwise clamped (`drawn.ts`).
+  outline.wrapU = Texture.WRAP_ADDRESSMODE;
+  outline.uScale = 5;
+  woods.diffuseTexture = outline;
+  woods.diffuseColor = Color3.Black();
+  woods.specularColor = Color3.Black();
+  // Unlit, about as dark as the furthest firs look. The fog does the rest, hiding it altogether on a foggy night.
+  woods.emissiveColor = new Color3(0.016, 0.02, 0.026);
+  woods.disableLighting = true;
+  woods.backFaceCulling = false;
+  ring.material = woods;
+  ring.isPickable = false;
+  ring.freezeWorldMatrix();
+
+  const dark = new StandardMaterial("far-house", scene);
+  dark.diffuseColor = new Color3(0.05, 0.05, 0.05);
+  dark.specularColor = Color3.Black();
+  const lit = new StandardMaterial("far-window", scene);
+  lit.diffuseColor = Color3.Black();
+  lit.specularColor = Color3.Black();
+  lit.emissiveColor = new Color3(0.42, 0.26, 0.1);
+  lit.disableLighting = true;
+  const at = new Vector3(FAR_HOUSE.x, GROUND, FAR_HOUSE.z);
+  lit.backFaceCulling = false;
+  const parts = [
+    MeshBuilder.CreateBox("far-house", { width: 7, height: 4.6, depth: 6 }, scene),
+    // Turned on its edge and half sunk into it, for a gable roof.
+    MeshBuilder.CreateBox("far-house", { width: 7.4, height: 4.24, depth: 4.24 }, scene),
+    MeshBuilder.CreatePlane("far-window", { width: 0.7, height: 0.9 }, scene),
+  ];
+  parts[0].position.y = 2.3;
+  parts[1].rotation.x = Math.PI / 4;
+  parts[1].position.y = 4.6;
+  // On the side facing the house.
+  parts[2].position.set(1.4, 2.7, -3.01);
+  parts[2].material = lit;
+  const turn = Quaternion.RotationYawPitchRoll(FAR_HOUSE.yaw, 0, 0);
+  for (const part of parts) {
+    part.material ??= dark;
+    part.rotation.y = FAR_HOUSE.yaw;
+    part.position.rotateByQuaternionToRef(turn, part.position);
+    part.position.addInPlace(at);
+    part.isPickable = false;
+    part.freezeWorldMatrix();
+  }
+}
+
+function drawTreeline(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = "#ffffff";
+  // Rows of firs, the back ones taller. Tips are left to the edge, since it repeats round the ring.
+  for (const [low, high, count] of [[0.45, 0.85, 120], [0.3, 0.7, 150], [0.2, 0.5, 170]] as const) {
+    for (let i = 0; i < count; i++) {
+      const tall = rand(low, high) * h;
+      const half = tall * rand(0.14, 0.22);
+      // Ragged sides, as tiers of branches are.
+      const outline: [number, number][] = [[-half, h]];
+      for (let t = 0.1; t < 1; t += 0.12) outline.push([-half * (1 - t) * rand(0.7, 1.2), h - tall * t]);
+      outline.push([0, h - tall]);
+      for (let t = 0.94; t > 0; t -= 0.12) outline.push([half * (1 - t) * rand(0.7, 1.2), h - tall * t]);
+      outline.push([half, h]);
+      // Drawn again a width over, so the seam where it repeats round the ring doesn't cut one in half.
+      const x = Math.random() * w;
+      for (const at of [x - w, x, x + w]) {
+        c.beginPath();
+        for (const [dx, y] of outline) c.lineTo(at + dx, y);
+        c.fill();
+      }
+    }
+  }
+  c.fillRect(0, h * 0.82, w, h * 0.18);
+}
+
 /** How far outside the fence they keep. */
 const OFF_FENCE = 0.5;
 
@@ -177,7 +380,9 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
 
   const firs = [fir(scene), fir(scene), fir(scene)];
   const dead = [bare(scene), bare(scene), bare(scene)];
-  const stands = new Map<Mesh, Matrix[]>([...firs, ...dead].map((m) => [m, []]));
+  // Further off, coarser: only their outline is ever seen, and through fog.
+  const far = [fir(scene, 12), fir(scene, 12), fir(scene, 12)];
+  const stands = new Map<Mesh, Matrix[]>([...firs, ...dead, ...far].map((m) => [m, []]));
   const plant = (mesh: Mesh, x: number, z: number, size: number) =>
     stands.get(mesh)!.push(Matrix.Compose(new Vector3(size, size * rand(0.9, 1.25), size), Quaternion.RotationYawPitchRoll(rand(0, 6.3), rand(-0.04, 0.04), rand(-0.04, 0.04)), new Vector3(x, GROUND, z)));
   // A wood all around, which hides where the ground ends. Dead trees are mostly nearer.
@@ -191,8 +396,19 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     if (x > FENCE.minX - OFF_FENCE && x < FENCE.maxX + OFF_FENCE && z > FENCE.minZ - OFF_FENCE && z < FENCE.maxZ + OFF_FENCE) continue;
     // Firs spread low, and the car has to get by.
     if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
-    if (Math.hypot(x - TITLE_FROM.x, z - TITLE_FROM.z) < (isDead ? 3 : 2.5) * size + 0.5) continue;
+    if (Math.hypot(x - TITLE_FROM.x, z - TITLE_FROM.z) < (isDead ? 3 : 2.5) * size + 0.5 || byPole(x, z)) continue;
     plant(pick(isDead ? dead : firs), x, z, size);
+  }
+  // Behind that, thicker the further out, so that what's seen between the near trees is more of them, and then the treeline.
+  for (let i = 0; i < 380; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 33 + Math.sqrt(Math.random()) * 15;
+    const [x, z] = [center.x + Math.sin(angle) * (distance + 9), center.z + Math.cos(angle) * (distance + 5)];
+    const isDead = Math.random() < 0.08;
+    const size = isDead ? rand(1, 1.5) : rand(1, 2);
+    if (Math.abs(z - ROAD.z) < (isDead ? ROAD.halfWidth + 0.6 : 0.9 + 1.6 * size)) continue;
+    if (Math.hypot(x - FAR_HOUSE.x, z - FAR_HOUSE.z) < 6 || byPole(x, z)) continue;
+    plant(pick(isDead ? dead : far), x, z, size);
   }
   for (const [mesh, places] of stands) {
     // Without any, it would be drawn once by itself, in the front door.
@@ -239,7 +455,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
  * Mostly seen as a shape against the sky, so that's what's spent on: tiers of branches that droop to their tips, uneven
  * all the way round, with gaps, a lean, and now and then a dead top. Each of the few made is its own tree.
  */
-function fir(scene: Scene) {
+function fir(scene: Scene, SIDES = 24) {
   const data = new VertexData();
   const [positions, indices, colors]: number[][] = [[], [], []];
   const height = rand(5.4, 7.2);
@@ -249,8 +465,7 @@ function fir(scene: Scene) {
   const [leanX, leanZ] = [rand(-0.25, 0.25), rand(-0.25, 0.25)];
   const lowest = rand(0.45, 1.5);
   const deadFrom = Math.random() < 0.3 ? rand(0.72, 0.85) : 1;
-  const tiers = Math.round(rand(10, 14));
-  const SIDES = 24;
+  const tiers = Math.round(SIDES < 24 ? rand(7, 9) : rand(10, 14));
   /** A ring around the trunk at `y`, `out` of each angle's reach, tinted. */
   const ring = (y: number, cx: number, cz: number, reach: (i: number) => number, out: number, drop: (i: number) => number, tone: number) => {
     const first = positions.length / 3;

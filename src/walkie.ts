@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { GameAudio, Spoken } from "./audio";
 import { WAVERS_ABOVE } from "./claim";
+import { MINUTE } from "./clock";
 import { controls } from "./controls";
 import { Dispatch, type Order } from "./dispatch";
 import { STEP_LENGTH, type Ghost } from "./ghost";
@@ -584,6 +585,8 @@ export class Walkie {
   private updateHandset(dt: number) {
     const { player, heart } = this.world;
     if (this.inCall && !this.isBusy && this.now > this.busyUntil + 0.6) this.inCall = false;
+    // Up in the hand it's near and clear; at the belt it's muffled, and the room has more of it.
+    this.world.audio.holdWalkie(this.isInHand || this.isTaping);
     const flashlight = player.flashlightOn ? 0.4 * player.flicker.level : 0;
     this.handset.update(dt, {
       up: this.isInHand,
@@ -832,7 +835,8 @@ export class Walkie {
   /** Static while holding the radio out, so a bad signal can be heard as well as read. */
   private hiss() {
     if (this.isOff || this.interference <= CRACKLES || this.isBusy || this.now < this.nextHiss) return;
-    this.world.audio.dispatchNoise(1.2, this.interference);
+    // 3 dB under the static of a call: it's only the ghost near the set, and it came every second.
+    this.world.audio.dispatchNoise(1.2, this.interference, false, 0.71);
     this.nextHiss = this.now + 1;
   }
 
@@ -1243,7 +1247,10 @@ export class Walkie {
   private askIfReal() {
     this.doubtUntil = 0;
     if (!this.wasImpostor) return this.receive({ line: this.dispatch.thatWasMe() });
-    const line = this.dispatch.thatWasNotMe(this.world.clock.timeOfNight(this.silentSince), this.givesTime);
+    const { clock } = this.world;
+    // In the same minute, the time would say nothing.
+    const since = clock.timeOfNight(this.silentSince);
+    const line = this.dispatch.thatWasNotMe(since === clock.timeOfNight() ? null : since, this.givesTime);
     const heard = () => {
       this.givesTime = true;
       // It knows it's been found out.
@@ -1256,7 +1263,7 @@ export class Walkie {
   impersonate(ask: string) {
     const { clock } = this.world;
     const sign = !this.givesTime && Math.random() < WRONG_SIGN_CHANCE ? vary("wrong sign", WRONG_SIGNS) : CALL_SIGN;
-    const time = this.givesTime ? `${clock.timeOfNight(this.now + 60 * this.wrongBy)}. ` : "";
+    const time = this.givesTime ? `${clock.timeOfNight(this.now + MINUTE * this.wrongBy)}. ` : "";
     const echo = this.heardByGhost[Math.floor(Math.random() * this.heardByGhost.length)];
     this.receive({ line: `${time}${sign}. ${echo} ${ask}`, impostor: true });
     this.doubtUntil = this.now + DOUBT_WITHIN;
@@ -1888,7 +1895,7 @@ export class Walkie {
     const takes = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
     // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.
     const isDispatch = !inHouse && !reply.speaker && !lost;
-    const spoken = lost ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease) : null));
+    const spoken = lost ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease, interference) : null));
     // Said in the house, where it is, and broken off with the rest of it.
     const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false) : null;
     const duration = Math.max(takes, spoken?.seconds ?? 0, placed?.seconds ?? 0);

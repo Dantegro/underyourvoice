@@ -51,7 +51,7 @@ const DOUBTS = 0.6;
 /** Seconds between one small sound and the next, how far off it's made at all, and how often it's noted. */
 const STIRS = [24, 60];
 const STIRS_WITHIN = 11;
-const NOTED = 0.55;
+const NOTED = 0.8;
 /** Metres a second, and to a step. */
 const STEP = 0.42;
 /** How far behind them they keep, with hold of their coat, and how long they can keep up with somebody running. */
@@ -507,7 +507,7 @@ export class Child {
     if (this.stepped < STEP) return;
     this.stepped = 0;
     audio.smallStep(this.position);
-    if (this.hasNotedRun || !this.world.canHear(this.position, 0.9, false)) return;
+    if (this.hasNotedRun || !this.world.canHear(this.position, SMALL_SOUND, false)) return;
     this.hasNotedRun = true;
     const text = vary("note small steps", ["Running feet. Small ones", "Somebody small ran, in the dark", "Little feet, running, and then nothing"]);
     notebook.addOnceOver({ text, kind: "voice", room: this.room.name, weight: 1.5 }, { done: () => this.state !== "running", after: 0.5 });
@@ -566,14 +566,17 @@ export class Spin {
   }
 }
 
-/** How well one carries. */
-export const SMALL_SOUND = 0.75;
+/**
+ * How well one carries, sniff, sob, shifting or small running feet: as far as they really are heard, about 4.5 m in a quiet
+ * room (measured, 2026-11-29). At 0.75 they were noted from 7.5 m, where they were already under the house's own sound.
+ */
+export const SMALL_SOUND = 0.45;
 
 /** Somebody small being somewhere, and how it's noted, if it's anything to note. The ghost makes the same ones. */
 export function makeSmallSound({ audio }: World, at: Vector3) {
   const roll = Math.random();
   if (roll < 0.3) {
-    audio.rock(at, 0.12);
+    audio.rock(at, 0.3);
     return null;
   }
   if (roll < 0.65) {

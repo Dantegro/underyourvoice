@@ -48,6 +48,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Keys are only known to `controls.ts`. Use `controls.onPress` and `controls.label`, never a key's code or its letter in a prompt.
 - Static meshes have frozen world matrices. Anything built by a room's kit that should move has to be built on its own.
 - Big textures are painted in workers: `textures.ts`, `wallpaper.ts`, `rugs.ts` and `paintings.ts` may not import Babylon, and what's drawn there is asked for by name (`recipes.ts`). Their canvases aren't kept, so they can't be drawn on again: use `drawTexture` with `isKept`.
+- `drawTexture`/`paintTexture` with `alpha` clamp at the edges. One meant to repeat (`uScale` > 1) needs `wrapU` set back to wrap, or all but one repeat is its edge smeared out.
 - A texture that isn't ready changes which shader Babylon asks for. Anything that does adds to loading (`drawn.ts`).
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - What's made in play needs its shader worked out while loading, or it holds the game up just as the ghost acts. `rehearsal.ts` does that for every `Kit` finish and whatever's hidden. A new material or kind of mesh made in play has to be added. Its stand-ins stay, since a shader goes with the last mesh it's for.

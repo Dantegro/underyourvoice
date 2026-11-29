@@ -298,14 +298,16 @@ export class Movers {
     this.bells = new Bells(world);
 
     // Hung from the bough of the dead tree.
-    const hung = new Vector3(-6.625, 2.62, -2.46);
+    const [x, , z] = house.grounds.tree;
+    const hung = new Vector3(x + 1.375, 2.62, z - 0.66);
     this.swing = new Swing(world.player, scene, "swing", null, hung, 0.42, { seconds: 2.9, settles: 14, widest: SWING_WIDEST }, kit(), (k) => {
       for (const x of [-0.24, 0.24]) k.rod("matte", [x, 0, 0], [x, -ROPE, 0], 0.018, "#4d4636");
       k.box("wood", [-SEAT.x, -ROPE - 0.02, -SEAT.y], [SEAT.x, -ROPE + 0.02, SEAT.y], "#4d4030");
     }, (at, strength) => audio.rock(at, 0.6 * strength), -2.1, () => []);
 
-    this.scarecrow = new Scarecrow(scene, kit(), new Vector3(8.6, -0.15, -5.4));
-    house.addSolid("scarecrow", [8.35, -0.15, -5.65], [8.85, 1.2, -5.15]); // short of its head, or it could never be seen
+    const stands = house.grounds.scarecrow;
+    this.scarecrow = new Scarecrow(scene, kit(), stands);
+    house.addSolid("scarecrow", [stands.x - 0.25, stands.y, stands.z - 0.25], [stands.x + 0.25, 1.2, stands.z + 0.25]); // short of its head, or it could never be seen
   }
 
   get meshes() {

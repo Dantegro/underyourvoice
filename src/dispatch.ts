@@ -130,20 +130,20 @@ const QUESTIONS = [
 
 /** Asked instead of those, the more they've been told. */
 const UNEASY_QUESTIONS = [
-  "Talk to me. I don't like how quiet you are.",
-  "I need to hear your voice. What's happening?",
-  "I've read back everything you've told me. What else?",
-  "I keep checking this thing is on. What have you got?",
-  "Is anything else happening in there?",
+  "12, status check. You all right in there?",
+  "12, I need a status. Talk to me.",
+  "12, I've been through your log twice now. Anything new?",
+  "12, sarge is standing over me asking about you. What have you got?",
+  "12, you still with me? Give me a status.",
 ];
 
-/** Asking after something the player told them. */
-const RECALLING = (what: string) => [
-  `Anything more about ${what}?`,
-  `You told me about ${what}. Has it happened again?`,
-  `I keep going back to what you said about ${what}. What's happening now?`,
+/** Asking after something the player told them, by when they said it. */
+const RECALLING = (what: string, at: string) => [
+  `12, your report from ${at}, ${what}. Anything since?`,
+  `12, need an update on ${what}.`,
+  `12, going back to ${at}. Anything more on ${what}?`,
 ];
-const RECALL_CHANCE = 0.35;
+const RECALL_CHANCE = 0.25;
 
 /** Once the ghost makes a better 12 than the player does. */
 const WAVERING_QUESTIONS = [
@@ -238,35 +238,38 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   residual: "those sounds that come back the same",
 };
 
-/** Only ever "about" what it is, since some of the names are things it did, which can't stand alone. */
-const TOLD_TWICE = (what: string) => [
-  `That's twice you've told me about ${what}.`,
-  `You've told me about ${what} before. I'm writing the times down now.`,
-  `You told me about ${what} before. Is it the same, or worse? ...Okay.`,
+/**
+ * As a dispatcher keeps a log: by when each report came in. Names only ever follow "of", "on" or "about", since some are
+ * things it did, which can't stand alone.
+ */
+const TOLD_TWICE = (what: string, first: string) => [
+  `Copy. Second report of ${what}. First one I've got at ${first}.`,
+  `Received. Logging it with your ${first}.`,
+  `Same as your ${first}? ...Copy. Logged.`,
+  `Copy, 12. That's two on ${what}. I'll keep a count.`,
 ];
-const TOLD_OFTEN = (what: string, times?: string) => [
-  ...(times ? [`That's ${times} you've told me about ${what} tonight.`] : []),
-  `More about ${what}? It isn't going to stop, is it?`,
-  "Again. I'm running out of ways to write that down.",
+const TOLD_OFTEN = (what: string, first: string, last: string, count?: string) => [
+  ...(count ? [`Copy. That's ${count} reports of ${what} since ${first}.`, `Received. That makes ${count}. Last one was ${last}.`] : []),
+  "Adding it to the others. Supervisor's going to want to see this log.",
+  `Logged. That's another on ${what}, 12. I'm not going to stop writing them down.`,
 ];
-const TIMES = ["", "once", "twice", "three times", "four times", "five times", "six times", "seven times"];
-const REMEMBER_CHANCE = 0.75;
+const REMEMBER_CHANCE = 0.6;
 
 /** What two things the player told them might add up to, in either order. Each is only said once. */
 const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
-  { kinds: ["footsteps", "door"], line: "Footsteps and doors. So it's going from room to room." },
-  { kinds: ["footsteps", "knock"], line: "Footsteps and knocking. Could be the same somebody." },
-  { kinds: ["footsteps", "figure"], line: "Then the footsteps belong to somebody." },
-  { kinds: ["lights", "flashlight"], line: "The lights, and your flashlight. It wants it dark." },
-  { kinds: ["radio", "walkie"], line: "A voice on that radio, and one on here. It's got something to say." },
-  { kinds: ["window", "curtain"], line: "Windows and curtains. Somebody wants to look out. Or in." },
-  { kinds: ["knock", "window"], line: "Knocking, and the windows. Is it trying to get in, or out?" },
-  { kinds: ["throw", "figure"], line: "Someone in there, and things being thrown. Keep your distance, officer." },
-  { kinds: ["undo", "deaden"], line: "Your doors, and now your light. It's learned how you go about things." },
-  { kinds: ["undo", "stand"], line: "It's changing your doors, and standing where you stand. It's been paying attention, officer." },
-  { kinds: ["door", "exit"], line: "The other doors, and the front one too. It knows where you came in." },
+  { kinds: ["footsteps", "door"], line: "Copy. Footsteps, and now doors. Sounds like it's moving room to room, 12." },
+  { kinds: ["footsteps", "knock"], line: "Footsteps and knocking. Treat that as one subject till you know different." },
+  { kinds: ["footsteps", "figure"], line: "Copy. Then I'm putting the footsteps down to your subject." },
+  { kinds: ["lights", "flashlight"], line: "House lights, and now yours. Have you got a spare on you, 12?" },
+  { kinds: ["radio", "walkie"], line: "The radio in there, and now this channel. I'm logging both as unknown voice." },
+  { kinds: ["window", "curtain"], line: "Windows and curtains. Stay out of view of the glass, 12." },
+  { kinds: ["knock", "window"], line: "Knocking, now the windows. Check your points of entry, 12." },
+  { kinds: ["throw", "figure"], line: "Subject in there, and things being thrown. Keep your distance, 12. Don't engage." },
+  { kinds: ["undo", "deaden"], line: "Your doors, and now your light. Whatever it is, it's watching how you work." },
+  { kinds: ["undo", "stand"], line: "Changing your doors, standing where you stood. It's been watching you, 12." },
+  { kinds: ["door", "exit"], line: "Inside doors, and now the front. Keep that exit in mind, 12." },
 ];
-const CONNECT_CHANCE = 0.75;
+const CONNECT_CHANCE = 0.5;
 
 /** What makes dispatch uneasy twice as fast. */
 const ALARMING = new Set<EntryKind>(["figure", "walkie", "exit", "hold"]);
@@ -282,7 +285,7 @@ const STEADY_CHANCE = 0.6;
 /** Told of somebody seen a third time and after: it costs the officer, whether or not anybody was there. */
 const DOUBTED = (count: string) => ["Copy... You're sure, 12?", "Another one. ...Copy. I'm writing it down.", `That's ${count} now, 12. I'm not saying you didn't. I'm saying it's ${count}.`, "Copy. When did you last eat, 12? ...Never mind. Go on."];
 const COUNTS = ["three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-const SEEN_AGAIN = ["Again? Then it isn't leaving.", "The same one? ...I was afraid of that.", "That's not the first one you've told me about."];
+const SEEN_AGAIN = ["Second sighting. Same description? ...Copy.", "Copy. That's your second sighting, 12. Logged.", "Again? Copy. I'll put it with the first."];
 
 /** Reactions to what the player chooses to tell. They never explain it away. */
 const REACTIONS: Partial<Record<EntryKind, string[]>> = {
@@ -895,7 +898,7 @@ export class Dispatch {
     if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("question held", HELD_QUESTIONS);
     const last = this.reports.at(-1);
     const what = last && NAMES[last.kind];
-    if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what));
+    if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what, this.world.clock.timeOfNight(last.time)));
     return this.isUneasy() ? vary("question uneasy", UNEASY_QUESTIONS) : vary("question", QUESTIONS);
   }
 
@@ -909,14 +912,17 @@ export class Dispatch {
   private remember(entry: Entry) {
     const { kind } = entry;
     if (this.reports.includes(entry)) {
-      return vary("told already", ["You said. I've got it down.", "I know. I haven't stopped thinking about it.", "Copy. It's in the log already."]);
+      const at = this.world.clock.timeOfNight(entry.time);
+      return vary("told already", [`Already got that one, 12. It's in at ${at}.`, "Same one you gave me. It's logged.", `Copy, that's your ${at}. Nothing new?`]);
     }
     const connection = this.connect(kind);
     const times = this.timesTold(kind) + 1;
     this.reports.push(entry);
     if (times > 1 && Math.random() < REMEMBER_CHANCE) {
       const what = NAMES[kind] ?? "that";
-      return times === 2 ? vary("told twice", TOLD_TWICE(what)) : vary("told often", TOLD_OFTEN(what, TIMES[times]));
+      const told = this.reports.filter((r) => r.kind === kind).map((r) => this.world.clock.timeOfNight(r.time));
+      const [first, last] = [told[0], told[told.length - 2]];
+      return times === 2 ? vary("told twice", TOLD_TWICE(what, first)) : vary("told often", TOLD_OFTEN(what, first, last, COUNTED[times]));
     }
     if (times === 1 && connection && Math.random() < CONNECT_CHANCE) {
       this.connected.add(connection.line);
@@ -949,12 +955,12 @@ export class Dispatch {
   reactToNothing() {
     this.lastDenied = this.world.clock.time;
     if (this.world.heart.isScared) return vary("react nothing scared", ["That's not what your voice says.", "You don't sound like nothing. All right.", "Nothing. Okay. Then breathe."]);
-    if (this.isUneasy()) return vary("react nothing uneasy", ["Good. Tell me the second that changes.", "I'd like to believe that. Copy.", "Nothing new, you mean. Copy."]);
+    if (this.isUneasy()) return vary("react nothing uneasy", ["Copy. I'll show no change. Call it the second that does.", "Copy, nothing further. Not what I'd have bet on.", "Nothing new since your last, then. Copy."]);
     return vary("react nothing", ["Copy. Keep looking.", "Copy that. Stay sharp.", "All right. Don't get comfortable.", "Copy. Quiet's good. Usually.", "Good. Let's keep it that way.", "Copy. You'd tell me, though, right?"]);
   }
 
   lookingInto() {
-    if (this.isUneasy()) return vary("looking into uneasy", ["There's more in here than I thought. Give me a minute.", "I'm pulling everything we've got on that house.", "Somebody should have flagged this. I'm going back through it."]);
+    if (this.isUneasy()) return vary("looking into uneasy", ["Stand by. I'm pulling the prior calls on that address.", "Stand by. Sarge wants the whole history on this one.", "Stand by, 12. There's a stack of old call sheets on this place."]);
     return vary("looking into", ["I'll see what else is on file.", "Let me dig through the old reports.", "Give me a minute, I'll pull the file again."]);
   }
 
@@ -1012,7 +1018,7 @@ export class Dispatch {
     if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("company held", ["Make for the door. Walk. Don't let your heart run.", "If it goes out of step, you leave that room.", "It only holds on to people who are frightened. So don't be. I know."]);
     if (!player.flashlightOn && heart.light < DARK) return vary("company dark", ["Get a light on if you can.", "It'll feel better with a light on."]);
     if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
-      return vary("company uneasy", ["I keep going over what you told me.", "I've got your log up here. It's getting long.", "If you walked out now, I'd back you up."]);
+      return vary("company uneasy", ["Your log's running long tonight, 12.", "Sarge came by asking about you. I told him you've got it.", "If you need to walk out, 12, I'll back you on it."]);
     }
     return vary("company", COMPANY);
   }
@@ -1139,9 +1145,13 @@ export class Dispatch {
   }
 
   /** It wasn't. From here on they prove it. `since` is when they last spoke. */
-  thatWasNotMe(since: string, warned: boolean) {
+  /** `since` is null when they last spoke this same minute. */
+  thatWasNotMe(since: string | null, warned: boolean) {
+    if (warned && !since) return vary("not me again now", ["No. I'd only just stopped talking. It had the time wrong, didn't it?", "That wasn't me. Nothing since my last call. Don't do what it says."]);
     if (warned) return vary("not me again", [`No. I've said nothing since ${since}. It had the time wrong, didn't it?`, `That wasn't me. Not since ${since}. Don't do what it says.`]);
-    const line = vary("not me", [`No. I haven't said a word since ${since}. What did it tell you?`, `Officer, I've been quiet since ${since}.`, `That wasn't me. I last spoke at ${since}.`]);
+    const line = since
+      ? vary("not me", [`No. I haven't said a word since ${since}. What did it tell you?`, `Officer, I've been quiet since ${since}.`, `That wasn't me. I last spoke at ${since}.`])
+      : vary("not me now", ["No. I haven't said a word since my last call. What did it tell you?", "Officer, that wasn't me. I'd only just stopped talking.", "That wasn't me. I'd said my piece a moment before it."]);
     return `${line} From now on I'll give the time first. If it's wrong, it isn't me.`;
   }
 
@@ -1179,7 +1189,8 @@ export class Dispatch {
     const since = this.world.clock.time - (this.ghost.lastIn.get(room) ?? -Infinity);
     const overlooked = this.world.windows.some((w) => w.spec.room === room && w.curtain.isOpen);
     if (overlooked && since < SIGHTING_WITHIN && Math.random() < SIGHTING_CHANCE) {
-      const when = since < 25 ? "just now" : since < 90 ? "a minute ago" : "a few minutes back";
+      const minutes = this.world.clock.minutesIn(since);
+      const when = minutes < 1 ? "just now" : minutes < 2.5 ? "a minute ago" : "a few minutes back";
       return { line: vary("sighting", SIGHTINGS(when)), warning: null };
     }
     const warning = this.warnings.get(room) ?? this.chooseWarning(room);

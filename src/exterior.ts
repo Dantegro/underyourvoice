@@ -1,5 +1,6 @@
 import type { Outline } from "./house";
 import type { Kit, Vec } from "./kit";
+import type { YardLayout } from "./yard";
 import { MARK, shade } from "./textures";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -12,7 +13,8 @@ const EAVE = 2.9;
 const RISE = 3.7;
 const HALF = 5.3;
 const OVERHANG = 0.35;
-const TRIM = "#8c897c";
+/** Painted along with the siding, so set for each house by `buildExterior`. */
+let TRIM = "#8c897c";
 const BARK = "#2a251f";
 
 /** Just past where the player can walk, so the fence is why they can't go further. */
@@ -22,7 +24,9 @@ export const FENCE = { minX: -18.15, maxX: 15.15, minZ: -8.65, maxZ: 22.65 };
 export const ATTIC = { x: 0, y: 3.32, z: -0.345, width: 0.86, height: 1.05 };
 
 /** The outside of the house, and what stands close to it. */
-export function buildExterior(k: Kit, { main, rear, wing }: Outline, openings: { x: number; z: number; width: number }[]) {
+export function buildExterior(k: Kit, outline: Outline, openings: { x: number; z: number; width: number }[], layout: YardLayout) {
+  const { main, rear, wing } = outline;
+  TRIM = layout.trim;
   /**
    * Gabled roof over a middle point, its ridge along local x. `gables` are the ends that show, as 1 and -1, and `eaves` the sides
    * that hang over, with +z first. One that meets another roof mustn't, or it would come through the ceiling there.
@@ -161,13 +165,15 @@ export function buildExterior(k: Kit, { main, rear, wing }: Outline, openings: {
   k.box("shiny", [0.71, 1.68, -0.41], [0.85, 1.9, -0.27], "#23221f");
   k.cylinder("shiny", [0.78, 1.9, -0.34], 0.08, 0.22, "#1c1b1a", 0.04, 8);
 
-  // Dead tree. It stands between the moon and the study window.
-  const root: Vec = [-8, GROUND, -1.8];
+  // Dead tree. It stands between the moon and a window, the study's or the living room's.
+  const root = layout.tree;
+  // The house, and the porch and chimney in front of it.
+  const inTheWay = [...Object.values(outline), { minX: -1.6, maxX: 2.7, minZ: -1.8, maxZ: 0 }];
   k.solid("tree-trunk", [root[0] - 0.22, GROUND, root[2] - 0.22], [root[0] + 0.22, 2.4, root[2] + 0.22]);
   const limb = (from: Vec, direction: Vec, length: number, width: number) => {
     const to = from.map((p, i) => p + direction[i] * length) as Vec;
     // Not in through the walls.
-    if (to[0] > -5.5 ? to[2] > -0.6 : to[0] > -9.9 && to[2] > 4.1) return;
+    if (inTheWay.some((r) => to[0] > r.minX - 0.4 && to[0] < r.maxX + 0.4 && to[2] > r.minZ - 0.4 && to[2] < r.maxZ + 0.4)) return;
     k.rod("wood", from, to, width, BARK, width * 0.65, 7);
     if (width < 0.025) return;
     const forks = width > 0.15 ? 3 : 2;
