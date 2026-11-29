@@ -65,7 +65,7 @@ export function planLoom(world: World, from: Room, ghost: Vector3): LoomPlan | n
 
 const up = (at: Vector3, height: number) => new Vector3(at.x, height, at.z);
 
-function spots({ minX, maxX, minZ, maxZ }: Room) {
+export function spots({ minX, maxX, minZ, maxZ }: Room) {
   const off = () => between(FROM_WALL);
   const corners = [minX + off(), maxX - off()].flatMap((x) => [minZ + off(), maxZ - off()].map((z) => new Vector3(x, 0, z)));
   const [x, z] = [(minX + maxX) / 2, (minZ + maxZ) / 2];
@@ -74,7 +74,7 @@ function spots({ minX, maxX, minZ, maxZ }: Room) {
 }
 
 /** For rooms with something in every corner. */
-function againstWalls(room: Room) {
+export function againstWalls(room: Room) {
   const points = Array.from({ length: WALL_TRIES }, () => room.randomPoint());
   return points.filter(({ x, z }) => Math.min(x - room.minX, room.maxX - x, z - room.minZ, room.maxZ - z) < AGAINST);
 }

@@ -14,6 +14,8 @@
     "smoke": "node scripts/smoke.mjs",
     "walk": "node scripts/walk.mjs",
     "sightings": "node scripts/sightings.mjs",
+    "running": "node scripts/running.mjs",
+    "pacing": "node scripts/pacing.mjs",
     "packaged": "node scripts/packaged.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },

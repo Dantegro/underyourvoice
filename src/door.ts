@@ -248,12 +248,14 @@ export class Door implements Interactable {
   /** Running while closing a door slams it, even one already swinging shut. */
   interact() {
     const hard = this.canSlam;
+    const wasShut = !this.isOpen;
     if (this.isHeld) {
       this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
     } else if ((!this.isOpen || this.isHalfOpen) && !(this.isMoving && hard)) {
       this.open();
       this.world.makeNoise(this.center, 0.3);
+      if (wasShut) this.world.onOpened.notifyObservers(this);
     } else {
       if (hard) this.slam();
       else this.close();

@@ -1,5 +1,5 @@
 import { Afar, planAfar, type AfarPlan } from "./afar";
-import { Purpose } from "./aims";
+import { itsRooms, Purpose } from "./aims";
 import type { Spot } from "./habits";
 import { InTheirPlace, type PlacePlan } from "./inTheirPlace";
 import type { Door } from "./door";
@@ -10,13 +10,14 @@ import { backdrop, lightAt, standsOut } from "./backdrop";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
-import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse, type Opening } from "./glimpse";
+import { Crossing, CROSSING_NEAREST, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse, type Opening } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
-import { Guise, Seeming, type Guises } from "./guise";
+import { Guise, isUnlit, Seeming, type Guises } from "./guise";
 import type { HideSpot } from "./hide";
-import { lampReaching, PASSAGES, type Room } from "./house";
+import { lampReaching, PASSAGES, type Link, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
+import { planAhead, planBehindDoor, planEntry, planHere, Waiting, type WaitingPlan, type WaitingWay } from "./waiting";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
 import type { Lure } from "./lure";
@@ -28,6 +29,8 @@ import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
 import { Shade } from "./shade";
 import { Cast } from "./cast";
 import { Trail } from "./trail";
+import { Threads } from "./thread";
+import { Answers } from "./answers";
 import type { HouseWindow } from "./window";
 import { shuffled, vary } from "./vary";
 import { Vigil } from "./vigil";
@@ -139,6 +142,33 @@ const HEARS_HEART = 8;
 const HEART_LEARNED_IN = 48;
 
 const GRACE = 12;
+/** How much they push it (`Rhythm.provoke`): per loudness it hears, and per second in its rooms or with its thing in hand. */
+const PROVOKED_BY_NOISE = 0.5;
+const PROVOKED_IN_ITS_ROOMS = 0.012;
+/**
+ * Episodes (2026-11-29): as something builds, one thing it does may run on into one to three more, 2 to 5 s apart, and then
+ * there's 10 to 24 s of nothing, all quicker by `Rhythm.tempo`. Evenly spaced, the same amount read as a slot machine; in runs,
+ * with real gaps between, it reads as something happening, and the gap as waiting for the next.
+ */
+const EPISODE: Record<string, number> = { lull: 0, build: 0.5, peak: 0.65, hush: 0 };
+const EPISODE_GAP = [2, 5];
+const EPISODE_FOR = 25;
+const EPISODE_REST = [10, 24];
+const SINGLE_REST = [7, 16];
+/** How much less it idles in the middle of one. */
+const EPISODE_IDLE = 0.35;
+/** Times a visit, at most, that two things happen at once in places it can't both be (`both`). */
+const MAX_IMPOSSIBLE = 2;
+/**
+ * Standing in wait (`waiting.ts`): how likely, each time they open a shut door onto it, by stage of the hold, dark and lit; each
+ * time they come to the doorway of a dark room it's near; and while they run, every so often. Rolled once a time, not every
+ * moment, so these are what they say. The ghost has to be near already, and ready to show itself.
+ */
+const DOOR_DARK = [0.1, 0.2, 0.3, 0.35];
+const DOOR_LIT = [0, 0, 0.06, 0.06];
+const ENTRY = [0.06, 0.1, 0.12, 0.14];
+const WAIT_AHEAD = [0.08, 0.14, 0.16, 0.18];
+const AHEAD_EVERY = 1.5;
 /** Metres off, where there's nothing to be near. */
 const NOWHERE = 400;
 /** After acting it usually holds off for a few seconds, but now and then it may act again right away. */
@@ -269,7 +299,7 @@ const TAKE_CHANCE = 0.5;
 const SURE_RUNNING = 0.1;
 /** Seen against the sky, or by its own eyes. */
 const NEEDS_LIGHT = new Set<Glimpse["kind"]>(["peek", "cross", "dash", "lurk", "lintel", "routine"]);
-const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine"]);
+const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine", "waits"]);
 /** In a lull, how much it's drawn to the rooms furthest from them, where it may be seen standing across the house. */
 const FAR_DRIFT = 1.6;
 const CHANCES_AT_ONCE = 2;
@@ -488,6 +518,13 @@ export class Ghost {
   private lurkPlan: EmergePlan | null = null;
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
+  private presentPlan: WaitingPlan | null = null;
+  private withinPlan: WaitingPlan | null = null;
+  /** What it's been offered the chance of standing in wait for, while it decides. */
+  private waitFor: { way: WaitingWay; door?: Door } | null = null;
+  /** The doorway they last came to, so it's only one roll a doorway, and when it last rolled for running. */
+  private cameTo: Link | null = null;
+  private rolledAhead = 0;
   private afarPlan: AfarPlan | null = null;
   private gapPlan: GapPlan | null = null;
   /** The player was running when they looked at what's showing. */
@@ -547,6 +584,17 @@ export class Ghost {
   /** A door of their room it has just opened from the other side, for `follow`. */
   intent: { door: Door; room: Room; from: Room; at: number; after: number } | null = null;
   readonly rhythm: Rhythm;
+  /** What a build is going toward, if anything (`thread.ts`). */
+  readonly threads: Threads;
+  /** How it answers what they do, there and then (`answers.ts`). */
+  readonly answers: Answers;
+  /** A few things done close together, as one, and then a while of nothing. */
+  private episode: { left: number; until: number } | null = null;
+  /** Its own knock, and its own door, chosen the first time they're wanted, in play. */
+  private knockGaps: number[] | null = null;
+  private ownDoor: Door | null | undefined = undefined;
+  /** Times it has made two things happen at once, far apart. */
+  private impossibles = 0;
   private readonly wanting: Longing;
   private shadeNoted = false;
   private refusals = 0;
@@ -564,9 +612,12 @@ export class Ghost {
     this.cast = new Cast(world);
     this.trail = new Trail(world);
     this.trail.onNearer = (at) => world.audio.ghostStep(at);
+    this.threads = new Threads(world, this);
+    this.answers = new Answers(world, this);
     this.rhythm = new Rhythm(world, this);
     this.wanting = new Longing(world, this);
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
+    world.onOpened.add((door) => this.opened(door));
     for (const spot of world.hides) spot.isTaken = () => this.isIn(spot);
   }
 
@@ -634,7 +685,7 @@ export class Ghost {
   private taste(action: Action, leans = this.want.leans(this)) {
     const { visibility } = this.world;
     const { name, visible } = action;
-    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name) * (visible && !NOT_FAVOURED.has(name) ? (this.favourites.has(name) ? FAVOURED : UNFAVOURED) : 1);
+    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name) * this.threads.leans(name) * (visible && !NOT_FAVOURED.has(name) ? (this.favourites.has(name) ? FAVOURED : UNFAVOURED) : 1);
   }
 
   /** A few ways of showing itself, by what it's like: what it likes is likelier among them, and what they've never had. */
@@ -904,6 +955,8 @@ export class Ghost {
     // Stood at a door it has opened on them, it does nothing else until something comes of it: walking off first, `follow`
     // would bring it back to the door from wherever it had got to.
     if (this.intent) return;
+    this.answers.update(dt);
+    this.threads.update();
     // Not on the frame something has just begun, which isn't counted as shown until the next.
     if (!this.pending && !this.manifested && !this.glimpse) this.takeChances();
     if (!this.pending && !this.manifested && !this.glimpse && (!this.shade.isShowing || this.isMistaken) && clock.time >= this.nextDecision) this.decide();
@@ -1044,6 +1097,61 @@ export class Ghost {
     this.nextDecision = this.world.clock.time + MAX_PAUSE + 4;
   }
 
+  /** Nothing else has it just now, for what it does along a thread or in answer. */
+  get isFree() {
+    const { reading } = this.world;
+    return !this.isShowing && !this.search && !this.lure && !this.hand && !this.goingOut && !this.settled && !this.waiting && !this.isAtRest && !this.intent && !this.quiet && !this.rhythm.isHushed && !reading.isOn && !reading.isDone;
+  }
+
+  /** Stays where it is a while, rather than wandering off. */
+  holdStill(seconds: number) {
+    this.dwell = Math.max(this.dwell, seconds);
+  }
+
+  /**
+   * Its own knock (2026-11-29): the same number and the same rhythm every time this visit, one pause in it, so that it's
+   * known again. Chosen the first time, in play, so the case's rolls are untouched. `count` for fewer of it.
+   */
+  knock(at: Vector3, count?: number) {
+    const gaps = this.knockPattern;
+    const n = Math.min(count ?? gaps.length + 1, gaps.length + 1);
+    // Returns when the last knock comes.
+    let t = 0;
+    for (let i = 0; i < n; i++) {
+      if (i > 0) t += gaps[i - 1];
+      this.world.clock.after(t, () => this.world.audio.knock(at));
+    }
+    return t;
+  }
+
+  get knockPattern() {
+    if (!this.knockGaps) {
+      const count = 3 + Math.floor(Math.random() * 3);
+      const beat = 0.3 + Math.random() * 0.2;
+      const pause = Math.floor(Math.random() * (count - 1));
+      this.knockGaps = Array.from({ length: count - 1 }, (_, i) => (i === pause ? beat * 2.3 : beat));
+    }
+    return this.knockGaps;
+  }
+
+  /** Its own door: one of its favourite room's, which it uses and eases open more than any other. */
+  get itsDoor() {
+    if (this.ownDoor === undefined) {
+      const own = this.world.doors.filter((d) => d.rooms.includes(this.favorite));
+      this.ownDoor = own.length ? own[Math.floor(Math.random() * own.length)] : null;
+    }
+    return this.ownDoor;
+  }
+
+  /** Two things at once, far apart, at most this often a visit. */
+  get canBeTwoPlaces() {
+    return this.impossibles < MAX_IMPOSSIBLE;
+  }
+
+  wasTwoPlaces() {
+    this.impossibles++;
+  }
+
   /** It's right behind them. It only breathes, and walks off. */
   breathe() {
     const { audio, clock, player } = this.world;
@@ -1099,6 +1207,7 @@ export class Ghost {
       w *= this.world.habits.draw(room);
       w *= this.world.keepsakes.draw(room);
       w *= this.purpose.draws(room);
+      w *= this.threads.draws(room) * this.answers.draws(room);
       if (room === theirs) w *= drawToThem(this);
       // Their own room is touched by all of its doorways, but isn't next to itself.
       const beside = room === theirs ? [] : links.filter((l) => l.rooms.includes(room) && l.rooms.includes(theirs));
@@ -1174,13 +1283,14 @@ export class Ghost {
     if (now < this.nextChance) return;
     const outside = !this.world.isIndoors(this.world.player.position);
     if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
+    if (!outside && this.watchForWaiting()) return;
     this.nextChance = now + (this.world.heart.isRunning ? CHANCE_EVERY_RUNNING : CHANCE_EVERY);
     const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a));
     const usual = shuffled(ready.filter((a) => !a.fleeting));
     for (const action of [...ready.filter((a) => a.fleeting), ...usual.slice(0, CHANCES_AT_ONCE)]) {
       // Working out whether it could takes a while, so whether it would is settled first. No score here is above 1.
       const roll = Math.random() / (TAKE_CHANCE * this.taste(action));
-      if (!(roll < 1) || roll >= action.score(this) * this.standsOutFor(action)) continue;
+      if (!(roll < 1) || roll >= action.score(this) * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name))) continue;
       if (action.startles && this.world.warnsOfScares) this.pending = { action, at: now + WARNING };
       else this.perform(action);
       return;
@@ -1261,7 +1371,7 @@ export class Ghost {
   }
 
   planCrossing() {
-    return (this.crossPlan = this.openings().map((o) => planCrossing(this.world, o)).find((p) => p) ?? null);
+    return (this.crossPlan = this.openings().map((o) => planCrossing(this.world, o, CROSSING_NEAREST)).find((p) => p) ?? null);
   }
 
   cross() {
@@ -1330,6 +1440,65 @@ export class Ghost {
     if (!this.loomPlan) return;
     this.position.copyFrom(this.loomPlan.at);
     this.startGlimpse(new Loom(this.world, this.figure, this.loomPlan));
+  }
+
+  /** Somewhere in their own room out of their sight, or at the edge of it in the dark. */
+  planPresent() {
+    return (this.presentPlan = this.reachable(planHere(this.world, this.position, this.lightAt), (p) => p.at));
+  }
+
+  present() {
+    if (!this.presentPlan) return;
+    this.position.copyFrom(this.presentPlan.at);
+    this.startGlimpse(new Waiting(this.world, this.figure, this.presentPlan));
+  }
+
+  /** Only when it's been offered: behind the door they've opened, in the dark room they're coming into, ahead as they run. */
+  planWithin() {
+    const wait = this.waitFor;
+    if (!wait) return (this.withinPlan = null);
+    const { world, position } = this;
+    const plan = wait.door ? planBehindDoor(world, position, wait.door, this.lightAt) : wait.way === "ahead" ? planAhead(world, position, this.lightAt) : planEntry(world, position, this.lightAt);
+    return (this.withinPlan = this.reachable(plan, (p) => p.at));
+  }
+
+  within() {
+    if (!this.withinPlan) return;
+    this.position.copyFrom(this.withinPlan.at);
+    this.startGlimpse(new Waiting(this.world, this.figure, this.withinPlan));
+  }
+
+  private lightAt = (head: Vector3) => lightAt(this.world, head, this.cast.patches);
+
+  /** They've opened a shut door. If it's near, it may be standing in there. */
+  private opened(door: Door) {
+    const { world } = this;
+    if (!world.isIndoors(world.player.position) || this.quiet || world.clock.time < this.started + GRACE) return;
+    const beyond = door.rooms[0] === world.player.room ? door.rooms[1] : door.rooms[0];
+    const chance = (isUnlit(world, beyond) ? DOOR_DARK : DOOR_LIT)[world.hold.stage];
+    this.offerWait({ way: "door", door }, chance);
+  }
+
+  /** Coming to a dark doorway, or running: a roll for each doorway, and every so often while they run. */
+  private watchForWaiting() {
+    const { world } = this;
+    const { player, house, clock } = world;
+    const near = house.links.find((l) => l.rooms.includes(player.room) && Math.hypot(l.point.x - player.position.x, l.point.z - player.position.z) < 2.2) ?? null;
+    if (near !== this.cameTo) {
+      this.cameTo = near;
+      if (near && !world.heart.isRunning && this.offerWait({ way: "entry" }, ENTRY[world.hold.stage])) return true;
+    }
+    if (!world.heart.isRunning || clock.time < this.rolledAhead + AHEAD_EVERY) return false;
+    this.rolledAhead = clock.time;
+    return this.offerWait({ way: "ahead" }, WAIT_AHEAD[world.hold.stage]);
+  }
+
+  private offerWait(wait: { way: WaitingWay; door?: Door }, chance: number) {
+    if (Math.random() >= chance * this.world.visibility) return false;
+    this.waitFor = wait;
+    const done = this.tryTo("within");
+    this.waitFor = null;
+    return done;
   }
 
   planAfar() {
@@ -1525,6 +1694,8 @@ export class Ghost {
     const action = this.actions.find((a) => a.name === name);
     // Nothing breaks the silence before a search but the search, or signing off as them.
     if (this.rhythm.isHushed && name !== "search" && name !== "sign off") return false;
+    // Nor the house's opening quiet, once they're in.
+    if (this.rhythm.isOpening && this.world.player.enteredAt !== null && this.world.isIndoors(this.world.player.position)) return false;
     if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
@@ -1817,6 +1988,19 @@ export class Ghost {
       };
       const { kind } = glimpse.thing.likeness;
       this.noteSight(vary(`note guise ${kind}`, options[kind]), "glimpse", 2.5, 0.7);
+    } else if (glimpse instanceof Waiting) {
+      const { way, dark } = glimpse.plan;
+      const options = {
+        here: dark
+          ? [`Somebody was standing in the corner of the ${name}, in the dark. In here with me`, `I turned round. There was somebody against the wall in the ${name}`, `Eyes, in the corner of the ${name}. The room I was in`]
+          : [`Somebody was standing in the corner of the ${name}. In the room with me`, `I turned round and somebody was in the ${name} with me. Then they weren't`, `There was someone behind me in the ${name}, by the wall`],
+        door: dark
+          ? [`Opened the ${name} door. Somebody was standing in there in the dark`, `It was in the ${name} before I opened the door. In the corner`, `Somebody was waiting in the ${name}, behind the door`]
+          : [`Opened the ${name} door and somebody was standing in the corner`, `The ${name} light was on. Somebody was in there, by the wall`, `Somebody was in the ${name} with the door shut. Just standing`],
+        entry: [`Somebody was standing in the dark in the ${name}, in the corner`, `Went into the ${name}. There was somebody against the wall`, `It was in the ${name} already, in the dark. Waiting`],
+        ahead: [`Somebody was standing in the dark in the ${name}`, `There was somebody in the corner of the ${name}, in the dark`, `It was in the ${name} before I got there`],
+      };
+      this.noteSight(vary(`note waits ${way}${dark ? "" : " lit"}`, options[way]), "figure", 3, 0.8);
     } else if (glimpse.kind === "loom") {
       const text = vary("note loom", [
         `Someone was standing in the ${name}, in the dark`,
@@ -2196,6 +2380,8 @@ export class Ghost {
       const isGrieving = this.haunting.name === "grieving";
       change += isGrieving && mood > 0 ? REMINDED * mood : mood;
       if (isGrieving && this.world.player.room === this.world.past.place) change += REMINDED_THERE;
+      // Being in its rooms, or carrying its thing, pushes it.
+      if (itsRooms(this).includes(this.world.player.room) || mood > 0) this.rhythm.provoke(PROVOKED_IN_ITS_ROOMS * dt);
       if (!this.settled) change += DEFIED_ANGERS * Math.max(0, this.purpose.defied) * (0.5 + this.purpose.insistence);
     }
     // The more hold it has, the less it settles, unless it's given what it wants.
@@ -2222,6 +2408,9 @@ export class Ghost {
     const heard = loudness / (1 + distance / 5);
     if (heard < 0.1 || this.isAtRest || this.hand) return;
     this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.haunting.aggression));
+    // Noise brings it on: sooner at first, and closer together after.
+    this.rhythm.provoke(heard * PROVOKED_BY_NOISE);
+    this.threads.heard();
     if (this.search) return this.search.hear(at, heard);
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
     // Lying in wait where they hide, it keeps still for them, whatever it hears.
@@ -2291,13 +2480,17 @@ export class Ghost {
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
       // Scoring plans where it would be, which takes a while, so not for what it isn't ready for at all just now.
       const taste = this.taste(action, leans);
-      return taste > 0 ? action.score(this) * this.standsOutFor(action) * taste * this.boldness * tempted : 0;
+      return taste > 0 ? action.score(this) * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name)) * taste * this.boldness * tempted : 0;
     });
-    // Sometimes it just waits, less so when agitated.
-    const idle = 2.5 * (1 - 0.6 * this.agitation);
+    // Sometimes it just waits, less so when agitated, and hardly in the middle of something.
+    if (this.episode && now > this.episode.until) this.episode = null;
+    const idle = 2.5 * (1 - 0.6 * this.agitation) * (this.episode ? EPISODE_IDLE : 1);
     this.lastScores = actions.map((a, i) => ({ name: a.name, score: scores[i] }));
     const choice = weighted<Action | null>([...actions, null], [...scores, idle]);
-    if (!choice) return;
+    if (!choice) {
+      if (this.episode) this.nextDecision = now + between(EPISODE_GAP) / this.rhythm.tempo;
+      return;
+    }
     if (choice.startles && this.world.warnsOfScares) this.pending = { action: choice, at: now + WARNING };
     else this.act(choice);
   }
@@ -2320,6 +2513,28 @@ export class Ghost {
   private act(action: Action) {
     const now = this.world.clock.time;
     this.perform(action);
+    const { tempo, name: phase } = this.rhythm;
+    const { episode } = this;
+    if (episode) {
+      // In the middle of something: the next is close, or that was the last of it, and there's a while of nothing.
+      if (--episode.left > 0 && now < episode.until) this.nextDecision = now + between(EPISODE_GAP) / tempo;
+      else {
+        this.episode = null;
+        this.nextDecision = now + between(EPISODE_REST) / tempo;
+      }
+      return;
+    }
+    if (Math.random() < (EPISODE[phase] ?? 0) * tempo) {
+      // This one runs on: one to three more, more of them as it goes on.
+      this.episode = { left: 1 + Math.floor(Math.random() * (tempo > 1.1 ? 3 : 2)), until: now + EPISODE_FOR };
+      this.nextDecision = now + between(EPISODE_GAP) / tempo;
+      return;
+    }
+    if (phase === "build" || phase === "peak") {
+      // On its own, and then a while of nothing too, shorter than after a run of them.
+      this.nextDecision = now + between(SINGLE_REST) / tempo;
+      return;
+    }
     if (Math.random() < PILE_UP_CHANCE) this.nextDecision = now + 1 + Math.random() * 2.5;
     else this.nextDecision = Math.max(now, this.nextDecision) + MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE);
   }
@@ -2338,7 +2553,9 @@ export class Ghost {
     this.rhythm.did(action);
     this.history.unshift(`${this.world.clock.time.toFixed(0)}s ${action.name} (${this.room.name})`);
     this.history.length = Math.min(this.history.length, 6);
+    const around = this.answers.before();
     const omen = action.run(this);
+    this.answers.after(around);
     const { room } = this;
     // Things the player missed barely count toward how much they've been through.
     this.pressure += action.cost * MISSED;
@@ -2360,7 +2577,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

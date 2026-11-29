@@ -9,9 +9,8 @@ import type { World } from "./world";
 /** How loud it is, out loud, and how well an answer carries. */
 const SPOKEN = 0.42;
 const ANSWERED = 1.2;
-/** Seconds from calling out to an answer, between two knocks, and before they can again. */
+/** Seconds from calling out to an answer, and before they can again. */
 const ANSWERS_IN = [1.7, 3.6];
-const KNOCK_GAP = 0.62;
 const AGAIN = 4;
 /** Seconds an answer waits for the radio to be clear before it isn't given. */
 const WAITS = 5;
@@ -195,12 +194,12 @@ export class Calling {
     const { audio, clock, heart, hold, notebook } = this.world;
     const at = nearestWall(ghost.room, ghost.head);
     const count = Math.random() < 0.5 ? 1 : 2;
-    for (let i = 0; i < count; i++) clock.after(i * KNOCK_GAP, () => audio.knock(at));
+    const length = ghost.knock(at, count);
     if (!this.world.canHear(at, 1.1, false)) return;
     heart.startle(0.2, at, 0.15, false);
     hold.add("noticed");
     const text = vary("note answer knock", ["I called out. Something knocked", "I asked who was there, and got a knock", "Something knocked when I called"]);
-    notebook.addOnceOver({ text, kind: "answer", room: ghost.room.name, weight: 1.6 }, { after: (count - 1) * KNOCK_GAP + 0.8 });
+    notebook.addOnceOver({ text, kind: "answer", room: ghost.room.name, weight: 1.6 }, { after: length + 0.8 });
   }
 
   /** Somebody small, from somewhere in the house. Not over anybody else. */

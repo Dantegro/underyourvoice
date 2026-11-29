@@ -28,6 +28,42 @@ Bots that walked about got two notes a minute and something to see every minute,
 
 Bots now get about one shown note a minute, a sighting every two to three minutes from the first stage on, and one or two searches by the tenth.
 
+### Its pace (2026-11-29)
+
+A door eased open 12 s in meant nothing: there was nothing yet to break. And what it did came evenly spaced, about every 6 to 12 s while something built, which read as a slot machine however well each thing was chosen.
+
+- **The opening** (`OPENING` in `rhythm.ts`): 35 to 80 s of nothing of its own once they're in, two rolls averaged so mostly near the middle and never a time to count on. The house's own noises, the weather, dispatch, papers and signs carry it. Pushing it brings it on sooner, never under 25 s (`provoke`: noise it hears, slammed doors, calling out, being in its rooms or holding its thing). Its first build after keeps its distance (`nears` 1 at stage 0), so the first thing is off somewhere. Everything else waits too, the first call in their voice included (`tryTo` refuses, readiness is 0). Smoke checks the first 25 s (`quiet opening`).
+- **Sparse first, then denser by what they do**: lulls are 1.45 times as long before it has noticed them, then 1.15, 0.9 and 0.75 by stage (`LULL_PACE`), and up to 40% shorter while they've been pushing it (`provoked`, fading over a minute). `tempo` (0.7 at first to 1.3 at the last stage, and more while provoked) sets how readily things run together and how close.
+- **Episodes** (`EPISODE` in `ghost.ts`): as something builds, one thing may run on into one to three more, 2 to 5 s apart, then 10 to 24 s of nothing; alone, 7 to 16 s of nothing after. Both divided by `tempo`. The same amount, bunched, reads as something happening, and the gap as waiting for the next.
+- Measured with `npm run pacing` (and `--before` for how it was): the first thing it does went from 3 to 12 s in to 41 to 84 s; written notes in the first three minutes from 2 to 6 a minute to 0 to 4; over ten minutes about as many notes in all, more of them within 8 s of each other (7 to 26 against 8 to 15).
+
+## What it's doing, and answering them (2026-11-29)
+
+Everything it did was one draw from forty-odd things every few seconds, with all its meaning (why it's here, its aim, its habits, its favourites) as odds on that draw. So it came out shuffled. Now some of it goes somewhere, and some of it answers. Never every time: it isn't theirs to command, and much of what happens in a house isn't about them.
+
+**Threads** (`thread.ts`): a build may follow one, chosen as it starts, and it lasts until the next lull. About two thirds of what it does then is the thread's (`ON_THREAD`, `OFF_THREAD`); a fifth are dropped partway; a build may have none (`NONE`). Before it has noticed them it can only be going about its business.
+
+| Thread | What it is | How it ends |
+| --- | --- | --- |
+| `business` | in its own rooms, rummaging, the tap, the piano, the lamp, the radio, its routine | caught at it, or not |
+| `coming` | walks to their room along the real way, heard, stopping in each room on the way, now and then a door or a knock, then stands just outside their doorway | by what they're doing: door shut, the handle's tried (and can be held); watching the doorway, a peek or its shadow or a dash; turned away, a step or a whisper behind them; from the second stage, steps come in and stop short of them; or nothing (35%). After them up to three times if they move on, then it's lost them |
+| `leading` | always from the next room on toward where it happened: a knock, a door eased, a bell, then its steps going away as they follow | there, something of it seen, or its own sound (sobbing, its thing tended, rummaging, a taunt), or nothing. Not followed, it calls once more, harder, and lets it be |
+| `testing` | something small next door. Answered (they turn to it, go toward it, or make a noise), the same again from just outside their door | answered twice, as often as not nothing more; not answered, it's right behind them, unheard, and breathes or whispers |
+| `keeping` | its aim (`alone`, `out`) insisted on: doors, lamps | as the aim does |
+
+By why it's still here (`BY_HAUNTING`): grieving leads and goes about its business, unaware goes about its business and keeps them out, unfinished leads and comes, spiteful tests and comes. Its footsteps (`footsteps`) don't walk it off elsewhere while a thread has it going somewhere. The overlay (G) shows the thread; `Threads.trace` keeps what it did.
+
+**Answers** (`answers.ts`), from the first stage, only when it's within 14 m and so could know, and it goes there unheard and does it from the far side:
+
+- **Undone**: a door it opened that they shut (eased or cracked open again; then flung open, or a knock on it from the other side; then flung hard, or a last knock), a door it shut that they opened (shut again, shoved, slammed if it's nasty), a lamp it put out that they lit (out again, quicker, then it may let them have it), a lamp it lit that they put out (on again), a window it opened that they shut (open again once they're away from it). Willing about 35% (grieving) to 70% (spiteful) of the time, more worked up, and more for its own door; three times at most for one thing, then nothing for three minutes. One time in five it's another door near it instead. Each is noted in its own words ("I shut the study door. It came open again").
+- **Their light on it**: their beam on where it's standing unseen for a third of a second, about half the time, at most every 45 s. A step back, heard, and it goes (grieving, unaware); a board creaks where it stays (unfinished); their flashlight dips (spiteful, which doesn't move).
+- **Staring into the dark**: 2.5 s looking into a dark doorway 2 to 10 m off, and for 25 s it's 2.5 times as drawn to that room, and what's seen there or at that doorway is 1.8 times likelier. Paranoia paid off, sometimes.
+- **Each new stage**: for 45 s the first thing it does is about them: their own words or what they threw back at them (`parrot`, `mimic`, `contrary`), or, failing those, it goes next door and, the next time they stop walking, its steps there go on two or three more and stop.
+
+**Its own knock, its own door** (`Ghost.knockPattern`, `Ghost.itsDoor`): three to five knocks with one pause, the same every time this visit, in knocking, at their back, from the wall behind them, in answer to a call, in the threads. One of its favourite room's doors is its door: found from 5 m where others are from 3.5, counted 2 m nearer, and answered over more readily. Both chosen the first time they're wanted, in play.
+
+**Two places at once** (`both`), from the third stage, once or twice a visit at most, never in a lull: two doors shoved shut together across the house, at least 7 m apart and from it, or its knock at both ends at once. Everything else it does is where it is, so the one time it isn't is what frightens. It's really at the near one, and that's all that moves it.
+
 ## What it learns of them
 
 Something the player does the same way every time, it turns against them. It's the player's own doing, so no two visits are alike, and one who does nothing the same way twice gives it nothing.

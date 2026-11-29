@@ -61,6 +61,7 @@ export class DebugOverlay {
       `claim     ${bar(this.world.claim.level)}${this.world.claim.state ? ` ${this.world.claim.state}` : ""}`,
       `pressure  ${bar(g.pressure)}`,
       `rhythm    ${g.rhythm.name}`,
+      `thread    ${g.threads.kind ?? "-"}`,
       `aim       ${g.purpose.name ?? "none"} ${bar(g.purpose.insistence)}${g.bait ? ` bait ${g.bait.way}${g.bait.left ? " (left)" : ""}` : ""}`,
       `habits    ${this.world.habits.summary}`,
       `boldness  ${g.boldness.toFixed(2)}`,

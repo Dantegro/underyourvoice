@@ -149,6 +149,16 @@ function checks(visit) {
   check("rooms", () => (world.rooms.length === visit.rooms ? null : `${world.rooms.length} rooms, asked for ${visit.rooms}`));
   check("haunting", () => (window.ghost.haunting.name === visit.haunting ? null : `it's ${window.ghost.haunting.name}`));
 
+  // Nothing of its own for the first 25 s inside, at least (`OPENING` in rhythm.ts): a door eased open 12 s in meant nothing.
+  check("quiet opening", () => {
+    const entered = world.player.enteredAt;
+    if (entered === null) return "never went in";
+    while (world.clock.time < entered + 24) simulate(0.1);
+    // History times are whole seconds: one rounded up from just before they went in isn't inside.
+    const early = window.ghost.history.filter((h) => parseFloat(h) >= Math.floor(entered) + 1 && parseFloat(h) < entered + 24);
+    return early.length ? `it did ${early.join(", ")} in the first 25 s` : null;
+  });
+
   // Water on the glass only on nights that can rain.
   check("wet glass", () => {
     const films = scene.meshes.filter((m) => m.name === "wet-glass").length;

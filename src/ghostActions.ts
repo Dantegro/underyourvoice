@@ -20,7 +20,7 @@ import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -98,12 +98,17 @@ const FLINGS_HARD_ABOVE = 0.65;
 const EASES_OPEN = 0.35;
 let lastSlam = -Infinity;
 
+/** Its own door (`Ghost.itsDoor`) is the one it goes to from further off, and counts as nearer than it is. */
+const ITS_DOOR_REACH = 5;
+const ITS_DOOR_NEARER = 2;
+
 export function nearestDoor(g: Ghost) {
+  const own = g.itsDoor;
   return g.world.doors
     .filter((d) => d.rooms.includes(g.room) && !d.isMoving && !d.isHeld)
     .map((door) => ({ door, distance: Math.hypot(door.center.x - g.position.x, door.center.z - g.position.z) }))
-    .filter(({ distance }) => distance < 3.5)
-    .sort((a, b) => a.distance - b.distance)[0]?.door;
+    .filter(({ door, distance }) => distance < (door === own ? ITS_DOOR_REACH : 3.5))
+    .sort((a, b) => a.distance - (a.door === own ? ITS_DOOR_NEARER : 0) - (b.distance - (b.door === own ? ITS_DOOR_NEARER : 0)))[0]?.door;
 }
 
 /** The nearest spot on the room's walls, at knocking height. */
@@ -354,6 +359,11 @@ const UNSEEN = 0.03;
  */
 const PEEKS = 1.4;
 const STANDS = 0.9;
+/** In their own room (`present`): how good a moment it is, dark and lit, and how many times a visit at most. Rare: a corner-of-the-eye peek is about 1. */
+const PRESENT_DARK = 0.5;
+const PRESENT_LIT = 0.25;
+const MAX_PRESENTS = 3;
+let presents = 0;
 const SHOWS = 0.92;
 /** Up close a peek is worth this much of what it's worth far off. */
 const PEEK_NEAR = 0.8;
@@ -696,7 +706,7 @@ const WHISPERS_BACK = 0.3;
 const MAX_PARROTED = 4;
 let parroted = 0;
 
-const NUMBERS = ["Zero", "One", "Two", "Three", "Four"];
+const NUMBERS = ["Zero", "One", "Two", "Three", "Four", "Five"];
 
 export const ACTIONS: Action[] = [
   {
@@ -704,7 +714,8 @@ export const ACTIONS: Action[] = [
     byStage: ORDINARY,
     cost: 0.12,
     cooldown: 25,
-    score: (g) => (g.isMoving ? 0 : 0.8),
+    // Not while a thread has it walking somewhere of its own: these would take it off elsewhere.
+    score: (g) => (g.isMoving || g.threads.isLeading ? 0 : 0.8),
     run: (g) => {
       g.walkTo(g.pickDestination(), true);
       // A few, and then nothing: never heard getting where it was going.
@@ -728,13 +739,15 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const window = Math.random() < 0.5 ? nearestWindow(g) : undefined;
       const at = window?.center ?? nearestWall(g.room, g.head);
-      const count = Math.floor(between(2, 5));
+      // On a wall it's its own knock, the same every time; on glass, a tapping.
+      const count = window ? Math.floor(between(2, 5)) : g.knockPattern.length + 1;
       const gap = between(0.25, 0.8);
-      for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => (window ? g.world.audio.tap(at) : g.world.audio.knock(at)));
+      const length = window ? (count - 1) * gap : g.knock(at);
+      if (window) for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => g.world.audio.tap(at));
       const heard = window
         ? note(g, "knock", "tapping", ["Heard tapping on glass", "Something tapped on a window", "Tapping. Fingernails, maybe"], ["Tapping on the glass again"])
-        : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`]);
-      return { at, heard, sound: 1.1, jolt: 0.1, thin: window !== undefined, sounding: () => true, ending: { after: (count - 1) * gap + 0.4 } };
+        : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`, "The same knocking. The same way as before", `That knock again. ${NUMBERS[count]}, and the pause`]);
+      return { at, heard, sound: 1.1, jolt: 0.1, thin: window !== undefined, sounding: () => true, ending: { after: length + 0.4 } };
     },
   },
   {
@@ -1407,11 +1420,13 @@ export const ACTIONS: Action[] = [
         const at = plan.at;
         const scratches = Math.random() < 0.4;
         const count = Math.floor(between(2, 5));
-        for (let i = 0; i < count; i++) clock.after(i * between(0.35, 0.6), () => (scratches ? audio.scratch(at) : audio.knock(at)));
+        let length = 0;
+        if (scratches) for (let i = 0; i < count; i++) clock.after((length = i * between(0.35, 0.6)), () => audio.scratch(at));
+        else length = g.knock(at);
         const heard = scratches
           ? note(g, "unsettle", "unsettle wall scratch", ["Scratching, inside the wall at my back", "Something scratched the other side of the wall I was leaning on", "Behind me. In the wall. Scratching"])
           : note(g, "unsettle", "unsettle wall knock", ["Something knocked on the other side of the wall. Where my back was", "Knocking, through the wall behind me", "It knocked from the next room. Right where I was leaning"]);
-        return { at, heard, sound: 1.4, jolt: 0.4, sounding: () => true, ending: { after: count * 0.6 } };
+        return { at, heard, sound: 1.4, jolt: 0.4, sounding: () => true, ending: { after: length + 0.6 } };
       }
       if (plan.window) {
         const { window } = plan;
@@ -1422,9 +1437,8 @@ export const ACTIONS: Action[] = [
         return { at: window.center, heard: note(g, "unsettle", "unsettle window", ["A window opened behind me", "Heard a window slide open. Right behind me", "Something opened the window at my back"]), sound: 1.4, jolt: 0.3, ending: { done: () => !window.isMoving, after: 0.4 } };
       }
       const at = nearestWall(room, player.position.subtract(player.forward.scale(1)));
-      const count = Math.floor(between(2, 4));
-      for (let i = 0; i < count; i++) clock.after(i * 0.45, () => audio.knock(at));
-      return { at, heard: note(g, "unsettle", "unsettle knock", ["Something knocked behind me. Right behind me", "Knocking, on the wall at my back", "It knocked on the wall behind me"]), sound: 1.2, jolt: 0.35, sounding: () => true, ending: { after: count * 0.45 } };
+      const length = g.knock(at);
+      return { at, heard: note(g, "unsettle", "unsettle knock", ["Something knocked behind me. Right behind me", "Knocking, on the wall at my back", "It knocked on the wall behind me"]), sound: 1.2, jolt: 0.35, sounding: () => true, ending: { after: length + 0.45 } };
     },
   },
   {
@@ -2388,6 +2402,42 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // In their own room, in a corner or against a wall: with a lamp on only out of their sight, for them to turn round to, and in
+    // the dark at the edge of their view as well, never in their beam. Rare, and the dark sooner than the light.
+    name: "present",
+    likelier: STANDS,
+    byStage: { 0: 0, 1: 1, 2: 1, 3: 1.1 },
+    visible: true,
+    opportune: true,
+    cost: 0.8,
+    cooldown: 150,
+    score: (g) => {
+      if (presents >= MAX_PRESENTS) return 0;
+      const plan = g.planPresent();
+      if (!plan || (!plan.dark && g.world.hold.stage < 2)) return 0;
+      return plan.dark ? PRESENT_DARK : PRESENT_LIT;
+    },
+    run: (g) => {
+      presents++;
+      g.present(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Already standing in a corner of a room they come into: one whose shut door they've opened, or a dark one through an open
+    // doorway, or somewhere dark ahead as they run. Only when offered (`Ghost.opened`, `watchForWaiting`), which rolls the chance.
+    name: "within",
+    likelier: STANDS,
+    visible: true,
+    cost: 0.6,
+    cooldown: 120,
+    score: (g) => (g.planWithin() ? 1 : 0),
+    run: (g) => {
+      g.within(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
     // In another room, far off, for the corner of their eye. Gone almost as soon as they look straight at it.
     name: "afar",
     likelier: STANDS,
@@ -2633,4 +2683,98 @@ export const ACTIONS: Action[] = [
       return null;
     },
   },
+  {
+    // A step along what a build is going toward (`thread.ts`), done through here so that it's noted as anything else is.
+    name: "thread",
+    opportune: true,
+    cost: 0.15,
+    cooldown: 0,
+    score: (g) => (g.threads.hasStep ? 1 : 0),
+    run: (g) => g.threads.runStep(),
+  },
+  {
+    // What it does there and then in answer to them (`answers.ts`): what they undid, done again; their light on it; its steps
+    // with theirs.
+    name: "answer",
+    byStage: { 0: 0, 1: 1, 2: 1, 3: 1 },
+    opportune: true,
+    cost: 0.2,
+    cooldown: 0,
+    score: (g) => (g.answers.hasStep ? 1 : 0),
+    run: (g) => g.answers.runStep(),
+  },
+  {
+    // Two things at once, in places it can't both be: two doors shut together across the house, or its knock from both ends of
+    // it. Once or twice a visit at most, from the third stage, and never explained (2026-11-29). Everything else it does is
+    // where it is, so the one time it isn't is what frightens; it's really at the near one, and that's all it moves.
+    name: "both",
+    byStage: { 0: 0, 1: 0, 2: 1, 3: 1.3 },
+    cost: 0.5,
+    cooldown: 200,
+    score: (g) => {
+      both = null;
+      if (!g.canBeTwoPlaces || g.rhythm.name === "lull" || g.playerInRoom) return 0;
+      both = planBoth(g);
+      return both ? 1 : 0;
+    },
+    run: (g) => {
+      const plan = both;
+      both = null;
+      if (!plan) return null;
+      const { world } = g;
+      const { clock } = world;
+      g.wasTwoPlaces();
+      const a = world.roomAt(plan.near).name;
+      const b = world.roomAt(plan.far).name;
+      if (plan.doors) {
+        const [near, far] = plan.doors;
+        near.shove(0.85);
+        clock.after(between(0.08, 0.3), () => far.shove(0.85));
+        return {
+          at: plan.near,
+          heard: () => vary("note both doors", [`Two doors shut at once. The ${a} and the ${b}`, `A door went in the ${a}, and the same moment one in the ${b}`, `Doors shut at both ends of the house. Together`]),
+          sound: 1.8,
+          jolt: 0.45,
+          ending: { after: 1.2 },
+        };
+      }
+      const length = g.knock(plan.near);
+      clock.after(between(0.03, 0.12), () => g.knock(plan.far));
+      return {
+        at: plan.near,
+        heard: () => vary("note both knocks", [`Knocking from the ${a} and the ${b} at once`, `The same knock, in the ${a} and in the ${b}. At the same time`, "It knocked at both ends of the house at once"]),
+        sound: 1.2,
+        jolt: 0.45,
+        sounding: () => true,
+        ending: { after: length + 0.6 },
+      };
+    },
+  },
 ];
+
+/** Metres apart the two have to be, and from it, for there to be no way it was both. */
+const BOTH_APART = 7;
+/** How loud each counts as, to be heard from where they are: doors shoved shut hard, its knock done hard. */
+const BOTH_DOORS_LOUD = 1.8;
+const BOTH_KNOCKS_LOUD = 1.5;
+let both: { near: Vector3; far: Vector3; doors: [Door, Door] | null } | null = null;
+
+/** Somewhere near it, and somewhere it couldn't also be, both heard from where they are. */
+function planBoth(g: Ghost) {
+  const { world } = g;
+  const heard = (at: Vector3, loud: number) => world.canHear(at, loud, false);
+  const far = (at: Vector3, from: Vector3) => Math.hypot(at.x - from.x, at.z - from.z) >= BOTH_APART;
+  const near = nearestDoor(g);
+  if (near?.isOpen && Math.random() < 0.6 && heard(near.center, BOTH_DOORS_LOUD)) {
+    const other = world.doors.find((d) => d !== near && d.isOpen && !d.isMoving && !d.isHeld && far(d.center, near.center) && far(d.center, g.position) && heard(d.center, BOTH_DOORS_LOUD));
+    if (other) return { near: near.center.clone(), far: other.center.clone(), doors: [near, other] as [Door, Door] };
+  }
+  const here = nearestWall(g.room, g.head);
+  if (!heard(here, BOTH_KNOCKS_LOUD)) return null;
+  const rooms = world.rooms.filter((r) => r !== g.room && r !== world.player.room);
+  for (const room of rooms.sort(() => Math.random() - 0.5)) {
+    const there = nearestWall(room, new Vector3((room.minX + room.maxX) / 2, 1.4, (room.minZ + room.maxZ) / 2));
+    if (far(there, here) && far(there, g.position) && heard(there, BOTH_KNOCKS_LOUD)) return { near: here, far: there, doors: null };
+  }
+  return null;
+}

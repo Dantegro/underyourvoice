@@ -34,6 +34,13 @@ const HITCHES = 2.3;
 const HALTS_CHANCE = [0, 0.3, 0.5, 0.6];
 const HALTS_FOR = [0, 0.22, 0.4, 0.6];
 const CROSSING_GONE = 4.5;
+/**
+ * Walking across: never nearer them than this anywhere on its way, so it's somebody over there and not beside them. If they
+ * close on it by this much while it goes, it hurries off out of sight as when it's done looking, and this near it's just gone.
+ */
+export const CROSSING_NEAREST = 4.5;
+const CROSSING_CLOSED = 0.7;
+const CROSSING_TOO_NEAR = 3;
 /** Across, fast, never where they're looking: metres per second, and how far its head hangs. */
 const DASH_SPEED = [4.2, 5.6];
 const DASH_STOOPS = 0.3;
@@ -90,7 +97,7 @@ export interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "seeming" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed" | "spot";
+  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "seeming" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed" | "spot" | "waits";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;
@@ -261,7 +268,7 @@ export class Peek implements Glimpse {
 }
 
 /** A straight walk across behind an opening, starting and ending out of the player's sight. */
-export function planCrossing(world: World, opening: Opening) {
+export function planCrossing(world: World, opening: Opening, nearest = 0) {
   const { link, room, inward, along, doorInside } = opening;
   const { player } = world;
   if (doorInside) return null;
@@ -280,6 +287,9 @@ export function planCrossing(world: World, opening: Opening) {
   const b = end(1);
   const middle = point(0);
   if (!a || !b || !room.isClear(middle, 0.25) || !player.hasLineOfSight(head(middle))) return null;
+  // The nearest it comes anywhere along its way, not only at its ends and middle.
+  const share = Math.max(0, Math.min(1, ((player.position.x - a.x) * (b.x - a.x) + (player.position.z - a.z) * (b.z - a.z)) / Math.max(1e-6, (b.x - a.x) ** 2 + (b.z - a.z) ** 2)));
+  if (Math.hypot(a.x + (b.x - a.x) * share - player.position.x, a.z + (b.z - a.z) * share - player.position.z) < nearest) return null;
   return Math.random() < 0.5 ? { room, from: a, to: b, middle: head(middle) } : { room, from: b, to: a, middle: head(middle) };
 }
 
@@ -295,6 +305,9 @@ export class Crossing implements Glimpse {
   private isLookingBack = false;
   private turned = 0;
   private halting = 0;
+  /** How far they were from its way when it set off, and whether it's been put to flight by them coming at it. */
+  private startedAt = Infinity;
+  private fled = false;
 
   constructor(
     private world: World,
@@ -311,6 +324,7 @@ export class Crossing implements Glimpse {
       this.speed = DASH_SPEED[0] + Math.random() * (DASH_SPEED[1] - DASH_SPEED[0]);
       this.halting = 0;
     }
+    this.startedAt = this.toWay;
     this.length = Vector3.Distance(plan.from, plan.to);
     this.direction = plan.to.subtract(plan.from).normalize();
     figure.root.position.copyFrom(plan.from);
@@ -335,9 +349,33 @@ export class Crossing implements Glimpse {
     return this.plan.to;
   }
 
+  private get distance() {
+    const { position } = this.world.player;
+    const at = this.figure.root.position;
+    return Math.hypot(at.x - position.x, at.z - position.z);
+  }
+
+  /** How far they are from the middle of its way: their coming nearer, not its going across. */
+  private get toWay() {
+    const { position } = this.world.player;
+    const { middle } = this.plan;
+    return Math.hypot(middle.x - position.x, middle.z - position.z);
+  }
+
   update(dt: number, looking: boolean) {
     if (looking) this.seenFor += dt;
     this.age += dt;
+    if (!this.isDash) {
+      if (this.distance < CROSSING_TOO_NEAR) {
+        this.figure.hide();
+        return false;
+      }
+      if (!this.fled && this.toWay < this.startedAt - CROSSING_CLOSED) {
+        this.fled = true;
+        this.halting = 0;
+        this.speed = CROSSING_GONE;
+      }
+    }
     const isHalfway = Math.abs(this.gone - this.length / 2) < 0.25;
     if (this.halting > 0 && looking && isHalfway) {
       // Stops, its head turned to them. Then it's gone.

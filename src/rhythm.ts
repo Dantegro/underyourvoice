@@ -32,6 +32,24 @@ const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast"]);
 const SHOWS_IN_LULL = 0.18;
 /** How drawn it is to where they are, by phase: off somewhere in a lull, and nearer as it builds, so what's heard comes closer. */
 const NEARS: Record<Phase, number> = { lull: 0.6, build: 1.6, peak: 1 };
+/**
+ * Seconds of nothing of its own once they're in (2026-11-29): a door easing open 15 s in came too soon to mean anything, where
+ * the same after a minute of the house's own noises lands. Two rolls averaged, so mostly near the middle, and never a set time.
+ * Noise, slammed doors, calling out and going into its rooms bring it on sooner (`provoke`), never sooner than the least.
+ */
+const OPENING = [35, 80];
+const OPENING_LEAST = 25;
+/** Seconds taken off the opening for each whole of provoking. */
+const PROVOKE_OPENING = 12;
+/**
+ * How long its lulls are by stage of the hold, and how much shorter for how much they've provoked it lately (2026-11-29): sparse
+ * at first, and denser as it takes hold or as they push it, so that what they do sets the pace. Provoking fades over about a minute.
+ */
+const LULL_PACE = [1.45, 1.15, 0.9, 0.75];
+const PROVOKED_SHORTENS = 0.6;
+const PROVOKED_FADES = 60;
+/** How readily one thing it does runs on into the next, by stage: more of it at once, and closer together, as it goes on. */
+const TEMPO = [0.7, 1, 1.15, 1.3];
 
 /** How many notes they've made before it'd show itself without having taken any notice of them, and how much it's put off by that. */
 const ENOUGH_NOTED = 2;
@@ -40,7 +58,7 @@ const EARLY = 0.5;
 /** Done unseen, for somebody to come across. */
 const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
-const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near", "follow"]);
+const ANY_TIME = new Set<ActionName>(["call", "sign off", "thread", "answer", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near", "follow"]);
 
 /**
  * How much less it's drawn to a way of showing itself for each time this visit: little for the few it keeps to, which are meant to
@@ -86,6 +104,11 @@ export class Rhythm {
   private hush: { until: number; end: number; from: Room } | null = null;
   /** A search was on last frame. */
   private wasSearching = false;
+  /** When its opening silence ends, once they're in. */
+  private openingEnds: number | null = null;
+  /** 0..1, how much they've pushed it lately. */
+  provoked = 0;
+  private lastTime = 0;
   private readonly times = new Map<ActionName, number>();
   private readonly everShown = new Set(recall<ActionName[]>(SHOWN_EVER, []));
 
@@ -103,32 +126,66 @@ export class Rhythm {
     return this.hush ? "hush" : this.phase;
   }
 
+  /** The house is still only itself: nothing of its own yet. */
+  get isOpening() {
+    return this.openingEnds === null || this.world.clock.time < this.openingEnds;
+  }
+
+  /** How readily what it does comes in runs, and how close together: by stage, and by how much they've pushed it. */
+  get tempo() {
+    return TEMPO[this.world.hold.stage] * (1 + 0.5 * this.provoked);
+  }
+
+  /** They've pushed it: noise near it, being in its rooms. `amount` about 0..1. */
+  provoke(amount: number) {
+    this.provoked = Math.min(1, this.provoked + amount);
+    const { player, clock } = this.world;
+    if (this.openingEnds === null || player.enteredAt === null || clock.time >= this.openingEnds) return;
+    this.openingEnds = Math.max(player.enteredAt + OPENING_LEAST, this.openingEnds - PROVOKE_OPENING * amount);
+    // The lull it's in ends with it, so what comes after comes sooner too.
+    this.until = this.openingEnds;
+  }
+
   update() {
     const { clock, hold, player } = this.world;
     const now = clock.time;
+    const dt = Math.max(0, now - this.lastTime);
+    this.lastTime = now;
+    this.provoked *= Math.exp(-dt / PROVOKED_FADES);
     if (player.enteredAt === null || this.ghost.isAtRest) return;
-    this.until ??= now + this.length("lull");
+    if (this.openingEnds === null) {
+      this.openingEnds = player.enteredAt + Math.max(OPENING_LEAST, (between(OPENING) + between(OPENING)) / 2 / this.world.wakefulness);
+      this.until = this.openingEnds;
+    }
+    if (now < this.openingEnds) return;
     if (hold.stage > this.stage) {
       this.stage = hold.stage;
       this.searchAt = Math.min(this.searchAt, now + between(SEARCH_DUE[this.stage]));
+      this.ghost.answers.turned();
     }
     this.updateSearch(now);
     // The quiet after a search starts once it's over, so it's held meanwhile.
-    if (this.hush || this.ghost.search || now < this.until) return;
+    if (this.hush || this.ghost.search || (this.until !== null && now < this.until)) return;
     if (this.phase === "lull") this.begin(Math.random() < ALL_AT_ONCE && hold.stage > 0 ? "peak" : "build");
     else if (this.phase === "build") this.begin(Math.random() < COMES_TO_NOTHING ? "lull" : "peak");
     else this.begin("lull");
   }
 
   private begin(phase: Phase) {
-    if (this.phase === "lull" && phase !== "lull") this.lullsEnded++;
+    const wasLull = this.phase === "lull";
+    if (wasLull && phase !== "lull") this.lullsEnded++;
     this.phase = phase;
     this.until = this.world.clock.time + this.length(phase);
+    // What builds may be going somewhere: a thread of it, from the lull it comes out of until the next.
+    if (phase === "lull") this.ghost.threads.end();
+    else if (wasLull) this.ghost.threads.begin();
   }
 
   private length(phase: Phase) {
-    const share = BY_STAGE[phase][this.world.hold.stage];
-    return between(LASTS[phase]) * share * (phase === "lull" ? 1 / this.world.wakefulness : 1);
+    const { stage } = this.world.hold;
+    const share = BY_STAGE[phase][stage];
+    const pace = phase === "lull" ? LULL_PACE[stage] / (1 + PROVOKED_SHORTENS * this.provoked) / this.world.wakefulness : 1;
+    return between(LASTS[phase]) * share * pace;
   }
 
   private updateSearch(now: number) {
@@ -192,7 +249,9 @@ export class Rhythm {
 
   /** How much likelier it is to go near them just now. */
   get nears() {
-    return this.hush ? 1 : NEARS[this.phase];
+    // Before it has noticed them it keeps its distance, building or not: the first of it is off somewhere.
+    if (this.hush || (this.world.hold.stage === 0 && this.phase === "build")) return 1;
+    return NEARS[this.phase];
   }
 
   /** Where they were when it went quiet: it comes there first, so that slipping away in the silence is worth it. */
@@ -237,6 +296,8 @@ export class Rhythm {
     const times = this.times.get(name) ?? 0;
     const isOutside = !this.world.isIndoors(player.position);
     const hush = isOutside ? null : this.hush;
+    // Nothing of its own while the house is only itself.
+    if (!isOutside && this.isOpening) return 0;
     if (ANY_TIME.has(name)) return hush && name !== "sign off" ? 0 : 1 / (1 + 0.3 * times);
     if (hush) return name === "search" && this.world.clock.time >= hush.until ? 1 : 0;
     // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.

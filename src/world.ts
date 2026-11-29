@@ -134,6 +134,8 @@ export class World {
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
+  /** The player opened a door that was shut. */
+  readonly onOpened = new Observable<Door>();
   private lastNoise = { loudness: 0, time: 0 };
   /** Loud sounds lately, whoever made them. */
   private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];

@@ -87,7 +87,7 @@ function farSide({ minX, maxX, minZ, maxZ }: Room, at: Vector3, from: Vector3) {
 }
 
 /** Where they'll be in a moment, if they're running and nothing's in the way. */
-function aheadOf(world: World) {
+export function aheadOf(world: World) {
   const { heart, player } = world;
   if (!heart.isRunning || player.pace.length() < RUNNING_PACE) return null;
   const eye = player.position.add(player.pace.scale(LEAD));

@@ -33,7 +33,7 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const valued = new Set(["stage", "look", "secs", "case", "query", "out", "repeat", "port", "fps", "set", "seed"]);
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && valued.has(args[i - 1].slice(2))));
 
-export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught"];
+export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught"];
 
 const out = arg("out", "out/sightings");
 const secs = Number(arg("secs", 4));
@@ -232,6 +232,25 @@ async function stage({ name, stage, lit, torch, seed }) {
         return `its place is by the ${p.window ? "window" : "wall"} in the ${p.room.name}; last from the ${player.room.name}, ${Math.hypot(p.at.x - player.position.x, p.at.z - player.position.z).toFixed(1)} m, ${player.hasLineOfSight(seen) ? "in sight" : "out of sight"}, it in the ${g.room.name}`;
       } },
     appear: { plan: () => g.planAppearance(), show: () => g.appear() },
+    present: { plan: () => g.planPresent(), show: () => g.present() },
+    // A step back from a doorway and looking at it, as they'd come up to open the door or walk in.
+    waits: {
+      player: () => {
+        const link = pick(world.house.links.filter((l) => l.rooms.every((r) => r.name !== "outside")));
+        const room = pick(link.rooms);
+        const middle = new Vector3((room.minX + room.maxX) / 2, 0, (room.minZ + room.maxZ) / 2);
+        const at = link.point.add(middle.subtract(link.point).multiplyByFloats(1, 0, 1).normalize().scale(1.2)).multiplyByFloats(1, 0, 1);
+        return room.contains(at) ? { at, yaw: Math.atan2(link.point.x - at.x, link.point.z - at.z) } : null;
+      },
+      plan: () => {
+        const near = doors.find((d) => d.rooms.includes(player.room) && Math.hypot(d.spec.point.x - player.position.x, d.spec.point.z - player.position.z) < 2);
+        g.waitFor = variant === "door" ? near && { way: "door", door: near } : { way: "entry" };
+        const p = g.waitFor && g.planWithin();
+        g.waitFor = null;
+        return p;
+      },
+      show: () => g.within(),
+    },
     doorway: {
       plan: () => {
         door = pick(doors);
