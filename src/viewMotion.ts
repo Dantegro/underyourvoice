@@ -1,4 +1,4 @@
-import { Vector3, type Scene, type UniversalCamera } from "./babylon";
+import { Matrix, Vector3, type Scene, type UniversalCamera } from "./babylon";
 import type { Lens } from "./lens";
 import type { World } from "./world";
 
@@ -20,7 +20,9 @@ export class ViewMotion {
   private strafe = 0;
   private turn = 0;
   private time = Math.random() * 50;
-  private readonly held = { position: new Vector3(), rotation: new Vector3(), on: false };
+  private readonly held = { position: new Vector3(), rotation: new Vector3(), on: false, light: null as Vector3 | null };
+  private readonly lightAt = new Vector3();
+  private readonly unshaken = new Matrix();
 
   constructor(
     private world: World,
@@ -53,6 +55,9 @@ export class ViewMotion {
       return;
     }
 
+    const light = this.world.player.flashlight;
+    if (light.parent === camera) Vector3.TransformCoordinatesToRef(light.position, camera.getWorldMatrix(), this.lightAt);
+
     const step = (this.walked / STRIDE) * Math.PI;
     const run = Math.min(1.5, this.pace / FULL_SPEED);
     const breath = Math.sin(time * (1.5 + 1.6 * fear)) * (0.5 + 0.9 * fear);
@@ -67,6 +72,22 @@ export class ViewMotion {
     camera.rotation.x += (Math.sin(step * 2) * 0.0042 * run * lens.shake + breath * 0.0016 + wander(1.1, 2.7, 5.9) * unsteady * 0.5) * size;
     camera.rotation.y += (Math.cos(step) * 0.0034 * run * lens.shake + wander(0.9, 2.3, 6.7) * unsteady * 0.5) * size;
     camera.rotation.z += (-this.strafe * 0.016 - this.turn * 0.014 * lens.shake + Math.cos(step) * 0.0045 * run + wander(0.7, 1.9, 4.3) * unsteady * 0.5) * size;
+    this.holdLight();
+  }
+
+  /**
+   * The flashlight hangs from the camera, but it's in their hand, which has its own sway (`Player.aimFlashlight`). Moved with
+   * the head's, every shadow it throws swam while they were frightened (2026-11-29). It still points as the view does, so
+   * only where it is is kept.
+   */
+  private holdLight() {
+    const { camera, held } = this;
+    const light = this.world.player.flashlight;
+    if (light.parent !== camera) return;
+    held.light = light.position;
+    camera.getWorldMatrix().invertToRef(this.unshaken);
+    // Assigned rather than changed in place, as the light needs, and `take` puts back the one it had.
+    light.position = Vector3.TransformCoordinates(this.lightAt, this.unshaken);
   }
 
   /** Puts the camera back where it really is. Also after a frame that threw before it was drawn, or the sway would stay. */
@@ -76,6 +97,8 @@ export class ViewMotion {
     held.on = false;
     camera.position.copyFrom(held.position);
     camera.rotation.copyFrom(held.rotation);
+    if (held.light) this.world.player.flashlight.position = held.light;
+    held.light = null;
   }
 
   private measure(dt: number) {

@@ -704,7 +704,7 @@ document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
 // What the ghost shows of itself is there for less time than its shaders take to compile.
-const shown = [...figure.meshes, ghost.shade.mesh, ...(world.child?.runner.meshes ?? [])];
+const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? [])];
 for (const item of world.items) item.prepare();
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);

@@ -616,6 +616,17 @@ export class Walkie {
     });
   }
 
+  /** Getting into a hiding place switches it off as R would, and leaves it in hand to switch back on. */
+  hideWith() {
+    if (this.isOff ? this.signedOff : !this.canSwitchPower) return;
+    if (!this.isOff) this.switchPower();
+    if (this.isOff && !this.open) {
+      this.open = true;
+      this.menu.hidden = false;
+      this.render();
+    }
+  }
+
   /** It has been switched off for them. */
   beOff() {
     if (this.isOff) return;

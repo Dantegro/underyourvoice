@@ -3,7 +3,7 @@ import type { Ghost, Omen } from "./ghost";
 import { farOff } from "./glimpse";
 import type { Stage } from "./hold";
 import type { Spot } from "./habits";
-import type { Room } from "./house";
+import { PASSAGES, type Room } from "./house";
 import { Lure } from "./lure";
 import type { Door } from "./door";
 import type { EntryKind } from "./notebook";
@@ -20,7 +20,7 @@ import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "contrary" | "pocket" | "taunt" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "contrary" | "pocket" | "taunt" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -65,6 +65,15 @@ const NOTICING: Record<Stage, number> = { 0: 0, 1: 1, 2: 1.3, 3: 1.5 };
  * it's peeks, shadows and things half seen, and the whole of it comes later.
  */
 const later = (by: Record<Stage, number>): Record<Stage, number> => ({ ...by, 1: 0.6 * by[1] });
+/**
+ * Where a shadow on a wall is likeliest (2026-11-29): half as often in the room they're in, which settled too much, and more
+ * in one they can see into or a passage, where it's at the edge of what they're looking past.
+ */
+const shadowIn = (g: Ghost, room: Room) => {
+  const isPassage = PASSAGES.includes(room.name);
+  if (room === g.world.player.room) return isPassage ? 1.2 : 0.5;
+  return isPassage ? 1.5 : 1.3;
+};
 /**
  * Sightings by how aware of them it is. Before it has noticed them it's going about its own business, and only caught at it.
  * Once it has, it's curious: it peeks, and looks again. Later it wants to be seen, and stands where it will be.
@@ -2450,7 +2459,7 @@ export const ACTIONS: Action[] = [
       if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.plan();
       if (!plan) return 0;
-      return g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.5;
+      return (g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.5) * shadowIn(g, plan.room);
     },
     run: (g) => {
       const { planned } = g.shade;
@@ -2472,11 +2481,53 @@ export const ACTIONS: Action[] = [
       const plan = g.shade.planStill();
       if (!plan) return 0;
       // Mostly in the corner of the eye. Now and then where they're looking, slowly enough to doubt.
-      return g.world.player.isFacing(plan.middle, 0.95) ? 0.1 : 0.45;
+      return (g.world.player.isFacing(plan.middle, 0.95) ? 0.1 : 0.45) * shadowIn(g, plan.room);
     },
     run: (g) => {
       const { plannedStill } = g.shade;
       if (plannedStill) g.shade.show(plannedStill); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Its shadow, thrown through a lit doorway into where they are: across the light on their floor and wall, at the edge of what
+    // they see while they look down a passage. Likeliest where they are is dark and the room next door lit. It's really in there.
+    name: "cast",
+    likelier: SHOWS,
+    byStage: { 0: 1.3, 1: 1.1, 2: 1, 3: 0.8 },
+    visible: true,
+    opportune: true,
+    cost: 0.25,
+    cooldown: 60,
+    score: (g) => {
+      if (g.cast.isShowing || g.shade.isShowing || g.playerDistance > 12) return 0;
+      const plan = g.planCast();
+      if (!plan) return 0;
+      const { player } = g.world;
+      // Their own light on it would fill it in.
+      if (player.isLighting(plan.look)) return 0;
+      const where = PASSAGES.includes(plan.into.name) ? 1.6 : 0.8;
+      const dark = plan.into.lit ? 0.7 : 1.5;
+      return Math.min(1, (player.isFacing(plan.look, 0.95) ? 0.12 : 0.45) * where * dark);
+    },
+    run: (g) => {
+      g.castNow(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // A step behind them in a lit passage, with their flashlight off: its shadow on the floor ahead, going their way. It stops a
+    // beat after they do. Turned round to, there's nothing.
+    name: "trail",
+    likelier: SHOWS,
+    byStage: { 0: 0, 1: 0, 2: 1, 3: 1.4 },
+    visible: true,
+    opportune: true,
+    cost: 0.4,
+    cooldown: 150,
+    score: (g) => (!g.trail.isShowing && !g.cast.isShowing && g.playerDistance < 12 && g.trail.canStart() ? 0.7 : 0),
+    run: (g) => {
+      g.trailNow(); // noted if and when the player sees it
       return null;
     },
   },

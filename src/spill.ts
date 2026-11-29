@@ -1,5 +1,6 @@
 import { Color3, Constants, DynamicTexture, Effect, Matrix, Mesh, ShaderMaterial, SpotLight, Texture, Vector3, VertexData, type Scene } from "./babylon";
 import { UNDER_DOOR, type Door } from "./door";
+import type { Caster } from "./cast";
 import type { Ghost } from "./ghost";
 import { DOOR_HEIGHT, lampAttenuation, type Link, type Room } from "./house";
 import type { World } from "./world";
@@ -68,6 +69,8 @@ interface Spill {
   /** Straight from a lamp: how much of it reaches each other doorway of the room, as drawn, and where it seems to come from going on. */
   reaches: Map<Link, number>;
   glow: Vector3;
+  /** Its last picture had the ghost's shadow in it, so it's drawn again until it hasn't. */
+  hasCaster: boolean;
 }
 
 /** A way light could come in: through `link`, from `from`, as bright as `lit` at the threshold. */
@@ -106,7 +109,7 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     light.projectionTexture = texture;
     light.projectionTextureLightNear = 0.05;
     light.projectionTextureLightFar = 30;
-    return { into, light, texture, link: null, lamp: null, isOnward: false, share: -1, from: new Vector3(), level: 0, reaches: new Map(), glow: new Vector3() };
+    return { into, light, texture, link: null, lamp: null, isOnward: false, share: -1, from: new Vector3(), level: 0, reaches: new Map(), glow: new Vector3(), hasCaster: false };
   }));
   const spillsOf = new Map(world.rooms.map((room) => [room, spills.filter((s) => s.into === room)]));
   const linksOf = new Map(world.rooms.map((room) => [room, links.filter((l) => l.rooms.includes(room))]));
@@ -202,6 +205,9 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     ctx.fillStyle = isOnward ? `rgb(${ONWARD_TINT})` : "#fff";
     path(points, 1);
     ctx.fill();
+    const caster = castBy(spill);
+    spill.hasCaster = caster !== null;
+    if (caster) throwShadow(ctx, caster, from, project, soft);
     ctx.filter = "none";
     texture.update();
     if (isOnward) return;
@@ -229,6 +235,14 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     spill.glow.set(spill.link!.point.x + into2.x * push, ONWARD_HEIGHT, spill.link!.point.z + into2.z * push);
   };
 
+  /** The ghost, walking in front of the lamp whose light this is, straight through. */
+  const castBy = (spill: Spill) => {
+    const caster = ghost.cast.caster;
+    return caster && !spill.isOnward && spill.lamp === caster.lamp && caster.strength > 0 ? caster : null;
+  };
+  ghost.cast.patches = (into) =>
+    spillsOf.get(into)!.filter((s) => !s.isOnward && s.link && s.lamp && s.level > DIM).map((s) => ({ link: s.link!, lamp: s.lamp!, level: s.level }));
+
   const under = buildUnderDoors(scene, world, ghost);
 
   /** How bright each way in has lately been, so that choosing between them doesn't follow a stuttering lamp. */
@@ -249,7 +263,7 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
   const show = (spill: Spill, way: Way, follow: number) => {
     const { light } = spill;
     const { link, lamp, from, open } = way;
-    if (!isShowing(spill, way) || Math.abs(open - spill.share) > 0.004 || !spill.from.equalsWithEpsilon(from, 0.003)) {
+    if (!isShowing(spill, way) || Math.abs(open - spill.share) > 0.004 || !spill.from.equalsWithEpsilon(from, 0.003) || spill.hasCaster || (!way.isOnward && ghost.cast.caster?.lamp === lamp)) {
       spill.link = link;
       spill.lamp = lamp;
       spill.isOnward = way.isOnward;
@@ -319,6 +333,50 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     }
     under(follow);
   });
+}
+
+/** Its parts, as seen from the lamp: height of the middle, how far to its right, half as wide, half as tall. */
+const BODY: [number, number, number, number][] = [
+  [1.72, 0, 0.1, 0.12],
+  [1.55, 0, 0.06, 0.07],
+  [1.44, 0.02, 0.21, 0.07],
+  [1.12, 0, 0.18, 0.3],
+  [1.08, -0.25, 0.045, 0.36],
+  [1.1, 0.26, 0.045, 0.36],
+  [0.72, 0, 0.19, 0.3],
+  [0.25, -0.08, 0.06, 0.26],
+  [0.25, 0.08, 0.06, 0.26],
+];
+/** Only something dark going past the lamp: one blur, about as big as somebody. */
+const BLOB: [number, number, number, number][] = [[1.05, 0, 0.32, 0.75]];
+/** How dark its shadow is, as somebody and as only something going past. */
+const SHAPE_DARK = 0.92;
+const BLOB_DARK = 0.5;
+
+/** The ghost in the light's way, drawn into its picture of the opening as the lamp would throw it. */
+function throwShadow(ctx: CanvasRenderingContext2D, caster: Caster, from: Vector3, project: (p: Vector3) => number[] | null, soft: number) {
+  const right = new Vector3(caster.at.z - from.z, 0, from.x - caster.at.x).normalize();
+  const up = Vector3.Up();
+  const c = new Vector3();
+  const edge = new Vector3();
+  ctx.fillStyle = "#000";
+  ctx.globalAlpha = caster.strength * (caster.isShape ? SHAPE_DARK : BLOB_DARK);
+  ctx.filter = `blur(${Math.max(2, soft * (caster.isShape ? 1 : 4)).toFixed(1)}px)`;
+  for (const [height, aside, halfWide, halfTall] of caster.isShape ? BODY : BLOB) {
+    c.copyFrom(caster.at).addInPlace(right.scale(aside)).addInPlaceFromFloats(0, height, 0);
+    const middle = project(c);
+    if (!middle) continue;
+    const across = project(edge.copyFrom(c).addInPlace(right.scale(halfWide)));
+    const tall = project(edge.copyFrom(c).addInPlace(up.scale(halfTall)));
+    if (!across || !tall) continue;
+    const rx = Math.hypot(across[0] - middle[0], across[1] - middle[1]);
+    const ry = Math.hypot(tall[0] - middle[0], tall[1] - middle[1]);
+    const turn = Math.atan2(tall[1] - middle[1], tall[0] - middle[0]) + Math.PI / 2;
+    ctx.beginPath();
+    ctx.ellipse(middle[0], middle[1], Math.max(0.5, rx), Math.max(0.5, ry), turn, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 /**

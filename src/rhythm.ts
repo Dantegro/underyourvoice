@@ -22,6 +22,12 @@ const ONCE_MORE = [10, 26];
 const FOUND: Record<Phase, number> = { lull: 1, build: 1, peak: 0.6 };
 const HAPPENS: Record<Phase, number> = { lull: 0.1, build: 0.75, peak: 1.15 };
 const SHOWS: Record<Phase, number> = { lull: 0.09, build: 0.42, peak: 1.7 };
+/**
+ * Its shadows have their own (2026-11-29): they're what tells them something's coming, so they're most of what's seen while
+ * it builds, and no likelier at its height than then, where the rest of it is.
+ */
+const SHADOW_SHOWS: Record<Phase, number> = { lull: 0.15, build: 1, peak: 1 };
+const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast"]);
 /** Never quite nothing, once it's working against them. */
 const SHOWS_IN_LULL = 0.18;
 /** How drawn it is to where they are, by phase: off somewhere in a lull, and nearer as it builds, so what's heard comes closer. */
@@ -38,7 +44,7 @@ const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut
 
 /** How much less it's drawn to a way of showing itself for each time this visit, and more to one they've never had. */
 const WORN = 0.75;
-const NEW = 1.7;
+const NEW = 1.3;
 const SHOWN = "shown";
 
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
@@ -237,8 +243,9 @@ export class Rhythm {
       // From the yard it's somebody in the house they haven't been in yet.
       if (isOutside) return fresh;
       // Nothing, until they've had enough to wonder about.
-      if (hold.stage === 0) return notebook.entries.length < ENOUGH_NOTED ? 0 : EARLY * fresh * SHOWS[this.phase];
-      return fresh * (this.phase === "lull" && hold.stage >= 2 ? SHOWS_IN_LULL : SHOWS[this.phase]);
+      const shows = SHADOWS.has(name) ? SHADOW_SHOWS : SHOWS;
+      if (hold.stage === 0) return notebook.entries.length < ENOUGH_NOTED ? 0 : EARLY * fresh * shows[this.phase];
+      return fresh * (this.phase === "lull" && hold.stage >= 2 ? Math.max(SHOWS_IN_LULL, shows.lull) : shows[this.phase]);
     }
     const worn = 1 / (1 + 0.15 * times);
     if (UNSEEN.has(name)) return FOUND[this.phase] * worn;

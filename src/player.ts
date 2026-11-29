@@ -539,7 +539,9 @@ export class Player {
     // It wouldn't go in with them.
     this.putDown();
     this.sprinting = false;
-    this.hiding ??= new Hiding(this.world, spot, this.camera);
+    if (this.hiding) return;
+    this.hiding = new Hiding(this.world, spot, this.camera);
+    this.world.walkie.hideWith();
   }
 
   private canEase(thing: Interactable): thing is Door {

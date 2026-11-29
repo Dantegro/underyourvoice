@@ -69,7 +69,7 @@ export const isInView = ({ world }: Ghost, room: Room) => {
 
 const AIMS: Record<AimName, Aim> = {
   alone: {
-    leans: { door: 1.6, lights: 1.4, footsteps: 1.3, knock: 1.3, whisper: 1.2, scratch: 1.2, creep: 0.5, gape: 0.4, appear: 0.8, watch: 0.8 },
+    leans: { door: 1.6, lights: 1.4, cast: 1.3, footsteps: 1.3, knock: 1.3, whisper: 1.2, scratch: 1.2, creep: 0.5, gape: 0.4, appear: 0.8, watch: 0.8 },
     // It keeps to its own rooms, and comes to them in there.
     draws: (g, room) => (itsRooms(g).includes(room) ? 2.5 : 1),
     defied: (g) => {
@@ -91,7 +91,7 @@ const AIMS: Record<AimName, Aim> = {
     },
   },
   noticed: {
-    leans: { creep: 1.5, knock: 1.4, lights: 1.4, play: 1.4, ring: 1.4, peek: 1.3, afar: 1.3, mimic: 1.3, reply: 1.3, roll: 1.3 },
+    leans: { creep: 1.5, knock: 1.4, lights: 1.4, cast: 1.4, play: 1.4, ring: 1.4, peek: 1.3, afar: 1.3, mimic: 1.3, reply: 1.3, roll: 1.3 },
     draws: ({ world }, room) => (isNext(world, room, world.player.room) ? 1.5 : 1),
     defied: ({ world }) => {
       const last = world.notebook.entries.at(-1)?.time ?? world.player.enteredAt ?? 0;

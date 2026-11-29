@@ -139,6 +139,17 @@ export class Shade {
     return (this.plannedStill = this.find(true));
   }
 
+  /** One standing still against a wall at a given place, as in a corner. */
+  planAt(room: Room, at: Vector3, inward: Vector3): Run | null {
+    const { player } = this.world;
+    if (!room.lit || !this.world.isIndoors(player.position)) return null;
+    const from = at.add(inward.scale(OFF_WALL)).addInPlaceFromFloats(0, HEIGHT / 2, 0);
+    const middle = from.add(inward.scale(0.15)).addInPlaceFromFloats(0, 0.5, 0);
+    const distance = Vector3.Distance(middle, player.position);
+    if (distance < NEAR * 0.7 || distance > FAR || !player.canSee(middle)) return null;
+    return (this.plannedStill = { room, still: true, from, to: from.clone(), inward, middle });
+  }
+
   private find(still = false): Run | null {
     const { player, rooms } = this.world;
     if (!this.world.isIndoors(player.position)) return null;
@@ -173,6 +184,7 @@ export class Shade {
       });
     const aside = runs.filter(({ middle }) => !player.isFacing(middle, MIDDLE) && player.isFacing(middle, EDGE));
     const choices = aside.length > 0 ? aside : runs;
+    // Which room is likelier is up to the actions' scores (`shadowIn`), so it isn't weighed twice.
     return choices.length > 0 ? choices[Math.floor(Math.random() * choices.length)] : null;
   }
 
