@@ -15,6 +15,15 @@ const WRIST = new Vector3(0.3, 0, -0.46);
 const HEIGHT = 0.145;
 const TREMBLES = 0.00162;
 const TREMBLES_TURNING = 0.0162;
+/**
+ * At a walk, in metres: how far it dips at each step and is pushed on, and how far it goes aside with the body's weight, once
+ * each way for two steps. The figure of eight games use, but held against the body rather than swung, so mostly up and down:
+ * aside about a third of that, and on about a tenth, as Half-Life 2's is. Then how far it tips with them.
+ */
+const DIPS = 0.0026;
+const PUSHES = 0.00026;
+const SWINGS = 0.0009;
+const TIPS = 0.005;
 /** From the middle of the handset to its fingertips, plus a small gap. */
 const REACH = 0.08;
 
@@ -53,6 +62,8 @@ interface HandsetState {
   clock: string;
   /** How the hand holding it is shaking, about -1..1 each way. */
   tremor: { x: number; y: number };
+  /** Where they are in their walk, a half turn a step, and how much they're walking, 1 at a walk. */
+  walk: { step: number; amount: number };
   /** 0..1, how well lit the player's hands are. */
   light: number;
 }
@@ -161,12 +172,18 @@ export class Handset {
     const [aside, up, breaks, weak] = this.noise;
     // Brought toward the mouth to talk, and jittery when the signal is.
     const jitter = state.interference * 0.0015;
+    // Swung with the walk, the other way from the flashlight, and held steadier while talking into it.
+    const { step, amount } = state.walk;
+    const walking = amount * (1 - 0.6 * this.press);
+    // Smooth, lowest just after each foot comes down.
+    const settle = Math.sin(step - 0.4) ** 2 - 0.5;
+    const swing = -SWINGS * walking * Math.sin(step - 0.6);
     this.root.position.set(
-      Math.max(-subtitles - REACH, 0.04 - halfWidth) + this.press * 0.01 + state.tremor.x * TREMBLES + (aside - 0.5) * jitter,
-      -halfHeight + HEIGHT - DROP * (1 - this.raised) + this.press * 0.02 + Math.sin(this.time * 1.4) * 0.0015 + state.tremor.y * TREMBLES + (up - 0.5) * jitter,
-      DISTANCE - this.press * 0.03,
+      Math.max(-subtitles - REACH, 0.04 - halfWidth) + this.press * 0.01 + state.tremor.x * TREMBLES + (aside - 0.5) * jitter + swing,
+      -halfHeight + HEIGHT - DROP * (1 - this.raised) + this.press * 0.02 + Math.sin(this.time * 1.4) * 0.0015 + state.tremor.y * TREMBLES + (up - 0.5) * jitter + DIPS * walking * settle,
+      DISTANCE - this.press * 0.03 + PUSHES * walking * Math.sin(2 * step - 1.2),
     );
-    this.root.rotation.set(HELD.x + state.tremor.y * TREMBLES_TURNING, HELD.y, HELD.z + state.tremor.x * TREMBLES_TURNING);
+    this.root.rotation.set(HELD.x + state.tremor.y * TREMBLES_TURNING - TIPS * walking * settle, HELD.y, HELD.z + state.tremor.x * TREMBLES_TURNING + (TIPS / 2) * walking * Math.sin(step - 0.6));
     this.button.position.x = BUTTON + this.press * PRESSES;
     this.bendThumb();
 

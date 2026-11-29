@@ -62,6 +62,44 @@ function joinFaces(positions: number[], normals: number[], indices: number[]) {
   return joined;
 }
 
+/**
+ * A flat shape cut into triangles. Fanned out from one corner, a shape that goes in somewhere had triangles over what isn't
+ * it, facing backwards: the sewing room's paper patterns showed their back, black, beside them. Those are cut off ear by
+ * ear instead, anticlockwise.
+ */
+function earsOf(points: [number, number][]) {
+  const area = points.reduce((sum, [x, y], i) => {
+    const [nx, ny] = points[(i + 1) % points.length];
+    return sum + x * ny - nx * y;
+  }, 0);
+  const left = points.map((_, i) => i);
+  if (area < 0) left.reverse();
+  const cross = (a: number, b: number, c: number) => {
+    const [[ax, ay], [bx, by], [cx, cy]] = [points[a], points[b], points[c]];
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  };
+  // A fan from the first corner, as it always was, wherever that covers the shape: it does for any that bulges everywhere,
+  // and for the halves `mirrored` makes, fanned from their middle.
+  const fan = points.slice(2).map((_, i): [number, number, number] => [0, i + 1, i + 2]);
+  if (fan.every(([a, b, c]) => cross(a, b, c) * area >= 0)) return fan;
+  const triangles: [number, number, number][] = [];
+  while (left.length > 3) {
+    const n = left.length;
+    const ear = left.findIndex((b, i) => {
+      const [a, c] = [left[(i + n - 1) % n], left[(i + 1) % n]];
+      if (cross(a, b, c) <= 0) return false;
+      // No other corner inside it.
+      return left.every((p) => p === a || p === b || p === c || cross(a, b, p) < 0 || cross(b, c, p) < 0 || cross(c, a, p) < 0);
+    });
+    // Not a simple shape: fan out what's left rather than loop.
+    if (ear < 0) break;
+    triangles.push([left[(ear + n - 1) % n], left[ear], left[(ear + 1) % n]]);
+    left.splice(ear, 1);
+  }
+  for (let i = 1; i + 1 < left.length; i++) triangles.push([left[0], left[i], left[i + 1]]);
+  return triangles;
+}
+
 /** How many sides something round needs, not to show them. */
 const roundness = (diameter: number) => (diameter > 0.3 ? 30 : diameter > 0.12 ? 22 : diameter > 0.05 ? 16 : diameter > 0.02 ? 10 : 7);
 
@@ -386,12 +424,13 @@ export class Kit {
 
   /** Flat outline in the local xy plane, shown from both sides. */
   polygon(finish: Finish, points: [number, number][], color: string) {
+    const triangles = earsOf(points);
     for (const facing of [1, -1]) {
       const data = new VertexData();
       data.positions = points.flatMap(([x, y]) => [x, y, 0]);
       data.normals = points.flatMap(() => [0, 0, facing]);
       data.uvs = points.flatMap(([x, y]) => [x / 3, y / 2.7]);
-      data.indices = points.slice(2).flatMap((_, i) => (facing > 0 ? [0, i + 2, i + 1] : [0, i + 1, i + 2]));
+      data.indices = triangles.flatMap(([a, b, c]) => (facing > 0 ? [a, c, b] : [a, b, c]));
       this.add(finish, data, [0, 0, 0], color, 0);
     }
   }

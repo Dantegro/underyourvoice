@@ -4,7 +4,7 @@ import type { Room } from "./house";
 import { Kit, type Vec } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
-import { paper, SHEET, wrap, type Paper } from "./papers";
+import { drawPaper, paper, SHEET, wrap, type Paper } from "./papers";
 import { floorAt } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
@@ -34,23 +34,23 @@ export function leaveTraces(world: World, past: Past) {
 
   // Never where either happened, so that they don't point to it.
   const elsewhere = shuffled(world.rooms.filter((r) => r !== past.place && r !== past.other.place));
-  const hang = (paper: Paper, draw: (c: CanvasRenderingContext2D) => void) => elsewhere.some((room, i) => pinUp(s, room, paper, draw) && elsewhere.splice(i, 1));
+  const hang = (paper: Paper) => elsewhere.some((room, i) => pinUp(s, room, paper) && elsewhere.splice(i, 1));
   for (const cutting of past.cuttings) {
     const { year, headline } = cutting;
-    hang({ name: "cutting", hand: "printed", lines: [String(year), "", ...wrap(headline, 20)], gist: `From a newspaper, ${year}. "${headline}."` }, (c) => drawCutting(c, cutting));
+    hang({ name: "cutting", hand: "printed", lines: [String(year), "", ...wrap(headline, 20)], gist: `From a newspaper, ${year}. "${headline}."`, draw: (c) => drawCutting(c, cutting) });
   }
   const [page] = past.pages;
-  hang({ name: "page", hand: "written", lines: page, gist: `A page. "${page.filter(Boolean).join(" ")}"` }, (c) => drawPage(c, page));
+  hang({ name: "page", hand: "written", lines: page, gist: `A page. "${page.filter(Boolean).join(" ")}"`, draw: (c) => drawPage(c, page) });
 }
 
 // ---- Written things ----
 
 /** A sheet of its own, stuck to a wall at reading height. */
-function pinUp(s: Scene, room: Room, paper: Paper, draw: (c: CanvasRenderingContext2D) => void) {
+function pinUp(s: Scene, room: Room, paper: Paper) {
   return s.onWall(room, 0.4, 0.5, 1.5, (k) => {
     k.place([0, 1.5, 0], 0, () => {
       // Kept, so that what's added to it on rereading shows on the wall too.
-      const { mesh, texture } = addSheet(s, room, k, 0.32, 0.4, draw, undefined, true);
+      const { mesh, texture } = addSheet(s, room, k, 0.32, 0.4, (c) => drawPaper(c, paper), undefined, true);
       s.world.finds.add(mesh, paper, room, texture);
     }, 0, rand(-0.06, 0.06));
   }, { inReach: true });
@@ -467,19 +467,30 @@ const overhead = (s: Scene, room: Room, mark: number, size: number) => {
   k.place([p.x, 2.692, p.z], 0, () => k.picture("mark", mark, [0, 0, 0], size, size), Math.PI / 2);
 };
 
-/** Something thrown down, in folds. */
-function rumpled(k: Kit, x: number, z: number, size: number, color: string) {
-  for (let i = 0; i < 6; i++) {
-    const away = size * 0.32;
-    k.place([x + rand(-away, away), rand(0.012, 0.03), z + rand(-away, away)], rand(0, 6), () =>
-      k.ball("cloth", [0, 0, 0], [size * rand(0.5, 0.85), rand(0.05, 0.09), size * rand(0.18, 0.35)], shade(color, rand(0.8, 1.1))), rand(-0.2, 0.2), rand(-0.2, 0.2));
-  }
+/**
+ * Something let fall, lying nearly flat: a layer of cloth, folded over on itself along one side, and a ridge where it
+ * bunched. Kept low and dark, so it's noticed underfoot more than from across the room. Each layer a little higher and
+ * tilted, so that none of them lies in the same plane as another.
+ */
+function dropped(k: Kit, x: number, z: number, size: number, color: string) {
+  const [w, l] = [size * rand(0.5, 0.65), size * rand(0.65, 0.85)];
+  // On a rug, or partly on one, it lies on top of it.
+  const floor = Math.max(...[[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => floorAt(x + (dx * size) / 2, z + (dz * size) / 2)));
+  k.place([x, floor, z], rand(0, 6), () => {
+    k.place([0, 0.004, 0], 0, () => k.box("cloth", [-w / 2, 0, -l / 2], [w / 2, 0.008, l / 2], shade(color, rand(0.85, 1))), rand(-0.02, 0.02), rand(-0.02, 0.02));
+    // Folded back over itself.
+    k.place([w * 0.2, 0.013, rand(-0.1, 0.1) * l], rand(-0.4, 0.4), () => k.box("cloth", [-w * 0.3, 0, -l * 0.35], [w * 0.3, 0.007, l * 0.35], shade(color, rand(0.75, 0.9))), rand(-0.04, 0.04), rand(0.03, 0.06));
+    // Where it bunched up.
+    k.place([-w * 0.25, 0.012, rand(-0.25, 0.25) * l], rand(-0.5, 0.5), () => k.rod("cloth", [0, 0, -l * 0.3], [0, 0, l * 0.3], rand(0.022, 0.032), shade(color, rand(0.7, 0.85))));
+    // A sleeve, or a corner, off to one side.
+    if (Math.random() < 0.6) k.place([w * 0.45, 0.006, -l * 0.3], rand(0.6, 1.4), () => k.box("cloth", [0, 0, -0.04], [size * rand(0.3, 0.45), 0.006, 0.04], shade(color, rand(0.8, 0.95))), 0, rand(-0.03, 0.03));
+  });
 }
 
 const footprints = (s: Scene, room: Room) =>
   s.onFloor(room, 0.35, (k, start) => {
     const heading = rand(0, Math.PI * 2);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0, count = Math.random() < 0.35 ? 1 : 2; i < count; i++) {
       const side = i % 2 ? 0.1 : -0.1;
       const [x, z] = [start.x + Math.sin(heading) * i * 0.42 + Math.cos(heading) * side, start.z + Math.cos(heading) * i * 0.42 - Math.sin(heading) * side];
       if (!room.isClear(start.clone().set(x, 0, z), 0.12)) break;
@@ -542,8 +553,8 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     if (Math.random() < 0.5) wallMark(s, room, MARK.scratches, 0.6, 1.1);
     s.onFloor(room, 0.45, (k, p) => {
       // Bedding on the floor, and a plate.
-      for (let i = 0; i < 3; i++) rumpled(k, p.x + rand(-0.25, 0.25), p.z, 0.6, "#57504a");
-      k.ball("cloth", [p.x - 0.3, 0.08, p.z], [0.35, 0.14, 0.4], "#6b655a");
+      dropped(k, p.x - 0.3, p.z - 0.05, 0.8, "#57504a");
+      k.ball("cloth", [p.x - 0.42, 0.03, p.z + 0.2], [0.34, 0.06, 0.24], "#6b655a");
       k.cylinder("shiny", [p.x + 0.3, floorAt(p.x + 0.3, p.z + 0.36), p.z + 0.36], 0.015, 0.14, WHITE, 0.2);
       k.cylinder("shiny", [p.x + 0.12, floorAt(p.x + 0.12, p.z + 0.4), p.z + 0.4], 0.08, 0.06, "#7d6f52", 0.07);
     }, (p) => s.clearOfDoors(p, 0.75));
@@ -595,18 +606,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     // Nowhere to put that without it being in the way.
     if (!packed) s.onFloor(room, 0.3, (k, p) => k.place([p.x, 0, p.z], rand(0, 6), () => suitcase(k, 0, 0, 0, 0.5, 0.16, "#4a3220")));
     // What they dropped on the way out.
-    for (let i = 0; i < 4; i++) {
-      s.onFloor(room, 0.25, (k, p) => rumpled(k, p.x, p.z, rand(0.3, 0.5), pick(["#4a3a3c", "#3c4650", "#6b655a"])));
-    }
-    const hall = s.world.house.rooms.hallway;
-    s.onFloor(hall, 0.25, (k, p) => rumpled(k, p.x, p.z, 0.4, "#3c4650"));
-    // Salt, all the way around the edge of the room. It didn't help.
-    const k = s.kit(room);
-    // Not under the furniture: it was poured around that.
-    const salt = (x: number, z: number, [w, d]: number[]) => {
-      if (Math.random() < 0.7 && room.isClear(new Vector3(x, 0, z), 0.03)) k.ball("matte", [x, floorAt(x, z) + 0.006, z], [w, 0.012, d], "#b5b2a8");
-    };
-    for (let x = room.minX + 0.2; x < room.maxX - 0.2; x += 0.14) for (const z of [room.minZ + 0.14, room.maxZ - 0.14]) salt(x, z, [rand(0.08, 0.16), rand(0.03, 0.06)]);
-    for (let z = room.minZ + 0.2; z < room.maxZ - 0.2; z += 0.14) for (const x of [room.minX + 0.14, room.maxX - 0.14]) salt(x, z, [rand(0.03, 0.06), rand(0.08, 0.16)]);
+    for (let i = rand(1, 2.99) | 0; i > 0; i--) s.onFloor(room, 0.3, (k, p) => dropped(k, p.x, p.z, rand(0.4, 0.55), pick(["#3a3034", "#333b42", "#55503f"])));
+    if (Math.random() < 0.5) s.onFloor(s.world.house.rooms.hallway, 0.3, (k, p) => dropped(k, p.x, p.z, 0.45, "#333b42"));
   },
 };

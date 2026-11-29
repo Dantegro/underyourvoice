@@ -103,7 +103,7 @@ export const CURVE_AT = 4.1;
   if (aces.test(functions)) {
     IncludesShadersStore.imageProcessingFunctions = functions.replace(
       aces,
-      `vec3 ACESFitted(vec3 color){vec3 x=max(color,0.0)/${CURVE_AT.toFixed(2)};vec3 p=pow(x,vec3(1.267));return clamp(0.85*p/(p+0.118)*x/(x+0.008),0.0,1.0);}`,
+      `vec3 ACESFitted(vec3 color){vec3 x=max(color,0.0)/${CURVE_AT.toFixed(2)};vec3 p=pow(x,vec3(1.17));return clamp(0.85*p/(p+0.115)*x/(x+0.014),0.0,1.0);}`,
     );
   } else console.warn("Babylon's shader has changed, so the picture's curve is ACES again");
 }

@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc --noEmit)",
+      "Bash(npm run smoke)",
+      "Bash(npm run smoke *)",
+      "Bash(npm run walk)",
+      "Bash(npm run walk *)",
+      "Bash(npm run perf)",
+      "mcp__Claude_Browser__read_console_messages",
+      "mcp__Claude_Browser__read_page",
+      "mcp__Claude_Browser__get_page_text",
+      "mcp__Claude_Browser__find",
+      "mcp__Claude_Browser__preview_logs",
+      "mcp__ccd_session_mgmt__list_sessions"
+    ]
+  }
+}

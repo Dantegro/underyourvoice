@@ -43,6 +43,14 @@ const HORIZON = new Color3(0.0075, 0.0105, 0.0165);
 const FLASHED = new Color3(0.05, 0.055, 0.07);
 const MORNING = new Color3(0.16, 0.135, 0.115);
 const WHITE = Color3.White();
+/**
+ * The night sky's own light, on what's outdoors only (2026-11-28): with the moon the only light out there, everything in its
+ * shadow went pure black. A moonlit night's shadows are a deep blue, lit by the whole sky. `SKY_FILL` is about a quarter of
+ * the moon; less under cloud. Undersides get `SKY_BELOW` of it, from the ground.
+ */
+const SKY_FILL = 0.2;
+const SKY = new Color3(0.5, 0.6, 0.85);
+const SKY_BELOW = new Color3(0.16, 0.18, 0.18);
 /** Seconds between bolts at a storm's height. */
 const BOLTS = { min: 9, max: 38 };
 const SPEED_OF_SOUND = 340;
@@ -53,6 +61,8 @@ const DIN_OUTDOORS = 0.2;
 const SHUT_IN = 0.22;
 const OPENING = 0.46;
 const MOST_INDOORS = 0.8;
+/** The thickest the haze gets while they're in the house, a clear night's: thicker lit up the dark far ends of rooms and halls. */
+const FOG_INDOORS = 0.011;
 /** How much rain on windows is heard with none of them near, how near one has to be to be all that's heard, and how far off they count. */
 const FAR_PANES = 0.4;
 const BY_PANE = 1.6;
@@ -71,6 +81,21 @@ const DROP_WIDTH = 0.009;
 const MIST_AT = [0.06, 0.18, 0.32, 0.5, 0.72];
 const MIST_SIZE = 76;
 const MIST_CENTER = new Vector3(-1.5, 0, 7);
+
+/**
+ * 0..1 for a whole-numbered point, for value noise. In whole numbers, because the noise needs a corner's value to come out the
+ * same from each cell it's a corner of. In floats, the desktop app (Direct3D 11 on 12) works `hash(i + vec2(1, 0))` out a
+ * little differently from the next cell's `hash(i)`, the hash makes that a different value, and the clouds broke into flat
+ * patches with straight edges, more of them the longer a visit went on and they drifted. Sine was an earlier cause of the same.
+ */
+// Highp throughout: a fragment shader's whole numbers are mediump unless said, which some phones take at its word.
+const LATTICE_HASH = `
+  float hash(vec2 p) {
+    highp ivec2 i = ivec2(floor(p));
+    highp uvec2 q = uvec2(i) * uvec2(1597334673u, 3812015801u);
+    highp uint n = (q.x ^ q.y) * 1597334673u;
+    return float(n >> 8) / 16777216.0;
+  }`;
 
 // All of these write linear colour: the lens turns it into what's shown.
 Effect.ShadersStore.skyVertexShader = `
@@ -91,13 +116,7 @@ Effect.ShadersStore.skyFragmentShader = `
   uniform float flash;
   uniform float day;
   varying vec3 vDirection;
-  // No sine: out here its argument runs to a hundred thousand, and in the desktop app (Direct3D 11 on 12) sine is only
-  // good near zero. There the hash went flat along straight lines, and the clouds and stars came out in big flat facets.
-  float hash(vec2 p) {
-    vec3 q = fract(p.xyx * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
+  ${LATTICE_HASH}
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -121,8 +140,8 @@ Effect.ShadersStore.skyFragmentShader = `
     cover *= smoothstep(0.0, 0.15, up);
     // Stars, each in its own cell.
     vec2 cell = sheet * 38.0;
-    vec2 at = vec2(hash(floor(cell)), hash(floor(cell) + 7.3)) - 0.5;
-    float star = step(0.93, hash(floor(cell) + 3.1)) * smoothstep(0.09, 0.0, length(fract(cell) - 0.5 - at * 0.6));
+    vec2 at = vec2(hash(floor(cell)), hash(floor(cell) + vec2(7, 13))) - 0.5;
+    float star = step(0.93, hash(floor(cell) + vec2(3, 29))) * smoothstep(0.09, 0.0, length(fract(cell) - 0.5 - at * 0.6));
     color += star * (0.15 + 0.1 * sin(time * 2.0 + hash(floor(cell)) * 40.0)) * smoothstep(0.02, 0.3, up) * (1.0 - cover);
     float near = max(dot(d, moon), 0.0);
     // A tight glow, and a wide pale one in the haze round it.
@@ -238,11 +257,7 @@ Effect.ShadersStore.mistFragmentShader = `
   uniform float amount;
   uniform vec4 roofs[3];
   varying vec3 vPosition;
-  float hash(vec2 p) {
-    vec3 q = fract(p.xyx * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
+  ${LATTICE_HASH}
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -365,6 +380,8 @@ export class Weather {
   private isBreaking = false;
   /** 0..1, how far the morning has come. */
   private day = 0;
+  /** 0..1, eased toward 1 under the roof, so the yard doesn't clear all at once through the doorway. */
+  private underRoof = 0;
   private horizon = new Color3();
   private mistLight = new Color3();
   private swell = Math.random() * 100;
@@ -375,6 +392,8 @@ export class Weather {
   private mist: ShaderMaterial;
   private wet: StandardMaterial;
   private onGlass: RainOnGlass;
+  /** Lights only what's outdoors (`SKY_FILL`). Made once that's all there, in `main.ts`. */
+  skyFill: HemisphericLight | null = null;
 
   constructor(
     private world: World,
@@ -488,13 +507,19 @@ export class Weather {
     this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + bounced + (indoors ? 0.09 : 0.24) * day;
     Color3.LerpToRef(WHITE, BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
     this.ambient.groundColor.copyFrom(this.ambient.diffuse);
+    if (this.skyFill) {
+      this.skyFill.intensity = SKY_FILL * (1 - 0.55 * sky.cloud) * (1 - day) + 0.25 * bolt;
+      this.skyFill.diffuse.copyFrom(SKY);
+      this.skyFill.groundColor.copyFrom(SKY_BELOW);
+    }
 
     const haze = 0.35 + (1.3 * Math.max(0, sky.fog - 0.011)) / 0.04;
     const { horizon } = this;
     HORIZON.scaleToRef(haze, horizon);
     FLASHED.scaleAndAddToRef(this.flash, horizon);
     MORNING.scaleAndAddToRef(day, horizon);
-    scene.fogDensity = sky.fog;
+    this.underRoof += ((indoors ? 1 : 0) - this.underRoof) * (1 - Math.exp(-dt * 1.5));
+    scene.fogDensity = sky.fog + (Math.min(sky.fog, FOG_INDOORS) - sky.fog) * this.underRoof;
     horizon.toGammaSpaceToRef(scene.fogColor);
     scene.clearColor.set(horizon.r, horizon.g, horizon.b, 1);
     this.sky.setColor3("horizon", horizon);

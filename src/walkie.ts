@@ -559,6 +559,7 @@ export class Walkie {
       beat: this.isTaping && (heart.hushed || heart.intensity < HEART_IN_THE_WAY) ? this.now < this.beatUntil : null,
       clock: this.world.clock.timeOfNight(),
       tremor: heart.tremor(3),
+      walk: player.walk,
       light: Math.min(1, flashlight + (player.room.lit ? 0.6 * player.room.flicker.level : 0)),
     });
   }

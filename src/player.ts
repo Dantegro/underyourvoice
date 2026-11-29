@@ -66,8 +66,8 @@ const FLASHLIGHT_INTENSITY = 1.45;
  * the ghost whole. Now a room is lit across and the far end of a passage only just, where what's there is half made out.
  * Up to `BEAM_FULL` something in the beam is lit fully, and less from there out (`beamReaching`).
  */
-// 9 since later on 2026-11-28 (was 10): with the picture brighter, the end of the hall came out of the dark again.
-const FLASHLIGHT_REACH = 9;
+// 10 again since 2026-11-28 (9 for a while, after the picture got brighter): the player wanted it to carry a little further.
+const FLASHLIGHT_REACH = 10;
 const BEAM_FULL = 3;
 /** Radians across the cone its pattern is drawn over. It was 1.5, which lit most of what's off to the sides outdoors. */
 const BEAM_ANGLE = 1.32;
@@ -98,6 +98,14 @@ const TREMBLES = 0.00819;
 const SWINGS = 0.016;
 const DIPS = 0.01;
 const CARRIED_TREMBLES = 0.0153;
+/** Metres from the middle of a light switch that looking still finds it: a little past its plate all round. */
+const SWITCH_SLACK = 0.1;
+/**
+ * How much wider than the beam its shadows are drawn. They're drawn aimed where the hand means to point, without the shake,
+ * the walk's swing or the view's motion, so that this much covers all of those. Aimed with the shake, every frame turned the
+ * shadow map a little, and the edges of what's in the beam crawled even with the player standing still.
+ */
+const SHADOW_SPARE = 1.12;
 /** How far to the right and down what they have to see past is held. */
 const ASIDE = 0.2;
 const ASIDE_DOWN = 0.1;
@@ -154,11 +162,16 @@ export class Player {
   private bounceDue = 0;
   private handYaw = 0;
   private handPitch = 0;
+  /** Where the flashlight's shadows are drawn toward, in the world: see `SHADOW_SPARE`. */
+  private readonly steadyAim = new Vector3(0, 0, 1);
+  /** Where the beam really points, in the world, shake and all: what's lit, as against where its shadows are drawn. */
+  readonly beamAim: () => Vector3;
   private lastYaw = 0;
   private lastPitch = 0;
   private handTime = 0;
   /** Metres walked, for the hand's swing, and how fast they're going, eased. */
-  private handWalked = 0;
+  /** Where they are in their walk, a half turn a step: added up step by step, so that a longer or shorter stride doesn't jump it. */
+  private handStep = 0;
   private handPace = 0;
 
   constructor(
@@ -191,6 +204,10 @@ export class Player {
     flashlight.range = FLASHLIGHT_REACH;
     flashlight.shadowMinZ = 0.1;
     flashlight.shadowMaxZ = FLASHLIGHT_REACH;
+    flashlight.shadowAngleScale = SHADOW_SPARE;
+    const ownShadowDirection = flashlight.getShadowDirection.bind(flashlight);
+    this.beamAim = () => ownShadowDirection(0);
+    flashlight.getShadowDirection = (face) => (flashlight.parent === camera ? this.steadyAim : ownShadowDirection(face));
     this.flashlight = flashlight;
     // Its pattern. The light's own falloff is left wide, and this does the rest.
     const beam = drawTexture(scene, "beam", 512, 512, drawBeam);
@@ -274,6 +291,11 @@ export class Player {
   /** Crouched, which is never running. */
   get isCreeping() {
     return this.isCrouched;
+  }
+
+  /** Where they are in their walk, a half turn for each step, and how much they're walking: 1 at a walk, more running. Both hands swing with it. */
+  get walk() {
+    return { step: this.handStep, amount: Math.min(1.6, this.handPace / 1.4) };
   }
 
   private get gait() {
@@ -437,8 +459,9 @@ export class Player {
 
     // Only what can be used, and what's in the way of it.
     const aim = this.camera.getForwardRay(REACH);
-    const hit = firstMet(aim, this.aimable, (m) => m.isPickable && m.isVisible && m.isEnabled())?.pickedMesh;
-    this.aimedAt = hit ? this.byMesh.get(hit) : undefined;
+    const met = firstMet(aim, this.aimable, (m) => m.isPickable && m.isVisible && m.isEnabled());
+    const hit = met?.pickedMesh;
+    this.aimedAt = (hit && this.byMesh.get(hit)) ?? this.switchNear(aim, met?.distance ?? Infinity);
     if (this.grip) this.easeDoor(this.grip);
     const surface = this.held ? this.surfaceAimedAt() : null;
     // Something with nothing to do just now, such as the front door open, or the top of a bed or a table, is somewhere to put it.
@@ -652,15 +675,32 @@ export class Player {
     // Swung with the walk, once each way for two steps, a step behind the head, which the view's own dip already moves it with.
     const speed = this.hiding || this.isOut ? 0 : Math.min(3, this.pace.length());
     this.handPace += (speed - this.handPace) * (1 - Math.exp(-dt * 6));
-    this.handWalked += speed * dt;
-    const step = (this.handWalked / this.gait.stride) * Math.PI;
-    const walking = Math.min(1.6, this.handPace / 1.4);
+    this.handStep += ((speed * dt) / this.gait.stride) * Math.PI;
+    const { step, amount: walking } = this.walk;
     const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x + SWINGS * walking * Math.sin(step - 0.6);
     const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y + DIPS * walking * (Math.abs(Math.sin(step - 0.4)) - 0.5);
     const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
     // Assigned rather than changed in place, which is how the light knows to move its pattern too.
     this.flashlight.position = position;
     this.flashlight.direction = direction.normalize();
+    // Run before the view's motion is put on, so the camera's turn here is only the player's.
+    const meant = new Vector3(-position.x + Math.sin(this.handYaw) * BEAM_MEETS, -position.y - Math.sin(this.handPitch) * BEAM_MEETS, BEAM_MEETS - position.z);
+    Vector3.TransformNormalToRef(meant, Matrix.RotationYawPitchRoll(yaw, pitch, 0), this.steadyAim);
+    this.steadyAim.normalize();
+  }
+
+  /** A switch the view passes just beside, with nothing nearer in the way: the plate alone is a small thing to have to hit. */
+  private switchNear(aim: Ray, blocked: number) {
+    let best: LightSwitch | undefined;
+    let nearest = SWITCH_SLACK;
+    for (const s of this.world.switches) {
+      const to = s.mesh.position.subtract(aim.origin);
+      const along = Vector3.Dot(to, aim.direction);
+      if (along <= 0 || along > REACH || along > blocked + 0.05) continue;
+      const off = Math.sqrt(Math.max(0, to.lengthSquared() - along * along));
+      if (off < nearest) [best, nearest] = [s, off];
+    }
+    return best;
   }
 
   private updateBounce(dt: number) {

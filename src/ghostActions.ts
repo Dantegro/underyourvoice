@@ -389,7 +389,7 @@ const BECKON_GAP = 1.1;
 const IGNORED = 0.12;
 const GIVEN = 0.2;
 
-/** Bare feet from where it is toward the player, wet. Only where nobody's looking, and gone once they've dried. */
+/** A bare foot or two from where it is toward the player, wet. Only where nobody's looking, and gone once they've dried. */
 function leaveWetPrints({ world, room, position }: Ghost) {
   const { player, house, clock } = world;
   const toward = player.position.subtract(position);
@@ -397,7 +397,8 @@ function leaveWetPrints({ world, room, position }: Ghost) {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const kit = house.kits.get(room)!;
   let left = 0;
-  for (let i = 0; i < 7; i++) {
+  // One step, or two: never a trail to follow.
+  for (let i = 0, count = between(0, 1) < 0.35 ? 1 : 2; i < count; i++) {
     const side = i % 2 ? 0.1 : -0.1;
     const p = new Vector3(position.x + sin * i * 0.42 + cos * side, 0.019, position.z + cos * i * 0.42 - sin * side);
     if (!room.isClear(p, 0.12)) break;

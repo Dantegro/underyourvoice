@@ -60,7 +60,8 @@ export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
   for (let i = 0; i < 34; i++) {
     const [x, end] = [-3.45 + rand(-0.13, 0.13), rand(0.03, 0.34)];
     let from: Vec = [x, 0.35, 9.62];
-    for (const [y, z, sway] of [[0.6, 9.5, 0.01], [0.628, 9.39, 0.015], [0.5, 9.375, 0.02], [end, 9.36, 0.045]]) {
+    // Lying across the rim, whose top is at 0.62 from z 9.39 to 9.45, rather than cutting the corners of it.
+    for (const [y, z, sway] of [[0.6, 9.5, 0.01], [0.627, 9.455, 0.012], [0.627, 9.375, 0.015], [0.5, 9.365, 0.02], [end, 9.355, 0.045]]) {
       const to: Vec = [x + rand(-sway, sway), y, z];
       bath.rod("shiny", from, to, 0.0045, "#070605", 0.004, 4);
       from = to;

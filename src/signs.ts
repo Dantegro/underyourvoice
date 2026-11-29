@@ -327,7 +327,8 @@ const SIGNS: Sign[] = [
       s.onFloor(room, 0.35, (k, start) => {
         const heading = rand(0, Math.PI * 2);
         const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-        for (let i = 0; i < 9; i++) {
+        // A step, or two, and nothing either side of them.
+        for (let i = 0, count = Math.random() < 0.35 ? 1 : 2; i < count; i++) {
           const side = i % 2 ? 0.1 : -0.1;
           const p = new Vector3(start.x + sin * i * 0.42 + cos * side, 0, start.z + cos * i * 0.42 - sin * side);
           if (!room.isClear(p, 0.12)) break;

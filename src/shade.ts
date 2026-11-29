@@ -238,7 +238,7 @@ export class Shade {
     if (flashlight.intensity <= 0) return 0;
     this.center.subtractToRef(flashlight.getAbsolutePosition(), this.toward);
     const away = this.toward.length();
-    const t = Math.min(1, Math.max(0, (Vector3.Dot(this.toward, flashlight.getShadowDirection()) / away - BEAM_EDGE[0]) / (BEAM_EDGE[1] - BEAM_EDGE[0])));
+    const t = Math.min(1, Math.max(0, (Vector3.Dot(this.toward, player.beamAim()) / away - BEAM_EDGE[0]) / (BEAM_EDGE[1] - BEAM_EDGE[0])));
     if (t === 0 || !player.hasLineOfSight(this.center)) return 0;
     return t * t * (3 - 2 * t) * Math.min(1, BEAM_FULL / away) * player.flicker.level;
   }

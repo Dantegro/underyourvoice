@@ -6,6 +6,8 @@ The house starts with 10 to 13 signs of what its ghost has been doing, different
 
 They're hints and never proof. Any ghost can leave any sign, a fitting one is only two or three times likelier. They're commoner in its favorite room and the rooms next to it alike, so they don't single it out.
 
+Footprints, wherever they come from (a sign, the past, the ghost's wet ones), are one or two bare feet in a spot, never a trail (2026-11-29): a trail reads as a path to follow, and a single step that stops is what unsettles. They're faint damp prints, and hand prints are pressed grime with the palm's hollow and the finger creases faint, not drawn shapes. The salt line the "left" past had was taken out the same day.
+
 Because they mean something, these marks aren't part of the fixed decoration. New ones are entries in `SIGNS` in `src/signs.ts`.
 
 During the visit the ghost leaves more of them (`print`): hands and scratches, only in rooms the player isn't in, and never noted.
@@ -132,3 +134,6 @@ What the player did with things used to be only noise. Now the ghost answers, bu
 - **What it throws gathers** (`TOWARD_PLACE`): once it has noticed them, half of what it throws goes toward the room where it happened, so over a visit things end up on that side. Found, not watched.
 - Later: a thing each for the lodger and the nurse's households, which have none yet, so for them nothing ever answers.
 
+## Getting about
+
+Every doorway of a room has to be reachable from every other with about 0.8 m to spare, not just the player's 0.6 m: sliding along a corner at 0.65 m felt like being stuck (2026-11-29). The kitchen broke this: the range's open oven door and the chopping block left 0.4 m on the left, so the block went against the back wall between the two doors and the table shrank to 1.2 by 1 m. The bedroom's dresser moved 0.35 m west for the sewing room door.

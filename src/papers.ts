@@ -1,4 +1,4 @@
-import { caseNumber } from "./caseNumber";
+import { caseNumber, rollOf } from "./caseNumber";
 import type { Event, Happening, Household, Past } from "./past";
 import { OF, VICTIMS } from "./past";
 import type { Standing } from "./statement";
@@ -17,6 +17,10 @@ export interface Paper {
   gist: string;
   /** Who's in it, by height, if it's a photograph. The last of them is whoever it happened to. */
   people?: number[];
+  /** How it looks, if not as its hand: what's pinned to the walls. */
+  draw?: (c: CanvasRenderingContext2D) => void;
+  /** Its stains and wobbles, picked when it's first drawn so that it's the same paper each time. */
+  seed?: number;
 }
 
 /** Who lived there, for somebody to put together. */
@@ -233,7 +237,28 @@ const FONTS: Record<Exclude<Hand, "photograph">, { font: string; ink: string; co
 };
 
 /** `looks` is how many times it's been looked at, and `added` what's turned up on it since. */
-export function drawPaper(c: CanvasRenderingContext2D, { hand, lines, people }: Paper, looks = 0, added?: string) {
+export function drawPaper(c: CanvasRenderingContext2D, paper: Paper, looks = 0, added?: string) {
+  paper.seed ??= Math.floor(Math.random() * 2 ** 32);
+  const usual = Math.random;
+  Math.random = rollOf(paper.seed);
+  try {
+    if (paper.draw) paper.draw(c);
+    else drawHand(c, paper, looks);
+  } finally {
+    Math.random = usual;
+  }
+  if (!added || paper.hand === "photograph") return;
+  c.save();
+  c.translate(SHEET.width / 2, SHEET.height - 48);
+  c.rotate(-0.04);
+  c.textAlign = "center";
+  c.font = "36px 'Segoe Print', 'Bradley Hand', cursive";
+  c.fillStyle = "#5c140e";
+  c.fillText(added, 0, 0, SHEET.width - 40);
+  c.restore();
+}
+
+function drawHand(c: CanvasRenderingContext2D, { hand, lines, people }: Paper, looks: number) {
   if (hand === "photograph") return drawPhotograph(c, lines[0], people ?? [], looks);
   const { font, ink, color, left } = FONTS[hand];
   paper(c, color);
@@ -259,15 +284,6 @@ export function drawPaper(c: CanvasRenderingContext2D, { hand, lines, people }: 
     c.fillText(line, 0, 0, SHEET.width - left - 24);
     c.restore();
   });
-  if (!added) return;
-  c.save();
-  c.translate(SHEET.width / 2, SHEET.height - 48);
-  c.rotate(-0.04);
-  c.textAlign = "center";
-  c.font = "36px 'Segoe Print', 'Bradley Hand', cursive";
-  c.fillStyle = "#5c140e";
-  c.fillText(added, 0, 0, SHEET.width - 40);
-  c.restore();
 }
 
 /** Somebody stands behind them who isn't one of them, and is nearer each time. */

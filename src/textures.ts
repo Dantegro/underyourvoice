@@ -879,56 +879,66 @@ export function drawMarks(c: Ctx, w: number, h: number) {
       return [88 * light, 72 * light, 52 * light];
     };
   };
-  /** Fingers are longer than they should be. Only what would have touched: the pads, the heel, and each joint of them. */
-  const hand = (fade: number) => {
-    const dab = (x: number, y: number, rx: number, ry: number, turn: number, strength = 1) => {
-      c.save();
-      c.translate(x, y);
-      c.rotate(turn);
-      c.fillStyle = `rgba(24,10,8,${fade * strength})`;
-      c.beginPath();
-      c.ellipse(0, 0, rx, ry, 0, 0, 7);
-      c.fill();
-      // Wet at the edges, and thin in the middle.
-      c.strokeStyle = `rgba(10,3,2,${fade * 0.5 * strength})`;
-      c.lineWidth = 0.008;
-      c.stroke();
-      c.restore();
+  /**
+   * A flat hand put against the wall, in old grime: what pressed hardest came out, the heel of the hand, the ridge under the
+   * fingers and the fingertips, with the hollow of the palm and the creases of the fingers faint. It slid a little as it came
+   * away. The fingers are a little long, which isn't seen so much as felt.
+   */
+  const hand = (index: number, strength: number) => {
+    const n = noise();
+    const FINGERS = [[0.335, 0.7, 0.2, 0.5, 0.037], [0.405, 0.52, 0.365, 0.15, 0.033], [0.48, 0.5, 0.47, 0.09, 0.035], [0.555, 0.51, 0.585, 0.13, 0.032], [0.625, 0.55, 0.685, 0.26, 0.027]];
+    const join = (a: number, b: number, k: number) => {
+      const h = Math.max(0, Math.min(1, 0.5 + (b - a) / (2 * k)));
+      return b + (a - b) * h - k * h * (1 - h);
     };
-    dab(0.46, 0.8, 0.06, 0.085, 0.2);
-    dab(0.565, 0.79, 0.05, 0.095, -0.35);
-    dab(0.43, 0.66, 0.045, 0.04, 0.2, 0.9);
-    dab(0.5, 0.635, 0.045, 0.036, 0, 0.9);
-    dab(0.57, 0.65, 0.04, 0.036, -0.2, 0.9);
-    dab(0.5, 0.73, 0.08, 0.05, 0, 0.5);
-    for (const [x, y, dx, reach] of [[0.395, 0.6, -0.11, 0.36], [0.465, 0.575, -0.04, 0.45], [0.545, 0.575, 0.035, 0.44], [0.615, 0.61, 0.1, 0.34]]) {
-      const turn = Math.atan2(dx, reach);
-      for (const [t, length, width] of [[0.14, 0.055, 0.024], [0.42, 0.06, 0.022], [0.7, 0.06, 0.021], [0.96, 0.045, 0.023]]) dab(x + dx * t, y - reach * t, width, length * (reach / 0.42), turn, rand(0.75, 1));
-    }
-    for (const [t, length] of [[0.1, 0.06], [0.5, 0.06], [0.95, 0.05]]) dab(0.625 + 0.15 * t, 0.74 - 0.16 * t, 0.026, length, 0.75, rand(0.75, 1));
-    for (let i = 0; i < 46; i++) dab(rand(0.36, 0.64), rand(0.2, 0.9), rand(0.002, 0.007), rand(0.002, 0.007), 0, rand(0.2, 0.6));
-    c.globalCompositeOperation = "destination-out";
-    for (let i = 0; i < 240; i++) {
-      c.fillStyle = `rgba(0,0,0,${rand(0.1, 0.6)})`;
-      c.fillRect(rand(0.25, 0.8), rand(0.1, 0.95), rand(0.004, 0.02), 0.004);
-    }
-    c.globalCompositeOperation = "source-over";
+    const print = (x: number, y: number) => {
+      const rough = (n(x * 18, y * 18, 2) - 0.5) * 0.02;
+      // The palm, squarer than round.
+      const [px, py] = [Math.max(0, Math.abs(x - 0.505) - 0.085), Math.max(0, Math.abs(y - 0.655) - 0.065)];
+      let d = Math.hypot(px, py) - 0.05;
+      const hollow = 1 - 0.65 * Math.exp(-((x - 0.52) ** 2 + (y - 0.64) ** 2) / 0.003);
+      let pressed = (0.25 + 0.75 * Math.max(fade(0.7, 0.8, y), 0.6 * Math.exp(-(((y - 0.56) / 0.05) ** 2)))) * hollow;
+      let nearest = d;
+      FINGERS.forEach(([bx, by, tx, ty, r], i) => {
+        const [dx, dy] = [tx - bx, ty - by];
+        const t = Math.max(0, Math.min(1, ((x - bx) * dx + (y - by) * dy) / (dx * dx + dy * dy)));
+        const f = Math.hypot(x - bx - dx * t, y - by - dy * t) - r * (1 - 0.15 * t);
+        d = join(d, f, i === 0 ? 0.045 : 0.03);
+        if (f < nearest) {
+          nearest = f;
+          // The tip pressed hardest, the creases hardly; the thumb lay mostly flat.
+          const creases = i === 0 ? 1 : 1 - 0.7 * Math.exp(-(((t - 0.4) / 0.045) ** 2)) - 0.6 * Math.exp(-(((t - 0.7) / 0.04) ** 2));
+          pressed = (0.35 + 0.65 * fade(0.6, 0.85, t)) * creases;
+        }
+      });
+      const inside = -(d + rough);
+      if (inside < -0.01) return 0;
+      const fill = (0.18 + 0.5 * pressed * (0.5 + 0.5 * n(x * 9 + 40, y * 9, 2))) * fade(-0.004, 0.006, inside);
+      const rim = 0.22 * Math.exp(-Math.max(0, inside) / 0.008) * fade(-0.008, 0, inside);
+      return (fill + rim) * (0.7 + 0.6 * n(x * 70, y * 70, 1));
+    };
+    pixels(index, (x, y) => {
+      // And the drag where it came away, down and fainter.
+      const a = Math.max(print(x, y), 0.25 * (print(x + 0.003, y - 0.025) + print(x + 0.006, y - 0.05)) / 2);
+      return [30, 21, 16, Math.min(0.75, a * strength)];
+    });
   };
 
-  cell(MARK.hand, () => hand(0.8));
+  hand(MARK.hand, 0.85);
+  hand(MARK.smear, 0.6);
   cell(MARK.smear, () => {
-    hand(0.6);
     // Dragged down, thinner as it goes.
     for (let i = 0; i < 40; i++) {
-      const [x, end, sway] = [rand(0.37, 0.63), rand(0.7, 0.98), rand(-0.03, 0.03)];
-      const g = c.createLinearGradient(0, 0.55, 0, end);
-      g.addColorStop(0, `rgba(24,10,8,${rand(0.06, 0.2)})`);
-      g.addColorStop(1, "rgba(24,10,8,0)");
+      const [x, start, end, sway] = [rand(0.39, 0.62), rand(0.58, 0.74), rand(0.8, 0.98), rand(-0.03, 0.03)];
+      const g = c.createLinearGradient(0, start, 0, end);
+      g.addColorStop(0, "rgba(30,21,16,0)");
+      g.addColorStop(0.2, `rgba(30,21,16,${rand(0.05, 0.16)})`);
+      g.addColorStop(1, "rgba(30,21,16,0)");
       c.strokeStyle = g;
       c.lineWidth = rand(0.003, 0.016);
       c.beginPath();
-      c.moveTo(x, 0.55);
-      c.quadraticCurveTo(x, 0.75, x + sway, end);
+      c.moveTo(x, start);
+      c.quadraticCurveTo(x, (start + end) / 2, x + sway, end);
       c.stroke();
     }
   });
@@ -1140,22 +1150,36 @@ export function drawMarks(c: Ctx, w: number, h: number) {
       }
     }
   });
-  cell(MARK.foot, () => {
-    c.fillStyle = "rgba(16,12,9,0.7)";
-    c.beginPath();
-    for (const [x, y, rx, ry] of [[0.5, 0.8, 0.13, 0.13], [0.54, 0.58, 0.09, 0.16], [0.5, 0.38, 0.18, 0.13], [0.36, 0.19, 0.06, 0.07], [0.47, 0.15, 0.045, 0.06], [0.56, 0.17, 0.04, 0.055], [0.63, 0.21, 0.035, 0.05], [0.69, 0.27, 0.03, 0.045]]) {
-      c.moveTo(x + rx, y);
-      c.ellipse(x, y, rx, ry, 0, 0, 7);
-    }
-    c.fill();
-    // It wasn't put down evenly.
-    c.globalCompositeOperation = "destination-out";
-    for (let i = 0; i < 500; i++) {
-      c.fillStyle = `rgba(0,0,0,${rand(0.05, 0.4)})`;
-      c.fillRect(rand(0.25, 0.75), rand(0.08, 0.95), rand(0.003, 0.014), 0.004);
-    }
-    c.globalCompositeOperation = "source-over";
-  });
+  {
+    // A bare foot, damp: worked out in metres across the 0.17 by 0.34 it's laid down at, toes up. Only what pressed the floor
+    // came out, the heel, the outside of the arch, the ball and the tips of the toes, and it dried darkest at its edge.
+    const n = noise();
+    const blob = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) => (Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry);
+    const join = (a: number, b: number, k: number) => {
+      const h = Math.max(0, Math.min(1, 0.5 + (b - a) / (2 * k)));
+      return b + (a - b) * h - k * h * (1 - h);
+    };
+    const TOES = [[-0.029, -0.094, 0.014, 0.017], [-0.008, -0.106, 0.0085, 0.01], [0.009, -0.102, 0.0078, 0.0095], [0.024, -0.094, 0.0072, 0.0088], [0.037, -0.082, 0.0066, 0.0078]];
+    pixels(MARK.foot, (u, v) => {
+      const [x, y] = [(u - 0.5) * 0.17, (v - 0.5) * 0.34];
+      // Its edge isn't clean: the floor took it unevenly.
+      const rough = (n(u * 30, v * 15, 2) - 0.5) * 0.005;
+      let d = blob(x, y, 0.004, 0.083, 0.029, 0.037);
+      // The outside of the arch, thinning toward the heel.
+      const t = Math.max(0, Math.min(1, (y + 0.03) / 0.1));
+      d = join(d, Math.hypot(x - (0.026 - 0.008 * t), y - (-0.03 + 0.1 * t)) - (0.017 - 0.006 * t), 0.012);
+      d = join(d, blob(x, y, -0.002, -0.044, 0.044, 0.026), 0.012);
+      for (const [cx, cy, rx, ry] of TOES) d = Math.min(d, blob(x, y, cx, cy, rx, ry));
+      const inside = -(d + rough);
+      if (inside < -0.003) return [0, 0, 0, 0];
+      // Where it pressed harder, and where hardly at all.
+      const pressed = 0.45 + 0.55 * n(u * 7 + 20, v * 4, 2);
+      const fill = (0.15 + 0.2 * pressed) * fade(-0.001, 0.002, inside);
+      const rim = 0.3 * Math.exp(-Math.max(0, inside) / 0.0025) * fade(-0.0022, 0, inside);
+      const grit = 0.75 + 0.5 * n(u * 50, v * 100, 1);
+      return [22, 17, 13, Math.min(0.6, (fill + rim) * grit)];
+    });
+  }
   cell(MARK.scribble, () => {
     for (let i = 0; i < 46; i++) line([[rand(0.28, 0.5), rand(0.15, 0.7)], [rand(0.5, 0.72), rand(0.15, 0.7)]], "rgba(196,182,150,0.85)", rand(0.004, 0.01));
   });

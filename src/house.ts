@@ -79,8 +79,8 @@ const SWAY_STARTS = 4;
 const BRASS_LIT = new Color3(0.3, 0.22, 0.11);
 /** A lamp's glass when it's off, and its glow when it's on. */
 const GLASS = "#57534a";
-const GLOW = new Color3(0.72, 0.58, 0.4);
-const LIGHT = new Color3(1, 0.82, 0.6);
+const GLOW = new Color3(0.72, 0.6, 0.45);
+const LIGHT = new Color3(1, 0.85, 0.67);
 /** A flashbulb: bluer than any lamp, and at its brightest well over twice as bright as the room's. */
 const FLASHED = new Color3(0.86, 0.92, 1);
 const FLASH_LAMP = 1.8;

@@ -42,8 +42,9 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
     reached.length = 0;
     const at = light.getAbsolutePosition();
     const aim = light.getShadowDirection();
-    const sin = Math.sin(light.angle / 2);
-    const cos = Math.cos(light.angle / 2);
+    // As wide as the shadow map is drawn, which is wider than the beam so that its shake stays inside it.
+    const sin = Math.sin((light.angle * light.shadowAngleScale) / 2);
+    const cos = Math.cos((light.angle * light.shadowAngleScale) / 2);
     const hand = held();
     for (const mesh of list ?? []) {
       if (mesh === hand) continue;

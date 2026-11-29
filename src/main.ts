@@ -191,7 +191,12 @@ const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, docu
 world.walkie = walkie;
 world.car = new Car(world);
 rollFreely();
-const sight = new Sight(world, [...house.yard, ...yard, ...world.car.meshes, ...movers.yard], weather.dome);
+const outdoorMeshes = [...house.yard, ...yard, ...world.car.meshes, ...movers.yard];
+const sight = new Sight(world, outdoorMeshes, weather.dome);
+// After the handset, which keeps the lights there were then off itself: this one only lights what's outdoors anyway.
+weather.skyFill = new HemisphericLight("sky fill", Vector3.Up(), scene);
+weather.skyFill.includedOnlyMeshes = outdoorMeshes;
+weather.update(0);
 const solid = world.interactables.map((i) => i.mesh).filter((m) => m.visibility > 0);
 const opens = world.openables.flatMap((o) => o.meshes).filter((m) => m.material !== house.finishes.mark);
 const casters = [...house.meshes, ...solid, ...opens, ...world.windows.flatMap((w) => w.frames), ...movers.meshes];
@@ -207,7 +212,7 @@ const moonCasters = casters.filter((m) => !(unseenByMoon.get(m) && !["detail-wal
 const beam = { at: Vector3.Zero(), aim: Vector3.Zero(), power: 0 };
 const torch = () => {
   beam.at = player.flashlight.getAbsolutePosition();
-  beam.aim = player.flashlight.getShadowDirection();
+  beam.aim = player.beamAim();
   beam.power = player.flashlight.intensity;
   return beam;
 };
@@ -286,13 +291,13 @@ scene.onNewMaterialAddedObservable.add(() => void Promise.resolve().then(settle)
 const curves = new ColorCurves();
 // Warmer than it was (2026-11-28: saturation -8, blue in the dark 14, middle tones 44 at 11): the user's yellow-green is kept
 // in the light, and the middle has more of a lamp's amber.
-const SATURATION = -4;
+const SATURATION = -2;
 const DARK_BLUE = 9;
 curves.globalSaturation = SATURATION;
 curves.shadowsHue = 215;
 curves.shadowsDensity = DARK_BLUE;
 curves.midtonesHue = 38;
-curves.midtonesDensity = 15;
+curves.midtonesDensity = 8;
 curves.highlightsHue = 56;
 curves.highlightsDensity = 21;
 lens.imageProcessing.colorCurves = curves;
@@ -318,6 +323,8 @@ const ADAPTS = 4;
 /** The most a light coming on dazzles, and how much more they see when they've been in the dark a while. */
 const DAZZLE = 1.22;
 const NIGHT_EYES = 0.5;
+/** How much light they have to be used to already for more not to dazzle them, as a logarithm: a little under a lit room's. */
+const LIT_ENOUGH = Math.log(0.35);
 const ways = house.links.map((link) => ({ link, door: world.doors.find((d) => d.spec === link) }));
 /** How much light from lamps reaches where they are, from their own room's and those open to it. */
 function lampLight(at: Vector3) {
@@ -349,7 +356,9 @@ function updateEyes(dt: number) {
   const dark = Math.log(level - 0.25 * beam);
   if (Number.isNaN(usedDark)) usedDark = dark;
   usedDark += (dark - usedDark) * (1 - Math.exp(-dt / ADAPTS));
-  const dazzle = Math.min(Flicker.isGentle ? 1.06 : DAZZLE, Math.max(1, Math.exp(0.3 * (now - used))));
+  // Only light out of the dark dazzles. Opening a lit room's door onto a lit hall raised the level too, where its lamp was
+  // nearer, and the whole picture brightened half a second after the door had swung (2026-11-29).
+  const dazzle = Math.min(Flicker.isGentle ? 1.06 : DAZZLE, Math.max(1, Math.exp(0.3 * (Math.min(now, LIT_ENOUGH) - Math.min(used, LIT_ENOUGH)))));
   const night = 1 + NIGHT_EYES * Math.exp(-Math.exp(usedDark) / 0.3);
   // In steps too small to see.
   const eyes = Math.round(dazzle * night * 200) / 200;
