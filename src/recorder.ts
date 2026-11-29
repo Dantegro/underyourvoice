@@ -270,7 +270,7 @@ export class Recorder extends Item {
     if (clock.time < this.began!) return;
     if (clock.time > this.began! + LENGTH) return this.stopRecording();
     const here = this.mesh.position;
-    if (Vector3.Distance(player.position, here) < CLOSE + 1 && player.room === this.room && clock.time >= this.nextBeat) {
+    if (Vector3.Distance(player.position, here) < CLOSE + 1 && player.room === this.room && this.world.isIndoors(player.position) && clock.time >= this.nextBeat) {
       const { bpm, strength } = heart.pulse;
       this.nextBeat = clock.time + 60 / bpm;
       this.putOwn(0.5, () => audio.thump(0.7 * strength));

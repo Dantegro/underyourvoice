@@ -135,7 +135,7 @@ const HAUNTINGS: Haunting[] = [
 ];
 
 /** Things it does to the player, who'd know whether they happened. */
-const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "parrot", "snap"]);
+const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "parrot", "snap", "contrary", "roll", "reply", "taunt"]);
 
 /** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
 const HEARS_HEART = 8;
@@ -998,7 +998,7 @@ export class Ghost {
 
   /** It takes hold of the player's coat, from behind, if it can. */
   takeHand() {
-    if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.world.reading.isOn || this.world.reading.isDone) return false;
+    if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.quiet || this.rhythm.isHushed || this.world.reading.isOn || this.world.reading.isDone) return false;
     // It's no longer lying in wait anywhere, and doesn't set off anywhere else on the next frame.
     this.waiting = null;
     this.dwell = Math.max(this.dwell, 1);
@@ -1161,7 +1161,7 @@ export class Ghost {
     if (player.flashlightOn && player.flicker.level > 0) player.flicker.start(0.5, 1);
     this.lured(vary("note breath", ["Something breathed on my neck", "It was right behind me. I felt it breathe", "Something was standing at my back, breathing"]));
     clock.after(3.2, () => {
-      if (!this.isShowing && !this.settled && !this.lure && !this.hand && !this.waiting && !this.goingOut && !this.isAtRest) this.walkTo(this.pickDestination(), true);
+      if (!this.isShowing && !this.settled && !this.lure && !this.hand && !this.waiting && !this.goingOut && !this.isAtRest) this.walkTo(this.pickDestination(), !this.rhythm.isHushed);
     });
   }
 
@@ -1572,8 +1572,10 @@ export class Ghost {
       }
     }
     // They've put the lamp back on. Right behind them as they do.
-    if (bait.way === "breath" && bait.lamp?.lit && this.world.hasSwitched(bait.lamp, bait.at) && !this.isShowing) {
+    if (bait.way === "breath" && bait.lamp?.lit && this.world.hasSwitched(bait.lamp, bait.at)) {
       this.bait = null;
+      // Not now, and not later either: later it wouldn't be at the switch.
+      if (this.isShowing || this.rhythm.isHushed) return;
       const at = player.position.subtract(player.forward.scale(0.45));
       at.y = player.position.y;
       audio.breath(at, false);
@@ -1690,7 +1692,7 @@ export class Ghost {
   }
 
   /** They're in, and the house is still only itself (`OPENING` in rhythm.ts). */
-  private get isOpeningQuiet() {
+  get isOpeningQuiet() {
     return this.rhythm.isOpening && this.world.player.enteredAt !== null && this.world.isIndoors(this.world.player.position);
   }
 
@@ -2420,6 +2422,8 @@ export class Ghost {
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
     // Lying in wait where they hide, it keeps still for them, whatever it hears.
     if (this.isShowing || this.lure || this.goingOut || this.waiting || Math.random() > heard * 1.5) return;
+    // In the silence before it looks for them it keeps its distance: in their room it couldn't start.
+    if (this.rhythm.isHushed) return;
     const room = this.world.roomAt(at);
     if (this.haunting.approach >= 1) this.walkTo(room);
     else if (room === this.room) this.walkTo(this.pickDestination());
@@ -2737,7 +2741,8 @@ export class Ghost {
     const { world } = this;
     if (this.metDoor && Math.hypot(this.metDoor.center.x - this.position.x, this.metDoor.center.z - this.position.z) > 1.5) this.metDoor = null;
     // Going about the house in its opening quiet, it goes through doors as ghosts do: a handle tried 5 s in was the first thing of it.
-    if (this.hand || this.search || this.isAtRest || this.isOpeningQuiet) return false;
+    // So it does in the silence before a search, and while it keeps still.
+    if (this.hand || this.search || this.isAtRest || this.isOpeningQuiet || this.rhythm.isHushed || this.quiet) return false;
     const next = this.path[0];
     const door = world.doors.find(
       (d) => d !== this.metDoor && !d.isWide && !d.isHeld && Math.hypot(d.center.x - next.x, d.center.z - next.z) < 0.3 && Math.hypot(d.center.x - this.position.x, d.center.z - this.position.z) < 0.8,
@@ -2766,7 +2771,7 @@ export class Ghost {
     const now = this.world.clock.time;
     // Sent elsewhere, or taken off somewhere, since.
     const next = this.path[0];
-    if (this.hand || this.search || this.isOpeningQuiet || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
+    if (this.hand || this.search || this.isOpeningQuiet || this.rhythm.isHushed || this.quiet || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
       this.atDoor = null;
       return false;
     }
@@ -2808,7 +2813,7 @@ export class Ghost {
     if (this.intent) return true;
     if (Math.random() < SHUTS_BEHIND) {
       this.world.clock.after(1.4 + Math.random() * 1.4, () => {
-        if (!this.isAtRest && !this.world.reading.isOn && !door.isMoving && door.isOpen && door.playerDistance > 1.2) door.shove(0.15);
+        if (!this.isAtRest && !this.rhythm.isHushed && !this.world.reading.isOn && !door.isMoving && door.isOpen && door.playerDistance > 1.2) door.shove(0.15);
       });
     }
     return false;

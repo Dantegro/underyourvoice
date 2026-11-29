@@ -133,13 +133,18 @@ class Sheet implements Interactable {
 export function buildSheets(world: World) {
   return SHEETS.flatMap(({ room: name, at: [x, y, z], solid }) => {
     const room = world.house.rooms[name];
-    const bodies = world.house.solids.filter((m) => m.name === solid).map((m) => m.getBoundingInfo().boundingBox);
-    const body = bodies.find(({ centerWorld }) => Math.hypot(centerWorld.x - x, centerWorld.z - z) < 0.5);
-    if (!room || !body) return [];
-    // A little bigger than what's under it, or that's what would be aimed at.
-    const { extendSizeWorld: half, centerWorld } = body;
-    const mesh = MeshBuilder.CreateBox("sheet", { width: 2 * half.x + 0.12, height: 2 * half.y + 0.06, depth: 2 * half.z + 0.12 }, world.scene);
-    mesh.position.copyFrom(centerWorld);
+    // All of what's under it: a chair is solid in pieces, seat, back and arms.
+    const bodies = world.house.solids
+      .filter((m) => m.name === solid)
+      .map((m) => m.getBoundingInfo().boundingBox)
+      .filter(({ centerWorld }) => Math.hypot(centerWorld.x - x, centerWorld.z - z) < 0.5);
+    if (!room || bodies.length === 0) return [];
+    const min = bodies.reduce((a, b) => Vector3.Minimize(a, b.minimumWorld), bodies[0].minimumWorld);
+    const max = bodies.reduce((a, b) => Vector3.Maximize(a, b.maximumWorld), bodies[0].maximumWorld);
+    // A little bigger than what's under it, or that's what would be aimed at. Anything lying on it is inside: aiming lets that
+    // come first (`Player.itemNear`).
+    const mesh = MeshBuilder.CreateBox("sheet", { width: max.x - min.x + 0.12, height: max.y - min.y + 0.06, depth: max.z - min.z + 0.12 }, world.scene);
+    mesh.position.copyFrom(min.add(max).scale(0.5));
     mesh.visibility = 0;
     // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
     mesh.computeWorldMatrix(true);

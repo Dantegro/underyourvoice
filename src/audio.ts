@@ -47,9 +47,9 @@ const AGC_MAKEUP = 0.43;
 /** A transmitter's limiter: as it was up to the loudest of a voice, held there beyond. */
 const LIMITED = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(1.8 * (i / 512 - 1)) / 1.8);
 /** Dispatch, a little over the 0.8 of the tapes and the ghost on the line: at 0.6 they hardly cleared the house at night. */
-const DISPATCH_VOLUME = 2.2;
+const DISPATCH_VOLUME = 2.08;
 /** The ghost as dispatch, which goes through no limiter: at `DISPATCH_VOLUME` it was far louder than dispatch, and clipped. */
-const IMPOSTOR_VOLUME = 0.85;
+const IMPOSTOR_VOLUME = 0.8;
 /** Lower than this, something knocked is on the floor, or near enough, and the floor is heard too. */
 const LANDS_BELOW = 0.25;
 /** Output gain at full volume. */

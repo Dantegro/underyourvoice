@@ -42,6 +42,8 @@ const BEAM_NORM = 1.03;
 }
 /** Seconds of holding E for a door to be eased and not opened, and how far from the nearest of it they can be. */
 const EASES_AFTER = 0.28;
+/** How far open, as a share, an eased door has to be not to fall shut when let go (`stopPeek`). */
+const EASED_OPEN = 0.04;
 const EASES_WITHIN = 2.4;
 /** How fast they go, the metres between footsteps, how loud those sound, and how loud they are to the house. */
 interface Gait {
@@ -100,6 +102,9 @@ const DIPS = 0.01;
 const CARRIED_TREMBLES = 0.0153;
 /** Metres from the middle of a light switch that looking still finds it: a little past its plate all round. */
 const SWITCH_SLACK = 0.1;
+/** How far beside the view, in metres, something lying there still counts as aimed at, and how much more for each metre off. */
+const ITEM_SLACK = 0.07;
+const ITEM_SLACK_PER_METRE = 0.03;
 /**
  * How much wider than the beam its shadows are drawn. They're drawn aimed where the hand means to point, without the shake,
  * the walk's swing or the view's motion, so that this much covers all of those. Aimed with the shake, every frame turned the
@@ -142,7 +147,7 @@ export class Player {
   /** What there is to walk on. */
   private grounds: AbstractMesh[] = [];
   /** The door they have by the handle, since when, and whether they've begun to ease it. */
-  private grip: { door: Door; since: number; easing: boolean; bracing: boolean } | null = null;
+  private grip: { door: Door; since: number; easing: boolean; bracing: boolean; fromShut?: boolean } | null = null;
   private aimedAt: Interactable | undefined;
   private lastStep: Vector3;
   /** Height of what the view is standing on. Null until the first update. */
@@ -414,7 +419,10 @@ export class Player {
     const hit = firstMet(ray, world.solid, blocksSight);
     const normal = hit?.hit ? hit.getNormal(true) : null;
     let best = hit ? { point: normal && normal.y > 0.7 ? hit.pickedPoint : null, distance: hit.distance } : null;
-    const lying = world.items.filter((item) => item.isResting).map((item) => item.mesh);
+    // Only onto what stands upright: the box of a ball or a bottle on its side is mostly air, and what was put on it floated.
+    const up = new Vector3();
+    const upright = (item: Item) => item.mesh.name !== "ball" && Vector3.TransformNormalToRef(Vector3.UpReadOnly, item.mesh.getWorldMatrix(), up).normalize().y > 0.95;
+    const lying = world.items.filter((item) => item.isResting && upright(item)).map((item) => item.mesh);
     for (const on of met(ray, lying, () => true)) {
       if (best && best.distance <= on.distance) continue;
       const top = on.pickedMesh!.getBoundingInfo().boundingBox.maximumWorld.y;
@@ -429,6 +437,8 @@ export class Player {
 
   /** Shoves the player sideways, still stopping at walls. */
   push(by: Vector3) {
+    // Knocked out, nothing stops them: a door swinging into them would push them through a wall.
+    if (!this.camera.checkCollisions) return;
     this.camera.cameraDirection.addInPlace(by);
   }
 
@@ -461,7 +471,11 @@ export class Player {
     const aim = this.camera.getForwardRay(REACH);
     const met = firstMet(aim, this.aimable, (m) => m.isPickable && m.isVisible && m.isEnabled());
     const hit = met?.pickedMesh;
-    this.aimedAt = (hit && this.byMesh.get(hit)) ?? this.switchNear(aim, met?.distance ?? Infinity);
+    const used = hit ? this.byMesh.get(hit) : undefined;
+    // A bed or a table is somewhere to hide as a whole, and a sheet is aimed at by a box around all of it: what's lying on them,
+    // just beside the view, comes first. A watch left on the sheeted chair couldn't be taken, only the sheet touched.
+    const isWhole = used instanceof HideSpot || hit?.visibility === 0;
+    this.aimedAt = isWhole ? (this.itemNear(aim) ?? used) : (used ?? this.switchNear(aim, met?.distance ?? Infinity) ?? this.itemNear(aim));
     if (this.grip) this.easeDoor(this.grip);
     const surface = this.held ? this.surfaceAimedAt() : null;
     // Something with nothing to do just now, such as the front door open, or the top of a bed or a table, is somewhere to put it.
@@ -486,7 +500,9 @@ export class Player {
     }
 
     if (this.hiding || this.isOut) this.lastStep.copyFrom(this.camera.position);
-    if (Vector3.Distance(this.camera.position, this.lastStep) > this.gait.stride) {
+    // Along the floor: crouching or standing up isn't a step, and counted, it gave one away to the ghost.
+    const { x: sx, z: sz } = this.lastStep;
+    if (Math.hypot(this.camera.position.x - sx, this.camera.position.z - sz) > this.gait.stride) {
       this.lastStep.copyFrom(this.camera.position);
       audio.footstep(this.gait.strength, this.isCrouched);
       this.world.makeNoise(this.position, this.gait.noise);
@@ -525,7 +541,8 @@ export class Player {
     this.sprinting = false;
     if (this.grip?.easing) this.letGoOfDoor();
     this.grip = null;
-    if (this.held) this.putDown();
+    // Dropped where the hand was, not set down on whatever they were looking at.
+    this.letGoOf();
     this.flashlightOn = false;
     this.applyFlashlight();
   }
@@ -565,7 +582,13 @@ export class Player {
     }
     if (!grip.easing && !grip.bracing && this.world.clock.time - grip.since > EASES_AFTER) {
       grip.easing = true;
+      grip.fromShut = !door.isOpen && !door.isMoving;
       door.startPeek();
+    }
+    // Eased open past where letting go would let it fall shut again, it's as opened as pushed: what may be standing behind it is offered the same.
+    if (grip.easing && grip.fromShut && door.gap > EASED_OPEN) {
+      grip.fromShut = false;
+      this.world.onOpened.notifyObservers(door);
     }
     if (grip.easing) door.peek();
   }
@@ -703,6 +726,28 @@ export class Player {
       if (off < nearest) [best, nearest] = [s, off];
     }
     return best;
+  }
+
+  /** Something lying just beside where they look, in plain sight: a watch or a key is a small thing to have to hit dead on. */
+  private itemNear(aim: Ray) {
+    const near: { item: Item; off: number }[] = [];
+    for (const item of this.world.items) {
+      if (!item.isResting || !this.byMesh.has(item.mesh)) continue;
+      const center = item.mesh.getBoundingInfo().boundingSphere.centerWorld;
+      const to = center.subtract(aim.origin);
+      const along = Vector3.Dot(to, aim.direction);
+      if (along <= 0 || along > REACH) continue;
+      const off = Math.sqrt(Math.max(0, to.lengthSquared() - along * along));
+      if (off < ITEM_SLACK + ITEM_SLACK_PER_METRE * along) near.push({ item, off });
+    }
+    near.sort((a, b) => a.off - b.off);
+    return near.find(({ item }) => {
+      if (this.world.openables.some((o) => o.shutsIn(item.mesh.position))) return false;
+      // Looked at over its top, since what it lies on can be in the way of its middle.
+      const { boundingBox, boundingSphere } = item.mesh.getBoundingInfo();
+      const over = new Vector3(boundingSphere.centerWorld.x, boundingBox.maximumWorld.y + 0.02, boundingSphere.centerWorld.z);
+      return this.hasLineOfSight(over, this.camera.globalPosition);
+    })?.item;
   }
 
   private updateBounce(dt: number) {

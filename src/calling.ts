@@ -132,7 +132,7 @@ export class Calling {
     const { ghost } = this;
     const { house, player } = this.world;
     // Nor in the silence before it looks for them.
-    if (ghost.isAtRest || ghost.isShowing || ghost.lure || ghost.quiet || ghost.rhythm.isHushed) return false;
+    if (ghost.isAtRest || ghost.isShowing || ghost.lure || ghost.quiet || ghost.rhythm.isHushed || ghost.isOpeningQuiet || ghost.intent) return false;
     const isBeside = house.links.some((l) => l.rooms.includes(ghost.room) && l.rooms.includes(player.room));
     return ghost.playerInRoom || isBeside || ghost.playerDistance < HEARS;
   }

@@ -209,14 +209,11 @@ function shoes(s: Scene, pairs: [size: number, color: string][]) {
 
 /**
  * Past the bed in the bedroom, or between the trunk and the door in the spare room. Everything put there takes up the same
- * space. In a house without a spare room they had to make do with a corner of the living room, wherever there's space.
+ * space. In a house without a spare room they had to make do with a corner of the living room, wherever there's space. Each
+ * makes itself solid as it's shaped: one box at its full height left a lid in the air over a crib and a wheelchair's seat.
  */
-function corner(s: Scene, room: Room, name: string, height: number, draw: (k: Kit) => void) {
-  const put = (k: Kit, at: Vec, yaw: number) =>
-    k.place(at, yaw, () => {
-      k.solid(name, [-0.55, 0, -0.35], [0.55, height, 0.35]);
-      draw(k);
-    });
+function corner(s: Scene, room: Room, draw: (k: Kit) => void) {
+  const put = (k: Kit, at: Vec, yaw: number) => k.place(at, yaw, () => draw(k));
   if (room.name === "bedroom") put(s.kit(room), [-8.75, 0, 9.65], 0);
   else if (room.name === "spare room") put(s.kit(room), [-4.62, 0, 12.42], Math.PI / 2);
   else s.onFloor(room, 0.75, (k, p) => put(k, [p.x, 0, p.z], pick([0, 1, 2, 3]) * (Math.PI / 2)), (p) => s.clearOfDoors(p, 0.65));
@@ -265,10 +262,10 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
       k.picture("art", drawings[0], [-0.3, 1.75, 0.004], 0.34, 0.34, 0.07);
       k.picture("art", drawings[1], [0.2, 1.65, 0.005], 0.3, 0.3, -0.1);
     });
-    corner(s, where, "crib", 0.95, crib);
+    corner(s, where, crib);
   },
   elderly: (s, where) => {
-    corner(s, where, "wheelchair", 0.92, wheelchair);
+    corner(s, where, wheelchair);
     nightstand(s, where, (k) => {
       for (const x of [-0.2, -0.15, 0.2]) pills(k, x, 0, rand(0.1, 0.16));
       // Teeth in a glass.
@@ -280,7 +277,7 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
     hall.rod("wood", [0.72, 0.9, 0.2], [0.74, 0.93, 0.12], 0.03, DARK);
   },
   lodger: (s, where) => {
-    corner(s, where, "cases", 0.75, (k) => {
+    corner(s, where, (k) => {
       suitcase(k, 0, 0, 0, 0.95, 0.28, "#4a3220");
       suitcase(k, 0.04, 0.28, 0.02, 0.8, 0.24, "#33302a");
       suitcase(k, -0.06, 0.52, -0.02, 0.6, 0.2, "#5a4026");
@@ -290,7 +287,7 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
     nightstand(s, where, (k) => k.flat("art", ART.typed, [-0.12, 0.004, 0.36], 0.14, 0.18, 0.3));
   },
   nurse: (s, where) => {
-    corner(s, where, "trolley", 0.85, trolley);
+    corner(s, where, trolley);
     nightstand(s, where, (k) => {
       for (const x of [-0.2, -0.16, -0.11, 0.19]) pills(k, x, 0, rand(0.1, 0.2));
     });
@@ -368,6 +365,11 @@ function bottles(k: Kit, count: number, [x, z]: [number, number], spread: number
 /** With the covers still in it and a bar gone. */
 function crib(k: Kit) {
   const rail = "#8b8573";
+  // Open at the top: the mattress, the covers heaped on it, and the four sides.
+  k.solid("crib", [-0.55, 0, -0.35], [0.55, 0.42, 0.35]);
+  k.solid("crib", [-0.4, 0.42, -0.18], [0.2, 0.5, 0.22]);
+  for (const z of [-0.36, 0.32]) k.solid("crib", [-0.56, 0.42, z], [0.56, 0.955, z + 0.04]);
+  for (const x of [-0.56, 0.52]) k.solid("crib", [x, 0.42, -0.32], [x + 0.04, 0.955, 0.32]);
   for (const z of [-0.35, 0.325]) {
     for (const y of [0.3, 0.92]) k.box("wood", [-0.55, y, z], [0.55, y + 0.035, z + 0.025], rail);
     for (let x = -0.5; x < 0.52; x += 0.083) if (z > 0 || Math.abs(x) > 0.05) k.box("wood", [x, 0.3005, z + 0.004], [x + 0.016, 0.93, z + 0.02], rail);
@@ -395,8 +397,16 @@ function crib(k: Kit) {
 
 function wheelchair(k: Kit) {
   const leather = "#3a2a24";
-  // Faces the room, not the wall.
-  k.place([0, 0, 0], 2.6, () => {
+  // Faces the room, not the wall: straight out, so that what's solid of it can be square to the house.
+  k.place([0, 0, 0], Math.PI, () => {
+    k.solid("wheelchair", [-0.29, 0, -0.36], [0.29, 0.5, 0.37]);
+    k.solid("wheelchair", [-0.22, 0.5, -0.24], [0.22, 0.92, -0.17]);
+    for (const x of [-0.26, 0.26]) {
+      // The wheel, the arm over it, then the handle.
+      k.solid("wheelchair", [x - 0.025, 0.5, -0.36], [x + 0.025, 0.58, 0.23]);
+      k.solid("wheelchair", [x - 0.025, 0.58, -0.24], [x + 0.025, 0.72, 0.17]);
+      k.solid("wheelchair", [x - 0.02, 0.72, -0.24], [x + 0.02, 0.93, -0.18]);
+    }
     k.box("cloth", [-0.22, 0.45, -0.2], [0.22, 0.5, 0.22], leather);
     k.box("cloth", [-0.22, 0.5, -0.22], [0.22, 0.9, -0.18], leather);
     for (const x of [-0.26, 0.26]) {
@@ -424,6 +434,7 @@ function wheelchair(k: Kit) {
 
 function suitcase(k: Kit, x: number, y: number, z: number, width: number, height: number, color: string) {
   k.place([x, y, z], rand(-0.08, 0.08), () => {
+    k.solid("cases", [-width / 2, 0, -0.26], [width / 2, height, 0.26]);
     k.box("wood", [-width / 2, 0, -0.26], [width / 2, height, 0.26], color);
     for (const at of [-0.3, 0.3]) k.box("matte", [at * width - 0.02, -0.001, -0.263], [at * width + 0.02, height + 0.002, 0.263], shade(color, 0.6));
     k.box("shiny", [-0.06, height * 0.5, 0.26], [0.06, height * 0.5 + 0.03, 0.29], "#1c1612");
@@ -432,6 +443,10 @@ function suitcase(k: Kit, x: number, y: number, z: number, width: number, height
 }
 
 function trolley(k: Kit) {
+  // To the top shelf, and the drip stand's foot and pole beside it.
+  k.solid("trolley", [-0.3, 0, -0.22], [0.3, 0.81, 0.22]);
+  k.solid("trolley", [0.29, 0, -0.26], [0.61, 0.05, 0.06]);
+  k.solid("trolley", [0.43, 0.05, -0.12], [0.47, 1.85, -0.08]);
   for (const y of [0.18, 0.78]) {
     k.box("shiny", [-0.3, y, -0.22], [0.3, y + 0.03, 0.22], "#83857f");
     k.box("shiny", [-0.3, y + 0.03, -0.22], [0.3, y + 0.06, -0.2], "#83857f");

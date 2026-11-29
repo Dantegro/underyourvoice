@@ -49,7 +49,7 @@ export function decay(rooms: Rooms, kits: Map<Room, Kit>) {
     bedroom.box("wood", [-0.14, 0.04, 0.001], [0.14, 0.09, 0.021], DARK);
   }, 0, rand(0.1, 0.35));
   // Three on the dresser, looking at the pillow.
-  for (const [x, tall] of [[-7.5, 0.26], [-7.33, 0.2], [-7.05, 0.23]]) bedroom.place([x, 0.9, 9.86], Math.PI + rand(0.2, 0.5), () => doll(bedroom, tall));
+  for (const [x, tall] of [[-7.5, 0.26], [-7.33, 0.2], [-7.05, 0.23]]) bedroom.place([x, 0.9, 9.8], Math.PI + rand(0.2, 0.5), () => doll(bedroom, tall));
 
   const kitchen = kits.get(rooms.kitchen)!;
   // Flies, where there was something: on the counter between the cooker and the sink, not in the air off its edge or under the sink's rim.
@@ -135,7 +135,8 @@ function hole(k: Kit, x: number, z: number, size: number) {
 
 function leaf(k: Kit, x: number, z: number) {
   const s = rand(0.015, 0.035);
-  k.place([x, rand(0.014, 0.022), z], rand(0, 6), () => k.polygon("cloth", [[-s, 0], [0, -s * 0.6], [s * 1.3, 0], [0, s * 0.6]], pick(["#3a2c18", "#2d2415", "#4a3519"])), Math.PI / 2 + rand(-0.4, 0.4), rand(-0.3, 0.3));
+  // On whatever floor is there, nearly flat: high and tilted, the front door swept through them.
+  k.place([x, floorAt(x, z) + 0.004, z], rand(0, 6), () => k.polygon("cloth", [[-s, 0], [0, -s * 0.6], [s * 1.3, 0], [0, s * 0.6]], pick(["#3a2c18", "#2d2415", "#4a3519"])), Math.PI / 2 + rand(-0.15, 0.15), rand(-0.15, 0.15));
 }
 
 /** Burnt down, in their own wax. */

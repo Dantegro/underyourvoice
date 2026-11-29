@@ -59,7 +59,10 @@ Effect.ShadersStore.bentLensFragmentShader = `
     vec3 color = at(p, r);
     // As Babylon's grain has it: most in the middle tones, none in black or white.
     float lum = clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    float speck = mix(-grain, grain, fract(sin(dot(vUV * seed, vec2(12.9898, 78.233))) * 43758.5453)) / 255.0;
+    // Hashed without sine, which the desktop app gets flat far from zero (see the sky's).
+    vec3 q = fract(vec3(gl_FragCoord.xy, gl_FragCoord.x + seed * 97.0) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    float speck = mix(-grain, grain, fract((q.x + q.y) * q.z)) / 255.0;
     color = max(color + speck * (cos(-3.14159265 + lum * 6.2831853) + 1.0) / 2.0, 0.0);
     // Frightened, the edges of what they see close in a little, as eyes do.
     color *= 1.0 - (dark + 0.22 * pulse) * smoothstep(0.62 - 0.14 * pulse, 1.04, r);

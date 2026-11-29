@@ -36,7 +36,8 @@ const HANGS_STILL = 0.05;
 /** Seconds of somebody in its way for it to give up and stay there. */
 const GIVES_UP = 0.6;
 /** How far open it's left, mostly, as a share of all the way, and how often it's all the way. */
-const LEFT_OPEN = [0.42, 0.84];
+// Never so little that it looks passable and isn't: below about 0.46 they snag on it and the far jamb.
+const LEFT_OPEN = [0.47, 0.84];
 const ALL_THE_WAY = 0.1;
 /** Open this far it can be walked through. */
 const WIDE = 0.6;
@@ -248,7 +249,8 @@ export class Door implements Interactable {
   /** Running while closing a door slams it, even one already swinging shut. */
   interact() {
     const hard = this.canSlam;
-    const wasShut = !this.isOpen;
+    // Still swinging shut, it was never closed: opening it again isn't opening a shut door.
+    const wasShut = !this.isOpen && !this.isMoving;
     if (this.isHeld) {
       this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
@@ -371,7 +373,14 @@ export class Door implements Interactable {
     this.turning = dt > 0 ? (this.hinge.rotation.y - from) / dt : 0;
     // Or they'd be stuck in it.
     const { position, camera } = this.world.player;
-    const isInside = Math.abs(position.x - this.spec.x) < 1.5 && Math.abs(position.z - this.spec.z) < 1.5 && this.playerDistance < camera.ellipsoid.x + HALF_THICK - IN_BY;
+    // From the door's box, not its middle line: its thickness counted past its free edge too, and walking at that edge head on
+    // let them into the door itself.
+    const a = this.hinge.rotation.y;
+    const [x, z] = [position.x - this.spec.x, position.z - this.spec.z];
+    const along = x * Math.sin(a) + z * Math.cos(a);
+    const across = Math.abs(x * Math.cos(a) - z * Math.sin(a));
+    const out = Math.hypot(Math.max(0, across - HALF_THICK), Math.max(0, -along, along - 1));
+    const isInside = Math.abs(x) < 1.5 && Math.abs(z) < 1.5 && out < camera.ellipsoid.x - IN_BY;
     if (this.mesh.checkCollisions === isInside) this.mesh.checkCollisions = !isInside;
   }
 
@@ -395,6 +404,8 @@ export class Door implements Interactable {
 
   /** It would be swinging into the player. The door is always solid, so it nudges them along. */
   private isStopped(next: number, dt: number) {
+    // Hidden, they aren't where the camera is for walking: nothing to swing into.
+    if (this.world.player.hiding) return false;
     const gap = this.playerGap(next);
     if (gap.length() >= CLEARANCE || gap.length() >= this.playerGap(this.hinge.rotation.y).length()) return false;
     // It only waits for a runner: pushing back would fight them.

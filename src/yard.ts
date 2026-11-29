@@ -4,6 +4,7 @@ import { FENCE } from "./exterior";
 import type { Outline, WindowSpec } from "./house";
 import type { Kit, Vec } from "./kit";
 import { shade } from "./textures";
+import { shuffled } from "./vary";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -51,7 +52,7 @@ const PAINTS = [
 ];
 export type YardLayout = ReturnType<typeof rollYard>;
 export function rollYard() {
-  const [graves, well] = [...PLOTS].sort(() => Math.random() - 0.5);
+  const [graves, well] = shuffled(PLOTS);
   const [x, z] = pick(SCARECROWS);
   return { graves, well, tree: pick(TREES), scarecrow: new Vector3(x, GROUND, z), ...pick(PAINTS) };
 }

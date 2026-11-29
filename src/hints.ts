@@ -38,7 +38,15 @@ export class Hints {
     private world: World,
     private element: HTMLElement,
   ) {
-    controls.onPress.add(({ control, down }) => down && world.player.isActive && control !== "choose" && control !== "use" && this.know(control));
+    controls.onPress.add(({ control, down }) => down && world.player.isActive && control !== "choose" && control !== "use" && this.didSomething(control) && this.know(control));
+  }
+
+  /** A press that did nothing, out of habit, isn't finding it out. */
+  private didSomething(control: string) {
+    const { player } = this.world;
+    if (control === "breath") return player.hiding !== null;
+    if (control === "tool") return Boolean(player.holding?.useLabel());
+    return true;
   }
 
   private know(control: string) {

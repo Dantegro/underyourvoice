@@ -167,6 +167,8 @@ rollFromCase(7);
 world.keepsakes = new Keepsakes(world);
 world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
 if (record().at(-1)?.ending === "taken") dropFlashlight(world, world.statement.leftIn);
+// That takes rolls only after a visit that ended taken, so the same house again starts over after it.
+rollFromCase(10);
 world.camera = new FlashCamera(world, figure);
 world.calling = new Calling(world, ghost, document.getElementById("ask")!);
 world.leading = new Leading(world, ghost);
@@ -274,6 +276,8 @@ lens.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_
 lens.imageProcessing.exposure = EXPOSURE;
 lens.imageProcessing.contrast = 1;
 lens.imageProcessing.colorCurvesEnabled = true;
+// The grain is weighted to the middle tones, so it never broke up the steps in the near-black, where most of the night is.
+lens.imageProcessing.ditheringEnabled = true;
 // Materials listen to the scene's settings, and every change (exposure follows the eyes every frame) had all of them checked
 // again: a fifth of the processor while walking. The lens does all of it after, so they get settings of their own that
 // never change and give the same shaders.
@@ -317,6 +321,8 @@ let beamSeen = 0;
 /** Seconds for what the beam lands on to count. */
 const BEAM_SEEN = 3;
 let brightSetting = 1;
+/** How used to the dark, or dazzled, their eyes are: a factor on the exposure. */
+let eyes = 1;
 /** Seconds for eyes to catch up with more light (the dazzle), and to get used to the dark, either way. */
 const BRIGHTENS = 0.7;
 const ADAPTS = 4;
@@ -361,7 +367,7 @@ function updateEyes(dt: number) {
   const dazzle = Math.min(Flicker.isGentle ? 1.06 : DAZZLE, Math.max(1, Math.exp(0.3 * (Math.min(now, LIT_ENOUGH) - Math.min(used, LIT_ENOUGH)))));
   const night = 1 + NIGHT_EYES * Math.exp(-Math.exp(usedDark) / 0.3);
   // In steps too small to see.
-  const eyes = Math.round(dazzle * night * 200) / 200;
+  eyes = Math.round(dazzle * night * 200) / 200;
   lens.imageProcessing.exposure = EXPOSURE * brightSetting * eyes;
 }
 
@@ -573,7 +579,7 @@ world.frontDoor.onUse = () => {
     return;
   }
   if (world.leading.atDoor()) return;
-  if (!walkie.isBusy && !walkie.isOff && world.lesson.wouldMiss()) return walkie.say({ line: walkie.dispatch.tooSoon() });
+  if (walkie.isFree && !walkie.isOff && world.lesson.wouldMiss()) return walkie.say({ line: walkie.dispatch.tooSoon() });
   world.frontDoor.letOut();
 };
 /** They're out, or something is out in their place. */
@@ -847,7 +853,8 @@ remember("corners-strength", (input) => corners && (corners.totalStrength = CORN
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
-remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (brightSetting = Number(input.value) || 1)));
+// With the eyes as they are: set while paused, it dropped how used to the dark they'd got until play went on.
+remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (brightSetting = Number(input.value) || 1) * eyes));
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
 remember("music", (input) => (audio.score.volume = Number(input.value)));

@@ -13,7 +13,7 @@ import type { Item } from "./props";
 import { scrawl } from "./scrawl";
 import { Scene } from "./signs";
 import { MARK } from "./textures";
-import { vary } from "./vary";
+import { shuffled, vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
@@ -936,7 +936,7 @@ export const ACTIONS: Action[] = [
     cooldown: 120,
     score: (g) => {
       const { walkie, player, clock } = g.world;
-      if (g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
+      if (g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || walkie.isOff || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
       if (clock.time - (player.enteredAt ?? Infinity) < FIRST_LURE || !g.world.isIndoors(player.position)) return 0;
       // With nobody there to say it wasn't them.
       return (0.6 + g.agitation) * (walkie.isAway ? 2.5 : 1);
@@ -2772,7 +2772,7 @@ function planBoth(g: Ghost) {
   const here = nearestWall(g.room, g.head);
   if (!heard(here, BOTH_KNOCKS_LOUD)) return null;
   const rooms = world.rooms.filter((r) => r !== g.room && r !== world.player.room);
-  for (const room of rooms.sort(() => Math.random() - 0.5)) {
+  for (const room of shuffled(rooms)) {
     const there = nearestWall(room, new Vector3((room.minX + room.maxX) / 2, 1.4, (room.minZ + room.maxZ) / 2));
     if (far(there, here) && far(there, g.position) && heard(there, BOTH_KNOCKS_LOUD)) return { near: here, far: there, doors: null };
   }

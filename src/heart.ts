@@ -185,7 +185,7 @@ export class Heart {
   startle(amount: number, at: Vector3, jolt: number, watched: boolean, kind?: string) {
     const { player } = this.world;
     const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
-    const isHere = watched || this.world.roomAt(at) === player.room || player.hasLineOfSight(at);
+    const isHere = watched || (this.world.isIndoors(player.position) && this.world.roomAt(at) === player.room) || player.hasLineOfSight(at);
     const near = Math.max(0, 1 - distance / JUMPS_WITHIN) * (isHere ? 1 : THROUGH_WALL);
     const carried = isHere ? 1 : 1 - LESS_FAR_OFF * Math.min(1, distance / FAR_OFF);
     const now = this.world.clock.time;

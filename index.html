@@ -157,14 +157,14 @@
       /* Hide what's on screen in play while the menu is up. */
       body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #ask, #reel, #read, #case, #hint) { visibility: hidden; }
       #room {
-        position: fixed; left: 0; right: 0; top: 12%; margin: 0; text-align: center;
-        color: #c9c4b4; font: 26px Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 14px #000, 0 1px 3px #000; pointer-events: none;
+        position: fixed; left: 0; right: 0; top: 21%; margin: 0; text-align: center;
+        color: #c9c4b4; font: calc(26px * var(--text)) Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 18px #000, 0 0 6px #000, 0 1px 3px #000; pointer-events: none;
         opacity: 0; transition: opacity 0.8s;
       }
       #room.show { opacity: 1; }
       #warning {
         position: fixed; left: 0; right: 0; top: 5%; margin: 0; text-align: center;
-        color: #d9a441; font: 20px monospace; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+        color: #d9a441; font: calc(20px * var(--text)) monospace; pointer-events: none; opacity: 0; transition: opacity 0.2s;
       }
       #warning.show { opacity: 1; }
       /* Something held up to read. The house goes on behind it. */
@@ -180,8 +180,8 @@
       }
       #case.full { width: min(860px, calc(100vw - 48px)); columns: 2; column-gap: 28px; }
       #case.full :is(p, .piece) { break-inside: avoid; }
-      #case h2 { margin: 0 0 4px; color: #e3d3ae; font: 22px Georgia, serif; }
-      #case h3 { margin: 16px 0 4px; color: #8d7a56; font: 11px monospace; letter-spacing: 0.14em; text-transform: uppercase; }
+      #case h2 { margin: 0 0 4px; color: #e3d3ae; font: calc(22px * var(--text)) Georgia, serif; }
+      #case h3 { margin: 16px 0 4px; color: #8d7a56; font: calc(11px * var(--text)) monospace; letter-spacing: 0.14em; text-transform: uppercase; }
       #case p { margin: 5px 0; }
       #case .goal { color: #8d7a56; font-style: italic; margin-bottom: 12px; }
       #case .piece { display: flex; justify-content: space-between; gap: 18px; padding: 5px 0; border-top: 1px solid #241e13; }
@@ -189,7 +189,7 @@
       #case .piece b.known { color: #e3d3ae; font-style: normal; }
       #case .told { color: #93a05a; font: calc(12px * var(--text))/1.4 monospace; }
       #case .wrong { color: #9c3a28; font-family: "Segoe Print", "Bradley Hand", cursive; }
-      #case .keys { margin-top: 14px; color: var(--set); font: 13px monospace; }
+      #case .keys { margin-top: 14px; color: var(--set); font: calc(13px * var(--text)) monospace; }
       #reel {
         position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); margin: 0; padding: 6px 14px; max-width: 70vw; background: #0c0e07b0; color: #d6d694;
         font: italic calc(17px * var(--text)) Georgia, serif; text-shadow: 0 1px 4px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s;

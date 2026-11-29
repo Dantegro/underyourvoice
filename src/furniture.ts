@@ -1,4 +1,5 @@
 import type { Finish, Kit, OpenableSpec, Vec } from "./kit";
+import { floorAt } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 
 // Furniture is drawn with its back on local z = 0, its front toward +z, and x = 0 in the middle. Chairs and tables are
@@ -196,8 +197,8 @@ export function shelves(
   const w = width / 2;
   // Short of the top, which is laid over them.
   for (const x of [-w, w - 0.03]) k.box("wood", [x, 0, 0], [x + 0.03, height - 0.003, depth], color);
-  // Not as deep as anything on the wall behind it: skirting is 0.015 and 0.02, panelling 0.016.
-  if (!through) k.box("wood", [-w + 0.002, 0, 0], [w - 0.002, height - 0.002, 0.017], shade(color, 0.6));
+  // Deeper than anything on the wall behind it, the dado rail too (0.028), or it shows through.
+  if (!through) k.box("wood", [-w + 0.002, 0, 0], [w - 0.002, height - 0.002, 0.03], shade(color, 0.6));
   k.box("wood", [-w - 0.03, height - 0.02, -0.005], [w + 0.03, height, depth + 0.03], shade(color, 1.1));
   k.box("wood", [-w - 0.018, height - 0.04, -0.004], [w + 0.018, height - 0.02, depth + 0.018], shade(color, 0.95));
   k.box("wood", [-w - 0.006, height - 0.075, -0.003], [w + 0.006, height - 0.04, depth + 0.006], shade(color, 0.85));
@@ -235,9 +236,9 @@ export function table(k: Kit, name: string, width: number, depth: number, height
 /** Faces +z. Solid unless it's drawn lying down, when the caller has to see to that. */
 export function chair(k: Kit, color: string, solid = true) {
   if (solid) {
-    k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.47, 0.21]);
+    k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.482, 0.21]);
     // In pieces, since solids are square to the house: the box around all of a turned one would take up the seat.
-    for (let i = 0; i < 4; i++) k.solid("chair", [-0.21 + i * 0.105, 0.47, -0.21], [-0.105 + i * 0.105, 0.95, -0.17]);
+    for (let i = 0; i < 4; i++) k.solid("chair", [-0.21 + i * 0.105, 0.482, -0.21], [-0.105 + i * 0.105, 0.95, -0.17]);
   }
   k.box("wood", [-0.21, 0.43, -0.21], [0.21, 0.465, 0.21], color);
   k.box("wood", [-0.185, 0.395, -0.185], [0.185, 0.435, 0.185], shade(color, 0.8));
@@ -270,7 +271,8 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   // The back in slices, so that turned at an angle its box doesn't reach out over the seat.
   const slices = Math.ceil(width / 0.2);
   for (let i = 0; i < slices; i++) k.solid(name, [-w + (width * i) / slices, 0.42, 0], [-w + (width * (i + 1)) / slices, 0.8, 0.22]);
-  for (const x of [-w, w - arm]) k.solid(name, [x, 0.42, 0.22], [x + arm, 0.6, depth]);
+  // Up to the top of the roll along each arm, or what's put on one sinks into it.
+  for (const x of [-w, w - arm]) k.solid(name, [x, 0.42, 0.22], [x + arm, 0.64, depth]);
   // Inset from the arms and each other, so no two faces share a plane and flicker.
   k.box("cloth", [-w + 0.02, 0.12, 0.02], [w - 0.02, 0.3, depth - 0.02], shade(color, 0.75));
   k.box("cloth", [-w + 0.01, 0.11, 0], [w - 0.01, 0.8, 0.18], shade(color, 0.85));
@@ -295,7 +297,8 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   const seat = (width - 2 * arm) / seats;
   for (let i = 0; i < seats; i++) {
     const x = -w + arm + i * seat;
-    k.box("cloth", [x + 0.008, 0.28, 0.19], [x + seat - 0.008, 0.42 - rand(0, 0.03), depth + 0.01], shade(color, 1.05));
+    // Sagging only a little: what's left on it rests on the solid at 0.42.
+    k.box("cloth", [x + 0.008, 0.28, 0.19], [x + seat - 0.008, 0.42 - rand(0, 0.01), depth + 0.01], shade(color, 1.05));
     k.box("cloth", [x + 0.01, 0.4, 0.14], [x + seat - 0.01, 0.76, 0.27], color);
     // Buttoned.
     for (const [u, y] of [[0.25, 0.66], [0.75, 0.66], [0.5, 0.56], [0.25, 0.47], [0.75, 0.47]]) k.ball("cloth", [x + seat * u, y, 0.268], [0.026, 0.026, 0.014], shade(color, 0.45));
@@ -309,6 +312,10 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
   // Solid only down to a gap, so there's an underneath.
   k.solid("bed", [-w, 0.24, 0], [w, height, length]);
   k.solid("bed", [-w, height, 0], [w, 1.15, 0.06]);
+  // The blanket and the pillows, or what lands on them sinks in.
+  // In from the sides, where the covers hang down, and each pillow inside its pinched edges, lower than its middle.
+  k.solid("bed", [-w + 0.12, height, length * 0.42], [w - 0.12, height + 0.04, length - 0.06]);
+  for (const side of [-1, 1]) k.solid("bed", [(side * w) / 2 - width * 0.12, height, 0.17], [(side * w) / 2 + width * 0.12, height + 0.08, 0.39]);
   for (const z of [0, length - 0.07]) {
     for (const x of [-w, w - 0.07]) {
       const top = z ? 0.75 : 1.2;
@@ -360,8 +367,11 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
 
 /** Sheet over an armchair. Nothing says what's under it. */
 export function coveredChair(k: Kit, width: number, depth: number, sheet: string) {
-  k.solid("armchair", [-width / 2, 0, -depth / 2], [width / 2, 0.8, depth / 2]);
   const [w, d] = [width / 2, depth / 2];
+  // Solid as the sheet lies: one box to the top of the back left a seat in the air, and what was put on it floated there.
+  k.solid("armchair", [-w, 0, -d], [w, 0.45, d]);
+  k.solid("armchair", [-w, 0.45, -d], [w, 0.8, -d + 0.24]);
+  for (const x of [-w, w - 0.15]) k.solid("armchair", [x, 0.45, -d + 0.24], [x + 0.15, 0.58, d]);
   k.likeness("chair", 0.8, (k) => {
     // Down over the back, across the seat and the arms, and to the floor in front: height, how far forward, how wide.
     const profile = [[0.03, -d - 0.02, 1.04], [0.42, -d, 1], [0.76, -d + 0.03, 0.94], [0.8, -d + 0.1, 0.9], [0.77, -d + 0.2, 0.9], [0.58, -d + 0.25, 0.92], [0.47, -d + 0.32, 0.95], [0.44, 0, 0.98], [0.45, d - 0.12, 1], [0.41, d - 0.02, 1.01], [0.24, d + 0.02, 1.03], [0.03, d + 0.05, 1.06]];
@@ -384,7 +394,9 @@ export function coveredChair(k: Kit, width: number, depth: number, sheet: string
 
 /** Something tall under a sheet: a coat stand or a mirror, presumably. */
 export function coveredTall(k: Kit, height: number, sheet: string) {
-  k.solid("covered", [-0.24, 0, -0.2], [0.24, height, 0.2]);
+  // Narrowing as the sheet does over the top.
+  k.solid("covered", [-0.24, 0, -0.2], [0.24, height - 0.4, 0.2]);
+  k.solid("covered", [-0.12, height - 0.4, -0.11], [0.12, height - 0.02, 0.11]);
   k.likeness("covered", height, (k) => k.drape([[height, 0.01, 0.01, 0], [height - 0.02, 0.07, 0.06, 0], [height - 0.14, 0.12, 0.11, 0.004], [height - 0.28, 0.12, 0.1, 0.01], [height - 0.4, 0.21, 0.13, 0.012], [height * 0.5, 0.21, 0.15, 0.02], [0.02, 0.25, 0.21, 0.04]], sheet, 9));
 }
 
@@ -484,6 +496,8 @@ export function coat(k: Kit, x: number, top: number, length: number, color: stri
 /** Papers strewn about on the floor, over any rug. */
 export function litter(k: Kit, x: number, z: number, spread: number, count: number, cells: number[]) {
   for (let i = 0; i < count; i++) {
-    k.flat("art", pick(cells), [x + rand(-spread, spread), 0.0145 + i * 0.0012, z + rand(-spread, spread)], 0.2, 0.28, rand(0, 6), "#c9c4b8");
+    // On the rug where there is one, and on the boards off it, not hovering at the rug's height.
+    const [px, pz] = [x + rand(-spread, spread), z + rand(-spread, spread)];
+    k.flat("art", pick(cells), [px, floorAt(px, pz) + 0.0015 + i * 0.0012, pz], 0.2, 0.28, rand(0, 6), "#c9c4b8");
   }
 }

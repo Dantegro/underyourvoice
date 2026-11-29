@@ -172,7 +172,7 @@ export class Openable implements Interactable {
     this.shutAt = 0;
     this.isOpen = true;
     // What's in it goes with it. What it comes out into isn't in it, just because it's where it is now.
-    const outside = this.world.items.filter((item) => item.isResting && !this.carries(item.mesh.position));
+    const outside = this.world.items.filter((item) => item.isLying && !this.hasIn(item));
     const { kind, from, to, by } = this.spec;
     const was = by * this.open;
     this.moveTo(1);
@@ -194,7 +194,7 @@ export class Openable implements Interactable {
 
   /** Opened this far, carrying along whatever's lying in it if it's a drawer. */
   private moveTo(open: number) {
-    const carried = this.spec.kind === "drawer" ? this.world.items.filter((item) => item.isResting && this.carries(item.mesh.position)) : [];
+    const carried = this.spec.kind === "drawer" ? this.world.items.filter((item) => item.isLying && this.hasIn(item)) : [];
     const by = this.spec.by * (open - this.open);
     this.open = open;
     this.pose();
@@ -220,6 +220,19 @@ export class Openable implements Interactable {
     const { across, up, out } = this.toOwn(p);
     const front = by * this.open;
     return across > from[0] && across < to[0] && up > from[1] - 0.01 && up < to[1] && out > front - by / SLIDES && out < front;
+  }
+
+  /** Lying in it, going by its bottom: the middle of a bottle stood up in a shallow drawer is above its sides. */
+  private hasIn(item: { mesh: Mesh }) {
+    const p = item.mesh.position;
+    return this.carries(new Vector3(p.x, item.mesh.getBoundingInfo().boundingBox.minimumWorld.y + 0.01, p.z));
+  }
+
+  /** A drawer with something in it taller than it is, which won't go in. */
+  private isCaught() {
+    if (this.spec.kind !== "drawer") return false;
+    const top = this.root.position.y + this.spec.to[1];
+    return this.world.items.some((item) => item.isLying && this.hasIn(item) && item.mesh.getBoundingInfo().boundingBox.maximumWorld.y > top + 0.005);
   }
 
   /** In a drawer, and pushed in behind its face with it: out of reach inside what it's set in. */
@@ -280,6 +293,12 @@ export class Openable implements Interactable {
     const left = target - this.open;
     const next = Math.abs(left) <= step * pace ? target : this.open + Math.sign(left) * step * pace;
     if (this.isStopped(next, dt)) return;
+    // Something standing up out of it catches on what it slides into: it won't go, and comes back out, still open.
+    if (next < this.open && this.isCaught()) {
+      this.isOpen = true;
+      this.world.audio.drawer(this.center);
+      return;
+    }
     this.turning = (this.spec.by * (next - this.open)) / dt;
     this.moveTo(next);
     if (this.open === 0 && this.spec.kind !== "drawer") this.world.audio.cupboardShut(this.center);

@@ -1,11 +1,12 @@
 import type { Vector3 } from "./babylon";
+import { rollOf, seedOf } from "./caseNumber";
 import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
 import { record, type Verdict } from "./endings";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
-import type { Happening } from "./past";
+import { isItsOwn, type Happening } from "./past";
 import type { Sense } from "./search";
 import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
@@ -93,13 +94,26 @@ const BEFORE = {
     "It took me a year to play that tape. There's a heart on it, and then there isn't, and I'm saying 'copy' the whole way through. That's why I listen for yours.",
   ],
 };
+/**
+ * One of the lines they left standing, by a roll of its own so that a stored statement takes none from the case's (`?case=`), and
+ * where it was said only if this house has that room: the last visit was often another house.
+ */
+function standingLine({ standing }: Statement, house: World["house"], roll: () => number) {
+  const here = standing.filter((s) => house.rooms[s.from as keyof typeof house.rooms]);
+  const options = here.length ? here : standing;
+  const { at, from, text } = options[Math.floor(roll() * options.length)];
+  return { at, text, where: here.length ? `, from the ${from}` : "" };
+}
+const STANDING_PART = 11;
+
 /** The same, when the 12 before was the player. All of it is what they really left behind. */
-function beforeYou({ standing, out, wasTaken }: Statement) {
-  const { at, from, text } = pick([...standing]);
+function beforeYou(statement: Statement, house: World["house"], roll: () => number) {
+  const { standing, out, wasTaken } = statement;
+  const { at, where, text } = standingLine(statement, house, roll);
   const count = standing.length === 1 ? "There's one line on it nobody" : `There are ${COUNTED[standing.length] ?? "more"} lines on it nobody`;
   return {
     who: ["There was a 12 here before you. Same call sign. Same voice, near enough.", "You're not the first 12 through that door. You move about the place just like the last one."],
-    calls: [`${at}, from the ${from}, they told me: "${sentence(text)}" I said copy.`, `One of theirs was "${sentence(text)}" ${at}, from the ${from}. I wrote it down and thought nothing of it.`],
+    calls: [`${at}${where}, they told me: "${sentence(text)}" I said copy.`, `One of theirs was "${sentence(text)}" ${at}${where}. I wrote it down and thought nothing of it.`],
     end: wasTaken ? [`They signed off at ${out}. I saw them out, and drove them home. They never said a word. I don't know who I drove.`, `${out}, somebody walked out of there and got in my car. I said good night to it. They were still inside.`] : [`They came out at ${out}. I saw them out, and they signed. Then the radio keyed up, inside, and I answered it.`, `${out}, they walked out of there and put their name to all of it. And something knocked on the door behind them.`],
     tape: [`I played their statement back, after. ${count} alive said. That's why I listen for a heart.`, `I went back over the statement. ${count} with a heart could have made. I signed off on it. Now I listen.`],
   };
@@ -725,7 +739,8 @@ export class Dispatch {
     private ghost: Ghost,
   ) {
     const { haunting, favorite } = ghost;
-    const likes = Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][];
+    // Not what it never gets to do in this house: the piano and the ball are only ever its own household's.
+    const likes = (Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][]).filter(([name]) => (name !== "reply" || isItsOwn(world.past, "piano")) && (name !== "roll" || isItsOwn(world.past, "ball")));
     // What it likes more than most do, and likelier what it likes best.
     const habit = pick(likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)));
     this.clues = [
@@ -744,12 +759,14 @@ export class Dispatch {
 
     const { statement } = world;
     const wasYou = statement.standing.length > 0;
-    const before = wasYou ? beforeYou(statement) : BEFORE;
+    // One roll for both, so that the clue and the story can be different lines.
+    const roll = rollOf(seedOf(STANDING_PART));
+    const before = wasYou ? beforeYou(statement, world.house, roll) : BEFORE;
     const key = wasYou ? "before you" : "before";
     this.untold = [vary(`${key} who`, before.who), vary(`${key} calls`, before.calls), vary(`${key} end`, before.end), vary(`${key} tape`, before.tape)];
     if (wasYou) {
-      const { at, from, text } = pick([...statement.standing]);
-      this.clues.splice(1, 0, `There's a statement here, signed by the last 12. ${at}, from the ${from}. "${sentence(text)}"`);
+      const { at, where, text } = standingLine(statement, world.house, roll);
+      this.clues.splice(1, 0, `There's a statement here, signed by the last 12. ${at}${where}. "${sentence(text)}"`);
     }
   }
 
@@ -1146,7 +1163,14 @@ export class Dispatch {
 
   /** It wasn't. From here on they prove it. `since` is when they last spoke. */
   /** `since` is null when they last spoke this same minute. */
-  thatWasNotMe(since: string | null, warned: boolean) {
+  thatWasNotMe(since: string | null, warned: boolean, spokeSince = false) {
+    // It has spoken since, so it can only vouch for before.
+    if (spokeSince) {
+      const before = since
+        ? vary("not me before", [`The one before mine? That wasn't me. I'd said nothing from ${since} till then.`, `Not that one. Between ${since} and my last call I never keyed up.`])
+        : vary("not me before now", ["The one before mine? That wasn't me.", "Not that one. That wasn't me."]);
+      return warned ? `${before} Don't do what it says.` : `${before} From now on I'll give the time first. If it's wrong, it isn't me.`;
+    }
     if (warned && !since) return vary("not me again now", ["No. I'd only just stopped talking. It had the time wrong, didn't it?", "That wasn't me. Nothing since my last call. Don't do what it says."]);
     if (warned) return vary("not me again", [`No. I've said nothing since ${since}. It had the time wrong, didn't it?`, `That wasn't me. Not since ${since}. Don't do what it says.`]);
     const line = since

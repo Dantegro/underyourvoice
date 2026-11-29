@@ -222,10 +222,8 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     let drawn = NaN;
     let next = 0;
     scene.getEngine().onContextRestoredObservable.add(() => void (drawn = NaN));
-    scene.onBeforeRenderObservable.add(() => {
-      if (light.intensity === 0 || !sight.seen.has(room)) return;
+    const look = () => {
       const now = performance.now();
-      if (now < next) return;
       const meshes = inRoom();
       // Looked at as often as it would be drawn while something moves, and no more.
       next = now + LAMP_EVERY;
@@ -238,6 +236,18 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
       if (!map.isReadyForRendering()) return;
       drawn = state;
       map.resetRefreshCounter();
+    };
+    scene.onBeforeRenderObservable.add(() => {
+      if (light.intensity === 0 || !sight.seen.has(room) || performance.now() < next) return;
+      look();
+    });
+    // A room just come into view is known only once what's to be drawn has been worked out, still before the shadows are
+    // drawn: what moved in there while it was out of sight, a door the ghost swung, was a frame where it had been.
+    let wasSeen = false;
+    scene.onAfterActiveMeshesEvaluationObservable.add(() => {
+      const isSeen = sight.seen.has(room);
+      if (isSeen && !wasSeen && light.intensity > 0) look();
+      wasSeen = isSeen;
     });
   }
 }

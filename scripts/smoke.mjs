@@ -147,6 +147,27 @@ function checks(visit) {
   };
 
   check("rooms", () => (world.rooms.length === visit.rooms ? null : `${world.rooms.length} rooms, asked for ${visit.rooms}`));
+
+  // Everything lying about lies on something drawn: a keepsake once rested on a sheeted chair's solid, 35 cm over its seat.
+  check("nothing floats", () => {
+    const itemMeshes = new Set(world.items.map((i) => i.mesh));
+    const Ray = world.player.camera.getForwardRay(1).constructor;
+    const V = world.player.camera.position.constructor;
+    const floating = [];
+    for (const item of world.items) {
+      if (!item.isResting) continue;
+      const { minimumWorld: min, maximumWorld: max } = item.mesh.getBoundingInfo().boundingBox;
+      // Its middle and its corners, pulled in a little: one of them has to be over something.
+      const gaps = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].map(([u, v]) => {
+        const from = new V(min.x + (max.x - min.x) * u, min.y + 0.03, min.z + (max.z - min.z) * v);
+        const hit = scene.pickWithRay(new Ray(from, new V(0, -1, 0), 2), (m) => m.isVisible && m.isEnabled() && !itemMeshes.has(m) && m.visibility > 0);
+        return hit?.hit ? hit.distance - 0.03 : Infinity;
+      });
+      const gap = Math.min(...gaps);
+      if (gap > 0.04) floating.push(`${item.mesh.name} ${gap === Infinity ? "over nothing" : `${(gap * 100).toFixed(0)} cm up`} at ${min.x.toFixed(1)}, ${min.y.toFixed(2)}, ${min.z.toFixed(1)}`);
+    }
+    return floating.length ? floating.join("; ") : null;
+  });
   check("haunting", () => (window.ghost.haunting.name === visit.haunting ? null : `it's ${window.ghost.haunting.name}`));
 
   // Nothing of its own for the first 25 s inside, at least (`OPENING` in rhythm.ts): a door eased open 12 s in meant nothing.
@@ -179,6 +200,29 @@ function checks(visit) {
       delete reading.isOffered;
       delete reading.acts;
     }
+  });
+
+  // Something left on the sheeted chair in the study can be taken: the sheet's aim box took everything on it, and a keepsake
+  // there couldn't be picked up, so the visit couldn't be finished.
+  check("take from the sheet", () => {
+    const item = world.keepsakes.all[0];
+    const V = world.player.position.constructor;
+    const camera = world.player.camera;
+    const [was, turned, lay] = [camera.position.clone(), camera.rotation.clone(), item.mesh.position.clone()];
+    item.moveTo(new V(-1.8, 0.7, 4.55), 0);
+    for (let i = 0; i < 60; i++) simulate(0.05);
+    camera.position.set(-1.8, 1.65, 3.55);
+    camera.setTarget(item.mesh.position.add(new V(0.05, 0, 0)));
+    simulate(0.05);
+    const prompt = document.getElementById("prompt").textContent;
+    const bottom = item.mesh.getBoundingInfo().boundingBox.minimumWorld.y;
+    // Put back as it was, for the checks after.
+    camera.position.copyFrom(was);
+    camera.rotation.copyFrom(turned);
+    item.moveTo(lay, 0);
+    for (let i = 0; i < 60; i++) simulate(0.05);
+    if (bottom > 0.5) return `it rests ${bottom.toFixed(2)} m up, over the seat`;
+    return prompt.includes(item.mesh.name) ? null : `aiming at it says "${prompt}"`;
   });
 
   // Knocked over out of sight, a thing's box goes with it, or others land on where it was.

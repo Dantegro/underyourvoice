@@ -245,7 +245,10 @@ const SIGNS: Sign[] = [
         const yaw = pick([0, 1, 2, 3]) * (Math.PI / 2);
         k.place([p.x - Math.cos(yaw) * 0.475, 0.21, p.z + Math.sin(yaw) * 0.475], yaw, () => {
           chair(k, "#3a281c", false);
-          k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.95, 0.21]);
+          // In pieces as it lies: the seat, the back, and a side of legs above and below. One box was a table top of air.
+          k.solid("chair", [-0.21, 0.4, -0.21], [0.21, 0.48, 0.21]);
+          k.solid("chair", [-0.21, 0.48, -0.21], [0.21, 0.95, -0.17]);
+          for (const x of [-0.21, 0.16]) k.solid("chair", [x, 0, -0.21], [x + 0.05, 0.4, 0.21]);
         }, 0, -Math.PI / 2);
       }, (p) => s.clearOfDoors(p, 0.52)),
   },

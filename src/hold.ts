@@ -144,7 +144,7 @@ export class Hold {
     if (stage < 2) {
       this.stage = (stage + 1) as Stage;
       this.lullsAtStage = rhythm.lullsEnded;
-    } else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing && !this.world.lost.isOn && !this.world.reading.isOn) this.takeHold();
+    } else if (this.world.claim.state === null && !this.world.walkie.isBusy && !this.world.notebook.isWriting && !this.ghost.isShowing && !this.ghost.rhythm.isHushed && !this.world.lost.isOn && !this.world.reading.isOn) this.takeHold();
   }
 
   /** The lamps go, and the sounds outside. Then a heart, from where it happened, and every door opens a hand's width. */

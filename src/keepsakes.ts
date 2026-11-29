@@ -1,4 +1,5 @@
-import { Vector3, type Mesh } from "./babylon";
+import { firstMet } from "./acoustics";
+import { Ray, Vector3, type AbstractMesh, type Mesh } from "./babylon";
 import { PASSAGES, type Room } from "./house";
 import type { Finish, Kit } from "./kit";
 import type { Household, Past } from "./past";
@@ -16,6 +17,9 @@ const EDGE = 0.09;
 const OVER = 0.16;
 const REACHABLE = 0.75;
 const TRIES = 60;
+/** Where around a spot what's drawn is looked for, and how far below and above the solid's top it may be. */
+const AROUND = [[0, 0], [0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]];
+const DRAWN_WITHIN = [0.008, 0.008];
 /** How much likelier it is to go where its own is: put down somewhere, and in their hand. And where the other's is. */
 const DRAWN_TO = 3.5;
 const DRAWN_TO_HAND = 2;
@@ -202,7 +206,7 @@ export class Keepsakes {
     for (let i = 0; i < TRIES && tops.length > 0; i++) {
       const { minimumWorld: min, maximumWorld: max } = tops[Math.floor(Math.random() * tops.length)];
       const at = new Vector3(rand(min.x + EDGE, max.x - EDGE), max.y, rand(min.z + EDGE, max.z - EDGE));
-      const over = { min: [at.x - EDGE, at.y + 0.012, at.z - EDGE], max: [at.x + EDGE, at.y + OVER, at.z + EDGE] };
+      const over = { min: [at.x - EDGE, at.y + 0.008, at.z - EDGE], max: [at.x + EDGE, at.y + OVER, at.z + EDGE] };
       const overlaps = (min: ArrayLike<number>, max: ArrayLike<number>) => [0, 1, 2].every((n) => max[n] > over.min[n] && min[n] < over.max[n]);
       // Things built apart from the room's kit, such as the radio, are only among the solids.
       const isTaken =
@@ -211,12 +215,24 @@ export class Keepsakes {
           const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
           return overlaps([min.x, min.y, min.z], [max.x, max.y, max.z]);
         });
-      // Drawn as high as it's solid, or it would hang over the seat of a chair.
-      const isDrawn = kit.shapes.some((s) => Math.abs(s.max[1] - at.y) < 0.03 && s.min[0] < at.x && s.max[0] > at.x && s.min[2] < at.z && s.max[2] > at.z);
+      // Drawn as high as it's solid, under it and around it, or it hangs over a seat or sinks into a cushion. Boxes around what's
+      // drawn weren't enough: a sheet over a chair is one box as high as its back, and a pocket watch floated over the seat.
+      const isDrawn = AROUND.every(([dx, dz]) => {
+        const y = this.drawnTop(room, at.x + dx, at.y, at.z + dz);
+        return y > at.y - DRAWN_WITHIN[0] && y < at.y + DRAWN_WITHIN[1];
+      });
       if (isTaken || !isDrawn || items.some((o) => Vector3.Distance(o.mesh.position, at) < 0.3)) continue;
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => room.isClear(new Vector3(at.x + x * REACHABLE, 0, at.z + z * REACHABLE), 0.3))) return at;
     }
     return null;
+  }
+
+  /** How high what the room's lamp lights is at a place, looked for from just over a height. */
+  private drawnTop(room: Room, x: number, y: number, z: number) {
+    const items = new Set<AbstractMesh>(this.world.items.map((i) => i.mesh));
+    const ray = new Ray(new Vector3(x, y + 0.05, z), new Vector3(0, -1, 0), 0.2);
+    const hit = firstMet(ray, room.light.includedOnlyMeshes, (m) => m.isVisible && m.isEnabled() && m.visibility > 0 && !items.has(m));
+    return hit ? ray.origin.y - hit.distance : -Infinity;
   }
 
   private floorIn(room: Room) {
@@ -254,7 +270,8 @@ export class Keepsakes {
   tendable(room: Room) {
     const { clock, player } = this.world;
     if (player.room === room && this.world.isIndoors(player.position)) return null;
-    return this.all.find((k) => k.isResting && k.room === room && k.leftIn?.room === room && clock.time - k.leftIn.time > LEFT_FOR && !player.canSee(k.mesh.position)) ?? null;
+    // Not one shut in a drawer: moved in there, it's pushed out through the front.
+    return this.all.find((k) => k.isResting && k.room === room && k.leftIn?.room === room && clock.time - k.leftIn.time > LEFT_FOR && !player.canSee(k.mesh.position) && !this.world.openables.some((o) => o.shutsIn(k.mesh.position))) ?? null;
   }
 
   /** Turns it, moves it, or takes it home. Where they'd find it now, or null if it's where they left it. */

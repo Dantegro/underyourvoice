@@ -366,6 +366,8 @@ export class Walkie {
   private wasImpostor = false;
   /** When they'd last spoken, when it did. */
   private silentSince = 0;
+  /** When it last spoke as dispatch, so that what dispatch really said after isn't denied. */
+  private impostorAt = 0;
   /** Dispatch gives the time first, so that the player can tell. The ghost tries to. */
   private givesTime = false;
   private readonly wrongBy = WRONG_BY[Math.floor(Math.random() * WRONG_BY.length)];
@@ -1250,7 +1252,7 @@ export class Walkie {
     const { clock } = this.world;
     // In the same minute, the time would say nothing.
     const since = clock.timeOfNight(this.silentSince);
-    const line = this.dispatch.thatWasNotMe(since === clock.timeOfNight() ? null : since, this.givesTime);
+    const line = this.dispatch.thatWasNotMe(since === clock.timeOfNight() ? null : since, this.givesTime, this.lastSpoke > this.impostorAt);
     const heard = () => {
       this.givesTime = true;
       // It knows it's been found out.
@@ -1269,6 +1271,7 @@ export class Walkie {
     this.doubtUntil = this.now + DOUBT_WITHIN;
     this.wasImpostor = true;
     this.silentSince = this.lastSpoke;
+    this.impostorAt = this.now;
   }
 
   /** The sentences of it that could be said at any time. */
@@ -1464,7 +1467,8 @@ export class Walkie {
   /** The ghost calls dispatch as the player, who hears only their radio being keyed, and maybe the answer. Returns how long it's keyed. */
   callIn(text: string) {
     if (this.isOff) {
-      this.hasAnswered = true;
+      // Only dispatch, there, could have answered: away, there's nobody it said it to.
+      if (!this.isAway) this.hasAnswered = true;
       this.sayInHouse(text, { always: true });
       return KEYED_FOR;
     }
@@ -1578,7 +1582,8 @@ export class Walkie {
 
   /** Something they could say wasn't them, if it's a moment to bring it up. */
   remark(line: string) {
-    if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
+    // Nor over something speaking in the house or as dispatch, which would carry on under it.
+    if (this.isOff || this.isBusy || this.now < this.impostorUntil || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
     this.receive({ line: this.unprompted(line), heard: () => this.mayDeny() });
   }
 

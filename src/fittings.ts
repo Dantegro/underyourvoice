@@ -88,7 +88,9 @@ export function birdcage(k: Kit, drop: number) {
 
 /** Upright piano, against z = 0, its lid up. Some of the keys have gone. */
 export function piano(k: Kit, color: string) {
-  k.solid("piano", [-0.72, 0, 0], [0.72, 1.2, 0.62]);
+  // The case, and the keys in front of it lower: one box to the top hung a shelf in the air over the keys.
+  k.solid("piano", [-0.72, 0, 0], [0.72, 1.21, 0.36]);
+  k.solid("piano", [-0.72, 0, 0.36], [0.72, 0.68, 0.62]);
   k.box("wood", [-0.72, 0, 0], [0.72, 1.18, 0.32], color);
   k.box("wood", [-0.75, 1.17, 0], [0.75, 1.21, 0.36], shade(color, 1.2));
   k.box("wood", [-0.715, 0.58, 0.3], [0.715, 0.655, 0.615], color);
@@ -169,7 +171,10 @@ export function candelabra(k: Kit, x: number, y: number, z: number) {
 
 /** A dressmaker's form on a pole, wearing something unfinished, or nothing. No head. */
 export function dressForm(k: Kit, dress: string | null) {
-  k.solid("form", [-0.2, 0, -0.17], [0.2, 1.55, 0.17]);
+  // Stepped in to the shoulders and the neck: one box to 1.55 left a shelf in the air over the shoulders, wider still turned.
+  k.solid("form", [-0.2, 0, -0.17], [0.2, 0.9, 0.17]);
+  k.solid("form", [-0.13, 0.9, -0.1], [0.13, 1.44, 0.1]);
+  k.solid("form", [-0.05, 1.44, -0.05], [0.05, 1.62, 0.05]);
   k.likeness("form", 1.6, (k) => {
     for (const a of [0, 2.1, 4.2]) k.rod("wood", [0, 0.16, 0], [Math.sin(a) * 0.22, 0.01, Math.cos(a) * 0.22], 0.03, DARK, 0.02);
     k.rod("wood", [0, 0.1, 0], [0, 0.95, 0], 0.035, DARK);
@@ -216,8 +221,10 @@ export function sewingMachine(k: Kit) {
 export function ironBed(k: Kit, width: number, length: number) {
   const iron = "#23211f";
   const w = width / 2;
-  k.solid("bedstead", [-w, 0.2, 0], [w, 0.42, length]);
-  k.solid("bedstead", [-w, 0.42, 0], [w, 1.15, 0.06]);
+  k.solid("bedstead", [-w, 0.2, 0], [w, 0.37, length]);
+  k.solid("bedstead", [-w, 0.37, 0], [w, 1.15, 0.06]);
+  // The rolled mattress.
+  k.solid("bedstead", [-w + 0.06, 0.37, 0.2], [w - 0.06, 0.66, 0.4]);
   for (const [z, top] of [[0.03, 1.1], [length - 0.03, 0.8]]) {
     for (const x of [-w, w]) {
       k.rod("shiny", [x, 0, z], [x, top, z], 0.032, iron);
@@ -244,7 +251,10 @@ export function ironBed(k: Kit, width: number, length: number) {
 /** Domed lid, iron bands, and a padlock. */
 export function trunk(k: Kit, width: number) {
   const w = width / 2;
-  k.solid("trunk", [-w, 0, 0], [w, 0.6, 0.5]);
+  // Stepped under the round of the lid.
+  k.solid("trunk", [-w, 0, 0], [w, 0.45, 0.5]);
+  k.solid("trunk", [-w, 0.45, 0.04], [w, 0.55, 0.46]);
+  k.solid("trunk", [-w, 0.55, 0.1], [w, 0.6, 0.4]);
   k.box("wood", [-w, 0, 0], [w, 0.38, 0.5], "#33241a");
   k.rod("wood", [-w, 0.36, 0.25], [w, 0.36, 0.25], 0.49, "#3a2a1d", 0.49, 16);
   for (const x of [-w + 0.02, -0.03, w - 0.08]) {
@@ -259,12 +269,12 @@ export function trunk(k: Kit, width: number) {
 /** Cast iron, and long cold, its pipe going up into the ceiling. Against z = 0. */
 export function range(k: Kit) {
   const iron = "#1d1d20";
-  k.solid("range", [-0.6, 0, 0], [0.6, 0.92, 0.62]);
+  k.solid("range", [-0.6, 0, 0], [0.6, 0.9, 0.62]);
   k.box("shiny", [-0.58, 0.12, 0.02], [0.58, 0.86, 0.58], iron);
   k.box("shiny", [-0.6, 0.86, 0], [0.6, 0.9, 0.62], shade(iron, 1.3));
   for (const x of [-0.55, 0.47]) for (const z of [0.06, 0.48]) k.box("shiny", [x, 0, z], [x + 0.08, 0.12, z + 0.08], iron);
   // The oven door's down, and as solid as the rest.
-  k.solid("range", [-0.51, 0.2, 0.6], [0.07, 0.3, 0.98]);
+  k.solid("range", [-0.51, 0.2, 0.6], [0.07, 0.27, 0.98]);
   k.box("matte", [-0.5, 0.26, 0.575], [0.06, 0.72, 0.584], "#050404");
   k.place([-0.22, 0.26, 0.58], 0, () => {
     k.box("shiny", [-0.29, 0, 0], [0.29, 0.03, 0.4], iron);
@@ -350,10 +360,17 @@ export function atticStairs(k: Kit, length: number, width: number, top: number, 
 /** Cloth on rolls, stood against z = 0. */
 export function rolls(k: Kit, count: number) {
   const half = (count - 1) * 0.075 + 0.12;
-  k.solid("rolls", [-half, 0, 0], [half, 1.5, 0.38]);
   for (let i = 0; i < count; i++) {
     const x = (i - (count - 1) / 2) * 0.15;
-    k.rod("cloth", [x, 0, rand(0.14, 0.24)], [x + rand(-0.06, 0.06), rand(0.95, 1.5), 0.08], rand(0.09, 0.13), pick(["#4a2a2c", "#3c4238", "#6b6350", "#2c3038", "#57493a"]), 0.1, 12);
+    // Rolled in the same order as ever, so the house a case number makes stays the same.
+    const [foot, lean, tall, thick] = [rand(0.14, 0.24), rand(-0.06, 0.06), rand(0.95, 1.5), rand(0.09, 0.13)];
+    k.rod("cloth", [x, 0, foot], [x + lean, tall, 0.08], thick, pick(["#4a2a2c", "#3c4238", "#6b6350", "#2c3038", "#57493a"]), 0.1, 12);
+    // Each as tall as it is, and in three pieces up its lean: one box to 1.5 over all of them held up what fell on the short ones.
+    for (let j = 0; j < 3; j++) {
+      const [a, b] = [j / 3, (j + 1) / 3];
+      const [xa, xb, za, zb] = [x + lean * a, x + lean * b, foot + (0.08 - foot) * a, foot + (0.08 - foot) * b];
+      k.solid("rolls", [Math.min(xa, xb) - 0.06, tall * a, Math.min(za, zb) - 0.06], [Math.max(xa, xb) + 0.06, tall * b, Math.max(za, zb) + 0.06]);
+    }
   }
 }
 
@@ -377,7 +394,7 @@ export function chinaCabinet(k: Kit, width: number, color: string) {
     });
   }
   // Deeper than the skirting behind it, and the sides a hair lower than the back, so no two faces are drawn in the same place.
-  k.box("wood", [-w + 0.002, 0.8, 0], [w - 0.002, 2, 0.017], shade(color, 0.55));
+  k.box("wood", [-w + 0.002, 0.8, 0], [w - 0.002, 2, 0.03], shade(color, 0.55));
   for (const x of [-w, w - 0.035]) k.box("wood", [x, 0.799, 0], [x + 0.035, 2, 0.36], color);
   k.box("wood", [-w - 0.03, 2.02, 0], [w + 0.03, 2.05, 0.43], shade(color, 1.1));
   k.box("wood", [-w - 0.015, 1.98, 0], [w + 0.015, 2.02, 0.4], shade(color, 0.9));

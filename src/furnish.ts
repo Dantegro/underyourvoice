@@ -209,7 +209,10 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.box("matte", [-0.18, 1.3, 0.12], [0.12, 1.33, 0.38], "#5c4f3a");
     });
     k.place([-4.6, 0, 0.42], 0, () => {
-      k.solid("globe", [-0.2, 0, -0.2], [0.2, 0.95, 0.2]);
+      // Stepped to the ball, which is round: one box to the top left what was put on it in the air.
+      k.solid("globe", [-0.24, 0, -0.24], [0.24, 0.755, 0.24]);
+      k.solid("globe", [-0.17, 0.755, -0.17], [0.17, 0.86, 0.17]);
+      k.solid("globe", [-0.1, 0.86, -0.1], [0.1, 0.95, 0.1]);
       for (const a of [0, 2.1, 4.2]) k.rod("wood", [Math.sin(a) * 0.18, 0, Math.cos(a) * 0.18], [0, 0.45, 0], 0.035, DARK);
       k.rod("wood", [0, 0.4, 0], [0, 0.6, 0], 0.04, DARK);
       k.ball("shiny", [0, 0.76, 0], 0.38, "#4a5040");
@@ -404,7 +407,11 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         }),
       );
       for (let i = 0; i < 5; i++) k.rod("shiny", [-1.65 + i * 0.11, 0.79, 0.6], [-1.65 + i * 0.11, 0.79, 0.63], 0.045, "#222225");
-      for (const x of [-1.59, -1.28]) for (const z of [0.17, 0.43]) k.cylinder("shiny", [x, 0.9, z], 0.012, 0.2, "#121214", 0.2, 16);
+      // The rings solid too, or the kettle on one stands in it.
+      for (const x of [-1.59, -1.28]) for (const z of [0.17, 0.43]) {
+        k.cylinder("shiny", [x, 0.9, z], 0.012, 0.2, "#121214", 0.2, 16);
+        k.solid("range", [x - 0.1, 0.9, z - 0.1], [x + 0.1, 0.912, z + 0.1]);
+      }
       k.box("shiny", [-1.75, 0.9, 0], [-1.12, 1.05, 0.04], "#8c897d");
       k.picture("mark", MARK.soot, [-1.44, 1.25, 0.008], 0.6, 0.38);
       for (const [from, to] of [[1, 1.8], [-1.75, -1.02]]) {
@@ -469,7 +476,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         k.rod("wood", [0, 0.012, 0.09], [0, 0.07, 0.24], 0.026, "#1a120c");
       });
     });
-    south(2.3, () =>
+    // Clear of the door's swing.
+    south(2.65, () =>
       shelves(k, "dresser", 0.95, 0.42, 2, "#5b4a36", 4, (y) => {
         for (let x = -0.38; x < 0.4; x += 0.15) {
           if (Math.random() < 0.3) continue;
@@ -554,7 +562,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.rod("shiny", [0, 1.85, 0.05], [0, HEIGHT, 0.05], 0.03, "#3c3a36");
     });
     k.place([1.4, 0, 10.66], 0, () => {
-      k.solid("bucket", [-0.16, 0, -0.16], [0.16, 0.4, 0.16]);
+      k.solid("bucket", [-0.16, 0, -0.16], [0.16, 0.285, 0.16]);
       k.cylinder("shiny", [0, 0, 0], 0.28, 0.22, "#4f5a60", 0.3);
       k.cylinder("matte", [0, 0.275, 0], 0.01, 0.27, "#1b0e0b");
       k.rod("wood", [0, 0.1, 0], [-0.14, 1.4, -0.22], 0.028, OAK);
@@ -767,9 +775,9 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         k.ball("shiny", [x, 0.66, 0.06], 0.05, METAL);
       }
       // Half drawn, so there's somewhere to stand behind it.
-      k.rod("shiny", [-0.85, 2, 0.78], [0.85, 2, 0.78], 0.02, METAL);
-      for (const x of [-0.82, 0.82]) k.rod("shiny", [x, 2, 0.78], [x, HEIGHT, 0.78], 0.014, METAL);
-      k.solid("shower-curtain", [-0.02, 0.6, 0.765], [0.85, 1.98, 0.795]);
+      k.rod("shiny", [-0.85, 2, 0.84], [0.85, 2, 0.84], 0.02, METAL);
+      for (const x of [-0.82, 0.82]) k.rod("shiny", [x, 2, 0.84], [x, HEIGHT, 0.84], 0.014, METAL);
+      k.solid("shower-curtain", [-0.02, 0.6, 0.81], [0.85, 1.98, 0.87]);
       k.place([0, 0, 0.84], 0, () => k.pleats(-0.02, 0.85, 1.98, 0.3, "#8c887a", 0.03));
     });
     k.place([-2.8, 0, 9.65], Math.PI / 2, () => {
@@ -794,7 +802,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     east(8.95, () => {
       // Basin set in a stand.
-      k.solid("sink", [-0.35, 0, 0], [0.35, 0.85, 0.45]);
+      // To the top of the basin, under the stain on it: lower, what was left in it was cut through by the stain.
+      k.solid("sink", [-0.35, 0, 0], [0.35, 0.856, 0.45]);
       carcass(k, "wood", [-0.33, 0.03, 0.02], [0.33, 0.78, 0.4], "#59605a", []);
       clutter(k, -0.3, 0.3, 0.05, 0.2, 0.3, 0.5);
       k.rod("shiny", [-0.03, 0.78, 0.2], [-0.03, 0.5, 0.2], 0.04, METAL);
@@ -808,7 +817,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.box("shiny", [-0.36, 0.78, 0], [0.36, 0.85, 0.46], WHITE);
       k.ball("shiny", [-0.03, 0.85, 0.26], [0.44, 0.012, 0.3], "#6f6c5f");
       k.ball("matte", [-0.03, 0.853, 0.26], [0.1, 0.012, 0.1], "#0f0c0a");
-      k.flat("mark", MARK.stain, [-0.03, 0.86, 0.26], 0.4, 0.28);
+      k.flat("mark", MARK.stain, [-0.03, 0.857, 0.26], 0.4, 0.28);
       k.rod("shiny", [-0.03, 0.85, 0.06], [-0.03, 1.0, 0.06], 0.03, METAL);
       k.rod("shiny", [-0.03, 1.0, 0.06], [-0.03, 0.96, 0.18], 0.025, METAL);
       framed(k, ART.crackedMirror, 0, 1.55, 0.5, 0.65, "mirror", "#6a675c");
@@ -879,8 +888,9 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     // Rocking chair, turned to watch the bed. Drawn in `movers.ts`.
     k.place([-8.55, 0, 5.4], 0.15, () => {
-      k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.47, 0.21]);
-      k.solid("chair", [-0.21, 0.47, -0.21], [0.21, 0.95, -0.17]);
+      // To the top of its cushion.
+      k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.5, 0.21]);
+      k.solid("chair", [-0.21, 0.5, -0.21], [0.21, 0.95, -0.17]);
     });
     // Between two doors, and in the way of neither.
     k.place([-5.46, 0, 9.38], -Math.PI / 2, () => coveredTall(k, 1.8, SHEET));

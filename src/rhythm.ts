@@ -27,7 +27,7 @@ const SHOWS: Record<Phase, number> = { lull: 0.09, build: 0.42, peak: 1.7 };
  * it builds, and no likelier at its height than then, where the rest of it is.
  */
 const SHADOW_SHOWS: Record<Phase, number> = { lull: 0.15, build: 1, peak: 1 };
-const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast"]);
+const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast", "trail"]);
 /** Never quite nothing, once it's working against them. */
 const SHOWS_IN_LULL = 0.18;
 /** How drawn it is to where they are, by phase: off somewhere in a lull, and nearer as it builds, so what's heard comes closer. */

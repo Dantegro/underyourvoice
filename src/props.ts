@@ -225,8 +225,8 @@ const DARK_WOOD = "#2a1d14";
 let floors: BoundingBox[] | undefined;
 /** The ground outside. */
 const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
-/** Anything that comes to rest above this is on the roof. */
-const OUT_OF_REACH = 2.6;
+/** Anything that comes to rest above this is on the roof, or on top of a wardrobe where it can't be seen or reached. */
+const OUT_OF_REACH = 1.9;
 /** Seconds between one knock and the next, and how hard one has to be to be heard, in metres a second. */
 const KNOCK_GAP = 0.07;
 const HEARD_FROM = 0.75;
@@ -426,6 +426,8 @@ export class Item implements Interactable {
     const before = this.body.hangs();
     Quaternion.RotationYawPitchRollToRef(Math.atan2(p.x - this.mesh.position.x, p.z - this.mesh.position.z), 0, 0, this.turned);
     this.mesh.position.y += this.body.hangs() - before;
+    // Its box too: out of sight, nothing else works it out again.
+    this.settled();
   }
 
   label() {
@@ -711,7 +713,9 @@ export class Item implements Interactable {
   private get isLost() {
     const { x, y, z } = this.mesh.position;
     if (y < -1) return true;
-    return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ || this.isUnderneath);
+    // Outdoors once they're in: the only way out again is the front door, which ends the visit.
+    const isOutside = this.world.player.enteredAt !== null && !this.world.isIndoors(this.mesh.position);
+    return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ || isOutside || this.isUnderneath);
   }
 
   /** Under a bed or a low table, too far in to be reached or kicked out. Only asked as it comes to rest. */
@@ -824,7 +828,7 @@ export function buildProps(world: World) {
     });
   }
   if (rooms["dining room"]) {
-    add("goblet", "shiny", 4.72, 0.765, 13.1, (k, f) => {
+    add("goblet", "shiny", 4.52, 0.765, 12.9, (k, f) => {
       k.cylinder(f, [0, -0.08, 0], 0.012, 0.07, "#7a7466");
       k.cylinder(f, [0, -0.07, 0], 0.07, 0.016, "#7a7466");
       k.cylinder(f, [0, 0, 0], 0.08, 0.04, "#7a7466", 0.075);
