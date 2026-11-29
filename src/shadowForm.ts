@@ -105,6 +105,10 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   uniform float presence;
   uniform float rim;
   uniform float lit;
+  // Where the middle of its body is, at its feet, and which way is up its body as it leans. An arm's side toward it is drawn
+  // over its body, and has no outline there.
+  uniform vec3 centre;
+  uniform vec3 upright;
   // Pixels of the picture to each of its own.
   uniform float grain;
   uniform vec3 shine;
@@ -136,6 +140,13 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   float blob(vec2 p, vec2 at, vec2 size) { return exp(-dot((p - at) / size, (p - at) / size)); }
   void main() {
     float facing = abs(dot(normalize(vNormal), normalize(eye - vPosition)));
+    // The side of an arm or leg that's toward its body (2026-11-29): with an outline of its own there, a pale seam ran down over
+    // its shoulder and chest, and the arm looked fixed on. Its body never faces in, so this is only ever a limb.
+    // Measured from the line up its body, leaning as it leans, and only below its neck, which bows forward off that line.
+    vec3 fromMiddle = vPosition - centre;
+    fromMiddle -= upright * dot(fromMiddle, upright);
+    float inward = smoothstep(0.1, 0.45, -dot(normalize(vNormal), fromMiddle / max(length(fromMiddle), 0.001))) * (1.0 - smoothstep(1.44, 1.5, vHeight));
+    facing = mix(facing, 1.0, inward);
     float held = floor(time * 8.0) * alive;
     float speck = hash(vec3(floor(gl_FragCoord.xy / grain), held)) - 0.5;
     float block = hash(vec3(floor(gl_FragCoord.xy / (grain * 5.0)), held * 0.5)) - 0.5;
@@ -218,7 +229,7 @@ export class ShadowForm {
     this.node = buildJoint(scene, Vector3.Zero(), parent);
     this.mat = new ShaderMaterial("shadowForm", scene, "shadowForm", {
       attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
+      uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "centre", "upright", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
       needAlphaBlending: true,
     });
     this.body = buildBody(scene, SHADOW, this.node, this.mat);
@@ -227,11 +238,13 @@ export class ShadowForm {
     const [shoulderX, shoulderY, shoulderZ] = SHADOW.shoulder;
     const [hipX, hipY] = HIP;
     for (const side of [-1, 1]) {
-      // A few fingers too long: enough to be wrong, not enough to be sure of.
+      // A few fingers too long: enough to be wrong, not enough to be sure of. Coming out from under its shoulder and hanging against
+      // its sides, as in something that hangs to the knee (2026-11-29): from the top of the shoulder, with daylight between arm and
+      // waist, they looked fixed on.
       const joint = new Vector3(side * shoulderX, shoulderY, shoulderZ);
       const arm = buildJoint(scene, joint.add(new Vector3(0, (side * UNEVEN) / 3, 0)), this.node);
       this.arms.push(arm);
-      limb(joint, arm, side, [[0.145, 1.423, 0.034, 0.05], [0.187, 1.388, 0.03, 0.062], [0.211, 1.277, 0.024, 0.057], [0.221, 1.135, 0.02, 0.05], [0.225, 0.975, 0.045, 0.043], [0.221, 0.842, 0.08, 0.034], [0.218, 0.762, 0.094, 0.036], [0.213, 0.673, 0.098, 0.024], [0.211, 0.62, 0.096, 0.006]]);
+      limb(joint, arm, side, [[0.14, 1.4, 0.034, 0.05], [0.18, 1.37, 0.03, 0.06], [0.203, 1.277, 0.024, 0.057], [0.207, 1.135, 0.02, 0.05], [0.207, 0.975, 0.045, 0.043], [0.207, 0.842, 0.08, 0.034], [0.205, 0.762, 0.094, 0.036], [0.201, 0.673, 0.098, 0.024], [0.199, 0.62, 0.096, 0.006]]);
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);
@@ -312,7 +325,7 @@ export class ShadowForm {
     this.arms.forEach((arm, i) => {
       const side = i === 0 ? -1 : 1;
       const glove = wear(MeshBuilder.CreateSphere("goofy-glove", { diameter: 0.1, segments: 10 }, scene), white, arm);
-      glove.position.set(side * 0.188, 0.66, 0.096).subtractInPlace(arm.position);
+      glove.position.set(side * 0.199, 0.66, 0.096).subtractInPlace(arm.position);
       glove.scaling.set(0.8, 1.1, 0.7);
       this.gloves.push(glove);
     });

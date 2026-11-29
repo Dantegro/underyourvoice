@@ -932,6 +932,58 @@ export function key(up: boolean) {
   return level(out);
 }
 
+/**
+ * What's heard when the other end lets go of their key: the carrier drops, and for a moment there's the rush an FM radio
+ * makes with nothing to listen to, until its squelch shuts on it with a tick.
+ */
+export function squelchTail() {
+  const seconds = rand(0.13, 0.22);
+  const out = blank(seconds + 0.01);
+  // FM noise rises with frequency: more hiss than rumble.
+  add(out, noise(seconds, 1600, 9000, (t) => Math.min(1, t / 0.04) * (t < 0.7 ? 1 : (1 - t) / 0.3)), 0, 1);
+  add(out, noise(seconds, 350, 2200, fadeOut(1.5, 0.05)), 0, 0.3);
+  blow(out, seconds - 0.002, 0.0005, 0.5);
+  return level(out);
+}
+
+/** Pure tones, one after another: hertz, seconds, and the gap after it. Small radios put them out a little rough. */
+function tones(...parts: [number, number, number][]) {
+  const out = blank(parts.reduce((sum, [, seconds, gap]) => sum + seconds + gap, 0.01));
+  let from = 0;
+  for (const [hertz, seconds, gap] of parts) {
+    const start = at(from);
+    const length = at(seconds);
+    const edge = at(0.004);
+    for (let i = 0; i < length; i++) {
+      const shape = Math.min(1, i / edge, (length - i) / edge);
+      const wave = Math.sin((2 * Math.PI * hertz * i) / rate);
+      out[start + i] += shape * Math.tanh(1.6 * wave);
+    }
+    from += seconds + gap;
+  }
+  return level(out);
+}
+
+/** The walkie-talkie's power knob turned past its stop: a ratchet's tick or two, and the switch under it snapping over. */
+export function knob() {
+  const out = blank(0.1);
+  const by = blank(0.1);
+  blow(by, 0, 0.0004, 0.35);
+  blow(by, rand(0.012, 0.02), 0.0004, 0.3);
+  const snap = rand(0.03, 0.045);
+  blow(by, snap, 0.0003, 1);
+  add(out, ring(by, panel(rand(2600, 3200), 0.008)));
+  // The plastic body around it, duller.
+  add(out, noise(0.02, 400, 1800, fadeOut(3, 0.05)), snap, 0.25);
+  return level(out);
+}
+
+/** Your own radio letting you talk: the channel is yours. Trunked sets from the late eighties did it. */
+export const talkPermit = () => tones([910, 0.04, 0.025], [910, 0.04, 0.025], [910, 0.05, 0]);
+
+/** The repeater on the hill, after anyone lets go: it heard you, and the channel's free. */
+export const courtesy = () => tones([rand(1150, 1190), 0.085, 0]);
+
 /** Crickets, for a night that's still all right. Loops. */
 export function crickets() {
   const seconds = 9;

@@ -32,6 +32,33 @@ const SPEAKER_NOISE = 0.2;
 /** While it's looking for them there's nothing else to hear. */
 const SPEAKER_IN_SILENCE = 0.45;
 
+/**
+ * The rest of the county on the same channel, heard and not shown: which car (-1 is dispatch calling one), what they say,
+ * and what dispatch answers. Nothing in them is about the house except that it's still there.
+ */
+const CHATTER: [number, string | null, string | null][] = [
+  [0, "Dispatch, fourteen. Clear at the gas station, back in service.", "Copy, fourteen."],
+  [1, "Seven. I'm out at the diner on the highway for a while.", "Copy, seven."],
+  [2, "Nine. Nothing at the farm. Heading back in.", "Copy, nine."],
+  [0, "Fourteen. That alarm on Mill Road was the wind again.", "Wind again. Copy."],
+  [1, "Dispatch, seven. Car off the road by the bridge. Nobody in it.", "Copy, seven. I'll call for a tow."],
+  [2, "Nine. Cattle out on the county road, past the church.", "Copy. I'll ring the farm."],
+  [3, "Dispatch, twenty two. Can you run a plate for me?", "Go ahead, twenty two."],
+  [1, "Seven. Deer in the road on the highway. I'm moving it.", "Copy. Careful."],
+  [3, "Twenty two, ten minutes out.", "Ten four."],
+  [0, "Fourteen. Kids on the bridge again. Sent them home.", "Copy that."],
+  [1, "Dispatch, seven. Quiet out here tonight.", "Don't say that, seven."],
+  [2, "Nine. Is twelve still at that house?", "Still there."],
+  [3, "Twenty two. Can't read you, dispatch. Say again?", null],
+  [-1, null, "Nine, call in when you can."],
+  [0, "Fourteen. Going for coffee. Anybody want one?", "Not tonight, fourteen."],
+  [3, "Twenty two. Show me at the hospital.", "Copy, twenty two."],
+];
+/** How far off each car is, 0..1: the further, the weaker and more broken up. */
+const FAINT = [0.3, 0.5, 0.2, 0.7];
+/** Seconds between, at first. Each stage of the hold spaces it out more, and in the last the county's gone quiet. */
+const CHATTER_EVERY: [number, number] = [45, 110];
+
 const LISTEN_FOR = 4;
 const LISTEN_COOLDOWN = 40;
 /** How loud the key click is after listening, so that it doesn't cover what came before it. */
@@ -250,8 +277,15 @@ export class Walkie {
   private choices: Choice[] = [];
   private busyUntil = 0;
   private nextContact: number;
+  /** Other cars on the channel: what's being said, until when, and when next. */
+  private chatter: Spoken | null = null;
+  private chatterUntil = 0;
+  private nextChatter = 0;
+  private lastChatter = -1;
   private nextHiss = 0;
   private lineId = 0;
+  /** Cuts off the end of the last line, let run on a moment after it was over. */
+  private lingering: (() => void) | null = null;
   /** The player made this call, so the handset stays up until it's over. */
   private inCall = false;
   private sendingUntil = 0;
@@ -373,6 +407,7 @@ export class Walkie {
     const { clock } = world;
     this.dispatch = new Dispatch(world, ghost);
     this.nextContact = clock.time + 90 + Math.random() * 40;
+    this.nextChatter = clock.time + between(CHATTER_EVERY);
     this.busyUntil = clock.time + 3.1; // until the opening call
     clock.after(3, () =>
       this.isIntroSkipped ||
@@ -531,6 +566,7 @@ export class Walkie {
     this.updateWondering();
     this.updateOrder(dt);
     this.updateTelling();
+    this.updateChatter();
     this.tape?.update();
     if (this.now >= this.nextContact && this.isCalm && !this.signedOff) {
       // There's nothing to ask about until they've gone in.
@@ -594,7 +630,8 @@ export class Walkie {
     this.isOff = !this.isOff;
     // Still in hand if it was. Only T puts it away.
     if (this.open) this.render();
-    audio.button();
+    // Its own knob, not the flashlight's switch.
+    audio.radioKnob();
     if (this.isOff) return this.switchOff();
     const offFor = this.now - this.offSince;
     const { hasAnswered } = this;
@@ -723,7 +760,35 @@ export class Walkie {
     const { notebook, heart } = this.world;
     const last = notebook.entries[notebook.entries.length - 1];
     const quiet = !notebook.isWriting && this.now - (last?.time ?? -Infinity) > CALM_AFTER;
-    return quiet && !this.isBusy && !this.world.reading.isOn && !this.isAway && !this.isOff && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil;
+    return quiet && !this.isBusy && !this.world.reading.isOn && !this.isAway && !this.isOff && !this.world.claim.isOpen && this.now > this.impostorUntil && !this.ghost.manifested && !heart.isScared && this.now > this.companyUntil && this.now > this.chatterUntil;
+  }
+
+  /** Now and then another car on the channel, and dispatch answering them, while nothing else is going on. */
+  private updateChatter() {
+    if (this.now < this.nextChatter) return;
+    const stage = this.world.hold.stage;
+    this.nextChatter = this.now + between(CHATTER_EVERY) * (1 + stage);
+    const { audio, heart, reading } = this.world;
+    const isFree = !this.isBusy && !this.speech && !this.talk && !this.inCall && !this.signedOff && !this.isOff && !this.tape;
+    if (stage === 3 || !isFree || reading.isOn || heart.isScared || this.ghost.manifested || this.now < this.impostorUntil + 5) return;
+    let n = Math.floor(Math.random() * CHATTER.length);
+    if (n === this.lastChatter) n = (n + 1) % CHATTER.length;
+    this.lastChatter = n;
+    const [unit, call, answer] = CHATTER[n];
+    const id = this.callId;
+    const reply = () => {
+      // Away from the radio, nobody answers them either.
+      // Nor when dispatch talked over them (`receiveNow` lets go of it).
+      if (!answer || id !== this.callId || (call && !this.chatter) || this.isOff || this.isAway || this.speech || this.talk) return void (this.chatter = null);
+      this.chatter = audio.chatterReply(answer);
+      if (this.chatter) this.chatterUntil = this.now + this.chatter.seconds + 1;
+    };
+    if (unit < 0 || !call) return reply();
+    this.chatter = audio.chatter(call, unit, FAINT[unit], this.interference, this.interference >= CANT_HEAR);
+    this.chatterUntil = this.now + this.chatter.seconds + 3;
+    // What's turned up loud on the radio gets heard.
+    this.world.makeNoise(this.world.player.position, SPEAKER_NOISE * 0.6);
+    this.world.clock.after(this.chatter.seconds + 0.4 + 0.6 * Math.random(), reply);
   }
 
   /** R would do something. */
@@ -1151,13 +1216,16 @@ export class Walkie {
 
     this.inCall = true;
     const id = ++this.callId;
+    this.chatter?.cut();
+    const gotThrough = this.canSend;
+    audio.keyDown(gotThrough);
     const talking = this.utter(choice.say());
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
     this.world.makeNoise(player.position, TALK_NOISE);
-    clock.after(talking, () => this.isOff || audio.squelch());
+    // Only the repeater's beep says it got out.
+    clock.after(talking, () => this.isOff || audio.keyUp(gotThrough));
 
-    const gotThrough = this.canSend;
     const answering = this.isAsked;
     clock.after(talking + wait, () => {
       if (id !== this.callId || this.signedOff || this.isOff) return;
@@ -1433,9 +1501,10 @@ export class Walkie {
     const { audio, clock } = this.world;
     this.busyUntil = this.now + KEYED_FOR + 0.9;
     this.sendingUntil = this.now + KEYED_FOR;
-    audio.squelch();
+    // Its beeps as if they'd pressed it themselves.
+    audio.keyDown(this.canSend);
     audio.dispatchNoise(KEYED_FOR, 0);
-    clock.after(KEYED_FOR, () => this.isOff || audio.squelch());
+    clock.after(KEYED_FOR, () => this.isOff || audio.keyUp(this.canSend));
   }
 
   /** Nothing's going on that reading the log back would break into. */
@@ -1649,9 +1718,11 @@ export class Walkie {
   /** Something the player says without choosing it from the menu. */
   officerSays(words: string, then: () => void) {
     const { audio, clock } = this.world;
+    this.chatter?.cut();
+    audio.keyDown(this.canSend);
     const talking = this.utter(words);
     this.busyUntil = this.now + talking + 1;
-    clock.after(talking, () => audio.squelch());
+    clock.after(talking, () => this.isOff || audio.keyUp(this.canSend));
     clock.after(talking + 0.9, then);
   }
 
@@ -1786,12 +1857,13 @@ export class Walkie {
     // Mentioned in passing when there's a quiet moment; the player doesn't have to do anything.
     if (!this.orderDone || !this.isCalm || !this.canSend) return;
     const say = `${this.order.report}, dispatch.`;
+    this.world.audio.keyDown();
     const talking = this.utter(say);
     this.order = null;
     this.inCall = true;
     this.busyUntil = this.now + talking + 0.9;
     this.world.makeNoise(this.world.player.position, TALK_NOISE);
-    this.world.clock.after(talking, () => this.isOff || this.world.audio.squelch());
+    this.world.clock.after(talking, () => this.isOff || this.world.audio.keyUp(true));
     this.world.clock.after(talking + 0.8, () => this.signedOff || this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }
 
@@ -1805,6 +1877,11 @@ export class Walkie {
     const { audio, clock, player } = this.world;
     const { impostor = false, inHouse = false } = reply;
     if (this.isOff && !impostor) return;
+    // Nothing else on the channel while it's said, nor the end of what came before.
+    this.chatter?.cut();
+    this.chatter = null;
+    this.lingering?.();
+    this.lingering = null;
     const interference = impostor || reply.isClear ? 0 : this.interference;
     const lost = interference >= CANT_HEAR;
     // The ghost says everything at the one speed.
@@ -1825,7 +1902,8 @@ export class Walkie {
       this.lastSpoke = this.now;
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
-    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference);
+    // A real carrier keeps the static down. What the ghost puts on the air has none.
+    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference, !impostor);
     const cutStatic = () => {
       noise();
       spoken?.cut();
@@ -1851,8 +1929,18 @@ export class Walkie {
       if (this.speech !== speech) return; // cut off
       this.showSaid(speech, speech.text + speech.cue);
       this.speech = null;
-      if (!impostor) audio.squelch();
-      speech.cutStatic(); // it's still going if the clock was hurried
+      // Their carrier dropping. Only the radio's own: the house has no key to let go of.
+      if (!impostor) inHouse ? audio.squelch() : audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
+      // The static's still going if the clock was hurried. The voice is let finish: made in a worker, it can start late,
+      // and cut now it lost its last syllable.
+      noise();
+      const linger = () => {
+        spoken?.cut();
+        placed?.cut();
+        if (this.lingering === linger) this.lingering = null;
+      };
+      this.lingering = linger;
+      clock.after(0.5, linger);
       // Once only, though it may be asked to be said again.
       const { ended } = reply;
       reply.ended = undefined;

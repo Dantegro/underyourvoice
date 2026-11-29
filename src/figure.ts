@@ -92,6 +92,8 @@ export class Figure {
   private readonly last = new Vector3();
   private readonly ahead = new Vector3();
   private readonly toHead = new Vector3();
+  /** Up its body, as it leans. */
+  private readonly upright = new Vector3();
   private walked = 0;
   private stride = 0;
   /** How fast it's going, as a share of gliding outright, and how broad it is otherwise. */
@@ -124,6 +126,9 @@ export class Figure {
       effect.setFloat("glide", this.glide);
       effect.setFloat("presence", this.presence);
       effect.setFloat("rim", this.rim);
+      effect.setVector3("centre", this.root.getAbsolutePosition());
+      this.root.getDirectionToRef(Vector3.UpReadOnly, this.upright);
+      effect.setVector3("upright", this.upright.normalize());
       effect.setFloat("alive", this.isStill ? 0 : 1);
       effect.setFloat("lit", this.light);
       effect.setFloat("grain", Math.max(FINEST, scene.getEngine().getRenderHeight() / PIXELS));

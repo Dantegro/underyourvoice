@@ -30,6 +30,12 @@ const ANSWERS = 0.5;
 const MADE_UP = 1.217;
 /** Seconds a sound is followed for after it's over. */
 const LINGERS = 0.3;
+/** A small speaker pushed hard: as it was below, flattening above. */
+const DRIVEN = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(2 * (i / 512 - 1)) / 2);
+/** About 2.4 dB over what matched the plain filter it had before: through it, everything on the radio sat under the house. */
+const WALKIE_LEVEL = 0.62;
+/** Dispatch, a little over the 0.8 of the tapes and the ghost on the line: at 0.6 they hardly cleared the house at night. */
+const DISPATCH_VOLUME = 0.85;
 /** Lower than this, something knocked is on the floor, or near enough, and the floor is heard too. */
 const LANDS_BELOW = 0.25;
 /** Output gain at full volume. */
@@ -55,10 +61,17 @@ const THROATS = {
   /** The player's own, copied. */
   copied: { size: 1, pitch: 104, voiced: 0.5, uneven: 0, rough: 0.12 },
   /** The player's, on a tape, and dispatch's. */
-  officer: { size: 0.98, pitch: 106, voiced: 0.6, uneven: 0.5, rough: 0.18 },
+  officer: { size: 0.98, pitch: 106, voiced: 0.6, uneven: 0.5, rough: 0.18, fillers: 0.12 },
+  /** At the desk all night: more voice than breath, a little hoarse, and an "uh" now and then. */
+  dispatch: { size: 0.97, pitch: 114, voiced: 0.8, uneven: 0.4, rough: 0.12, fillers: 0.3 },
   /** Over the air. */
   line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
   radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
+  /** The other cars on the channel, each with a voice of its own. */
+  unit0: { size: 1.04, pitch: 98, voiced: 0.75, uneven: 0.45, rough: 0.25, fillers: 0.3 },
+  unit1: { size: 0.95, pitch: 126, voiced: 0.7, uneven: 0.5, rough: 0.1, fillers: 0.2 },
+  unit2: { size: 1.0, pitch: 108, voiced: 0.8, uneven: 0.35, rough: 0.3, fillers: 0.35 },
+  unit3: { size: 1.08, pitch: 92, voiced: 0.7, uneven: 0.4, rough: 0.2, fillers: 0.25 },
   child: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0.85 },
   asChild: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0 },
 } satisfies Record<string, Throat>;
@@ -214,12 +227,20 @@ export class GameAudio {
     this.stream = this.bufferOf([samples.stream()]);
     this.score = new Score(this.ctx, space({ make: [3.2, 2400, 0.09, 24], wet: 1 }));
     this.score.output.connect(this.bed);
+    // Around the hush, so the reading's music can be let go of in the quiet after it.
+    this.score.apart.connect(this.bedCover.tone);
   }
 
   private openWalkie() {
-    this.walkie = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1500, Q: 0.7 });
-    this.walkieLevel = new GainNode(this.ctx);
-    this.walkie.connect(this.walkieLevel).connect(this.master);
+    // A narrow FM channel through a small speaker: nothing under 300 Hz or much over 3 kHz, a cone that honks a little,
+    // and driven hard enough to flatten the loudest of it.
+    this.walkie = new BiquadFilterNode(this.ctx, { type: "highpass", frequency: 320, Q: 0.7 });
+    const top = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 3100, Q: 0.8 });
+    const steeper = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 3600, Q: 0.6 });
+    const cone = new BiquadFilterNode(this.ctx, { type: "peaking", frequency: 1800, Q: 1.1, gain: 4 });
+    const driven = new WaveShaperNode(this.ctx, { curve: DRIVEN, oversample: "2x" });
+    this.walkieLevel = new GainNode(this.ctx, { gain: WALKIE_LEVEL });
+    this.walkie.connect(top).connect(steeper).connect(cone).connect(driven).connect(this.walkieLevel).connect(this.master);
   }
 
   /** Whatever's coming out of the walkie-talkie stops. */
@@ -334,6 +355,22 @@ export class GameAudio {
   /** Freezes every sound in place until resume. */
   suspend() {
     return this.ctx.suspend();
+  }
+
+  /** The page at the end has music of its own (`closing`), which pausing mustn't stop. */
+  isClosing = false;
+
+  /** Over the page at the end, when it wasn't let go: the house goes quiet for good, and only the music is left to say so. */
+  closing(isTaken: boolean) {
+    const t = this.ctx.currentTime;
+    this.isClosing = true;
+    this.hushedUntil = Infinity;
+    for (const { gain } of [this.master, this.bed, this.stormHushed]) {
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(0, t, 0.4);
+    }
+    void this.ctx.resume();
+    this.score.closing(isTaken);
   }
 
   updateListener(camera: Camera) {
@@ -743,15 +780,79 @@ export class GameAudio {
     this.play("key", this.walkie, { strength: volume });
   }
 
+  /** Its power knob, in the hand: not through its speaker, which is off or not yet on. */
+  radioKnob() {
+    this.play("knob", this.master);
+  }
+
+  /** The player keying up to talk: the click, and, if the system can hear them (`canSend`), the beeps saying the channel is theirs. */
+  keyDown(canSend = true) {
+    this.play("key", this.walkie, { strength: 0.7 });
+    if (canSend) this.play("talkPermit", this.walkie, { wait: 0.08 });
+  }
+
+  /** The player letting go. If they got out, the repeater beeps after them and its carrier drops. */
+  keyUp(gotOut: boolean) {
+    this.play("key", this.walkie);
+    if (!gotOut) return;
+    const wait = 0.2 + 0.08 * Math.random();
+    this.play("courtesy", this.walkie, { wait });
+    this.play("squelchTail", this.walkie, { wait: wait + 0.11, strength: 0.75 });
+  }
+
+  /** The other end letting go: the rush as their carrier drops, and the squelch shutting. */
+  carrierDrop(strength = 1) {
+    this.play("squelchTail", this.walkie, { strength });
+  }
+
+  /**
+   * Another car on the channel, far off: their key, what they say, broken up by how weak they are (`faint` 0..1) and by
+   * the interference, and their carrier dropping. `lost`, there are no words in it, only static. Returns how long it takes and
+   * how to cut it off.
+   */
+  chatter(line: string, unit: number, faint: number, interference: number, lost = false): Spoken {
+    const t = this.ctx.currentTime;
+    const level = new GainNode(this.ctx, { gain: 0.75 - 0.35 * faint });
+    level.connect(this.walkie);
+    this.play("key", level, { strength: 0.7 });
+    const throat = [THROATS.unit0, THROATS.unit1, THROATS.unit2, THROATS.unit3][unit % 4];
+    const seconds = lost ? 0.06 * line.length : this.say(level, line, throat, 0.8, undefined, 0.1);
+    const breaking = Math.max(interference, 0.25 + 0.5 * faint);
+    const { hiss, level: noise } = this.lineStatic(level);
+    for (let s = 0.05; s < seconds; s += 0.1 + Math.random() * 0.2) noise.setTargetAtTime(staticLevel(breaking), t + s, 0.04);
+    noise.setTargetAtTime(0, t + seconds + 0.1, 0.02);
+    hiss.stop(t + seconds + 0.5);
+    this.play("squelchTail", level, { wait: seconds + 0.12, strength: 0.9 });
+    return { seconds: seconds + 0.35, cut: () => level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
+  }
+
+  /** Dispatch answering another car, if dispatch is heard at all: their click, the line, and the carrier dropping. */
+  chatterReply(line: string): Spoken | null {
+    if (!this.hearsDispatch) return null;
+    const t = this.ctx.currentTime;
+    const level = new GainNode(this.ctx);
+    level.connect(this.walkie);
+    this.play("key", level);
+    const seconds = this.say(level, line, { ...THROATS.dispatch, uneven: 0.4 }, DISPATCH_VOLUME, undefined, 0.08);
+    const { hiss, level: noise } = this.lineStatic(level);
+    for (let s = 0.05; s < seconds; s += 0.1 + Math.random() * 0.2) noise.setTargetAtTime(0.4 * staticLevel(0), t + s, 0.04);
+    noise.setTargetAtTime(0, t + seconds + 0.08, 0.02);
+    hiss.stop(t + seconds + 0.5);
+    this.play("squelchTail", level, { wait: seconds + 0.1 });
+    return { seconds: seconds + 0.3, cut: () => level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
+  }
+
   /**
    * An open channel while dispatch talks: soft, wavering static with no voice. Interference, 0..1, makes it break up.
+   * With `carrier` there's a signal under it, and FM keeps the static down as long as nothing gets in the way.
    * Returns how to cut it short.
    */
-  dispatchNoise(duration: number, interference: number) {
+  dispatchNoise(duration: number, interference: number, carrier = false) {
     const t = this.ctx.currentTime;
     const { hiss, level } = this.lineStatic();
+    const quiets = carrier ? 0.5 + 0.5 * interference : 1;
     for (let s = 0; s < duration - 0.15; s += 0.1 + Math.random() * 0.2) {
-      level.setTargetAtTime(staticLevel(interference), t + s, 0.04);
+      level.setTargetAtTime(staticLevel(interference) * quiets, t + s, 0.04);
     }
     level.setTargetAtTime(0, t + duration - 0.15, 0.04);
     hiss.stop(t + duration);
@@ -807,12 +908,12 @@ export class GameAudio {
   }
 
   /** Player setting: dispatch is heard talking, and not only read. */
-  hearsDispatch = false;
+  hearsDispatch = true;
 
   /** Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them. */
   dispatchVoice(line: string, duration: number, uneven: number): Spoken | null {
     if (!this.hearsDispatch) return null;
-    return this.tapeVoice(line, duration, uneven);
+    return this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, DISPATCH_VOLUME, duration);
   }
 
   /** A line on a tape, in the player's voice. `uneven` is 0 if it isn't. */
@@ -1080,12 +1181,13 @@ export class GameAudio {
     const t = this.ctx.currentTime;
     const lasts = 2.8;
     // Bows bitten into, and let up.
+    // Bright for most of a second: let up at once, it read as a thud rather than a shriek.
     const pressed = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 9000, Q: 0.6 });
-    pressed.frequency.setTargetAtTime(2600, t + 0.12, 0.35);
+    pressed.frequency.setTargetAtTime(3400, t + 0.6, 0.4);
     const out = new GainNode(this.ctx, { gain: 0 });
     out.gain.setValueAtTime(0, t).linearRampToValueAtTime(volume, t + 0.006);
-    out.gain.setTargetAtTime(0.45 * volume, t + 0.1, 0.12);
-    out.gain.setTargetAtTime(0, t + 0.7, 0.42);
+    out.gain.setTargetAtTime(0.75 * volume, t + 0.1, 0.25);
+    out.gain.setTargetAtTime(0, t + 1.1, 0.45);
     pressed.connect(out).connect(this.master);
     out.connect(new GainNode(this.ctx, { gain: 0.6 })).connect(this.spaces.hall);
     const base = 208 + 50 * Math.random();
@@ -1110,6 +1212,18 @@ export class GameAudio {
       shakes.start(t);
       shakes.stop(t + lasts);
     }
+    // A semitone grinding near 1 kHz, above the chord and around its filter, where the ear is sharpest. Without it the
+    // chord could land low and the hit was all body and no edge.
+    const shriek = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 7000, Q: 0.5 });
+    shriek.connect(this.fade(0.16 * volume, 1.6, 0.004)).connect(out);
+    const high = 940 + 120 * Math.random();
+    for (const [i, frequency] of [high, high * 2 ** (1 / 12)].entries()) {
+      const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency, detune: 6 * (Math.random() - 0.5) });
+      osc.frequency.setValueAtTime(frequency, t).linearRampToValueAtTime(frequency * glide, t + lasts);
+      osc.connect(new StereoPannerNode(this.ctx, { pan: i ? 0.35 : -0.35 })).connect(shriek);
+      osc.start(t);
+      osc.stop(t + 1.7);
+    }
     // Dragged across the strings, either way.
     const scrape = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
     const [from, to] = Math.random() < 0.5 ? [1800 + 1500 * Math.random(), 700] : [900, 2600 + 900 * Math.random()];
@@ -1119,7 +1233,8 @@ export class GameAudio {
     scrape.start(t, Math.random());
     scrape.stop(t + 0.9);
     this.play("strings", this.master, { strength: 0.5 * volume, wait: 0.1 });
-    this.drop(this.master, 95 + 30 * Math.random(), 30, 1.2, 0.8 * volume);
+    // Under the rest, not over it: louder, the limiter pulled the shriek down with it.
+    this.drop(this.master, 95 + 30 * Math.random(), 30, 1.2, 0.55 * volume);
   }
 
   /**

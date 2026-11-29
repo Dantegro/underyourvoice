@@ -202,6 +202,7 @@ export class Reading {
     this.ghost.leaveOff();
     walkie.drop();
     walkie.takeKeys({});
+    this.world.audio.score.beginRite(act);
     this.arrive();
     this.say(vary("reading begins", ["Stand where you are. Don't talk. Whatever comes, keep it slow. I'm reading.", "All right. Don't run, and don't let your heart run. I'm going to read it out."]), () => this.next());
   }
@@ -240,12 +241,22 @@ export class Reading {
     return best ?? this.near(NEARER[0]);
   }
 
-  private say(line: string, ended: () => void) {
-    this.world.walkie.say({ line, pace: 1.18, linger: 1.2, ended: () => this.world.clock.after(GAP, () => this.isOn && ended()) });
+  /** `spoken` as soon as it's been said, `ended` after the pause that follows. */
+  private say(line: string, ended: () => void, spoken = () => {}) {
+    this.world.walkie.say({
+      line,
+      pace: 1.18,
+      linger: 1.2,
+      ended: () => {
+        if (this.isOn) spoken();
+        this.world.clock.after(GAP, () => this.isOn && ended());
+      },
+    });
   }
 
   private next() {
-    const { heart } = this.world;
+    const { audio, heart } = this.world;
+    audio.score.stallRite(heart.isScared);
     if (heart.isScared) {
       this.isWaiting = true;
       const line = vary("reading waits", ["I won't read over that. Get your heart down. It's listening to it.", "Wait. Breathe. I'm not going on till that slows.", "Easy. Stand still. Let it settle."]);
@@ -255,12 +266,20 @@ export class Reading {
     this.isWaiting = false;
     const line = this.lines[this.at];
     if (this.at > 0) this.come(this.at);
-    this.say(line, () => {
-      if (this.isWrong && this.at > 0) return this.refuse();
-      this.at++;
-      if (this.at >= this.lines.length) this.finish();
-      else this.next();
-    });
+    this.say(
+      line,
+      () => {
+        if (this.isWrong && this.at > 0) return this.refuse();
+        this.at++;
+        if (this.at >= this.lines.length) this.finish();
+        else this.next();
+      },
+      // In the quiet after the line: the next note, or, wrong, the music stopping dead before anything else happens.
+      () => {
+        if (this.isWrong && this.at > 0) audio.score.cutRite();
+        else if (this.at + 1 < this.lines.length) audio.score.riteStep();
+      },
+    );
   }
 
   /** Nearer, in the dark. The house doesn't care for it. */
@@ -279,6 +298,7 @@ export class Reading {
       const isDenied = this.act === "truth" && !this.isWrong;
       if (isDenied && step === 2) {
         audio.whisper(head, vary("denies", ["...no. No, this is my house...", "...that isn't so. I'm right here..."]));
+        audio.score.denyRite();
         audio.sting(this.world.warnsOfScares ? 0.25 : 0.5);
         player.flicker.start(1.2, DARK * 3);
       } else if (step > 2) audio.whisper(head);
@@ -326,6 +346,7 @@ export class Reading {
     }
     for (const door of this.world.doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
     player.flicker.start(0.6, 2.2);
+    audio.score.cutRite();
     audio.sting(this.world.warnsOfScares ? 0.4 : 0.8);
     heart.frighten(0.8);
     const at = this.last.clone();
@@ -351,6 +372,7 @@ export class Reading {
     this.audience?.stop();
     this.audience = null;
     audio.hold(false);
+    audio.score.dropRite();
     if (walkie.isSignedOff) return;
     walkie.drop();
     walkie.giveBackKeys();
@@ -366,6 +388,8 @@ export class Reading {
     if (this.audience) this.audience.isGoing = true;
     audio.hold(false);
     audio.hush(GOES);
+    // Let go of slowly, alone in the quiet, a note short of the tune: the morning has the rest.
+    audio.score.dropRite(GOES + 1.5);
     hold.release();
     clock.after(GOES + 0.2, () => {
       this.audience = null;

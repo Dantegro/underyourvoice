@@ -1,0 +1,65 @@
+# Multiplayer
+
+Planned on 2026-11-29, nothing built yet. Co-op for invited people, not public matchmaking: at most about 50 playing at once. It replaces the AI partner that was planned (a second officer, mostly outside), because the second player is that partner. What that plan decided about another officer carries over to the other player.
+
+## Decided
+
+- **Two players in the first demo, up to four later.** The limit is a constant, and nothing is written for exactly two. Two because the game is built on being alone and unsure: four in 9 to 12 rooms means somebody is always near. Three and four come once two plays well, maybe only in the bigger houses.
+- **The host runs the game.** Their game simulates the ghost, the child, dispatch, doors, items, the reading and the clock. The others send where they are, where they look, and what they use, and show what the host sends back.
+- **The house comes from the case number.** A joining player builds it locally from `?case=`, so only what changes in play is sent. Building a visit already may not depend on timing (CLAUDE.md), and this now matters twice over.
+- **Connection**: a small WebSocket relay on a cheap server. Players join by a short code, with no accounts and no matchmaking, and a shared password or a list of who's allowed keeps it to invited people. Works the same in the desktop app and on the web.
+- **The host leaving ends the visit.** No moving the host, and no joining a visit that's under way.
+- **No pausing.** The menu doesn't stop the house. Fast simulation is for one player only.
+- **Solo stays as it is.** No AI partner for now. If one comes back, it takes an empty slot and uses the same code as a human officer.
+
+## The other officer
+
+From the partner plan, and still true with a person in the role:
+
+- **Their light is how to tell them apart.** Another officer's flashlight is always on, so a light going by becomes normal. That's what the ghost uses later: somebody with no light at a window, or the other officer's shape in a doorway, unlit and not answering.
+- **Never in the way of the ghost at a window.** Before anything is seen through a window (`pane`, `behind`, `pass`, `lurk`, its routine there), no other player may be in the frame. Generalised: a sighting is put on for whoever it's for, and the others have to be out of that view.
+- **Their voice is something it can use.** It calls in as one officer and the others hear it. It asks one of them to go out the back or into a room, which can be told apart like `lure`.
+- **No fight and no deaths seen.** At worst an officer goes quiet, and is found shaken.
+
+## What changes in what's there
+
+Everything assumes one person. Each of these needs a rule:
+
+- **Who it's after**: each action picks one player. Prefer whoever's alone, quiet, or carrying its keepsake, so that splitting up is what it rewards. How aware it is of them (escalation.md) is kept for each player.
+- **Sightings**: checked against every player's view, not one. One seeing it while the other doesn't is the best kind: it can't be proven.
+- **Witness notes**: local to each player, from what they could have noticed.
+- **The radio**: one dispatcher, call signs, and everyone hears the radio. Each player has their own menu. Dispatch remembers who told them what.
+- **The hold, hiding, the hand**: for each player. At the front door dispatch counts every heart: one short means somebody's still inside, or something's holding a hand.
+- **The child**: follows one player and is lost as before.
+- **Doors, items, one hand**: the host decides. Two grabbing the same thing: the first to reach the host gets it.
+- **The reading**: either can start it, and everyone inside has to be in the room.
+- **The verdict and endings**: answered at the car by whoever's there first. Endings say who came out.
+
+## What has to be made
+
+- **A body for the other player**, made in code: walking, crouching, a flashlight held, a hand going up for the radio.
+- **Their flashlight can't be a real light.** Materials are already at nine lights (CLAUDE.md), and one more would change shaders in play. A beam cone and a glow, with brightness moving on curtains and glass.
+- **Voice**: push-to-talk over the walkie, which the ghost can jam as it does the radio, and maybe near voices without it. Later, and only if every player agrees: the ghost playing back a piece of a player's real voice. That's the title, so it's the feature to work towards.
+- **A lobby**: create, join by code, ready, and the host's settings (how it takes to you, warnings).
+- **Testing**: `smoke` and `drive.mjs` with two windows joined to each other.
+
+## Order
+
+1. Relay and lobby. Both build the house from the case number.
+2. Seeing each other: bodies, fake flashlights, footsteps.
+3. The host's state sent out: the ghost, doors, items, sounds at places.
+4. The ghost knowing there are two: who it's after, sightings, the hold, hiding.
+5. The radio with two officers, then voice.
+6. The ghost using the other player: their voice, their shape with no light, a report from them that isn't theirs.
+
+## Pitfalls known before building
+
+- What's made for the other player in play goes in `rehearsal.ts`. Indoors they need `lightIn` as they change rooms, or `sight.ts` won't draw them. They stay out of `house.meshes`, or the moon shadows coarsen.
+- Delays already run on `world.clock`. Only the host's clock counts.
+- Sounds at places are made from the host's events, so each player hears them from where they are.
+
+## Open
+
+- Whether voice is in the first demo, or the walkie stays the scripted lines.
+- Call signs, and whether the officers' synthetic voices differ.
+- How much quieter the house gets with both in one room.

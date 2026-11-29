@@ -48,6 +48,7 @@ Scripts to keep and reuse, rather than writing a throwaway each time. All need t
 - `npm run running`: the house gone round room to room, simulated fast, at a walk and at a run, counting the sightings put on, come into view and written down. `--without` leaves out what stands in wait (`watchForWaiting`), to compare. Straight lines with no collisions, so it's about how often, never how it looks.
 - `npm run pacing`: whole visits, one per haunting, simulated fast with the hold left to grow, the bot now and then undoing what the ghost did to doors and lamps near it: when it first acts, acts and notes a minute, how bunched they come, which threads builds follow and what they did, answers, two-at-once. `--before` switches 2026-11-29's pacing, threads and answers off at runtime to compare; `--still` for a player who mostly stands about.
 - `npm run perf`: what a frame costs, by room and by part of the picture.
+- `node scripts/climax.mjs --haunting <name>`: the reading's music in a live visit, the wrong act first, then what the house kept of it, the right act and the page at the end. Every half second, how loud the reading's music is against the house's music and the radio, and how much of it is where speech is. Played muted: it's numbers, not listening.
 - `scripts/drive.mjs`: the parts. Real keys and mouse (`hold`, `turn`), exact camera paths (`glide`), brightness on screen (`sample`, `record`), screenshots, and `video` in `open` to record a .webm of the run for a person to watch. An agent can't watch video: use sheets of frames.
 
 `out/` is ignored by git.

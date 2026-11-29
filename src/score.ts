@@ -1,3 +1,5 @@
+import type { Act } from "./reading";
+
 /** What the music follows. Never the ghost, so that nothing about where it is or what it's doing can be heard in it. */
 interface Mood {
   /** How far the house has hold of the player, 0..1, and its stage. */
@@ -43,6 +45,30 @@ const DRAGS = [1, 1.1, 1.25, 1.4];
 /** How much harder the bows bite into the strings, all of them at once, when the player is frightened. */
 const PRESSES = 1.3;
 
+/**
+ * The reading, by what's being done for it: what the player chose, never what the ghost is, or it would tell them they'd chosen
+ * wrong. `rises` is seconds for each note to come in, `bite` how hard the bow is, `pulse` a slow throb in the low note, per second.
+ */
+const RITES: Record<Act, { rises: number; bite: number; wet: number; pulse: number }> = {
+  // What happened, read out: slow and warm, and something high and thin comes in over it.
+  read: { rises: 7, bite: 0.7, wet: 0.9, pulse: 0 },
+  // Told it's dead: plain, until it won't have it.
+  truth: { rises: 5, bite: 1, wet: 0.7, pulse: 0 },
+  // Put back: something that's been kept waiting.
+  return: { rises: 5.5, bite: 0.9, wet: 0.75, pulse: 0.42 },
+  // Charged: it fights every note, and one grinds against the top.
+  charge: { rises: 3.5, bite: 1.7, wet: 0.6, pulse: 0 },
+};
+/** How much of the house's chord is left under the reading. */
+const RITE_ROOM = 0.3;
+/** How loud what's over the low note is, at first, by how much more with each line, and at most; and while it's waiting on them. */
+const SWELL = { from: 0.8, by: 0.14, most: 1.45, waiting: 0.15 };
+/** How far out of tune it is, in semitones, when it's started again after going wrong, and how much more after each time. */
+const SOUR = [0.3, 0.25];
+/** After going wrong, the tune stops where it was cut off: oftener for this many seconds, and how frightened is too frightened. */
+const WOUND_FRESH = 150;
+const WOUND_FEAR = 0.6;
+
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const up = (semitones: number) => 2 ** (semitones / 12);
@@ -78,6 +104,53 @@ interface Telling {
   octave?: number;
 }
 
+/** How a string is bowed, and where it goes. */
+interface BowOptions {
+  airy?: boolean;
+  wet?: number;
+  bite?: number;
+  pan?: number;
+  into?: Into;
+}
+
+/** Where a note goes: straight out, and into a hall. */
+interface Into {
+  dry: AudioNode;
+  wet: AudioNode;
+}
+
+/** A note that's held until it's let go of. `frequency` is where it is in tune. */
+interface Held {
+  frequency: number;
+  level: GainNode;
+  glide: (to: number, from: number, over: number) => void;
+  stop: (at: number) => void;
+}
+
+/** The reading going on: the tune built up a note a line, over a low one. */
+interface Rite {
+  act: Act;
+  root: number;
+  /** All of it, and its hall: what's let go of, or cut. */
+  base: GainNode;
+  hall: GainNode;
+  space: ConvolverNode;
+  /** Where the notes over the low one go, which thin out while it's waiting on them. */
+  over: Into & { gains: GainNode[] };
+  notes: Held[];
+  /** The tune's own notes, in order, without what's added over them. */
+  tune: Held[];
+  /** The note of the tune it was cut off at last time, which it's sour until it gets to. */
+  sourTill: number;
+  steps: number;
+  grown: number;
+  isWaiting: boolean;
+  /** Semitones out of tune, and whether because it won't have what it's being told. */
+  off: number;
+  isDenied: boolean;
+  pulse: { lfo: OscillatorNode; depth: GainNode } | null;
+}
+
 /** The music: a low chord that closes in, and bowed notes that rise slowly out of it and go. Nothing in it starts suddenly. */
 export class Score {
   readonly output: GainNode;
@@ -93,15 +166,26 @@ export class Score {
   private nextMotif = Infinity;
   private nextFragment = 0;
   private titles = 0;
+  /**
+   * The reading's music, and what comes after the visit, go out here: never turned down for the radio, and not stilled with the
+   * house, so that it can let go in the quiet after it's over.
+   */
+  readonly apart: GainNode;
+  /** Semitones from A: the key the reading is in this visit, and the morning after it. */
+  private key = pick([-3, -2, -1, 0, 1, 2]);
+  private rite: Rite | null = null;
+  /** The reading went wrong, how many times, how long ago, and which note of the tune it was cut off at. */
+  private wound: { count: number; since: number; at: number } | null = null;
 
   constructor(
     private ctx: BaseAudioContext,
-    hall: AudioBuffer,
+    private hallBuffer: AudioBuffer,
   ) {
+    this.apart = new GainNode(ctx, { gain: LEVEL });
     this.output = new GainNode(ctx, { gain: LEVEL });
     this.duck = new GainNode(ctx, { gain: 1 });
     this.duck.connect(this.output);
-    this.space = new ConvolverNode(ctx, { buffer: hall });
+    this.space = new ConvolverNode(ctx, { buffer: hallBuffer });
     this.space.connect(this.duck);
     // Long enough that it isn't heard going round.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 9, ctx.sampleRate);
@@ -114,6 +198,7 @@ export class Score {
   /** Player setting, 0 to 1. */
   set volume(level: number) {
     aim(this.ctx, this.output.gain, LEVEL * level * level, 0.02);
+    aim(this.ctx, this.apart.gain, LEVEL * level * level, 0.02);
   }
 
   update({ hold, stage, fear, indoors, isListening, released }: Mood) {
@@ -122,7 +207,8 @@ export class Score {
     aim(ctx, this.duck.gain, isListening ? DUCKED : 1, isListening ? 0.6 : 3);
     aim(ctx, this.dread.gain, released ? 0 : 0.02 * fear * fear, fear > 0.5 ? 1.2 : 3);
     // Once it's at rest the chord goes, slowly, and leaves the morning.
-    const loud = released ? 0 : indoors ? 0.6 + 0.55 * hold : 0.4;
+    // Under the reading it all but goes, so that what's being built over it can be heard.
+    const loud = released ? 0 : (indoors ? 0.6 + 0.55 * hold : 0.4) * (this.rite ? RITE_ROOM : 1);
     for (let i = 0; i < this.voices.length; i++) {
       const { level, pressure } = this.voices[i];
       aim(ctx, level.gain, (i === 0 ? 0.07 : 0.05) * loud, released ? 5 : 4);
@@ -134,13 +220,155 @@ export class Score {
     if (t >= this.nextBow) {
       const [least, most] = BOWS[stage];
       this.nextBow = t + rand(least, most);
-      if (indoors) this.bowed(stage, 0.02 + 0.02 * hold);
+      // Not over the reading, which is in a key of its own.
+      if (indoors && !this.rite) this.bowed(stage, 0.02 + 0.02 * hold);
     }
     if (this.nextFragment === 0) this.nextFragment = t + rand(90, 160);
     if (t >= this.nextFragment) {
-      this.nextFragment = t + rand(FRAGMENTS[0], FRAGMENTS[1]);
-      if (indoors && !isListening && fear < FRAGMENT_FEAR && stage > 0) this.fragment(stage);
+      if (this.wound) {
+        // Where it was cut off, oftener at first, and then as the tune would have come anyway.
+        const fresh = Math.max(0, 1 - (t - this.wound.since) / WOUND_FRESH);
+        this.nextFragment = t + (fresh > 0 ? rand(35, 60) : rand(FRAGMENTS[0], FRAGMENTS[1]));
+        if (indoors && !isListening && !this.rite && fear < WOUND_FEAR) this.broken(0.4 + 0.5 * fresh);
+      } else {
+        this.nextFragment = t + rand(FRAGMENTS[0], FRAGMENTS[1]);
+        if (indoors && !isListening && fear < FRAGMENT_FEAR && stage > 0) this.fragment(stage);
+      }
     }
+  }
+
+  /** The reading's begun: a low note, that the tune will be built over. */
+  beginRite(act: Act) {
+    if (this.rite) this.dropRite(0.5);
+    const { ctx } = this;
+    const t = ctx.currentTime + 0.3;
+    const colour = RITES[act];
+    const base = new GainNode(ctx, { gain: 1 });
+    base.connect(this.apart);
+    const space = new ConvolverNode(ctx, { buffer: this.hallBuffer });
+    const hall = new GainNode(ctx, { gain: 1 });
+    space.connect(hall).connect(this.apart);
+    const gains = [new GainNode(ctx, { gain: SWELL.from }), new GainNode(ctx, { gain: SWELL.from })];
+    gains[0].connect(base);
+    gains[1].connect(space);
+    const root = 110 * up(this.key);
+    // Started again after it went wrong, it's still out of tune where it was left, until it's got past there.
+    const off = this.wound ? -(SOUR[0] + SOUR[1] * (this.wound.count - 1)) : 0;
+    const rite: Rite = { act, root, base, hall, space, over: { dry: gains[0], wet: gains[1], gains }, notes: [], tune: [], sourTill: this.wound?.at ?? 0, steps: 0, grown: SWELL.from, isWaiting: false, off, isDenied: false, pulse: null };
+    this.rite = rite;
+    const low = this.sustain(root * up(-12), off, t, colour.rises + 2, 0.045, { bite: colour.bite, wet: colour.wet, pan: 0, into: { dry: base, wet: space } });
+    rite.notes.push(low);
+    if (colour.pulse) {
+      const lfo = new OscillatorNode(ctx, { frequency: colour.pulse });
+      const depth = new GainNode(ctx, { gain: 0.015 });
+      lfo.connect(depth).connect(low.level.gain);
+      lfo.start(t + colour.rises + 2);
+      rite.pulse = { lfo, depth };
+    }
+  }
+
+  /** A line's been read: the next note of the tune comes in and stays, and all of it a little louder. */
+  riteStep() {
+    const rite = this.rite;
+    if (!rite) return;
+    const t = this.ctx.currentTime + 0.1;
+    const k = rite.steps++;
+    const colour = RITES[rite.act];
+    const into = rite.over;
+    // Past where it was cut off last time, or once it's had to hear it, it's in tune again.
+    if (rite.off !== 0 && k >= (rite.isDenied ? 1 : rite.sourTill)) {
+      this.tune(rite, 0, rite.isDenied ? 3 : 4);
+      rite.isDenied = false;
+    }
+    const opts = { bite: colour.bite, wet: colour.wet, into };
+    if (k < MOTIF.length) {
+      // Where each note sits is chosen afresh every time.
+      const semitones = MOTIF[k] + (Math.random() < 0.5 ? 12 : 0);
+      const note = this.sustain(rite.root * up(semitones), rite.off, t, colour.rises, 0.03 + 0.005 * k, opts);
+      rite.notes.push(note);
+      rite.tune.push(note);
+      this.glass(220 * up(this.key + MOTIF[k] + rite.off), t + 0.3, 0.35, into);
+    } else {
+      // More lines than the tune has notes: one of them doubled, high and thin.
+      const under = rite.tune[(k - MOTIF.length) % MOTIF.length] ?? rite.notes[0];
+      rite.notes.push(this.sustain(under.frequency * 2, rite.off, t, colour.rises + 1, 0.02, { ...opts, airy: true, wet: 0.9 }));
+    }
+    if (k === 2 && rite.act === "charge") {
+      const top = Math.max(...rite.notes.map((n) => n.frequency));
+      rite.notes.push(this.sustain(top * up(1), rite.off, t + 1.5, colour.rises, 0.02, { ...opts, bite: 2 }));
+    }
+    if (k === 2 && rite.act === "read") rite.notes.push(this.sustain(rite.root * up(19), rite.off, t + 2, colour.rises + 2, 0.017, { ...opts, airy: true, wet: 1 }));
+    rite.grown = Math.min(SWELL.most, SWELL.from + SWELL.by * (k + 1));
+    if (!rite.isWaiting) for (const gain of rite.over.gains) aim(this.ctx, gain.gain, rite.grown, 2.5);
+    rite.pulse?.depth.gain.setTargetAtTime(Math.min(0.038, 0.015 + 0.006 * (k + 1)), t, 2);
+  }
+
+  /** It's waiting on them to calm down: down to the low note, and nothing grows till it goes on. */
+  stallRite(isWaiting: boolean) {
+    const rite = this.rite;
+    if (!rite || rite.isWaiting === isWaiting) return;
+    rite.isWaiting = isWaiting;
+    for (const gain of rite.over.gains) aim(this.ctx, gain.gain, isWaiting ? SWELL.waiting : rite.grown, isWaiting ? 1.2 : 2.5);
+  }
+
+  /** Told it's dead, it won't have it: all of it drags off key, till the next line's been read. */
+  denyRite() {
+    const rite = this.rite;
+    if (!rite) return;
+    this.tune(rite, -0.7, 1.4);
+    rite.isDenied = true;
+  }
+
+  /** It was wrong: all of it stops dead, and the house keeps the note it stopped on. */
+  cutRite() {
+    const rite = this.rite;
+    if (!rite) return;
+    const t = this.ctx.currentTime;
+    this.rite = null;
+    for (const [param, smoothing] of [[rite.base.gain, 0.012], [rite.hall.gain, 0.3]] as const) {
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(param.value, t);
+      param.setTargetAtTime(0, t, smoothing);
+    }
+    this.wound = { count: (this.wound?.count ?? 0) + 1, since: t, at: Math.min(Math.max(rite.steps, 1), MOTIF.length - 1) };
+    this.nextFragment = t + rand(30, 45);
+    this.retire(rite, t + 2.5);
+  }
+
+  /** They've left it: it falls away, and nothing's kept of it. Also how it ends when it's worked, in the quiet after. */
+  dropRite(over = 3) {
+    const rite = this.rite;
+    if (!rite) return;
+    const t = this.ctx.currentTime;
+    this.rite = null;
+    for (const param of [rite.base.gain, rite.hall.gain]) {
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(param.value, t);
+      param.setTargetAtTime(0, t, over / 3);
+    }
+    // Six of the fade's time constants and more, or what's still sounding is cut off with a click.
+    this.retire(rite, t + 2 * over + 1);
+  }
+
+  /**
+   * Over the page at the end, once, when it wasn't let go. The tune, all of it but never coming to rest, over the chord it would
+   * have turned from. Taken, it's lower, and stops a note short.
+   */
+  closing(isTaken: boolean) {
+    const { ctx } = this;
+    const t = ctx.currentTime + 2.5;
+    // The house's chord is gone, with the house.
+    for (const { level } of this.voices) aim(ctx, level.gain, 0, 1.5);
+    aim(ctx, this.dread.gain, 0, 1.5);
+    const space = new ConvolverNode(ctx, { buffer: this.hallBuffer });
+    space.connect(this.apart);
+    const into = { dry: this.apart, wet: space };
+    const root = 110 * up(this.key);
+    const notes = isTaken ? 3 : MOTIF.length;
+    const pace = NOTE * (isTaken ? 1.5 : 1.3);
+    const tune = t + 6;
+    for (const [semitones, strength] of [[-12, 0.024], [0, 0.02], [3, 0.017]]) this.string(root * up(semitones), t + rand(0, 1.2), 6, 6 + notes * pace, 12, strength, { drifts: false, wet: 0.9, into });
+    MOTIF.slice(0, notes).forEach((semitones, i) => this.glass(220 * (isTaken ? 0.5 : 1) * up(this.key + semitones), tune + i * pace * rand(0.98, 1.03), 0.85, into));
   }
 
   /** The title's music. Call every frame. Mostly the same, but not always, so that it's never only something going round. */
@@ -170,14 +398,63 @@ export class Score {
     const pace = NOTE * 1.6;
     const tune = t + 7;
     const rests = tune + MOTIF.length * pace;
-    const root = 110;
-    for (const [semitones, strength, airy] of [[-12, 0.026, false], [0, 0.03, false], [7, 0.024, false], [15, 0.02, false], [24, 0.01, true]] as const) {
+    // In the key the reading was in.
+    const root = 110 * up(this.key);
+    // The note it was cut off at, when it went wrong, is the one that turns: louder, and slower to.
+    const wounded = this.wound !== null;
+    this.wound = null;
+    for (const [semitones, strength, airy] of [[-12, 0.026, false], [0, 0.03, false], [7, 0.024, false], [15, wounded ? 0.03 : 0.02, false], [24, 0.01, true]] as const) {
       const from = t + rand(0, 1.5);
       // Held until a little after the tune has come to rest, and let go of slowly.
       const glide = this.string(root * up(semitones), from, 8, rests + 4 - from - 8, 20, strength, { airy, drifts: false, wet: 0.9 });
-      if (semitones === 15) glide(root * up(16), rests, 3.5);
+      if (semitones === 15) glide(root * up(16), rests, wounded ? 6 : 3.5);
     }
-    [...MOTIF, 0].forEach((semitones, i) => this.glass(220 * up(semitones), tune + i * pace * rand(0.98, 1.03), i === MOTIF.length ? 1.05 : 0.85));
+    [...MOTIF, 0].forEach((semitones, i) => this.glass(220 * up(this.key + semitones), tune + i * pace * rand(0.98, 1.03), i === MOTIF.length ? 1.05 : 0.85));
+  }
+
+  /**
+   * What the house kept of a reading that went wrong: the tune as far as it got, the last of it flat and held, over a low note.
+   * Sourer each time it's gone wrong.
+   */
+  private broken(strength: number) {
+    const { count, at } = this.wound!;
+    const t = this.ctx.currentTime + 0.1;
+    const sour = SOUR[1] * (count - 1);
+    const root = 110 * up(this.key);
+    const pace = NOTE * 1.2;
+    const held = t + at * pace;
+    MOTIF.slice(0, at + 1).forEach((semitones, i) => this.glass(220 * up(this.key + semitones - (i === at ? 0.15 + sour : 0)), t + i * pace, 0.6 * strength * (i === at ? 1.2 : 1)));
+    this.string(root * up(-12), t, 4, at * pace + 3, 7, 0.016 * strength, { drifts: false, wet: 0.8 });
+    this.string(root * up(MOTIF[at] + 12 - sour), held, 2.5, 3, 6, 0.014 * strength, { sighs: count > 1 ? 1 : 0 });
+    if (count > 1) this.string(root * up(MOTIF[at] + 13), held + 1.5, 3, 2, 5, 0.01 * strength);
+  }
+
+  /** All of what's held, `off` semitones from in tune. */
+  private tune(rite: Rite, off: number, over: number) {
+    const t = this.ctx.currentTime;
+    for (const note of rite.notes) note.glide(note.frequency * up(off), t, over);
+    rite.off = off;
+  }
+
+  /** Stops what's left of a reading by `at`, and lets go of it after. */
+  private retire(rite: Rite, at: number) {
+    for (const note of rite.notes) note.stop(at);
+    rite.pulse?.lfo.stop(at);
+    const timer = new ConstantSourceNode(this.ctx, { offset: 0 });
+    timer.connect(rite.base);
+    timer.start();
+    timer.stop(at + 4);
+    timer.onended = () => {
+      for (const node of [rite.base, rite.hall, rite.space, ...rite.over.gains]) node.disconnect();
+    };
+  }
+
+  /** A note that rises in from `at` and is held until it's stopped, `off` semitones from in tune. */
+  private sustain(frequency: number, off: number, at: number, rises: number, strength: number, opts: BowOptions): Held {
+    const { level, glide, stop } = this.bow(frequency * up(off), at, opts);
+    level.gain.setValueAtTime(0, at);
+    level.gain.linearRampToValueAtTime(strength, at + rises);
+    return { frequency, level, glide, stop };
   }
 
   /** Some of the tune, now and then while they're in there: less of it, slower and further off, the more hold the house has. */
@@ -280,24 +557,36 @@ export class Score {
    * One long note out of nothing from `at`, held, and back to nothing. `airy` is a harmonic, a finger only resting on the string,
    * which is nearly all breath; `sighs` is how many semitones it falls as it goes. Returns how to slide it somewhere else.
    */
-  private string(frequency: number, at: number, rises: number, holds: number, falls: number, strength: number, { airy = false, sighs = 0, drifts = true, wet = 0.6 } = {}) {
-    const { ctx } = this;
+  private string(frequency: number, at: number, rises: number, holds: number, falls: number, strength: number, { sighs = 0, drifts = true, ...opts }: BowOptions & { sighs?: number; drifts?: boolean } = {}) {
     const letsGo = at + rises + holds;
     const ends = letsGo + falls;
-    const level = new GainNode(ctx, { gain: 0 });
+    const { level, glide, stop, strings } = this.bow(frequency, at, opts);
     level.gain.setValueAtTime(0, at);
     level.gain.linearRampToValueAtTime(strength, at + rises);
     level.gain.setValueAtTime(strength, letsGo);
     level.gain.linearRampToValueAtTime(0, ends);
+    if (drifts && !sighs) for (const [param, harmonic] of strings) param.setValueAtTime(frequency * harmonic, at).linearRampToValueAtTime(frequency * harmonic * up(rand(-0.3, 0.3)), ends);
+    if (sighs) glide(frequency * up(-sighs), letsGo, falls);
+    stop(ends);
+    return glide;
+  }
+
+  /**
+   * A bowed string from `at`, silent until its `level` is raised, and sounding until it's stopped. `airy` is a harmonic, a finger
+   * only resting on the string, which is nearly all breath; `bite` is how hard the bow is.
+   */
+  private bow(frequency: number, at: number, { airy = false, wet = 0.6, bite = 1, pan = rand(-0.7, 0.7), into }: BowOptions = {}) {
+    const { ctx } = this;
+    const level = new GainNode(ctx, { gain: 0 });
     /** What has to move with it when it moves, and how far up from it each one is. */
     const pitched: [AudioParam, number][] = [];
     const rosin = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
     for (const [harmonic, gain] of airy ? [[1, 2.2]] : [[1, 5], [2, 3.5], [3, 1.5]]) {
       const string = new BiquadFilterNode(ctx, { type: "bandpass", frequency: frequency * harmonic, Q: airy ? 120 : 70 });
-      if (drifts && !sighs) string.frequency.setValueAtTime(frequency * harmonic, at).linearRampToValueAtTime(frequency * harmonic * up(rand(-0.3, 0.3)), ends);
       pitched.push([string.frequency, harmonic]);
-      rosin.connect(string).connect(new GainNode(ctx, { gain })).connect(level);
+      rosin.connect(string).connect(new GainNode(ctx, { gain: gain * bite })).connect(level);
     }
+    const strings = [...pitched];
     // A string and the box it's on, and a hand that isn't quite steady. A harmonic has hardly anything of the box in it.
     const tone = new OscillatorNode(ctx, { type: airy ? "sine" : "sawtooth", frequency });
     pitched.push([tone.frequency, 1]);
@@ -308,19 +597,18 @@ export class Score {
     const glide = (to: number, from: number, over: number) => {
       for (const [param, harmonic] of pitched) param.setValueAtTime(param.value, from).exponentialRampToValueAtTime(to * harmonic, from + over);
     };
-    if (sighs) glide(frequency * up(-sighs), letsGo, falls);
     sway.start(at);
-    sway.stop(ends);
-    this.place(level, rand(-0.7, 0.7), wet);
+    this.place(level, pan, wet, into);
     rosin.start(at, rand(0, 1));
     tone.start(at);
-    rosin.stop(ends);
-    tone.stop(ends);
+    const stop = (when: number) => {
+      for (const source of [sway, rosin, tone]) source.stop(when);
+    };
     tone.onended = () => level.disconnect();
-    return glide;
+    return { level, glide, stop, strings };
   }
 
-  private glass(frequency: number, at: number, strength: number) {
+  private glass(frequency: number, at: number, strength: number, into?: Into) {
     const { ctx } = this;
     const level = new GainNode(ctx, { gain: 0 });
     level.gain.setValueAtTime(0, at);
@@ -335,13 +623,13 @@ export class Score {
       osc.stop(ends);
       last = osc;
     }
-    this.place(level, rand(-0.25, 0.25), 1.1);
+    this.place(level, rand(-0.25, 0.25), 1.1, into);
     last!.onended = () => level.disconnect();
   }
 
-  private place(from: GainNode, pan: number, wet: number) {
+  private place(from: GainNode, pan: number, wet: number, { dry, wet: hall }: Into = { dry: this.duck, wet: this.space }) {
     const side = new StereoPannerNode(this.ctx, { pan });
-    from.connect(side).connect(this.duck);
-    from.connect(new GainNode(this.ctx, { gain: wet })).connect(this.space);
+    from.connect(side).connect(dry);
+    from.connect(new GainNode(this.ctx, { gain: wet })).connect(hall);
   }
 }

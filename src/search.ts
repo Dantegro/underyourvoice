@@ -105,8 +105,11 @@ const NEARER = 0.22;
 const REACHES = 1.3;
 const GONE_DARK = 0.6;
 const FIRM = 0.62;
-/** As it takes them, what light its body gives back, and its edge: more than anywhere else, as it's the one time it must be seen. */
-const TAKES_PRESENCE = 0.0025;
+/**
+ * As it takes them, what light its body gives back, and its edge. 0.0025 here (2026-11-29) made it a grey man at arm's length, the
+ * very look dropped everywhere else: it's near black, seen by its edge against the stuttering light and its eyes.
+ */
+const TAKES_PRESENCE = 0.0007;
 const TAKES_RIM = 2.2;
 const CALMS = 0.4;
 const LEARNS = 0.14;

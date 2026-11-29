@@ -54,3 +54,9 @@ work on the logic / AI of triggering ghost animations, and allow antiicpation me
 
 
 the peak animation behind the closet should be imrpoved , only its upper body is visible when peeking , how far it peeks should still the same but then fill in the rest of the body that sticks out so its visible to the player
+
+
+
+
+
+add ghost animation of figure shape being behind the curtains but if you open it nothing is there

@@ -470,7 +470,9 @@ function setPlaying(value: boolean) {
   // Keys only reach the game while it has the focus, which the menu took.
   if (playing) canvas.focus();
   player.setActive(playing);
-  void (playing ? audio.resume() : audio.suspend());
+  // Not over the closing music on the page at the end: letting go of the mouse comes back here after it's begun.
+  if (playing) void audio.resume();
+  else if (!audio.isClosing) void audio.suspend();
 }
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
 
