@@ -13,6 +13,7 @@
     "perf": "node scripts/perf.mjs",
     "smoke": "node scripts/smoke.mjs",
     "walk": "node scripts/walk.mjs",
+    "sightings": "node scripts/sightings.mjs",
     "packaged": "node scripts/packaged.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },

@@ -6,12 +6,13 @@ import type { Door } from "./door";
 import { Gap, planGap, type GapPlan } from "./gap";
 import { FarEnd, isFailing, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
+import { backdrop, lightAt, standsOut } from "./backdrop";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
-import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse } from "./glimpse";
+import { Crossing, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse, type Opening } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
-import { Guise, type Guises } from "./guise";
+import { Guise, Seeming, type Guises } from "./guise";
 import type { HideSpot } from "./hide";
 import { lampReaching, PASSAGES, type Room } from "./house";
 import type { Ending } from "./notebook";
@@ -19,7 +20,9 @@ import { Loom, planLoom, type LoomPlan } from "./loom";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
 import type { Lure } from "./lure";
-import { Rhythm } from "./rhythm";
+import { Rhythm, SHOWN_EVER } from "./rhythm";
+import { recall } from "./storage";
+import { isFromCase } from "./caseNumber";
 import { chooseRoutinePlace, planRoutine, Routine, type RoutinePlace, type RoutinePlan } from "./routine";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
 import { Shade } from "./shade";
@@ -239,11 +242,7 @@ const STIRS = 2;
 /** Seconds into it before it can be seen from outside, and how much a clear look frightens the player there. */
 const OUTSIDE_FROM = 10;
 const OUTSIDE_FRIGHT = 0.2;
-/** How often its eyes are red, and how worked up it has to be. */
-const RED_ABOVE = 0.7;
-const RED_WORKED_UP = 0.35;
-const RED_HELD = 0.5;
-const RED_AT_DOOR = 0.8;
+/** How often its eyes are red from the yard, over calls earlier visits left standing. Inside, only as it takes them. */
 const RED_OUTSIDE = 0.5;
 /** Cosine of where they're already looking right at it. */
 const DIRECT = 0.95;
@@ -291,22 +290,52 @@ const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast", "trail"]);
  * woman in the hallway"), and leaning to whatever they'd never had made a first visit go through the lot like a showreel. How
  * many, and how much more and less it's drawn to them and the rest. What comes of something they did isn't counted.
  */
-const FAVOURITES = 6;
-const FAVOURED = 1.5;
-const UNFAVOURED = 0.8;
+const FAVOURITES = [3, 5];
+const FAVOURED = 2.5;
+const UNFAVOURED = 0.5;
+/** Picking them, how much likelier one they've never had in any visit is: that's where the variety is, between visits. */
+const NEVER_HAD = 2;
 // Nor its shadows, which are how anything starts, not what it is.
-const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", ...SHADOWS]);
+// Nor where it waits for them, hidden or coming back: those come of what they do, and took a place among the few (2026-11-29).
+const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", "alone", "wait", ...SHADOWS]);
+/**
+ * What's seen of it has to be somewhere it could have got to since they last had any sign of it, at its own pace, give or take
+ * this many metres (2026-11-29). A door heard opening on the kitchen and it peeking out of the living room a second later read
+ * as two of it. Long enough with nothing, and it could be anywhere again.
+ */
+const REACH_SLACK = 2.5;
+/** A sign further than this from where it really is (dispatch's voice on their radio, something thrown) says nothing of where. */
+const SIGN_NEAR = 5;
+/** How loud one of its steps is, to them. */
+const STEP_HEARD = 1.2;
+/**
+ * A door into their room it opened from the other side: seconds before anything comes of it (`follow`), and how long that waits
+ * for the door to be open enough. Meanwhile it stands at the door, unseen.
+ */
+const FOLLOW_AFTER = [0.5, 1.4];
+const INTENT_FOR = 7;
+const FOLLOW_SWINGS = 2;
+/** How far into their room its steps come, and how near them they stop. */
+const STEPS_IN = [1.2, 2.6];
+const STEPS_STOP = 2.2;
+/** Stood in the doorway, how far back from it, and how far they have to be: past `TOO_NEAR`, or it's gone as it comes. */
+const IN_DOORWAY_BACK = 0.7;
+const IN_DOORWAY_FROM = 3.2;
 /** Seconds its shadow on a floor or through a doorway must have been looked at to be written down. */
 const SURE_CAST = 0.4;
 const SURE_TRAIL = 0.5;
 /** How much likelier it is to be seen, and sooner again, on top of the player's setting. */
 const SEEN_MORE = 1.1;
 /**
- * How much likelier what can be seen in the light is, while they have some (a lamp on in their room, or their flashlight
- * working). With both dimmer (2026-11-28) the light shows less and leaves more doubt, and people who say they saw somebody
- * mostly say it was in an ordinary lit room. What needs the dark only comes in the dark anyway, so the dark still has more.
+ * Showing itself whole or in part is weighed by what it would be seen against (`backdrop`, `standsOut`, 2026-11-29): it's darker
+ * than nearly anything, so it's a shape cut out of a lit wall, a doorway's light, a moonlit window, or the patch of their
+ * flashlight, and in the pitch dark there's little to it but its eyes. That replaced a fifth more whenever they had a lamp or a
+ * flashlight on, which said nothing about where it would be. What's for the dark (standing in it, in place of something, a
+ * door's gap, down the hall as the light fails) and its shadows aren't weighed, so the dark still has those.
  */
-const IN_LIGHT = 1.2;
+const AGAINST: Partial<Record<ActionName, true>> = { peek: true, cross: true, dash: true, lintel: true, pane: true, lurk: true, afar: true, appear: true, routine: true, usurp: true };
+/** Where several places would do, how much what's behind each counts toward choosing it. */
+const BACKLIT = 4;
 /** Once it's curious about them, how much more it's drawn to a room they're on their way to, by stage of the hold. */
 const AHEAD = [1, 1.6, 1.8, 1.4];
 const AHEAD_FACING = 0.5;
@@ -314,8 +343,19 @@ const AHEAD_FACING = 0.5;
  * Seen by someone frightened enough, where nothing is: a shadow in a corner, gone when looked at, and never written down.
  * How shaken they have to be, the chance each second at their worst, and the fewest seconds between one and the next.
  */
-const MISTAKES_FROM = 0.35;
-const MISTAKE_CHANCE = 0.035;
+const MISTAKES_FROM = 0.25;
+const MISTAKE_CHANCE = 0.045;
+/**
+ * Of those, how often it's something in the room they make somebody of instead (`Seeming`, 2026-11-29): the coat, the sheet, the
+ * dress form. And what they hear that isn't there: one more step just after they stop, as when it really does (`echo`), or the
+ * house settling close by; the chance at their worst, and how far behind them the step is.
+ */
+const SEEMING = 0.4;
+const ECHO_MISHEARD = 0.35;
+const SETTLING_MISHEARD = 0.03;
+const MISHEARD_BEHIND = [2.2, 3.8];
+/** Some of the time, by stage, it really does then come where their nerves put it, so that "only nerves" is never safe. */
+const COMES_WHERE_IMAGINED = [0, 0.2, 0.3, 0.4];
 const MISTAKES_APART = 40;
 /** In the hall, how often it's the coats' shadow they see a head on, and how far along the wall from the coats it stands. */
 const BY_THE_COATS = 0.6;
@@ -484,15 +524,28 @@ export class Ghost {
   /** A shadow in the corner that's only their nerves, and when there can next be one. */
   private isMistaken = false;
   private nextMistake = 0;
+  /** When their nerves can next hear something, the stop it last heard a step after, and when it next wonders. */
+  private nextMishear = 0;
+  private misheardStop = -Infinity;
+  private nextSettleCheck = 0;
   private nextLook = 0;
   readonly shade: Shade;
   /** Its shadow thrown through a lit doorway, and on the floor ahead of them from behind. */
   readonly cast: Cast;
   readonly trail: Trail;
-  /** The ways of showing itself it keeps to, this visit. */
-  private readonly favourites: Set<ActionName>;
+  /**
+   * The ways of showing itself it keeps to, this visit. Chosen the first time they're wanted, in play: they lean on what earlier
+   * visits kept in the browser, which nothing made from the case number may (`isFromCase`).
+   */
+  private chosenFavourites: Set<ActionName> | null = null;
   private castNoted = false;
   private trailNoted = false;
+  /** Where and when they last heard or saw anything of it. */
+  private perceived: { at: Vector3; time: number } | null = null;
+  /** Where what's being written down this frame was seen, when that isn't where it is (a glimpse's head, its shadow). */
+  private seenThere: Vector3 | null = null;
+  /** A door of their room it has just opened from the other side, for `follow`. */
+  intent: { door: Door; room: Room; from: Room; at: number; after: number } | null = null;
   readonly rhythm: Rhythm;
   private readonly wanting: Longing;
   private shadeNoted = false;
@@ -511,7 +564,6 @@ export class Ghost {
     this.cast = new Cast(world);
     this.trail = new Trail(world);
     this.trail.onNearer = (at) => world.audio.ghostStep(at);
-    this.favourites = this.chooseFavourites();
     this.rhythm = new Rhythm(world, this);
     this.wanting = new Longing(world, this);
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
@@ -537,26 +589,63 @@ export class Ghost {
     return byStage?.[hold.stage] ?? 1;
   }
 
-  /** They have something to see by: a lamp on where they are, or their flashlight working. */
-  private get playerHasLight() {
-    const { player } = this.world;
-    return (this.world.isIndoors(player.position) && player.room.shining > 0.5) || (player.flashlightOn && player.flicker.level > 0.5);
+  /** How much likelier this way of showing itself is, against what it would be seen against where it's planned. Plan first. */
+  private standsOutFor({ name }: Action) {
+    if (!AGAINST[name]) return 1;
+    const head = this.plannedHead(name);
+    return head ? standsOut(this.against(head)) : 1;
+  }
+
+  /** How much light is behind somewhere it might show its head, from where they are. */
+  against(head: Vector3) {
+    return backdrop(this.world, head, this.cast.patches);
+  }
+
+  /** Where its head would be in the last plan for this. */
+  private plannedHead(name: ActionName) {
+    const up = (at: Vector3 | null | undefined) => (at ? new Vector3(at.x, HEAD_HEIGHT, at.z) : null);
+    switch (name) {
+      case "peek":
+        return this.peekPlan?.out ?? null;
+      case "cross":
+        return this.crossPlan?.middle ?? null;
+      case "dash":
+        return this.dashPlan?.middle ?? null;
+      case "lintel":
+        return this.lintelPlan?.out ?? null;
+      case "pane":
+        return this.panePlan?.out ?? null;
+      case "lurk":
+        return this.lurkPlan?.out ?? null;
+      case "afar":
+        return up(this.afarPlan?.at);
+      case "appear":
+        return up(this.standAt);
+      case "routine":
+        return this.routinePlan?.seen ?? null;
+      case "usurp":
+        return up(this.usurpPlan?.at);
+      default:
+        return null;
+    }
   }
 
   /** How it takes to an action, apart from whether it's the moment for it. */
   private taste(action: Action, leans = this.want.leans(this)) {
     const { visibility } = this.world;
     const { name, visible } = action;
-    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (this.playerHasLight ? IN_LIGHT : 1) * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name) * (visible && !NOT_FAVOURED.has(name) ? (this.favourites.has(name) ? FAVOURED : UNFAVOURED) : 1);
+    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name) * (visible && !NOT_FAVOURED.has(name) ? (this.favourites.has(name) ? FAVOURED : UNFAVOURED) : 1);
   }
 
-  /** A few ways of showing itself, by what it's like: what it likes is likelier among them. */
+  /** A few ways of showing itself, by what it's like: what it likes is likelier among them, and what they've never had. */
   private chooseFavourites() {
     const pool = ACTIONS.filter((a) => a.visible && !a.wantedBy && !NOT_FAVOURED.has(a.name));
+    const had = new Set(recall<ActionName[]>(SHOWN_EVER, []));
     const chosen = new Set<ActionName>();
-    while (chosen.size < FAVOURITES && chosen.size < pool.length) {
+    const many = Math.round(between(FAVOURITES));
+    while (chosen.size < many && chosen.size < pool.length) {
       const left = pool.filter((a) => !chosen.has(a.name));
-      const weights = left.map((a) => this.haunting.likes[a.name] ?? 1);
+      const weights = left.map((a) => (this.haunting.likes[a.name] ?? 1) * (had.has(a.name) ? 1 : NEVER_HAD));
       let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
       const i = weights.findIndex((w) => (roll -= w) < 0);
       chosen.add(left[i < 0 ? left.length - 1 : i].name);
@@ -564,9 +653,19 @@ export class Ghost {
     return chosen;
   }
 
+  private get favourites() {
+    if (isFromCase) return new Set<ActionName>();
+    return (this.chosenFavourites ??= this.chooseFavourites());
+  }
+
+  /** One of the few ways of showing itself it keeps to this visit. */
+  favours(name: ActionName) {
+    return this.favourites.has(name);
+  }
+
   /** Planned for `cast`: where it walks across a lamp's light into their room. */
   planCast() {
-    return this.cast.plan(this.position, this.haunting.name);
+    return this.reachable(this.cast.plan(this.position, this.haunting.name), (p) => p.from);
   }
 
   castNow() {
@@ -701,6 +800,7 @@ export class Ghost {
 
   update(dt: number) {
     const { player, clock } = this.world;
+    this.seenThere = null;
     // Or it's out with them, holding on.
     if (this.isAtRest || this.hasGoneOut || (this.settled && this.hand)) return;
     if (player.enteredAt === null) {
@@ -719,7 +819,7 @@ export class Ghost {
     if (!player.isOut) this.updateUnnoticed();
     if (this.isMistaken && !this.shade.isShowing) this.isMistaken = false;
     // Their own nerves' sightings aren't its.
-    const isNerves = this.glimpse instanceof FarEnd && this.glimpse.isMistaken;
+    const isNerves = this.glimpse?.isMistaken === true;
     const showing = this.manifested || (this.glimpse !== null && !isNerves) || (this.shade.isShowing && !this.isMistaken) || this.cast.isShowing || this.trail.isShowing;
     // However it was shown, even if no action says so, it's then a while until the next.
     if (showing && !this.wasShowing) {
@@ -734,7 +834,10 @@ export class Ghost {
     this.updateShade(dt);
     this.updateCast(dt);
     this.updateTrail(dt);
-    if (!showing && !player.isOut) this.mistake();
+    if (!showing && !player.isOut) {
+      this.mistake();
+      this.mishear();
+    }
     if (this.manifested || this.glimpse) this.lightFigure();
     if (this.glimpse) {
       this.updateGlimpse(this.glimpse, dt);
@@ -797,6 +900,10 @@ export class Ghost {
       if (!this.lure.update(dt)) this.lure = null;
       return;
     }
+    this.updateIntent();
+    // Stood at a door it has opened on them, it does nothing else until something comes of it: walking off first, `follow`
+    // would bring it back to the door from wherever it had got to.
+    if (this.intent) return;
     // Not on the frame something has just begun, which isn't counted as shown until the next.
     if (!this.pending && !this.manifested && !this.glimpse) this.takeChances();
     if (!this.pending && !this.manifested && !this.glimpse && (!this.shade.isShowing || this.isMistaken) && clock.time >= this.nextDecision) this.decide();
@@ -807,6 +914,7 @@ export class Ghost {
     this.pending = null;
     this.lure = this.hand = null;
     this.waiting = null;
+    this.intent = null;
     this.search?.stopNow();
     this.search = null;
     if (this.glimpse) this.figure.hide();
@@ -982,7 +1090,8 @@ export class Ghost {
     const farthest = (room: Room) => (away(room) / furthest) ** 2;
     const weights = this.world.rooms.map((room) => {
       if (room === here) return 0;
-      let w = room === this.favorite ? 3 : 1;
+      // Its own room, and where it goes about its routine if that's elsewhere.
+      let w = room === this.favorite ? 3 : room === this.routinePlace?.room ? 2 : 1;
       const tempted = this.temptationIn(room) !== null;
       if (tempted) w *= TEMPTED_TO_GO;
       if (room.lit) w *= 0.5;
@@ -1071,7 +1180,7 @@ export class Ghost {
     for (const action of [...ready.filter((a) => a.fleeting), ...usual.slice(0, CHANCES_AT_ONCE)]) {
       // Working out whether it could takes a while, so whether it would is settled first. No score here is above 1.
       const roll = Math.random() / (TAKE_CHANCE * this.taste(action));
-      if (!(roll < 1) || roll >= action.score(this)) continue;
+      if (!(roll < 1) || roll >= action.score(this) * this.standsOutFor(action)) continue;
       if (action.startles && this.world.warnsOfScares) this.pending = { action, at: now + WARNING };
       else this.perform(action);
       return;
@@ -1083,7 +1192,7 @@ export class Ghost {
    * unless they're both in a passage. Standing in the open in the same room, it's only a figure.
    */
   planAppearance() {
-    return (this.standAt = this.findAppearance());
+    return (this.standAt = this.reachable(this.findAppearance(), (at) => at));
   }
 
   private findAppearance() {
@@ -1099,7 +1208,7 @@ export class Ghost {
       if (!player.hasLineOfSight(head) || !player.hasLineOfSight(at.add(new Vector3(0, 1.1, 0)))) continue;
       const fromWall = Math.min(at.x - room.minX, room.maxX - at.x, at.z - room.minZ, room.maxZ - at.z);
       // Once the house has them it comes closer, where before it stood as far off as it could.
-      const worth = (this.world.hold.stage === 3 ? -distance : distance) - fromWall * 1.5 + (player.canSee(head) ? 0 : 1) + Math.random();
+      const worth = (this.world.hold.stage === 3 ? -distance : distance) - fromWall * 1.5 + (player.canSee(head) ? 0 : 1) + BACKLIT * this.against(head) + Math.random();
       if (!best || worth > best.worth) best = { at, worth };
     }
     return best?.at ?? null;
@@ -1123,11 +1232,19 @@ export class Ghost {
     this.startGlimpse(new Peek(this.world, this.figure, plan));
   }
 
-  /** Its routine, in its own room: the same each time, with no idea they're there. Over once it has turned to them. */
+  /**
+   * Its routine, in its own room: the same each time, with no idea they're there. Over once it has turned to them. If its
+   * favourite room has nowhere it could be seen at it from next door, another room (2026-11-29): until then a visit whose
+   * favourite was such a room never had a routine at all. Chosen the first time it's wanted, in play, so the case's rolls are untouched.
+   */
   planRoutine() {
-    if (this.hasTurned || this.room !== this.favorite) return (this.routinePlan = null);
-    if (this.routinePlace === undefined) this.routinePlace = chooseRoutinePlace(this.world, this.favorite);
-    return (this.routinePlan = this.routinePlace ? planRoutine(this.world, this.routinePlace) : null);
+    if (this.routinePlace === undefined) {
+      const others = shuffled(this.world.rooms.filter((r) => r !== this.favorite && !PASSAGES.includes(r.name)));
+      this.routinePlace = null;
+      for (const room of [this.favorite, ...others]) if ((this.routinePlace = chooseRoutinePlace(this.world, room))) break;
+    }
+    if (this.hasTurned || !this.routinePlace || this.room !== this.routinePlace.room) return (this.routinePlan = null);
+    return (this.routinePlan = this.reachable(planRoutine(this.world, this.routinePlace), (p) => p.from));
   }
 
   /** It's been watched at it enough to know, or the house has them far enough for it to. */
@@ -1178,7 +1295,7 @@ export class Ghost {
 
   planPane() {
     const window = shuffled(this.world.windows.filter((w) => w.spec.room === this.room));
-    return (this.panePlan = window.map((w) => planPane(this.world, w)).find((p) => p) ?? null);
+    return (this.panePlan = window.map((w) => planPane(this.world, w)).find((p) => p && this.couldBeAt(p.from)) ?? null);
   }
 
   pane() {
@@ -1187,7 +1304,7 @@ export class Ghost {
 
   planLurk() {
     const plan = planLurk(this.world, this.room);
-    return (this.lurkPlan = plan && canBeMadeOut(this.world, plan) ? plan : null);
+    return (this.lurkPlan = plan && canBeMadeOut(this.world, plan) && this.couldBeAt(plan.from) ? plan : null);
   }
 
   lurk() {
@@ -1195,7 +1312,7 @@ export class Ghost {
   }
 
   planGuise() {
-    return (this.guisePlan = this.world.guises.plan(this.room, this.position));
+    return (this.guisePlan = this.reachable(this.world.guises.plan(this.room, this.position), (p) => p.thing.at));
   }
 
   guise() {
@@ -1206,7 +1323,7 @@ export class Ghost {
   }
 
   planLoom() {
-    return (this.loomPlan = planLoom(this.world, this.room, this.position));
+    return (this.loomPlan = this.reachable(planLoom(this.world, this.room, this.position), (p) => p.at));
   }
 
   loom() {
@@ -1216,7 +1333,7 @@ export class Ghost {
   }
 
   planAfar() {
-    return (this.afarPlan = planAfar(this.world, this.room, this.position, this.seenAt));
+    return (this.afarPlan = this.reachable(planAfar(this.world, this.room, this.position, this.seenAt, (head) => BACKLIT * this.against(head)), (p) => p.at));
   }
 
   standAfar() {
@@ -1226,7 +1343,7 @@ export class Ghost {
   }
 
   planGap() {
-    return (this.gapPlan = planGap(this.world, this.room, this.position, this.easedDoor));
+    return (this.gapPlan = this.reachable(planGap(this.world, this.room, this.position, this.easedDoor), (p) => p.at));
   }
 
   standInGap() {
@@ -1236,7 +1353,7 @@ export class Ghost {
   }
 
   planFarEnd() {
-    return (this.farEndPlan = planFarEnd(this.world, this.position, { haunt: this.seenAt, nearer: this.walkedAt }));
+    return (this.farEndPlan = this.reachable(planFarEnd(this.world, this.position, { haunt: this.seenAt, nearer: this.walkedAt }), (p) => p.peek?.feet ?? p.at));
   }
 
   /** At the far end of their passage while their light fails: standing there, or round a doorway if there's a lamp on. */
@@ -1310,7 +1427,7 @@ export class Ghost {
     const distance = Math.hypot(player.position.x - at.x, player.position.z - at.z);
     const head = new Vector3(at.x, HEAD_HEIGHT, at.z);
     if (!isBeside || distance < USURP_NEAREST || distance > USURP_FURTHEST || Vector3.Distance(this.position, at) > USURP_REACH) return null;
-    if (player.canSee(head) || !player.hasLineOfSight(head)) return null;
+    if (player.canSee(head) || !player.hasLineOfSight(head) || !this.couldBeAt(at)) return null;
     return (this.usurpPlan = { room: spot.room, at: at.clone(), heading: bait.way === "spot" ? spot.heading : null });
   }
 
@@ -1324,7 +1441,7 @@ export class Ghost {
   }
 
   planBehind() {
-    return (this.behindPlan = planBehind(this.world, this.position));
+    return (this.behindPlan = this.reachable(planBehind(this.world, this.position), (p) => p.window.center));
   }
 
   standBehind() {
@@ -1334,7 +1451,7 @@ export class Ghost {
   }
 
   planPass() {
-    return (this.passPlan = planPass(this.world, this.position));
+    return (this.passPlan = this.reachable(planPass(this.world, this.position), (p) => p.window.center));
   }
 
   passBy() {
@@ -1458,17 +1575,12 @@ export class Ghost {
   }
 
   /**
-   * Its eyes are red this time, which is for when it's far gone: holding the front door, once it has hold of them, or at its
-   * most worked up, as when it's been caught in a lie. From the yard, over what earlier visits left standing.
+   * Its eyes are red this time. Inside, only as it takes them (`Caught`): red eyes anywhere else were a film's (2026-11-29). From the
+   * yard, over what earlier visits left standing, which is a sign more than a look.
    */
   private seesRed() {
-    const { clock, hold, player, statement } = this.world;
-    let chance = 0;
-    if (!this.world.isIndoors(player.position)) chance = statement.standing.length > 0 ? RED_OUTSIDE : 0;
-    else if (clock.time < this.holdingExitUntil) chance = RED_AT_DOOR;
-    else if (hold.stage === 3) chance = RED_HELD;
-    else if (this.agitation > RED_ABOVE) chance = RED_WORKED_UP;
-    return Math.random() < chance;
+    const { player, statement } = this.world;
+    return !this.world.isIndoors(player.position) && statement.standing.length > 0 && Math.random() < RED_OUTSIDE;
   }
 
   /** They're looking right where it would be. */
@@ -1476,14 +1588,140 @@ export class Ghost {
     return this.world.player.isFacing(plan.out, DIRECT);
   }
 
+  /** It opened a door of theirs from the other side, and stands at it. What comes of that is `follow`. */
+  meant(door: Door) {
+    const { player, clock } = this.world;
+    const from = door.rooms[0] === player.room ? door.rooms[1] : door.rooms[0];
+    if (this.isAtRest || this.world.reading.isOn || this.world.reading.isDone) return;
+    if (!door.rooms.includes(player.room) || this.room === player.room || !this.world.isIndoors(player.position) || this.search || this.hand || this.lure || this.goingOut) return;
+    // Nothing could come of it just now, and it would only stand there.
+    if (this.rhythm.isHushed || !this.isReadyFor("follow")) return;
+    this.intent = { door, room: player.room, from, at: clock.time, after: between(FOLLOW_AFTER) };
+    this.atDoor = null;
+    this.halt();
+  }
+
+  private updateIntent() {
+    const { intent } = this;
+    if (!intent) return;
+    const since = this.world.clock.time - intent.at;
+    if (since > INTENT_FOR || this.world.player.room !== intent.room || !intent.door.isOpen) {
+      this.intent = null;
+      if (!this.isMoving && !this.isShowing) this.walkTo(this.pickDestination());
+      return;
+    }
+    // Once it's open enough to look round, or has been swinging long enough.
+    if (since < intent.after || (!intent.door.isWide && since < FOLLOW_SWINGS)) return;
+    if (this.tryTo("follow")) this.intent = null;
+  }
+
+  /** It waits where it is, unseen, for a while. */
+  lingerFor(seconds: number) {
+    this.halt();
+    this.dwell = Math.max(this.dwell, seconds);
+  }
+
+  /** A few steps in through the door, heard, stopping short of them and off to one side. False if there's nowhere to stop. */
+  stepIn(door: Door, room: Room) {
+    const { player } = this.world;
+    const inward = intoRoom(door, room);
+    const across = new Vector3(inward.z, 0, -inward.x);
+    let best: { at: Vector3; worth: number } | null = null;
+    for (let i = 0; i < 16; i++) {
+      const at = door.center.add(inward.scale(between(STEPS_IN))).addInPlace(across.scale(between([-1.6, 1.6])));
+      at.y = 0;
+      const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+      if (distance < STEPS_STOP || !room.contains(at) || !room.isClear(at, 0.3) || !isClearWalk(room, door.center, at)) continue;
+      // As far in as it can, without coming at them.
+      const worth = Vector3.Dot(at.subtract(door.center), inward) + Math.random();
+      if (!best || worth > best.worth) best = { at, worth };
+    }
+    if (!best) return false;
+    this.creepTo(room, best.at, true);
+    this.stepsLeft = Math.round(between([3, 6]));
+    this.dwell = between([6, 12]);
+    return true;
+  }
+
+  /** Round the edge of the door it has just opened. */
+  peekThrough(door: Door, from: Room) {
+    const { player } = this.world;
+    const opening = openingsInto(this.world, from, door).find(({ link }) => link === door.spec);
+    if (!opening) return false;
+    const distance = Math.hypot(opening.link.point.x - player.position.x, opening.link.point.z - player.position.z);
+    const plan = distance > 2 ? planPeek(this.world, opening) : null;
+    if (!plan || !this.couldBeAt(plan.feet)) return false;
+    this.peekPlan = plan;
+    this.peek();
+    return true;
+  }
+
+  /** Standing just beyond the doorway it has opened, facing in. */
+  standInDoorway(door: Door, from: Room) {
+    const { player } = this.world;
+    const inward = intoRoom(door, from);
+    const across = new Vector3(inward.z, 0, -inward.x);
+    // A door left at an angle may be in the way of the middle of it.
+    const at = [0, 0.25, -0.25]
+      .map((aside) => door.center.add(inward.scale(IN_DOORWAY_BACK)).addInPlace(across.scale(aside)).multiplyByFloats(1, 0, 1))
+      .find((at) => Math.hypot(at.x - player.position.x, at.z - player.position.z) >= IN_DOORWAY_FROM && from.contains(at) && this.couldBeAt(at) && player.hasLineOfSight(at.add(new Vector3(0, HEAD_HEIGHT, 0))));
+    if (!at) return false;
+    this.position.copyFrom(at);
+    this.manifest();
+    return true;
+  }
+
+  /** Its shadow, across the light falling through that door. */
+  castThrough(door: Door) {
+    const plan = this.cast.plan(this.position, this.haunting.name);
+    if (!plan || plan.link !== door.spec || this.world.player.isLighting(plan.look)) return false;
+    this.castNow();
+    return true;
+  }
+
+  /** They heard or saw something of it there, just now. Nothing if it was somewhere it isn't. */
+  perceive(at: Vector3) {
+    if (Math.hypot(at.x - this.position.x, at.z - this.position.z) > SIGN_NEAR) return;
+    this.see(at);
+  }
+
+  /** They saw it there, whether or not that's where it really is. */
+  private see(at: Vector3) {
+    this.perceived = { at: at.clone(), time: this.world.clock.time };
+  }
+
+  /** If they could hear what it did there. */
+  private heardAt(at: Vector3) {
+    if (this.world.canHear(at, 1, false)) this.perceive(at);
+  }
+
+  /** It could have got there by now, from where they last knew it was. */
+  couldBeAt(at: Vector3 | null | undefined) {
+    const known = this.perceived;
+    if (!at || !known) return true;
+    const pace = this.haunting.speed * (1 + this.agitation * 0.5);
+    return Math.hypot(at.x - known.at.x, at.z - known.at.z) <= REACH_SLACK + pace * (this.world.clock.time - known.time);
+  }
+
+  /** The plan, if it's somewhere it could be. */
+  private reachable<T>(plan: T | null, at: (plan: T) => Vector3 | null | undefined): T | null {
+    return plan && this.couldBeAt(at(plan)) ? plan : null;
+  }
+
   private openings() {
     const { player } = this.world;
+    // The ones with light in the room behind it first, so it's seen against that.
+    const lit = (o: Opening) => lightAt(this.world, o.link.point.add(o.inward.scale(1.5)).addInPlaceFromFloats(0, HEAD_HEIGHT, 0), this.cast.patches) + 0.1 * Math.random();
     return openingsInto(this.world, this.room)
       .filter(({ link }) => Math.hypot(link.point.x - this.position.x, link.point.z - this.position.z) < OPENING_REACH)
+      .filter(({ link }) => this.couldBeAt(link.point))
       .filter(({ link }) => {
         const distance = Math.hypot(link.point.x - player.position.x, link.point.z - player.position.z);
         return distance > 2 && distance < 9;
-      });
+      })
+      .map((o) => ({ o, light: lit(o) }))
+      .sort((a, b) => b.light - a.light)
+      .map(({ o }) => o);
   }
 
   private startGlimpse(glimpse: Glimpse) {
@@ -1510,7 +1748,8 @@ export class Ghost {
     if (inView && !(glimpse instanceof Behind && !glimpse.shown)) this.inViewFor += dt;
     if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
-    if (glimpse instanceof FarEnd && glimpse.isMistaken) return this.noteNerves(glimpse);
+    this.seenThere = head.clone();
+    if (glimpse.isMistaken) return glimpse instanceof FarEnd ? this.noteNerves(glimpse) : undefined;
     if (glimpse.kind === "audience") return;
     // Its own business is there to be watched, and isn't stared down.
     if (!(glimpse instanceof Vigil) && !(glimpse instanceof Caught) && !(glimpse instanceof Routine)) this.reactedTo(glimpse);
@@ -1561,11 +1800,11 @@ export class Ghost {
     } else if (glimpse instanceof Emerge) {
       const { kind, way } = glimpse.plan;
       const upsideDown = ["A head at the window. It was the wrong way up", `Something hung down outside the ${name} window, and looked in`, "Saw something at the top of the window. Upside down"];
-      const atWindow = [`Something looked in at the ${name} window`, `There was something at the edge of the ${name} window`, `Fingers on the ${name} window. Then they weren't`];
+      const atWindow = [`Something looked in at the ${name} window`, `There was something at the edge of the ${name} window`, `A head, at the side of the ${name} window. Then it wasn't`];
       const behind = [`Something was behind the furniture in the ${name}`, `Something put its head out in the ${name}, and took it back`, `There was something crouched in the ${name}`];
       const atDoorway = way === "above"
         ? [`Something hung down from the top of the ${name} doorway. Upside down`, `A head at the top of the ${name} door. The wrong way up`, "Something was looking down from over the door. Then it wasn't"]
-        : [`Something looked round the ${name} doorway, right up at the top`, `There was a head at the top of the ${name} door frame. Too high up`, "Fingers on the door frame, up by the top. And a face"];
+        : [`Something looked round the ${name} doorway, right up at the top`, `There was a head at the top of the ${name} door frame. Too high up`, "A face round the door frame, up by the top. Higher than anybody"];
       const what = kind === "lintel" ? (way === "above" ? "lintel above" : "lintel") : way === "above" ? "upside down" : kind;
       this.noteSight(vary(`note ${what}`, kind === "lintel" ? atDoorway : way === "above" ? upsideDown : kind === "pane" ? atWindow : behind), "glimpse", 2, 0.4);
     } else if (glimpse instanceof Guise) {
@@ -1626,7 +1865,7 @@ export class Ghost {
       const door = glimpse.door.spec.name;
       const text = glimpse.plan.isClose
         ? vary("note gap close", [
-            `There were fingers round the edge of the ${door}`,
+            `In the gap of the ${door}, close. Somebody's shoulder`,
             `Something was right behind the ${door}, looking through the gap`,
             `Somebody was standing behind the ${door}. Right behind it`,
           ])
@@ -1748,6 +1987,7 @@ export class Ghost {
             `Something's shadow, in the ${shade.room!.name}`,
             "There was a shadow on the wall. It walked",
           ]);
+      this.seenThere = shade.center.clone();
       this.noteSight(text, "shadow", 1.5, 0.3, () => !shade.isShowing);
     }
     shade.update(dt);
@@ -1758,7 +1998,7 @@ export class Ghost {
     const { clock, heart, reading } = this.world;
     const now = clock.time;
     // Not over what it's doing itself, which a glimpse would stop until it ended.
-    if (now < this.nextMistake || this.shade.isShowing || this.cast.isShowing || this.trail.isShowing || this.glimpse || this.search || this.hand || this.lure || this.pending || this.goingOut || reading.isOn || this.rhythm.isHushed) return;
+    if (now < this.nextMistake || this.shade.isShowing || this.cast.isShowing || this.trail.isShowing || this.glimpse || this.search || this.hand || this.lure || this.pending || this.goingOut || reading.isOn || reading.isDone || this.rhythm.isHushed) return;
     this.nextMistake = now + 1;
     const shaken = (heart.nerves - MISTAKES_FROM) / (1 - MISTAKES_FROM);
     if (shaken <= 0) return;
@@ -1769,6 +2009,8 @@ export class Ghost {
         this.nextMistake = now + apart;
         // Not its own: it isn't moved, and only stops what it was at while this lasts.
         this.glimpse = new FarEnd(this.world, this.figure, end, true);
+        // And where they saw nobody, it may stand next time the light goes.
+        if (Math.random() < COMES_WHERE_IMAGINED[this.world.hold.stage]) this.seenAt = end.at.clone();
         // Nor is it heard walking meanwhile: the frames of this skip `move`, which would clear its last step.
         this.isStepping = false;
         this.figure.redEyes = false;
@@ -1777,11 +2019,56 @@ export class Ghost {
       }
     }
     if (Math.random() > MISTAKE_CHANCE * shaken * this.world.visibility) return;
+    const thing = Math.random() < SEEMING ? this.world.guises.seeming() : null;
+    if (thing) {
+      this.nextMistake = now + apart;
+      this.glimpse = new Seeming(this.world, this.figure, thing);
+      this.isStepping = false;
+      this.lightFigure();
+      this.imagined(thing.room, "guise");
+      return;
+    }
     const plan = (Math.random() < BY_THE_COATS ? this.besideCoats() : null) ?? this.shade.planStill();
     if (!plan) return;
     this.isMistaken = true;
     this.nextMistake = now + apart;
     this.shade.show(plan);
+    this.imagined(plan.room, "corner");
+  }
+
+  /** What they made of nothing, it may come and make something of: drawn to that room, and to doing that there. */
+  private imagined(room: Room, action: ActionName) {
+    if (Math.random() < COMES_WHERE_IMAGINED[this.world.hold.stage]) this.tempt(room, action);
+  }
+
+  /** Their nerves, by ear: a step behind them just after they stop, or the house settling near them. Not written down. */
+  private mishear() {
+    const { clock, heart, audio, player, reading } = this.world;
+    const now = clock.time;
+    if (now < this.nextMishear || this.pending || this.glimpse || this.shade.isShowing || this.search || this.hand || this.lure || this.goingOut || reading.isOn || reading.isDone || this.rhythm.isHushed || player.hiding) return;
+    const shaken = (heart.nerves - MISTAKES_FROM) / (1 - MISTAKES_FROM);
+    if (shaken <= 0) return;
+    const apart = MISTAKES_APART * (1 - APART_SHAKEN * shaken);
+    if (now - heart.stoppedAt < 0.3 && this.misheardStop !== heart.stoppedAt) {
+      this.misheardStop = heart.stoppedAt;
+      const behind = player.camera.getDirection(Vector3.Forward()).multiplyByFloats(-1, 0, -1).normalize().scaleInPlace(between(MISHEARD_BEHIND));
+      const at = player.position.add(behind).multiplyByFloats(1, 0, 1);
+      // In their own room, not in a wall or past it.
+      if (Math.random() > ECHO_MISHEARD * shaken || !player.room.contains(at) || !player.room.isClear(at, 0.3)) return;
+      // Only they hear it: no tape takes it down.
+      clock.after(between([0.2, 0.45]), () => audio.unrecorded(() => audio.ghostStep(at)));
+      this.nextMishear = now + apart;
+      return;
+    }
+    if (now < this.nextSettleCheck) return;
+    this.nextSettleCheck = now + 1;
+    if (Math.random() > SETTLING_MISHEARD * shaken) return;
+    const near = this.world.rooms.filter((r) => r === player.room || this.world.house.links.some((l) => l.rooms.includes(r) && l.rooms.includes(player.room)));
+    const room = near[Math.floor(Math.random() * near.length)];
+    const at = room.randomPoint();
+    at.y = 1.2 + Math.random();
+    audio.unrecorded(() => (Math.random() < 0.7 ? audio.timber(at) : audio.knock(at)));
+    this.nextMishear = now + apart;
   }
 
   /**
@@ -1859,6 +2146,9 @@ export class Ghost {
     this.world.notebook.addOnceOver(event, { done, after: 0.6 });
     this.world.heart.frighten(fright);
     if (kind !== "lure") this.world.hold.add("noticed");
+    // Where it was seen, which a glimpse or a shadow may have put a way off from where it is.
+    if (kind === "glimpse" || kind === "figure" || kind === "shadow") this.see(this.seenThere ?? this.position);
+    this.seenThere = null;
     this.pressure += fright / 2;
   }
 
@@ -1975,7 +2265,10 @@ export class Ghost {
       this.stepped = 0;
       // Now and then one isn't heard, as if it had stopped, though it hasn't. Never while it's looking for them: those are how it's known.
       this.isStepping = this.audible && (!!this.search || Math.random() > MISSED_STEP);
-      if (this.isStepping) this.world.audio.ghostStep(this.position);
+      if (this.isStepping) {
+        this.world.audio.ghostStep(this.position);
+        if (this.world.canHear(this.position, STEP_HEARD, false)) this.perceive(this.position);
+      }
       if (this.audible && --this.stepsLeft <= 0) this.audible = false;
     }
     if (!this.isMoving) {
@@ -1998,7 +2291,7 @@ export class Ghost {
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
       // Scoring plans where it would be, which takes a while, so not for what it isn't ready for at all just now.
       const taste = this.taste(action, leans);
-      return taste > 0 ? action.score(this) * taste * this.boldness * tempted : 0;
+      return taste > 0 ? action.score(this) * this.standsOutFor(action) * taste * this.boldness * tempted : 0;
     });
     // Sometimes it just waits, less so when agitated.
     const idle = 2.5 * (1 - 0.6 * this.agitation);
@@ -2075,8 +2368,10 @@ export class Ghost {
     const audible = omen.sounding ? omen.sounding() : starting;
     if (audible && omen.heard && this.world.canHear(omen.at, sound, thin)) {
       happening.heard++;
+      this.perceive(omen.at);
       if (happening.heard >= enough) this.world.walkie.overhear(kind, omen.at, sound, thin);
     }
+    if (seen) this.perceive(omen.at);
     if (!seen && happening.heard < enough) return false;
     if (!seen) this.world.habits.heardFrom(room);
 
@@ -2236,6 +2531,7 @@ export class Ghost {
     else {
       const until = now + between(DOOR_TRIES);
       door.tryHandle(until - now + 0.6);
+      this.heardAt(door.center);
       this.atDoor = { door, phase: "try", until, struggleEnds: 0, slow: shutOnIt };
     }
     return true;
@@ -2275,6 +2571,7 @@ export class Ghost {
       }
       if (now < at.until) return true;
       door.crack();
+      this.heardAt(door.center);
       Object.assign(at, { phase: "open", until: now + between(DOOR_CRACKED) * (at.slow ? SHUT_ON_IT.longer : 1) });
       return true;
     }
@@ -2283,6 +2580,9 @@ export class Ghost {
     if (door.isWide || door.isHeld) return false;
     if (Math.random() < DOOR_GAPES) door.gape();
     else door.fling(0.05 + 0.3 * this.agitation);
+    this.heardAt(door.center);
+    this.meant(door);
+    if (this.intent) return true;
     if (Math.random() < SHUTS_BEHIND) {
       this.world.clock.after(1.4 + Math.random() * 1.4, () => {
         if (!this.isAtRest && !this.world.reading.isOn && !door.isMoving && door.isOpen && door.playerDistance > 1.2) door.shove(0.15);
@@ -2316,6 +2616,15 @@ function rollHaunting() {
   const asked = import.meta.env.DEV ? HAUNTINGS.find((h) => h.name === new URLSearchParams(location.search).get("haunting")) : undefined;
   const rolled = HAUNTINGS[Math.floor(Math.random() * HAUNTINGS.length)];
   return asked ?? rolled;
+}
+
+/** Square to the wall a door is in, into the room. */
+function intoRoom(door: Door, room: Room) {
+  const { x, z } = door.center;
+  const byX = Math.min(Math.abs(x - room.minX), Math.abs(x - room.maxX));
+  const byZ = Math.min(Math.abs(z - room.minZ), Math.abs(z - room.maxZ));
+  if (byX < byZ) return new Vector3(Math.abs(x - room.minX) < Math.abs(x - room.maxX) ? 1 : -1, 0, 0);
+  return new Vector3(0, 0, Math.abs(z - room.minZ) < Math.abs(z - room.maxZ) ? 1 : -1);
 }
 
 /** Nothing in the way of walking straight from one to the other, once it's through the doorway. */

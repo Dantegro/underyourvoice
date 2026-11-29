@@ -97,6 +97,13 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   uniform float alive;
   // 1 is solid to its edges, as cloth is.
   uniform float firm;
+  // How much it's on the move, 0..1: going somewhere, it thins and its outline loosens, as people say it glided.
+  uniform float drift;
+  // Going fast, 0..1: its legs are lost further up, and its outline is looser still.
+  uniform float glide;
+  // How much light its body gives back, in linear light, and the smoky edge it has where nothing lights it.
+  uniform float presence;
+  uniform float rim;
   uniform float lit;
   // Pixels of the picture to each of its own.
   uniform float grain;
@@ -134,13 +141,19 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     float block = hash(vec3(floor(gl_FragCoord.xy / (grain * 5.0)), held * 0.5)) - 0.5;
     float churn = noise(vPosition * 7.0 + vec3(0.0, held * 0.05, 0.0)) - 0.5;
     float rough = speck * 0.16 + block * 0.08 + churn * 0.22;
-    float edge = smoothstep(0.03 * (1.0 - firm), mix(0.34 + 0.06 * gaze, 0.16, firm), facing + rough * (1.0 - 0.6 * firm));
-    float low = smoothstep(tail.x, tail.y, vHeight + (churn + 0.5 * speck) * 0.4 * (tail.y - tail.x));
-    float solid = edge * low * fade * mix(0.985 - 0.07 * gaze, 1.0, smoothstep(0.25, 0.6, firm));
+    float edge = smoothstep(0.03 * (1.0 - firm), mix(0.34 + 0.06 * gaze, 0.16, firm), facing + rough * (1.0 - 0.6 * firm) * (1.0 + 0.8 * drift + 0.6 * glide));
+    vec2 lost = tail + vec2(0.35, 0.3) * glide * step(0.0, tail.x);
+    float low = smoothstep(lost.x, lost.y, vHeight + (churn + 0.5 * speck) * 0.4 * (lost.y - lost.x));
+    float solid = edge * low * fade * mix(0.985 - 0.07 * gaze, 1.0, smoothstep(0.25, 0.6, firm)) * (1.0 - 0.35 * drift * (1.0 - firm));
 
     // Lifted a little off black, and blotched, as bad film does.
     float blotch = noise(vPosition * 4.0 + 7.0);
     vec3 tone = vec3(0.00034, 0.00032, 0.0003) * (0.3 + 1.2 * blotch) * (0.25 + 0.75 * lit);
+    // A little of what light is on it comes back, so it's a textured black in the beam, not a hole.
+    tone += vec3(1.0, 0.96, 0.92) * presence * (0.3 + 1.1 * blotch) * (0.4 + 0.6 * lit);
+    // Where nothing lights it, a faint smoke along its outline, broken up: as much of it as there is to see in the dark.
+    float smoke = smoothstep(0.55, 0.22, facing) * smoothstep(0.04, 0.14, facing) * smoothstep(0.3, 0.7, noise(vPosition * 6.0 + vec3(0.0, held * 0.08, 0.0)));
+    tone += vec3(0.92, 0.95, 1.0) * rim * smoke * (1.0 - lit);
     tone += speck * 0.0003 * (0.3 + 0.7 * lit);
     // Where it was cut out there's a pale line, not all the way round.
     tone += vec3(0.0013, 0.0012, 0.0011) * lit * smoothstep(0.5, 0.2, facing) * smoothstep(0.35, 0.65, noise(vPosition * 5.0 + 3.0)) * (1.0 - firm);
@@ -205,7 +218,7 @@ export class ShadowForm {
     this.node = buildJoint(scene, Vector3.Zero(), parent);
     this.mat = new ShaderMaterial("shadowForm", scene, "shadowForm", {
       attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
+      uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
       needAlphaBlending: true,
     });
     this.body = buildBody(scene, SHADOW, this.node, this.mat);

@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import { ALL, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
 import { rightOf } from "./emerge";
+import type { Door } from "./door";
 import type { Link, Room } from "./house";
 import type { World } from "./world";
 
@@ -89,12 +90,14 @@ export interface Opening {
 
 /** Showing part of itself, or only in passing. No sting, and it's over before the player can be sure, unless they're quick. */
 export interface Glimpse {
-  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed" | "spot";
+  kind: "peek" | "cross" | "dash" | "pane" | "lurk" | "lintel" | "guise" | "seeming" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "routine" | "caught" | "audience" | "flashed" | "spot";
   room: Room;
   /** Where to look to see it. */
   readonly head: Vector3;
   /** Seconds the player has had a clear look. */
   seenFor: number;
+  /** Their nerves, not the ghost: it isn't moved for it, nor counted as having shown itself. */
+  readonly isMistaken?: boolean;
   /** False once it's over. */
   update(dt: number, looking: boolean): boolean;
   /** Ends it early. */
@@ -102,11 +105,12 @@ export interface Glimpse {
 }
 
 /** Open doorways and arches of a room with the player somewhere beyond them. */
-export function openingsInto(world: World, room: Room): Opening[] {
+export function openingsInto(world: World, room: Room, allow?: Door): Opening[] {
   return world.house.links
     .filter((link) => link.rooms.includes(room) && world.player.room !== room)
     .map((link) => ({ link, door: world.doors.find((d) => d.spec === link) }))
-    .filter(({ door }) => !door || (door.isWide && !door.isMoving))
+    // Or the door it has just opened itself, standing open enough to look round, still swinging or not.
+    .filter(({ door }) => !door || (door.isWide && !door.isMoving) || (door === allow && door.isOpen))
     .map(({ link, door }) => {
       const other = link.rooms[0] === room ? link.rooms[1] : link.rooms[0];
       const acrossX = room.maxX <= other.minX || room.minX >= other.maxX;
@@ -192,11 +196,9 @@ export class Peek implements Glimpse {
 
   private place() {
     const { figure, plan } = this;
-    const { opening, feet, side } = plan;
+    const { opening, feet } = plan;
     figure.root.position.copyFrom(feet);
     figure.face(opening.inward.scale(-1));
-    const edge = at(opening, opening.inward.scale(0.04), opening.along, side * (opening.link.width / 2 - 0.02), feet.y + 1.05);
-    figure.holdEdge(edge, opening.inward.scale(-1));
     this.tip();
     figure.show({ tail: ALL });
   }

@@ -105,6 +105,9 @@ const NEARER = 0.22;
 const REACHES = 1.3;
 const GONE_DARK = 0.6;
 const FIRM = 0.62;
+/** As it takes them, what light its body gives back, and its edge: more than anywhere else, as it's the one time it must be seen. */
+const TAKES_PRESENCE = 0.0025;
+const TAKES_RIM = 2.2;
 const CALMS = 0.4;
 const LEARNS = 0.14;
 
@@ -494,6 +497,8 @@ export class Caught implements Glimpse {
   seenFor = 0;
   private age = 0;
   private readonly toward: Vector3;
+  /** What its body and edge gave back before it came for them. */
+  private readonly was: { presence: number; rim: number };
 
   constructor(
     private world: World,
@@ -513,6 +518,10 @@ export class Caught implements Glimpse {
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random()), 0, 0);
     figure.reach(REACHES, REACHES * (0.75 + 0.25 * Math.random()));
     figure.show({ tail: at.y < -1 ? HEAD_ONLY : ALL, firm: FIRM, eyes: true });
+    // Right in front of them in a stuttering light, it can't be only the dark, or it's a sting and two red points.
+    this.was = { presence: figure.presence, rim: figure.rim };
+    figure.presence = TAKES_PRESENCE;
+    figure.rim = this.was.rim * TAKES_RIM;
     player.flicker.start(SHOWS_FOR, GONE_DARK);
     if (this.room.lit) this.room.flicker.start(SHOWS_FOR, GONE_DARK);
     audio.sting(volume);
@@ -534,6 +543,12 @@ export class Caught implements Glimpse {
     // There's nothing left to hide from.
     this.world.player.hiding?.leave();
     figure.hide();
+    this.stop();
     return false;
+  }
+
+  /** Cut short or over, its body and edge go back to what they were. */
+  stop() {
+    Object.assign(this.figure, this.was);
   }
 }

@@ -82,6 +82,30 @@ for (const [i, visit] of VISITS.entries()) {
 
     problems.push(...(await page.evaluate(checks, visit)));
 
+    // Whatever it shows of itself has to be somewhere it could have got to since it was last heard or seen (`couldBeAt`): a door
+    // heard opening on one room and it peeking out of another a second later read as two of it. Peeks stand a little off the
+    // doorway they're planned from, hence the leeway.
+    await page.evaluate(() => {
+      const g = window.ghost;
+      window.outOfReach = [];
+      const watch = (name) => {
+        const shown = g[name].bind(g);
+        g[name] = (...args) => {
+          const known = g.perceived;
+          const kind = args[0]?.kind ?? name;
+          const result = shown(...args);
+          if (known && kind !== "caught" && kind !== "audience" && kind !== "flashed" && !args[0]?.isMistaken) {
+            const pace = g.haunting.speed * (1 + g.agitation * 0.5);
+            const over = Math.hypot(g.position.x - known.at.x, g.position.z - known.at.z) - (2.5 + 1.5 + pace * (window.world.clock.time - known.time));
+            if (over > 0) window.outOfReach.push(`${kind} ${over.toFixed(1)} m too far`);
+          }
+          return result;
+        };
+      };
+      watch("startGlimpse");
+      watch("manifest");
+    });
+
     // The night, fast. In pieces, or the call times out.
     for (let done = 0; done < minutes * 60; done += 60) {
       const stuck = await page.evaluate(() => {
@@ -93,6 +117,8 @@ for (const [i, visit] of VISITS.entries()) {
       // A real frame or two between, so that what only happens as it's drawn does.
       await page.waitForTimeout(200);
     }
+    const tooFar = await page.evaluate(() => window.outOfReach);
+    if (tooFar.length) problems.push(`shown where it couldn't have got to: ${tooFar.slice(0, 3).join(", ")}`);
   } catch (error) {
     problems.push(String(error).split("\n")[0]);
   }

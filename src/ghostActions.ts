@@ -20,7 +20,7 @@ import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "contrary" | "pocket" | "taunt" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -663,6 +663,23 @@ export function canSearchAgain({ clock, player }: World) {
   return searches < MAX_SEARCHES + Math.floor((clock.time - (player.enteredAt ?? Infinity)) / SEARCHES_MORE);
 }
 
+type FollowWay = "nothing" | "away" | "steps" | "lamp" | "shadow" | "doorway";
+/**
+ * What comes of a door of theirs it opened, by stage (2026-11-29): weights, then how often the doorway is it standing there rather
+ * than looking round the edge. Never right after it was last seen, and much less in a lull.
+ */
+const FOLLOW_WAYS: Record<FollowWay, number[]> = {
+  nothing: [0.7, 0.35, 0.25, 0.2],
+  away: [0.3, 0.15, 0.1, 0.05],
+  steps: [0, 0.25, 0.25, 0.2],
+  lamp: [0, 0.1, 0.1, 0.1],
+  shadow: [0, 0.15, 0.1, 0.1],
+  doorway: [0, 0.08, 0.2, 0.35],
+};
+const STANDS_IN_DOORWAY = [0, 0, 0.2, 0.5];
+const FOLLOW_SHOWN_GAP = 8;
+const FOLLOW_IN_LULL = 0.35;
+
 const MAX_PHONED = 3;
 let phoned = 0;
 
@@ -752,6 +769,7 @@ export const ACTIONS: Action[] = [
       if (how === "open") {
         const strength = nastiness > FLINGS_HARD_ABOVE ? Math.min(1, between(0.2, 0.4) + nastiness * between(0.2, 0.6)) : between(0.05, 0.3);
         door.fling(strength);
+        g.meant(door);
         return {
           at,
           seen: note(g, "door", "door open seen", [`Saw the ${name} open by itself`, `The ${name} opened. Nobody there`, `Watched the ${name} swing open`]),
@@ -1754,6 +1772,69 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // What comes of a door of theirs it opened from the other side, chosen by how much it knows of them. Before it has noticed
+    // them, the door was never about them: nothing comes in, or its steps go away. Later its steps come in, or its shadow, or
+    // it's in the doorway. Nothing coming in at all is always one of them, so that it's never a sequence to learn.
+    name: "follow",
+    cost: 0.3,
+    cooldown: 20,
+    score: (g) => (g.intent ? 1 : 0),
+    run: (g) => {
+      const intent = g.intent;
+      if (!intent) return null;
+      g.intent = null;
+      const { door, room, from } = intent;
+      const { world } = g;
+      const { stage } = world.hold;
+      // Being seen keeps to its own rhythm: never right after the last time, and seldom in a lull.
+      const shows = g.sinceShown < FOLLOW_SHOWN_GAP ? 0 : world.visibility * (g.rhythm.name === "lull" ? FOLLOW_IN_LULL : 1);
+      const ways: Record<FollowWay, number> = {
+        nothing: FOLLOW_WAYS.nothing[stage],
+        away: FOLLOW_WAYS.away[stage],
+        steps: FOLLOW_WAYS.steps[stage],
+        lamp: room.lit && !room.dead ? FOLLOW_WAYS.lamp[stage] : 0,
+        shadow: shows * FOLLOW_WAYS.shadow[stage],
+        doorway: shows * FOLLOW_WAYS.doorway[stage],
+      };
+      let left = Math.random() * Object.values(ways).reduce((a, b) => a + b, 0);
+      let way = (Object.keys(ways) as FollowWay[]).find((w) => (left -= ways[w]) <= 0) ?? "nothing";
+      if (way === "doorway") {
+        const stands = !world.warnsOfScares && Math.random() < STANDS_IN_DOORWAY[stage];
+        // Looking round the edge needs them off to the side of the doorway. Square on to it, once it knows them, it stands there.
+        const canStand = !world.warnsOfScares && stage >= 2;
+        if ((stands && g.standInDoorway(door, from)) || g.peekThrough(door, from) || (canStand && !stands && g.standInDoorway(door, from))) return null; // noted if and when the player sees it
+        way = "steps";
+      }
+      if (way === "shadow") {
+        if (g.castThrough(door)) return null;
+        way = "steps";
+      }
+      const { name } = room;
+      if (way === "steps" && g.stepIn(door, room)) {
+        const heard = note(g, "footsteps", "steps in", [`Something came in through the ${door.spec.name}. I heard it stop`, `Steps, into the ${name}. Nobody`, `Footsteps came in the door and stopped. I was the only one in the ${name}`], ["It came in again. Footsteps, then nothing"]);
+        return { at: g.position, heard, sound: 1.2, jolt: 0.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+      }
+      if (way === "lamp") {
+        g.lingerFor(between(6, 12));
+        room.flicker.start(between(0.25, 0.5));
+        const seen = note(g, "lights", "light passed", [`The ${name} light dipped, the way it does when somebody walks past it`, `Something went between me and the lamp. The light dipped`, `The light in the ${name} wavered, once`]);
+        return { at: lampSeenAt(g, room), seen, sight: 1.7, jolt: 0.15, ending: { after: 0.6 } };
+      }
+      if (way === "away") {
+        const elsewhere = world.rooms.filter((r) => r !== room && r !== from && world.house.links.some((l) => l.rooms.includes(r) && l.rooms.includes(from)));
+        if (elsewhere.length) {
+          g.walkTo(elsewhere[Math.floor(Math.random() * elsewhere.length)], true);
+          g.stepsLeft = Math.round(between(3, 5));
+          const heard = note(g, "footsteps", "steps away", ["Footsteps, going away from the door", `Steps, past the ${door.spec.name} and away`, "Something walked off. Away from me"]);
+          return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+        }
+      }
+      // It stays just the other side of the door, and nothing comes in.
+      g.lingerFor(between(8, 16));
+      return null;
+    },
+  },
+  {
     // The door they always shut is open, or the one they always leave is shut. It makes no sound, so it has to be found.
     name: "undo",
     byStage: NOTICING,
@@ -2194,7 +2275,7 @@ export const ACTIONS: Action[] = [
     startles: true,
     score: (g) => {
       const window = nearestWindow(g);
-      if (!window || g.agitation < 0.2 || !g.canWatchThrough(window)) return 0;
+      if (!window || g.agitation < 0.2 || !g.canWatchThrough(window) || !g.couldBeAt(window.outside)) return 0;
       return g.world.player.canSee(window.outside) ? 0.4 : 1.6;
     },
     run: (g) => {
@@ -2324,8 +2405,8 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // In the gap of a door left ajar onto a dark room: mostly a darker dark well back, now and then right behind the door with
-    // its fingers on the edge. A long look doesn't end it. Before it has noticed them it's only standing in there.
+    // In the gap of a door left ajar onto a dark room: mostly a darker dark well back, now and then right behind the door. A
+    // long look doesn't end it. Before it has noticed them it's only standing in there.
     name: "gap",
     likelier: PEEKS,
     byStage: { 0: 0.6, 1: 1, 2: 1.2, 3: 1.1 },
@@ -2458,7 +2539,7 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.plan();
-      if (!plan) return 0;
+      if (!plan || !g.couldBeAt(plan.middle)) return 0;
       return (g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.5) * shadowIn(g, plan.room);
     },
     run: (g) => {
@@ -2479,7 +2560,7 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.planStill();
-      if (!plan) return 0;
+      if (!plan || !g.couldBeAt(plan.middle)) return 0;
       // Mostly in the corner of the eye. Now and then where they're looking, slowly enough to doubt.
       return (g.world.player.isFacing(plan.middle, 0.95) ? 0.1 : 0.45) * shadowIn(g, plan.room);
     },
@@ -2525,7 +2606,7 @@ export const ACTIONS: Action[] = [
     opportune: true,
     cost: 0.4,
     cooldown: 150,
-    score: (g) => (!g.trail.isShowing && !g.cast.isShowing && g.playerDistance < 12 && g.trail.canStart() ? 0.7 : 0),
+    score: (g) => (!g.trail.isShowing && !g.cast.isShowing && g.playerDistance < 12 && g.couldBeAt(g.world.player.position) && g.trail.canStart() ? 0.7 : 0),
     run: (g) => {
       g.trailNow(); // noted if and when the player sees it
       return null;

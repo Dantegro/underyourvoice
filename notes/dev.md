@@ -38,6 +38,14 @@ The moon's shadows leave out what's in rooms it can't get into, those without wi
 
 `npm run smoke` (`scripts/smoke.mjs`) goes into four houses, one for each haunting, weather and number of rooms, stands in every room, runs a few simulated minutes and fails on console errors or its checks. Kept small on purpose: the ghost is random and the design moves, so it checks that things run and that fixed bugs stay fixed, not how play goes (2026-11-27).
 
-### To do: play script
+### Testing by playing (2026-11-29)
 
-A short route played with real input, with screenshots, frame rate and sound levels. `smoke` covers errors and regressions without it.
+Scripts to keep and reuse, rather than writing a throwaway each time. All need the dev server, and run a visible Chromium on the real graphics card. Write new checks on top of `scripts/drive.mjs` and keep them in `scripts/` with an npm script if they're worth running twice.
+
+- `npm run smoke`: does it run, and do fixed bugs stay fixed (`checks()`), four houses fast. It also fails if the ghost is ever shown somewhere it couldn't have got to since it was last heard or seen.
+- `npm run walk`: every lit-to-dark doorway walked through and back, failing on a jump in brightness the walking doesn't explain.
+- `npm run sightings`: the sighting stage. Any sighting put on by name in the real game, recorded as a contact sheet in `out/sightings/` with a close-up of the figure and a number for how visible it was. For judging how the ghost looks, and whether the light lets it be seen. Options in the file's header.
+- `npm run perf`: what a frame costs, by room and by part of the picture.
+- `scripts/drive.mjs`: the parts. Real keys and mouse (`hold`, `turn`), exact camera paths (`glide`), brightness on screen (`sample`, `record`), screenshots, and `video` in `open` to record a .webm of the run for a person to watch. An agent can't watch video: use sheets of frames.
+
+`out/` is ignored by git.

@@ -46,9 +46,6 @@ const LINTEL_UNDER = 0.2;
 
 /** It's gone if the player comes any nearer. */
 const TOO_NEAR = 1.7;
-/** Seconds its fingers are there before the rest of it, and after. */
-const FINGERS_FIRST = 0.7;
-const FINGERS_LAST = 0.35;
 
 export interface EmergePlan {
   kind: "pane" | "lurk" | "lintel";
@@ -63,7 +60,6 @@ export interface EmergePlan {
   /** Toward its own right. Upside down is half a turn, throughout. */
   lean: [number, number];
   crane: number;
-  grip?: { at: Vector3; across: Vector3 };
   /** Where that leaves the ghost. Null if it's outside the house. */
   stands: Vector3 | null;
   window?: HouseWindow;
@@ -102,8 +98,7 @@ export function planPane(world: World, window: HouseWindow): EmergePlan | null {
       const out = head(from, HEAD_HEIGHT, -REACH);
       if (!isGood(head(from, HEAD_HEIGHT, 0), out)) return null;
       const toward = Math.sign(Vector3.Dot(rightOf(facing), clear)) * -1;
-      const at = middle.add(clear.scale(width / 2 - 0.02)).subtractInPlace(facing.scale(0.1)).addInPlaceFromFloats(0, height - 0.28, 0);
-      return { ...common, way: "side", out, from, to: from, lean: [0, toward * LEAN], crane: toward * CRANE, grip: { at, across: facing } };
+      return { ...common, way: "side", out, from, to: from, lean: [0, toward * LEAN], crane: toward * CRANE };
     },
     () => {
       const along = between(-0.1, width / 2 - 0.25);
@@ -113,8 +108,7 @@ export function planPane(world: World, window: HouseWindow): EmergePlan | null {
       const [from, to] = [root.clone(), root.clone()];
       from.y = sill - WELL_HIDDEN - CROWN;
       to.y = sill + OVER_SILL - CROWN;
-      const at = middle.add(clear.scale(along + (Math.random() < 0.5 ? 0.2 : -0.25))).subtractInPlace(facing.scale(0.13)).addInPlaceFromFloats(0, sill + 0.015, 0);
-      return { ...common, way: "below", out, from, to, lean: [0, 0], crane: between(-0.3, 0.3), grip: { at, across: facing } };
+      return { ...common, way: "below", out, from, to, lean: [0, 0], crane: between(-0.3, 0.3) };
     },
     () => {
       const along = between(-0.1, width / 2 - 0.25);
@@ -136,7 +130,8 @@ export function planPane(world: World, window: HouseWindow): EmergePlan | null {
 
 /**
  * At the top of an open doorway, from the room beyond it: hanging down from over the top, upside down, or round the side of the
- * frame, higher up than anybody's head would be, with its fingers on the frame.
+ * frame, higher up than anybody's head would be. Neither is anything anybody reports; both are kept for being fun to be scared
+ * by. No fingers on the frame (2026-11-29).
  */
 export function planLintel(world: World, opening: Opening): EmergePlan | null {
   const { player } = world;
@@ -166,8 +161,7 @@ export function planLintel(world: World, opening: Opening): EmergePlan | null {
         const out = head(from, HEAD_HEIGHT, -side * REACH);
         if (!isGood(head(from, HEAD_HEIGHT), out)) return null;
         const toward = Math.sign(Vector3.Dot(rightOf(facing), along.scale(-side)));
-        const at = link.point.add(inward.scale(0.04)).addInPlace(along.scale(side * (link.width / 2 - 0.02))).addInPlaceFromFloats(0, height - 0.28, 0);
-        return { ...common, way: "side", out, from, to: from, lean: [0, toward * LEAN], crane: toward * CRANE, grip: { at, across: facing } };
+        return { ...common, way: "side", out, from, to: from, lean: [0, toward * LEAN], crane: toward * CRANE };
       },
     ];
   });
@@ -259,7 +253,6 @@ export class Emerge implements Glimpse {
   private out = 0;
   private age = 0;
   private leaving = false;
-  private gone = 0;
   private pace: { out: number; hold: number; caught: number; back: number };
 
   constructor(
@@ -281,9 +274,6 @@ export class Emerge implements Glimpse {
     }
     // Up there it's quicker, so that it's hard to say it was there at all.
     if (plan.kind === "lintel") Object.assign(this.pace, { out: this.pace.out * LINTEL_QUICKER, hold: this.pace.hold * LINTEL_QUICKER });
-    const { grip } = plan;
-    // What it holds on to is between it and where it's seen.
-    if (grip) figure.holdEdge(grip.at, grip.across, plan.way === "below", plan.from);
     figure.face(plan.facing);
     this.place();
     figure.show({ tail: HEAD_ONLY });
@@ -297,24 +287,19 @@ export class Emerge implements Glimpse {
     const { pace, plan, figure, direct } = this;
     this.age += dt;
     if (looking) this.seenFor += dt;
-    const lead = plan.grip && !direct ? FINGERS_FIRST : 0;
     if (!this.leaving) {
       const isShut = plan.window && !plan.window.curtain.isOpen;
       const near = Vector3.Distance(this.world.player.position, this.head) < TOO_NEAR;
-      this.leaving = this.seenFor > pace.caught || this.age > lead + pace.out + pace.hold || near || isShut === true;
+      this.leaving = this.seenFor > pace.caught || this.age > pace.out + pace.hold || near || isShut === true;
     }
     const was = this.out;
     if (this.leaving) this.out -= dt / pace.back;
     // It doesn't move while it's being looked at, unless that's all there's time for.
-    else if (this.age > lead && (direct || !looking)) this.out += dt / pace.out;
+    else if (direct || !looking) this.out += dt / pace.out;
     this.out = Math.min(1, Math.max(0, this.out));
     // Placed only as it moves, since placing it counts as moving it.
     if (this.out !== was) this.place();
     if (!this.leaving || this.out > 0) return true;
-    // Its fingers let go last.
-    figure.hideBody();
-    this.gone += dt;
-    if (plan.grip && !direct && this.gone < FINGERS_LAST) return true;
     // Seen at the glass, it may leave what it saw them leave there (`Fog`).
     if (plan.kind === "pane" && plan.window && this.seenFor > 0) this.world.fog.imitate(plan.window, this.figure.head);
     figure.hide();

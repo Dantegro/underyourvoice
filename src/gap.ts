@@ -127,12 +127,8 @@ function place(world: World, door: Door, room: Room, ghost: Vector3, isClose: bo
   return null;
 }
 
-/** How far gathered it is before its fingers are on the door. */
-const HOLDS_ONCE = 0.8;
-
 /**
- * Standing in the dark behind a door left ajar, so that the gap frames a strip of it, or right behind the door with its fingers
- * on the edge. It doesn't move, and a long look doesn't end it: not being sure is what it's for. Light on it, or coming near,
+ * Standing in the dark behind a door left ajar, so that the gap frames a strip of it, or right behind the door. It doesn't move, and a long look doesn't end it: not being sure is what it's for. Light on it, or coming near,
  * and it isn't there, and as they come something may answer them: the door easing toward shut, or a board.
  */
 export class Gap implements Glimpse {
@@ -143,8 +139,6 @@ export class Gap implements Glimpse {
   private look = 0;
   private gone = 0;
   private slipped = 0;
-  /** Where its fingers will take hold of the door, once it has gathered. `door` is where it hangs from, which they curl round toward. */
-  private edge: { at: Vector3; across: Vector3; door: Vector3 } | null = null;
   private leaving: "lit" | "slip" | "away" | null = null;
   private readonly stays = between(STAYS);
   private readonly openedTo: number;
@@ -160,17 +154,15 @@ export class Gap implements Glimpse {
     figure.root.position.copyFrom(at);
     const toThem = world.player.position.subtract(at);
     toThem.y = 0;
-    // Before it has noticed them it's only standing in there, turned any way; after, it's turned to the gap.
+    // Before it has noticed them it's only standing in there, turned away or a little aside, never in profile (which read as a
+    // cut-out); after, it's turned to the gap.
     const aware = isClose || world.hold.stage > 0;
-    figure.face(aware ? toThem : turned(toThem, (Math.random() < 0.5 ? 1 : -1) * (0.9 + Math.random() * 1.6)));
+    const away = Math.random() < 0.6 ? Math.PI + (Math.random() - 0.5) * 0.7 : (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.35);
+    figure.face(aware ? toThem : turned(toThem, away));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.4 + Math.random()));
     figure.stature = 0.97 + Math.random() * 0.12;
     figure.show({ murk: !isClose, firm: isClose ? CLOSE_FIRM : DEEP_FIRM, still: true });
     figure.eyesOpen = aware && world.hold.stage >= 2 && Math.random() < GLINTS ? GLINT : 0;
-    const edge = new Vector3(door.spec.x + Math.sin(door.angle), 1.2 + Math.random() * 0.25, door.spec.z + Math.cos(door.angle));
-    // Round the edge of the door, if it swung open its way, so the edge is on its side.
-    // Only once it's gathered: fingers there before the rest of it would be what arrived.
-    if (isClose && Vector3.Dot(edge.subtract(door.center), at.subtract(door.center)) > 0) this.edge = { at: edge, across: toThem.normalize(), door: new Vector3(door.spec.x, edge.y, door.spec.z) };
     figure.fade(0);
   }
 
@@ -203,7 +195,6 @@ export class Gap implements Glimpse {
       if (this.leaving === "slip") this.answer();
     }
 
-    if (this.leaving) figure.letGo();
     if (this.leaving === "slip") {
       // Out of the line of the gap, the way that's hidden, as the dark shifts.
       this.slipped = Math.min(1, this.slipped + dt / SLIPS);
@@ -220,10 +211,6 @@ export class Gap implements Glimpse {
     }
     const there = Math.min(1, this.age / COMES);
     figure.fade(there * there);
-    if (this.edge && there > HOLDS_ONCE) {
-      figure.holdEdge(this.edge.at, this.edge.across, false, this.edge.door);
-      this.edge = null;
-    }
     return true;
   }
 

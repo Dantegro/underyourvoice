@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3, Vector4 } from "./babylon";
+import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
 import { bowedForward, bowedHeight, CRANE_REACH, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
@@ -34,26 +34,27 @@ const STEP = 0.7;
 const SWINGS = 0.22;
 const FULL_STRIDE = 0.7;
 const MOVED = 6;
+/**
+ * Its shape, deeper front to back than a person's (2026-11-29): from the side at a person's depth it was a stalk, and goofy.
+ * Walking it fills out a little, and going fast (a dash, a rush down the hall) it's broader and deeper still, its legs hardly
+ * going and lost toward the floor: something gliding, with somebody's outline. How fast is fast, in metres a second.
+ */
+const DEPTH = 1.22;
+/**
+ * How much light its body gives back, in linear light, and the smoky edge it has where nothing lights it (2026-11-29). A dim grey
+ * body (0.0025) made it visible in the dark but a grey man, not a shadow: it's near black again, and is seen against what's lit
+ * behind it, which is where it now chooses to be (`backdrop.ts`). In the dark all there is of it is that edge and its eyes.
+ * Changed live as `figure.presence` and `figure.rim` in the dev console.
+ */
+export const PRESENCE = 0.0005;
+export const RIM = 0.0045;
+const WALKING_BROADER = [0.06, 0.14];
+const GLIDING_BROADER = [0.22, 0.45];
+const GLIDES = [1.6, 4];
 /** Times a second it's moved, walking: fewer than everything else is. */
 const HELD = 1 / 10;
 /** How much there is of the murk around it. */
 const MURK = 0.4;
-/**
- * Its fingers round an edge, from the little one up, each from behind the edge to its tip on the near side: where along the
- * edge it is, how long it is, and how thick at the knuckle, in metres. Uneven, a little long, and not quite in a row.
- */
-const FINGERS = [
-  [0, 0.112, 0.0085],
-  [0.021, 0.142, 0.0098],
-  [0.047, 0.158, 0.0102],
-  [0.07, 0.149, 0.0096],
-];
-/** How far each twelfth of a finger turns it round the edge, from the knuckle out, in radians, and where along it the joints are. */
-const CURLS = [0.01, 0.17, 0.22];
-const JOINTS = [0.48, 0.78];
-/** Lumpy as the rest of it, they'd be twice as thick. */
-const FINGERS_LUMPY = 0.25;
-
 /** How much of it shows, in metres up its body: nothing below the first, all of it above the second. */
 export type Tail = [number, number];
 /** Thins out toward the floor, where its feet would be. */
@@ -71,9 +72,6 @@ export class Figure {
   private readonly form: ShadowForm;
   /** Murk around it, so that even a good look doesn't settle anything. */
   private murk: Mesh;
-  /** Fingers around the edge of a doorway, for peeking. Made of what the rest of it is, and faded with it. */
-  private grip: TransformNode;
-  private fingers: ShaderMaterial;
   private bend = { crane: 0, turn: 0, bow: 0 };
   /** 1 when it's being looked straight at, and has been for a moment. */
   private gaze = 0;
@@ -96,6 +94,11 @@ export class Figure {
   private readonly toHead = new Vector3();
   private walked = 0;
   private stride = 0;
+  /** How fast it's going, as a share of gliding outright, and how broad it is otherwise. */
+  private glide = 0;
+  presence = PRESENCE;
+  rim = RIM;
+  private size = 1;
   private nextStep = 0;
   /** Testing: a cartoon of itself. */
   private goofy = false;
@@ -117,6 +120,10 @@ export class Figure {
       effect.setFloat("time", clock.time);
       effect.setFloat("gaze", this.gaze);
       effect.setFloat("firm", this.firm);
+      effect.setFloat("drift", this.stride);
+      effect.setFloat("glide", this.glide);
+      effect.setFloat("presence", this.presence);
+      effect.setFloat("rim", this.rim);
       effect.setFloat("alive", this.isStill ? 0 : 1);
       effect.setFloat("lit", this.light);
       effect.setFloat("grain", Math.max(FINEST, scene.getEngine().getRenderHeight() / PIXELS));
@@ -163,42 +170,7 @@ export class Figure {
     );
     this.murk.material = murkMat;
 
-    // The same shader as the rest of it, all of it showing, with no face or shine, and less lumpy for being thin.
-    const fingers = (this.fingers = mat.clone("figure-fingers"));
-    fingers.setVector2("tail", new Vector2(...ALL));
-    fingers.setVector4("features", new Vector4(10, 0, 0.001, 0));
-    fingers.setColor3("shine", Color3.Black());
-    fingers.setFloat("lumpy", FINGERS_LUMPY);
-    fingers.onBindObservable.add(() => bind(fingers));
-    this.grip = new TransformNode("figure-grip", scene);
-    // Across the edge along x, from behind it, then round it toward +z and flat to the face of it. One above another in y,
-    // spread a little.
-    const each = FINGERS.map(([up, length, thick], n) => {
-      const path: Vector3[] = [];
-      const widths: number[] = [];
-      let [x, z, angle] = [-length * 0.55, -0.012, 0];
-      const step = length / 12;
-      for (let i = 0; i <= 12; i++) {
-        const along = i / 12;
-        path.push(new Vector3(x, up + (n - 1.5) * 0.05 * along * length - 0.04 * along * along * length, z));
-        // Thickest at the knuckles, thinner between them, and blunt at the tip.
-        const knuckle = Math.max(...JOINTS.map((at) => Math.exp(-(((along - at) / 0.05) ** 2))));
-        const tip = along > 0.92 ? 0.55 + 0.45 * Math.cos(((along - 0.92) / 0.08) * 1.2) : 1;
-        widths.push(thick * (1 - 0.35 * along) * (0.88 + 0.16 * knuckle) * tip);
-        // Past each joint it turns further round, as a hand hanging on does.
-        const joint = along < JOINTS[0] ? 0 : along < JOINTS[1] ? 1 : 2;
-        angle += CURLS[joint] * (0.8 + 0.08 * n);
-        x += Math.cos(angle) * step;
-        z += Math.sin(angle) * step;
-      }
-      return MeshBuilder.CreateTube("figure-finger", { path, radiusFunction: (i) => widths[i] / 2, tessellation: 7, cap: Mesh.CAP_ALL }, scene);
-    });
-    const hand = Mesh.MergeMeshes(each, true)!;
-    hand.name = "figure-fingers";
-    hand.parent = this.grip;
-    hand.material = fingers;
-    hand.isPickable = false;
-    this.meshes.push(hand, this.murk);
+    this.meshes.push(this.murk);
     this.hide();
   }
 
@@ -244,30 +216,23 @@ export class Figure {
     this.form.light({ open: this.open, isRed: this.isRed, lit: this.light });
   }
 
-  /** Its body, leaving its fingers where they are. */
-  hideBody() {
-    this.root.setEnabled(false);
-  }
-
   hide() {
     this.root.setEnabled(false);
-    this.grip.setEnabled(false);
     this.askance = (Math.random() < 0.5 ? 1 : -1) * roll(ASKANCE);
     this.hangs = roll(HANGS);
     this.pose();
     this.reach(0, 0);
     this.stature = 1;
+    // It comes back standing still, and its build with it.
+    this.stride = this.walked = this.nextStep = this.glide = 0;
     this.girth = 1;
     this.redEyes = false;
-    // It comes back standing still.
-    this.stride = this.walked = this.nextStep = 0;
     for (const leg of this.form.legs) leg.rotation.x = 0;
   }
 
-  /** 1 is as solid as it gets. Its fingers too, wherever they are. */
+  /** 1 is as solid as it gets. */
   fade(level: number) {
     this.form.mat.setFloat("fade", level);
-    this.fingers.setFloat("fade", level);
     this.murk.visibility = level * MURK;
     this.form.fadeGetup(level);
   }
@@ -276,7 +241,6 @@ export class Figure {
   set isGoofy(on: boolean) {
     this.goofy = on;
     this.form.setGoofy(on);
-    this.fingers.setFloat("goofy", on ? 1 : 0);
   }
 
   /** How tall it is. 1 is about as tall as a person. */
@@ -290,7 +254,16 @@ export class Figure {
 
   /** How broad and deep it is. 1 is ordinary. */
   set girth(size: number) {
-    this.root.scaling.x = this.root.scaling.z = size;
+    this.size = size;
+    this.applyShape();
+  }
+
+  /** Its build, filled out by how it's moving. Set only when that changes, since setting it counts as moving it. */
+  private applyShape() {
+    const { scaling } = this.root;
+    const x = this.size * (1 + WALKING_BROADER[0] * this.stride + GLIDING_BROADER[0] * this.glide);
+    const z = this.size * DEPTH * (1 + WALKING_BROADER[1] * this.stride + GLIDING_BROADER[1] * this.glide);
+    if (Math.abs(scaling.x - x) > 1e-3 || Math.abs(scaling.z - z) > 1e-3) scaling.set(x, scaling.y, z);
   }
 
   /** How far each arm is held out in front of it, in radians. */
@@ -340,24 +313,6 @@ export class Figure {
     return ref.set(p.x + Math.cos(r.y) * right + Math.sin(r.y) * forward, p.y + up, p.z - Math.sin(r.y) * right + Math.cos(r.y) * forward);
   }
 
-  /** Its fingers come away from whatever they were holding. */
-  letGo() {
-    if (this.grip.isEnabled(false)) this.grip.setEnabled(false);
-  }
-
-  /**
-   * Puts its fingers around an edge, pointing along `across`. A sill or a lintel is `level`. `solid` is anywhere in what it
-   * holds on to, which they curl round onto the face of: by itself, where it stands, behind what it holds.
-   */
-  holdEdge(at: Vector3, across: Vector3, level = false, solid: Vector3 = this.root.position) {
-    this.grip.position.copyFrom(at);
-    this.grip.rotation.set(level ? Math.PI / 2 : 0, Math.atan2(-across.z, across.x), 0);
-    // Their curl is toward +z, which is down for a sill and to the side for an upright edge. Mirrored if that's the open side.
-    const toward = level ? at.y - solid.y : (solid.z - at.z) * across.x - (solid.x - at.x) * across.z;
-    this.grip.scaling.z = toward < 0 ? -1 : 1;
-    this.grip.setEnabled(true);
-  }
-
   /** It comes apart when it's looked straight at, and gathers again when it isn't. */
   private updateGaze(dt: number) {
     const camera = this.scene.activeCamera;
@@ -380,9 +335,13 @@ export class Figure {
     if (!isMoved) this.walked += went;
     const speed = isMoved ? 0 : went / Math.max(0.001, dt);
     this.stride += (Math.min(1, speed / FULL_STRIDE) - this.stride) * (1 - Math.exp(-dt * 7));
+    const fast = Math.min(1, Math.max(0, (speed - GLIDES[0]) / (GLIDES[1] - GLIDES[0])));
+    this.glide += (fast - this.glide) * (1 - Math.exp(-dt * (fast > this.glide ? 10 : 4)));
+    this.applyShape();
     if (this.clock.time < this.nextStep) return;
     this.nextStep = this.clock.time + HELD;
-    const swing = this.stride < 0.02 ? 0 : SWINGS * this.stride * Math.sin((this.walked / STEP) * Math.PI);
+    // Gliding, its legs hardly go.
+    const swing = this.stride < 0.02 ? 0 : SWINGS * this.stride * (1 - 0.8 * this.glide) * Math.sin((this.walked / STEP) * Math.PI);
     this.form.legs.forEach((leg, i) => {
       const to = i ? -swing : swing;
       if (leg.rotation.x !== to) leg.rotation.x = to;

@@ -28,6 +28,8 @@ interface Pose {
   stands?: number;
   /** It sits in the thing, which stays where it is. */
   sits?: boolean;
+  /** How broad it is, against the usual. */
+  girth?: number;
   /** How long it stays, against the usual. */
   stay?: number;
   /** And the most it stays altogether, on top of that. */
@@ -36,7 +38,9 @@ interface Pose {
 
 const POSES: Record<Likeness["kind"], Pose> = {
   coat: { above: 0.1, crane: 0.42, turns: 0.55, fixed: true, pale: false, reaches: true, stay: 0.75, lasts: 0.85 },
-  gown: { above: 0.2, crane: 0.75, bow: 0.9, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86 },
+  // Slighter than the rest (2026-11-29): smaller to fit above the washers, at full breadth it was a heavy-set thing in a nightgown.
+  // Its head hangs less far forward than it did (0.9), which from the side was a headless hook.
+  gown: { above: 0.2, crane: 0.75, bow: 0.6, turns: 0.5, fixed: false, pale: true, reaches: true, stands: 0.86, girth: 0.84 },
   covered: { above: 0.02, crane: 0.25, turns: 0.5, fixed: false, pale: true, reaches: false },
   chair: { above: 0.66, crane: 0.4, turns: 0.5, fixed: true, pale: true, reaches: false, sits: true },
   form: { above: 0.2, crane: 0.35, turns: 0.6, fixed: true, pale: false, reaches: true },
@@ -55,6 +59,18 @@ const DIRECT = 0.94;
 const ASIDE = 0.94;
 /** A lamp dimmer than this shows nothing. */
 const DARK = 0.05;
+
+/**
+ * Their nerves making somebody of it (2026-11-29): how near it can be, how far off the middle of the view (cosine), how much of
+ * somebody there is over it at most, how long that takes to come, how quick it's gone once looked at, and how long it lasts.
+ */
+const SEEMS_NEAREST = 2.2;
+const SEEMS_ASIDE = 0.9;
+// 0.28 to 0.45 changed nothing on screen over a dark coat (the stage, 2026-11-29).
+const SEEMS = [0.5, 0.7];
+const SEEMS_COMES = 0.7;
+const SEEMS_GOES = 0.18;
+const SEEMS_FOR = [1.4, 2.6];
 
 /** Seconds of being stared at in the dark before it's gone, and of being seen with light on it. */
 const STARED_AT = 4.2;
@@ -193,6 +209,21 @@ export class Guises {
     return options.sort((a, b) => b.worth * b.order - a.worth * a.order)[0] ?? null;
   }
 
+  /**
+   * Something near them in the dark, off to the side of where they're looking, for their nerves to make somebody of (`Seeming`).
+   * The ghost has nothing to do with it.
+   */
+  seeming(): Thing | null {
+    const { player } = this.world;
+    if (!this.world.isIndoors(player.position)) return null;
+    const options = this.things.filter((t) => {
+      const distance = Math.hypot(t.at.x - player.position.x, t.at.z - player.position.z);
+      if (distance < SEEMS_NEAREST || distance > FURTHEST || this.world.child?.isUnder(t) || !isUnlit(this.world, t.room) || player.isLighting(t.front)) return false;
+      return player.canSee(t.front) && !player.isFacing(t.front, SEEMS_ASIDE);
+    });
+    return options[Math.floor(Math.random() * options.length)] ?? null;
+  }
+
   private worth({ front, at, pose }: Thing, isNear: boolean) {
     const { player } = this.world;
     const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
@@ -261,6 +292,7 @@ export class Guise implements Glimpse {
     this.home = pose.fixed ? Math.atan2(thing.facing.x, thing.facing.z) : this.towardPlayer;
     figure.root.position.set(at.x, lift, at.z);
     figure.stature = thing.stature;
+    figure.girth = thing.pose.girth ?? 1;
     this.turned = this.stares ? this.turnWithin(STARES_ROUND) : 0;
     if (this.stares) this.eyes = 1;
     const floor = Math.max(0, -lift);
@@ -372,5 +404,61 @@ export class Guise implements Glimpse {
     const bent = 1 - STRAIGHTENS * eased;
     figure.pose(0, bows ? 0 : side * crane * bent, turned + this.turnWithin(turns) * eased, bows ? bow * bent : 0);
     figure.reach(side > 0 ? REACH * reach : 0, side > 0 ? 0 : REACH * reach);
+  }
+}
+
+/**
+ * Their nerves: for a moment, in the corner of the eye, the coat or the sheet has somebody in it. Faint, over the thing, which stays
+ * where it is, and gone the moment it's looked at properly. Not the ghost, and not written down.
+ */
+export class Seeming implements Glimpse {
+  readonly kind = "seeming";
+  readonly isMistaken = true;
+  readonly room: Room;
+  seenFor = 0;
+  private age = 0;
+  private looked = 0;
+  private reached = 0;
+  private readonly most = between(SEEMS);
+  private readonly lasts = between(SEEMS_FOR);
+
+  constructor(
+    world: World,
+    private figure: Figure,
+    readonly thing: Thing,
+  ) {
+    const { at, lift, pose, facing } = thing;
+    this.room = thing.room;
+    figure.root.position.set(at.x, lift, at.z);
+    figure.stature = thing.stature;
+    figure.girth = thing.pose.girth ?? 1;
+    const p = world.player.position;
+    figure.root.rotation.y = pose.fixed ? Math.atan2(facing.x, facing.z) : Math.atan2(p.x - at.x, p.z - at.z);
+    figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * pose.crane * 0.7);
+    const floor = Math.max(0, -lift);
+    figure.show({ tail: [floor, floor + THINS], firm: 0, still: true });
+    figure.eyesOpen = 0;
+    figure.fade(0);
+  }
+
+  get head() {
+    return this.thing.front;
+  }
+
+  update(dt: number, looking: boolean) {
+    this.age += dt;
+    // Looked at, it goes from however far it had come, never up first.
+    if (looking && this.looked === 0) this.reached = Math.min(1, this.age / SEEMS_COMES);
+    if (looking) {
+      this.seenFor += dt;
+      this.looked += dt;
+    }
+    const there = this.looked > 0 ? this.reached * Math.max(0, 1 - this.looked / SEEMS_GOES) : Math.min(1, this.age / SEEMS_COMES);
+    this.figure.fade(this.most * there * there);
+    if ((this.looked > 0 && there <= 0) || this.age > this.lasts) {
+      this.figure.hide();
+      return false;
+    }
+    return true;
   }
 }

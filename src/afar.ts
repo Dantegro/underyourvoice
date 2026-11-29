@@ -16,12 +16,9 @@ const SPACE = 0.3;
 const TRIES = 16;
 /** Cosine of looking straight at it. */
 const DIRECT = 0.965;
-/** Cosine of where the flashlight still shows something, off the middle of the beam. */
-const SPILL = 0.8;
-/** How good a moment it is: in view already, off to the side, or not yet, and the share of that left with no light on it. */
+/** How good a moment it is: in view already, off to the side, or not yet. */
 const IN_CORNER = 1;
 const UNSEEN = 0.5;
-const UNLIT = 0.4;
 /** How much it would rather be at the far side of its room from them than at the near side, by the door they'd see it through. */
 const FAR_SIDE = 3.5;
 /**
@@ -41,9 +38,12 @@ const RETURNS = 2;
  * hung and its eyes shut: the shape of somebody standing toward them, and not looking.
  */
 const UNAWARE = [1, 0.4, 0.3, 0.15];
-/** Of those, how often it's turned toward them with its head hung, and how often side-on. The rest have their backs to them. */
-const HEAD_HUNG = 0.6;
-const SIDE_ON = 0.25;
+/**
+ * Of those, how often it's turned toward them with its head hung, and how often three-quarters away. The rest have their backs
+ * to them. Square side-on, a quarter of them, was the goofiest it looked (2026-11-29): a profile reads as a cut-out.
+ */
+const HEAD_HUNG = 0.62;
+const SIDE_ON = 0.13;
 /** From the second stage, how often an unaware one is caught as its head comes up or round to them, how fast, and how long it holds that. */
 const TURNS = 0.3;
 const TURNING = 0.45;
@@ -98,7 +98,7 @@ function aheadOf(world: World) {
  * Somewhere near the ghost, in another room and far off, that the player has a clear line to, so every door between is open.
  * Running, somewhere they'll have a clear line to in a moment, the way they're going.
  */
-export function planAfar(world: World, from: Room, ghost: Vector3, haunt: Vector3 | null = null): AfarPlan | null {
+export function planAfar(world: World, from: Room, ghost: Vector3, haunt: Vector3 | null = null, backlit: (head: Vector3) => number = () => 0): AfarPlan | null {
   const { house, player, rooms } = world;
   if (!world.isIndoors(player.position)) return null;
   const ahead = aheadOf(world);
@@ -122,9 +122,9 @@ export function planAfar(world: World, from: Room, ghost: Vector3, haunt: Vector
     })
     .map(({ room, at }) => {
       const head = up(at, HEAD_HEIGHT);
-      const isLit = room.lit || (player.flashlight.intensity > 0 && player.isFacing(head, SPILL));
-      const worth = (ahead ? AHEAD : player.canSee(head) ? IN_CORNER : UNSEEN) * (isLit ? 1 : UNLIT);
-      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, eye) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random() + (at === haunt ? RETURNS : 0)) };
+      // How lit it is behind it is weighed by the ghost (`standsOut`), from what really lights there, not whether the room's lamp is on.
+      const worth = ahead ? AHEAD : player.canSee(head) ? IN_CORNER : UNSEEN;
+      return { room, at, worth, order: worth * (FAR_SIDE * farSide(room, at, eye) + 0.4 * (distanceTo(at) / FURTHEST) + Math.random() + (at === haunt ? RETURNS : 0) + backlit(head)) };
     });
   return options.sort((a, b) => b.order - a.order)[0] ?? null;
 }
@@ -169,9 +169,9 @@ export class Afar implements Glimpse {
     figure.root.position.copyFrom(plan.at);
     const crooked = (this.crooked = (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.5 + 1.5 * Math.random()));
     if (this.unaware) {
-      // Toward them with its head hung and its eyes shut, side-on, or its back to them.
+      // Toward them with its head hung and its eyes shut, three-quarters away, or its back to them.
       const way = Math.random();
-      const turn = way < HEAD_HUNG ? (Math.random() - 0.5) * 0.3 : way < HEAD_HUNG + SIDE_ON ? (Math.random() < 0.5 ? 1 : -1) * (1.1 + Math.random() * 0.7) : Math.PI + (Math.random() - 0.5);
+      const turn = way < HEAD_HUNG ? (Math.random() - 0.5) * 0.3 : way < HEAD_HUNG + SIDE_ON ? (Math.random() < 0.5 ? 1 : -1) * (0.55 + Math.random() * 0.35) : Math.PI + (Math.random() - 0.5) * 0.7;
       this.down = way < HEAD_HUNG ? HEAD_DOWN : 0;
       figure.face(turned(this.toThem(), turn));
       figure.pose(0, crooked, 0, this.down);

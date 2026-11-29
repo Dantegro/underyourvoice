@@ -467,6 +467,11 @@ export class Weather {
     this.update(0.001);
   }
 
+  /** The moon's light now, as a share of a clear night's, with lightning on top: what comes in at the windows. */
+  get moonlight() {
+    return this.moon.intensity / MOONLIGHT;
+  }
+
   /** How much it covers other sounds where the player is. */
   get din() {
     const indoors = this.world.isIndoors(this.world.player.position);

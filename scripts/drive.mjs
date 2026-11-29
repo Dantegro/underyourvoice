@@ -28,11 +28,12 @@ import { chromium } from "playwright-core";
  * `calm` (the default) turns on the dev server's "No attacks", so the ghost doesn't take them in the middle of a check. It
  * still acts otherwise: doors, lamps, sounds. A check of how something looks may catch it.
  */
-export async function open({ port = 5173, query = "", caseNumber = 12345, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true } = {}) {
+export async function open({ port = 5173, query = "", caseNumber = 12345, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, video = null } = {}) {
   const args = ["--mute-audio"];
   if (gpu === "high") args.push("--force_high_performance_gpu");
   const browser = await chromium.launch({ headless, args });
-  const page = await browser.newPage({ viewport: { width, height } });
+  // `video`: a folder to record the whole run into, as .webm, for a person to watch.
+  const page = await browser.newPage({ viewport: { width, height }, ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}) });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

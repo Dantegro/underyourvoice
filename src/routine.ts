@@ -27,7 +27,8 @@ const WALK = [1.6, 3.5];
 /** Metres per second: quicker than anybody walks about their own house, as if it had somewhere to be, and at full speed from the first step to the last. */
 const SPEED = 1.6;
 /** How far its head hangs, walking, at a window and at a wall. */
-const BOWED = { walking: 0.3, window: 0.08, wall: 0.5 };
+// Less than it was (0.3 and 0.5, 2026-11-29): seen from the side, a head hung that far forward made a hook of it, and goofy.
+const BOWED = { walking: 0.18, window: 0.08, wall: 0.35 };
 const FIRM = 0.75;
 /** Seconds to come and go, and to go once they're nearly on it. */
 const FADES = 0.35;

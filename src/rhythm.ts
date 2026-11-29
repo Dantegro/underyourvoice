@@ -40,12 +40,15 @@ const EARLY = 0.5;
 /** Done unseen, for somebody to come across. */
 const UNSEEN = new Set<ActionName>(["alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
-const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near"]);
+const ANY_TIME = new Set<ActionName>(["call", "sign off", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near", "follow"]);
 
-/** How much less it's drawn to a way of showing itself for each time this visit, and more to one they've never had. */
+/**
+ * How much less it's drawn to a way of showing itself for each time this visit: little for the few it keeps to, which are meant to
+ * come back, and more for the rest. What they've never had is leant to in choosing those few (`chooseFavourites`), not here.
+ */
 const WORN = 0.75;
-const NEW = 1.3;
-const SHOWN = "shown";
+const WORN_FAVOURED = 0.2;
+export const SHOWN_EVER = "shown";
 
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
 const SEARCH_DUE = [[0, 0], [70, 150], [60, 160], [50, 120]];
@@ -84,7 +87,7 @@ export class Rhythm {
   /** A search was on last frame. */
   private wasSearching = false;
   private readonly times = new Map<ActionName, number>();
-  private readonly everShown = new Set(recall<ActionName[]>(SHOWN, []));
+  private readonly everShown = new Set(recall<ActionName[]>(SHOWN_EVER, []));
 
   constructor(
     private world: World,
@@ -225,7 +228,7 @@ export class Rhythm {
     this.times.set(name, (this.times.get(name) ?? 0) + 1);
     if (!visible || this.everShown.has(name)) return;
     this.everShown.add(name);
-    remember(SHOWN, [...this.everShown]);
+    remember(SHOWN_EVER, [...this.everShown]);
   }
 
   /** How ready it is to, next to how it would be otherwise. */
@@ -239,7 +242,7 @@ export class Rhythm {
     // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.
     if (name === "search") return 0;
     if (visible) {
-      const fresh = (this.everShown.has(name) ? 1 : NEW) / (1 + WORN * times);
+      const fresh = 1 / (1 + (this.ghost.favours(name) ? WORN_FAVOURED : WORN) * times);
       // From the yard it's somebody in the house they haven't been in yet.
       if (isOutside) return fresh;
       // Nothing, until they've had enough to wonder about.

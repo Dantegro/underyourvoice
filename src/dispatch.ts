@@ -232,6 +232,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   snap: "that camera",
   taunt: "it saying you did it",
   near: "it keeping just out of sight",
+  follow: "it coming in after you",
   contrary: "it undoing what you do",
   unsettle: "things at your back",
   residual: "those sounds that come back the same",
@@ -292,6 +293,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   ],
   taunt: ["Did what? ...Don't argue with it. You weren't here. I can say so.", "It wants somebody to pin it on. It doesn't get to pick you.", "Don't answer it. Whatever it says you did, it's the one saying it."],
   near: ["It hadn't gone, then. Don't go round after it.", "Let it keep its distance. Keep yours.", "Where you saw it? ...Stop going to where you saw it."],
+  follow: ["It opened your door? ...Then don't stand where it can see you from it.", "If it came in, it's in there with you. Go out the other way.", "Shut it again. It wants to see whether you will."],
   contrary: ["Undone behind you? ...Then it's keeping up with you. Do less, for a bit.", "It's answering whatever you do. Don't give it so much to answer.", "Leave things how they are for a while. See what it does with nothing."],
   unsettle: ["Behind you? ...Don't stand with your back to a wall in there.", "It doesn't want you settled. Keep moving.", "Pick somewhere else to stand. Then somewhere else again."],
   residual: [
@@ -536,6 +538,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   pocket: ["Things go missing in that house, and turn up all together. In the one room.", "Somebody lost their keys in there. Found them a week later, in a room they never went in."],
   taunt: ["A caller said it whispered that she'd done it. Done what, she asked. It laughed.", "Somebody wrote: don't let it tell you what you did."],
   near: ["A caller saw it at the end of the hall and went to look. It said they shouldn't have.", "It says when you've seen it, it hasn't gone. It's gone round the corner."],
+  follow: ["A caller heard it open the door to the room she was in. She says it came in. Some nights it didn't.", "It says here: when it opens your door, don't wait to see if it comes through."],
   echo: ["One caller said they were never the last one walking.", "Somebody used to stop dead in the hall and count. Every night, it says."],
   "sign off": ["Somebody's marked one of these visits closed. Then somebody's crossed it out.", "Two people signed out of there the same night. One went in."],
   undo: ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
@@ -585,7 +588,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "contrary" | "pocket" | "taunt" | Signature>;
+type Warning = Exclude<ActionName, "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {

@@ -156,6 +156,8 @@ export class GameAudio {
   private isWarming = false;
   /** Where everything that's made just now goes, in place of where it is. */
   private speaker: AudioNode | null = null;
+  /** What's being made now is only their nerves (`unrecorded`), and no tape takes it down. */
+  private isUnrecorded = false;
   private stream: AudioBuffer;
   private bank = new Map<string, { buffers: AudioBuffer[]; last: number }>();
   private ear = new Vector3();
@@ -353,14 +355,24 @@ export class GameAudio {
     }
   }
 
+  /** Makes something at a place that no tape takes down: what only their nerves hear (`mishear` in `ghost.ts`). */
+  unrecorded(make: () => void) {
+    this.isUnrecorded = true;
+    try {
+      make();
+    } finally {
+      this.isUnrecorded = false;
+    }
+  }
+
   /** Tells of everything made at a place, with how to make it again. */
   listen(heard: (name: Taped, at: Vector3, again: () => void) => void) {
     const made = this as unknown as Record<string, (at: Vector3, ...rest: unknown[]) => unknown>;
     for (const name of TAPED) {
       const make = made[name].bind(this);
       made[name] = (at, ...rest) => {
-        // What's being played back isn't taken down again.
-        if (!this.speaker) {
+        // What's being played back isn't taken down again, nor what only their nerves hear.
+        if (!this.speaker && !this.isUnrecorded) {
           // It says the same thing however often it's played.
           if (name === "whisper") rest[0] ??= this.whispered();
           const where = at.clone();
