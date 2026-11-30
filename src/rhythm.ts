@@ -1,6 +1,7 @@
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { canSearchAgain, type Action, type ActionName } from "./ghostActions";
+import { Omen } from "./omen";
 import { recall, remember } from "./storage";
 import type { World } from "./world";
 
@@ -71,6 +72,9 @@ export const SHOWN_EVER = "shown";
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
 const SEARCH_DUE = [[0, 0], [70, 150], [60, 160], [50, 120]];
 const HUSH = [7, 14];
+/** How often the silence is short, and how short. */
+const SHORT_HUSH = 0.12;
+const SHORT = [3, 4.5];
 /**
  * Seconds past the silence it's let wait for the chance before that's given up, and how worked up it is by then. Waiting 45 s
  * made a minute of nothing whenever it was too near them to start, or dispatch was talking.
@@ -81,6 +85,14 @@ const READY = 0.45;
 const TRIES_AGAIN = [25, 45];
 /** Seconds between asking whether it can search. */
 const ASKS_EVERY = 0.25;
+/**
+ * How often what's over is followed by the same silence and signs as before a search, with nothing after it, how long that is,
+ * and seconds into the lull it comes. Only once they've had a search, ever: before that a silence is nothing to them.
+ */
+const FALSE_HUSH = 0.14;
+const FALSE_LASTS = [6, 12];
+const FALSE_AFTER = [4, 20];
+const SEARCHED = "searched";
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
@@ -101,7 +113,11 @@ export class Rhythm {
   /** They've brought the next on themselves. */
   isDemanded = false;
   /** The silence before that, and when it's given up on. */
-  private hush: { until: number; end: number; from: Room } | null = null;
+  private hush: { until: number; end: number; from: Room; idle?: boolean } | null = null;
+  /** When a silence that comes to nothing is due. */
+  private falseHushAt = Infinity;
+  /** The signs before it. */
+  readonly omen: Omen;
   /** A search was on last frame. */
   private wasSearching = false;
   /** When its opening silence ends, once they're in. */
@@ -115,7 +131,9 @@ export class Rhythm {
   constructor(
     private world: World,
     private ghost: Ghost,
-  ) {}
+  ) {
+    this.omen = new Omen(world, ghost);
+  }
 
   get isLull() {
     return this.phase === "lull";
@@ -179,6 +197,8 @@ export class Rhythm {
     // What builds may be going somewhere: a thread of it, from the lull it comes out of until the next.
     if (phase === "lull") this.ghost.threads.end();
     else if (wasLull) this.ghost.threads.begin();
+    // Out of what was building, now and then a silence like the one before it looks for them.
+    if (phase === "lull" && !wasLull && this.world.hold.stage > 0 && recall<string[]>(SEARCHED, []).length > 0 && Math.random() < FALSE_HUSH) this.falseHushAt = this.world.clock.time + between(FALSE_AFTER);
   }
 
   private length(phase: Phase) {
@@ -196,10 +216,15 @@ export class Rhythm {
       this.wasSearching = true;
       // Whatever comes of it, it's quiet afterwards. It's also what was due.
       this.hush = null;
+      this.falseHushAt = Infinity;
+      this.omen.handOver();
+      remember(SEARCHED, ["true"]);
       this.isDemanded = false;
       // Once there's no stage left to bring one, a long visit's extra one is asked for later.
       this.searchAt = this.stage === 3 ? now + between(SEARCH_DUE[3]) : Infinity;
       this.begin("lull");
+      // begin may have set one, and this search has just made it possible.
+      this.falseHushAt = Infinity;
       return;
     }
     if (this.wasSearching) {
@@ -211,10 +236,12 @@ export class Rhythm {
     }
     if (!world.isIndoors(world.player.position) || world.lost.isOn || world.reading.isOn || world.claim.isOpen) {
       // Put off until it's the time for it.
-      if (this.hush) this.searchAt = now;
+      if (this.hush && !this.hush.idle) this.searchAt = now;
+      if (this.hush) this.omen.end();
       this.hush = null;
       return;
     }
+    if (!this.hush && now >= this.falseHushAt) this.falseHush(now);
     if (!this.hush) {
       if (now < this.searchAt || ghost.isShowing) return;
       if (!canSearchAgain(world) && !this.isDemanded) {
@@ -230,14 +257,23 @@ export class Rhythm {
       const { walkie, notebook } = world;
       if (walkie.isBusy || walkie.isTaping || notebook.isWriting || ghost.lure || ghost.hand) return;
       this.searchAt = Infinity;
-      const until = now + between(HUSH);
+      // Mostly long enough to do something in, and now and then hardly any warning at all.
+      const until = now + (Math.random() < SHORT_HUSH ? between(SHORT) : between(HUSH));
       this.hush = { until, end: until + GIVES_UP, from: world.player.room };
+      this.omen.begin(until - now, false);
       return;
     }
     if (now < this.hush.until) return;
+    if (this.hush.idle) {
+      // It listened, and let it be.
+      this.hush = null;
+      this.omen.end();
+      return;
+    }
     if (now > this.hush.end) {
       // It never looked, so it's still due, and soon: what was asked for still is.
       this.hush = null;
+      this.omen.end();
       this.searchAt = now + between(TRIES_AGAIN);
       return;
     }
@@ -245,6 +281,16 @@ export class Rhythm {
     if (now < this.nextAsk) return;
     this.nextAsk = now + ASKS_EVERY;
     ghost.tryTo("search");
+  }
+
+  /** The same silence and signs, for nothing. Not while something else is going on, or it would be held. */
+  private falseHush(now: number) {
+    const { ghost, world } = this;
+    this.falseHushAt = Infinity;
+    if (ghost.search || ghost.isShowing || ghost.lure || ghost.hand || world.walkie.isBusy || world.notebook.isWriting) return;
+    const until = now + between(FALSE_LASTS);
+    this.hush = { until, end: until, from: world.player.room, idle: true };
+    this.omen.begin(until - now, true);
   }
 
   /** How much likelier it is to go near them just now. */

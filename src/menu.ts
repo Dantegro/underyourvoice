@@ -8,7 +8,7 @@ import { imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings } from "./vary";
 
 /** What's kept of their visits. Settings and keys stay. */
-const KEPT = ["statement", "cases", "hinted", "taught", "micChecked", "shown"];
+const KEPT = ["statement", "cases", "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder"];
 /** The opening has been seen since the browser was opened. */
 const OPENED = "opened";
 /** How well the ghost does the player's heart in the title, for each line left standing. */
@@ -143,10 +143,10 @@ export class Menu {
 
   private file() {
     const { standing, isClean } = this.hooks.statement;
-    if (standing.length === 0) return [isClean ? "Last statement: every line was yours." : "Unit 12. No statement on file."];
+    if (standing.length === 0) return [isClean ? "Unit 12. Last statement signed and filed." : "Unit 12. No statement on file."];
+    // A line of it, as signed. Never how many aren't theirs, or that any isn't: they'd have to remember saying it.
     const { at, from, text } = standing[Math.floor(Math.random() * standing.length)];
-    const count = standing.length === 1 ? "1 line in your statement isn't yours." : `${standing.length} lines in your statement aren't yours.`;
-    return [count, `${at}, from the ${from}. "${sentence(text)}"`];
+    return ["Unit 12. From your last statement, signed:", `${at}, from the ${from}. "${sentence(text)}"`];
   }
 
   /** One of the panels, or none. */

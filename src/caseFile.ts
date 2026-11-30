@@ -1,6 +1,9 @@
 import { controls } from "./controls";
+import { isFirstVisit } from "./endings";
 import { established } from "./past";
+import { recall, remember } from "./storage";
 import { PIECES, type Piece } from "./testimony";
+import { WONDER } from "./vigil";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -14,6 +17,8 @@ const LINES = ["I have always lived here.", "Nobody has come for me.", "It's bet
 /** What they have so far, held up to look at. The house goes on meanwhile. */
 export class CaseFile {
   private shown = "";
+  /** The wonder line came up in this visit, so it stays while the file's opened again. */
+  private wondered = false;
 
   constructor(
     private world: World,
@@ -53,11 +58,12 @@ export class CaseFile {
     if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
     if (walkie.hasToldEnd) return "Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back. Did it, and won't own it: have it charged.";
     if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
+    if (isFirstVisit && !child) return "The Lane house. Find out what's in there. Whatever's said on your call sign goes on the log, and you sign for it.";
     return "The Lane house. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
   }
 
   private render() {
-    const { calling, finds, clock, hold, keepsakes, log, past, recorder, testimony, walkie } = this.world;
+    const { calling, finds, clock, hold, keepsakes, log, past, recorder, walkie } = this.world;
     log.sync();
     const add = (tag: string, text: string, className = "") => {
       const child = document.createElement(tag);
@@ -71,20 +77,27 @@ export class CaseFile {
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
     add("p", this.goal(), "goal");
+    // In their own hand, once ever, after it went somewhere by itself and they didn't see where. No answer to it.
+    const wonder = recall<string[]>(WONDER, [])[0];
+    if (wonder === "due" || this.wondered) {
+      add("p", "Where does it go when it thinks nobody's here?", "found");
+      this.wondered = true;
+      remember(WONDER, ["shown"]);
+    }
     if (calling.heard.length > 0) add("h3", "Voices");
     for (const { time, text } of calling.heard) add("p", `${clock.timeOfNight(time)}. ${text}`, "told");
-    add("h3", "Findings");
-    for (const piece of PIECES) {
+    // Only what they've found out, in their hand: no list of what's still missing, no count of what was caught. It's a file, not a checklist.
+    const known = PIECES.filter((piece) => log.known.includes(piece));
+    if (known.length > 0) add("h3", "Findings");
+    for (const piece of known) {
       const row = add("div", "", "piece");
       const name = document.createElement("span");
       name.textContent = ASKED[piece];
       const answer = document.createElement("b");
-      const isKnown = log.known.includes(piece);
-      answer.textContent = isKnown ? established(past, piece) : "not established";
-      answer.className = isKnown ? "known" : "";
+      answer.textContent = established(past, piece);
+      answer.className = "known";
       row.append(name, answer);
     }
-    if (testimony.calls.length > 0 && log.caught.length > 0) add("p", `Calls in my voice, taken out: ${log.caught.length}.`);
     if (finds.found.length > 0) add("h3", "Read in the house");
     for (const { paper, added } of finds.found) add("p", `${paper.gist}${added ? " There's more on it now." : ""}`, "found");
     const kept = keepsakes.all.filter((k) => k.isFound);

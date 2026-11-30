@@ -2,8 +2,11 @@ import { controls, type Control } from "./controls";
 import { recall, remember } from "./storage";
 import type { World } from "./world";
 
-const STORED = "hinted";
-const SHOWS_FOR = 7;
+/** Which hints came up, or were found out, in how many visits. Before 2026-11-29 it was a list of those told once ever. */
+const STORED = "hintedVisits";
+const OLD = "hinted";
+/** Visits each is shown in, unless they keep finding it out for themselves first. */
+const VISITS = 2;
 const GAP = 9;
 
 interface Hint {
@@ -11,34 +14,48 @@ interface Hint {
   /** Remembered by this instead of the key, for a second hint on a key they already know. */
   id?: string;
   text: string;
+  /** The same, the second time, so that it doesn't read as the first visit over again. */
+  again: string;
   /** It would be of use now. */
   when(world: World): boolean;
 }
 
-/** Each once ever, and not if they've found it out for themselves. */
+/** Each in the first two visits it would be of use in, and not in a visit where they've already found it out for themselves. */
 const HINTS: Hint[] = [
-  { control: "flashlight", text: "Flashlight", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
-  { control: "radio", text: "Walkie-talkie. Dispatch is listening", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0 },
-  { control: "use", text: "Drawers and cupboards open. Some have something left in them", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
-  { control: "crouch", text: "Crouch. Slower, and quieter", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
-  { control: "file", text: "Your case file", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
-  { control: "tool", text: "Use what you're holding", when: ({ player }) => Boolean(player.holding?.useLabel()) },
-  { control: "speak", text: "Call out. Somebody may answer", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45 },
-  { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", when: ({ reading }) => reading.isOffered },
-  { control: "breath", text: "Hold your breath. It listens for it", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
+  { control: "flashlight", text: "Flashlight", again: "Flashlight. If it dies, it comes back by itself", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
+  { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. They can listen in, stay on the line, or look things up", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0 },
+  { control: "use", text: "Drawers and cupboards open. Some have something left in them", again: "Open things. Look for what they left behind", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
+  { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. Dispatch can still listen while you creep", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
+  { control: "file", text: "Your case file", again: "Case file. What you've found is kept in it", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
+  { control: "tool", text: "Use what you're holding", again: "What you're holding can be used", when: ({ player }) => Boolean(player.holding?.useLabel()) },
+  { control: "speak", text: "Call out. Somebody may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45 },
+  { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", again: "Something of theirs, in this room. Call dispatch for the rest", when: ({ reading }) => reading.isOffered },
+  { control: "breath", text: "Hold your breath. It listens for it", again: "Hold your breath while you hide", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
 ];
 
-/** A player's first visits: what there is to press, when it first matters. */
+/** A player's first visits: what there is to press, when it first matters, and once more on another night. */
 export class Hints {
-  private readonly told = new Set(recall<string[]>(STORED, []));
-  private shownUntil = 0;
+  /** Visits each has come up in, before this one. */
+  private readonly before: Record<string, number> = recall<Record<string, number>>(STORED, Object.fromEntries(recall<string[]>(OLD, []).map((id) => [id, 1])));
+  /** What's come up, or been found out, in this visit. */
+  private readonly told = new Set<string>();
+  /**
+   * On screen until its key has been pressed and done something, and only counted then. Hidden meanwhile while it wouldn't be of
+   * use, and then another can take its place.
+   */
+  private current: Hint | null = null;
   private next = 0;
 
   constructor(
     private world: World,
     private element: HTMLElement,
   ) {
-    controls.onPress.add(({ control, down }) => down && world.player.isActive && control !== "choose" && control !== "use" && this.didSomething(control) && this.know(control));
+    controls.onPress.add(({ control, down }) => {
+      if (!down || !world.player.isActive || control === "choose" || !this.didSomething(control)) return;
+      // The key it's showing ends it, even the one for using things. That one otherwise teaches nothing, since doors use it.
+      if (this.current?.control === control) this.done();
+      if (control !== "use") this.know(control);
+    });
   }
 
   /** A press that did nothing, out of habit, isn't finding it out. */
@@ -49,22 +66,40 @@ export class Hints {
     return true;
   }
 
-  private know(control: string) {
-    if (this.told.has(control)) return;
-    this.told.add(control);
-    remember(STORED, [...this.told]);
+  private done() {
+    if (this.current) this.know(this.current.id ?? this.current.control);
+    this.current = null;
+    this.element.classList.remove("show");
+    this.next = this.world.clock.time + GAP;
+  }
+
+  private know(id: string) {
+    if (this.told.has(id)) return;
+    this.told.add(id);
+    remember(STORED, { ...this.before, ...Object.fromEntries([...this.told].map((t) => [t, (this.before[t] ?? 0) + 1])) });
+  }
+
+  /** Shown in enough visits already, or found out in this one. */
+  private isKnown(id: string) {
+    return this.told.has(id) || (this.before[id] ?? 0) >= VISITS;
   }
 
   update() {
     const { clock, finds, walkie, lost, reading } = this.world;
-    if (clock.time > this.shownUntil) this.element.classList.remove("show");
-    if (clock.time < this.next || walkie.isSignedOff || lost.isOn || reading.isOn || reading.isDone || finds.isReading) return;
-    const hint = HINTS.find((h) => !this.told.has(h.id ?? h.control) && h.when(this.world));
+    const isBusy = walkie.isSignedOff || lost.isOn || reading.isOn || reading.isDone || finds.isReading;
+    if (this.current) {
+      // Not while something else has the screen. While it wouldn't do anything, another that would may take its place.
+      const isUseful = !isBusy && this.current.when(this.world);
+      if (this.element.classList.contains("show") !== isUseful) this.element.classList.toggle("show", isUseful);
+      if (isUseful || isBusy) return;
+    }
+    if (clock.time < this.next || isBusy) return;
+    const hint = HINTS.find((h) => h !== this.current && !this.isKnown(h.id ?? h.control) && h.when(this.world));
     if (!hint) return;
-    this.know(hint.id ?? hint.control);
-    this.element.textContent = `[${controls.label(hint.control)}]  ${hint.text}`;
+    const id = hint.id ?? hint.control;
+    const text = (this.before[id] ?? 0) > 0 ? hint.again : hint.text;
+    this.current = hint;
+    this.element.textContent = `[${controls.label(hint.control)}]  ${text}`;
     this.element.classList.add("show");
-    this.shownUntil = clock.time + SHOWS_FOR;
-    this.next = this.shownUntil + GAP;
   }
 }

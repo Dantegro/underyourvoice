@@ -49,6 +49,24 @@ const FEELS = 5;
 /** Near enough to touch, however dark and quiet. */
 const TOUCHES = 0.85;
 const TOUCHED = 0.55;
+/**
+ * Near enough to be made out at all, standing in the open in the dark, and how soon that does it at the nearest. A body in a
+ * corner was as safe as one in a wardrobe, so hiding was worth nothing (2026-11-29). Passing close doesn't do it; lingering does.
+ */
+const CLOSE = 1.8;
+const CLOSE_RATE = 0.75;
+/**
+ * However much they give away, it takes this many seconds at the least to be sure: a moment to see it coming and do something.
+ * Rolled for each search.
+ */
+const SUREST = [2.6, 4];
+/** How often its suspecting them shows, by what it goes by, and how much less sure it has to fall to show again. */
+const TELLS = 0.85;
+const TELLS_AGAIN = 0.5;
+/** How many places in a room it walks through once it has stood and listened, and how close to them one may be, the surer it is. */
+const SWEEPS = [1, 2];
+const SWEEP_TOWARD = 0.7;
+const SWEEP_NEAR = 1.1;
 /** What a noise they make counts for, and how well it has to hear one to go and see. */
 const NOISE = 0.9;
 const GOES_TO = 0.12;
@@ -151,6 +169,13 @@ export class Search {
   private readonly checked = new Set<HideSpot>();
   /** It heard somebody in there. */
   private onto: HideSpot | null = null;
+  /** The fastest it can become sure, per second. */
+  private readonly surest = 1 / between(SUREST);
+  /** It has shown that it suspects them, until it's less sure again. */
+  private hasTold = false;
+  /** Where it's still to walk in this room, and the rooms it has walked. */
+  private sweeping: Vector3[] | null = null;
+  private readonly swept = new Set<Room>();
 
   constructor(
     private world: World,
@@ -209,7 +234,9 @@ export class Search {
     }
 
     const exposure = this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
-    this.notice = Math.max(0, this.notice + (exposure - FORGETS) * dt);
+    this.notice = Math.max(0, this.notice + (Math.min(exposure, this.surest + FORGETS) - FORGETS) * dt);
+    if (!this.hasTold && this.notice > SUSPECTS) this.suspect();
+    else if (this.hasTold && this.notice < SUSPECTS * TELLS_AGAIN) this.hasTold = false;
     if (world.noAttacks) this.notice = Math.min(this.notice, 0.99);
     else if (this.notice >= 1) {
       this.find();
@@ -223,6 +250,7 @@ export class Search {
     if (this.until === 0) {
       ghost.openDoors();
       if (this.checking && !ghost.isMoving) this.lookIn(this.checking);
+      else if (this.sweeping && !ghost.isMoving) this.sweepOn();
       // Where it has something, it stays the longer. On the way, it stops for it once in each room, or it would never get there.
       else if (!ghost.isMoving) this.stop(between(LOOKS_FOR) + (this.notice > SUSPECTS ? STOPS_FOR : 0));
       else if (!this.checking && this.notice > SUSPECTS && ghost.playerDistance < SEES && !this.looked.has(ghost.room)) this.stop(STOPS_FOR);
@@ -231,6 +259,11 @@ export class Search {
     if (!this.wasCloseBy && ghost.playerInRoom && world.canHear(ghost.head, 1.1, false)) this.wasCloseBy = true;
     this.breathe(now);
     if (now < this.until) return true;
+    if (!this.checking && !this.sweeping && this.startSweep()) return true;
+    if (this.sweeping) {
+      this.sweepOn();
+      return true;
+    }
     if (!this.checking && this.startChecking()) return true;
     this.noteUnfound();
     this.checking = null;
@@ -244,6 +277,7 @@ export class Search {
   private go(room: Room) {
     this.goal = room;
     this.until = 0;
+    this.sweeping = null;
     this.ghost.walkTo(room, true);
   }
 
@@ -342,6 +376,74 @@ export class Search {
     return choices[Math.floor(Math.random() * choices.length)];
   }
 
+  /**
+   * Having stood and listened, it walks the room, slowly, to a place or two in it. Where it's surer, one of them is nearer where
+   * they are, which it doesn't know but has a feeling for. Anyone standing in the open near its way is likely found.
+   */
+  private startSweep() {
+    const { ghost, world } = this;
+    const { room } = ghost;
+    if (this.swept.has(room) || ghost.room !== this.goal) return false;
+    this.swept.add(room);
+    const points: Vector3[] = [];
+    const count = Math.round(between(SWEEPS));
+    const { player } = world;
+    for (let i = 0; i < count; i++) {
+      let at: Vector3 | null = null;
+      if (player.room === room && !player.hiding?.isIn && Math.random() < SWEEP_TOWARD * Math.min(1, 0.6 + this.notice)) {
+        for (let k = 0; k < 8 && !at; k++) {
+          const p = player.position.add(new Vector3((Math.random() - 0.5) * 2 * SWEEP_NEAR, 0, (Math.random() - 0.5) * 2 * SWEEP_NEAR));
+          p.y = 0;
+          if (room.contains(p) && room.isClear(p, 0.3)) at = p;
+        }
+      }
+      at ??= room.randomPoint();
+      points.push(at);
+    }
+    this.sweeping = points;
+    this.sweepOn();
+    return true;
+  }
+
+  /** On to the next place, or done and listening once more. */
+  private sweepOn() {
+    const { ghost } = this;
+    const next = this.sweeping?.shift();
+    if (!next) {
+      this.sweeping = null;
+      this.stop(between(LOOKS_FOR) / 2 + (this.notice > SUSPECTS ? STOPS_FOR : 0));
+      return;
+    }
+    this.until = 0;
+    ghost.creepTo(ghost.room, next, true);
+  }
+
+  /**
+   * It's nearly sure, and it shows in what it goes by: the lamp by them buzzes or their beam gutters, its steps stop and it clicks
+   * its tongue, or their own heart is suddenly loud. Not always, and not always plainly: a moment to put the light out or keep still.
+   */
+  private suspect() {
+    const { world, ghost } = this;
+    const { audio, clock, player } = world;
+    this.hasTold = true;
+    if (Math.random() > TELLS) return;
+    const plain = 0.4 + 0.6 * Math.random();
+    if (ghost.sense === "light") {
+      if (player.room.lit && Math.random() < 0.6) {
+        audio.surge(player.room.light.position, 0.5 * plain);
+        player.room.flicker.start(0.15 + 0.25 * plain);
+      } else if (player.flashlight.intensity > 0) {
+        player.flicker.start(0.15 + 0.3 * plain);
+      }
+    } else if (ghost.sense === "sound") {
+      if (!this.checking && !this.sweeping) ghost.halt();
+      clock.after(0.5 + 0.6 * Math.random(), () => ghost.search === this && this.arrivesAt === null && audio.tick(ghost.head));
+    } else {
+      audio.heartbeat(0.45 + 0.4 * plain);
+      clock.after(0.3, () => ghost.search === this && audio.heartbeat(0.35 + 0.3 * plain));
+    }
+  }
+
   /** Goes to look in one of the places to hide here, whether or not they're in it. */
   private startChecking() {
     const { ghost } = this;
@@ -398,7 +500,7 @@ export class Search {
     const sound = heart.isStill ? 0 : heard * (heart.isRunning ? RUNNING : player.isCreeping ? CREEPING : WALKING);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
     const felt = POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
-    const touch = isInSight && distance < TOUCHES ? TOUCHED : 0;
+    const touch = isInSight && distance < CLOSE ? CLOSE_RATE * (1 - distance / CLOSE) + (distance < TOUCHES ? TOUCHED : 0) : 0;
     return light * this.keenness("light") + sound * this.keenness("sound") + felt * this.keenness("heart") + touch;
   }
 

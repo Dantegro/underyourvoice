@@ -8,8 +8,8 @@ const STORED = "taught";
 const AFTER = 14;
 const CLEAR_OF = 4.6;
 
-/** They've found the ghost out at least once, so they know how. */
-export const learned = () => remember(STORED, ["true"]);
+/** They've found the ghost out at least once, so they know how. A second entry once they've been reminded, the visit after. */
+export const learned = () => recall<string[]>(STORED, []).length === 0 && remember(STORED, ["true"]);
 
 /**
  * Until a player has caught it once, dispatch doesn't wait to be asked for the log: they read it back soon after its first call,
@@ -17,6 +17,8 @@ export const learned = () => remember(STORED, ["true"]);
  */
 export class Lesson {
   readonly isNeeded: boolean;
+  /** The visit after the one they learned it in: dispatch puts it another way, once, after the first call. */
+  private readonly isReminder: boolean;
   private isDone = false;
   private hasNudged = false;
 
@@ -24,12 +26,15 @@ export class Lesson {
     private world: World,
     private ghost: Ghost,
   ) {
-    this.isNeeded = recall<string[]>(STORED, []).length === 0 && world.statement.standing.length === 0 && !world.statement.isClean;
+    const taught = recall<string[]>(STORED, []).length;
+    this.isNeeded = taught === 0 && world.statement.standing.length === 0 && !world.statement.isClean;
+    this.isReminder = taught === 1;
   }
 
   update() {
     const { world, ghost } = this;
     const { clock, log, player, testimony, walkie } = world;
+    if (this.isReminder) return this.remind();
     if (!this.isNeeded || this.isDone) return;
     if (log.lines.some((l) => l.heard)) {
       this.isDone = true;
@@ -42,6 +47,24 @@ export class Lesson {
     if (!log.lines.some((l) => !l.call)) return;
     this.isDone = true;
     walkie.teach(log.takeNew(), (caught) => this.done(caught));
+  }
+
+  /** Said once it has called in their name, when nothing's in the way. Only counted once it's been heard. */
+  private remind() {
+    const { world, ghost } = this;
+    const { clock, log, player, testimony, walkie } = world;
+    const [call] = testimony.calls;
+    if (this.isDone) return;
+    if (log.caught.length > 0) {
+      // They caught it themselves, which is better than being reminded.
+      this.isDone = true;
+      remember(STORED, ["true", "true"]);
+      return;
+    }
+    if (!call || clock.time < call.time + AFTER || !world.isIndoors(player.position)) return;
+    if (ghost.isShowing || ghost.lure || ghost.playerDistance < CLEAR_OF || !walkie.canReadBack) return;
+    this.isDone = true;
+    walkie.say({ line: walkie.dispatch.lessonReminder(), linger: 2, heard: () => remember(STORED, ["true", "true"]) });
   }
 
   /** Two of them again, if they let it by. */

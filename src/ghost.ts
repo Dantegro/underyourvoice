@@ -22,7 +22,7 @@ import { Hand } from "./leading";
 import { Longing } from "./longing";
 import type { Lure } from "./lure";
 import { Rhythm, SHOWN_EVER } from "./rhythm";
-import { recall } from "./storage";
+import { recall, remember } from "./storage";
 import { isFromCase } from "./caseNumber";
 import { chooseRoutinePlace, planRoutine, Routine, type RoutinePlace, type RoutinePlan } from "./routine";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
@@ -327,6 +327,8 @@ const UNFAVOURED = 0.5;
 const NEVER_HAD = 2;
 // Nor its shadows, which are how anything starts, not what it is.
 // Nor where it waits for them, hidden or coming back: those come of what they do, and took a place among the few (2026-11-29).
+/** Its first vigil ever has been kept right outside where they hid. */
+const VIGIL_NEAR = "vigilNear";
 const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", "alone", "wait", ...SHADOWS]);
 /**
  * What's seen of it has to be somewhere it could have got to since they last had any sign of it, at its own pace, give or take
@@ -1679,6 +1681,13 @@ export class Ghost {
   /** Alone, as far as it knows. */
   keepVigil() {
     const { place } = this.world.past;
+    // The first ever, it rises right outside where they're hidden, takes a breath, and goes: there's no missing that it went somewhere.
+    const { hiding } = this.world.player;
+    if (hiding && recall<string[]>(VIGIL_NEAR, []).length === 0 && hiding.spot.room !== place) {
+      remember(VIGIL_NEAR, ["true"]);
+      this.position.copyFrom(hiding.spot.front);
+      this.world.audio.breath(this.head, true);
+    }
     const path = this.route(place);
     // It's watched there, so it stands clear of the furniture, somewhere it can walk straight to from the doorway.
     const from = path.at(-2) ?? this.position;

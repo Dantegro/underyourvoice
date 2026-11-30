@@ -12,7 +12,9 @@ const DOORS = "#85877f";
 const BUMPER = "#0e1013";
 
 /** How lit the inside of it is with somebody in it, how much more while they talk, and how fast that follows, per second. */
-const IDLE = 0.05;
+const IDLE = 0.1;
+/** The light over the seats, left on while they're out of it. */
+const DOME = 0.14;
 const TALKING = 0.24;
 const FOLLOWS = 9;
 /** How bright the small lights along it are, and the headlights. */
@@ -25,6 +27,22 @@ const STARTS_IN = 1.8;
 const PULLS = 1.5;
 const TOP_SPEED = 9;
 const GONE = 60;
+/** Seconds each headlight flash is on and off for, and how fast the lamps follow meanwhile. */
+const FLASH_ON = 0.24;
+const FLASH_OFF = 0.22;
+const FLASH_FOLLOWS = 40;
+/** Seconds after they're asked before they flash, about the time it takes to find the switch. */
+const FLASH_AFTER = 0.9;
+/** How much of the lit glass shows over what's inside. */
+const GLASS = 0.3;
+/** How much of the light in there the near glass gives off itself. */
+const NEAR_GLOW = 0.5;
+/** Shells around somebody, each bigger and fainter, so their edge is soft and no detail of them can be made out. */
+const SHELLS: [number, number][] = [
+  [1.18, 0.45],
+  [1.4, 0.18],
+];
+const CABIN = new Vector3(-0.1, 1.1, 0.72);
 
 interface Lamp {
   glow: Mesh;
@@ -33,12 +51,14 @@ interface Lamp {
 }
 
 /**
- * Dispatch's car, outside the fence. They're never seen, but it's always there, and the inside of it brightens as they talk.
- * It doesn't for the ghost, and it's dark while they're away from it, so somebody at a window can tell.
+ * Dispatch's car, outside the fence. They're a shape against the lit glass, and the inside of it brightens as they talk, which
+ * it doesn't for the ghost. While they're away from it the light over the seats is left on and the seat's empty, so somebody at a
+ * window can tell. Asked, they flash the headlights, which nothing else can do for them.
  */
 export class Car {
   private root: TransformNode;
   private glass: StandardMaterial;
+  private backdrop: StandardMaterial;
   private markers: Lamp[] = [];
   private headlights: Lamp[] = [];
   private beam: StandardMaterial;
@@ -51,6 +71,11 @@ export class Car {
   private leavesAt: number | null = null;
   private speed = 0;
   private engine: ReturnType<World["audio"]["startEngine"]> | null = null;
+  /** Their shape against the window, and whoever's in the back as it drives off. */
+  private driver: TransformNode;
+  private passenger: TransformNode;
+  private sway = 0;
+  private flashFrom = -Infinity;
 
   constructor(private world: World) {
     const { scene, house } = world;
@@ -90,6 +115,16 @@ export class Car {
     const windows = new Mesh("car-glass", scene);
     slopes([-1.06, 1.46, 0.78, 0.79], [-0.48, 0.98, 1.34, 0.62]).applyToMesh(windows);
     windows.material = this.glass;
+    // After the soft edges of whoever's inside, so the glass is over them.
+    windows.alphaIndex = 1;
+    // The light inside, on the far side of the cabin: what they're seen against.
+    this.backdrop = new StandardMaterial("car-inner", scene);
+    this.backdrop.disableLighting = true;
+    this.backdrop.diffuseColor = Color3.Black();
+    this.backdrop.specularColor = Color3.Black();
+    const inner = new Mesh("car-inner", scene);
+    slopes([-1.02, 1.42, 0.78, 0.75], [-0.46, 0.95, 1.33, 0.58], true).applyToMesh(inner);
+    inner.material = this.backdrop;
 
     const halo = drawTexture(scene, "car-halo", 64, 64, (c, w, h) => {
       const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -132,10 +167,45 @@ export class Car {
 
     const lights = [road, ...[...this.markers, ...this.headlights].map((l) => l.glow)];
     for (const mesh of lights) mesh.applyFog = false;
-    for (const mesh of [...built, windows, ...lights]) {
+
+    // Seen through the glass, which lets some of what's inside through, as dark shapes against the lit far side.
+    this.glass.alpha = GLASS;
+    this.glass.backFaceCulling = false;
+    const dark = (name: string, alpha = 1) => {
+      const m = new StandardMaterial(name, scene);
+      m.disableLighting = true;
+      m.diffuseColor = Color3.Black();
+      m.specularColor = Color3.Black();
+      m.emissiveColor = Color3.Black();
+      m.alpha = alpha;
+      return m;
+    };
+    const solid = dark("car-inside");
+    const inside: Mesh[] = [];
+    const block = (from: Vec, to: Vec) => {
+      const b = MeshBuilder.CreateBox("car-inside", { width: to[0] - from[0], height: to[1] - from[1], depth: to[2] - from[2] }, scene);
+      b.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
+      b.material = solid;
+      inside.push(b);
+    };
+    // Both front seats, low enough to leave whoever's in them their shape, and a rounded headrest.
+    for (const side of [-1, 1]) {
+      block([0.04, 0.76, side * 0.3 - 0.2], [0.14, 0.98, side * 0.3 + 0.2]);
+      const rest = MeshBuilder.CreateSphere("car-inside", { diameter: 1, segments: 8 }, scene);
+      rest.scaling.set(0.09, 0.14, 0.24);
+      rest.position.set(0.1, 1.1, side * 0.3);
+      rest.material = solid;
+      inside.push(rest);
+    }
+    this.driver = person(scene, dark, "car-driver", [-0.12, 0, 0.3]);
+    this.passenger = person(scene, dark, "car-passenger", [0.72, 0, 0.3]);
+    this.passenger.setEnabled(false);
+
+    for (const mesh of [...built, windows, inner, ...lights, ...inside]) {
       mesh.parent = this.root;
       mesh.isPickable = false;
     }
+    for (const node of [this.driver, this.passenger]) node.parent = this.root;
     this.light();
   }
 
@@ -143,11 +213,27 @@ export class Car {
     return this.root.getChildMeshes();
   }
 
-  /** Dispatch has seen who they took for the player to it. */
+  /** About where their head is, to see whether the car can be seen. */
+  get cabinAt() {
+    return this.root.position.add(CABIN);
+  }
+
+  /** Two flashes of the headlights, a moment from now. Not while the house has every light out. */
+  flash() {
+    this.flashFrom = this.world.clock.time + FLASH_AFTER;
+  }
+
+  /** Dispatch has seen who they took for the player to it, and it's in the back. */
   driveOff() {
     if (this.leavesAt !== null) return;
+    this.passenger.setEnabled(true);
     this.leavesAt = this.world.clock.time + STARTS_IN;
     this.engine = this.world.audio.startEngine(this.root.position);
+  }
+
+  /** Held dark, so it can't flash for them. */
+  get isOut() {
+    return this.world.clock.time < this.outUntil;
   }
 
   update(dt: number) {
@@ -160,11 +246,25 @@ export class Car {
     // They think they're about to be off home.
     const isGoing = this.leavesAt !== null || claim.isOpen || walkie.isSignedOff;
     const ease = 1 - Math.exp(-dt * FOLLOWS);
-    const voice = walkie.isDispatchTalking ? TALKING * (0.6 + 0.4 * Math.sin(clock.time * 13) * Math.sin(clock.time * 7.3)) : 0;
-    this.cabin += ((isOut || walkie.isAway ? 0 : IDLE + voice) - this.cabin) * ease;
+    const isTalking = walkie.isDispatchTalking;
+    const voice = isTalking ? TALKING * (0.6 + 0.4 * Math.sin(clock.time * 13) * Math.sin(clock.time * 7.3)) : 0;
+    const { isAway } = walkie;
+    this.cabin += ((isOut ? 0 : isAway ? DOME : IDLE + voice) - this.cabin) * ease;
     this.marked += ((isOut ? 0 : MARKERS) - this.marked) * ease;
-    this.lit += ((isOut || !isGoing ? 0 : HEADLIGHTS) - this.lit) * ease;
+    // Flashed, they're the other way round from how they were.
+    const since = clock.time - this.flashFrom;
+    const isFlashing = !isOut && since > 0 && since < 2 * FLASH_ON + FLASH_OFF;
+    const flipped = isFlashing && (since < FLASH_ON || since > FLASH_ON + FLASH_OFF);
+    const on = !isOut && isGoing !== flipped;
+    this.lit += ((on ? HEADLIGHTS : 0) - this.lit) * (isFlashing ? 1 - Math.exp(-dt * FLASH_FOLLOWS) : ease);
     this.light();
+    // Out of the car they're not in it, and talking they move a little.
+    if (this.driver.isEnabled(false) === isAway) this.driver.setEnabled(!isAway);
+    const sway = isTalking ? 0.012 * Math.sin(clock.time * 2.3) + 0.006 * Math.sin(clock.time * 5.1) : 0;
+    if (Math.abs(sway - this.sway) > 0.001) {
+      this.driver.position.x += sway - this.sway;
+      this.sway = sway;
+    }
     if (this.leavesAt !== null && clock.time > this.leavesAt) this.drive(dt);
   }
 
@@ -181,7 +281,8 @@ export class Car {
   }
 
   private light() {
-    this.glass.emissiveColor.set(1.3 * this.cabin, this.cabin, 0.55 * this.cabin);
+    this.glass.emissiveColor.set(1.3 * this.cabin * NEAR_GLOW, this.cabin * NEAR_GLOW, 0.55 * this.cabin * NEAR_GLOW);
+    this.backdrop.emissiveColor.set(1.3 * this.cabin, this.cabin, 0.55 * this.cabin);
     for (const { material, color } of this.markers) color.scaleToRef(this.marked, material.emissiveColor);
     for (const { glow, material, color } of this.headlights) {
       color.scaleToRef(this.lit, material.emissiveColor);
@@ -191,8 +292,40 @@ export class Car {
   }
 }
 
+/**
+ * Somebody sitting, seen only as a dark shape: a head, shoulders and nothing more, in fainter shells that blur where they end.
+ * Sat at `at`, which is the floor under them; the shells grow from about their chest.
+ */
+function person(scene: Mesh["_scene"], dark: (name: string, alpha?: number) => StandardMaterial, name: string, at: Vec) {
+  const node = new TransformNode(name, scene);
+  node.position.set(at[0], at[1] + 1, at[2]);
+  const head = MeshBuilder.CreateSphere(name, { diameter: 1, segments: 10 }, scene);
+  head.scaling.set(0.19, 0.24, 0.18);
+  head.position.y = 0.17;
+  const neck = MeshBuilder.CreateCylinder(name, { height: 0.12, diameter: 0.1, tessellation: 10 }, scene);
+  neck.position.y = 0.04;
+  const torso = MeshBuilder.CreateSphere(name, { diameter: 1, segments: 12 }, scene);
+  torso.scaling.set(0.3, 0.46, 0.52);
+  torso.position.y = -0.13;
+  const body = Mesh.MergeMeshes([head, neck, torso], true)!;
+  body.material = dark(name);
+  const meshes = [body];
+  for (const [size, alpha] of SHELLS) {
+    const shell = body.clone(name);
+    shell.scaling.setAll(size);
+    shell.material = dark(name, alpha);
+    shell.alphaIndex = 0;
+    meshes.push(shell);
+  }
+  for (const mesh of meshes) {
+    mesh.parent = node;
+    mesh.isPickable = false;
+  }
+  return node;
+}
+
 /** Four sloping sides, from a low edge to a high one: x from and to, how high, and half how wide. */
-function slopes([x1, x2, y1, z1]: number[], [x3, x4, y2, z2]: number[]) {
+function slopes([x1, x2, y1, z1]: number[], [x3, x4, y2, z2]: number[], isInward = false) {
   const low = [[x1, y1, -z1], [x2, y1, -z1], [x2, y1, z1], [x1, y1, z1]];
   const high = [[x3, y2, -z2], [x4, y2, -z2], [x4, y2, z2], [x3, y2, z2]];
   const positions: number[] = [];
@@ -205,8 +338,8 @@ function slopes([x1, x2, y1, z1]: number[], [x3, x4, y2, z2]: number[]) {
   }
   const normals: number[] = [];
   VertexData.ComputeNormals(positions, indices, normals);
-  // The first one faces -z.
-  if (normals[2] > 0) {
+  // The first one faces -z, or +z from inside.
+  if (normals[2] > 0 !== isInward) {
     for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
     VertexData.ComputeNormals(positions, indices, normals);
   }

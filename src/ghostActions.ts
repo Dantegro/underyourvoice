@@ -4,6 +4,7 @@ import { farOff } from "./glimpse";
 import type { Stage } from "./hold";
 import type { Spot } from "./habits";
 import { PASSAGES, type Room } from "./house";
+import { isFirstVisit } from "./endings";
 import { Lure } from "./lure";
 import type { Door } from "./door";
 import type { EntryKind } from "./notebook";
@@ -936,7 +937,8 @@ export const ACTIONS: Action[] = [
     cooldown: 120,
     score: (g) => {
       const { walkie, player, clock } = g.world;
-      if (g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || walkie.isOff || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
+      // Not on the first visit, which teaches the log alone.
+      if (isFirstVisit || g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || walkie.isOff || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
       if (clock.time - (player.enteredAt ?? Infinity) < FIRST_LURE || !g.world.isIndoors(player.position)) return 0;
       // With nobody there to say it wasn't them.
       return (0.6 + g.agitation) * (walkie.isAway ? 2.5 : 1);

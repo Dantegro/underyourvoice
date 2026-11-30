@@ -23,8 +23,7 @@ when disptzcher says they got to take a call / go for a minute, they truely go o
 
 
 make dispacher breath be heard and use actual recordig of somehumans
-
-
+Can you make it so that hint texts won't go away until the user does it (like hint text of differnet keys / keybinds to click)
 
 make it so that another variation of the ghost intentions is just be left alone so it prefers the dark and gets more angry if lights are turend on
 

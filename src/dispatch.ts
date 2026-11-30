@@ -3,7 +3,7 @@ import { rollOf, seedOf } from "./caseNumber";
 import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
-import { record, type Verdict } from "./endings";
+import { isFirstVisit, record, type Verdict } from "./endings";
 import type { Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
 import { isItsOwn, type Happening } from "./past";
@@ -11,7 +11,6 @@ import type { Sense } from "./search";
 import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
-import { OPEN_QUESTIONS } from "./testimony";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -37,9 +36,6 @@ const HELD_HEAR_CHANCE = 0.5;
 /** Rooms starting beyond these are in the middle of the house, and at the back of it. */
 const FRONT_TO = 4;
 const MIDDLE_TO = 10;
-/** Seconds dispatch remembers what they last heard, to compare. */
-const COMPARE_WITHIN = 180;
-const COMPARE_CHANCE = 0.6;
 
 const OPENINGS = [
   "neighbors say there's noise in that house and nobody's answering. Take a look around. I'm in the car if you need me.",
@@ -58,6 +54,11 @@ const MIC_CHECKS = [
   "You're on a chest mic. Say nothing for a moment. I like to hear what's under a voice.",
   "Before you go in. That mic on your chest gets more than your voice. Don't talk.",
   "Chest mic check. Not a word. I want what's under your voice.",
+];
+/** The second visit: the same thing, put another way, and why it matters. */
+const MIC_CHECKS_SECOND = [
+  "Chest mic again. Quiet. Under your voice there's your heart, and that's what I check your calls against.",
+  "Same as last time. Not a word. A voice can be anybody's. What's under it can't.",
 ];
 /** Once they know what it is. */
 const MIC_CHECKS_AGAIN = ["Chest mic. Quiet a second.", "Mic check. You know how this goes.", "Same as always. Not a word."];
@@ -335,7 +336,7 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   bare: ["Leave them how they are now. Don't go drawing them again.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
   mimic: ["You threw first? ...Copy. Stop throwing things.", "Then it's watching your hands.", "Don't start a game with it, officer."],
   alone: ["You watched it? ...And it never knew. Copy."],
-  search: ["If it comes again, get in somewhere small. And turn me off first. I'm loud.", "Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
+  search: ["If it comes again, get in somewhere small. Turn me off if you have to, I'm loud. Just don't stay off long.", "Looking for what? ...For you. All right. Light out, and stand still, if it comes again.", "Keep that heart down when it does. It can't see in the dark any better than you.", "Throw something. Anything. Let it go and look at that.", "Copy. If it looks again, be somewhere else."],
   lure: ["I never told you to do that. I never called.", "Who told you to? ...It wasn't me.", "Listen to me. Check the time before you do anything I say."],
   call: ["It isn't stuck, is it? I've been hearing you fine.", "Every time it's keyed up tonight, there's been somebody talking.", "Copy. I took that for you."],
   footsteps: [
@@ -642,10 +643,13 @@ const SIGHTING_CHANCE = 0.5;
 /** After the player has seen it clearly. Hints at its haunting. */
 const DESCRIBED: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["Did it look at you? ...They say it doesn't, mostly. It looks at the floor.", "It went, didn't it? It always goes back to where it was.", "Sounds like it's still crying over something. I know how that sounds."],
-  unaware: ["Did it look at you like you shouldn't be there? ...That's what the tenant said.", "Sounds like it was on its way somewhere. Don't stand in its way.", "It doesn't know, does it. I don't know why that's in here."],
-  unfinished: ["That matches the last officer's statement. Word for word.", "If it comes at you again, it wants something. Work out what.", "Then it's seen you. It won't let you go now, not till it's done."],
+  unaware: ["Did it look at you like you shouldn't be there? ...That's what the tenant said.", "Sounds like it was on its way somewhere. Don't stand in its way.", "Like it was busy? ...Somebody else said that. Busy."],
+  unfinished: ["That matches the last officer's statement. Word for word.", "Did it come towards you? ...The last officer said it kept coming.", "Then it's seen you. It won't let you go now, not till it's done."],
   spiteful: ["Did it look straight at you? ...That's the one. It doesn't look away.", "It wanted you to see it. Don't give it that again.", "Then it knows your face. Don't let it have your voice too."],
 };
+/** Just as often, nothing about which: a reply that always hinted made a solve sheet of the case file (2026-11-30). */
+const DESCRIBED_CHANCE = 0.5;
+const DESCRIBED_PLAIN = ["Copy. I've written down what you told me.", "All right. I'm putting it in the file, word for word.", "I've got that. I don't know what to tell you about it.", "Copy. I won't pretend I know what that was."];
 
 const LOCKED_IN = [
   "Okay. Breathe. It lets go, every time. Keep a hand on that door.",
@@ -676,13 +680,40 @@ const COMPANY = [
   "You'll laugh about this one. Maybe.",
 ];
 
+/** What the weather's doing to them, out in the car. */
+const COMPANY_WEATHER: Record<string, string[]> = {
+  clear: ["Cold one tonight. I can see my breath in here.", "There's a lot of stars out here. Wasted on me."],
+  fog: ["Fog's so thick I can only just see the porch light. I'm still looking at it.", "Can't see the end of the street for fog. I can see your door, though."],
+  rain: ["Rain's loud on the roof out here. If I go quiet, that's all it is.", "Wipers on, so I can see the door. Squeak, squeak. Riveting."],
+  storm: ["That last one was close. Car's fine. Don't worry about me.", "Wind's rocking the car about. Lucky I'm heavy."],
+};
+
+/**
+ * Who they are, a little at a time, and never the same twice: one each visit at most, told only to somebody calm, kept between
+ * visits. The coffee is the two cups in an ending (`endings.ts`).
+ */
+const SELF = [
+  "Eleven years of nights, I've done. You stop noticing the dark. Mostly.",
+  "There's a drawing taped to my dash. A house and a big sun. My kid says it's this car.",
+  "I bring two coffees. Habit. The last 12 used to drink the other one.",
+  "My mother kept the radio on all night in case somebody called. I suppose I do too.",
+  "I know your boots now. I'd know them on any floor.",
+  "When you're out, I'm putting the heater on and saying nothing for ten minutes. You can join me.",
+  "Marsh isn't my first name. Nobody's used that in years. Maybe on a quiet night I'll tell you.",
+];
+const SELF_TOLD = "dispatchSelf";
+const SELF_CHANCE = 0.45;
+const WEATHER_CHANCE = 0.2;
+/** Their name, the first time the player ever hears from them. */
+const MET = "dispatchMet";
+/** They've been told what answering for them with the radio off does. */
+const WARNED_OFF = "dispatchWarnedOff";
+
+const FLASHING = ["Flashing you now.", "There. Twice. That's me.", "Lights. See me? I'm right here.", "Watch the road. That's me, and I'm not going anywhere."];
+const FLASHING_SCARED = ["There. That's me. I'm right outside.", "See them? I'm here. Breathe."];
+
 /** Mostly they keep it light, to be a comfort. */
 const UNEASY_COMPANY_CHANCE = 0.4;
-
-/** Added when dispatch heard it recently enough to compare. */
-const CLOSER = ["It's closer than before.", "That's nearer than last time.", "Whatever that was, it's come closer."];
-const FURTHER = ["It's further off than before.", "That's fainter than last time.", "It's moved away from you."];
-const SAME = ["Same as before.", "It hasn't gone anywhere.", "Still there."];
 
 /** Said at once when something sounds in the house while the mic is open. Only what it might be, and never where. */
 const OVERHEARD: Partial<Record<ActionName, string[]>> = {
@@ -730,9 +761,10 @@ export class Dispatch {
   /** When the player last told them of something, and last said it was nothing. */
   lastTold = -Infinity;
   lastDenied = -Infinity;
-  private lastHeard: { distance: number; at: number } | null = null;
   /** Listening in just now, they heard one that isn't the player's. */
   heardHeart = false;
+  /** They've said something of themselves this visit. */
+  private hasToldSelf = false;
 
   constructor(
     private world: World,
@@ -783,17 +815,25 @@ export class Dispatch {
     return this.clues[index];
   }
 
+  /** Their name the first time, and once more the second, so that it sticks. */
   opening() {
-    return vary("opening", OPENINGS);
+    const line = vary("opening", OPENINGS);
+    const met = recall<string[]>(MET, []).length;
+    if (met >= 2) return line;
+    remember(MET, Array<string>(met + 1).fill("true"));
+    const capital = `${line[0].toUpperCase()}${line.slice(1)}`;
+    return met === 0 ? `this is Marsh. I'm your dispatch tonight. ${capital}` : `Marsh again. ${capital}`;
   }
 
+  /** Spelled out the first time, said again another way the second, and short after that. */
   micCheck() {
     const { standing, isClean } = this.world.statement;
     if (standing.length > 0) return vary("mic check standing", MIC_CHECKS_STANDING);
     if (isClean) return vary("mic check clean", MIC_CHECKS_CLEAN);
-    if (recall<string[]>(MIC_CHECKED, []).length > 0) return vary("mic check again", MIC_CHECKS_AGAIN);
-    remember(MIC_CHECKED, ["true"]);
-    return vary("mic check", MIC_CHECKS);
+    const checked = recall<string[]>(MIC_CHECKED, []).length;
+    if (checked >= 2) return vary("mic check again", MIC_CHECKS_AGAIN);
+    remember(MIC_CHECKED, Array<string>(checked + 1).fill("true"));
+    return checked === 0 ? vary("mic check", MIC_CHECKS) : vary("mic check second", MIC_CHECKS_SECOND);
   }
 
   micHeard(bpm: number) {
@@ -802,6 +842,8 @@ export class Dispatch {
 
   /** What they're there for. */
   goal() {
+    // Nobody alive to ask after, the first time: only what's in there, and their word for it.
+    if (isFirstVisit && !this.world.child) return "Walk it through for me, and tell me what's in there. Everything you say on this radio goes on your log, and you sign for it. So sign for nothing you didn't say.";
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
     // They don't forget it.
     if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
@@ -822,7 +864,17 @@ export class Dispatch {
   }
 
   lessonCaught() {
+    // The first visit the heart stays under every line, so there's no one-a-go to explain yet.
+    if (isFirstVisit) return "So that's how it is. Whatever keys your radio goes down as you. Ask for your log, any time, and listen under every line. No heart, not you.";
     return "So that's how it is. Whatever keys your radio goes down as you. Ask for your log, any time. I can only take the voice off one line a go, so listen to how it's said.";
+  }
+
+  /** The visit after they first caught it: what they learned, put another way, before they need it. */
+  lessonReminder() {
+    return vary("lesson reminder", [
+      "12. Something's keyed your radio already. Same as last time: whatever does goes down as you. Ask me for your log, and listen under the words.",
+      "That call just now. Remember how it went last time. If there's no heart under a line, it isn't yours, and you tell me.",
+    ]);
   }
 
   lessonMissed() {
@@ -1000,6 +1052,11 @@ export class Dispatch {
 
   /** The radio's back on. Somebody may have been answering it. */
   backOn(hasAnswered: boolean) {
+    // Once ever, said plainly: answering for them while they're off is how it gets to be them.
+    if (hasAnswered && recall<string[]>(WARNED_OFF, []).length === 0) {
+      remember(WARNED_OFF, ["true"]);
+      return "There you are. 12, while you were off, something answered me in your voice. I took it for you. Everything it tells me goes down as you. Switch me off if you have to hide, but not for long.";
+    }
     if (hasAnswered) return vary("back on answered", ["There's the click. You were saying, 12? Something about staying put.", "Say again? You were telling me it's all fine in there. You broke off.", "You're clearer now. A minute ago you sounded closer to the mic."]);
     return vary("back on", ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come up that path."]);
   }
@@ -1037,7 +1094,23 @@ export class Dispatch {
     if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
       return vary("company uneasy", ["Your log's running long tonight, 12.", "Sarge came by asking about you. I told him you've got it.", "If you need to walk out, 12, I'll back you on it."]);
     }
+    const self = this.self();
+    if (self) return self;
+    if (Math.random() < WEATHER_CHANCE) return vary("company weather", COMPANY_WEATHER[this.world.weather.kind]);
     return vary("company", COMPANY);
+  }
+
+  /** The next thing about themselves, if there's one left and none has been said this visit. */
+  private self() {
+    const [told] = recall<number[]>(SELF_TOLD, [0]);
+    if (this.hasToldSelf || told >= SELF.length || Math.random() > SELF_CHANCE) return null;
+    this.hasToldSelf = true;
+    remember(SELF_TOLD, [told + 1]);
+    return SELF[told];
+  }
+
+  flashing() {
+    return this.world.heart.isScared ? vary("flashing scared", FLASHING_SCARED) : vary("flashing", FLASHING);
   }
 
   companyStart() {
@@ -1077,14 +1150,8 @@ export class Dispatch {
     const heart = this.hearSmall(distance);
     if (heart) return heart;
     if (ghost.hand) return vary("hear hand", ["One heart. And there's something right behind you. Who's that?", "I've got you. Only you. So who's that breathing on your mic?"]);
-    const line = this.describe(distance, ghost.isMoving);
-    const before = this.lastHeard;
-    this.lastHeard = { distance, at: world.clock.time };
-    if (!before || world.clock.time - before.at > COMPARE_WITHIN || distance > FAINT || before.distance > FAINT) return line;
-    if (Math.random() > COMPARE_CHANCE) return line;
-    const change = distance - before.distance;
-    const compared = change < -1.5 ? vary("closer", CLOSER) : change > 1.5 ? vary("further", FURTHER) : vary("same", SAME);
-    return `${line} ${compared}`;
+    // How near, and never nearer or further than last time: that made listening in a way to track it.
+    return this.describe(distance, ghost.isMoving);
   }
 
   /** A heart that isn't theirs, unless the ghost's a good deal nearer. Nothing the ghost does sounds like one. */
@@ -1119,6 +1186,14 @@ export class Dispatch {
 
   startLog() {
     const again = this.world.log.lines.some((l) => l.heard);
+    // The first visit, the heart is under every line, and the rule is said again each time: once in the lesson isn't enough.
+    if (isFirstVisit) {
+      if (again) return vary("log again first", ["Here's what's new. Same as before: your heart's under every line you said. If one's got nothing under it, stop me.", "Rolling. Listen under the words. Where there's no heart, it isn't you. Tell me."]);
+      return vary("log first", [
+        "Here's your log, off the tape. That's your heart under every line, off the chest mic. If one's got no heart under it, you never said it. Stop me.",
+        "Playing you back. Listen under the words: that thump is you. A line with nothing under it isn't yours, and you tell me.",
+      ]);
+    }
     if (!this.isOntoIt) {
       if (again) return vary("log again routine", ["Here's what's new. Same as before, stop me if I've got something wrong.", "Rolling. Tell me if I've misheard any of it."]);
       return vary("log routine", [
@@ -1133,14 +1208,18 @@ export class Dispatch {
     ]);
   }
 
-  /** Where it leaves them. */
+  /** Where it leaves them. Never what's known and what isn't: that's for them to put together, and they may have it wrong. */
   afterLog() {
-    const { known, missing } = this.world.log;
-    const list = (pieces: typeof known) => pieces.map((p) => OPEN_QUESTIONS[p]).join(", or ");
+    const { missing } = this.world.log;
     if (this.world.reading.isDone) return "That's everything, and it's been read. Come on out, 12.";
-    if (missing.length === 0) return `That's everything. You can come out now, 12. Or take something of theirs, and stand in the ${this.world.past.place.name}, and ask me for what lets it go. Nobody's ever stayed for that.`;
-    if (known.length === 0) return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
-    return `That's all that's new. So we know ${known.map((p) => OPEN_QUESTIONS[p]).join(" and ")}. We don't know ${list(missing)}.`;
+    const { name } = this.world.past.place;
+    if (missing.length === 0) {
+      return vary("log maybe all", [
+        `That may be all it's going to give us. You can come out, 12. Or take something of theirs to the ${name}, and call me from there.`,
+        `I don't know that there's more. If you want it to stop, something of theirs, in the ${name}, and ask me there. Or come home.`,
+      ]);
+    }
+    return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
   }
 
   /** Answering something the player never said. */
@@ -1259,7 +1338,7 @@ export class Dispatch {
 
   aboutFigure(entry: Entry) {
     this.lastTold = this.world.clock.time;
-    const line = vary("described", DESCRIBED[this.ghost.haunting.name]);
+    const line = Math.random() < DESCRIBED_CHANCE ? vary("described", DESCRIBED[this.ghost.haunting.name]) : vary("described plain", DESCRIBED_PLAIN);
     if (this.reports.includes(entry)) return line;
     const times = this.timesTold("figure");
     this.reports.push(entry);

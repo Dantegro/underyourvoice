@@ -176,6 +176,7 @@ export class LostTime {
   private remark() {
     const { claim, clock, reading, walkie } = this.world;
     const { minutes } = this;
+    this.ghost.rhythm.omen.cameRound();
     // It has all of them it needs. It only waits for the radio.
     const goes = () => {
       if (walkie.isSignedOff || reading.isDone || this.isOn || claim.state !== null) return;

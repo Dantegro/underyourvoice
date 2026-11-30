@@ -288,7 +288,7 @@ export class Hiding {
 
   /** It knows they hide here, if it was near enough to. Only from the next time, or the first would be no good. */
   private count() {
-    if (this.age >= COUNTS_AFTER) this.world.habits.hid(this.spot);
+    if (this.age >= COUNTS_AFTER) this.world.habits.hid(this.spot, this.age);
   }
 
   private rustle() {

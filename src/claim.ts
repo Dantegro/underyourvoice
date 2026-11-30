@@ -1,4 +1,5 @@
 import { Vector3 } from "./babylon";
+import { isFirstVisit } from "./endings";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 
@@ -13,6 +14,10 @@ const ADDS = {
 };
 const MOST_ANSWERED = 6;
 const MOST_SILENT = 0.2;
+/** Seconds hidden that silence costs nothing, what it counts for after that, and after how long an answer counts for more. */
+const HIDDEN_FREE = 20;
+const HIDDEN_LONG = 2.5;
+const HIDDEN_ANSWERED = 40;
 /** Answers that count for as much as a call left standing. */
 const ANSWERS_AS_CALL = 2;
 const MOST_CARRIED = 3;
@@ -70,7 +75,8 @@ export class Claim {
   /** It could pass for them now. */
   get isReady() {
     const passed = this.standing + Math.floor(this.answered / ANSWERS_AS_CALL);
-    return this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.walkie.wouldBelieve;
+    // Never on the first visit: being signed off as is learned once the log is.
+    return !isFirstVisit && this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.walkie.wouldBelieve;
   }
 
   /** It's leaving in their place, and they can still do something about it. */
@@ -100,18 +106,24 @@ export class Claim {
 
   /** It has been let off with its try at leaving: they're to see that coming, and there's nothing for it to wait for. */
   beginNow() {
-    if (this.state !== null) return false;
+    if (this.state !== null || isFirstVisit) return false;
     this.begin();
     return true;
   }
 
   /** Dispatch took its word for how they are, with their radio off. */
   answeredForThem() {
-    this.answered = Math.min(MOST_ANSWERED, this.answered + 1);
+    const { hiding } = this.world.player;
+    this.answered = Math.min(MOST_ANSWERED, this.answered + (hiding && hiding.age > HIDDEN_ANSWERED ? 1.5 : 1));
   }
 
+  /**
+   * Silent with the radio off. Hidden, the first of it is free, so that a quick look from cover costs nothing, and after that it
+   * counts for more than being silent anywhere else: it's how the 12 before lost it (2026-11-29).
+   */
   wentSilent(dt: number) {
-    this.silent += dt;
+    const { hiding } = this.world.player;
+    this.silent += dt * (!hiding ? 1 : hiding.age < HIDDEN_FREE ? 0 : HIDDEN_LONG);
   }
 
   /** It's them, so none of what was said meanwhile was. */

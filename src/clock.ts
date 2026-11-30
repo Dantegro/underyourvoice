@@ -102,6 +102,37 @@ export class Flicker {
     step();
   }
 
+  /**
+   * Sinks to `level` over a second or two and stays there for `seconds`, then comes back as slowly. Replaces any flicker in progress.
+   * Returns what brings it back early, as slowly, unless something else has taken the lamp since.
+   */
+  dip(seconds: number, level: number) {
+    const id = ++this.run;
+    const began = this.clock.time;
+    const step = () => {
+      if (id !== this.run) return;
+      const t = this.clock.time - began;
+      const down = Math.min(1, t / 1.6, Math.max(0, (seconds - t) / 1.6));
+      this.set(1 - (1 - level) * down * down * (3 - 2 * down));
+      if (t < seconds) this.clock.after(0.05, step);
+      else this.set(1);
+    };
+    step();
+    return () => {
+      if (id !== this.run) return;
+      const back = ++this.run;
+      const from = this.level;
+      const rose = this.clock.time;
+      const rise = () => {
+        if (back !== this.run) return;
+        const t = Math.min(1, (this.clock.time - rose) / 1.6);
+        this.set(from + (1 - from) * t);
+        if (t < 1) this.clock.after(0.05, rise);
+      };
+      rise();
+    };
+  }
+
   private set(level: number) {
     this.level = level;
     this.onChange();

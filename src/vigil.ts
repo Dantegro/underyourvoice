@@ -4,6 +4,8 @@ import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
 import type { Happening } from "./past";
+import { recall, remember } from "./storage";
+import { vary } from "./vary";
 import type { World } from "./world";
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
@@ -36,6 +38,29 @@ const SOUND: Record<Happening, (world: World, at: Vector3) => void> = {
   left: ({ audio }, at) => audio.rock(at, 1),
 };
 
+/** Seconds into its standing that it may say something to itself, and how often it does, with somebody hidden and quiet. */
+const SPEAKS = 0.6;
+/**
+ * What it says to itself when it thinks the house is empty: why it's still here, and now and then what happened, in its own
+ * whisper and not the voice it does for them. Evidence, like what the child says, and only for whoever hid and kept still.
+ */
+const UNGUARDED: Record<Ghost["haunting"]["name"], string[]> = {
+  grieving: ["...I was right here. I was right here, and I didn't...", "...every night. Every night it happens again...", "...if I'd only come down..."],
+  unaware: ["...where is everybody? It's on the table...", "...somebody's been moving my things...", "...why won't anybody answer me in my own house..."],
+  unfinished: ["...it was here. It has to go back...", "...not till it's back where it belongs...", "...somebody took it. Somebody took it from here..."],
+  spiteful: ["...nobody saw. Nobody will ever know...", "...it was their own fault...", "...let somebody else sign for it..."],
+};
+const HAPPENED: Record<Happening, string> = {
+  fire: "...the smoke. I can't see for the smoke...",
+  drowned: "...so cold. Why is it so cold...",
+  "shut away": "...let me out. Somebody let me out...",
+  vanished: "...where did they go? They were just here...",
+  killed: "...so much of it. All over the floor...",
+  left: "...they're not coming back. Nobody's coming back...",
+};
+/** Once ever, the first one they hid from and never went to see: a line in the case file, in their hand. */
+export const WONDER = "wonder";
+
 /**
  * It thinks nobody's there. It goes to where it happened, by itself, and stands there with its head down. Whoever's hidden
  * where they can see can tell which way it went. A light, a noise or their coming out, and it knows.
@@ -55,6 +80,7 @@ export class Vigil implements Glimpse {
   private lastSeen = -Infinity;
   private gone = 0;
   private lookedBack: number | null = null;
+  private hasSpoken = false;
 
   constructor(
     private world: World,
@@ -156,11 +182,32 @@ export class Vigil implements Glimpse {
     this.nextSound -= dt;
     if (this.nextSound > 0 || this.stood > this.stands - 2) return;
     this.nextSound = between(SOUNDS);
+    if (!this.hasSpoken && this.mayTalk()) return this.talk();
     SOUND[world.past.happening](world, ghost.head);
+  }
+
+  /** Somebody's hidden and keeping still: it's alone, as far as it knows. */
+  private mayTalk() {
+    const { player, heart } = this.world;
+    return player.hiding?.isIn === true && !heart.isScared && Math.random() < SPEAKS;
+  }
+
+  private talk() {
+    const { world, ghost } = this;
+    this.hasSpoken = true;
+    const line = Math.random() < 0.35 ? HAPPENED[world.past.happening] : vary(`unguarded ${ghost.haunting.name}`, UNGUARDED[ghost.haunting.name]);
+    const at = ghost.head;
+    world.audio.whisper(at, line);
+    if (!world.canHear(at, 0.5, false)) return;
+    const said = line.replace(/^\.+|\.+$/g, "");
+    const text = vary("note unguarded", [`It said something to itself in the ${this.room.name}: "${said}"`, `I heard it, by itself: "${said}"`, `It didn't know I was there. "${said}," it said`]);
+    world.notebook.addOnceOver({ text, kind: "voice", room: this.room.name, weight: 2 }, { after: 1 });
   }
 
   private end() {
     this.figure.hide();
+    // They hid from it and never saw where it went, nor had it turn on them. The first time ever, the case file wonders.
+    if (!this.wasFollowed && this.lookedBack === null && recall<string[]>(WONDER, []).length === 0) remember(WONDER, ["due"]);
     return false;
   }
 }

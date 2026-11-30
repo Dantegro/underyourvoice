@@ -353,11 +353,11 @@ export class Reading {
     clock.after(0.4, () => audio.whisper(at.add(new Vector3(0, 1.6, 0))));
     this.ghost.agitation = 1;
     clock.after(COMES_IN, () => this.ghost.rhythm.demandSearch());
-    // What was wrong is said, so that the next try is less of a guess.
+    // What went wrong is guessed at, so that the next try is less of a guess, but as dispatch's hunch and not a ruling (2026-11-30).
     const said = {
-      thing: () => vary("reading not theirs", ["That isn't theirs. You've brought it somebody else's. Get out of there, 12. It's coming.", "It's the wrong one's. Get out of that room, 12, and find the right one."]),
-      place: () => vary("reading not there", ["It wasn't there. It wasn't in that room. Get out, 12. Get somewhere small.", "Wrong room. It didn't happen to them in there. Move, 12. It's coming."]),
-      act: () => vary("reading not wanted", ["Right room, right thing. That's not what's keeping it here. Get out, 12. It's coming.", "It didn't want that from us. It's something else it needs. Move, 12."]),
+      thing: () => vary("reading not theirs", ["It didn't take. I don't think that was ever theirs. Get out of there, 12. It's coming.", "Nothing. Maybe that's somebody else's. Get out of that room, 12."]),
+      place: () => vary("reading not there", ["It didn't take. I don't think it was in there. Get out, 12. Get somewhere small.", "Nothing. Maybe that's not the room. Move, 12. It's coming."]),
+      act: () => vary("reading not wanted", ["It didn't take. It heard me, I know it did. It wanted something else. Get out, 12. It's coming.", "Nothing. I don't think that's what's keeping it. Move, 12."]),
     };
     this.breakOff(said[this.wrong ?? "place"]());
   }

@@ -44,6 +44,12 @@ export interface Kept {
 
 export const record = () => recall<Kept[]>(STORED, []).filter((v) => v?.ending in ENDINGS);
 
+/**
+ * Nothing on record yet: the first visit, which is one loop only, the log and the heart under it. Nobody alive is in the house
+ * (`occupants.ts`), so nobody asks; the ghost doesn't call as dispatch and can't leave as them. Read once, as the page loads.
+ */
+export const isFirstVisit = record().length === 0;
+
 export function keep(visit: Kept) {
   remember(STORED, [...record(), visit].slice(-MOST));
 }

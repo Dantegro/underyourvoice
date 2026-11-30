@@ -3,7 +3,7 @@ import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
 import { Tape } from "./tape";
-import { endingOf, ENDINGS, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
+import { endingOf, ENDINGS, isFirstVisit, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
 import { vary } from "./vary";
 import { CALL_SIGN, type Walkie } from "./walkie";
 import type { World } from "./world";
@@ -69,7 +69,8 @@ export class Readback {
   private close() {
     const { child, log } = this.world;
     const { dispatch } = this.walkie;
-    if (child?.isOut) return this.sign();
+    // Nobody to ask after on the first visit, and a guess they had no grounds for would be held against them.
+    if (child?.isOut || (isFirstVisit && !child)) return this.sign();
     const asked = dispatch.asksWho();
     this.say(asked, () =>
       this.walkie.ask(`Dispatch asked:\n"${asked}"`, [...VERDICTS.map((v) => v.text), "I can't say"], (i) => {
@@ -187,19 +188,17 @@ export class Readback {
       const row = add(list, "li", "");
       add(row, "time", this.world.clock.timeOfNight(time));
       add(row, struck ? "s" : "span", text);
-      if (struck) add(row, "em", call ? `Not you. "${call.words}"` : "This was you.");
-      else if (call && this.taken) add(row, "em", "Not you.");
+      // What was taken out stays taken out, with no word on whether it should have been. Only once it's worn them home is it said.
+      if (call && this.taken) add(row, "em", "Not you.");
     }
-    if (testimony.calls.length > 0) add(page, "p", `Calls made in your voice: ${testimony.calls.length}. Caught: ${log.caught.length}.`);
-    // What they said they saw, against what was there. Never which.
+    // What they said they saw is on file, not held up against what was there: they keep the doubt.
     const seen = this.walkie.dispatch.toldSeen;
-    const nothing = seen.filter((e) => e.nerves).length;
-    const against = nothing === 0 ? "" : seen.length === 1 ? " There was nothing near you." : ` For ${nothing === 1 ? "one" : nothing} of them, there was nothing near you.`;
-    if (seen.length > 0) add(page, "p", `You described somebody to dispatch ${seen.length === 1 ? "once" : `${seen.length} times`}.${against}`);
+    if (seen.length > 0) add(page, "p", `You described somebody to dispatch ${seen.length === 1 ? "once" : `${seen.length} times`}.`);
 
     const came = this.taken ? null : outcome(this.world, left);
     if (came) add(page, "p", came);
-    if (log.missing.length === 0 || this.world.reading.isDone) add(page, "p", past.truth);
+    // The whole of it only for laying it to rest.
+    if (this.world.reading.isDone) add(page, "p", past.truth);
     for (const text of lastWords(ending, this.world)) add(page, "p", text).className = "last";
     // One after another.
     [...page.children].forEach((child, i) => (child as HTMLElement).style.setProperty("--n", String(i)));

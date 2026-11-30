@@ -357,7 +357,8 @@ export class Tape {
     const isOld = carried !== undefined && carried.text === line.text;
     if (isOld) statement.strike(carried);
     const next = () => (isOld ? this.say(vary("tape old", OLD), () => this.next()) : this.next());
-    this.walkie.showPanel(isOld ? "NOT YOU. Struck from the log, and from the old statement." : "NOT YOU. Struck from the log.");
+    // No stamp: dispatch says what they make of it, and that's all there is to go on.
+    this.walkie.showPanel(null);
     this.say(agree, () => {
       this.answer(call);
       const { seconds } = this.world.audio.lineVoice(1.6, call.words, (line.slips ??= slipsFor(tellOf(line))));
@@ -394,7 +395,8 @@ export class Tape {
     }
     const left = MAX_MISTAKES - this.log.mistakes;
     const warning = left > 2 ? `${left} more times` : left === 2 ? "Twice more" : "Once more";
-    this.walkie.showPanel(left > 0 ? `IT WAS YOU. Struck anyway.\n\n${warning} and dispatch stops listening.` : "IT WAS YOU.\n\nDispatch has stopped listening.");
+    // How much patience is left, not a verdict: dispatch's voice gives that.
+    this.walkie.showPanel(left > 0 ? `${warning} and dispatch stops listening.` : "Dispatch has stopped listening.");
     this.after(HEART_ALONE, () => {
       this.walkie.isTaping = false;
       if (this.log.isClosed) {

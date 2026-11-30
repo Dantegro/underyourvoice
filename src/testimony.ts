@@ -9,7 +9,6 @@ import type { World } from "./world";
 /** What the ghost has to say: who it was, what happened and where. */
 export type Piece = "who" | "what" | "where";
 export const PIECES: Piece[] = ["who", "what", "where"];
-export const OPEN_QUESTIONS: Record<Piece, string> = { who: "who it was", what: "what happened", where: "where" };
 
 /** Something the ghost said to dispatch in the player's voice. */
 export interface Call {

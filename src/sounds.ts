@@ -52,6 +52,11 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   bulbDies: { make: samples.bulbDies, volume: 0.42 },
   key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
   squelchTail: { make: samples.squelchTail, volume: 0.22 },
+  // Dispatch's end of an open line: about as loud as their voice comes through.
+  "car sip": { make: samples.sip, volume: 0.32 },
+  "car seat": { make: samples.seat, volume: 0.28 },
+  "car pen": { make: samples.pen, volume: 0.2 },
+  "car hum": { make: samples.hum, volume: 0.4 },
   talkPermit: { make: samples.talkPermit, volume: 0.41 },
   courtesy: { make: samples.courtesy, volume: 0.355 },
   knob: { make: samples.knob, volume: 0.27 },

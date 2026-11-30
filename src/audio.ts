@@ -948,6 +948,19 @@ export class GameAudio {
   }
 
   /**
+   * Dispatch's end, while they stay on the line with their key down between words: a sip, the seat, a pen, a mug put down, a
+   * tune under their breath. On their carrier, so it's under little static and drops with a squelch tail. Returns how long it takes.
+   */
+  dispatchLife(kind: "sip" | "seat" | "pen" | "cup" | "hum", interference: number) {
+    const sent = this.transmitter(interference, 1.5);
+    const seconds = kind === "cup" ? this.play("impact china", sent.input, { strength: 0.35, pitch: 0.8 }) : this.play(`car ${kind}`, sent.input);
+    sent.stopAfter(seconds + 0.2);
+    this.dispatchNoise(seconds + 0.35, interference, true, 0.5);
+    this.play("squelchTail", this.walkie, { wait: seconds + 0.3, strength: 0.6 });
+    return seconds + 0.5;
+  }
+
+  /**
    * An open channel while dispatch talks: soft, wavering static with no voice. Interference, 0..1, makes it break up.
    * With `carrier` there's a signal under it, and FM keeps the static down as long as nothing gets in the way.
    * Returns how to cut it short.

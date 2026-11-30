@@ -13,6 +13,7 @@ import type { LogLine } from "./log";
 import type { Act } from "./reading";
 import type { Entry } from "./notebook";
 import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation } from "./tape";
+import { isFirstVisit } from "./endings";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -127,6 +128,14 @@ const STAYS_UP = 1;
 
 const COMPANY_FOR = 25;
 const COMPANY_COOLDOWN = 90;
+/** Seconds between the small sounds of their end while they stay on the line, and the room one needs before their next words. */
+const LIFE_EVERY = [4, 8];
+const LIFE_ROOM = 3;
+/** Seconds before they'll flash their lights again. */
+const FLASH_AGAIN = 40;
+/** How square on to the car they have to be looking, as the cosine of the angle off. */
+const SEES_CAR = 0.8;
+const YARD_EDGE = "yard-edge";
 
 const ROOM_COOLDOWN = 25;
 /** Seconds before the same room can be asked about again. */
@@ -306,6 +315,8 @@ export class Walkie {
   private companyReady = 0;
   private companyUntil = 0;
   private nextCompany = 0;
+  private nextLife = 0;
+  private flashReady = 0;
   /** They've said something of the 12 before since they came on the line. */
   private hasConfided = false;
   /** Dispatch isn't at the radio until then. 0 while they are. */
@@ -564,6 +575,7 @@ export class Walkie {
     this.updateListening(dt);
     this.watching?.(dt);
     this.updateCompany();
+    this.updateLife();
     this.updateAway();
     this.updateOff(dt);
     this.updateWondering();
@@ -837,8 +849,8 @@ export class Walkie {
   /** Static while holding the radio out, so a bad signal can be heard as well as read. */
   private hiss() {
     if (this.isOff || this.interference <= CRACKLES || this.isBusy || this.now < this.nextHiss) return;
-    // 3 dB under the static of a call: it's only the ghost near the set, and it came every second.
-    this.world.audio.dispatchNoise(1.2, this.interference, false, 0.71);
+    // 3 dB under the static of a call (both 2 dB down): it's only the ghost near the set, and it came every second.
+    this.world.audio.dispatchNoise(1.2, this.interference, false, 0.56);
     this.nextHiss = this.now + 1;
   }
 
@@ -944,6 +956,8 @@ export class Walkie {
     if (claim.level > UNSURE_ABOVE[0] && this.now > this.sureUntil) choices.push(this.prove());
     if (isScared && canCompany) choices.push(this.company());
     else if (this.now >= this.listenReady) choices.push(this.listenIn());
+    // Only while the car's in sight, so it would do something.
+    if (this.now >= this.flashReady && !this.world.car.isOut && this.seesCar) choices.push(this.flashLights());
     if (!log.isClosed && log.hasNew && this.now >= this.logReady) choices.push(this.myLog());
     else if (this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount)) choices.push(this.checkFile());
     if (choices.length < MOST_CALLS) choices.push(...this.lookUp());
@@ -1001,6 +1015,26 @@ export class Walkie {
       label: "let them hear it's me",
       say: () => this.speak("prove", ["It's me. Listen, if you don't believe it.", "Open the mic. That's me. Count it.", "I'm standing still. Tell me whose that is."], ["It's me. It's me. Listen.", "That's my heart. That's mine."]),
       send: () => this.challenge(() => {}),
+    };
+  }
+
+  /** They're looking toward the car, and there's nothing in the way but the invisible edge of the yard, which is past the fence. */
+  private get seesCar() {
+    const { player, car } = this.world;
+    const at = car.cabinAt;
+    return player.isFacing(at, SEES_CAR) && (player.blockerTo(at)?.mesh.name ?? YARD_EDGE) === YARD_EDGE;
+  }
+
+  /** Something they can see from where they are, that the ghost can't do for them. Never doubted: it's for comfort. */
+  private flashLights(): Choice {
+    return {
+      label: "flash your lights",
+      say: () => this.speak("ask flash", ["Flash your lights for me, dispatch.", "Give me your headlights. I want to see you.", "I'm at the window. Flash me."], ["Flash your lights. Please. I need to see you.", "Show me you're there. Lights.", "Your lights. Now. Please."]),
+      send: () => {
+        this.flashReady = this.now + FLASH_AGAIN;
+        this.world.car.flash();
+        this.receive({ line: this.dispatch.flashing() });
+      },
     };
   }
 
@@ -1587,6 +1621,13 @@ export class Walkie {
     this.receive({ line: this.unprompted(line), heard: () => this.mayDeny() });
   }
 
+  /** Low and slow, the once dispatch can tell them what to do when it goes quiet. False if it couldn't be said now. */
+  warn(line: string) {
+    if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.now < this.impostorUntil) return false;
+    this.receive({ line, softly: true, pace: 1.3, linger: 1.5 });
+    return true;
+  }
+
   /** Puts something to the player, who has to choose. */
   ask(heading: string, labels: string[], done: (index: number) => void) {
     this.asking = { heading, labels };
@@ -1606,7 +1647,7 @@ export class Walkie {
     if (this.menu.textContent !== text) this.menu.textContent = text;
   }
 
-  private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), hearts: Hearts = "once", after?: (caught: number) => void) {
+  private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), hearts: Hearts = isFirstVisit ? "always" : "once", after?: (caught: number) => void) {
     const { log, clock } = this.world;
     const caught = log.caught.length;
     const says = `${controls.label("radio")}  I never said that`;
@@ -1781,6 +1822,19 @@ export class Walkie {
     this.companyReady = this.now + COMPANY_COOLDOWN;
     this.hasConfided = false;
     this.nextCompany = this.now + speakingTime(line) + 6;
+    this.nextLife = this.now + speakingTime(line) + 1.5;
+  }
+
+  /** Between their words, their end of it: never over anything, and never through so much static that it's only noise. */
+  private updateLife() {
+    if (this.now < this.nextLife || this.now >= this.companyUntil || this.speech || this.talk || this.listening || this.isBusy) return;
+    if (this.nextCompany - this.now < LIFE_ROOM || this.interference >= CANT_HEAR || this.now < this.impostorUntil) return;
+    // Nobody hums to somebody frightened.
+    const kinds = ["sip", "seat", "pen", "cup", ...(this.world.heart.isScared ? [] : ["hum" as const])] as const;
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const seconds = this.world.audio.dispatchLife(kind, this.interference);
+    this.receivingUntil = Math.max(this.receivingUntil, this.now + seconds);
+    this.nextLife = this.now + seconds + between(LIFE_EVERY);
   }
 
   /** A voice on the line steadies the player's heart, as long as it can be heard. The ghost hears it too. */
@@ -1915,7 +1969,7 @@ export class Walkie {
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     // A real carrier keeps the static down. What the ghost puts on the air has none.
-    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference, !impostor);
+    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference, !impostor, 0.79);
     const cutStatic = () => {
       noise();
       spoken?.cut();

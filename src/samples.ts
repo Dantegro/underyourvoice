@@ -984,6 +984,78 @@ export const talkPermit = () => tones([910, 0.04, 0.025], [910, 0.04, 0.025], [9
 /** The repeater on the hill, after anyone lets go: it heard you, and the channel's free. */
 export const courtesy = () => tones([rand(1150, 1190), 0.085, 0]);
 
+// ---- Dispatch's end, while they stay on the line ----
+
+/** A sip of something hot through a lid: air drawn over it, unevenly, and a swallow. */
+export function sip() {
+  const seconds = rand(0.7, 0.95);
+  const out = blank(seconds);
+  const pull = rand(0.25, 0.4);
+  const flutter = rand(40, 70);
+  const draw = noise(pull, 1400, 5200, (t) => Math.min(1, t / 0.15) * (1 - t) ** 0.6 * (0.55 + 0.45 * Math.sin(t * flutter) ** 2));
+  add(out, draw, 0.02, 0.6);
+  add(out, noise(pull, 300, 1100, fadeOut(1, 0.2)), 0.02, 0.25);
+  add(out, noise(0.12, 120, 520, fadeOut(2, 0.25)), pull + rand(0.12, 0.25), 0.8);
+  return level(out);
+}
+
+/** The seat, as somebody shifts their weight in it. */
+export function seat() {
+  const by = blank(1.1);
+  stickSlip(by, 0.02, rand(0.4, 0.8), wander(30, 55, 22, 40), (t) => 0.5 * Math.sin(Math.PI * t));
+  const out = ring(by, panel(rand(150, 210), 0.06));
+  add(out, noise(0.5, 200, 900, (t) => Math.sin(Math.PI * t) ** 2), 0.05, 0.2);
+  return level(out);
+}
+
+/** A few words written on a clipboard. */
+export function pen() {
+  const out = blank(1.6);
+  let from = 0.02;
+  for (let strokes = 3 + Math.floor(rand(0, 4)); strokes > 0 && from < 1.3; strokes--) {
+    const long = rand(0.07, 0.22);
+    const scratch = rand(25, 45);
+    add(out, noise(long, 2200, 7500, (t) => Math.sin(Math.PI * t) * (0.6 + 0.4 * Math.sin(t * scratch))), from, rand(0.5, 1));
+    from += long + rand(0.03, 0.15);
+  }
+  return level(out);
+}
+
+/** A few notes hummed under the breath, through the nose, never the same tune. */
+export function hum() {
+  // Five notes that sit together, around where somebody's voice is.
+  const base = rand(120, 175);
+  const steps = [0, 2, 4, 7, 9].map((s) => base * 2 ** (s / 12));
+  const notes = Array.from({ length: 3 + Math.floor(rand(0, 4)) }, () => [pick(steps), rand(0.25, 0.6)] as const);
+  const seconds = notes.reduce((sum, [, long]) => sum + long, 0.15);
+  const out = blank(seconds);
+  let phase = 0;
+  let hz = notes[0][0];
+  let i = 0;
+  for (const [note, long] of notes) {
+    const end = i + at(long);
+    for (; i < end && i < out.length; i++) {
+      // Slides between notes, and wavers a little.
+      hz += (note - hz) * 0.0015;
+      phase += (2 * Math.PI * hz * (1 + 0.006 * Math.sin((2 * Math.PI * 5 * i) / rate))) / rate;
+      let v = 0;
+      for (let n = 1; n <= 8; n++) v += Math.sin(n * phase) / n ** 1.6;
+      out[i] = v;
+    }
+  }
+  // The nose: all of it under a kilohertz or so.
+  let low = 0;
+  let lower = 0;
+  const k = 1 - Math.exp((-2 * Math.PI * 650) / rate);
+  for (let j = 0; j < out.length; j++) {
+    low += (out[j] - low) * k;
+    lower += (low - lower) * k;
+    const t = j / out.length;
+    out[j] = lower * Math.min(1, t / 0.08) * Math.min(1, (1 - t) / 0.2) * (0.7 + 0.3 * Math.sin(t * 9));
+  }
+  return level(out);
+}
+
 /** Crickets, for a night that's still all right. Loops. */
 export function crickets() {
   const seconds = 9;

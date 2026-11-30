@@ -26,6 +26,9 @@ export interface Spot {
 
 /** How near it has to be to notice what they do, in metres. */
 const NOTICES = 10;
+/** Seconds hidden after which it learns the place wherever it was, and learns it twice over. */
+const LEARNED_AFTER = 40;
+const LEARNED_TWICE = 90;
 /** Doors they went through before it's a habit, and the share of those they did the same with. */
 const DOORS_SHUT = 3;
 const DOORS_LEFT = 4;
@@ -182,9 +185,13 @@ export class Habits {
     this.lastThrow = { item, time: this.world.clock.time };
   }
 
-  /** They've hidden there. */
-  hid(spot: HideSpot) {
-    if (this.isNoticed) spot.known++;
+  /**
+   * They've hidden there, for `seconds`. Stayed in long enough, it had time to come by and find out, however far off it was, and a
+   * long wait is learned the better: a quick look from cover is cheap, and somewhere to sit it out isn't (2026-11-29).
+   */
+  hid(spot: HideSpot, seconds: number) {
+    if (!this.isNoticed && seconds < LEARNED_AFTER) return;
+    spot.known += seconds >= LEARNED_TWICE ? 2 : 1;
   }
 
   get drawsCurtains() {

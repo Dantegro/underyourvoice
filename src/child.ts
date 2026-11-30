@@ -28,6 +28,9 @@ const HEARS_FOR = 4;
 const WAITS = 32;
 /** How afraid they can be and still speak freely, and come out, and how afraid they have to be to run for it. */
 const SPEAKS_BELOW = 0.75;
+/** Seconds the player has to be hidden in their room before they whisper across, and how far off it has to be. */
+const WHISPERS_AFTER = 8;
+const WHISPERS_CLEAR = 7;
 const COMES_BELOW = 0.6;
 const RUNS_ABOVE = 0.9;
 /** Per second: how fast it passes, and how fast it comes with the ghost near, and how near that is. */
@@ -177,6 +180,7 @@ export class Child {
   /** Seconds of the player's heart they've had. */
   private heard = 0;
   private hasComplained = false;
+  private hasWhispered = false;
   private hasNotedRun = false;
   private ranFor = 0;
   private holdsFrom = 0;
@@ -357,7 +361,22 @@ export class Child {
     if (this.state === "running") return this.run(dt);
     if (this.state === "asking") return this.listen(dt);
     if (this.fear > RUNS_ABOVE && clock.time > Math.max(this.nextRun, this.staysUntil) && player.room !== this.room) return this.bolt();
+    this.whisperToHidden();
     this.stir(dt);
+  }
+
+  /**
+   * With the player hidden in the same room, quiet, and it well off, they whisper across once: hiding too, and, as they only
+   * speak of it where it is, where it goes when the house is quiet. Somebody who hides learns things (2026-11-29).
+   */
+  private whisperToHidden() {
+    const { player, past } = this.world;
+    const { hiding } = player;
+    if (this.hasWhispered || !hiding?.isIn || hiding.age < WHISPERS_AFTER || player.room !== this.room || this.fear > SPEAKS_BELOW) return;
+    if (this.ghost.room === this.room || this.ghost.playerDistance < WHISPERS_CLEAR) return;
+    this.hasWhispered = true;
+    const { name } = past.place;
+    this.say("hidden too", ["Are you hiding too? Shh.", "I hide here too. It doesn't look here much."], [`It goes to the ${name} when it's quiet. It always goes there.`, `When it thinks nobody's here, it goes and stands in the ${name}.`]);
   }
 
   private feel(dt: number) {
