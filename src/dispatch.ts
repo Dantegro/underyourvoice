@@ -842,8 +842,8 @@ export class Dispatch {
 
   /** What they're there for. */
   goal() {
-    // Nobody alive to ask after, the first time: only what's in there, and their word for it.
-    if (isFirstVisit && !this.world.child) return "Walk it through for me, and tell me what's in there. Everything you say on this radio goes on your log, and you sign for it. So sign for nothing you didn't say.";
+    // Nobody alive to ask after, the first time, and nothing yet about the log: the mic check hints, and the lesson is the surprise.
+    if (isFirstVisit && !this.world.child) return "Walk it through for me, and tell me what's in there. Keep me on the radio.";
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
     // They don't forget it.
     if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);

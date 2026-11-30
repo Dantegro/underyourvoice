@@ -1,6 +1,6 @@
 import type { GameAudio } from "./audio";
 import { controls, type Control } from "./controls";
-import { ENDINGS, record } from "./endings";
+import { ENDINGS, record, type Ending } from "./endings";
 import type { Statement } from "./statement";
 import { desktop } from "./desktop";
 import { forget, read, write } from "./storage";
@@ -224,8 +224,15 @@ export class Menu {
       list.textContent = "Nothing on file yet.";
       return;
     }
+    // Which ways it can end they've had, best first, and only how many more there are: a reason to go back, never a list to tick.
+    const had = (Object.keys(ENDINGS) as Ending[]).filter((e) => visits.some((v) => v.ending === e));
+    const left = Object.keys(ENDINGS).length - had.length;
+    const endings = document.createElement("p");
+    endings.className = "endings";
+    endings.textContent = `${had.map((e) => ENDINGS[e].stamp).join(". ")}.${left > 0 ? ` ${left === 1 ? "One other way" : `${left} other ways`} it could have gone.` : ""}`;
     list.replaceChildren(
-      ...visits.map(({ number, ending, minutes, calls, caught, found, of }) => {
+      endings,
+      ...visits.map(({ number, ending, minutes, found, of }) => {
         const row = document.createElement("a");
         row.href = `?case=${number}`;
         row.className = ending;
@@ -234,7 +241,8 @@ export class Menu {
         const about = document.createElement("span");
         about.textContent = ENDINGS[ending].kept;
         const small = document.createElement("small");
-        small.textContent = `${minutes} min. Calls taken out: ${caught} of ${calls}. Read: ${found} of ${of}.`;
+        // Not how many calls were caught: what was theirs and what wasn't stays unsettled (play.md, "Nothing is stamped").
+        small.textContent = `${minutes} min. Read: ${found} of ${of}.`;
         row.append(name, about, small);
         return row;
       }),
