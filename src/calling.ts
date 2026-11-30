@@ -1,3 +1,4 @@
+import { together } from "./together";
 import { Vector3 } from "./babylon";
 import { answers } from "./child";
 import { controls } from "./controls";
@@ -65,7 +66,8 @@ export class Calling {
     private element: HTMLElement,
   ) {
     controls.onPress.add(({ control, down, index }) => {
-      if (!down || !world.player.isActive || world.player.isOut) return;
+      // Calling out is for the ghost to hear, and the ghost is in the host's game: not yet a guest's to do.
+      if (!down || !world.player.isActive || world.player.isOut || together.role === "guest") return;
       if (control === "speak") this.toggle();
       else if (control === "choose" && this.isOpen) this.choose(index);
     });

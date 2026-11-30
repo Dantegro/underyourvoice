@@ -77,6 +77,8 @@ import { Walkie } from "./walkie";
 import { Weather, type Sky } from "./weather";
 import { HouseWindow } from "./window";
 import { World } from "./world";
+import { Mirror } from "./mirror";
+import { CARRIED, MOST_PLAYERS, together } from "./together";
 import { TITLE_FROM } from "./yard";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -85,6 +87,8 @@ const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
 /** For testing, and not for players: it gives things away. `?dev` in a build. */
 // The public demo is the whole game, and only leaves out the testing settings that ?dev shows in a build.
 const isDev = import.meta.env.DEV || (!isDemo && new URLSearchParams(location.search).has("dev"));
+/** In somebody else's house: their game runs it, and this one shows it (notes/multiplayer.md). */
+const isGuest = together.role === "guest";
 document.getElementById("dev")!.hidden = !isDev;
 
 // Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
@@ -189,7 +193,8 @@ movers.takeDownSwingIn(weather.strongestWind);
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
 const grip = new Grip(scene, player.camera, handset);
-const walkie = new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
+// A guest hears the host's radio, and has none of their own yet: theirs talks to nobody.
+const walkie = isGuest ? new Walkie(world, ghost, document.createElement("div"), document.createElement("div"), handset) : new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 world.car = new Car(world);
 rollFreely();
@@ -404,7 +409,39 @@ controls.onPress.add(({ control, down }) => {
   if (import.meta.env.DEV) walkie.skipIntro();
   else if (walkie.isOpening) hurrying = true;
 });
+/**
+ * In somebody else's house: only what's theirs, and what's drawn of what the host's game sends. The ghost, the house's own
+ * doings, dispatch and the clock that counts are all the host's.
+ */
+function simulateGuest(dt: number) {
+  clock.update(dt);
+  player.update(dt);
+  for (const door of world.doors) door.update(dt);
+  for (const window of world.windows) window.update(dt);
+  world.fog.update(dt);
+  air.update(dt);
+  for (const openable of world.openables) openable.update(dt);
+  for (const lamp of world.switches) lamp.update(dt);
+  weather.update(dt);
+  world.heart.update(dt);
+  caseFile.update();
+  hints.update();
+  updateGrade(dt);
+  updateEyes(dt);
+  audio.insects = world.hold.stage < 2;
+  if (!hasEntered && player.enteredAt !== null) {
+    hasEntered = true;
+    audio.score.motif(0, 0.8);
+  }
+  audio.score.update({ hold: world.hold.level, stage: world.hold.stage, fear: world.heart.intensity, indoors: world.isIndoors(player.position), isListening: false, released: false });
+  notebook.update();
+  roomNames.update();
+  mirror.update(dt);
+  debug?.update();
+}
+
 function simulate(dt: number) {
+  if (isGuest) return simulateGuest(dt);
   if (!walkie.isOpening) hurrying = false;
   const steps = hurrying ? 6 : 1;
   for (let i = 0; i < steps; i++) clock.update(dt);
@@ -458,6 +495,7 @@ function simulate(dt: number) {
   readback?.update();
   roomNames.update();
   scareWarning.update();
+  mirror.update(dt);
   debug?.update();
 }
 
@@ -471,7 +509,8 @@ function setPlaying(value: boolean) {
   playing = controls.isPlaying = value;
   document.body.classList.toggle("playing", playing && !noLock);
   if (playing) menu.say("");
-  if (playing || ended) menu.hide();
+  // A guest whose visit ended with the host's has no report to read: the menu says why, and lets them leave.
+  if (playing || (ended && !isGuest)) menu.hide();
   else menu.show();
   // Keys only reach the game while it has the focus, which the menu took.
   if (playing) canvas.focus();
@@ -479,7 +518,7 @@ function setPlaying(value: boolean) {
   // Not over the closing music on the page at the end: letting go of the mouse comes back here after it's begun.
   if (playing) void audio.resume();
   // Nor over the morning after laying it to rest, which goes on under the page.
-  else if (!audio.isClosing && !ended) void audio.suspend();
+  else if (!audio.isClosing && !ended && !(together.hasCompany && hasGoneIn)) void audio.suspend();
 }
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
 
@@ -491,6 +530,10 @@ const menu = new Menu({
   onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
   play: () => (noLock ? setPlaying(true) : void resume()),
   leave: () => {
+    if (together.isTogether) {
+      together.leave();
+      if (isGuest) return location.replace(location.pathname);
+    }
     isGoing = true;
     location.reload();
   },
@@ -522,8 +565,15 @@ function updateTitle(dt: number) {
   if (world.statement.standing.length > 0) for (const room of world.rooms) room.setBeat(titleGlow < 0.004 ? 0 : titleGlow, false);
   leftInside?.update(dt);
 }
+let hasGoneIn = false;
 function goIn() {
+  hasGoneIn = true;
+  // Nobody else joins a visit that's under way.
+  together.close();
+  document.getElementById("together-open")?.remove();
   player.camera.position.copyFrom(doorstep.position);
+  // A guest stands beside the host at the door, not in them.
+  if (isGuest) player.camera.position.x += 0.9 * together.seat;
   player.camera.rotation.copyFrom(doorstep.rotation);
   for (const room of world.rooms) room.setBeat(0, false);
   leftInside?.end();
@@ -602,6 +652,114 @@ function closeVisit(taken: boolean) {
   };
   const reading: Readback = new Readback(world, ghost, walkie, finish, taken);
   readback = reading;
+  // The others' visit is over with the host's, whoever walked out.
+  if (together.role === "host") together.send({ t: "over", taken });
+}
+
+/** Their partner's visit is over, so theirs is: what they saw is theirs to make of. */
+function partnerGone(text: string) {
+  if (ended) return;
+  ended = true;
+  player.hiding?.stop();
+  player.hiding = null;
+  notebook.flush();
+  document.exitPointerLock();
+  setPlaying(false);
+  // Nothing to go on with: only leaving is left.
+  (document.getElementById("go") as HTMLButtonElement).disabled = true;
+  menu.say(text);
+}
+
+// Playing together, on the title: one hosts and gives the others a code; they join with it, and their page loads again into
+// the host's house, built from the same case number, with the host's progress deciding the visit.
+{
+  const status = document.getElementById("together-status")!;
+  const say = (text: string) => (status.textContent = text);
+  const hostButton = document.getElementById("host") as HTMLButtonElement;
+  const joinButton = document.getElementById("join") as HTMLButtonElement;
+  const code = document.getElementById("join-code") as HTMLInputElement;
+  const go = document.getElementById("go") as HTMLButtonElement;
+  const waiting = () => [...together.guests.values()].some((g) => !g.ready);
+  if (!together.canConnect) {
+    say("Playing together needs a relay, and this copy of the game doesn't know of one.");
+    hostButton.disabled = joinButton.disabled = true;
+  }
+  if (isGuest) {
+    hostButton.hidden = joinButton.hidden = code.hidden = true;
+    say(`In visit ${together.code}. Go in when you're ready: the front door opens once the other officer's dispatch says so.`);
+    together.rejoin();
+    // Still at the car, there's no visit to end: back to their own house. So too when the visit they loaded into isn't there.
+    const backToOwn = () => {
+      together.leave();
+      isGoing = true;
+      location.replace(location.pathname);
+    };
+    together.on("refused", backToOwn);
+    together.on("gone", () => (menu.isTitle ? backToOwn() : partnerGone("The other officer's visit is over, and so is yours.")));
+    together.on("over", () => partnerGone("The other officer has signed off. Your visit ends with theirs."));
+    together.on("lost", () => (menu.isTitle ? backToOwn() : partnerGone("The line to the other officer has gone dead.")));
+  } else {
+    // The host's line to the relay went: the other officer can't be reached, and the visit is the host's alone.
+    together.on("lost", (m) => {
+      if (m.was !== "host") return;
+      go.disabled = false;
+      hostButton.disabled = joinButton.disabled = hasGoneIn;
+      say("The line to the other officer has gone dead.");
+      if (!menu.isTitle) menu.say("The line to the other officer has gone dead.");
+    });
+  }
+  hostButton.addEventListener("click", () => {
+    hostButton.disabled = joinButton.disabled = true;
+    say("Opening the visit...");
+    together.host().then(
+      (got) => say(`Give them this code: ${got}. When they've joined, go in together.`),
+      () => {
+        hostButton.disabled = joinButton.disabled = false;
+        say("The relay won't open a visit just now. Try again in a moment.");
+      },
+    );
+  });
+  together.on("peer", (m) => {
+    const seat = Number(m.seat);
+    together.guests.set(seat, { ready: false });
+    if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
+    say("The other officer is on their way...");
+    go.disabled = true;
+  });
+  together.on("ready", (m) => {
+    together.guests.set(Number(m.from), { ready: true });
+    if (waiting()) return;
+    say("The other officer is at the car. Go in when you're ready.");
+    go.disabled = false;
+  });
+  together.on("left", (m) => {
+    const seat = Number(m.seat);
+    // Joining ends with their page loading again, which drops the line they joined on. The relay keeps their place
+    // meanwhile, and says so again once it stops keeping it.
+    if (m.kept && together.guests.get(seat)?.ready === false) return;
+    if (!together.guests.delete(seat)) return;
+    go.disabled = false;
+    if (menu.isTitle) say("The other officer has gone.");
+  });
+  const join = () => {
+    const asked = code.value.trim().toUpperCase();
+    if (asked.length < 5) return say("The code is five letters and numbers.");
+    hostButton.disabled = joinButton.disabled = true;
+    say("Finding the house...");
+    together.join(asked).then(
+      (welcome) => {
+        isGoing = true;
+        location.replace(`${location.pathname}?case=${welcome.case}&join=${asked}`);
+      },
+      (error: Error) => {
+        hostButton.disabled = joinButton.disabled = false;
+        const why: Record<string, string> = { none: "There's no visit with that code.", full: "That visit already has its officers.", started: "They've already gone in.", busy: "The relay is full just now." };
+        say(why[error.message] ?? "Couldn't reach them.");
+      },
+    );
+  };
+  joinButton.addEventListener("click", join);
+  code.addEventListener("keydown", (e) => e.key === "Enter" && join());
 }
 world.frontDoor.onLeft = () => {
   world.claim.stop();
@@ -610,8 +768,9 @@ world.frontDoor.onLeft = () => {
 };
 world.claim.onTaken = () => closeVisit(true);
 
+// Together, the house doesn't stop for the menu: the others are still in it.
 scene.onBeforeRenderObservable.add(() => {
-  if (playing) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
+  if (playing || (together.hasCompany && hasGoneIn && !ended)) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
 });
 // A lit room's light through its doorways and under its doors, after doors and lamps have moved for the frame.
 buildSpills(scene, world, ghost);
@@ -713,10 +872,13 @@ document.addEventListener("visibilitychange", () => {
   if (menu.isTitle && menu.hasOpened) void (document.hidden ? audio.suspend() : audio.resume());
 });
 // What the ghost shows of itself is there for less time than its shaders take to compile.
-const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? [])];
+// Other officers, made whether or not anyone joins, so that their shaders are worked out with the rest.
+const mirror = new Mirror(world, ghost, figure, player, MOST_PLAYERS - 1);
+const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...mirror.officers.flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
+mirror.begin(glare);
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
 /** Since the page opened. Past this, a shader or a picture has most likely failed for good, and nothing else would say so. */
@@ -770,13 +932,15 @@ function frame() {
         // Before anything can be seen past the opening.
         rehearsal.draw();
         menu.ready();
+        if (isGuest) together.send({ t: "ready" });
       }
     }
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
   }
   // All of it has to be drawn again if the graphics card loses it.
   else if (!drawSome(DRAWS_FOR)) redraw();
-  if (!playing && !menu.isTitle && began > drawUntil) return;
+  // Together, the house goes on while the menu's up, and it only goes on while it's drawn.
+  if (!playing && !menu.isTitle && began > drawUntil && !(together.hasCompany && hasGoneIn)) return;
   scene.render();
   // Loading is slow whatever the picture's size.
   if (!sight.isLoading) pace.drew(performance.now() - began);
@@ -948,4 +1112,4 @@ const perf = import.meta.env.DEV
   : null;
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together });

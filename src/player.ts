@@ -8,6 +8,7 @@ import { HideSpot, Hiding } from "./hide";
 import { BARRIER } from "./house";
 import { FrontDoor, Item, LightSwitch } from "./props";
 import { drawBeam } from "./textures";
+import { together } from "./together";
 import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
@@ -563,7 +564,8 @@ export class Player {
   }
 
   private canEase(thing: Interactable): thing is Door {
-    return thing instanceof Door && !(thing instanceof FrontDoor) && !thing.isHeld;
+    // Not a guest's yet: easing and leaning on a door are done to their own copy of it, which the host's then puts back.
+    return thing instanceof Door && !(thing instanceof FrontDoor) && !thing.isHeld && together.role !== "guest";
   }
 
   /** A door may only be wanted open a little, so it waits to see how long the key is held. */

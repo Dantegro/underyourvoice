@@ -26,9 +26,9 @@ About half of it is the graphics card's driver working out shaders, which it doe
 
 It's for a PC with a mouse and keyboard. Controllers, inverted looking, sound captions, plain text for the papers and a toggle for running were tried or thought of, and left out to keep it light.
 
-### Toward multiplayer
+### Playing together
 
-Nothing is networked. What's there for it: two machines given a case number make the same house, and nothing but `controls.ts` knows about keys, so a player can be driven from elsewhere. Still one player by design: `world.player`, the heart, the hold and the log. The natural second player is dispatch, who has the file, the log and the tape and can't see the house.
+Two officers, one house: see [multiplayer.md](multiplayer.md). In dev the relay is on the dev server (`vite.config.mjs`), so it has to have been started since that file was added. Together on the title opens or joins a visit; two browsers need their own storage, so use two profiles or `npm run together`.
 
 ### Measuring speed
 
@@ -49,6 +49,7 @@ Scripts to keep and reuse, rather than writing a throwaway each time. All need t
 - `node scripts/search.mjs [lit|dark|hidden]`: brings a search on, with the ghost far off and "No attacks" on, for a player lit and walking, still in the dark in the open, or in the wardrobe. Prints the silence and its signs, then each second where it is, how sure (0.99 is found), whether it's walking the room, and what it could be going by.
 - `npm run pacing`: whole visits, one per haunting, simulated fast with the hold left to grow, the bot now and then undoing what the ghost did to doors and lamps near it: when it first acts, acts and notes a minute, how bunched they come, which threads builds follow and what they did, answers, two-at-once. `--before` switches 2026-11-29's pacing, threads and answers off at runtime to compare; `--still` for a player who mostly stands about.
 - `npm run perf`: what a frame costs, by room and by part of the picture.
+- `npm run together`: two windows, a host and a guest, joined the way players join, then checked: the same house, the front door, seeing each other, doors, lamps, the figure (one officer's or both's), sounds and noises, then 90 s of night with the ghost about (`--seconds`). Screenshots of both views in `out/together/`.
 - `node scripts/climax.mjs --haunting <name>`: the reading's music in a live visit, the wrong act first, then what the house kept of it, the right act and the page at the end. Every half second, how loud the reading's music is against the house's music and the radio, and how much of it is where speech is. Played muted: it's numbers, not listening.
 - `node scripts/yard.mjs [--cases 3] [--weather fog]`: the yard from eight fixed spots in a few houses, with where the graves, well, tree and scarecrow were put and the paint, into `out/yard/`. For anything outdoors, and whether the edge of the world shows.
 - `node scripts/car.mjs [--weather fog]`: dispatch's car from the gate and a front window, in each state (there, talking, away, flashing, leaving with a second shape), into `out/car/`. It prints which calls are offered facing the car and facing away, and what was heard on an open line.

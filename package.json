@@ -14,6 +14,7 @@
     "smoke": "node scripts/smoke.mjs",
     "walk": "node scripts/walk.mjs",
     "sightings": "node scripts/sightings.mjs",
+    "together": "node scripts/together.mjs",
     "running": "node scripts/running.mjs",
     "pacing": "node scripts/pacing.mjs",
     "packaged": "node scripts/packaged.mjs",

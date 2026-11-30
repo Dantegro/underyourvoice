@@ -1,0 +1,230 @@
+// Two officers in one house: a host and a guest, each in its own window, joined through the dev server's relay the way
+// players join (Together on the title, a code). Needs the dev server (`npm run dev`), restarted since vite.config.mjs.
+//   npm run together                  checks that the guest's house follows the host's, and the host hears the guest
+//   npm run together -- --port 5174   another server
+//   npm run together -- --keep        leaves both windows open at the end, to look round in
+// It fails on console errors in either window and on each check below. Screenshots of both views go in out/together/.
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const args = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const at = args.indexOf(`--${name}`);
+  return at < 0 ? fallback : args[at + 1];
+};
+const port = arg("port", "5173");
+const caseNumber = arg("case", "12345");
+const base = `http://localhost:${port}/`;
+const out = "out/together";
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch({
+  headless: false,
+  // Both windows keep drawing and running while the other is in front.
+  args: ["--mute-audio", "--force_high_performance_gpu", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
+});
+const problems = [];
+const check = (ok, what) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (!ok) problems.push(what);
+};
+
+async function officer(name) {
+  // Separate contexts, so each has its own storage, as two players' browsers would.
+  const context = await browser.newContext({ viewport: { width: 900, height: 560 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(`${m.text()} @ ${m.location().url}:${m.location().lineNumber}`));
+  page.on("pageerror", (e) => errors.push(String(e.stack ?? e).slice(0, 600)));
+  // A window that isn't in front is refused the mouse, so capture is faked, as in smoke.
+  await page.addInitScript(() => {
+    let locked = null;
+    const changed = () => setTimeout(() => document.dispatchEvent(new Event("pointerlockchange")));
+    Object.defineProperty(Document.prototype, "pointerLockElement", { get: () => locked, configurable: true });
+    Element.prototype.requestPointerLock = function () {
+      locked = this;
+      changed();
+      return Promise.resolve();
+    };
+    Document.prototype.exitPointerLock = () => {
+      locked = null;
+      changed();
+    };
+  });
+  return { name, page, errors };
+}
+
+const ready = (page) => page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
+const status = (page) => page.evaluate(() => document.getElementById("together-status").textContent);
+
+const host = await officer("host");
+const guest = await officer("guest");
+try {
+  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear`), guest.page.goto(base)]);
+  await Promise.all([ready(host.page), ready(guest.page)]);
+  for (const { page } of [host, guest]) {
+    await page.mouse.click(450, 280);
+    await page.waitForTimeout(1500);
+    await page.click("#together-open");
+  }
+  await host.page.click("#host");
+  await host.page.waitForFunction(() => /code: \w{5}/.test(document.getElementById("together-status").textContent), null, { timeout: 10000 });
+  const code = /code: (\w{5})/.exec(await status(host.page))[1];
+  console.log(`visit ${code}`);
+  await guest.page.fill("#join-code", code);
+  await guest.page.click("#join");
+  await guest.page.waitForURL(/join=/, { timeout: 15000 });
+  check(guest.page.url().includes(`case=${caseNumber}`), "the guest loads the host's case");
+  await ready(guest.page);
+  await host.page.waitForFunction(() => /at the car/.test(document.getElementById("together-status").textContent), null, { timeout: 30000 });
+  check(true, "the host hears that the guest is at the car");
+
+  // The same house: the same rooms, and the same things in the same places.
+  const layout = (page) => page.evaluate(() => JSON.stringify({ rooms: window.world.rooms.map((r) => [r.name, r.minX, r.maxZ]), items: window.world.items.map((i) => [i.mesh.name, i.mesh.position.x.toFixed(2), i.mesh.position.z.toFixed(2)]) }));
+  check((await layout(host.page)) === (await layout(guest.page)), "both built the same house");
+
+  for (const { page } of [host, guest]) {
+    if (await page.isVisible("#panel-together")) await page.click("#panel-together .back");
+    await page.click("#go");
+  }
+  await host.page.waitForTimeout(1000);
+  // Dispatch's opening is the host's: skipping it unlocks the door in both.
+  await host.page.evaluate(() => window.walkie.skipIntro());
+  await guest.page.waitForFunction(() => window.world.frontDoor.unlocked, null, { timeout: 5000 }).then(
+    () => check(true, "the front door unlocks for the guest when the host's dispatch says so"),
+    () => check(false, "the front door unlocks for the guest when the host's dispatch says so"),
+  );
+
+  // The guest asks the front door open from outside, and the host's house opens it.
+  await guest.page.evaluate(() => window.world.frontDoor.interact());
+  await host.page.waitForTimeout(1500);
+  check(await host.page.evaluate(() => window.world.frontDoor.isOpen), "the guest's knock opens the host's front door");
+
+  // Both inside, in the hallway, facing each other.
+  const place = (page, x, z, yaw) => page.evaluate(([x, z, yaw]) => {
+    const { camera } = window.world.player;
+    camera.position.set(x, 1.7, z);
+    camera.rotation.set(0.05, yaw, 0);
+  }, [x, z, yaw]);
+  const hall = await host.page.evaluate(() => {
+    const r = window.world.house.rooms.hallway;
+    return { x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 };
+  });
+  await place(host.page, hall.x, hall.z - 1, 0);
+  await place(guest.page, hall.x, hall.z + 1.5, Math.PI);
+  await host.page.waitForTimeout(1500);
+  const seen = await guest.page.evaluate(() => [...window.mirror.officers[0].eyes.asArray()].map((n) => +n.toFixed(2)));
+  check(Math.abs(seen[0] - hall.x) < 0.3 && Math.abs(seen[2] - (hall.z - 1)) < 0.3, `the guest sees the host where they are (${seen})`);
+  const seenBack = await host.page.evaluate(() => [...window.mirror.officers[0].eyes.asArray()].map((n) => +n.toFixed(2)));
+  check(Math.abs(seenBack[2] - (hall.z + 1.5)) < 0.3, `the host sees the guest where they are (${seenBack})`);
+  await host.page.screenshot({ path: `${out}/host-sees-guest.png` });
+  await guest.page.screenshot({ path: `${out}/guest-sees-host.png` });
+
+  // A door and a lamp in the host's house, then in the guest's.
+  const door = await host.page.evaluate(() => {
+    const index = window.world.doors.findIndex((d) => !d.isOpen);
+    window.world.doors[index].open();
+    return index;
+  });
+  const room = await host.page.evaluate(() => {
+    const room = window.world.rooms.find((r) => !r.lit);
+    room.setLit(true);
+    return room.name;
+  });
+  await host.page.waitForTimeout(2000);
+  const [hostDoor, guestDoor] = await Promise.all([host.page, guest.page].map((p) => p.evaluate((i) => window.world.doors[i].angle, door)));
+  check(Math.abs(hostDoor - guestDoor) < 0.02, `a door the host's house opens opens in the guest's (${hostDoor.toFixed(2)} / ${guestDoor.toFixed(2)})`);
+  check(await guest.page.evaluate((name) => window.world.rooms.find((r) => r.name === name).lit, room), `a lamp lit in the host's house is lit in the guest's (${room})`);
+
+  // The guest shuts that door: it's done in the host's house, and comes back to theirs.
+  await guest.page.evaluate((i) => window.world.doors[i].interact(), door);
+  await host.page.waitForTimeout(2500);
+  check(!(await host.page.evaluate((i) => window.world.doors[i].isOpen, door)), "a door the guest uses is used in the host's house");
+
+  // The figure, shown in the host's game. Put on for the host alone, the guest sees nothing there; crossing the hall, both do.
+  await host.page.evaluate(([x, z]) => {
+    const { figure } = window;
+    figure.show();
+    figure.root.position.set(x, 0, z);
+  }, [hall.x + 0.6, hall.z + 0.2]);
+  await host.page.waitForTimeout(800);
+  check(!(await guest.page.evaluate(() => window.figure.root.isEnabled(false))), "a sighting put on for the host isn't shown to the guest");
+  await host.page.evaluate(() => void Object.defineProperty(window.ghost, "sighting", { get: () => "cross", configurable: true }));
+  await host.page.waitForTimeout(800);
+  const figure = await guest.page.evaluate(() => ({ on: window.figure.root.isEnabled(false), x: window.figure.root.position.x }));
+  check(figure.on && Math.abs(figure.x - (hall.x + 0.6)) < 0.05, "a crossing is shown to both, where it is");
+  await guest.page.screenshot({ path: `${out}/guest-sees-figure.png` });
+  await host.page.evaluate(() => window.figure.hide());
+  await host.page.waitForTimeout(500);
+  check(!(await guest.page.evaluate(() => window.figure.root.isEnabled(false))), "and hidden when it hides");
+
+  // A sound at a place, made again in the guest's game.
+  await guest.page.evaluate(() => {
+    window.heardFromHost = [];
+    const replay = window.audio.replay.bind(window.audio);
+    window.audio.replay = (name, args) => {
+      window.heardFromHost.push(name);
+      replay(name, args);
+    };
+  });
+  await host.page.evaluate(([x, z]) => window.audio.knock(new window.world.player.camera.position.constructor(x, 1.2, z)), [hall.x, hall.z]);
+  await host.page.waitForTimeout(800);
+  check((await guest.page.evaluate(() => window.heardFromHost)).includes("knock"), "a knock in the host's house is heard in the guest's");
+
+  // What the guest does is heard by the ghost, which is the host's.
+  await host.page.evaluate(() => {
+    window.noises = [];
+    window.world.onNoise.add((n) => window.noises.push(n.loudness));
+  });
+  await guest.page.evaluate(() => window.world.makeNoise(window.world.player.position, 0.7));
+  await host.page.waitForTimeout(800);
+  check((await host.page.evaluate(() => window.noises)).includes(0.7), "a noise the guest makes is heard in the host's house");
+
+  // How another officer's light looks in the dark: from the side, and pointed at you.
+  await host.page.evaluate(() => window.world.rooms.forEach((r) => r.setLit(false)));
+  await place(host.page, hall.x + 0.5, hall.z - 1.5, -0.5);
+  await place(guest.page, hall.x + 0.6, hall.z + 1.8, Math.PI + 0.2);
+  await host.page.waitForTimeout(1500);
+  await guest.page.screenshot({ path: `${out}/guest-sees-light-from-side.png` });
+  await place(host.page, hall.x, hall.z - 1.5, 0);
+  await place(guest.page, hall.x, hall.z + 1.5, Math.PI);
+  await host.page.waitForTimeout(1500);
+  await guest.page.screenshot({ path: `${out}/guest-in-host-light.png` });
+
+  // A stretch of night with the ghost about and both walking the house: nothing may go wrong in either game.
+  const seconds = Number(arg("seconds", "90"));
+  await host.page.evaluate(() => {
+    window.world.hold.keepAt(2);
+    window.world.visibility = 6;
+  });
+  await guest.page.evaluate(() => {
+    window.heard = { sounds: 0, figure: 0 };
+    window.together.on("a", () => window.heard.sounds++);
+    window.together.on("s", (m) => (window.heard.figure += m.fc.length));
+  });
+  const rooms = await host.page.evaluate(() => window.world.rooms.map((r) => ({ x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 })));
+  for (let t = 0; t < seconds; t += 6) {
+    const [a, b] = [rooms[(t / 6) % rooms.length], rooms[(t / 6 + 3) % rooms.length]];
+    await place(host.page, a.x, a.z, (t * 0.7) % 6.28);
+    await place(guest.page, b.x, b.z, (t * 1.3) % 6.28);
+    await host.page.waitForTimeout(6000);
+  }
+  const heard = await guest.page.evaluate(() => window.heard);
+  console.log(`in ${seconds} s the guest heard ${heard.sounds} of the host's sounds and the figure was told ${heard.figure} things`);
+  check(heard.sounds > 0, "the guest hears the house as the night goes on");
+
+  // What the host sends over and over: anything in every frame is likely something that should be each game's own.
+  console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));
+  for (const { name, errors } of [host, guest]) check(errors.length === 0, `no errors in the ${name}'s window${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
+} catch (error) {
+  problems.push(String(error));
+  console.error(error);
+  for (const { name, page, errors } of [host, guest]) {
+    console.error(name, await status(page).catch(() => "?"), await page.evaluate(() => ({ role: window.together?.role, guests: [...(window.together?.guests ?? [])] })).catch(() => "?"));
+    if (errors.length) console.error(errors.slice(0, 5).join(" | "));
+  }
+}
+
+console.log(problems.length ? `\n${problems.length} failed` : "\nall passed");
+if (!args.includes("--keep")) await browser.close();
+process.exit(problems.length ? 1 : 0);

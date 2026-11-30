@@ -363,6 +363,24 @@ export class Door implements Interactable {
     this.target = Math.abs(this.hinge.rotation.y - this.spec.shutAngle) < 0.06 ? this.spec.shutAngle : this.hinge.rotation.y;
   }
 
+  /** Where the host's game has it, and where it's going (`mirror.ts`). It goes on swinging here between one word and the next. */
+  follow(angle: number, target: number) {
+    this.free = null;
+    // It comes rounded: shut has to be exactly shut, or it counts as open.
+    const shut = this.spec.shutAngle;
+    this.target = Math.abs(target - shut) < 1e-3 ? shut : target;
+    if (Math.abs(angle - shut) < 1e-3) angle = shut;
+    if (Math.abs(this.hinge.rotation.y - angle) < 1e-3) return;
+    this.hinge.rotation.y = angle;
+    this.hinge.computeWorldMatrix(true);
+    this.mesh.computeWorldMatrix(true);
+  }
+
+  /** What `follow` takes, from the host's game. */
+  get state(): [number, number] {
+    return [this.hinge.rotation.y, this.target];
+  }
+
   holdShut(seconds: number) {
     this.heldUntil = this.world.clock.time + seconds;
   }

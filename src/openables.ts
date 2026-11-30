@@ -146,6 +146,20 @@ export class Openable implements Interactable {
     return this.open !== this.target;
   }
 
+  /** How open it is in the host's game, and whether it's opening (`mirror.ts`). */
+  get state(): [number, boolean] {
+    return [this.open, this.isOpen];
+  }
+
+  follow(open: number, isOpen: boolean) {
+    this.isOpen = isOpen;
+    // Shut further than it was left ajar, it's been used there, which shuts it all the way.
+    if (!isOpen && open < this.shutAt - 1e-4) this.shutAt = 0;
+    // It comes rounded: at rest it has to be exactly at rest, or it's moved again with every word.
+    if (Math.abs(open - this.target) < 1e-4) open = this.target;
+    if (open !== this.open) this.moveTo(open);
+  }
+
   private get target() {
     return this.isOpen ? 1 : this.shutAt;
   }

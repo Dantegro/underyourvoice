@@ -211,6 +211,8 @@
       #panel-record .list b { font: 17px Georgia, serif; color: var(--bone); }
       #panel-record .list a:is(.taken, .signed, .wrong, .left, .followed) b { color: #b4432f; }
       #menu dt button { padding: 0 8px; border: 1px solid #38301f; color: var(--bone); }
+      #join-code { width: 100%; padding: 4px 8px; background: #141210; border: 1px solid #2b2822; color: var(--bone); font: 16px ui-monospace, monospace; letter-spacing: 0.2em; text-transform: uppercase; }
+      #together-status { min-height: 1.4em; color: var(--bone); }
       #menu dt button:hover { border-color: #b4432f; }
       #report {
         position: fixed; inset: 0; overflow: auto; scrollbar-width: none; padding: 8vh 24px; box-sizing: border-box;
@@ -272,6 +274,7 @@
         <div id="below" aria-hidden="true"><span>Voice</span></div>
         <nav id="choices">
           <button id="go">Go in</button>
+          <button id="together-open" data-open="together">Together</button>
           <button data-open="record">Record</button>
           <button data-open="settings">Settings</button>
           <button data-open="controls">Controls</button>
@@ -350,6 +353,14 @@
         </dl>
         <p><small>Click a key to change it.</small></p>
         <div class="row"><button class="back" data-open="">Back</button><button id="reset-keys">Put them all back</button></div>
+      </section>
+      <section id="panel-together" class="panel" hidden>
+        <h2>Together</h2>
+        <p>Two officers, one house. One of you opens the visit and gives the other its code. The house is the host's, and so is its night: what happened in it before, and how far it has got with them.</p>
+        <div class="row"><button id="host">Open a visit</button></div>
+        <label>Join with a code <input id="join-code" maxlength="5" autocomplete="off" spellcheck="false" /> <button id="join">Join</button></label>
+        <p id="together-status" role="status"></p>
+        <div class="row"><button class="back" data-open="">Back</button></div>
       </section>
       <section id="panel-record" class="panel" hidden>
         <h2>Record</h2>

@@ -1,0 +1,418 @@
+import { Quaternion, Vector3, type AbstractMesh, type Node as SceneNode, type TransformNode } from "./babylon";
+import { Door } from "./door";
+import type { Figure } from "./figure";
+import type { Ghost } from "./ghost";
+import { Openable, Piano, Tap } from "./openables";
+import { Officer, type Pose } from "./officer";
+import type { Player } from "./player";
+import { FrontDoor, Item, LightSwitch, Radio } from "./props";
+import { together, type Message } from "./together";
+import { Curtain, HouseWindow } from "./window";
+import type { Interactable, World } from "./world";
+
+/** Times a second the house is sent, and where each officer is. */
+const SENDS = 15;
+/** What the figure is told, which a guest's figure is told the same (its walk and how it comes apart when looked at are worked out where it's seen). */
+const FIGURE_CALLS = ["show", "hide", "fade", "reach", "face", "pose"] as const;
+const FIGURE_SETTERS = ["redEyes", "eyesOpen", "lit", "stature", "girth"] as const;
+/**
+ * Sightings both officers see (notes/multiplayer.md, The first demo has three shared): crossing far down a hall, passing a
+ * window, and standing at the far end until the lamp fails. Every other is put on for one, and the other sees nothing there,
+ * however hard they look: the ghost is still where it is, and only one of them saw it.
+ */
+const SEEN_BY_ALL = ["cross", "pass", "end"];
+/** How much seeing a shared sighting frightens a guest: a crossing far off, a shape at a window, somebody at the end of the hall. */
+const STARTLES = 0.3;
+/** What a guest can use themselves: it's done in the host's house. Items stay the host's for now, and hiding is their own. */
+const SHARED_USE = [Door, HouseWindow, Curtain, LightSwitch, Openable, Tap, Piano, Radio];
+
+const round = (n: number) => Math.round(n * 1e4) / 1e4;
+
+/** Vectors and numbers made small enough to send, and back. */
+function pack(value: unknown): unknown {
+  if (value instanceof Vector3) return { v: [round(value.x), round(value.y), round(value.z)] };
+  if (typeof value === "number") return round(value);
+  if (Array.isArray(value)) return value.map(pack);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v !== "function").map(([k, v]) => [k, pack(v)]));
+  return value;
+}
+
+function unpack(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(unpack);
+  if (value && typeof value === "object") {
+    const v = (value as { v?: number[] }).v;
+    if (Array.isArray(v) && Object.keys(value).length === 1) return new Vector3(v[0], v[1], v[2]);
+    return Object.fromEntries(Object.entries(value).map(([k, x]) => [k, unpack(x)]));
+  }
+  return value;
+}
+
+/** A node's state, as compared from one sending to the next. */
+function stateOf(node: TransformNode): number[] {
+  const mesh = node as AbstractMesh;
+  const out = [node.isEnabled(false) ? 1 : 0, mesh.visibility ?? 1, node.position.x, node.position.y, node.position.z, node.scaling.x, node.scaling.y, node.scaling.z];
+  const q = node.rotationQuaternion;
+  if (q) out.push(q.x, q.y, q.z, q.w);
+  else out.push(node.rotation.x, node.rotation.y, node.rotation.z);
+  return out.map(round);
+}
+
+function apply(node: TransformNode, s: number[]) {
+  const mesh = node as AbstractMesh;
+  if (node.isEnabled(false) !== (s[0] === 1)) node.setEnabled(s[0] === 1);
+  if ("visibility" in mesh && mesh.visibility !== s[1]) mesh.visibility = s[1];
+  // Only what has changed: setting it at all counts as moving it, and gets its shadows drawn again.
+  if (node.position.x !== s[2] || node.position.y !== s[3] || node.position.z !== s[4]) node.position.set(s[2], s[3], s[4]);
+  if (node.scaling.x !== s[5] || node.scaling.y !== s[6] || node.scaling.z !== s[7]) node.scaling.set(s[5], s[6], s[7]);
+  if (s.length === 12) {
+    const q = (node.rotationQuaternion ??= new Quaternion());
+    if (q.x !== s[8] || q.y !== s[9] || q.z !== s[10] || q.w !== s[11]) q.set(s[8], s[9], s[10], s[11]);
+  } else if (node.rotation.x !== s[8] || node.rotation.y !== s[9] || node.rotation.z !== s[10]) node.rotation.set(s[8], s[9], s[10]);
+}
+
+const same = (a: number[] | undefined, b: number[]) => a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * Playing together (notes/multiplayer.md): the host's game runs the house and sends what changes in it; a guest's game, which
+ * built the same house from the case number, shows it. Each sends where its officer is. Doors, windows, curtains, cupboards,
+ * lamps and loose things by what they are; the figure by what it's told; anything else that moves by where it is.
+ */
+export class Mirror {
+  /** The other officers, by seat. */
+  readonly officers: Officer[];
+  private readonly bySeat = new Map<number, Officer>();
+  private nodes: TransformNode[] = [];
+  private readonly sentNodes = new Map<number, number[]>();
+  private readonly sentItems = new Map<number, number[]>();
+  private nextSend = 0;
+  private interactables: Interactable[] = [];
+  /** What the radio's words looked like when last sent. */
+  private comms = "";
+  /** Testing: how often each thing has been sent, by name, to find what changes in every frame of only one game. */
+  readonly sentCounts = new Map<string, number>();
+  /** What the figure has been told since the last sending. */
+  private calls: { m: string; a: unknown }[] = [];
+  /** A guest's game: whether what the figure is doing is for them to see. Until it's said, it isn't. */
+  private figureForMe = false;
+  private hasStartled = false;
+  /** Guests whose house is built: they're sent all of it again. */
+  private fresh = false;
+
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+    private figure: Figure,
+    private player: Player,
+    count: number,
+  ) {
+    this.officers = Array.from({ length: count }, () => new Officer(world));
+    this.shareFigure();
+    world.audio.share((name, args) => this.sendHost({ t: "a", n: name, a: pack(args) }));
+    together.on("*", (m) => this.receive(m));
+    // Nobody to hear from: they aren't left standing where they last were.
+    together.on("lost", () => {
+      for (const officer of this.officers) officer.pose = null;
+    });
+  }
+
+  get isHost() {
+    return together.role === "host" && together.guests.size > 0;
+  }
+
+  get isGuest() {
+    return together.role === "guest";
+  }
+
+  private sendHost(message: Message) {
+    if (this.isHost) together.send(message);
+  }
+
+  /** What's there once the house is built, in the same order in every game that built it. Things made in play aren't sent yet. */
+  begin(leaveOut: AbstractMesh[]) {
+    const { world } = this;
+    this.interactables = world.interactables;
+    const roots = new Set<SceneNode>([
+      ...[...world.doors, world.frontDoor].map((d) => d.mesh.parent!).filter(Boolean),
+      ...world.windows.map((w) => w.root),
+      ...world.windows.map((w) => w.curtain.mesh),
+      ...world.items.map((i) => i.mesh),
+      ...world.openables.flatMap((o) => o.meshes.map((m) => m.parent ?? m)),
+      this.figure.root,
+      // A step behind the host, by its shadow: always theirs alone.
+      this.ghost.trail.mesh,
+      this.ghost.trail.wall,
+      this.player.camera,
+      ...this.officers.flatMap((o) => [...o.meshes, ...o.nodes]),
+      ...leaveOut,
+    ]);
+    const isLeftOut = (node: SceneNode) => {
+      for (let n: SceneNode | null = node; n; n = n.parent) if (roots.has(n)) return true;
+      return false;
+    };
+    const { scene } = world;
+    this.nodes = [...scene.transformNodes, ...scene.meshes].filter((n) => !(n as AbstractMesh).isWorldMatrixFrozen && !isLeftOut(n)) as TransformNode[];
+    if (this.isGuest) this.takeOver();
+  }
+
+  /** The figure is told the same in a guest's game. Only what the ghost tells it, not what it tells itself. */
+  private shareFigure() {
+    const figure = this.figure as unknown as Record<string, unknown>;
+    let depth = 0;
+    const told = (name: string, call: () => unknown, args: unknown[]) => {
+      depth++;
+      try {
+        if (depth === 1 && this.isHost) this.tell(name, pack(args));
+        return call();
+      } finally {
+        depth--;
+      }
+    };
+    for (const name of FIGURE_CALLS) {
+      const original = (figure[name] as (...a: unknown[]) => unknown).bind(this.figure);
+      figure[name] = (...args: unknown[]) => told(name, () => original(...args), args);
+    }
+    let proto = Object.getPrototypeOf(this.figure);
+    for (const name of FIGURE_SETTERS) {
+      const descriptor = Object.getOwnPropertyDescriptor(proto, name)!;
+      Object.defineProperty(this.figure, name, {
+        get: descriptor.get ? () => descriptor.get!.call(this.figure) : undefined,
+        set: (value: unknown) => told(name, () => descriptor.set!.call(this.figure, value), [value]),
+        configurable: true,
+      });
+    }
+    proto = null;
+  }
+
+  /**
+   * Kept for the next sending, in order. Some sightings set its pose every frame: only the last of each since a show or a
+   * hide matters, so the earlier ones go.
+   */
+  private tell(name: string, args: unknown) {
+    const calls = this.calls;
+    if (name !== "show" && name !== "hide") {
+      for (let i = calls.length - 1; i >= 0 && calls[i].m !== "show" && calls[i].m !== "hide"; i--) if (calls[i].m === name) calls.splice(i, 1);
+    }
+    calls.push({ m: name, a: args });
+  }
+
+  /** In a guest's game, using what's shared asks the host's game to, and what isn't shared can't be used. */
+  private takeOver() {
+    const { world } = this;
+    world.audio.hearsOnlyHost = true;
+    this.interactables.forEach((thing, index) => {
+      if (thing instanceof FrontDoor) {
+        const door = thing;
+        door.label = () => (door.isOpen || world.isIndoors(world.player.position) ? "" : door.unlocked ? "Open" : "Open (wait for dispatch)");
+        door.interact = () => {
+          if (!door.isOpen && door.unlocked && !world.isIndoors(world.player.position)) together.send({ t: "use", i: index });
+        };
+        return;
+      }
+      if (SHARED_USE.some((kind) => thing instanceof kind)) {
+        thing.interact = () => together.send({ t: "use", i: index });
+        return;
+      }
+      if (thing instanceof Item) {
+        thing.label = () => "";
+        thing.interact = () => {};
+      }
+    });
+    // What they do is heard by the ghost, which is in the host's house.
+    const makeNoise = world.makeNoise.bind(world);
+    world.makeNoise = (at, loudness) => {
+      makeNoise(at, loudness);
+      together.send({ t: "noise", at: pack(at), l: round(loudness) });
+    };
+  }
+
+  /** Each frame: sends, at its rate, what this game has to send. */
+  update(dt: number) {
+    for (const officer of this.officers) officer.update(dt);
+    if (!together.isTogether) return;
+    const now = performance.now();
+    if (now < this.nextSend) return;
+    this.nextSend = now + 1000 / SENDS;
+    const pose = this.ownPose();
+    if (this.isGuest) return together.send({ t: "p", p: pose });
+    if (this.isHost) this.sendHouse(pose);
+  }
+
+  private ownPose(): Pose {
+    const { player } = this;
+    const { camera } = player;
+    const p = camera.globalPosition;
+    return {
+      p: [round(p.x), round(p.y), round(p.z)],
+      yaw: round(camera.rotation.y),
+      pitch: round(camera.rotation.x),
+      down: round(player.lowered),
+      light: player.flashlightOn ? round(player.flicker.level) : 0,
+      run: player.sprinting,
+      radio: this.world.walkie.isInHand,
+      gone: player.hiding !== null || player.isOut,
+    };
+  }
+
+  private sendHouse(pose: Pose) {
+    const { world } = this;
+    const doors = [...world.doors, world.frontDoor].flatMap((d) => d.state.map(round));
+    const windows = world.windows.flatMap((w) => [round(w.lift), round(w.curtain.drawn)]);
+    const rooms = world.rooms.flatMap((r) => [r.lit ? 1 : 0, r.dead ? 1 : 0, round(r.flicker.level)]);
+    const openables = world.openables.flatMap((o) => {
+      const [open, isOpen] = o.state;
+      return [round(open), isOpen ? 1 : 0];
+    });
+    const items: Record<number, number[]> = {};
+    world.items.forEach((item, index) => {
+      const { position: p } = item.mesh;
+      const q = item.mesh.rotationQuaternion!;
+      const s = [p.x, p.y, p.z, q.x, q.y, q.z, q.w, item.mesh.isEnabled(false) ? 1 : 0].map(round);
+      if (this.fresh || !same(this.sentItems.get(index), s)) {
+        items[index] = s;
+        this.sentItems.set(index, s);
+      }
+    });
+    const nodes: Record<number, number[]> = {};
+    this.nodes.forEach((node, index) => {
+      const s = stateOf(node);
+      if (this.fresh || !same(this.sentNodes.get(index), s)) {
+        if (import.meta.env.DEV && !this.fresh) this.sentCounts.set(node.name, (this.sentCounts.get(node.name) ?? 0) + 1);
+        nodes[index] = s;
+        this.sentNodes.set(index, s);
+      }
+    });
+    const { root } = this.figure;
+    const sighting = this.ghost.sighting;
+    const forAll = sighting !== null && SEEN_BY_ALL.includes(sighting) ? 1 : 0;
+    const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, forAll].map(round);
+    const comms = document.getElementById("comms");
+    const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${comms.innerHTML}` : "";
+    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose };
+    if (words !== this.comms || this.fresh) {
+      this.comms = words;
+      message.c = words;
+    }
+    this.fresh = false;
+    together.send(message);
+  }
+
+  private officerOf(seat: number) {
+    let officer = this.bySeat.get(seat);
+    if (!officer) {
+      officer = this.officers.find((o) => ![...this.bySeat.values()].includes(o));
+      if (!officer) return null;
+      this.bySeat.set(seat, officer);
+    }
+    return officer;
+  }
+
+  private receive(m: Message) {
+    if (together.role === "host") return this.fromGuest(m);
+    if (this.isGuest) this.fromHost(m);
+  }
+
+  private fromGuest(m: Message) {
+    const seat = m.from ?? -1;
+    // All of it again, for a house that's only just been built.
+    if (m.t === "ready") return void (this.fresh = true);
+    if (m.t === "left") {
+      this.officerOf(Number(m.seat))!.pose = null;
+      return;
+    }
+    if (m.t === "p") return void (this.officerOf(seat)!.pose = m.p as Pose);
+    if (m.t === "noise") return void this.world.onNoise.notifyObservers({ at: unpack(m.at) as Vector3, loudness: Number(m.l) });
+    if (m.t === "use") {
+      const thing = this.interactables[Number(m.i)];
+      if (thing instanceof FrontDoor) return thing.letIn();
+      if (thing && SHARED_USE.some((kind) => thing instanceof kind)) thing.interact();
+    }
+  }
+
+  private fromHost(m: Message) {
+    const { world } = this;
+    if (m.t === "a") return world.audio.replay(String(m.n), unpack(m.a) as unknown[]);
+    if (m.t !== "s") return;
+    for (const call of m.fc as { m: string; a: unknown }[]) this.toldFigure(call.m, unpack(call.a) as unknown[]);
+    const doors = m.d as number[];
+    [...world.doors, world.frontDoor].forEach((door, i) => door.follow(doors[2 * i], doors[2 * i + 1]));
+    world.frontDoor.unlocked = Boolean(m.u);
+    const windows = m.w as number[];
+    world.windows.forEach((w, i) => {
+      w.follow(windows[2 * i]);
+      w.curtain.follow(windows[2 * i + 1]);
+    });
+    const rooms = m.r as number[];
+    world.rooms.forEach((room, i) => {
+      const [lit, dead, level] = [rooms[3 * i] === 1, rooms[3 * i + 1] === 1, rooms[3 * i + 2]];
+      if (room.lit !== lit) room.setLit(lit);
+      room.dead = dead;
+      room.flicker.follow(level);
+    });
+    const openables = m.o as number[];
+    world.openables.forEach((o, i) => o.follow(openables[2 * i], openables[2 * i + 1] === 1));
+    for (const [index, s] of Object.entries(m.i as Record<string, number[]>)) {
+      world.items[Number(index)]?.follow(new Vector3(s[0], s[1], s[2]), new Quaternion(s[3], s[4], s[5], s[6]), s[7] === 1);
+    }
+    for (const [index, s] of Object.entries(m.n as Record<string, number[]>)) {
+      const node = this.nodes[Number(index)];
+      if (node) apply(node, s);
+    }
+    const f = m.f as number[];
+    const { root } = this.figure;
+    this.figureForMe = f[8] === 1;
+    const shown = f[0] === 1 && this.figureForMe;
+    if (root.isEnabled(false) !== shown) root.setEnabled(shown);
+    // Seeing it for themselves, the first moment they get a clear look, is a fright of their own.
+    if (!shown) this.hasStartled = false;
+    else if (!this.hasStartled && world.player.canSee(this.figure.head)) {
+      this.hasStartled = true;
+      world.heart.frighten(STARTLES);
+    }
+    if (root.position.x !== f[1] || root.position.y !== f[2] || root.position.z !== f[3]) root.position.set(f[1], f[2], f[3]);
+    if (root.rotation.y !== f[4]) root.rotation.y = f[4];
+    if (root.rotation.z !== f[5]) root.rotation.z = f[5];
+    this.figure.presence = f[6];
+    this.figure.rim = f[7];
+    const [level, stage] = m.h as [number, number];
+    world.hold.level = level;
+    world.hold.stage = stage as typeof world.hold.stage;
+    if (typeof m.c === "string") this.showWords(m.c);
+    this.officerOf(0)!.pose = m.p as Pose;
+  }
+
+  /** What the host's figure was told, told this one. */
+  private toldFigure(name: string, args: unknown[]) {
+    // Only what the figure is told in the host's game, and nothing else of it.
+    if (![...FIGURE_CALLS, ...FIGURE_SETTERS].includes(name as never)) return;
+    const figure = this.figure as unknown as Record<string, unknown>;
+    const call = figure[name];
+    if (typeof call === "function") call.apply(this.figure, args);
+    else figure[name] = args[0];
+  }
+
+  /** The host's radio, word for word: everyone hears it. */
+  private showWords(words: string) {
+    const comms = document.getElementById("comms");
+    if (!comms) return;
+    const [className, hidden, ...html] = words.split("|");
+    comms.className = className;
+    comms.hidden = hidden === "1";
+    comms.replaceChildren(...clean(new DOMParser().parseFromString(html.join("|"), "text/html").body));
+  }
+}
+
+/** Words and the few tags they come in, with no other attributes than a class: what's sent is never run. */
+const ALLOWED = new Set(["SPAN", "B", "I", "EM", "STRONG", "SMALL", "BR", "P", "DIV"]);
+function clean(from: Element): Node[] {
+  const out: Node[] = [];
+  for (const child of from.childNodes) {
+    if (child.nodeType === 3) out.push(document.createTextNode(child.textContent ?? ""));
+    else if (child instanceof Element && ALLOWED.has(child.tagName)) {
+      const copy = document.createElement(child.tagName);
+      if (child.className) copy.className = child.className;
+      copy.append(...clean(child));
+      out.push(copy);
+    }
+  }
+  return out;
+}

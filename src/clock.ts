@@ -133,6 +133,12 @@ export class Flicker {
     };
   }
 
+  /** As the host's game has it (`mirror.ts`), whatever this one was doing. */
+  follow(level: number) {
+    this.run++;
+    if (level !== this.level) this.set(level);
+  }
+
   private set(level: number) {
     this.level = level;
     this.onChange();

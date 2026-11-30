@@ -159,6 +159,8 @@ export class FrontDoor extends Door {
   /** They've come up to it since it opened for them to leave. */
   private reached = false;
   private waitsUntil = 0;
+  /** Opened for another officer to come in by. */
+  private heldOpenUntil = 0;
 
   constructor(world: World) {
     super(world, world.house.frontDoor);
@@ -181,6 +183,14 @@ export class FrontDoor extends Door {
     }
   }
 
+  /** Another officer, outside, asks to come in (`mirror.ts`). It stays open long enough for them to. */
+  letIn() {
+    if (this.isOpen || this.left || !this.unlocked) return;
+    this.heldOpenUntil = this.world.clock.time + LETS_IN;
+    this.open();
+    this.world.makeNoise(this.center, 0.3);
+  }
+
   /** Opens for the player to leave. Going back in instead just shuts it again. */
   letOut() {
     this.leaving = true;
@@ -197,7 +207,7 @@ export class FrontDoor extends Door {
     if (!clear) this.reached = true;
     // Opened for them to leave by, it waits for someone who hasn't come up to it yet.
     const waiting = this.leaving && indoors && !this.reached && this.world.clock.time < this.waitsUntil;
-    if (this.isOpen && !this.isMoving && clear && !waiting && (indoors || this.leaving)) {
+    if (this.isOpen && !this.isMoving && clear && !waiting && (indoors || this.leaving) && this.world.clock.time >= this.heldOpenUntil) {
       this.seeingOut = this.leaving && !indoors;
       this.leaving = false;
       this.close();
@@ -218,8 +228,9 @@ export class FrontDoor extends Door {
   }
 }
 
-/** Seconds the front door stays open for someone who's still on their way to it. */
+/** Seconds the front door stays open for someone who's still on their way to it, and for another officer coming in. */
 const WAITS_FOR_THEM = 8;
+const LETS_IN = 5;
 const DARK_WOOD = "#2a1d14";
 /** The floors, in a piece for each part of the house: one for each room would leave seams for things to trip on. And the rugs on them. */
 let floors: BoundingBox[] | undefined;
@@ -682,6 +693,18 @@ export class Item implements Interactable {
    */
   settled() {
     this.mesh.computeWorldMatrix(true);
+  }
+
+  /** Where the host's game has it (`mirror.ts`). Nothing is worked out here: it's only moved, and lit by the room it's in. */
+  follow(at: Vector3, turned: Quaternion, isShown: boolean) {
+    this.resting = true;
+    if (!this.mesh.position.equalsWithEpsilon(at, 1e-4) || !this.turned.equalsWithEpsilon(turned, 1e-4)) {
+      this.mesh.position.copyFrom(at);
+      this.turned.copyFrom(turned);
+      this.settled();
+    }
+    if (this.mesh.isEnabled() !== isShown) this.mesh.setEnabled(isShown);
+    this.updateLighting();
   }
 
   /** Only when it changes rooms: it's asked every frame something moves, of every room's list of what it lights. */

@@ -40,6 +40,7 @@ export { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 export { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 export { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
 export { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
+export type { Node } from "@babylonjs/core/node";
 export { Scene } from "@babylonjs/core/scene";
 
 import "@babylonjs/core/Collisions/collisionCoordinator";

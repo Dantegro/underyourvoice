@@ -1,6 +1,19 @@
 # Multiplayer
 
-Planned on 2026-11-29, nothing built yet. Co-op for invited people, not public matchmaking: at most about 50 playing at once. It replaces the AI partner that was planned (a second officer, mostly outside), because the second player is that partner. What that plan decided about another officer carries over to the other player.
+Planned on 2026-11-29; the first of it built on 2026-11-30 (Built, below). Co-op for invited people, not public matchmaking: at most about 50 playing at once. It replaces the AI partner that was planned (a second officer, mostly outside), because the second player is that partner. What that plan decided about another officer carries over to the other player.
+
+## Built (2026-11-30)
+
+Steps 1 to 3 of the order below, and the start of 4. `npm run together` checks all of it in two windows.
+
+- **Relay**: `server/relay.mjs`, plain Node with no packages. `node server/relay.mjs` (PORT, RELAY_KEY) runs it alone; `vite.config.mjs` puts it on the dev server at `/relay`, so playing together in dev needs nothing else, once the dev server has been started since. Five-letter codes, at most four in a visit and forty visits, a guest's place kept 90 s so a reload gets it back. A build finds it by `VITE_RELAY` (and `VITE_RELAY_KEY`); the desktop app has no page address to guess from, so it needs them. Nothing is hosted yet.
+- **Lobby**: Together on the title (`together.ts`, the block in `main.ts`). The host opens a visit and reads out the code; the guest types it, is sent the case number and the host's progress (`CARRIED`), and their page loads again into `?case=…&join=…`, where `storage.ts` reads the host's progress in place of theirs and keeps what the visit changes of it to the visit. Their own record and hints are untouched. The host can't go in while a guest's house is still being built, and once they go in nobody else can join.
+- **What the guest's game does** (`simulateGuest`): their own walking, flashlight, eyes, heart, music and doors' collisions. Not the ghost, the child, dispatch, the hold or anything else the house does: `mirror.ts` sends those from the host's game fifteen times a second. Doors, windows, curtains, cupboards, lamps (lit, dead, flicker) and loose things by what they are; the figure by every call the ghost makes on it, so its walk and its coming apart when looked at are worked out where it's seen; anything else that moves (the car's driver, the shade, the rocker, pictures) by where it is. Sounds at places and the radio go by `audio.share`, and are made again where the guest is. A guest's own house makes none of those, so nothing is heard twice. The radio's words are shown as the host's are.
+- **Using things**: a guest's E on a door, window, curtain, cupboard, lamp, tap, the piano or the radio is done in the host's house. Loose things stay the host's for now (no "Take" for a guest), hiding is their own, and the front door only lets them in from outside (`letIn`, held 5 s); they leave when the host's visit ends.
+- **The ghost hears them**: what a guest's game would call a noise is sent and goes to the host's `onNoise`, so it comes to see about them as about the host.
+- **Sightings are one officer's** (decided 2026-11-30): the ghost is where it is for everybody, but what it shows of itself is drawn only for the one it was put on for, so the other can look straight at the place and see nothing there. "Did you see that?" "I'm looking right at it." Only `cross`, `pass` and `end` are drawn for both (`SEEN_BY_ALL`), and a guest's first clear look at one frightens them (`STARTLES`). The trail is the host's alone. For now every sighting is put on for the host: the ghost doesn't yet choose who it's after, so a guest sees only the shared three.
+- **The other officer** (`officer.ts`): a dark, matt uniform and cap, made in code, walking, crouching, the free arm swinging or the radio up at the face, steps in boots where they are. Their flashlight is a shader of our own (`officerLight`), added to the picture: a faint shaft from the hand, gone before its end and faintest edge on; a soft patch where it lands; and the lens, which fills your eyes only when it's pointed at you. From inside the shaft there's only the lens. A standard material's alpha did nothing additive here, and a shaft at 0.035 already turned the dark house white.
+- **The house doesn't stop for the menu** in a visit together, and the host leaving ends it for everyone: the guest is told and their visit ends with the host's, from the front door or the relay.
 
 ## Decided
 
@@ -58,6 +71,13 @@ Everything assumes one person. Each of these needs a rule:
 4. The ghost knowing there are two: who it's after, sightings, the hold, hiding.
 5. The radio with two officers, then voice.
 6. The ghost using the other player: their voice, their shape with no light, a report from them that isn't theirs.
+
+## Next
+
+- **The ghost choosing who it's after** (step 4 proper). Everything in `ghost.ts` and `ghostActions.ts` reads `world.player`. The way in: something standing in for a guest's `Player` from their pose (position, room, view, canSee, flashlight), put in `world.player` around `ghost.update` when they're the one it's after, with the heart, the notebook and the sting it reaches sent to that guest. Then sightings are put on for the guest too, and drawn only for them. Until then the guest's night is the house and the shared three, which is thinner than the host's.
+- **What's made in play isn't sent**: prints, scrawl, shards, a thrown thing's pieces, papers taken. Nor the weather's lightning, which each game rolls for itself.
+- **A guest's radio** (step 5): they hear the host's, and have no menu of their own; `walkie.ts` and `calling.ts` ignore their keys.
+- **Hosting the relay** somewhere, and building the web demo and the app with `VITE_RELAY`.
 
 ## Pitfalls known before building
 

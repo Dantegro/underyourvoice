@@ -129,6 +129,14 @@ export class HouseWindow implements Interactable {
     return this.target > 0;
   }
 
+  /** Where the host's game has the sash (`mirror.ts`). */
+  follow(travel: number) {
+    this.target = travel;
+    if (travel === this.travel) return;
+    this.travel = travel;
+    this.lower.position.y = this.restY + travel;
+  }
+
   get isMoving() {
     return this.travel !== this.target;
   }
@@ -388,6 +396,15 @@ export class Curtain implements Interactable {
   }
 
   /** `draft` 0..1 is how far open the window is. */
+  /** How drawn it is in the host's game, and what `follow` takes (`mirror.ts`). */
+  get drawn() {
+    return this.target;
+  }
+
+  follow(drawn: number) {
+    this.target = drawn;
+  }
+
   update(dt: number, draft: number) {
     // Only when it really moves: setting the same value again still counts as moving, and gets its shadows redrawn.
     if (this.isMoving) {

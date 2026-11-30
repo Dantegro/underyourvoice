@@ -623,6 +623,11 @@ export class Ghost {
     for (const spot of world.hides) spot.isTaken = () => this.isIn(spot);
   }
 
+  /** What it's showing of itself just now, if it's a sighting (`mirror.ts`: some are only for whoever they're put on for). */
+  get sighting() {
+    return this.glimpse?.kind ?? null;
+  }
+
   get room() {
     return this.world.roomAt(this.position);
   }

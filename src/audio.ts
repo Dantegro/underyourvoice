@@ -110,6 +110,13 @@ const ENOUGH = 3;
 /** What a recorder picks up. All of them are made at a place, which comes first. */
 const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
+/** A sound a guest's own game doesn't make: stopped and cut off already, and over at once. */
+const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
+/** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
+const SHARED = [
+  ...TAPED.filter((name) => !["startWater", "startDraft", "radioHiss"].includes(name)),
+  ...(["chatter", "chatterReply", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice"] as const),
+] satisfies readonly (keyof GameAudio)[];
 /** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
 const REPLAYED = 3;
 
@@ -522,6 +529,43 @@ export class GameAudio {
       heard("footstep", this.ear.clone(), () => this.speaker && this.play(boot, this.speaker, { strength }));
       footstep(strength, isCreeping);
     };
+  }
+
+  /**
+   * Playing together (notes/multiplayer.md): the host's sounds at places and on the radio are made again in each guest's
+   * game, where they are. Not what only the host's nerves hear, nor what goes on till it's stopped. A guest's own house makes
+   * none of these: they come only from the host, so nothing is heard twice. Their flashlight's click is their own.
+   */
+  share(send: (name: string, args: unknown[]) => void) {
+    const made = this as unknown as Record<string, (...args: unknown[]) => unknown>;
+    for (const name of SHARED) {
+      const make = made[name].bind(this);
+      made[name] = (...args) => {
+        // What's kept of a sound (how to stop it, how long it's said for) has to be there even when it isn't made.
+        if (this.hearsOnlyHost && !this.isReplaying && name !== "click") return UNMADE;
+        if (!this.hearsOnlyHost && !this.speaker && !this.isUnrecorded) send(name, args);
+        return make(...args);
+      };
+    }
+  }
+
+  /** A guest's game: what the host's made, made again here. */
+  hearsOnlyHost = false;
+  private isReplaying = false;
+
+  replay(name: string, args: unknown[]) {
+    if (!(SHARED as readonly string[]).includes(name)) return;
+    this.isReplaying = true;
+    try {
+      (this as unknown as Record<string, (...args: unknown[]) => unknown>)[name](...args);
+    } finally {
+      this.isReplaying = false;
+    }
+  }
+
+  /** Another officer's step, heavier than the ghost's and never soft: boots, where they really are. */
+  officerStep(at: Vector3, strength: number, isRunning: boolean) {
+    this.play(`boot ${this.floorAt(at)}`, this.at(at), { strength: 0.8 * strength, pitch: isRunning ? 1.04 : 0.97 });
   }
 
   /** Makes it again, through a small speaker in the player's hand. Returns how to cut it off. */

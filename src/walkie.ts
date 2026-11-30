@@ -1,3 +1,4 @@
+import { together } from "./together";
 import { Vector3 } from "./babylon";
 import type { GameAudio, Spoken } from "./audio";
 import { WAVERS_ABOVE } from "./claim";
@@ -435,7 +436,8 @@ export class Walkie {
     );
 
     controls.onPress.add(({ control, down, index }) => {
-      if (!down || !world.player.isActive || world.player.isOut) return;
+      // A guest has no radio of their own yet: they hear the host's (notes/multiplayer.md, Next).
+      if (!down || !world.player.isActive || world.player.isOut || together.role === "guest") return;
       if (this.keys) {
         if (control === "radio") this.keys.object?.();
         if (control === "choose") this.keys.choose?.(index);
