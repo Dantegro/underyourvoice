@@ -1,6 +1,9 @@
 # The relay for playing together (server/relay.mjs, notes/multiplayer.md), and nothing else of the game.
 # One machine only: the visits are kept in its memory, so two would each know half of them.
 
+app = "under-your-voice"
+primary_region = "lhr"
+
 [build]
   dockerfile = "server/Dockerfile"
 
