@@ -102,7 +102,7 @@ export class Lure {
       if (ghost.playerDistance > WAITS_WITHIN) return false;
       this.world.hold.add("obeyed");
       // Nothing warned them of it.
-      if (this.world.warnsOfScares || this.world.noAttacks || !ghost.catchInFront()) ghost.breathe();
+      if (this.world.noAttacks || !ghost.catchInFront()) ghost.breathe();
       return false;
     }
     const { room, front } = player.hiding.spot;

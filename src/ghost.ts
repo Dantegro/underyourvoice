@@ -193,9 +193,6 @@ const MAX_REFUSALS_HELD = 4;
 /** It never settles below this, by stage, and how much the length of the visit adds. */
 const NEVER_BELOW = [0, 0.1, 0.22, 0.36];
 const LENGTH_ADDS = 0.1;
-/** Seconds of warning before it shows itself, for players who want one, and how long it then waits for the chance. */
-const WARNING = 3;
-const WARNING_HOLDS = 4;
 /**
  * Seconds it waits in a place to hide, and metres off they can go before it gives up on them coming back. It does nothing else
  * meanwhile, and 75 s of that was a minute and more of nothing.
@@ -208,10 +205,6 @@ const BED_EDGE = 0.32;
 const NOT_ALONE = 0.1;
 /** How often it answers when they call and dispatch isn't there. */
 const ANSWERS = 0.6;
-/** Before it tries again if the chance never came. */
-const WARNED_FOR_NOTHING = 20;
-/** How loud the sting is for them. */
-const WARNED_VOLUME = 0.5;
 /** Something sudden, in plain sight or right by them, isn't written out for them as well. */
 const PLAIN_FROM = 0.3;
 const PLAIN_WITHIN = 4;
@@ -483,7 +476,6 @@ export class Ghost {
   private dwell = 5;
   private nextDecision = 0;
   /** What it's about to do, once the player has had their warning. */
-  private pending: { action: Action; at: number } | null = null;
   private readyAt = new Map<ActionName, number>();
   /** When there was last any of it to see, its shadow included, and how long until there can be again. */
   private lastShown = -Infinity;
@@ -567,7 +559,6 @@ export class Ghost {
   private nextMishear = 0;
   private misheardStop = -Infinity;
   private nextSettleCheck = 0;
-  private nextLook = 0;
   readonly shade: Shade;
   /** Its shadow thrown through a lit doorway, and on the floor ahead of them from behind. */
   readonly cast: Cast;
@@ -844,7 +835,7 @@ export class Ghost {
 
   /** Any of it can be seen, or is about to be, or it's out looking for them. */
   get isShowing() {
-    return this.manifested || this.glimpse !== null || this.pending !== null || this.search !== null || this.cast.isShowing || this.trail.isShowing;
+    return this.manifested || this.glimpse !== null || this.search !== null || this.cast.isShowing || this.trail.isShowing;
   }
 
   get isMoving() {
@@ -916,7 +907,6 @@ export class Ghost {
       return;
     }
     // It holds still while the player is being warned.
-    if (this.pending) this.updatePending(this.pending);
     else this.move(dt);
     this.lastIn.set(this.room, clock.time);
     if (this.settled) {
@@ -965,13 +955,12 @@ export class Ghost {
     this.answers.update(dt);
     this.threads.update();
     // Not on the frame something has just begun, which isn't counted as shown until the next.
-    if (!this.pending && !this.manifested && !this.glimpse) this.takeChances();
-    if (!this.pending && !this.manifested && !this.glimpse && (!this.shade.isShowing || this.isMistaken) && clock.time >= this.nextDecision) this.decide();
+    if (!this.manifested && !this.glimpse) this.takeChances();
+    if (!this.manifested && !this.glimpse && (!this.shade.isShowing || this.isMistaken) && clock.time >= this.nextDecision) this.decide();
   }
 
   /** Whatever it's in the middle of, it isn't any more. */
   leaveOff() {
-    this.pending = null;
     this.lure = this.hand = null;
     this.waiting = null;
     this.intent = null;
@@ -1030,22 +1019,6 @@ export class Ghost {
     // Whoever it has followed out, it keeps hold of.
     if (this.world.leading.hasFollowed) this.hand = hand;
     else hand?.drop();
-  }
-
-  /** Seconds until it shows itself, as far as a warned player is told. 0 once it might be seen, null when it isn't about to be. */
-  get scareIn() {
-    if (this.manifested || this.glimpse instanceof Behind) return 0;
-    if (this.search?.scareIn != null && this.world.visibility > 0) return this.search.scareIn;
-    return this.pending ? Math.max(0, this.pending.at - this.world.clock.time) : null;
-  }
-
-  /** Seconds of it that a warned player gets. */
-  get warning() {
-    return WARNING;
-  }
-
-  private get stingVolume() {
-    return this.world.warnsOfScares ? WARNED_VOLUME : 1;
   }
 
   walkTo(room: Room, audible = false) {
@@ -1298,8 +1271,7 @@ export class Ghost {
       // Working out whether it could takes a while, so whether it would is settled first. No score here is above 1.
       const roll = Math.random() / (TAKE_CHANCE * this.taste(action));
       if (!(roll < 1) || roll >= action.score(this) * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name))) continue;
-      if (action.startles && this.world.warnsOfScares) this.pending = { action, at: now + WARNING };
-      else this.perform(action);
+      this.perform(action);
       return;
     }
   }
@@ -1625,7 +1597,7 @@ export class Ghost {
   standBehind() {
     if (!this.behindPlan) return;
     this.goTo(this.behindPlan.window);
-    this.startGlimpse(new Behind(this.world, this.figure, this.behindPlan, this.stingVolume));
+    this.startGlimpse(new Behind(this.world, this.figure, this.behindPlan, 1));
   }
 
   planPass() {
@@ -1641,7 +1613,7 @@ export class Ghost {
   /** It has found them, and is right in front of them. */
   catch(at: Vector3) {
     this.position.set(at.x, 0, at.z);
-    this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume));
+    this.startGlimpse(new Caught(this.world, this.figure, at, 1));
   }
 
   /** Right in front of them, if it can be seen there. */
@@ -1662,7 +1634,7 @@ export class Ghost {
   /** They've gone to hide, and it's there. */
   private isIn(spot: HideSpot) {
     const isCoat = spot.kind === "coats" && this.glimpse instanceof Guise && this.glimpse.thing.likeness.kind === "coat";
-    if ((this.waiting?.spot !== spot && !isCoat) || this.world.warnsOfScares || this.world.noAttacks || this.search) return false;
+    if ((this.waiting?.spot !== spot && !isCoat) || this.world.noAttacks || this.search) return false;
     if (this.glimpse) this.figure.hide();
     this.glimpse?.stop?.();
     this.glimpse = null;
@@ -1678,7 +1650,7 @@ export class Ghost {
       at.y = spot.eye.y - HEAD_HEIGHT;
       at.z = Math.min(max.z - BED_EDGE, Math.max(min.z + BED_EDGE, position.z));
     }
-    this.startGlimpse(new Caught(this.world, this.figure, at, this.stingVolume, true));
+    this.startGlimpse(new Caught(this.world, this.figure, at, 1, true));
     this.position.set(spot.front.x, 0, spot.front.z);
     return true;
   }
@@ -2207,7 +2179,7 @@ export class Ghost {
     const { clock, heart, reading } = this.world;
     const now = clock.time;
     // Not over what it's doing itself, which a glimpse would stop until it ended.
-    if (now < this.nextMistake || this.shade.isShowing || this.cast.isShowing || this.trail.isShowing || this.glimpse || this.search || this.hand || this.lure || this.pending || this.goingOut || reading.isOn || reading.isDone || this.rhythm.isHushed) return;
+    if (now < this.nextMistake || this.shade.isShowing || this.cast.isShowing || this.trail.isShowing || this.glimpse || this.search || this.hand || this.lure || this.goingOut || reading.isOn || reading.isDone || this.rhythm.isHushed) return;
     this.nextMistake = now + 1;
     const shaken = (heart.nerves - MISTAKES_FROM) / (1 - MISTAKES_FROM);
     if (shaken <= 0) return;
@@ -2254,7 +2226,7 @@ export class Ghost {
   private mishear() {
     const { clock, heart, audio, player, reading } = this.world;
     const now = clock.time;
-    if (now < this.nextMishear || this.pending || this.glimpse || this.shade.isShowing || this.search || this.hand || this.lure || this.goingOut || reading.isOn || reading.isDone || this.rhythm.isHushed || player.hiding) return;
+    if (now < this.nextMishear || this.glimpse || this.shade.isShowing || this.search || this.hand || this.lure || this.goingOut || reading.isOn || reading.isDone || this.rhythm.isHushed || player.hiding) return;
     const shaken = (heart.nerves - MISTAKES_FROM) / (1 - MISTAKES_FROM);
     if (shaken <= 0) return;
     const apart = MISTAKES_APART * (1 - APART_SHAKEN * shaken);
@@ -2520,23 +2492,7 @@ export class Ghost {
       if (this.episode) this.nextDecision = now + between(EPISODE_GAP) / this.rhythm.tempo;
       return;
     }
-    if (choice.startles && this.world.warnsOfScares) this.pending = { action: choice, at: now + WARNING };
-    else this.act(choice);
-  }
-
-  /** Goes ahead once the warning is over, as soon as it still can. */
-  private updatePending({ action, at }: { action: Action; at: number }) {
-    const now = this.world.clock.time;
-    this.isStepping = false;
-    if (now < at || now < this.nextLook) return;
-    this.nextLook = now + 0.2;
-    if (action.score(this) > 0) {
-      this.pending = null;
-      this.act(action);
-    } else if (now > at + WARNING_HOLDS) {
-      this.pending = null;
-      this.readyAt.set(action.name, now + WARNED_FOR_NOTHING);
-    }
+    this.act(choice);
   }
 
   private act(action: Action) {
@@ -2675,7 +2631,7 @@ export class Ghost {
     } else if (visible) {
       // With its back turned it's only a shape standing there, until it turns.
       if (this.seenFor === 0) {
-        if (!this.backTurned) audio.sting(this.stingVolume);
+        if (!this.backTurned) audio.sting();
         const room = this.room.name;
         const where = watching ? `outside the ${room} window` : `in the ${room}`;
         const text = vary("note figure", [
@@ -2700,7 +2656,7 @@ export class Ghost {
       this.seenFor = 0.01;
       this.shownFor = SHOWS_AT_MOST / 3;
       this.facePlayer();
-      audio.sting(this.stingVolume);
+      audio.sting();
     }
     const distance = Vector3.Distance(player.position, target);
     const sooner = SOONER + (1 - SOONER) * Math.min(1, distance / SOONER_WITHIN);

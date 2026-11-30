@@ -1,0 +1,25 @@
+# The relay for playing together (server/relay.mjs, notes/multiplayer.md), and nothing else of the game.
+# One machine only: the visits are kept in its memory, so two would each know half of them.
+
+[build]
+  dockerfile = "server/Dockerfile"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Asleep while nobody's playing, woken by the first to open a visit.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -37,7 +37,7 @@ import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { allowEveryLight, buildSpills } from "./spill";
 import { Leading } from "./leading";
 import { Lesson } from "./lesson";
-import { CURVE_AT, Lens, usualDetail, type Look } from "./lens";
+import { CURVE_AT, Lens, usualDetail } from "./lens";
 import { Log } from "./log";
 import { LostTime } from "./lostTime";
 import { Menu } from "./menu";
@@ -57,7 +57,6 @@ import { dropFlashlight, LeftInside } from "./leftInside";
 import { record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
-import { ScareWarning } from "./scareWarning";
 import { Overhead } from "./overhead";
 import { Pace, SHARES } from "./pace";
 import { Pictures } from "./pictures";
@@ -83,7 +82,6 @@ import { TITLE_FROM } from "./yard";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
-const warnScares = document.getElementById("warn-scares") as HTMLInputElement;
 /** For testing, and not for players: it gives things away. `?dev` in a build. */
 // The public demo is the whole game, and only leaves out the testing settings that ?dev shows in a build.
 const isDev = import.meta.env.DEV || (!isDemo && new URLSearchParams(location.search).has("dev"));
@@ -161,7 +159,6 @@ buildAdditions(house);
 world.pictures = new Pictures(world, ghost);
 world.guises = new Guises(world);
 const roomNames = new RoomNames(world, document.getElementById("room")!);
-const scareWarning = new ScareWarning(world, ghost, document.getElementById("warning")!);
 const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("debug")!, document.getElementById("details")!) : null;
 // Only ever on the dev server: a build leaves all of it out.
 const devTools = import.meta.env.DEV ? new DevTools(world, ghost, figure) : null;
@@ -494,7 +491,6 @@ function simulate(dt: number) {
   world.car.update(dt);
   readback?.update();
   roomNames.update();
-  scareWarning.update();
   mirror.update(dt);
   debug?.update();
 }
@@ -823,12 +819,6 @@ stage.addEventListener("change", () => {
   write("stage", stage.value);
 });
 
-warnScares.checked = read("warnScares") === "true";
-world.warnsOfScares = warnScares.checked;
-warnScares.addEventListener("change", () => {
-  world.warnsOfScares = warnScares.checked;
-  write("warnScares", String(warnScares.checked));
-});
 
 /** Asks for raw movement, without Windows' mouse acceleration. Not every system has it. */
 async function captureMouse() {
@@ -990,7 +980,6 @@ if (lessMotion.matches) {
   (document.getElementById("motion") as HTMLInputElement).value = "0";
   (document.getElementById("gentle") as HTMLInputElement).checked = true;
 }
-const look = document.getElementById("look") as HTMLSelectElement;
 const zoom = document.getElementById("zoom") as HTMLInputElement;
 /** How finely it's drawn, and how often at most. Where things meet (`hasCorners`) is only drawn darker above "fast", unless contact shadows are set otherwise. */
 const QUALITIES = {
@@ -1014,13 +1003,12 @@ function prepareGlow() {
 const applyLook = () => {
   const { detail, rate } = QUALITIES[quality.value as keyof typeof QUALITIES];
   pace.most = rate;
-  view.set(look.value as Look, Number(zoom.value) || 1, detail);
+  view.set("bodycam", Number(zoom.value) || 1, detail);
   lens.bloomKernel = quality.value === "best" ? BLOOMS.best : BLOOMS.other;
   // The flashlight in the window glass.
   for (const mesh of glare) mesh.setEnabled(quality.value !== "fast");
   prepareGlow();
 };
-remember("look", applyLook);
 remember("zoom", applyLook);
 remember("quality", applyLook);
 // Put on, taken off and how finely it's done change from the next visit. How strong is at once.
@@ -1071,14 +1059,14 @@ const perf = import.meta.env.DEV
       const keepingOrder = (change: () => void) => {
         view.set("plain", zoomed());
         change();
-        view.set(look.value as Look, zoomed());
+        view.set("bodycam", zoomed());
       };
       return {
         /** Keeps it drawn this finely (or as now), however slow, where `Pace` would ease off. */
         hold(detail?: number) {
           pace.held = true;
           view.ease = 1;
-          if (detail) view.set(look.value as Look, zoomed(), detail);
+          if (detail) view.set("bodycam", zoomed(), detail);
         },
         /** Only there to switch off where the quality wasn't "fast" when the page loaded. */
         set corners(on: boolean) {
@@ -1105,7 +1093,7 @@ const perf = import.meta.env.DEV
         },
         /** Off is the plain look, which sees less to the sides. */
         set bend(on: boolean) {
-          view.set(on ? (look.value as Look) : "plain", zoomed());
+          view.set(on ? ("bodycam") : "plain", zoomed());
         },
       };
     })()

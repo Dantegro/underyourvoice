@@ -299,7 +299,7 @@ export class Reading {
       if (isDenied && step === 2) {
         audio.whisper(head, vary("denies", ["...no. No, this is my house...", "...that isn't so. I'm right here..."]));
         audio.score.denyRite();
-        audio.sting(this.world.warnsOfScares ? 0.25 : 0.5);
+        audio.sting(0.5);
         player.flicker.start(1.2, DARK * 3);
       } else if (step > 2) audio.whisper(head);
       heart.frighten(FRIGHTENS * (isDenied ? DENIES : 1));
@@ -347,7 +347,7 @@ export class Reading {
     for (const door of this.world.doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
     player.flicker.start(0.6, 2.2);
     audio.score.cutRite();
-    audio.sting(this.world.warnsOfScares ? 0.4 : 0.8);
+    audio.sting(0.8);
     heart.frighten(0.8);
     const at = this.last.clone();
     clock.after(0.4, () => audio.whisper(at.add(new Vector3(0, 1.6, 0))));

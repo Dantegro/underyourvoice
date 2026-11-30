@@ -18,5 +18,5 @@ Small things that nothing points to, that hold together once somebody thinks abo
 - **Which way the air goes** (`air.ts`, in `dust.ts`): warm air rises and cold air sinks, and the dust in a beam shows it. A child keeping still has dust drifting up off them. Where it has stood still a while the dust comes straight down in still air, with nothing to see; moving, it's only a stir, and at rest there's no cold. An open window pours cold in and down too, so a falling of dust by the glass could be either.
 
 - **Dust glints** as it turns (`dust.ts`). Orbs, out-of-focus discs close to the eye as on ghost photographs, were tried and taken out the same day: they're a camera's, and through the officer's own eyes they were only something always in the way.
-- **The edges close in** when frightened (`lens.ts`, natural and bodycam only): a little darker and a little nearer the middle with fear. Nothing moves, so it's no trouble for motion sickness.
+- **The edges close in** when frightened (`lens.ts`): a little darker and a little nearer the middle with fear. Nothing moves, so it's no trouble for motion sickness.
 

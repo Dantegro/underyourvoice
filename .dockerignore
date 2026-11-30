@@ -1,0 +1,3 @@
+# Only the relay goes to Fly.
+*
+!server/relay.mjs

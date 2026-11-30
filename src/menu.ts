@@ -3,12 +3,22 @@ import { controls, type Control } from "./controls";
 import { ENDINGS, record, type Ending } from "./endings";
 import type { Statement } from "./statement";
 import { desktop } from "./desktop";
-import { forget, read, write } from "./storage";
-import { imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
+import { forget, read, recall, write } from "./storage";
+import { HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings } from "./vary";
 
 /** What's kept of their visits. Settings and keys stay. */
-const KEPT = ["statement", "cases", "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder"];
+const KEPT = ["statement", "cases", "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
+/**
+ * What they've found out for themselves and will need again, in their own words: the Record says it so that forgetting
+ * plainly takes it too. Only what they were told or caught, never what's still to find (play.md, "What you know").
+ */
+const KNOWN: [has: () => boolean, text: string][] = [
+  [() => recall<string[]>("taught", []).length > 0, "It calls dispatch in my voice, and that goes down as me. Under my own lines there's my heart."],
+  [() => recall<string[]>(HEARD_IMITATION, []).length > 0, "It's started putting a heart under its own. Never quite right."],
+  [() => recall<{ level: number }>("searchTaught", { level: 0 }).level > 0, "When the house goes quiet, it's looking. Light out, and keep still."],
+  [() => recall<string[]>("dispatchWarnedOff", []).length > 0, "With my radio off, it answers for me."],
+];
 /** The opening has been seen since the browser was opened. */
 const OPENED = "opened";
 /** How well the ghost does the player's heart in the title, for each line left standing. */
@@ -202,7 +212,7 @@ export class Menu {
     button.addEventListener("blur", () => (button.textContent = text));
     button.addEventListener("click", () => {
       if (button.textContent === text) {
-        button.textContent = "Press again: everything you signed, too";
+        button.textContent = "Press again: everything you signed and learned";
         return;
       }
       for (const key of KEPT) forget(key);
@@ -220,8 +230,23 @@ export class Menu {
   private listRecord() {
     const visits = record().reverse();
     const list = byId("record");
-    if (visits.length === 0) {
+    const known = KNOWN.filter(([has]) => has()).map(([, text]) => text);
+    if (visits.length === 0 && known.length === 0) {
       list.textContent = "Nothing on file yet.";
+      return;
+    }
+    // Forgetting starts all of this over, so it's said here, where the button is.
+    const learned = document.createElement("div");
+    learned.className = "known";
+    if (known.length > 0) {
+      const title = document.createElement("h3");
+      title.textContent = "What I know";
+      learned.append(title, ...known.map((text) => Object.assign(document.createElement("p"), { textContent: text })));
+    }
+    const note = Object.assign(document.createElement("p"), { className: "note", textContent: "Forgetting starts you over: the record, what you've learned, and what dispatch knows of you." });
+    learned.append(note);
+    if (visits.length === 0) {
+      list.replaceChildren(learned);
       return;
     }
     // Which ways it can end they've had, best first, and only how many more there are: a reason to go back, never a list to tick.
@@ -231,6 +256,7 @@ export class Menu {
     endings.className = "endings";
     endings.textContent = `${had.map((e) => ENDINGS[e].stamp).join(". ")}.${left > 0 ? ` ${left === 1 ? "One other way" : `${left} other ways`} it could have gone.` : ""}`;
     list.replaceChildren(
+      learned,
       endings,
       ...visits.map(({ number, ending, minutes, found, of }) => {
         const row = document.createElement("a");

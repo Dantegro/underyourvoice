@@ -1,6 +1,7 @@
 import { Effect, PostProcess, Texture, Vector2, type UniversalCamera } from "./babylon";
 
-export type Look = "plain" | "natural" | "bodycam";
+/** The bodycam, and flat for `perf.bend = false` in dev. */
+export type Look = "plain" | "bodycam";
 
 /**
  * A flat picture stretches whatever's off to the sides, which eyes and real lenses don't. `bend` is how far it's put right:
@@ -8,7 +9,6 @@ export type Look = "plain" | "natural" | "bodycam";
  */
 const LOOKS: Record<Look, { fov: number; bend: number; fringe: number; dark: number; shake: number }> = {
   plain: { fov: 52.9, bend: 0, fringe: 0, dark: 0, shake: 0.5 },
-  natural: { fov: 67.2, bend: 0.75, fringe: 0.0016, dark: 0.12, shake: 1 },
   bodycam: { fov: 78.75, bend: 0.9, fringe: 0.0026, dark: 0.45, shake: 1.1 },
 };
 

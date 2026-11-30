@@ -523,7 +523,7 @@ export class Search {
   private find() {
     const { world, ghost } = this;
     const { audio, clock, player } = world;
-    const seconds = world.warnsOfScares ? Math.max(RUSHES, ghost.warning) : RUSHES;
+    const seconds = RUSHES;
     this.arrivesAt = clock.time + seconds;
     ghost.halt();
     player.flicker.start(0.2, seconds + 0.4);

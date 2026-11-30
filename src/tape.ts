@@ -1,12 +1,17 @@
 import type { GameAudio } from "./audio";
 import { slipsFor } from "./speech";
+import { isFirstVisit } from "./endings";
 import { learned } from "./lesson";
+import { remember } from "./storage";
 import { MAX_MISTAKES, type Log, type LogLine } from "./log";
 import { speakingTime } from "./nerves";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { Reply, Walkie } from "./walkie";
 import type { World } from "./world";
+
+/** They've caught it putting a heart under its voice, once ever: it's in what the Record says they know. */
+export const HEARD_IMITATION = "heardImitation";
 
 /** Seconds the tape runs on after each line, in which the player can still disown it, and with the voice taken off it. */
 const PAUSE = 2.8;
@@ -319,7 +324,8 @@ export class Tape {
   /** It knows it needs one from being caught without, or from having heard all of the player's. */
   private imitation() {
     const { testimony, hold } = this.world;
-    if (!this.log.learned && testimony.heartKnown < 1) return null;
+    // Not the first visit, while "no heart, not you" is still being learned: it starts the next time one's caught.
+    if (isFirstVisit || (!this.log.learned && testimony.heartKnown < 1)) return null;
     return imitationOf(testimony.heartKnown, hold.stage >= 2 ? 1 : 0);
   }
 
@@ -341,6 +347,7 @@ export class Tape {
   private caught(line: LogLine, call: Call) {
     const isFirst = !this.log.learned;
     learned();
+    if (line.imitated) remember(HEARD_IMITATION, ["true"]);
     this.log.learned = true;
     this.world.hold.add("caught");
     if (this.log.missing.length === 0) this.world.hold.complete();

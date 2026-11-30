@@ -125,8 +125,6 @@ export class World {
   car!: Car;
   pictures!: Pictures;
   guises!: Guises;
-  /** The player wants to be told before the ghost shows itself. */
-  warnsOfScares = false;
   /** Player setting: scales how likely the ghost is to be seen (appear, watch, peek, cross, shadow). 1 is as designed, 0 never. Above 1 it's also ready again that much sooner. */
   visibility = 1;
   /** Testing only: it never gets to them, whether by finding them or lying in wait. */

@@ -155,18 +155,13 @@
       /* Only lift the message when the walkie panel would sit under it. */
       @media (max-width: 1460px) { body:has(:is(#walkie, #ask):not([hidden])) #comms { left: 24px; right: calc(min(360px * var(--text), 45vw) + 48px); width: auto; max-width: none; transform: none; } }
       /* Hide what's on screen in play while the menu is up. */
-      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #warning, #walkie, #ask, #reel, #read, #case, #hint) { visibility: hidden; }
+      body:has(#menu:not([hidden])) :is(#note, #comms, #prompt, #room, #walkie, #ask, #reel, #read, #case, #hint) { visibility: hidden; }
       #room {
         position: fixed; left: 0; right: 0; top: 21%; margin: 0; text-align: center;
         color: #c9c4b4; font: calc(26px * var(--text)) Georgia, serif; letter-spacing: 2px; text-shadow: 0 0 18px #000, 0 0 6px #000, 0 1px 3px #000; pointer-events: none;
         opacity: 0; transition: opacity 0.8s;
       }
       #room.show { opacity: 1; }
-      #warning {
-        position: fixed; left: 0; right: 0; top: 5%; margin: 0; text-align: center;
-        color: #d9a441; font: calc(20px * var(--text)) monospace; pointer-events: none; opacity: 0; transition: opacity 0.2s;
-      }
-      #warning.show { opacity: 1; }
       /* Something held up to read. The house goes on behind it. */
       #read { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(#0009 30%, #000c); pointer-events: none; animation: held 0.35s; }
       #read canvas { width: auto; height: min(74vh, 720px); filter: brightness(0.82) sepia(0.15); box-shadow: 0 18px 60px #000; transform: rotate(-1.1deg); }
@@ -204,6 +199,10 @@
       #hint.show { opacity: 1; }
       #under { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
       #comms { z-index: 2; }
+      #panel-record .list .known { margin: 0 0 14px; }
+      #panel-record .list .known h3 { margin: 0 0 4px; font: 13px Georgia, serif; letter-spacing: 0.08em; text-transform: uppercase; color: #8d7a56; }
+      #panel-record .list .known p { margin: 0 0 6px; font: italic 15px Georgia, serif; color: var(--bone); }
+      #panel-record .list .known .note { margin-top: 10px; font: 13px Georgia, serif; color: #8d7a56; }
       #panel-record .list .endings { margin: 0 0 12px; font: italic 15px Georgia, serif; color: var(--bone); }
       #panel-record .list a { display: block; padding: 9px 0; border-top: 1px solid #221f1a; color: inherit; text-decoration: none; }
       #panel-record .list a:is(:hover, :focus-visible) { color: var(--bone); }
@@ -293,12 +292,6 @@
         <label class="check"><span>Dispatch out loud <small>An electronic voice, over the radio</small></span> <input id="dispatch-voice" type="checkbox" checked /></label>
         <label>Mouse sensitivity <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1" /> <output></output></label>
         <h3>Picture</h3>
-        <label>Camera
-          <select id="look">
-            <option value="plain">Flat</option>
-            <option value="natural">Natural</option>
-            <option value="bodycam" selected>Bodycam</option>
-          </select></label>
         <label>Brightness <input id="bright" type="range" min="0.6" max="2" step="0.05" value="1" /> <output></output></label>
         <label>Field of view <input id="zoom" type="range" min="0.8" max="1.3" step="0.01" value="1" /> <output></output></label>
         <label>Quality
@@ -327,7 +320,6 @@
         <h3>Comfort</h3>
         <label>Camera movement <input id="motion" type="range" min="0" max="1.5" step="0.05" value="1" /> <output></output></label>
         <label class="check"><span>Less flashing <small>Lights dim where they'd stutter, and lightning comes once</small></span> <input id="gentle" type="checkbox" /></label>
-        <label class="check"><span>Warn me before jump scares <small>A three-second countdown, and half as loud</small></span> <input id="warn-scares" type="checkbox" /></label>
         <div id="dev">
         <h3>Testing</h3>
         <label>Phase
@@ -400,7 +392,6 @@
     <p id="note"></p>
     <p id="comms"></p>
     <p id="room"></p>
-    <p id="warning"></p>
     <pre id="walkie" hidden></pre>
     <pre id="ask" hidden></pre>
     <div id="report" hidden></div>

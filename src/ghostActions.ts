@@ -1002,7 +1002,7 @@ export const ACTIONS: Action[] = [
     opportune: true,
     cost: 0.1,
     cooldown: 160,
-    score: (g) => (waitable(g) && !g.world.warnsOfScares ? 0.2 : 0),
+    score: (g) => (waitable(g) ? 0.2 : 0),
     run: (g) => {
       const spot = waitable(g);
       if (spot) g.lieInWait(spot);
@@ -1815,9 +1815,9 @@ export const ACTIONS: Action[] = [
       let left = Math.random() * Object.values(ways).reduce((a, b) => a + b, 0);
       let way = (Object.keys(ways) as FollowWay[]).find((w) => (left -= ways[w]) <= 0) ?? "nothing";
       if (way === "doorway") {
-        const stands = !world.warnsOfScares && Math.random() < STANDS_IN_DOORWAY[stage];
+        const stands = Math.random() < STANDS_IN_DOORWAY[stage];
         // Looking round the edge needs them off to the side of the doorway. Square on to it, once it knows them, it stands there.
-        const canStand = !world.warnsOfScares && stage >= 2;
+        const canStand = stage >= 2;
         if ((stands && g.standInDoorway(door, from)) || g.peekThrough(door, from) || (canStand && !stands && g.standInDoorway(door, from))) return null; // noted if and when the player sees it
         way = "steps";
       }
