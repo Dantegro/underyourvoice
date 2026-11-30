@@ -12,6 +12,8 @@ import { together } from "./together";
 import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
+/** Seconds without a new place from another officer's game before their stand-in counts as standing still (they come 15 a second). */
+const STILL_AFTER = 0.25;
 const REACH = 2;
 /**
  * How the flashlight's light falls off (2026-11-28). Babylon's spot lights fade in a straight line to their range, which lit
@@ -357,14 +359,22 @@ export class Player {
     return Math.max(0, Math.min(1, (FLASHLIGHT_REACH - far) / (FLASHLIGHT_REACH - BEAM_FULL)));
   }
 
+  /** When a stand-in's place last changed (`follow`). */
+  private followedAt = 0;
+
   /**
    * Another officer, in the host's game (`mirror.ts`): put where their own game says they are, so that what the ghost asks of
    * a player (where, what room, what they can see and light) is about them. Nothing else of a player is worked out for it.
    */
-  follow(eyes: Vector3, yaw: number, pitch: number, down: number, crouched: boolean, running: boolean, lightOn: boolean, dt: number) {
+  follow(eyes: Vector3, yaw: number, pitch: number, down: number, crouched: boolean, running: boolean, lightOn: boolean) {
     const { camera } = this;
-    this.pace.copyFrom(eyes).subtractInPlace(camera.position).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
-    if (this.pace.length() > 8) this.pace.setAll(0);
+    // Where they are comes a few times a second, not every frame: their pace is over the time since it last changed.
+    const now = this.world.clock.time;
+    if (!eyes.equals(camera.position)) {
+      this.pace.copyFrom(eyes).subtractInPlace(camera.position).scaleInPlace(1 / Math.max(0.001, now - this.followedAt)).y = 0;
+      if (this.pace.length() > 8) this.pace.setAll(0);
+      this.followedAt = now;
+    } else if (now - this.followedAt > STILL_AFTER) this.pace.setAll(0);
     camera.position.copyFrom(eyes);
     camera.rotation.set(pitch, yaw, 0);
     camera.getViewMatrix(true);

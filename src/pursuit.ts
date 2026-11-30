@@ -26,6 +26,11 @@ const CHANCE = 0.6;
 export class Pursuit {
   /** Seat of the one it's after: 0 is the host. */
   seat = 0;
+  /** Seat the ghost is being run for just now (`asTarget`), 0 outside it. */
+  private running = 0;
+  /** Who the sighting going on was put on for, and which it was, as last known here. */
+  private shownFor = 0;
+  private lastSighting: string | null = null;
   private readonly standIns = new Map<number, { player: Player; heart: Heart }>();
   private until = 0;
   /** Notes for a guest, written once what they're about is over, as the host's notebook does. */
@@ -61,14 +66,26 @@ export class Pursuit {
       this.standIns.set(seat, { player, heart });
     }
     const add = world.notebook.addOnceOver.bind(world.notebook);
-    world.notebook.addOnceOver = (event, ending) => (this.seat === 0 ? add(event, ending) : void this.notes.push({ seat: this.seat, event, ending }));
+    world.notebook.addOnceOver = (event, ending) => (this.running === 0 ? add(event, ending) : void this.notes.push({ seat: this.running, event, ending }));
   }
 
   /** Each frame in the host's game: puts each guest's stand-in where they are, and sees to who it's after. */
   update(dt: number) {
-    for (const [seat, { player }] of this.standIns) {
+    const { world } = this;
+    for (const [seat, { player, heart }] of this.standIns) {
       const pose = this.mirror.poseOf(seat);
-      if (pose) player.follow(new Vector3(...pose.p), pose.yaw, pose.pitch, pose.down, pose.down > 0.3, pose.run, pose.light > 0, dt);
+      if (!pose) continue;
+      player.follow(new Vector3(...pose.p), pose.yaw, pose.pitch, pose.down, pose.down > 0.3, pose.run, pose.light > 0);
+      // Kept up whether or not it's after them. Its beats aren't sent: their own heart beats in their game, from the fright sent.
+      const host = world.player;
+      world.player = player;
+      world.audio.elsewhere = () => {};
+      try {
+        heart.update(dt);
+      } finally {
+        world.player = host;
+        world.audio.elsewhere = null;
+      }
     }
     this.sendNotes();
     // Not in the middle of something: a sighting is for whoever it was put on for, to its end.
@@ -76,10 +93,27 @@ export class Pursuit {
     this.choose();
   }
 
+  /**
+   * Who what the ghost is showing of itself was put on for, by seat: a guest's only if it began while the ghost was after them.
+   * Anything else (the host's own photo, the reading) is the host's.
+   */
+  get sightingFor() {
+    const sighting = this.ghost.sighting;
+    if (sighting !== this.lastSighting) {
+      this.lastSighting = sighting;
+      this.shownFor = 0;
+    }
+    return sighting === null ? 0 : this.shownFor;
+  }
+
   /** Runs the ghost with the one it's after as its player. */
   asTarget(run: () => void, dt: number) {
+    void this.sightingFor;
     const standIn = this.seat === 0 ? undefined : this.standIns.get(this.seat);
-    if (!standIn || !this.mirror.poseOf(this.seat)) {
+    const pose = this.mirror.poseOf(this.seat);
+    // Hidden or out of the house, they're out of its reach: it turns to someone else.
+    if (!standIn || !pose || pose.gone) {
+      if (this.seat !== 0) this.until = 0;
       this.seat = 0;
       return run();
     }
@@ -90,10 +124,15 @@ export class Pursuit {
     world.heart = standIn.heart;
     world.noAttacks = true;
     world.audio.elsewhere = (name, args) => together.send({ t: "me", to: seat, sound: name, a: args });
+    this.running = seat;
     try {
-      standIn.heart.update(dt);
       run();
     } finally {
+      if (this.ghost.sighting !== this.lastSighting) {
+        this.lastSighting = this.ghost.sighting;
+        this.shownFor = seat;
+      }
+      this.running = 0;
       world.player = player;
       world.heart = heart;
       world.noAttacks = noAttacks;
@@ -125,12 +164,17 @@ export class Pursuit {
     this.seat = best.seat;
   }
 
-  private sendNotes() {
+  /** The visit's over: what's still waiting goes now, as the host's notebook writes all of its own (`flush`). */
+  flush() {
+    this.sendNotes(true);
+  }
+
+  private sendNotes(all = false) {
     const now = this.world.clock.time;
     for (let i = this.notes.length - 1; i >= 0; i--) {
       const note = this.notes[i];
       if (note.doneAt === undefined && (note.ending.done?.() ?? true)) note.doneAt = now;
-      if (note.doneAt === undefined || now < note.doneAt + (note.ending.after ?? 0)) continue;
+      if (!all && (note.doneAt === undefined || now < note.doneAt + (note.ending.after ?? 0))) continue;
       this.notes.splice(i, 1);
       // Infinity doesn't survive being sent: it's what's always written.
       together.send({ t: "me", to: note.seat, note: { ...note.event, weight: Number.isFinite(note.event.weight) ? note.event.weight : -1 } });

@@ -154,7 +154,6 @@ try {
   const figure = await guest.page.evaluate(() => ({ on: window.figure.root.isEnabled(false), x: window.figure.root.position.x }));
   check(figure.on && Math.abs(figure.x - (hall.x + 0.6)) < 0.05, "a crossing is shown to both, where it is");
   await guest.page.screenshot({ path: `${out}/guest-sees-figure.png` });
-  await host.page.evaluate(() => void delete window.ghost.sighting);
   await host.page.evaluate(() => window.figure.hide());
   await host.page.waitForTimeout(500);
   check(!(await guest.page.evaluate(() => window.figure.root.isEnabled(false))), "and hidden when it hides");

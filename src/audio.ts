@@ -112,9 +112,10 @@ const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "d
 export type Taped = (typeof TAPED)[number] | "footstep";
 /**
  * What only the one it's happening to hears: the sting, their own heart and breath, the house going quiet on them. While the
- * ghost is after another officer, these go to them (`elsewhere`), and the host hears none of it.
+ * ghost is after another officer, these go to them (`elsewhere`), and the host hears none of it. Not `hold`: it's let go of
+ * later, maybe while it's after someone else, and the release would go to the wrong officer.
  */
-const PERSONAL = ["sting", "heartbeat", "hush", "hold", "gasp", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
+const PERSONAL = ["sting", "heartbeat", "hush", "gasp", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
 /** A sound a guest's own game doesn't make: stopped and cut off already, and over at once. */
 const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */

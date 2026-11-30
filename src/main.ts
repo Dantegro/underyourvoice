@@ -652,7 +652,10 @@ function closeVisit(taken: boolean) {
   const reading: Readback = new Readback(world, ghost, walkie, finish, taken);
   readback = reading;
   // The others' visit is over with the host's, whoever walked out.
-  if (together.role === "host") together.send({ t: "over", taken });
+  if (together.role === "host") {
+    pursuit.flush();
+    together.send({ t: "over", taken });
+  }
 }
 
 /** Their partner's visit is over, so theirs is: what they saw is theirs to make of. */

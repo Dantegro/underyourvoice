@@ -99,9 +99,6 @@ export class Mirror {
   private hasStartled = false;
   /** Who the ghost is after, in the host's game: whatever it shows of itself is for them. */
   pursuit: Pursuit | null = null;
-  /** The host's game: who the sighting going on was put on for, by seat. */
-  private sightingFor = 0;
-  private wasSighting: string | null = null;
   /** The host's game: the figure is drawn here, or only for a guest. */
   private figureHidden = false;
   /** Guests whose house is built: they're sent all of it again. */
@@ -312,13 +309,8 @@ export class Mirror {
   /** Who the figure is shown to just now: -1 for everybody, or one seat. */
   private figureFor() {
     const sighting = this.ghost.sighting;
-    const after = this.pursuit?.seat ?? 0;
-    if (sighting !== this.wasSighting) {
-      if (sighting !== null) this.sightingFor = after;
-      this.wasSighting = sighting;
-    }
-    if (sighting === null) return after;
-    return SEEN_BY_ALL.includes(sighting) ? -1 : this.sightingFor;
+    if (sighting === null) return 0;
+    return SEEN_BY_ALL.includes(sighting) ? -1 : (this.pursuit?.sightingFor ?? 0);
   }
 
   /** In the host's game, what's put on for a guest isn't drawn here, though it's there for the ghost as ever. */
