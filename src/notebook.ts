@@ -21,7 +21,7 @@ export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross
 /** Nobody needs telling that they saw it. */
 const PLAIN = new Set<EntryKind>(["figure", "glimpse", "shadow", "search", "lure", "exit", "hold", "shut in"]);
 
-interface Event {
+export interface Event {
   text: string;
   kind: EntryKind;
   /** Where it really happened, which the player may not know. */

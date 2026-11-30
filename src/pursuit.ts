@@ -1,0 +1,139 @@
+import { Mesh, Vector3 } from "./babylon";
+import type { Ghost } from "./ghost";
+import { Heart } from "./heart";
+import type { Mirror } from "./mirror";
+import type { Ending, Event } from "./notebook";
+import { Player } from "./player";
+import { together } from "./together";
+import type { World } from "./world";
+
+/** Seconds the ghost keeps to one officer at least, and at most, before it may turn to another. */
+const KEEPS_TO = [25, 50];
+/** Metres apart, and not in one room, for an officer to count as on their own. */
+const APART = 6;
+/** How much each counts toward being the one it's after (notes/multiplayer.md, Who it's after). */
+const ALONE = 1.6;
+const QUIET = 0.8;
+const CHANCE = 0.6;
+
+/**
+ * Who the ghost is after, when there's more than one officer (notes/multiplayer.md): one at a time, chosen from who's on their
+ * own and quiet, and kept to for a while. For a guest, the host's game has a stand-in `Player` that's put where their game says
+ * they are, and while the ghost is after them it's the player as far as the ghost is concerned. What it does to them (the
+ * fright, the notes, the sting, their flashlight failing) goes to their game. It can't take a guest yet: `noAttacks` while it's
+ * after them.
+ */
+export class Pursuit {
+  /** Seat of the one it's after: 0 is the host. */
+  seat = 0;
+  private readonly standIns = new Map<number, { player: Player; heart: Heart }>();
+  private until = 0;
+  /** Notes for a guest, written once what they're about is over, as the host's notebook does. */
+  private readonly notes: { seat: number; event: Event; ending: Ending; doneAt?: number }[] = [];
+
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+    private mirror: Mirror,
+    seats: number,
+  ) {
+    // Made with the house, so that nothing about them is new in play. Their flashlight lights nothing: it's only where it points.
+    const nothing = new Mesh("stand-in", world.scene);
+    for (let seat = 1; seat <= seats; seat++) {
+      const player = new Player(world, document.createElement("div"));
+      player.flashlight.includedOnlyMeshes = [nothing];
+      player.flashlight.setEnabled(false);
+      player.camera.checkCollisions = false;
+      player.camera.applyGravity = false;
+      const heart = new Heart(world);
+      const frighten = heart.frighten.bind(heart);
+      heart.frighten = (amount) => {
+        frighten(amount);
+        together.send({ t: "me", to: seat, heart: amount });
+      };
+      // Their flashlight failing is theirs.
+      const { flicker } = player;
+      const [start, surge, dip] = [flicker.start.bind(flicker), flicker.surge.bind(flicker), flicker.dip.bind(flicker)];
+      const tell = (name: string, args: number[]) => together.send({ t: "me", to: seat, flicker: name, a: args });
+      flicker.start = (seconds, blackout = 0) => (tell("start", [seconds, blackout]), start(seconds, blackout));
+      flicker.surge = (seconds, level) => (tell("surge", [seconds, level]), surge(seconds, level));
+      flicker.dip = (seconds, level) => (tell("dip", [seconds, level]), dip(seconds, level));
+      this.standIns.set(seat, { player, heart });
+    }
+    const add = world.notebook.addOnceOver.bind(world.notebook);
+    world.notebook.addOnceOver = (event, ending) => (this.seat === 0 ? add(event, ending) : void this.notes.push({ seat: this.seat, event, ending }));
+  }
+
+  /** Each frame in the host's game: puts each guest's stand-in where they are, and sees to who it's after. */
+  update(dt: number) {
+    for (const [seat, { player }] of this.standIns) {
+      const pose = this.mirror.poseOf(seat);
+      if (pose) player.follow(new Vector3(...pose.p), pose.yaw, pose.pitch, pose.down, pose.down > 0.3, pose.run, pose.light > 0, dt);
+    }
+    this.sendNotes();
+    // Not in the middle of something: a sighting is for whoever it was put on for, to its end.
+    if (this.ghost.sighting !== null || this.world.clock.time < this.until) return;
+    this.choose();
+  }
+
+  /** Runs the ghost with the one it's after as its player. */
+  asTarget(run: () => void, dt: number) {
+    const standIn = this.seat === 0 ? undefined : this.standIns.get(this.seat);
+    if (!standIn || !this.mirror.poseOf(this.seat)) {
+      this.seat = 0;
+      return run();
+    }
+    const { world } = this;
+    const [player, heart, noAttacks] = [world.player, world.heart, world.noAttacks];
+    const seat = this.seat;
+    world.player = standIn.player;
+    world.heart = standIn.heart;
+    world.noAttacks = true;
+    world.audio.elsewhere = (name, args) => together.send({ t: "me", to: seat, sound: name, a: args });
+    try {
+      standIn.heart.update(dt);
+      run();
+    } finally {
+      world.player = player;
+      world.heart = heart;
+      world.noAttacks = noAttacks;
+      world.audio.elsewhere = null;
+    }
+  }
+
+  private choose() {
+    const { world } = this;
+    const officers: { seat: number; at: Vector3; room: unknown; quiet: boolean }[] = [];
+    const host = world.player;
+    if (host.enteredAt !== null && !host.hiding && !host.isOut) officers.push({ seat: 0, at: host.position, room: host.room, quiet: !host.sprinting });
+    for (const [seat, { player }] of this.standIns) {
+      const pose = this.mirror.poseOf(seat);
+      if (pose && !pose.gone && player.enteredAt !== null) officers.push({ seat, at: player.position, room: player.room, quiet: !pose.run });
+    }
+    this.until = world.clock.time + KEEPS_TO[0] + Math.random() * (KEEPS_TO[1] - KEEPS_TO[0]);
+    if (officers.length < 2) {
+      this.seat = officers[0]?.seat ?? 0;
+      return;
+    }
+    let best = officers[0];
+    let bestScore = -Infinity;
+    for (const officer of officers) {
+      const alone = officers.every((o) => o === officer || (o.room !== officer.room && Vector3.Distance(o.at, officer.at) > APART));
+      const score = (alone ? ALONE : 0) + (officer.quiet ? QUIET : 0) + CHANCE * Math.random();
+      if (score > bestScore) [best, bestScore] = [officer, score];
+    }
+    this.seat = best.seat;
+  }
+
+  private sendNotes() {
+    const now = this.world.clock.time;
+    for (let i = this.notes.length - 1; i >= 0; i--) {
+      const note = this.notes[i];
+      if (note.doneAt === undefined && (note.ending.done?.() ?? true)) note.doneAt = now;
+      if (note.doneAt === undefined || now < note.doneAt + (note.ending.after ?? 0)) continue;
+      this.notes.splice(i, 1);
+      // Infinity doesn't survive being sent: it's what's always written.
+      together.send({ t: "me", to: note.seat, note: { ...note.event, weight: Number.isFinite(note.event.weight) ? note.event.weight : -1 } });
+    }
+  }
+}

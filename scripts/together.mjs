@@ -154,6 +154,7 @@ try {
   const figure = await guest.page.evaluate(() => ({ on: window.figure.root.isEnabled(false), x: window.figure.root.position.x }));
   check(figure.on && Math.abs(figure.x - (hall.x + 0.6)) < 0.05, "a crossing is shown to both, where it is");
   await guest.page.screenshot({ path: `${out}/guest-sees-figure.png` });
+  await host.page.evaluate(() => void delete window.ghost.sighting);
   await host.page.evaluate(() => window.figure.hide());
   await host.page.waitForTimeout(500);
   check(!(await guest.page.evaluate(() => window.figure.root.isEnabled(false))), "and hidden when it hides");
@@ -212,6 +213,34 @@ try {
   const heard = await guest.page.evaluate(() => window.heard);
   console.log(`in ${seconds} s the guest heard ${heard.sounds} of the host's sounds and the figure was told ${heard.figure} things`);
   check(heard.sounds > 0, "the guest hears the house as the night goes on");
+
+  // The ghost after the guest alone: what it puts on is drawn for them and not for the host, and what it does to them reaches them.
+  await guest.page.evaluate(() => {
+    window.forGuest = { shown: 0, me: 0, notes: 0 };
+    window.together.on("me", (m) => {
+      window.forGuest.me++;
+      if (m.note) window.forGuest.notes++;
+    });
+    window.together.on("s", (m) => m.f[8] === window.together.seat && m.f[0] === 1 && window.forGuest.shown++);
+  });
+  await host.page.evaluate(() => {
+    window.pursuit.seat = 1;
+    window.pursuit.until = Infinity;
+    window.hostSawGuests = 0;
+  });
+  const hostRooms = rooms.slice(0, 2);
+  for (let t = 0; t < seconds; t += 6) {
+    const b = rooms[(t / 6 + 4) % rooms.length];
+    await place(host.page, hostRooms[0].x, hostRooms[0].z, 0);
+    await place(guest.page, b.x, b.z, (t * 1.1) % 6.28);
+    await host.page.waitForTimeout(6000);
+    // Never drawn for the host while it's for the guest.
+    await host.page.evaluate(() => (window.hostSawGuests += window.figure.meshes.some((m) => m.isEnabled() && m.layerMask !== 0) && window.ghost.sighting && !["cross", "pass", "end"].includes(window.ghost.sighting) ? 1 : 0));
+  }
+  const forGuest = await guest.page.evaluate(() => window.forGuest);
+  console.log(`with the ghost after the guest: shown to them in ${forGuest.shown} sendings, ${forGuest.me} things done to them, ${forGuest.notes} notes`);
+  check(forGuest.shown > 0 || forGuest.me > 0, "the ghost after the guest reaches them");
+  check((await host.page.evaluate(() => window.hostSawGuests)) === 0, "what's put on for the guest isn't drawn for the host");
 
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));

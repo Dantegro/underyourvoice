@@ -357,6 +357,27 @@ export class Player {
     return Math.max(0, Math.min(1, (FLASHLIGHT_REACH - far) / (FLASHLIGHT_REACH - BEAM_FULL)));
   }
 
+  /**
+   * Another officer, in the host's game (`mirror.ts`): put where their own game says they are, so that what the ghost asks of
+   * a player (where, what room, what they can see and light) is about them. Nothing else of a player is worked out for it.
+   */
+  follow(eyes: Vector3, yaw: number, pitch: number, down: number, crouched: boolean, running: boolean, lightOn: boolean, dt: number) {
+    const { camera } = this;
+    this.pace.copyFrom(eyes).subtractInPlace(camera.position).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
+    if (this.pace.length() > 8) this.pace.setAll(0);
+    camera.position.copyFrom(eyes);
+    camera.rotation.set(pitch, yaw, 0);
+    camera.getViewMatrix(true);
+    this.down = down;
+    this.isCrouched = crouched;
+    this.sprinting = running;
+    if (this.flashlightOn !== lightOn) {
+      this.flashlightOn = lightOn;
+      this.applyFlashlight();
+    }
+    if (this.enteredAt === null && this.world.isIndoors(eyes)) this.enteredAt = this.world.clock.time;
+  }
+
   /** Something more that can be used. */
   knowOf(thing: Interactable) {
     this.byMesh.set(thing.mesh, thing);

@@ -5,10 +5,12 @@ import type { Ghost } from "./ghost";
 import { Openable, Piano, Tap } from "./openables";
 import { Officer, type Pose } from "./officer";
 import type { Player } from "./player";
+import type { Pursuit } from "./pursuit";
 import { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import { together, type Message } from "./together";
 import { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
+import type { Event } from "./notebook";
 
 /** Times a second the house is sent, and where each officer is. */
 const SENDS = 15;
@@ -95,6 +97,13 @@ export class Mirror {
   /** A guest's game: whether what the figure is doing is for them to see. Until it's said, it isn't. */
   private figureForMe = false;
   private hasStartled = false;
+  /** Who the ghost is after, in the host's game: whatever it shows of itself is for them. */
+  pursuit: Pursuit | null = null;
+  /** The host's game: who the sighting going on was put on for, by seat. */
+  private sightingFor = 0;
+  private wasSighting: string | null = null;
+  /** The host's game: the figure is drawn here, or only for a guest. */
+  private figureHidden = false;
   /** Guests whose house is built: they're sent all of it again. */
   private fresh = false;
 
@@ -117,6 +126,11 @@ export class Mirror {
 
   get isHost() {
     return together.role === "host" && together.guests.size > 0;
+  }
+
+  /** Where a guest is, as their game last said. */
+  poseOf(seat: number) {
+    return this.bySeat.get(seat)?.pose ?? null;
   }
 
   get isGuest() {
@@ -228,6 +242,7 @@ export class Mirror {
   /** Each frame: sends, at its rate, what this game has to send. */
   update(dt: number) {
     for (const officer of this.officers) officer.update(dt);
+    this.hideFigureHere();
     if (!together.isTogether) return;
     const now = performance.now();
     if (now < this.nextSend) return;
@@ -282,9 +297,7 @@ export class Mirror {
       }
     });
     const { root } = this.figure;
-    const sighting = this.ghost.sighting;
-    const forAll = sighting !== null && SEEN_BY_ALL.includes(sighting) ? 1 : 0;
-    const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, forAll].map(round);
+    const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, this.figureFor()].map(round);
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${comms.innerHTML}` : "";
     const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose };
@@ -294,6 +307,26 @@ export class Mirror {
     }
     this.fresh = false;
     together.send(message);
+  }
+
+  /** Who the figure is shown to just now: -1 for everybody, or one seat. */
+  private figureFor() {
+    const sighting = this.ghost.sighting;
+    const after = this.pursuit?.seat ?? 0;
+    if (sighting !== this.wasSighting) {
+      if (sighting !== null) this.sightingFor = after;
+      this.wasSighting = sighting;
+    }
+    if (sighting === null) return after;
+    return SEEN_BY_ALL.includes(sighting) ? -1 : this.sightingFor;
+  }
+
+  /** In the host's game, what's put on for a guest isn't drawn here, though it's there for the ghost as ever. */
+  private hideFigureHere() {
+    const hidden = this.isHost && this.figureFor() > 0;
+    if (hidden === this.figureHidden) return;
+    this.figureHidden = hidden;
+    for (const mesh of this.figure.meshes) mesh.layerMask = hidden ? 0 : 0x0fffffff;
   }
 
   private officerOf(seat: number) {
@@ -331,6 +364,7 @@ export class Mirror {
   private fromHost(m: Message) {
     const { world } = this;
     if (m.t === "a") return world.audio.replay(String(m.n), unpack(m.a) as unknown[]);
+    if (m.t === "me") return this.forMe(m);
     if (m.t !== "s") return;
     for (const call of m.fc as { m: string; a: unknown }[]) this.toldFigure(call.m, unpack(call.a) as unknown[]);
     const doors = m.d as number[];
@@ -359,7 +393,7 @@ export class Mirror {
     }
     const f = m.f as number[];
     const { root } = this.figure;
-    this.figureForMe = f[8] === 1;
+    this.figureForMe = f[8] === -1 || f[8] === together.seat;
     const shown = f[0] === 1 && this.figureForMe;
     if (root.isEnabled(false) !== shown) root.setEnabled(shown);
     // Seeing it for themselves, the first moment they get a clear look, is a fright of their own.
@@ -378,6 +412,24 @@ export class Mirror {
     world.hold.stage = stage as typeof world.hold.stage;
     if (typeof m.c === "string") this.showWords(m.c);
     this.officerOf(0)!.pose = m.p as Pose;
+  }
+
+  /** What the ghost did to this officer in particular, while it was after them. */
+  private forMe(m: Message) {
+    const { world } = this;
+    if (typeof m.heart === "number") world.heart.frighten(m.heart);
+    if (typeof m.sound === "string") world.audio.replay(m.sound, unpack(m.a) as unknown[]);
+    if (typeof m.flicker === "string") {
+      const [a, b] = (m.a as number[]) ?? [];
+      const { flicker } = world.player;
+      if (m.flicker === "start") flicker.start(a, b);
+      else if (m.flicker === "surge") flicker.surge(a, b);
+      else if (m.flicker === "dip") flicker.dip(a, b);
+    }
+    if (m.note && typeof m.note === "object") {
+      const note = m.note as Event;
+      world.notebook.addOnceOver({ ...note, weight: note.weight === -1 ? Infinity : note.weight }, { after: 0 });
+    }
   }
 
   /** What the host's figure was told, told this one. */

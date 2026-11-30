@@ -77,6 +77,7 @@ import { Weather, type Sky } from "./weather";
 import { HouseWindow } from "./window";
 import { World } from "./world";
 import { Mirror } from "./mirror";
+import { Pursuit } from "./pursuit";
 import { CARRIED, MOST_PLAYERS, together } from "./together";
 import { TITLE_FROM } from "./yard";
 
@@ -454,7 +455,9 @@ function simulate(dt: number) {
   for (const lamp of world.switches) lamp.update(dt);
   weather.update(dt);
   movers.update(dt);
-  ghost.update(dt);
+  // Together, the ghost is after one officer at a time, and for it they're the player.
+  if (mirror.isHost) pursuit.update(dt);
+  pursuit.asTarget(() => ghost.update(dt), dt);
   devTools?.update();
   world.child?.update(dt);
   creaks.update(dt);
@@ -864,6 +867,8 @@ document.addEventListener("visibilitychange", () => {
 // What the ghost shows of itself is there for less time than its shaders take to compile.
 // Other officers, made whether or not anyone joins, so that their shaders are worked out with the rest.
 const mirror = new Mirror(world, ghost, figure, player, MOST_PLAYERS - 1);
+const pursuit = new Pursuit(world, ghost, mirror, MOST_PLAYERS - 1);
+mirror.pursuit = pursuit;
 const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...mirror.officers.flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
@@ -1100,4 +1105,4 @@ const perf = import.meta.env.DEV
   : null;
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit });

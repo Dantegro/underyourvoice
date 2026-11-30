@@ -110,6 +110,11 @@ const ENOUGH = 3;
 /** What a recorder picks up. All of them are made at a place, which comes first. */
 const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
+/**
+ * What only the one it's happening to hears: the sting, their own heart and breath, the house going quiet on them. While the
+ * ghost is after another officer, these go to them (`elsewhere`), and the host hears none of it.
+ */
+const PERSONAL = ["sting", "heartbeat", "hush", "hold", "gasp", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
 /** A sound a guest's own game doesn't make: stopped and cut off already, and over at once. */
 const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
@@ -547,14 +552,25 @@ export class GameAudio {
         return make(...args);
       };
     }
+    for (const name of PERSONAL) {
+      const make = made[name].bind(this);
+      made[name] = (...args) => {
+        if (!this.elsewhere) return make(...args);
+        this.elsewhere(name, args);
+        return UNMADE;
+      };
+    }
   }
+
+  /** While the ghost is after another officer: where what only they would hear goes instead (`mirror.ts`). */
+  elsewhere: ((name: string, args: unknown[]) => void) | null = null;
 
   /** A guest's game: what the host's made, made again here. */
   hearsOnlyHost = false;
   private isReplaying = false;
 
   replay(name: string, args: unknown[]) {
-    if (!(SHARED as readonly string[]).includes(name)) return;
+    if (![...SHARED, ...PERSONAL].includes(name as never)) return;
     this.isReplaying = true;
     try {
       (this as unknown as Record<string, (...args: unknown[]) => unknown>)[name](...args);
