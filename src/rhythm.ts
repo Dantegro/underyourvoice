@@ -243,7 +243,7 @@ export class Rhythm {
     }
     if (!this.hush && now >= this.falseHushAt) this.falseHush(now);
     if (!this.hush) {
-      if (now < this.searchAt || ghost.isShowing) return;
+      if (now < this.searchAt || ghost.isShowing || ghost.quiet) return;
       if (!canSearchAgain(world) && !this.isDemanded) {
         // A long enough visit earns one more, so it asks again later.
         this.searchAt = now + between(SEARCH_DUE[3]);

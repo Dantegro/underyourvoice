@@ -346,7 +346,8 @@ export class Crossing implements Glimpse {
 
   /** Where it ends up. */
   get end() {
-    return this.plan.to;
+    // Cut short by them coming close, it's where it had got to, not the far end it never reached.
+    return this.gone >= this.length ? this.plan.to : this.plan.from.add(this.direction.scale(this.gone));
   }
 
   private get distance() {

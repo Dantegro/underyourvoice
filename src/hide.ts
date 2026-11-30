@@ -170,7 +170,7 @@ export class Hiding {
     if (!this.isIn) return "";
     const { walkie } = this.world;
     const keys = [`[${controls.label("use")}] Get out`];
-    if (!this.isHolding) keys.push(`[${controls.label("breath")}] Hold your breath`);
+    if (!this.isHolding && this.winded <= 0) keys.push(`[${controls.label("breath")}] Hold your breath`);
     if (walkie.canSwitchPower) keys.push(`[${controls.label("power")}] Radio ${walkie.isOff ? "on" : "off"}`);
     return keys.join("   ");
   }
@@ -220,8 +220,8 @@ export class Hiding {
   /** False once they're out again. */
   update(dt: number) {
     this.age += dt;
-    // Held as they got in, before there was any holding it.
-    if (!this.isHolding && this.leavingFor === null && controls.isHeld("breath")) this.holdBreath();
+    // Held as they got in, before there was any holding it. Only then: kept held after running out, it would gasp again and again.
+    if (!this.isHolding && this.leavingFor === null && this.age - dt < GETS_IN && controls.isHeld("breath")) this.holdBreath();
     this.updateBreath(dt);
     if (this.leavingFor !== null) this.leavingFor += dt;
     const t = Math.min(1, this.leavingFor === null ? this.age / GETS_IN : 1 - this.leavingFor / GETS_IN);

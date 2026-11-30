@@ -48,6 +48,8 @@ export class Controls {
   private refused = () => {};
   /** What's printed on each key, where the browser knows. */
   private layout: ReadonlyMap<string, string> | null = null;
+  /** What each key typed when pressed, for browsers that won't say what's printed on it (Firefox, Safari). */
+  private typed = new Map<string, string>();
 
   constructor() {
     const kept = recall<Partial<Record<Control, string>>>(STORED, {});
@@ -78,7 +80,7 @@ export class Controls {
   /** What's printed on it. */
   label(control: Control) {
     // Throwing has no key until one's given it.
-    return this.keys[control] ? printed(this.keys[control], this.layout) : "Click";
+    return this.keys[control] ? printed(this.keys[control], this.layout ?? this.typed) : "Click";
   }
 
   /** Some control is on this key. */
@@ -134,6 +136,7 @@ export class Controls {
   private key(e: KeyboardEvent, down: boolean) {
     // Some have none, such as what a browser fills in.
     if (!e.code) return;
+    if (down && !this.layout && /^\S$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) this.typed.set(e.code, e.key);
     if (this.rebinding) {
       e.preventDefault();
       e.stopPropagation();

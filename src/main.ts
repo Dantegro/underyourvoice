@@ -478,7 +478,8 @@ function setPlaying(value: boolean) {
   player.setActive(playing);
   // Not over the closing music on the page at the end: letting go of the mouse comes back here after it's begun.
   if (playing) void audio.resume();
-  else if (!audio.isClosing) void audio.suspend();
+  // Nor over the morning after laying it to rest, which goes on under the page.
+  else if (!audio.isClosing && !ended) void audio.suspend();
 }
 document.addEventListener("pointerlockchange", () => setPlaying(document.pointerLockElement === canvas));
 
@@ -756,11 +757,8 @@ function frame() {
       if (--settling > 0) return;
       for (const mesh of scene.meshes) if (mesh.isEnabled() && mesh.visibility > 0) isLoaded(mesh);
       void rehearsal.isReady;
-      // Drawn less finely, the glow has shaders of its own.
-      // Both widths, since the quality can be changed in play.
-      const kernel = lens.bloomKernel;
-      for (const width of Object.values(BLOOMS)) for (const share of SHARES) lens.bloomKernel = width * share;
-      lens.bloomKernel = kernel;
+      glowPrepared = true;
+      prepareGlow();
       for (const light of scene.lights) light.getShadowGenerator()?.getShadowMap()?.isReadyForRendering();
       return;
     }
@@ -803,6 +801,7 @@ window.addEventListener("resize", () => {
   engine.resize();
   view.measure();
   fitText();
+  prepareGlow();
 });
 
 /** A setting in the menu, remembered between visits. */
@@ -836,6 +835,18 @@ const QUALITIES = {
   best: { detail: 1.4 * usualDetail(), rate: 1000 },
 };
 const quality = document.getElementById("quality") as HTMLSelectElement;
+/**
+ * Drawn less finely, the glow has shaders of its own, and both widths since the quality can be changed in play. Babylon
+ * divides the width by the picture's scale, so again whenever that changes (look, zoom, quality, window size), or `Pace`
+ * asks for ones never worked out just when frames are slow.
+ */
+let glowPrepared = false;
+function prepareGlow() {
+  if (!glowPrepared) return;
+  const kernel = lens.bloomKernel;
+  for (const width of Object.values(BLOOMS)) for (const share of SHARES) lens.bloomKernel = width * share;
+  lens.bloomKernel = kernel;
+}
 const applyLook = () => {
   const { detail, rate } = QUALITIES[quality.value as keyof typeof QUALITIES];
   pace.most = rate;
@@ -843,6 +854,7 @@ const applyLook = () => {
   lens.bloomKernel = quality.value === "best" ? BLOOMS.best : BLOOMS.other;
   // The flashlight in the window glass.
   for (const mesh of glare) mesh.setEnabled(quality.value !== "fast");
+  prepareGlow();
 };
 remember("look", applyLook);
 remember("zoom", applyLook);

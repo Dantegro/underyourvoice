@@ -1,5 +1,6 @@
 import { caseNumber } from "./caseNumber";
 import { controls } from "./controls";
+import { desktop } from "./desktop";
 import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
 import { Tape } from "./tape";
@@ -206,6 +207,7 @@ export class Readback {
     const buttons = add(page, "nav", "");
     add(buttons, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.assign(location.pathname));
     add(buttons, "button", "The same house again").addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
+    if (desktop) add(buttons, "button", "Quit").addEventListener("click", () => desktop!.quit());
     element.hidden = false;
     buttons.querySelector("button")!.focus({ preventScroll: true });
   }

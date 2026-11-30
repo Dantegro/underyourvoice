@@ -54,6 +54,8 @@ function plane({ light }: Room, width: number, height: number, texture: Texture)
   mat.useAlphaFromDiffuseTexture = true;
   mat.specularColor = new Color3(0.12, 0.1, 0.1);
   mat.zOffset = -2;
+  // As many as `allowEveryLight` gives it next frame, or the shader worked out at once below is the wrong one.
+  mat.maxSimultaneousLights = 9;
   const mesh = MeshBuilder.CreatePlane("scrawl", { width, height }, scene);
   mesh.material = mat;
   mesh.isPickable = false;

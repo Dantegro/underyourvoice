@@ -1712,6 +1712,8 @@ export class Ghost {
     if (this.rhythm.isHushed && name !== "search" && name !== "sign off") return false;
     // Nor the house's opening quiet, once they're in.
     if (this.isOpeningQuiet) return false;
+    // Nor the lull after a scare, but for what ends it or was already under way.
+    if (this.quiet && name !== "search" && name !== "sign off" && name !== "thread") return false;
     if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);
@@ -1786,6 +1788,8 @@ export class Ghost {
     this.intent = { door, room: player.room, from, at: clock.time, after: between(FOLLOW_AFTER) };
     this.atDoor = null;
     this.halt();
+    // Or the next frame's wandering walks it off from the door it has just opened.
+    this.holdStill(INTENT_FOR);
   }
 
   private updateIntent() {
@@ -2495,6 +2499,8 @@ export class Ghost {
     const { actions } = this;
     const scores = actions.map((action) => {
       if (action.opportune || !this.isReady(action)) return 0;
+      // From the yard only what's meant to be seen from outside: the rest is through glass from in the house.
+      if (action.visible && !action.fromOutside && !this.world.isIndoors(this.world.player.position)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
       // Scoring plans where it would be, which takes a while, so not for what it isn't ready for at all just now.
       const taste = this.taste(action, leans);

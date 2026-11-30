@@ -70,7 +70,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     const sz = z === "minZ" ? 1 : -1;
     const size = rand(0.5, 0.8);
     const at = size * 0.33;
-    k.place([room[x] + sx * at, HEIGHT - size * 0.5, room[z] + sz * at], Math.atan2(sx, sz), () => k.picture("mark", MARK.web, [0, 0, 0], size * 1.3, size));
+    // Across the corner from wall to wall (0.33 * √2 each side), not through them into a doorway or the room next door.
+    k.place([room[x] + sx * at, HEIGHT - size * 0.5, room[z] + sz * at], Math.atan2(sx, sz), () => k.picture("mark", MARK.web, [0, 0, 0], size * 0.9, size));
   };
   /** A patch on the ceiling. */
   const overhead = (room: Room, mark: number, x: number, z: number, size: number) => {
@@ -127,7 +128,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       framed(k, portrait(), 0.1, 1.62, 0.4, 0.5);
     });
     litter(k, 0, 0.8, 0.35, 3, [...ART.papers, ART.typed]);
-    k.flat("mark", MARK.drag, [-0.1, 0.014, 5.6], 1.8, 1, 1.4);
+    k.flat("mark", MARK.drag, [-0.1, 0.004, 5.6], 1.8, 1, 1.4);
     overhead(room, MARK.ring, 0.3, 5.2, 1.1);
     web(room, "minX", "minZ");
   }
@@ -680,7 +681,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     west(14.5, () => k.picture("mark", MARK.mold, [0, 1.7, 0.004], 0.5, 0.9));
     west(11, () => framed(k, print(), 0, 1.6, 0.4, 0.42));
-    k.flat("mark", MARK.drag, [-2.6, 0.014, 12], 2, 1, 0.5);
+    k.flat("mark", MARK.drag, [-2.6, 0.004, 12], 2, 1, 0.5);
     k.flat("mark", MARK.stain, [-3.5, 0.004, 11.6], 0.8, 1);
     litter(k, -2.4, 14, 0.4, 3, ART.papers);
     overhead(room, MARK.stain, -3.6, 11.6, 1.5);
@@ -830,7 +831,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.picture("mark", MARK.mold, [0.1, 2.2, 0.004], 1, 0.9);
     });
     west(9.75, () => k.picture("mark", MARK.mold, [0, 1.8, 0.004], 0.8, 0.9));
-    k.flat("mark", MARK.drag, [-3.3, 0.02, 8.6], 2, 1, 0.3);
+    k.flat("mark", MARK.drag, [-3.3, 0.004, 8.6], 2, 1, 0.3);
     k.flat("mark", MARK.stain, [-4.3, 0.004, 9.1], 0.8, 0.5);
     overhead(room, MARK.mold, -4.2, 9.4, 1.5);
     web(room, "maxX", "maxZ");
@@ -900,7 +901,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       framed(k, portrait(), 0, 1.6, 0.34, 0.44);
       k.picture("mark", MARK.drips, [0.6, 2.25, 0.004], 0.6, 0.9);
     });
-    k.flat("mark", MARK.drag, [-6.5, 0.014, 8.7], 2.2, 1.1, -0.4);
+    k.flat("mark", MARK.drag, [-6.5, 0.004, 8.7], 2.2, 1.1, -0.4);
     overhead(room, MARK.stain, -8.2, 7.4, 1.5);
     web(room, "minX", "maxZ");
   }

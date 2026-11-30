@@ -8,6 +8,8 @@ const OLD = "hinted";
 /** Visits each is shown in, unless they keep finding it out for themselves first. */
 const VISITS = 2;
 const GAP = 9;
+/** Seconds it stays readable on screen however soon its key is pressed, since a key is often found by feel before it's read. */
+const READABLE = 4;
 
 interface Hint {
   control: Control;
@@ -45,6 +47,11 @@ export class Hints {
    */
   private current: Hint | null = null;
   private next = 0;
+  /** Seconds the current one has been on screen. */
+  private seen = 0;
+  private lastTime = 0;
+  /** Its key has been pressed, and it goes once it's been up long enough to read. */
+  private isAnswered = false;
 
   constructor(
     private world: World,
@@ -68,6 +75,11 @@ export class Hints {
 
   private done() {
     if (this.current) this.know(this.current.id ?? this.current.control);
+    if (this.seen < READABLE) {
+      this.isAnswered = true;
+      return;
+    }
+    this.isAnswered = false;
     this.current = null;
     this.element.classList.remove("show");
     this.next = this.world.clock.time + GAP;
@@ -84,22 +96,38 @@ export class Hints {
     return this.told.has(id) || (this.before[id] ?? 0) >= VISITS;
   }
 
+  private text = "";
+  private key = "";
+
   update() {
     const { clock, finds, walkie, lost, reading } = this.world;
     const isBusy = walkie.isSignedOff || lost.isOn || reading.isOn || reading.isDone || finds.isReading;
+    const dt = clock.time - this.lastTime;
+    this.lastTime = clock.time;
+    if (this.current && this.element.classList.contains("show")) this.seen += dt;
+    if (this.current && this.isAnswered && (this.seen >= READABLE || isBusy)) {
+      this.seen = READABLE;
+      return this.done();
+    }
     if (this.current) {
       // Not while something else has the screen. While it wouldn't do anything, another that would may take its place.
-      const isUseful = !isBusy && this.current.when(this.world);
+      // Once answered it stays up while it's read, whatever it's for.
+      const isUseful = !isBusy && (this.isAnswered || this.current.when(this.world));
       if (this.element.classList.contains("show") !== isUseful) this.element.classList.toggle("show", isUseful);
+      // Its key may have been changed in the menu meanwhile.
+      const key = controls.label(this.current.control);
+      if (isUseful && key !== this.key) this.element.textContent = `[${(this.key = key)}]  ${this.text}`;
       if (isUseful || isBusy) return;
     }
     if (clock.time < this.next || isBusy) return;
     const hint = HINTS.find((h) => h !== this.current && !this.isKnown(h.id ?? h.control) && h.when(this.world));
     if (!hint) return;
     const id = hint.id ?? hint.control;
-    const text = (this.before[id] ?? 0) > 0 ? hint.again : hint.text;
+    this.text = (this.before[id] ?? 0) > 0 ? hint.again : hint.text;
     this.current = hint;
-    this.element.textContent = `[${controls.label(hint.control)}]  ${text}`;
+    this.seen = 0;
+    this.key = controls.label(hint.control);
+    this.element.textContent = `[${this.key}]  ${this.text}`;
     this.element.classList.add("show");
   }
 }

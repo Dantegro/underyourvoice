@@ -144,8 +144,15 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
   });
   // A room that has just come into view is known only once what's to be drawn has been worked out, which is still before
   // the shadows are drawn: in time, so that it's never seen a frame without them.
+  // One seen before, but out of view while something in it moved (a door the ghost swung), would show its old shadow until
+  // the next redraw.
+  const seenLast = new Set(sight.seen);
   scene.onAfterActiveMeshesEvaluationObservable.add(() => {
-    if (sawNew() && map.isReadyForRendering()) draw();
+    let isBack = false;
+    for (const room of sight.seen) if (!seenLast.has(room)) isBack = true;
+    seenLast.clear();
+    for (const room of sight.seen) seenLast.add(room);
+    if ((sawNew() || (isBack && movable.some(hasMoved))) && map.isReadyForRendering()) draw();
   });
   // How far it has to reach is worked out from everything it's of, for every frame. Once will do: the house stays where it is.
   map.onAfterUnbindObservable.addOnce(() => {

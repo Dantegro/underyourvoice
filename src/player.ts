@@ -474,7 +474,8 @@ export class Player {
     const used = hit ? this.byMesh.get(hit) : undefined;
     // A bed or a table is somewhere to hide as a whole, and a sheet is aimed at by a box around all of it: what's lying on them,
     // just beside the view, comes first. A watch left on the sheeted chair couldn't be taken, only the sheet touched.
-    const isWhole = used instanceof HideSpot || hit?.visibility === 0;
+    // Not a bare wall, also invisible: a light switch beside where they aimed is still found on it.
+    const isWhole = used instanceof HideSpot || (used !== undefined && hit?.visibility === 0);
     this.aimedAt = isWhole ? (this.itemNear(aim) ?? used) : (used ?? this.switchNear(aim, met?.distance ?? Infinity) ?? this.itemNear(aim));
     if (this.grip) this.easeDoor(this.grip);
     const surface = this.held ? this.surfaceAimedAt() : null;
