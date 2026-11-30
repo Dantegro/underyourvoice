@@ -165,7 +165,8 @@ export class Recorder extends Item {
 
   override useLabel() {
     if (this.playing) return "Stop it";
-    return this.tape.length > 0 ? "Play it back" : "";
+    // Not over the radio, which it won't play over.
+    return this.tape.length > 0 && this.world.walkie.isFree ? "Play it back" : "";
   }
 
   override use() {

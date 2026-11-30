@@ -13,6 +13,8 @@ const ADDS = {
   silent: 0.0009,
 };
 const MOST_ANSWERED = 6;
+/** Seconds the signing off may take before it's taken as done, whatever the radio says. */
+const SAID_FOR = 25;
 const MOST_SILENT = 0.2;
 /** Seconds hidden that silence costs nothing, what it counts for after that, and after how long an answer counts for more. */
 const HIDDEN_FREE = 20;
@@ -87,12 +89,16 @@ export class Claim {
   /** It signs off, and goes for the front door. */
   begin() {
     this.state = "said";
+    // Should anything on the radio cut in over the signing off, its end never comes: it's open by then anyway.
+    this.until = this.world.clock.time + SAID_FOR;
     this.ghost.goOut([INSIDE]);
-    this.world.walkie.signOffAsThem(() => {
-      if (this.state !== "said") return;
-      this.state = "open";
-      this.until = this.world.clock.time + WINDOW;
-    });
+    this.world.walkie.signOffAsThem(() => this.open());
+  }
+
+  private open() {
+    if (this.state !== "said") return;
+    this.state = "open";
+    this.until = this.world.clock.time + WINDOW;
   }
 
   /** Dispatch has heard that it's them. False when it's too late. */
@@ -144,6 +150,7 @@ export class Claim {
   update(dt: number) {
     const { clock, frontDoor, player, walkie } = this.world;
     this.trust = Math.max(0, this.trust - FORGETS * dt);
+    if (this.state === "said" && clock.time > this.until && !walkie.isBusy) this.open();
     if (this.state === "open") {
       const { time } = clock;
       if (time < this.until || (walkie.isBusy && time < this.until + GRACE)) return;

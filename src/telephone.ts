@@ -68,7 +68,9 @@ export class Telephone implements Interactable {
   }
 
   label() {
-    return this.isRinging ? "Answer it" : "Listen to the telephone";
+    // It won't cut into the radio, so nothing is offered that a press couldn't do.
+    if (this.isRinging) return this.world.walkie.isFree ? "Answer it" : "";
+    return "Listen to the telephone";
   }
 
   interact() {

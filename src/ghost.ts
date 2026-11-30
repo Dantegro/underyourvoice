@@ -1712,8 +1712,8 @@ export class Ghost {
     if (this.rhythm.isHushed && name !== "search" && name !== "sign off") return false;
     // Nor the house's opening quiet, once they're in.
     if (this.isOpeningQuiet) return false;
-    // Nor the lull after a scare, but for what ends it or was already under way.
-    if (this.quiet && name !== "search" && name !== "sign off" && name !== "thread") return false;
+    // Nor the lull after a scare, but for what ends it.
+    if (this.quiet && name !== "search" && name !== "sign off") return false;
     if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
     this.waiting = null;
     this.perform(action);

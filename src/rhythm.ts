@@ -197,6 +197,8 @@ export class Rhythm {
     // What builds may be going somewhere: a thread of it, from the lull it comes out of until the next.
     if (phase === "lull") this.ghost.threads.end();
     else if (wasLull) this.ghost.threads.begin();
+    // A false silence due in a lull that ended sooner would cut into the build after it.
+    if (phase !== "lull") this.falseHushAt = Infinity;
     // Out of what was building, now and then a silence like the one before it looks for them.
     if (phase === "lull" && !wasLull && this.world.hold.stage > 0 && recall<string[]>(SEARCHED, []).length > 0 && Math.random() < FALSE_HUSH) this.falseHushAt = this.world.clock.time + between(FALSE_AFTER);
   }
@@ -342,8 +344,9 @@ export class Rhythm {
     const times = this.times.get(name) ?? 0;
     const isOutside = !this.world.isIndoors(player.position);
     const hush = isOutside ? null : this.hush;
-    // Nothing of its own while the house is only itself.
-    if (!isOutside && this.isOpening) return 0;
+    // Nothing of its own while the house is only itself: from the yard only what's seen out there, or they'd come back in to
+    // find it already worked on.
+    if (this.isOpening && !(isOutside && visible)) return 0;
     if (ANY_TIME.has(name)) return hush && name !== "sign off" ? 0 : 1 / (1 + 0.3 * times);
     if (hush) return name === "search" && this.world.clock.time >= hush.until ? 1 : 0;
     // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.

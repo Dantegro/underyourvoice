@@ -27,7 +27,8 @@ export class Lesson {
     private ghost: Ghost,
   ) {
     const taught = recall<string[]>(STORED, []).length;
-    this.isNeeded = taught === 0 && world.statement.standing.length === 0 && !world.statement.isClean;
+    // Calls left standing from before mean they were let by, not learned: the lesson again, until one is caught.
+    this.isNeeded = taught === 0 && !world.statement.isClean;
     this.isReminder = taught === 1;
   }
 
