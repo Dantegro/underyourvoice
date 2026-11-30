@@ -141,7 +141,7 @@ export function buildFinishes(scene: Scene): Finishes {
   };
 }
 
-interface Batch {
+export interface Batch {
   positions: number[];
   normals: number[];
   uvs: number[];
@@ -202,6 +202,16 @@ export type AddSolid = (name: string, from: Vec, to: Vec) => void;
  * for anything that should be in the way.
  */
 export class Kit {
+  /** Playing together, in the host's game: told of what's built once play has begun, with what it's made of (`mirror.ts`). */
+  static onBuilt: ((built: { mesh: Mesh; finish: Finish; batch: Batch; rooms: Room[] }[]) => void) | null = null;
+
+  /** What another game built, built the same here: one finish's shapes, lit by these rooms' lamps. */
+  static rebuild(scene: Scene, finishes: Finishes, finish: Finish, batch: Batch, rooms: Room[]) {
+    const kit = new Kit(scene, finishes);
+    kit.batches.set(finish, batch);
+    return kit.build(rooms)[0];
+  }
+
   private batches = new Map<Finish, Batch>();
   private base = Matrix.Identity();
   /** The box around each shape so far, other than the walls themselves. */
@@ -499,7 +509,7 @@ export class Kit {
   build(rooms: Room[], walls: Partial<Record<"wall" | "siding", StandardMaterial>> = {}) {
     const batches = [...this.batches];
     this.batches.clear();
-    return batches.map(([finish, batch]) => {
+    const meshes = batches.map(([finish, batch]) => {
       const mesh = new Mesh(`detail-${finish}`, this.scene);
       const data = new VertexData();
       Object.assign(data, batch);
@@ -510,6 +520,8 @@ export class Kit {
       for (const room of rooms) room.light.includedOnlyMeshes.push(mesh);
       return mesh;
     });
+    Kit.onBuilt?.(meshes.map((mesh, i) => ({ mesh, finish: batches[i][0], batch: batches[i][1], rooms })));
+    return meshes;
   }
 
   /** `vary` is how much brightness differs from shape to shape. */

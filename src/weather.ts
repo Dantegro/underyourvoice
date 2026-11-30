@@ -598,23 +598,32 @@ export class Weather {
   }
 
   /** A bolt somewhere out there: a few quick flashes now, and the sound of it when it gets here. */
-  strike(power = Math.random()) {
+  strike(power = Math.random(), flashes = flashesFor(power)) {
     const { clock } = this.world;
-    const flashes = Flicker.isGentle ? 1 : 2 + Math.floor(Math.random() * 3);
-    let wait = 0;
-    for (let i = 0; i < flashes; i++) {
-      clock.after(wait, () => (this.flash = (0.35 + 0.65 * power) * (0.6 + Math.random() * 0.4)));
-      wait += 0.06 + Math.random() * 0.14;
-    }
+    for (const [wait, level] of Flicker.isGentle ? flashes.slice(0, 1) : flashes) clock.after(wait, () => (this.flash = level));
     const distance = 250 + (1 - power) * 2200;
     this.strikes.push({ at: clock.time + distance / SPEED_OF_SOUND, power: 0.25 + 0.75 * power });
   }
 
+  /** False in a guest's game: its lightning is the host's, sent as it strikes (`mirror.ts`), so both see the same bolts. */
+  rollsLightning = true;
+
   private lightning(strength: number) {
-    if (strength === 0 || this.world.clock.time < this.nextBolt) return;
+    if (!this.rollsLightning || strength === 0 || this.world.clock.time < this.nextBolt) return;
     this.nextBolt = this.world.clock.time + (BOLTS.min + Math.random() * (BOLTS.max - BOLTS.min)) / strength;
     this.strike();
   }
+}
+
+/** A bolt's flashes, as [seconds from now, brightness], rolled once so another officer's game can be sent the same. */
+export function flashesFor(power: number) {
+  const flashes: [number, number][] = [];
+  let wait = 0;
+  for (let i = 2 + Math.floor(Math.random() * 3); i > 0; i--) {
+    flashes.push([wait, (0.35 + 0.65 * power) * (0.6 + Math.random() * 0.4)]);
+    wait += 0.06 + Math.random() * 0.14;
+  }
+  return flashes;
 }
 
 function roll(): Sky {

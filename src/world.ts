@@ -134,7 +134,8 @@ export class World {
   readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
   /** The player opened a door that was shut. */
   readonly onOpened = new Observable<Door>();
-  private lastNoise = { loudness: 0, time: 0 };
+  /** The player's own last noise, as it reached them. Another officer's, while the ghost is after them (`pursuit.ts`). */
+  lastNoise = { loudness: 0, time: 0 };
   /** Loud sounds lately, whoever made them. */
   private loud: { at: Vector3; loudness: number; began: number; until: number }[] = [];
 
@@ -249,7 +250,7 @@ export class World {
   }
 
   /** 0..1, how well a sound made here reaches the player. Thin ones hardly get through a wall or a shut door. */
-  private carries(at: Vector3, thin = false) {
+  carries(at: Vector3, thin = false) {
     const { distance, loss } = this.audio.tracePath(at);
     const muffled = thin ? THIN_LOSS * Math.max(0, loss - THIN_FROM) : 0;
     return Math.exp(-0.45 * loss - muffled) * Math.min(1, 2 / distance);
@@ -261,9 +262,11 @@ export class World {
     return lamp !== undefined && this.player.hasUsed(lamp, since);
   }
 
+  /** Returns how loud it was where the player is. */
   makeNoise(at: Vector3, loudness: number) {
     const here = loudness * this.carries(at);
     if (here > this.ownNoise) this.lastNoise = { loudness: here, time: this.clock.time };
     this.onNoise.notifyObservers({ at: at.clone(), loudness });
+    return here;
   }
 }

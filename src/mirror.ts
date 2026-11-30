@@ -8,9 +8,11 @@ import type { Player } from "./player";
 import type { Pursuit } from "./pursuit";
 import { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import { together, type Message } from "./together";
+import { flashesFor } from "./weather";
 import { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 import type { Event } from "./notebook";
+import { Made, type Making } from "./made";
 
 /** Times a second the house is sent, and where each officer is. */
 const SENDS = 15;
@@ -86,6 +88,8 @@ export class Mirror {
   private nodes: TransformNode[] = [];
   private readonly sentNodes = new Map<number, number[]>();
   private readonly sentItems = new Map<number, number[]>();
+  /** What the house gets in play, sent once made and followed after. */
+  private readonly made: Made;
   private nextSend = 0;
   private interactables: Interactable[] = [];
   /** What the radio's words looked like when last sent. */
@@ -112,8 +116,15 @@ export class Mirror {
     count: number,
   ) {
     this.officers = Array.from({ length: count }, () => new Officer(world));
+    this.made = new Made(world);
     this.shareFigure();
     world.audio.share((name, args) => this.sendHost({ t: "a", n: name, a: pack(args) }));
+    // A bolt in the host's sky is the same bolt in everyone's.
+    const strike = world.weather.strike.bind(world.weather);
+    world.weather.strike = (power = Math.random(), flashes = flashesFor(power)) => {
+      this.sendHost({ t: "bolt", power: round(power), f: flashes.map(([wait, level]) => [round(wait), round(level)]) });
+      strike(power, flashes);
+    };
     together.on("*", (m) => this.receive(m));
     // Nobody to hear from: they aren't left standing where they last were.
     together.on("lost", () => {
@@ -163,6 +174,7 @@ export class Mirror {
     const { scene } = world;
     this.nodes = [...scene.transformNodes, ...scene.meshes].filter((n) => !(n as AbstractMesh).isWorldMatrixFrozen && !isLeftOut(n)) as TransformNode[];
     if (this.isGuest) this.takeOver();
+    else this.made.watch();
   }
 
   /** The figure is told the same in a guest's game. Only what the ghost tells it, not what it tells itself. */
@@ -210,6 +222,7 @@ export class Mirror {
   private takeOver() {
     const { world } = this;
     world.audio.hearsOnlyHost = true;
+    world.weather.rollsLightning = false;
     this.interactables.forEach((thing, index) => {
       if (thing instanceof FrontDoor) {
         const door = thing;
@@ -231,8 +244,9 @@ export class Mirror {
     // What they do is heard by the ghost, which is in the host's house.
     const makeNoise = world.makeNoise.bind(world);
     world.makeNoise = (at, loudness) => {
-      makeNoise(at, loudness);
-      together.send({ t: "noise", at: pack(at), l: round(loudness) });
+      const here = makeNoise(at, loudness);
+      together.send({ t: "noise", at: pack(at), l: round(loudness), h: round(here) });
+      return here;
     };
   }
 
@@ -302,6 +316,8 @@ export class Mirror {
       this.comms = words;
       message.c = words;
     }
+    const made = this.made.out(this.fresh);
+    if (made) Object.assign(message, made);
     this.fresh = false;
     together.send(message);
   }
@@ -345,11 +361,30 @@ export class Mirror {
       return;
     }
     if (m.t === "p") return void (this.officerOf(seat)!.pose = m.p as Pose);
-    if (m.t === "noise") return void this.world.onNoise.notifyObservers({ at: unpack(m.at) as Vector3, loudness: Number(m.l) });
+    if (m.t === "noise") {
+      this.pursuit?.heard(seat, Number(m.h ?? m.l));
+      return void this.world.onNoise.notifyObservers({ at: unpack(m.at) as Vector3, loudness: Number(m.l) });
+    }
     if (m.t === "use") {
       const thing = this.interactables[Number(m.i)];
-      if (thing instanceof FrontDoor) return thing.letIn();
-      if (thing && SHARED_USE.some((kind) => thing instanceof kind)) thing.interact();
+      if (thing instanceof FrontDoor) return this.guestsNoise(seat, () => thing.letIn());
+      if (thing && SHARED_USE.some((kind) => thing instanceof kind)) this.guestsNoise(seat, () => thing.interact());
+    }
+  }
+
+  /** What a guest uses makes its noise where they are, right by it: theirs, not the host's. */
+  private guestsNoise(seat: number, use: () => void) {
+    const { world } = this;
+    const makeNoise = world.makeNoise;
+    world.makeNoise = (at, loudness) => {
+      this.pursuit?.heard(seat, loudness);
+      world.onNoise.notifyObservers({ at: at.clone(), loudness });
+      return loudness;
+    };
+    try {
+      use();
+    } finally {
+      world.makeNoise = makeNoise;
     }
   }
 
@@ -357,6 +392,7 @@ export class Mirror {
     const { world } = this;
     if (m.t === "a") return world.audio.replay(String(m.n), unpack(m.a) as unknown[]);
     if (m.t === "me") return this.forMe(m);
+    if (m.t === "bolt") return world.weather.strike(Number(m.power), m.f as [number, number][]);
     if (m.t !== "s") return;
     for (const call of m.fc as { m: string; a: unknown }[]) this.toldFigure(call.m, unpack(call.a) as unknown[]);
     const doors = m.d as number[];
@@ -403,6 +439,7 @@ export class Mirror {
     world.hold.level = level;
     world.hold.stage = stage as typeof world.hold.stage;
     if (typeof m.c === "string") this.showWords(m.c);
+    this.made.in(m.mk as [number, Making][] | undefined, m.ms as Record<string, number[]> | undefined);
     this.officerOf(0)!.pose = m.p as Pose;
   }
 

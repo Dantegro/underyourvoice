@@ -171,6 +171,32 @@ try {
   await host.page.waitForTimeout(800);
   check((await guest.page.evaluate(() => window.heardFromHost)).includes("knock"), "a knock in the host's house is heard in the guest's");
 
+  // What the house gets in play is built in the guest's too, where it is, and goes when it goes.
+  const built = await host.page.evaluate(() => {
+    const room = window.world.house.rooms.hallway;
+    const kit = window.world.house.kits.get(room);
+    kit.box("matte", [room.minX + 0.3, 1, room.minZ + 0.3], [room.minX + 0.4, 1.1, room.minZ + 0.4], "#7a1010");
+    const [mesh] = kit.build([room]);
+    window.builtInPlay = mesh;
+    return mesh.getBoundingInfo().boundingBox.centerWorld.asArray();
+  });
+  await host.page.waitForTimeout(600);
+  const copy = await guest.page.evaluate((at) => window.scene.meshes.some((m) => m.name === "detail-matte" && m.getBoundingInfo().boundingBox.centerWorld.subtract(new m.position.constructor(...at)).length() < 0.01), built);
+  check(copy, "something built in play in the host's house is built in the guest's, where it is");
+  await host.page.evaluate(() => window.builtInPlay.dispose());
+  await host.page.waitForTimeout(600);
+  const gone = await guest.page.evaluate((at) => !window.scene.meshes.some((m) => m.name === "detail-matte" && m.getBoundingInfo().boundingBox.centerWorld.subtract(new m.position.constructor(...at)).length() < 0.01), built);
+  check(gone, "and is gone from it when it goes");
+
+  // Lightning is the host's, and strikes in both skies at once.
+  await guest.page.evaluate(() => {
+    window.bolts = 0;
+    window.together.on("bolt", () => window.bolts++);
+  });
+  await host.page.evaluate(() => window.weather.strike(0.9));
+  await host.page.waitForTimeout(600);
+  check((await guest.page.evaluate(() => [window.bolts, window.weather.rollsLightning])).join() === "1,false", "a bolt in the host's sky strikes in the guest's, which rolls none of its own");
+
   // What the guest does is heard by the ghost, which is the host's.
   await host.page.evaluate(() => {
     window.noises = [];
@@ -240,6 +266,15 @@ try {
   console.log(`with the ghost after the guest: shown to them in ${forGuest.shown} sendings, ${forGuest.me} things done to them, ${forGuest.notes} notes`);
   check(forGuest.shown > 0 || forGuest.me > 0, "the ghost after the guest reaches them");
   check((await host.page.evaluate(() => window.hostSawGuests)) === 0, "what's put on for the guest isn't drawn for the host");
+  // What the ghost puts off for later, while it's after the guest, is still about the guest when it comes.
+  const later = await host.page.evaluate(
+    () =>
+      new Promise((done) => {
+        const host = window.world.player;
+        window.pursuit.asTarget(() => window.world.clock.after(0.3, () => done(window.world.player === host ? "host" : "guest")), 0);
+      }),
+  );
+  check(later === "guest", `what's put off for later while it's after the guest is about them (${later})`);
 
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));

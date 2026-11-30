@@ -8,6 +8,13 @@ add more subtle scary details like this
 
 
 
+
+make it so taht the radio if left running for too long starts to expeirnece more interaference and you can reduce that by swithcing radio off when u dont need to or toglge on and off quick a few times to restart it a bit
+
+
+
+
+
 make it so that when the flashlight is temporarily disabled by ghost, therei s a chance their silloute is appeared but then when they turn the falshligh tback on it turns out it was just an object (but the ghost temporarily showed itself in a form of a silloute that mtached an object)
 
 

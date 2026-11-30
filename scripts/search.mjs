@@ -1,10 +1,12 @@
-// How a search goes for three kinds of player: lit and walking about, dark and still in the open, and hidden in the wardrobe.
+// How a search goes for four kinds of player: lit and walking about, dark and still in the open, hidden in the wardrobe, and
+// (`beam`, when asked for) still in a dark room with the flashlight on.
 // Brings one on (stage 1, the ghost two rooms or more away, `demandSearch`), so the silence, its signs and the search are the
 // game's own. "No attacks" is on, so it's never finished: being found shows as how sure it got (0.99 is found).
 //
-//   node scripts/search.mjs [lit|dark|hidden ...]   (dev server running)
+//   node scripts/search.mjs [lit|dark|hidden|beam ...]   (dev server running; SENSE=light|sound|heart for what it goes by)
 //
-// Prints the silence and its signs, then a line a second: where it is, how sure, whether it's walking the room.
+// Prints the silence, its signs, how far the house's own sounds and the flashlight sank in it, then a line a second: where it
+// is, how sure, whether it's walking the room. Last, when it breathed, in seconds from the start of each stop.
 import { open } from "./drive.mjs";
 
 const modes = process.argv.slice(2).length > 0 ? process.argv.slice(2) : ["lit", "dark", "hidden"];
@@ -13,8 +15,9 @@ const LONGEST = 100;
 for (const [i, mode] of modes.entries()) {
   const game = await open({ caseNumber: 4100 + i, lights: "keep" });
   const { page } = game;
-  await page.evaluate((mode) => {
+  await page.evaluate(([mode, sense]) => {
     const { world, ghost } = window;
+    if (sense) ghost.sense = sense;
     const r = ghost.rhythm;
     const bedroom = world.rooms.find((x) => x.name === "bedroom");
     const cx = (bedroom.minX + bedroom.maxX) / 2;
@@ -34,14 +37,24 @@ for (const [i, mode] of modes.entries()) {
     const far = [...world.rooms].sort((a, b) => Math.hypot(b.light.position.x - cx, b.light.position.z - cz) - Math.hypot(a.light.position.x - cx, a.light.position.z - cz))[0];
     ghost.position.set(far.light.position.x, 0, far.light.position.z);
     ghost.halt();
-    const log = (window.searchLog = { signs: [], far: far.name });
+    const log = (window.searchLog = { signs: [], far: far.name, breaths: [], bed: 1, beam: 1 });
+    const breath = world.audio.breath.bind(world.audio);
+    world.audio.breath = (at, inward) => {
+      if (ghost.search) log.breaths.push(world.clock.time);
+      breath(at, inward);
+    };
+    const stop = ghost.halt.bind(ghost);
+    ghost.halt = () => {
+      if (ghost.search) log.breaths.push("|", world.clock.time);
+      stop();
+    };
     const show = r.omen.show.bind(r.omen);
     r.omen.show = (sign, s, plain) => {
       log.signs.push(`${sign} ${plain.toFixed(2)}`);
       show(sign, s, plain);
     };
     bedroom.setLit(mode === "lit");
-    world.player.flashlightOn = mode === "lit";
+    world.player.flashlightOn = mode === "lit" || mode === "beam";
     world.player.applyFlashlight();
     if (mode === "hidden") world.hides.find((s) => s.kind === "wardrobe").interact();
     if (mode === "lit") {
@@ -54,7 +67,7 @@ for (const [i, mode] of modes.entries()) {
       });
     }
     r.demandSearch();
-  }, mode);
+  }, [mode, process.env.SENSE]);
 
   const start = Date.now();
   let hushAt = null;
@@ -70,6 +83,7 @@ for (const [i, mode] of modes.entries()) {
       const search = ghost.search;
       return {
         hushed: ghost.rhythm.isHushed,
+        low: ghost.rhythm.isHushed && ((window.searchLog.bed = Math.min(window.searchLog.bed, world.audio.bed.gain.value)), (window.searchLog.beam = Math.min(window.searchLog.beam, world.player.flicker.level))),
         searching: Boolean(search),
         notice: search?.notice ?? 0,
         sweeping: Boolean(search?.sweeping),
@@ -84,8 +98,8 @@ for (const [i, mode] of modes.entries()) {
     if (s.hushed && hushAt === null) hushAt = t;
     if (s.searching && searchAt === null) {
       searchAt = t;
-      const { signs, far } = await page.evaluate(() => window.searchLog);
-      console.log(`silence ${hushAt === null ? "?" : (t - hushAt).toFixed(1)} s, signs: ${signs.join(", ") || "none"}, it started in the ${far}`);
+      const { signs, far, bed, beam } = await page.evaluate(() => window.searchLog);
+      console.log(`silence ${hushAt === null ? "?" : (t - hushAt).toFixed(1)} s, signs: ${signs.join(", ") || "none"}, house sounds down to ${bed.toFixed(2)}, flashlight to ${beam.toFixed(2)}, it started in the ${far}`);
     }
     if (searchAt !== null) {
       peak = Math.max(peak, s.notice);
@@ -101,6 +115,9 @@ for (const [i, mode] of modes.entries()) {
   }
   const at = (x) => (x === null ? "never" : `${(x - searchAt).toFixed(1)} s in`);
   console.log(`${mode}: suspected ${at(suspectAt)}, found ${at(foundAt)}${foundAt && suspectAt ? ` (${(foundAt - suspectAt).toFixed(1)} s after)` : ""}, surest ${peak.toFixed(2)}`);
+  const breaths = await page.evaluate(() => window.searchLog.breaths);
+  let from = 0;
+  console.log(`breaths by stop: ${breaths.map((b, i) => (b === "|" ? ((from = breaths[i + 1]), "|") : breaths[i - 1] === "|" ? "" : (b - from).toFixed(1))).filter(Boolean).join(" ")}`);
   if (game.errors.length > 0) console.log("errors:", game.errors.slice(0, 5));
   await game.close();
 }

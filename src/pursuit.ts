@@ -15,6 +15,8 @@ const APART = 6;
 const ALONE = 1.6;
 const QUIET = 0.8;
 const CHANCE = 0.6;
+/** Seconds for a guest's own noise to stop covering other sounds, as the host's does (`DIN_FADES` in `world.ts`). */
+const NOISE_FADES = 1.2;
 
 /**
  * Who the ghost is after, when there's more than one officer (notes/multiplayer.md): one at a time, chosen from who's on their
@@ -33,6 +35,8 @@ export class Pursuit {
   private lastSighting: string | null = null;
   private readonly standIns = new Map<number, { player: Player; heart: Heart }>();
   private until = 0;
+  /** Each guest's own last noise, which covers what else they'd hear as the host's does for them. */
+  private readonly noises = new Map<number, { loudness: number; time: number }>();
   /** Notes for a guest, written once what they're about is over, as the host's notebook does. */
   private readonly notes: { seat: number; event: Event; ending: Ending; doneAt?: number }[] = [];
 
@@ -117,13 +121,27 @@ export class Pursuit {
       this.seat = 0;
       return run();
     }
+    this.as(this.seat, run);
+  }
+
+  /**
+   * Runs something as if this officer were the player. What it puts off for later (`clock.after`) is run as them too when it
+   * comes, whoever the ghost is after by then: a sighting that ends in a few seconds ends for the one who saw it start.
+   */
+  private as(seat: number, run: () => void) {
+    const standIn = this.standIns.get(seat);
+    // No pose check: something put off for later stays theirs even if they've left since (`asTarget` checks for itself).
+    if (!standIn || this.running !== 0) return run();
     const { world } = this;
-    const [player, heart, noAttacks] = [world.player, world.heart, world.noAttacks];
-    const seat = this.seat;
+    const { clock } = world;
+    const [player, heart, noAttacks, lastNoise, after] = [world.player, world.heart, world.noAttacks, world.lastNoise, clock.after];
     world.player = standIn.player;
     world.heart = standIn.heart;
     world.noAttacks = true;
+    // What covers other sounds for them is their own noise, not the host's.
+    const theirs = (world.lastNoise = this.noises.get(seat) ?? { loudness: 0, time: 0 });
     world.audio.elsewhere = (name, args) => together.send({ t: "me", to: seat, sound: name, a: args });
+    clock.after = (seconds, later) => after.call(clock, seconds, () => this.as(seat, later));
     this.running = seat;
     try {
       run();
@@ -136,8 +154,19 @@ export class Pursuit {
       world.player = player;
       world.heart = heart;
       world.noAttacks = noAttacks;
+      // A noise made meanwhile (a door it slammed by them) covers what they hear, and stays theirs.
+      if (world.lastNoise !== theirs) this.noises.set(seat, world.lastNoise);
+      world.lastNoise = lastNoise;
       world.audio.elsewhere = null;
+      clock.after = after;
     }
+  }
+
+  /** A guest's game says they made a noise: kept as their own, as loud as it was where they are. */
+  heard(seat: number, loudness: number) {
+    const last = this.noises.get(seat);
+    const now = this.world.clock.time;
+    if (!last || loudness > last.loudness * Math.exp(-(now - last.time) / NOISE_FADES)) this.noises.set(seat, { loudness, time: now });
   }
 
   private choose() {

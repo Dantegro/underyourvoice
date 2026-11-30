@@ -1130,7 +1130,7 @@ export class Dispatch {
 
   onlyYou() {
     if (this.world.heart.isScared) return vary("only you scared", ["All I can hear is you breathing. Stand still for me.", "You're shaking the mic. Stop moving and try again."]);
-    return vary("only you", ["All I can hear is you. Stand still and ask me again.", "That's just your boots. Stop moving and try again.", "Can't hear past you. Keep still next time."]);
+    return vary("only you", ["All I can hear is you. Stand still and ask me again.", "That's just your boots. Stop, or keep low, and try again.", "Can't hear past you. Keep still, or crouch, next time."]);
   }
 
   /** What comes through an open mic. True, but never says where. */
@@ -1384,7 +1384,7 @@ export class Dispatch {
 
   /** Why they can't be sure. Each is something the player can do something about. */
   cantBeSure(why: "moving" | "racing" | "two") {
-    if (why === "moving") return vary("unsure moving", ["All I've got is boots. Stand still, and ask me again.", "You're moving. Or something is. Hold still and ask again."]);
+    if (why === "moving") return vary("unsure moving", ["All I've got is boots. Stand still, or get low, and ask me again.", "You're moving. Or something is. Hold still and ask again."]);
     if (why === "racing") return vary("unsure racing", ["That's going too hard to know whose it is. Get it down, then ask me.", "Could be yours. Could be anybody's, going like that. Calm down first."]);
     return vary("unsure two", ["I've got two on here. Walk away from it. Then ask me.", "There's one, and there's one just after it. Get somewhere else, and ask me again."]);
   }

@@ -885,14 +885,15 @@ export const lightChanges = () => changes;
 
 /**
  * Lights something movable with the lamp of the room it's in, or none outdoors. Call again whenever it may have
- * changed rooms.
+ * changed rooms. Several rooms' lamps for something lit from more than one, as a door is.
  * Lighting it with every lamp instead stops working at nine rooms: graphics cards only promise 12 uniform blocks.
  */
-export function lightIn(current: Room | null, rooms: Room[], mesh: AbstractMesh) {
+export function lightIn(current: Room | readonly Room[] | null, rooms: Room[], mesh: AbstractMesh) {
+  const lit: readonly Room[] = current === null ? [] : "light" in current ? [current] : current;
   for (const room of rooms) {
     const { light } = room;
     const index = light.includedOnlyMeshes.indexOf(mesh);
-    if ((room === current) === index >= 0) continue;
+    if (lit.includes(room) === index >= 0) continue;
     changes++;
     if (index < 0) light.includedOnlyMeshes.push(mesh);
     else light.includedOnlyMeshes.splice(index, 1);

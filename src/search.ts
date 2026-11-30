@@ -84,9 +84,14 @@ const ECHOES_AFTER = 0.45;
 const SKIPS_ECHO = 0.3;
 /**
  * Seconds it stands before its first breath. Every noise of theirs sends it on a little, so starting at once had it breathing
- * all the way across a room, as easy to follow as footsteps.
+ * all the way across a room, as easy to follow as footsteps. Was 2, which left one breath to a stop.
  */
-const SETTLES = 2;
+const SETTLES = 1.5;
+/**
+ * How many breaths, in and out, it takes one after the other each time it stops, before it starts holding still to listen. One,
+ * and a stop was mostly over before the second: a single breath said somebody was there, and not that it was staying.
+ */
+const BREATHES = 2;
 /** A light on in there. */
 const GIVEAWAY = 0.35;
 /** How likely it goes on to the room they keep going back to, when that's next and it hasn't looked there yet. */
@@ -159,6 +164,8 @@ export class Search {
   private standsAt = Vector3.Zero();
   private breathAt = 0;
   private breathIn = true;
+  /** Breaths still to take before it listens. */
+  private unbroken = 0;
   /** It has stopped to listen for theirs, and since then it breathes when they do, and the last of theirs it answered. */
   private isListening = false;
   private echoes = false;
@@ -185,9 +192,11 @@ export class Search {
     this.endsAt = world.clock.time + LASTS;
     this.goal = from;
     this.go(this.goal);
-    // It goes quiet outside, and every lamp knows.
+    // It goes quiet outside, and every lamp knows. With none on where they are, the one in their hand does.
     world.audio.hold(true);
     for (const room of world.rooms) if (room.lit) room.flicker.start(0.5);
+    const { player } = world;
+    if (!player.room.lit && player.flashlight.intensity > 0) player.flicker.start(0.35);
     this.tell();
   }
 
@@ -295,6 +304,7 @@ export class Search {
     this.standsAt = ghost.head;
     this.breathAt = clock.time + SETTLES;
     this.breathIn = true;
+    this.unbroken = BREATHES;
   }
 
   /**
@@ -327,7 +337,7 @@ export class Search {
     if (now < this.breathAt) return;
     audio.breath(this.standsAt, this.breathIn);
     // A breath, in and out, and then it holds still and listens, as long as the breath took or longer. Now and then another.
-    const listens = !this.breathIn && Math.random() > 0.2;
+    const listens = !this.breathIn && --this.unbroken <= 0 && Math.random() > 0.2;
     this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3.5 + 4 * Math.random() : 1.4);
     this.breathIn = !this.breathIn;
   }
@@ -553,7 +563,9 @@ export class Search {
   }
 
   private giveUp() {
-    const { ghost } = this;
+    const { ghost, world } = this;
+    // Still in the house and never found: they know what to do now. Not when it couldn't have found them anyway.
+    if (world.isIndoors(world.player.position) && !world.noAttacks) ghost.rhythm.omen.cameThrough();
     ghost.agitation = Math.max(0, ghost.agitation - CALMS);
     ghost.walkTo(ghost.pickDestination(), true);
     return this.end();

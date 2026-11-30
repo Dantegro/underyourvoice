@@ -533,13 +533,13 @@ export class Walkie {
     return this.isUnsure || (this.now > this.sureUntil && Math.random() < Math.max(wavers, hold.stage < 2 ? 0 : CHALLENGE_CHANCE));
   }
 
-  /** They only do as they're asked once they've heard that it's the player: standing still, calm, and alone. */
+  /** They only do as they're asked once they've heard that it's the player: still or crouched, calm, and alone. */
   private challenge(proven: () => void, line = this.dispatch.challenge(this.isUnsure)) {
     const { ghost, dispatch } = this;
     const { claim, heart, testimony } = this.world;
     const check = () => {
       let moved = 0;
-      this.watching = (dt) => (moved += heart.isStill ? 0 : dt);
+      this.watching = (dt) => (moved += this.isQuietForMic ? 0 : dt);
       const isRacing = heart.isScared;
       const isNear = ghost.playerDistance < SECOND_HEART_WITHIN && testimony.heartKnown >= SECOND_HEART_KNOWN;
       this.hearHeart((bpm) => {

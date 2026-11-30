@@ -5,9 +5,15 @@ import { recall, remember } from "./storage";
 import { shuffled } from "./vary";
 import type { World } from "./world";
 
-/** How far dispatch has got with telling them what to do when it goes quiet: 0 never, 1 once, 2 again after it found them. */
+/**
+ * How far dispatch has got with telling them what to do when it goes quiet: 0 never, 1 once, 2 again after it found them. And
+ * whether one has ever looked for them and gone away again: until then it's said at the first silence of every visit, since said
+ * once ever it was gone by the visits where it would have been understood.
+ */
 const TAUGHT = "searchTaught";
+type Taught = { level: number; passed?: boolean };
 const FIRST = "Twelve. Go dark. Don't move.";
+const ONCE_MORE = "Go dark, Twelve. Don't move.";
 const AGAIN = "When it goes quiet like that, Twelve. Go dark, and don't move.";
 /** Seconds into the silence that dispatch says it. */
 const SAYS_AFTER = 1.4;
@@ -15,34 +21,44 @@ const SAYS_AFTER = 1.4;
 const AGAIN_AFTER = 9;
 const TRIES = 6;
 
-/** How plain the signs are: from how nasty it is and how worked up, and some of nothing. The first ever is never faint. */
-const PLAIN = { base: 0.2, aggression: 0.45, agitation: 0.35, jitter: 0.25, first: 0.55 };
+/**
+ * How plain the signs are: from how nasty it is and how worked up, and some of nothing. The first ever is never faint. None is
+ * shown fainter than `least`, which was 0.1: lamps a few hundredths down and a heart at a quarter strength were signs nobody had.
+ * How many there are still goes by what it would have been.
+ */
+const PLAIN = { base: 0.2, aggression: 0.45, agitation: 0.35, jitter: 0.25, first: 0.55, least: 0.35 };
 /** Below this there's only one sign, and above the next there are two of its own. */
 const ONE_BELOW = 0.35;
 const TWO_ABOVE = 0.7;
 /** How often one of another's signs comes too, so that none of them is proof of which it is. */
 const STRAY = 0.3;
 
-type Sign = "dim" | "tick" | "drain" | "inhale" | "pulse" | "static";
+type Sign = "dim" | "tick" | "click" | "inhale" | "pulse" | "static";
 const SIGNS: Record<Sense, Sign[]> = {
   light: ["dim", "tick"],
-  sound: ["drain", "inhale"],
+  sound: ["click", "inhale"],
   heart: ["pulse", "static"],
 };
+/** How far off, at most, what's heard of one that listens is: from where it is, a wall or two took all of a breath. */
+const HEARD_FROM = 3;
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
- * What comes before it looks for them: the house goes wrong in the way it goes by. Lamps sink and tick for one that goes by light,
- * the house drains of sound for one that listens, and their own heart comes up, and the radio with it, for one that feels for it.
- * How plain that is goes by its nature and its mood, so a grieving one may give a single faint sign and a spiteful one all of
- * them. Now and then the same comes over the house and nothing follows (`Rhythm`): it was listening, and let it be.
+ * What comes before it looks for them. The house drains of sound, outside and in, whatever it goes by: the silence was only one
+ * kind's sign, so for the others it was a lull like any other. Then the house goes wrong in the way it goes by. Lamps sink and
+ * tick for one that goes by light, or their flashlight where no lamp's on; one that listens clicks its tongue and breathes in,
+ * not far off; and their own heart comes up, and the radio with it, for one that feels for it. How plain that is goes by its
+ * nature and its mood, so a grieving one may give a single sign and a spiteful one all of them. Now and then the same comes
+ * over the house and nothing follows (`Rhythm`): it was listening, and let it be.
  */
 export class Omen {
   /** It held the outside quiet, and has to let it go if nothing comes of it. */
   private isHolding = false;
   /** Dispatch told them in this visit, for the first time ever. */
   private taughtNow = false;
+  /** Dispatch has said it in this visit. */
+  private hasSaid = false;
   /** Which silence the queued signs are for: anything queued for an earlier one does nothing. */
   private run = 0;
   /** What brings the lamps back if the silence is called off. */
@@ -56,22 +72,42 @@ export class Omen {
   /** For `seconds` of silence. `idle` when nothing's to come of it. */
   begin(seconds: number, idle: boolean) {
     const { haunting, agitation, sense } = this.ghost;
-    const taught = recall<{ level: number }>(TAUGHT, { level: 0 }).level;
-    const isFirst = !idle && taught === 0;
-    let plain = PLAIN.base + PLAIN.aggression * haunting.aggression + PLAIN.agitation * agitation + between(-PLAIN.jitter, PLAIN.jitter);
-    if (isFirst) plain = Math.max(plain, PLAIN.first);
-    plain = Math.max(0.1, Math.min(1, plain));
+    const taught = recall<Taught>(TAUGHT, { level: 0 });
+    const isFirst = !idle && taught.level === 0;
+    let rolled = PLAIN.base + PLAIN.aggression * haunting.aggression + PLAIN.agitation * agitation + between(-PLAIN.jitter, PLAIN.jitter);
+    if (isFirst) rolled = Math.max(rolled, PLAIN.first);
+    rolled = Math.min(1, rolled);
+    const plain = Math.max(PLAIN.least, rolled);
     const own = shuffled(SIGNS[sense]);
-    const count = plain < ONE_BELOW ? 1 : plain > TWO_ABOVE || Math.random() < 0.5 ? 2 : 1;
+    const count = rolled < ONE_BELOW ? 1 : rolled > TWO_ABOVE || Math.random() < 0.5 ? 2 : 1;
     const signs = own.slice(0, count);
-    if (plain >= ONE_BELOW && Math.random() < STRAY) {
+    if (rolled >= ONE_BELOW && Math.random() < STRAY) {
       const others = (Object.keys(SIGNS) as Sense[]).filter((s) => s !== sense);
       signs.push(shuffled(SIGNS[others[Math.floor(Math.random() * others.length)]])[0]);
     }
     const id = ++this.run;
     this.undim = [];
+    // Outside goes, and the house's own sounds with it.
+    const { audio, clock, walkie } = this.world;
+    audio.hold(true);
+    this.isHolding = true;
+    audio.hush(seconds, 1.5);
     for (const sign of signs) this.show(sign, seconds, plain, id);
-    if (isFirst) this.world.clock.after(SAYS_AFTER, () => this.ghost.rhythm.isHushed && this.world.walkie.warn(FIRST) && this.taught(1));
+    if (idle || taught.passed || this.hasSaid) return;
+    clock.after(SAYS_AFTER, () => {
+      if (!this.ghost.rhythm.isHushed || this.hasSaid || !walkie.warn(isFirst ? FIRST : ONCE_MORE)) return;
+      this.hasSaid = true;
+      if (isFirst) this.taught(1);
+    });
+  }
+
+  /**
+   * It looked for them and went away again: they know what the quiet is, and dispatch has no more to say about it. Not if it
+   * never got to say it (the radio off or busy, a silence too short): getting through by luck isn't knowing.
+   */
+  cameThrough() {
+    const taught = recall<Taught>(TAUGHT, { level: 0 });
+    if (!taught.passed && taught.level > 0) remember(TAUGHT, { ...taught, passed: true });
   }
 
   /** The silence is over without a search coming of it. */
@@ -105,9 +141,17 @@ export class Omen {
   }
 
   private taught(level: number) {
-    remember(TAUGHT, { level });
+    remember(TAUGHT, { ...recall<Taught>(TAUGHT, { level: 0 }), level });
     if (level === 1) this.taughtNow = true;
     return true;
+  }
+
+  /** Toward where it is, and no farther off than can be heard. */
+  private near() {
+    const { head } = this.ghost;
+    const from = this.world.player.position;
+    const off = Vector3.Distance(from, head);
+    return off <= HEARD_FROM ? head : Vector3.Lerp(from, head, HEARD_FROM / off);
   }
 
   private show(sign: Sign, seconds: number, plain: number, id: number) {
@@ -116,25 +160,30 @@ export class Omen {
     const lit = rooms.filter((r) => r.lit);
     switch (sign) {
       case "dim":
-        // Every lamp in the house, together, and slowly.
+        // Every lamp in the house, together, and slowly. With none on where they are, the one in their hand.
         for (const room of lit) this.undim.push(room.flicker.dip(seconds + 1, 1 - 0.6 * plain));
+        if (!player.room.lit && player.flashlight.intensity > 0) this.undim.push(player.flicker.dip(seconds + 1, 1 - 0.6 * plain));
         break;
       case "tick": {
-        // Bulbs ticking as they cool, nearest first.
+        // Bulbs ticking as they cool, nearest first, or the flashlight's own.
         const near = lit.sort((a, b) => Vector3.Distance(a.light.position, player.position) - Vector3.Distance(b.light.position, player.position)).slice(0, 2);
+        const inHand = player.flashlight.intensity > 0;
         const ticks = 2 + Math.round(3 * plain);
-        for (let i = 0; i < ticks && near.length > 0; i++) clock.after(0.6 + i * between(0.5, 1.4), () => isOn() && audio.tick(near[i % near.length].light.position));
+        for (let i = 0; i < ticks && (near.length > 0 || inHand); i++) {
+          clock.after(0.6 + i * between(0.5, 1.4), () => isOn() && audio.tick(near.length > 0 ? near[i % near.length].light.position : player.position.add(player.forward.scale(0.4))));
+        }
         break;
       }
-      case "drain":
-        // Outside goes first. Plain enough, and the house's own sounds go with it.
-        audio.hold(true);
-        this.isHolding = true;
-        if (plain > ONE_BELOW) audio.hush(seconds, 1.5);
+      case "click": {
+        // Its tongue, once or twice, as it does when it has something.
+        const at = this.near();
+        const clicks = plain > TWO_ABOVE ? 2 : 1;
+        for (let i = 0; i < clicks; i++) clock.after(between(0.8, 1.6) + i * 0.42, () => isOn() && audio.tick(at));
         break;
+      }
       case "inhale": {
-        // Somewhere off, one long breath in, as somebody does before they listen.
-        const at = this.ghost.head;
+        // Not far off, one long breath in, as somebody does before they listen.
+        const at = this.near();
         clock.after(between(1, Math.max(1.5, seconds - 3)), () => isOn() && audio.breath(at, true));
         break;
       }

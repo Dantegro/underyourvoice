@@ -1,9 +1,12 @@
-import { Color3, MeshBuilder, StandardMaterial, type Texture, type Vector3 } from "./babylon";
+import { Color3, MeshBuilder, StandardMaterial, type Mesh, type Texture, type Vector3 } from "./babylon";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { wrap } from "./papers";
 import { Scene } from "./signs";
 import type { World } from "./world";
+
+/** Playing together, in the host's game: told of each, with what's written, to be written the same in a guest's (`mirror.ts`). */
+export const scrawled: { told: ((mesh: Mesh, room: Room, lines: string[], width: number) => void) | null } = { told: null };
 
 /** How wide it is where there's room, and where there isn't so much. */
 const WIDTHS = [1.5, 0.95, 0.65];
@@ -31,8 +34,7 @@ function write(world: World, room: Room, lines: string[], width: number) {
     1.5,
     (k) =>
       k.place([0, 1.5, 0], 0, () => {
-        const { scene } = world;
-        const mesh = plane(room, width, height, drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h), true));
+        const mesh = writing(room, lines, width);
         k.place([0, 0, 0.006], Math.PI, () => k.pose(mesh));
         mesh.computeWorldMatrix(true);
         // Starts on its shader, or it would only appear a moment after it's first in view.
@@ -41,6 +43,7 @@ function write(world: World, room: Room, lines: string[], width: number) {
         const { minimumWorld: min, maximumWorld: max } = mesh.getBoundingInfo().boundingBox;
         k.shapes.push({ min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] });
         at = mesh.position.clone();
+        scrawled.told?.(mesh, room, lines, width);
       }),
     { unless: (p) => world.player.canSee(p) },
   );
@@ -62,6 +65,12 @@ function plane({ light }: Room, width: number, height: number, texture: Texture)
   mesh.receiveShadows = true;
   light.includedOnlyMeshes.push(mesh);
   return mesh;
+}
+
+/** These lines, written on a piece of wall this wide, not yet put anywhere. */
+export function writing(room: Room, lines: string[], width: number) {
+  const scene = room.light.getScene();
+  return plane(room, width, width * SHAPE, drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h), true));
 }
 
 /** One with nothing on it, for its shaders. */
