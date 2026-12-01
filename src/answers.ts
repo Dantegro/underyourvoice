@@ -1,7 +1,11 @@
 import { Vector3 } from "./babylon";
 import type { Door } from "./door";
 import type { Ghost, Omen } from "./ghost";
+import { canSpeakAsThem, spokeAsThem } from "./ghostActions";
+import type { Done } from "./habits";
 import type { Link, Room } from "./house";
+import type { Item } from "./props";
+import { floorAt } from "./rugs";
 import { vary } from "./vary";
 import type { HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
@@ -19,6 +23,16 @@ import type { Interactable, World } from "./world";
  * - **Staring into the dark**: a dark doorway they keep looking into is where it goes, and what's seen next is likelier there.
  * - **Each new stage**: the first thing it does after is about them: their own words or what they threw, back at them, or
  *   footsteps next door that stop when theirs stop.
+ *
+ * And, each at most once a visit and most often not at all (2026-12-01), never by a ghost that doesn't know it's dead:
+ * - **A held door**, tried: the handle tried back from the other side once they let go, a slow knock for each time they
+ *   rattled it, or it lets go as they walk away, a gap opening behind them.
+ * - **What they did, said back**: from the next room, in their voice and flat, as a note would be. Spiteful: what they just
+ *   did, or that they left something open or on that they didn't, and then it is. Unfinished: one of their own notes, word for
+ *   word. Grieving: its own whisper, to them as if they were somebody who lived here. Twice a visit at most, from the second
+ *   stage, out of the same few times it says anything in their voice.
+ * - **What they broke**: the pieces swept into a little heap where they lay, while they're out of the room.
+ * - **What they studied**: something they stood looking at, close, put on the floor where they stood; the doll turned to it.
  */
 
 /** How willing it is to answer, by why it's still here; times how worked up it is. */
@@ -63,9 +77,60 @@ const STARED_SEEN = 1.8;
 /** Seconds after a new stage it looks for something to do that's about them. */
 const TURN_FOR = 45;
 
+/** How readily it gives any of the once-a-visit answers, by why it's still here. One that doesn't know it's dead never does. */
+const NOTICES: Record<string, number> = { grieving: 0.45, unaware: 0, unfinished: 0.55, spiteful: 0.7 };
+/** Seconds of no rattling before they've stopped trying a held door, and how long it holds on for them to walk away. */
+const RATTLED = 1.2;
+const GIVES_WITHIN = 25;
+/** Metres from them, and their back to it, that's walking away. */
+const WALKED_AWAY = 2.5;
+/** How often it says back what they did, of those it could; at most twice a visit, this many seconds apart, from this stage. */
+const SAYS_BACK = 0.07;
+const SAID_MOST = 2;
+const SAID_APART = 240;
+const SAYS_FROM = 2;
+/** Seconds after they did it that it says so, and before it lets it go; and its notes, that old at least. */
+const SAYS_AFTER = [4, 10];
+const SAYS_WITHIN = 25;
+const NOTE_OLD = 45;
+/** Metres off it says it from: far enough to be another room, near enough to be heard. */
+const SAYS_RANGE = [3, 12];
+/** What they broke: seconds after before it's swept up, and after which it's left. And how drawn it is there meanwhile. */
+const SWEPT_AFTER = 25;
+const SWEPT_WITHIN = 300;
+const BROKEN_DRAW = 1.6;
+/** Studying something: within these metres, how squarely, and for how long; then seconds before and until it's answered. */
+const STUDY_RANGE = 2.5;
+const STUDY_FACING = 0.97;
+const STUDY_FOR = 2.5;
+const STUDIED_AFTER = 20;
+const STUDIED_WITHIN = 240;
+/** Things that aren't for moving about: what the visit turns on. */
+const KEPT_STILL = new Set(["latchkey", "flashlight", "camera"]);
+/** How long what's found stays worth noting, and seconds something put down has to settle. */
+const FOUND_FOR = 300;
+const SETTLING = 2;
+/** Seconds after they last rattled a held door that it may still answer it. */
+const RATTLE_FRESH = 4;
+/** What it says they hid in. */
+const HID_IN: Record<string, string> = { wardrobe: "in the wardrobe", bed: "under the bed", coats: "in the coats" };
+/** Notes too plain or too much theirs to say back. */
+const PLAIN_NOTES = new Set<string>(["figure", "glimpse", "shadow", "search", "lure", "exit", "hold", "shut in", "voice", "flashlight"]);
+
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
+const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 type Thing = { kind: "door"; door: Door } | { kind: "lamp"; room: Room } | { kind: "window"; window: HouseWindow };
+
+type DoorWay = "try" | "knock" | "give";
+type SayWay = "did" | "claim" | "noted" | "whisper";
+interface Saying {
+  how: SayWay;
+  done: Done;
+  at: number;
+  until: number;
+  sentFor: boolean;
+}
 
 interface Doing {
   thing: Thing;
@@ -85,7 +150,14 @@ interface Due {
   sentFor: boolean;
 }
 
-type Step = { kind: "undone"; due: Due } | { kind: "flinch" } | { kind: "steps"; room: Room };
+type Step =
+  | { kind: "undone"; due: Due }
+  | { kind: "flinch" }
+  | { kind: "steps"; room: Room }
+  | { kind: "held"; door: Door; how: DoorWay; count: number }
+  | { kind: "say"; saying: Saying }
+  | { kind: "swept"; item: Item }
+  | { kind: "studied"; item: Item; from: Vector3 };
 
 export class Answers {
   private doings: Doing[] = [];
@@ -100,11 +172,39 @@ export class Answers {
   private turnRoom: Room | null = null;
   private wasWalking = false;
   private nextTurnTry = 0;
+  /** What it's answered once already this visit. */
+  private once = new Set<string>();
+  private rattles: { door: Door; count: number; last: number } | null = null;
+  private gives: { door: Door; until: number } | null = null;
+  private saying: Saying | null = null;
+  private said = 0;
+  private saidAt = -Infinity;
+  private heardDone: Done | null = null;
+  private broken: { item: Item; room: Room; time: number } | null = null;
+  private studying: { item: Item; seconds: number } | null = null;
+  private studied: { item: Item; from: Vector3; room: Room; time: number } | null = null;
 
   constructor(
     private world: World,
     private ghost: Ghost,
-  ) {}
+  ) {
+    world.onRattled.add((door) => {
+      const now = world.clock.time;
+      if (this.rattles?.door === door) {
+        this.rattles.count++;
+        this.rattles.last = now;
+      } else this.rattles = { door, count: 1, last: now };
+    });
+    world.onBroken.add((item) => {
+      // Decided as it breaks, so that only what it will answer draws it there.
+      if (world.isIndoors(item.mesh.position) && !this.once.has("swept") && this.willOnce()) this.broken = { item, room: world.roomAt(item.mesh.position), time: world.clock.time };
+    });
+  }
+
+  /** Whether it'll give one of the once-a-visit answers this time. It's counted as given (`once`) only once it has. */
+  private willOnce(odds = 1) {
+    return Math.random() < (NOTICES[this.ghost.haunting.name] ?? 0) * odds;
+  }
 
   /** What's around it, before it acts, to tell afterwards what it changed. */
   before() {
@@ -143,7 +243,7 @@ export class Answers {
 
   /** It's on its way to answer something, and wants nothing else meanwhile. */
   get isBusy() {
-    return this.due?.sentFor === true || this.world.clock.time < this.turnUntil;
+    return this.due?.sentFor === true || this.saying?.sentFor === true || this.world.clock.time < this.turnUntil;
   }
 
   /** A new stage of the hold: the next thing it does is about them. */
@@ -154,7 +254,8 @@ export class Answers {
 
   /** How much likelier it goes to a room: the one they've been staring into. */
   draws(room: Room) {
-    return this.stared && this.stared.room === room && this.world.clock.time < this.stared.until ? STARED_DRAW : 1;
+    const stared = this.stared && this.stared.room === room && this.world.clock.time < this.stared.until ? STARED_DRAW : 1;
+    return stared * (this.broken?.room === room && !this.once.has("swept") ? BROKEN_DRAW : 1);
   }
 
   /** How much likelier something seen with its head there is: in, or at, the doorway they keep staring into. */
@@ -176,6 +277,10 @@ export class Answers {
     if (!step) return null;
     if (step.kind === "flinch") return this.flinch();
     if (step.kind === "steps") return this.steps(step.room);
+    if (step.kind === "held") return this.answerHeld(step.door, step.how, step.count);
+    if (step.kind === "say") return this.say(step.saying);
+    if (step.kind === "swept") return this.sweep(step.item);
+    if (step.kind === "studied") return this.moveStudied(step.item, step.from);
     return this.undo(step.due);
   }
 
@@ -190,11 +295,18 @@ export class Answers {
     const g = this.ghost;
     if (!this.world.isIndoors(this.world.player.position)) return;
     this.watchStares(dt);
+    this.watchStudy(dt);
+    this.updateGives();
     if (this.world.hold.stage === 0 || !g.isFree) return;
     this.watchUndone();
     this.watchBeam(dt);
     this.updateDue();
     this.updateTurn();
+    this.watchRattles();
+    this.watchDone();
+    this.updateSaying();
+    this.updateBroken();
+    this.updateStudied();
   }
 
   // Undone
@@ -501,6 +613,365 @@ export class Answers {
       sounding,
       enough: 2,
       ending: { after: 0.4 + count * 0.45 },
+    };
+  }
+
+  // A held door
+
+  private watchRattles() {
+    const r = this.rattles;
+    const g = this.ghost;
+    const { clock, player } = this.world;
+    if (!r || clock.time - r.last < RATTLED) return;
+    this.rattles = null;
+    // Tried while it was busy with something else, it wasn't listening.
+    if (clock.time - r.last > RATTLE_FRESH || this.gives) return;
+    const { door } = r;
+    // It's on the other side, near enough to be the one holding it.
+    if (door.isOpen || g.room === player.room || !door.rooms.includes(g.room) || Math.hypot(g.position.x - door.center.x, g.position.z - door.center.z) > 8) return;
+    const ways = (["try", "knock", "give"] as DoorWay[]).filter((w) => !this.once.has(`held ${w}`));
+    if (ways.length === 0) return;
+    const how = pick(ways);
+    if (!this.willOnce(0.8)) return;
+    if (how === "give") {
+      door.holdShut(GIVES_WITHIN);
+      this.gives = { door, until: clock.time + GIVES_WITHIN };
+      return;
+    }
+    if (this.act({ kind: "held", door, how, count: r.count })) this.once.add(`held ${how}`);
+  }
+
+  /** It holds on until they walk away from it, and then lets go. */
+  private updateGives() {
+    const gives = this.gives;
+    if (!gives) return;
+    const { door } = gives;
+    const { player, clock } = this.world;
+    if (clock.time > gives.until || door.isOpen) {
+      this.gives = null;
+      door.holdShut(0);
+      return;
+    }
+    const away = Math.hypot(player.position.x - door.center.x, player.position.z - door.center.z) > WALKED_AWAY && !player.isFacing(door.center, 0.3);
+    if (away && this.act({ kind: "held", door, how: "give", count: 0 })) {
+      this.gives = null;
+      this.once.add("held give");
+    }
+  }
+
+  private answerHeld(door: Door, how: DoorWay, count: number): Omen {
+    const { audio, clock } = this.world;
+    const at = door.center.clone();
+    const name = door.spec.name;
+    if (how === "try") {
+      const wait = between([0.6, 1.4]);
+      clock.after(wait, () => !door.isOpen && door.tryHandle(1.2));
+      return {
+        at,
+        heard: () => vary("note held tried", [`I let go of the ${name}. Something tried the handle from the other side`, `The handle of the ${name} turned after I'd let go of it`, `Something on the other side of the ${name} tried it too`]),
+        sound: 1,
+        jolt: 0.35,
+        ending: { after: wait + 1 },
+      };
+    }
+    if (how === "knock") {
+      // Once for each time they tried it, slowly.
+      const n = Math.max(2, Math.min(5, count));
+      const knockAt = at.add(new Vector3(0, 1.4, 0));
+      for (let i = 0; i < n; i++) clock.after(0.9 + i * 1.1, () => audio.knock(knockAt));
+      return {
+        at,
+        heard: () => vary("note held knocked", [`Slow knocks on the ${name}. As many as I'd tried it`, `I tried the ${name}. Something knocked back, as many times`, `Knocking on the ${name}, slowly, from the other side`]),
+        sound: 1.1,
+        jolt: 0.3,
+        ending: { after: 1 + n * 1.1 },
+      };
+    }
+    door.holdShut(0);
+    door.crack();
+    return {
+      at,
+      heard: () => vary("note held gave", [`I walked away from the ${name}. It came open behind me`, `As soon as I gave up on the ${name}, it opened`, `The ${name} wouldn't open. Then it did, behind me`]),
+      sound: 1,
+      jolt: 0.3,
+      ending: { after: 1.5 },
+    };
+  }
+
+  // What they did, said back
+
+  private watchDone() {
+    const done = this.world.habits.lastDone;
+    if (!done || done === this.heardDone) return;
+    this.heardDone = done;
+    const { clock, hold } = this.world;
+    const { name } = this.ghost.haunting;
+    // Only what's just been done: busy meanwhile, it wasn't listening.
+    if (this.saying || this.said >= SAID_MOST || hold.stage < SAYS_FROM || clock.time - this.saidAt < SAID_APART || clock.time - done.time > 5) return;
+    if (!NOTICES[name] || Math.random() >= SAYS_BACK) return;
+    const how: SayWay = name === "grieving" ? "whisper" : name === "unfinished" ? (this.oldNote() ? "noted" : "did") : Math.random() < 0.45 && this.claimable() ? "claim" : "did";
+    if (how !== "whisper" && !canSpeakAsThem()) return;
+    const now = clock.time;
+    this.saying = { how, done, at: now + between(SAYS_AFTER), until: now + SAYS_WITHIN, sentFor: false };
+  }
+
+  /** It goes next door to them, waits for the moment, and says it. */
+  private updateSaying() {
+    const s = this.saying;
+    if (!s) return;
+    const g = this.ghost;
+    const { clock, player, walkie } = this.world;
+    const now = clock.time;
+    if (now > s.until) {
+      this.saying = null;
+      return;
+    }
+    const isWhisper = s.how === "whisper";
+    const d = g.playerDistance;
+    if (g.room === player.room || d < SAYS_RANGE[0] || d > (isWhisper ? 6 : SAYS_RANGE[1])) {
+      if (!s.sentFor || !g.isMoving) {
+        const next = this.nextTo(player.room);
+        if (next) {
+          s.sentFor = true;
+          g.walkTo(next, false);
+        }
+      }
+      return;
+    }
+    s.sentFor = false;
+    if (g.isMoving) return;
+    g.holdStill(1);
+    if (now < s.at) return;
+    if (isWhisper ? !this.world.canHear(g.head, 0.8, true) : !walkie.canCallIn || !walkie.isFree || !canSpeakAsThem() || !this.world.canHear(g.head, 1.3, false)) return;
+    if (this.act({ kind: "say", saying: s })) this.saying = null;
+  }
+
+  private say(s: Saying): Omen {
+    const g = this.ghost;
+    const { walkie, audio, clock } = this.world;
+    const at = g.head.clone();
+    this.said++;
+    this.saidAt = clock.time;
+    if (s.how === "whisper") {
+      const duration = audio.whisper(at, this.fondly(s.done));
+      return {
+        at,
+        heard: () => vary("note said whisper", ["A whisper, next door. As if it knew me", "Something whispered to me like I'd lived here", "It whispered to me. It thought I was somebody else"]),
+        sound: 0.8,
+        thin: true,
+        jolt: 0.25,
+        sounding: () => true,
+        ending: { after: duration },
+      };
+    }
+    let line = s.how === "noted" ? this.oldNote() : null;
+    const claim = s.how === "claim" ? this.claimable() : null;
+    if (claim) line = claim.line;
+    const how = line ? s.how : "did";
+    line ??= this.saidBack(s.done);
+    walkie.echo(line);
+    spokeAsThem();
+    // Wrong, and then it isn't: done once it's said, if nobody's looking.
+    if (claim) clock.after(3, claim.make);
+    const heard =
+      how === "noted"
+        ? () => vary("note said noted", ["It said one of my notes back to me. Word for word", "My own words, from the next room. What I'd written down", "It's read what I wrote. It said it, as me"])
+        : claim
+          ? () => vary("note said claim", [`My voice said I'd left the ${claim.what} ${claim.state}. I hadn't`, `I heard myself say I'd left the ${claim.what} ${claim.state}. I never touched it`])
+          : () => vary("note said did", ["It said what I'd just done. In my voice", "My voice, next door, telling what I'd just done", "Something said what I did. It sounded like me"]);
+    return { at, heard, sound: 1.3, jolt: 0.25, sounding: () => true, ending: { after: 3 } };
+  }
+
+  /** What they did, as they'd put it: flat, the way a note goes. Now and then with a little more. */
+  private saidBack(d: Done) {
+    const n = d.name;
+    const [line, more]: [string, string[]] =
+      d.what === "door"
+        ? d.on
+          ? [`I opened the ${n}.`, ["I wanted to see.", "There's nothing in there."]]
+          : [`I shut the ${n}.`, ["I always shut them.", "Nobody's coming through that."]]
+        : d.what === "lamp"
+          ? d.on
+            ? [`I put the ${n} light on.`, ["I don't like the dark.", "Now I can see."]]
+            : [`I put the ${n} light out.`, ["Now nobody can see me.", "It's better in the dark."]]
+          : d.what === "window"
+            ? d.on
+              ? [`I opened the ${n} window.`, ["I needed the air."]]
+              : [`I shut the ${n} window.`, ["Nothing's getting in."]]
+            : d.what === "curtain"
+              ? [d.on ? `I opened the ${n} curtain.` : `I drew the ${n} curtain.`, ["Nobody's looking in.", "I thought I saw someone."]]
+              : d.what === "threw"
+                ? [`I threw the ${n}.`, ["Then I listened.", "To see what would happen."]]
+                : [`I hid ${HID_IN[n] ?? "in here"}.`, ["I held my breath.", "Nobody found me."]];
+    return Math.random() < 0.55 ? `${line} ${pick(more)}` : line;
+  }
+
+  /** In its own whisper, to them as if they were somebody it knew here. Nothing says who. */
+  private fondly(d: Done) {
+    const lines: Record<Done["what"], [string[], string[]]> = {
+      door: [["you always left it open for me", "leave it open"], ["you always shut that one", "you never used to shut it"]],
+      lamp: [["you left the light on for me", "you always left one on"], ["don't, I can't see you", "you never liked the dark"]],
+      window: [["you always opened that one", "you'll catch cold"], ["you always shut it at night", "you'll catch cold"]],
+      curtain: [["let them see in", "you always opened them"], ["you always drew them", "keep them shut"]],
+      threw: [["you used to throw it to me", "careful"], ["you used to throw it to me", "careful"]],
+      hid: [["you always hid in there", "I knew you'd be in there"], ["you always hid in there", "I knew you'd be in there"]],
+    };
+    return pick(lines[d.what][d.on === false ? 1 : 0]);
+  }
+
+  /** One of their own notes, from a while ago, as they'd say it: one about themselves if there is one. */
+  private oldNote() {
+    const { notebook, clock } = this.world;
+    const old = notebook.entries.filter((e) => !e.isPlain && !e.nerves && !PLAIN_NOTES.has(e.kind) && clock.time - e.time > NOTE_OLD);
+    const mine = old.filter((e) => /^I /.test(e.text));
+    const text = pick(mine.length ? mine : old)?.text;
+    return text ? (/[.?!]$/.test(text) ? text : `${text}.`) : null;
+  }
+
+  /** Something they haven't left open or on, out of their sight, that it can say they did and then make so. */
+  private claimable(): { line: string; what: string; state: string; make: () => void } | null {
+    const { world } = this;
+    const { rooms, doors, windows } = world;
+    const options: { line: string; what: string; state: string; make: () => void }[] = [];
+    // `world.player` read each time: made so later, it's whoever's player then (`pursuit.ts`).
+    const isOutOfSight = (room: Room) => !room.lit && world.player.room !== room && !world.player.canSee(room.light.position);
+    for (const room of rooms) {
+      if (!isOutOfSight(room)) continue;
+      options.push({ line: `I left the ${room.name} light on.`, what: `${room.name} light`, state: "on", make: () => isOutOfSight(room) && room.setLit(true) });
+    }
+    for (const door of doors) {
+      const isOut = () => !door.isOpen && !door.isHeld && !door.isMoving && !door.rooms.includes(world.player.room) && !world.player.canSee(door.center);
+      if (isOut()) options.push({ line: `I left the ${door.spec.name} open.`, what: door.spec.name, state: "open", make: () => isOut() && door.swapSilently() });
+    }
+    for (const window of windows) {
+      const name = window.spec.room.name;
+      const isOut = () => !window.isOpen && !window.isMoving && window.spec.room !== world.player.room && !world.player.canSee(window.center);
+      if (isOut())
+        options.push({
+          line: `I left the ${name} window open.`,
+          what: `${name} window`,
+          state: "open",
+          make: () => {
+            if (!isOut()) return;
+            window.openSilently();
+            window.openedByGhost = true;
+          },
+        });
+    }
+    return options.length ? pick(options) : null;
+  }
+
+  private nextTo(room: Room) {
+    const next = this.world.house.links.filter((l) => l.rooms.includes(room)).map((l) => (l.rooms[0] === room ? l.rooms[1] : l.rooms[0]));
+    return next.sort((a, b) => this.distance(a) - this.distance(b))[0] ?? null;
+  }
+
+  // What they broke
+
+  private updateBroken() {
+    const b = this.broken;
+    if (!b) return;
+    const g = this.ghost;
+    const { clock, player } = this.world;
+    const since = clock.time - b.time;
+    if (since > SWEPT_WITHIN || this.once.has("swept")) {
+      this.broken = null;
+      return;
+    }
+    if (since < SWEPT_AFTER || g.room !== b.room || player.room === b.room) return;
+    const at = b.item.piecesAt;
+    if (!at || player.canSee(at)) return;
+    if (!this.act({ kind: "swept", item: b.item })) return;
+    this.broken = null;
+    this.once.add("swept");
+  }
+
+  private sweep(item: Item): Omen | null {
+    item.sweepUp();
+    const at = item.piecesAt;
+    if (!at) return null;
+    const { clock } = this.world;
+    const since = clock.time;
+    const { name } = item.mesh;
+    return {
+      at,
+      seen: () => vary("note swept", [`The ${name} I broke. Somebody's swept the pieces into a little heap`, `The pieces of the ${name} are in a heap. I left them all over the floor`, `Somebody's tidied up the ${name} I broke`]),
+      sight: 0.6,
+      lasts: () => clock.time - since < FOUND_FOR,
+      ending: { after: 0.5 },
+    };
+  }
+
+  // What they studied
+
+  private watchStudy(dt: number) {
+    if (this.studied || this.once.has("studied") || this.world.hold.stage === 0) return;
+    const { player, items, keepsakes, clock } = this.world;
+    const looking = items.find(
+      (i) =>
+        i.isResting &&
+        !KEPT_STILL.has(i.mesh.name) &&
+        Vector3.Distance(i.mesh.position, player.position) < STUDY_RANGE &&
+        player.isFacing(i.mesh.position, STUDY_FACING) &&
+        !keepsakes.all.some((k) => k === i) &&
+        player.hasLineOfSight(i.mesh.position),
+    );
+    if (!looking) {
+      this.studying = null;
+      return;
+    }
+    const seconds = (this.studying?.item === looking ? this.studying.seconds : 0) + dt;
+    this.studying = { item: looking, seconds };
+    if (seconds < STUDY_FOR || !this.world.isIndoors(looking.mesh.position)) return;
+    // Decided now; not this time, it isn't asked again until they've looked away.
+    if (!this.willOnce()) {
+      this.studying = { item: looking, seconds: -Infinity };
+      return;
+    }
+    this.studied = { item: looking, from: player.position.clone(), room: player.room, time: clock.time };
+    this.studying = null;
+  }
+
+  private updateStudied() {
+    const st = this.studied;
+    if (!st) return;
+    const g = this.ghost;
+    const { clock, player, movers } = this.world;
+    const since = clock.time - st.time;
+    if (since > STUDIED_WITHIN || !st.item.isResting) {
+      this.studied = null;
+      return;
+    }
+    const lies = this.world.roomAt(st.item.mesh.position);
+    if (since < STUDIED_AFTER || g.room !== lies || player.room === lies) return;
+    const floor = new Vector3(st.from.x, 0, st.from.z);
+    floor.y = floorAt(floor.x, floor.z);
+    const isDoll = st.item.mesh.name === "doll";
+    if ((isDoll && movers.rocker.swing !== 0) || player.canSee(st.item.mesh.position) || player.canSee(floor.add(new Vector3(0, 0.1, 0)))) return;
+    if (!this.act({ kind: "studied", item: st.item, from: floor })) return;
+    this.studied = null;
+    this.once.add("studied");
+  }
+
+  /** Put where they stood looking at it; the doll, turned to look back at where they stood. */
+  private moveStudied(item: Item, from: Vector3): Omen {
+    const { clock } = this.world;
+    const isDoll = item.mesh.name === "doll";
+    if (isDoll) item.face(from);
+    else item.moveTo(from, Math.random() * 6);
+    const at = item.mesh.position.clone();
+    const since = clock.time;
+    const { name } = item.mesh;
+    return {
+      at,
+      seen: () =>
+        isDoll
+          ? vary("note studied doll", ["The doll's turned to where I stood looking at it", "The doll is facing the spot where I stood and looked at it"])
+          : vary("note studied", [`The ${name} is on the floor, right where I stood looking at it`, `I stood here looking at the ${name}. Now it's here, on the floor`]),
+      sight: 0.8,
+      // Put down, it takes a moment to settle.
+      lasts: () => (item.isResting || clock.time - since < SETTLING) && Vector3.Distance(item.mesh.position, at) < 0.3 && clock.time - since < FOUND_FOR,
+      ending: { after: 0.5 },
     };
   }
 

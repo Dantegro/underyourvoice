@@ -36,6 +36,16 @@ interface Area extends Spot {
   weight: number;
 }
 
+/** Something they did themselves: shut or opened, lit or put out, threw, hid in. `name` is what it was done to. */
+export interface Done {
+  what: "door" | "lamp" | "window" | "curtain" | "threw" | "hid";
+  name: string;
+  /** Open, lit or drawn back, after. */
+  on?: boolean;
+  room: Room;
+  time: number;
+}
+
 /** One officer's stays in parts of rooms. Together, each officer's are their own. */
 class Keeping {
   areas: Area[] = [];
@@ -141,6 +151,8 @@ export class Habits {
   thrownBall: { item: Item; time: number } | null = null;
   /** The last thing they threw that it noticed. */
   lastThrow: { item: Item; time: number } | null = null;
+  /** The last thing they did themselves, for it to say back to them (`answers.ts`). */
+  lastDone: Done | null = null;
 
   constructor(
     private world: World,
@@ -204,6 +216,7 @@ export class Habits {
     const door = doors.find((d) => d === thing);
     // Trying the handle of one that's held shut changes nothing.
     if (door && !door.isHeld) this.leftAs.set(door, { open: door.isOpen, time: this.world.clock.time });
+    this.lastDone = this.doneWith(thing);
     const lamp = switches.find((s) => s === thing);
     if (lamp?.room.lit && this.isNoticed) this.lit.set(lamp.room, (this.lit.get(lamp.room) ?? 0) + 1);
     const window = windows.find((w) => w === thing);
@@ -212,12 +225,27 @@ export class Habits {
     if (curtain) this.leave(this.curtains, curtain);
   }
 
+  private doneWith(thing: Interactable): Done | null {
+    const { doors, switches, windows, player, clock } = this.world;
+    const at = { room: player.room, time: clock.time };
+    const door = doors.find((d) => d === thing);
+    if (door) return door.isHeld ? this.lastDone : { what: "door", name: door.spec.name, on: door.wasOpening, ...at };
+    const lamp = switches.find((s) => s === thing);
+    if (lamp) return { what: "lamp", name: lamp.room.name, on: lamp.room.lit, ...at };
+    const window = windows.find((w) => w === thing);
+    if (window) return { what: "window", name: window.spec.room.name, on: window.isOpen, ...at };
+    const curtain = windows.find((w) => w.curtain === thing);
+    if (curtain) return { what: "curtain", name: curtain.spec.room.name, on: curtain.curtain.isOpen, ...at };
+    return this.lastDone;
+  }
+
   /** The player has just thrown something, and not only put it down. */
   threw(item: Item) {
     if (item.mesh.name === "ball" && this.world.isIndoors(this.world.player.position)) {
       this.thrownBall = { item, time: this.world.clock.time };
       if (isItsOwn(this.world.past, "ball")) this.world.hold.add("handled", 3);
     }
+    if (this.world.isIndoors(this.world.player.position)) this.lastDone = { what: "threw", name: item.mesh.name, room: this.world.player.room, time: this.world.clock.time };
     if (!this.isNoticed || !this.world.isIndoors(this.world.player.position)) return;
     this.throws++;
     this.lastThrow = { item, time: this.world.clock.time };
@@ -228,6 +256,7 @@ export class Habits {
    * long wait is learned the better: a quick look from cover is cheap, and somewhere to sit it out isn't (2026-11-29).
    */
   hid(spot: HideSpot, seconds: number) {
+    this.lastDone = { what: "hid", name: spot.kind, room: this.world.player.room, time: this.world.clock.time };
     if (!this.isNoticed && seconds < LEARNED_AFTER) return;
     spot.known += seconds >= LEARNED_TWICE ? 2 : 1;
   }

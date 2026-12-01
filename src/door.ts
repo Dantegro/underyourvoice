@@ -259,6 +259,7 @@ export class Door implements Interactable {
     if (this.isHeld) {
       this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
+      this.world.onRattled.notifyObservers(this);
     } else if ((!this.isOpen || this.isHalfOpen) && !(this.isMoving && hard)) {
       this.open();
       this.world.makeNoise(this.center, 0.3);
@@ -394,6 +395,12 @@ export class Door implements Interactable {
   /** What `follow` takes, from the host's game. */
   get state(): [number, number] {
     return [this.hinge.rotation.y, this.target];
+  }
+
+  /** Whether it was last moved toward open: a door eased part of the way shut is still open, but was being shut. */
+  get wasOpening() {
+    const shut = this.spec.shutAngle;
+    return Math.abs(this.target - shut) > Math.abs(this.swungFrom - shut);
   }
 
   holdShut(seconds: number) {

@@ -367,15 +367,43 @@ class Shard {
     if (this.resting) return;
     const { body, mesh, world } = this;
     this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(world, body, dt)));
-    const room = world.isIndoors(mesh.position) ? world.roomAt(mesh.position) : null;
-    if (room !== this.litIn) {
-      this.litIn = room;
-      lightIn(room, world.rooms, mesh);
-    }
+    this.relight();
     if (mesh.position.y < -2) {
       this.resting = true;
       mesh.setEnabled(false);
     }
+  }
+
+  get isShown() {
+    return this.mesh.isEnabled();
+  }
+
+  get isDone() {
+    return this.resting;
+  }
+
+  get position() {
+    return this.mesh.position;
+  }
+
+  /** Laid flat, there. */
+  putAt(at: Vector3) {
+    this.mesh.position.copyFrom(at);
+    Quaternion.RotationYawPitchRollToRef(Math.random() * 6, 0, 0, this.mesh.rotationQuaternion!);
+    this.body.velocity.setAll(0);
+    this.body.spin.setAll(0);
+    this.resting = true;
+    this.mesh.computeWorldMatrix(true);
+    this.relight();
+  }
+
+  /** Lit by the room it's in. */
+  private relight() {
+    const { world, mesh } = this;
+    const room = world.isIndoors(mesh.position) ? world.roomAt(mesh.position) : null;
+    if (room === this.litIn) return;
+    this.litIn = room;
+    lightIn(room, world.rooms, mesh);
   }
 }
 
@@ -680,6 +708,26 @@ export class Item implements Interactable {
       this.shards.push(new Shard(world, piece, at, velocity.scale(0.35).addInPlace(out.scale(3.4))));
     }
     velocity.setAll(0);
+    if (this.thrownByPlayer) world.onBroken.notifyObservers(this);
+  }
+
+  /**
+   * Where its pieces lie, once they all have: the one nearest the middle of them, so somewhere a piece really lay (the middle
+   * itself may be under furniture). Null while any is still going.
+   */
+  get piecesAt() {
+    const lying = this.shards.filter((s) => s.isShown);
+    if (!this.broken || lying.length === 0 || lying.some((s) => !s.isDone)) return null;
+    const middle = lying.reduce((sum, s) => sum.addInPlace(s.position), Vector3.Zero()).scaleInPlace(1 / lying.length);
+    const near = (s: Shard) => Math.hypot(s.position.x - middle.x, s.position.z - middle.z);
+    return lying.reduce((a, b) => (near(b) < near(a) ? b : a)).position.clone();
+  }
+
+  /** Its pieces, gathered into a small heap where they lay, by nobody. */
+  sweepUp() {
+    const at = this.piecesAt;
+    if (!at) return;
+    this.shards.filter((s) => s.isShown).forEach((s, i) => s.putAt(at.add(new Vector3(Math.cos(i * 2.4) * 0.012 * Math.sqrt(i), 0.003 * (i % 3), Math.sin(i * 2.4) * 0.012 * Math.sqrt(i)))));
   }
 
   private putBack() {

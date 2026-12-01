@@ -143,6 +143,10 @@ export class World {
   company = 1;
   /** The player opened a door that was shut. */
   readonly onOpened = new Observable<Door>();
+  /** Somebody tried a door that's held shut against them. */
+  readonly onRattled = new Observable<Door>();
+  /** Something they threw has broken. */
+  readonly onBroken = new Observable<Item>();
   /** The player's own last noise, as it reached them. Another officer's, while the ghost is after them (`pursuit.ts`). */
   lastNoise = { loudness: 0, time: 0 };
   /** Loud sounds lately, whoever made them. */

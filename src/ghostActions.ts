@@ -710,8 +710,11 @@ const MAX_PRINTS = 6;
 let prints = 0;
 
 const WHISPERS_BACK = 0.3;
+/** Times a visit it says anything in their voice of its own accord: what they called out, and what it says back (`answers.ts`). */
 const MAX_PARROTED = 4;
 let parroted = 0;
+export const canSpeakAsThem = () => parroted < MAX_PARROTED;
+export const spokeAsThem = () => parroted++;
 
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four", "Five"];
 
@@ -2004,7 +2007,8 @@ export const ACTIONS: Action[] = [
       const seen = isSame
         ? note(g, "tend", "tend moved", [`I didn't leave the ${name} there`, `The ${name}'s been moved. I put it down myself`, `The ${name} isn't where I put it`], [`It's moved the ${name} again`])
         : note(g, "tend", "tend carried", [`I left the ${name} in the ${left.name}. It's in here`, `The ${name} is in the ${room.name}. I put it in the ${left.name}`, `Something carried the ${name} to the ${room.name}`]);
-      return { at: thing.mesh.position, seen, sight: isSame ? 0.7 : 1, jolt: 0.15, lasts: () => thing.isResting && thing.leftIn === null && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
+      // Put down, it takes a moment to settle.
+      return { at: thing.mesh.position, seen, sight: isSame ? 0.7 : 1, jolt: 0.15, lasts: () => (thing.isResting || clock.time - since < 2) && thing.leftIn === null && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
     },
   },
   {
