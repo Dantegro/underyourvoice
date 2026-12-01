@@ -1,6 +1,6 @@
 import { BoundingBox, Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3 } from "./babylon";
 import { Body, type Make, type Obstacle } from "./body";
-import { Door } from "./door";
+import { Door, LEADS } from "./door";
 import { FENCE } from "./exterior";
 import { lightIn, type Room } from "./house";
 import { bevelled, Kit, type Finish } from "./kit";
@@ -379,6 +379,9 @@ class Shard {
   }
 }
 
+/** Metres from where the host's game has it within which a guest's game leads it there rather than putting it there. */
+const LED_WITHIN = 2;
+
 /** A small object that can be carried and thrown. */
 export class Item implements Interactable {
   held = false;
@@ -398,6 +401,8 @@ export class Item implements Interactable {
   /** Where the hand was, and how fast it's going, while it's carried. */
   private hand: Vector3 | null = null;
   private readonly swung = new Vector3();
+  /** A guest's game: where the host's has it, which it's led to each frame (`lead`). */
+  private ledTo: { at: Vector3; turned: Quaternion } | null = null;
 
   constructor(
     protected world: World,
@@ -698,12 +703,39 @@ export class Item implements Interactable {
   /** Where the host's game has it (`mirror.ts`). Nothing is worked out here: it's only moved, and lit by the room it's in. */
   follow(at: Vector3, turned: Quaternion, isShown: boolean) {
     this.resting = true;
+    const wasShown = this.mesh.isEnabled();
+    if (wasShown !== isShown) this.mesh.setEnabled(isShown);
+    // Near, and in sight: led there, so that something thrown flies rather than stepping fifteen times a second. Far, or only
+    // just shown, it's put there.
+    if (isShown && wasShown && Vector3.DistanceSquared(this.mesh.position, at) < LED_WITHIN * LED_WITHIN) {
+      this.ledTo = { at, turned };
+      return;
+    }
+    this.ledTo = null;
     if (!this.mesh.position.equalsWithEpsilon(at, 1e-4) || !this.turned.equalsWithEpsilon(turned, 1e-4)) {
       this.mesh.position.copyFrom(at);
       this.turned.copyFrom(turned);
       this.settled();
     }
-    if (this.mesh.isEnabled() !== isShown) this.mesh.setEnabled(isShown);
+    this.updateLighting();
+  }
+
+  /** A guest's game, each frame: toward where the host's has it (see `Door.lead`). */
+  lead(dt: number) {
+    const to = this.ledTo;
+    if (!to) return;
+    const { position } = this.mesh;
+    // q and -q are the same turn, and the slerp may arrive at either.
+    if (position.equalsWithEpsilon(to.at, 1e-4) && Math.abs(Quaternion.Dot(this.turned, to.turned)) > 1 - 1e-7) {
+      position.copyFrom(to.at);
+      this.turned.copyFrom(to.turned);
+      this.ledTo = null;
+    } else {
+      const k = 1 - Math.exp(-dt * LEADS);
+      Vector3.LerpToRef(position, to.at, k, position);
+      Quaternion.SlerpToRef(this.turned, to.turned, k, this.turned);
+    }
+    this.settled();
     this.updateLighting();
   }
 

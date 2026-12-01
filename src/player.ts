@@ -547,7 +547,7 @@ export class Player {
     const { camera } = this;
     const down = new Ray(camera.position.clone(), Vector3.Down(), 3);
     if (this.grounds.length === 0) this.grounds = this.world.scene.meshes.filter((m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
-    const height = this.grounds.reduce((highest, m) => Math.max(highest, down.intersectsMesh(m).pickedPoint?.y ?? -Infinity), -Infinity);
+    const height = this.grounds.reduce((highest, m) => Math.max(highest, groundAt(down, m)), -Infinity);
     if (height === -Infinity) return;
     const before = this.standing ?? 0;
     this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));
@@ -820,4 +820,17 @@ export class Player {
   private applyFlashlight() {
     this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT_INTENSITY * this.flicker.level : 0;
   }
+}
+
+/**
+ * How high what's under a line straight down is, or -Infinity. The yard is one ground of thousands of triangles, and going
+ * through them all every frame was the biggest single cost of walking: its height is read where the line is.
+ */
+function groundAt(down: Ray, m: AbstractMesh) {
+  if (!("getHeightAtCoordinates" in m)) return down.intersectsMesh(m).pickedPoint?.y ?? -Infinity;
+  const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
+  const { x, y, z } = down.origin;
+  if (x < min.x || x > max.x || z < min.z || z > max.z) return -Infinity;
+  const height = (m as AbstractMesh & { getHeightAtCoordinates(x: number, z: number): number }).getHeightAtCoordinates(x, z);
+  return height <= y && height >= y - down.length ? height : -Infinity;
 }

@@ -43,7 +43,7 @@ function connect(socket, key) {
   let visit = null;
   let seat = 0;
   let alive = true;
-  const send = (message) => frame(socket, JSON.stringify(message));
+  const send = (message) => frame(socket, typeof message === "string" ? message : JSON.stringify(message));
   const ping = setInterval(() => {
     if (!alive) return void socket.destroy();
     alive = false;
@@ -94,7 +94,8 @@ function connect(socket, key) {
     if (seat === 0) {
       if (message.t === "close") return void (visit.isOpen = false);
       const to = message.to;
-      for (const [s, guest] of visit.guests) if ((to === undefined || to === s) && !guest.goneAt) guest.send(message);
+      // As it came: the house is sent fifteen times a second, and writing it out again for each guest is most of the work here.
+      for (const [s, guest] of visit.guests) if ((to === undefined || to === s) && !guest.goneAt) guest.send(text);
       return;
     }
     message.from = seat;
@@ -104,7 +105,7 @@ function connect(socket, key) {
   let pending = Buffer.alloc(0);
   let pieces = [];
   socket.on("data", (data) => {
-    pending = Buffer.concat([pending, data]);
+    pending = pending.length ? Buffer.concat([pending, data]) : data;
     for (;;) {
       if (pending.length < 2) return;
       const fin = pending[0] & 0x80;

@@ -421,6 +421,7 @@ function simulateGuest(dt: number) {
   world.fog.update(dt);
   air.update(dt);
   for (const openable of world.openables) openable.update(dt);
+  for (const item of world.items) item.lead(dt);
   for (const lamp of world.switches) lamp.update(dt);
   // A lamp's filament warms and cools with the frames: without this every lamp was on and none gave any light.
   for (const room of world.rooms) room.updateGlow(dt);
@@ -915,12 +916,15 @@ const DRAWS_FOR = 60;
 /** Frames of the whole house once its shaders are ready, behind the opening. */
 let toLoad = 8;
 const pace = new Pace(engine, view, () => menu.isTitle);
+let contextLost = false;
 engine.onContextLostObservable.add(() => {
+  contextLost = true;
   if (playing && document.pointerLockElement) document.exitPointerLock();
   else if (playing) setPlaying(false);
   menu.say("The graphics driver stopped. If the picture doesn't come back, reload the page.");
 });
 engine.onContextRestoredObservable.add(() => {
+  contextLost = false;
   drawAgain();
   menu.say("The graphics driver restarted. If anything looks wrong, leave and go in again.");
   redraw();
@@ -982,7 +986,9 @@ function frame() {
   else if (menu.isReady && toLoad-- <= 0) sight.isLoading = false;
 }
 let lastError = "";
-engine.runRenderLoop(() => {
+let lastFrame = 0;
+function step() {
+  lastFrame = performance.now();
   // Left to itself, Babylon never draws again after an error. What it's about may be over by the next frame.
   try {
     frame();
@@ -991,7 +997,22 @@ engine.runRenderLoop(() => {
     if (String(error) !== lastError) console.error(error);
     lastError = String(error);
   }
-});
+  // A slow frame isn't a missing one.
+  lastFrame = performance.now();
+}
+engine.runRenderLoop(step);
+/**
+ * Together, a page out of sight goes on: the browser stops giving it frames, or gives it one a second, and the others would
+ * find the house (or this officer) stopped where it was. Minimised, it may still say it's in sight, so it goes by whether
+ * frames come. A page that makes sound keeps its timers.
+ */
+const BEHIND = 1000 / 20;
+setInterval(() => {
+  if (!together.hasCompany || !hasGoneIn || ended || contextLost || performance.now() - lastFrame < 4 * BEHIND) return;
+  engine.beginFrame();
+  step();
+  engine.endFrame();
+}, BEHIND);
 /** Text is as big for its window whatever the screen. */
 const fitText = () => document.documentElement.style.setProperty("--text", String(Math.max(0.9, Math.min(1.7, innerHeight / 900))));
 fitText();

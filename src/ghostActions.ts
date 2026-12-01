@@ -368,6 +368,8 @@ let presents = 0;
 const SHOWS = 0.92;
 /** Up close a peek is worth this much of what it's worth far off. */
 const PEEK_NEAR = 0.8;
+/** A peek round a doorway they're not looking toward yet, against one they are. */
+const PEEK_UNSEEN = 0.6;
 const fartherIsBetter = (at: Vector3, g: Ghost) => PEEK_NEAR + (1 - PEEK_NEAR) * farOff(g.world, at);
 
 /** How good a moment it is to look out from somewhere. */
@@ -2327,14 +2329,18 @@ export const ACTIONS: Action[] = [
     byStage: CURIOUS,
     visible: true,
     opportune: true,
+    // A doorway it could peek round from where they are comes only a tenth of the time, so drawn two at a time it hardly ever
+    // met one (2026-12-01): weighed every moment there's a chance, like far off, so it's lower.
+    fleeting: true,
     cost: 0.3,
     cooldown: 55,
     score: (g) => {
       const plan = g.planPeek();
       if (!plan) return 0;
-      // Best where they might catch it from the corner of their eye, and not where they'd watch it come out.
+      // Best where they might catch it from the corner of their eye, and not where they'd watch it come out. Off to the side of
+      // their view it waits there for them to turn (about five seconds), so that's nearly as good: at 0.04 it hardly ever came.
       if (g.world.player.isFacing(plan.out, 0.95)) return 0.05;
-      return g.world.player.canSee(plan.out) ? fartherIsBetter(plan.out, g) : 0.04;
+      return 0.5 * (g.world.player.canSee(plan.out) ? 1 : PEEK_UNSEEN) * fartherIsBetter(plan.out, g);
     },
     run: (g) => {
       g.peek(); // noted if and when the player sees it

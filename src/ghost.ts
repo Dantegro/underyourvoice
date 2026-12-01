@@ -321,9 +321,10 @@ const UNFAVOURED = 0.5;
 const NEVER_HAD = 2;
 // Nor its shadows, which are how anything starts, not what it is.
 // Nor where it waits for them, hidden or coming back: those come of what they do, and took a place among the few (2026-11-29).
+// Nor its peeks, which are what it mostly does: five of them among the twenty, mostly halved, and a visit had none (2026-12-01).
 /** Its first vigil ever has been kept right outside where they hid. */
 const VIGIL_NEAR = "vigilNear";
-const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", "alone", "wait", ...SHADOWS]);
+const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", "alone", "wait", "peek", "pane", "lurk", "lintel", "gap", ...SHADOWS]);
 /**
  * What's seen of it has to be somewhere it could have got to since they last had any sign of it, at its own pace, give or take
  * this many metres (2026-11-29). A door heard opening on the kitchen and it peeking out of the living room a second later read

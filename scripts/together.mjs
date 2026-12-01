@@ -36,6 +36,19 @@ async function officer(name) {
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(`${m.text()} @ ${m.location().url}:${m.location().lineNumber}`));
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e).slice(0, 600)));
+  // What goes over the line, for what playing together costs in bandwidth.
+  const wire = { sent: 0, got: 0, sends: 0, gets: 0, largest: 0 };
+  page.on("websocket", (ws) => {
+    ws.on("framesent", (f) => {
+      wire.sent += f.payload.length;
+      wire.sends++;
+      wire.largest = Math.max(wire.largest, f.payload.length);
+    });
+    ws.on("framereceived", (f) => {
+      wire.got += f.payload.length;
+      wire.gets++;
+    });
+  });
   // A window that isn't in front is refused the mouse, so capture is faked, as in smoke.
   await page.addInitScript(() => {
     let locked = null;
@@ -51,7 +64,7 @@ async function officer(name) {
       changed();
     };
   });
-  return { name, page, errors };
+  return { name, page, errors, wire };
 }
 
 const ready = (page) => page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
@@ -179,6 +192,42 @@ try {
   const figure = await guest.page.evaluate(() => ({ on: window.figure.root.isEnabled(false), x: window.figure.root.position.x }));
   check(figure.on && Math.abs(figure.x - (hall.x + 0.6)) < 0.05, "a crossing is shown to both, where it is");
   await guest.page.screenshot({ path: `${out}/guest-sees-figure.png` });
+  // Walking, it walks in the guest's game too: led there smoothly, not put there fifteen times a second, which its walk read as
+  // steps taken unseen with standing still between.
+  await host.page.evaluate(
+    ([x, z]) =>
+      void new Promise((done) => {
+        const began = performance.now();
+        const go = () => {
+          const t = (performance.now() - began) / 1000;
+          window.figure.root.position.set(x + 0.6 - 1.2 * t, 0, z + 0.2);
+          if (t < 2.5) requestAnimationFrame(go);
+          else done();
+        };
+        go();
+      }),
+    [hall.x, hall.z],
+  );
+  const walk = await guest.page.evaluate(
+    () =>
+      new Promise((done) => {
+        const xs = [];
+        const strides = [];
+        const began = performance.now();
+        const sample = () => {
+          xs.push(window.figure.root.position.x);
+          strides.push(window.figure.stride);
+          // Well inside the host's 2.5 s walk, so none of it is after it stopped.
+          if (performance.now() - began < 1500) requestAnimationFrame(sample);
+          else done({ xs, strides });
+        };
+        sample();
+      }),
+  );
+  const moves = walk.xs.slice(1).map((x, i) => Math.abs(x - walk.xs[i]));
+  const still = moves.filter((d) => d < 1e-5).length / moves.length;
+  const stride = walk.strides.slice(walk.strides.length / 3).reduce((a, b) => a + b, 0) / (walk.strides.length - Math.floor(walk.strides.length / 3));
+  check(still < 0.2 && stride > 0.3, `a figure walking in the host's house walks in the guest's (still in ${(100 * still).toFixed(0)}% of frames, stride ${stride.toFixed(2)})`);
   await host.page.evaluate(() => window.figure.hide());
   await host.page.waitForTimeout(500);
   check(!(await guest.page.evaluate(() => window.figure.root.isEnabled(false))), "and hidden when it hides");
@@ -251,6 +300,8 @@ try {
 
   // A stretch of night with the ghost about and both walking the house: nothing may go wrong in either game.
   const seconds = Number(arg("seconds", "90"));
+  host.wire.largest = guest.wire.largest = 0;
+  const wireFrom = { host: { ...host.wire }, guest: { ...guest.wire }, at: Date.now() };
   await host.page.evaluate(() => {
     window.world.hold.keepAt(2);
     window.world.visibility = 6;
@@ -268,6 +319,12 @@ try {
     await host.page.waitForTimeout(6000);
   }
   const heard = await guest.page.evaluate(() => window.heard);
+  const took = (Date.now() - wireFrom.at) / 1000;
+  for (const who of [host, guest]) {
+    const was = wireFrom[who.name];
+    const { wire } = who;
+    console.log(`${who.name} sent ${((wire.sent - was.sent) / took / 1024).toFixed(1)} KB/s in ${((wire.sends - was.sends) / took).toFixed(1)} messages/s (largest ${(wire.largest / 1024).toFixed(1)} KB), got ${((wire.got - was.got) / took / 1024).toFixed(1)} KB/s`);
+  }
   console.log(`in ${seconds} s the guest heard ${heard.sounds} of the host's sounds and the figure was told ${heard.figure} things`);
   check(heard.sounds > 0, "the guest hears the house as the night goes on");
 
@@ -295,6 +352,19 @@ try {
     await host.page.evaluate(() => (window.hostSawGuests += window.figure.meshes.some((m) => m.isEnabled() && m.layerMask !== 0) && window.ghost.sighting && !["cross", "pass", "end"].includes(window.ghost.sighting) ? 1 : 0));
   }
   const forGuest = await guest.page.evaluate(() => window.forGuest);
+  // The host's window minimised: the browser gives a page out of sight no frames, and its house has to go on all the same.
+  const cdp = await host.page.context().newCDPSession(host.page);
+  const { windowId } = await cdp.send("Browser.getWindowForTarget");
+  await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "minimized" } });
+  await guest.page.evaluate(() => {
+    window.sendings = 0;
+    window.together.on("s", () => window.sendings++);
+  });
+  await guest.page.waitForTimeout(3000);
+  const sendings = await guest.page.evaluate(() => window.sendings);
+  // Muted, as this browser is, a page out of sight has its timers slowed too (about five a second): a player's makes sound.
+  check(sendings > 8, `the host's house goes on with their window minimised (${sendings} sendings in 3 s)`);
+  await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
   console.log(`with the ghost after the guest: shown to them in ${forGuest.shown} sendings, ${forGuest.me} things done to them, ${forGuest.notes} notes`);
   check(forGuest.shown > 0 || forGuest.me > 0, "the ghost after the guest reaches them");
   check((await host.page.evaluate(() => window.hostSawGuests)) === 0, "what's put on for the guest isn't drawn for the host");

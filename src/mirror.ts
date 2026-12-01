@@ -1,5 +1,5 @@
 import { Quaternion, Vector3, type AbstractMesh, type Node as SceneNode, type TransformNode } from "./babylon";
-import { Door } from "./door";
+import { Door, LEADS } from "./door";
 import type { Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import { Openable, Piano, Tap } from "./openables";
@@ -29,6 +29,9 @@ const SEEN_BY_ALL = ["cross", "pass", "end"];
 const STARTLES = 0.3;
 /** What a guest can use themselves: it's done in the host's house. Items stay the host's for now, and hiding is their own. */
 const SHARED_USE = [Door, HouseWindow, Curtain, LightSwitch, Openable, Tap, Piano, Radio];
+
+/** Metres within which a guest's figure is led to where the host's is, rather than put there: further is a step it took unseen. */
+const FIGURE_LED_WITHIN = 1.5;
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
@@ -107,6 +110,11 @@ export class Mirror {
   private figureHidden = false;
   /** Guests whose house is built: they're sent all of it again. */
   private fresh = false;
+  /**
+   * A guest's game: where the host's figure is, which this one is led to each frame. Put there fifteen times a second, it
+   * stepped, and its walk read each step as one it took unseen and stood still between them.
+   */
+  private figureAt: Vector3 | null = null;
 
   constructor(
     private world: World,
@@ -265,6 +273,7 @@ export class Mirror {
   /** Each frame: sends, at its rate, what this game has to send. */
   update(dt: number) {
     for (const officer of this.officers) officer.update(dt);
+    this.leadFigure(dt);
     this.hideFigureHere();
     if (!together.isTogether) return;
     const now = performance.now();
@@ -437,14 +446,21 @@ export class Mirror {
     const { root } = this.figure;
     this.figureForMe = f[8] === -1 || f[8] === together.seat;
     const shown = f[0] === 1 && this.figureForMe;
-    if (root.isEnabled(false) !== shown) root.setEnabled(shown);
+    const wasShown = root.isEnabled(false);
+    if (wasShown !== shown) root.setEnabled(shown);
     // Seeing it for themselves, the first moment they get a clear look, is a fright of their own.
     if (!shown) this.hasStartled = false;
     else if (!this.hasStartled && world.player.canSee(this.figure.head)) {
       this.hasStartled = true;
       world.heart.frighten(STARTLES);
     }
-    if (root.position.x !== f[1] || root.position.y !== f[2] || root.position.z !== f[3]) root.position.set(f[1], f[2], f[3]);
+    const at = new Vector3(f[1], f[2], f[3]);
+    // Only once it's in sight: shown again, it's where it is at once, not walking there from where it was last.
+    if (shown && wasShown && Vector3.DistanceSquared(root.position, at) < FIGURE_LED_WITHIN * FIGURE_LED_WITHIN) this.figureAt = root.position.equals(at) ? null : at;
+    else {
+      this.figureAt = null;
+      if (!root.position.equals(at)) root.position.copyFrom(at);
+    }
     if (root.rotation.y !== f[4]) root.rotation.y = f[4];
     if (root.rotation.z !== f[5]) root.rotation.z = f[5];
     this.figure.presence = f[6];
@@ -455,6 +471,17 @@ export class Mirror {
     if (typeof m.c === "string") this.showWords(m.c);
     this.made.in(m.mk as [number, Making][] | undefined, m.ms as Record<string, number[]> | undefined);
     this.officerOf(0)!.pose = m.p as Pose;
+  }
+
+  /** A guest's game, each frame: the figure toward where the host's is (see `Door.lead`). */
+  private leadFigure(dt: number) {
+    const to = this.figureAt;
+    if (!to) return;
+    const { position } = this.figure.root;
+    if (Vector3.DistanceSquared(position, to) < 1e-8) {
+      position.copyFrom(to);
+      this.figureAt = null;
+    } else Vector3.LerpToRef(position, to, 1 - Math.exp(-dt * LEADS), position);
   }
 
   /** What the ghost did to this officer in particular, while it was after them. */
