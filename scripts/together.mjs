@@ -377,6 +377,23 @@ try {
       }),
   );
   check(later === "guest", `what's put off for later while it's after the guest is about them (${later})`);
+  // Found while it's after them, the guest loses time in their own game, and the host's goes on.
+  await guest.page.evaluate(() => {
+    window.wentUnder = null;
+    const was = window.world.player.room.name;
+    const watch = () => {
+      const { player } = window.world;
+      if (player.isOut && !window.wentUnder) window.wentUnder = { was, at: performance.now() };
+      if (window.wentUnder && !player.isOut && !window.world.lost.isOn) window.wentUnder.woke = player.room.name;
+      else requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await host.page.evaluate(() => window.pursuit.asTarget(() => (window.world.lost.begin(), window.ghost.catchInFront()), 0));
+  const hostWentUnder = await host.page.evaluate(() => window.world.lost.isOn);
+  await guest.page.waitForFunction(() => window.wentUnder?.woke, null, { timeout: 30000 }).catch(() => {});
+  const under = await guest.page.evaluate(() => window.wentUnder);
+  check(!!under?.woke && under.woke !== under.was && !hostWentUnder, `found while it's after the guest, they lose time and the host doesn't (${under ? `${under.was} to ${under.woke ?? "never woke"}` : "never went under"})`);
 
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));

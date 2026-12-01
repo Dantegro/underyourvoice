@@ -488,6 +488,7 @@ export class Mirror {
   private forMe(m: Message) {
     const { world } = this;
     if (typeof m.heart === "number") world.heart.frighten(m.heart);
+    if (m.lost === true) world.lost.begin();
     if (typeof m.sound === "string") world.audio.replay(m.sound, unpack(m.a) as unknown[]);
     if (typeof m.flicker === "string") {
       const [a, b] = (m.a as number[]) ?? [];

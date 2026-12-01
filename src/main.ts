@@ -427,6 +427,7 @@ function simulateGuest(dt: number) {
   for (const room of world.rooms) room.updateGlow(dt);
   weather.update(dt);
   world.heart.update(dt);
+  world.lost.update();
   caseFile.update();
   hints.update();
   updateGrade(dt);

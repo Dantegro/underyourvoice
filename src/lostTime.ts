@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
+import { together } from "./together";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -20,6 +21,8 @@ const GOES_AFTER = 4;
 /** How high their eyes are on the floor, and which way they look. */
 const ON_FLOOR = 0.32;
 const LOOKING_UP = -0.95;
+/** Seconds a guest is under once they've been moved: the ghost has no radio of theirs to talk on yet. */
+const GUEST_UNDER = 5;
 /** Seconds after coming around that dispatch says something about it. */
 const REMARKS = 5;
 
@@ -37,6 +40,13 @@ export class LostTime {
   private hasSpoken = false;
   /** Times it has found them. Each is worse. */
   private times = 0;
+  /** In the host's game while the ghost is after a guest: they go under in theirs (`pursuit.ts`). */
+  elsewhere: (() => void) | null = null;
+  /**
+   * In a guest's game it's only what happens to them: the clock, the ghost, the lamps and dispatch are the host's, and a sound at
+   * a place is only heard when the host's game sends it, so theirs are played as if it had.
+   */
+  private readonly isGuest = together.role === "guest";
 
   constructor(
     private world: World,
@@ -49,6 +59,7 @@ export class LostTime {
   }
 
   begin() {
+    if (this.elsewhere) return this.elsewhere();
     if (this.state) return;
     this.state = "going";
     this.at = this.world.clock.time + GOES;
@@ -80,8 +91,8 @@ export class LostTime {
       if (since > QUIET && !this.hasSpoken) {
         this.hasSpoken = true;
         this.move();
-        this.speak();
-      } else if (since > LONGEST) this.wake();
+        if (!this.isGuest) this.speak();
+      } else if (since > (this.isGuest ? QUIET + GUEST_UNDER : LONGEST)) this.wake();
     } else if (this.state === "waking") {
       const t = Math.min(1, since / WAKES);
       const { camera } = player;
@@ -108,7 +119,15 @@ export class LostTime {
     walkie.drop();
     heart.hushed = true;
     audio.hush(QUIET + 3);
-    audio.bodyFall(player.position.add(new Vector3(0, -1.5, 0)));
+    this.sound("bodyFall", [player.position.add(new Vector3(0, -1.5, 0))]);
+  }
+
+  /** A sound at a place, which a guest's game only makes when it's sent. */
+  private sound(name: "bodyFall" | "breath", args: unknown[]) {
+    const { audio } = this.world;
+    if (this.isGuest) audio.replay(name, args);
+    else if (name === "bodyFall") audio.bodyFall(args[0] as Vector3);
+    else audio.breath(args[0] as Vector3, args[1] as boolean);
   }
 
   /** It has their radio, and nobody to say otherwise. */
@@ -136,6 +155,7 @@ export class LostTime {
     camera.position.set(to.x, ON_FLOOR, to.z);
     camera.cameraDirection.setAll(0);
     camera.rotation.set(LOOKING_UP, Math.random() * Math.PI * 2, 0);
+    if (this.isGuest) return;
     // It's been about, too.
     this.ghost.goElsewhere(room);
     for (const lit of rooms) if (lit.lit && (lit === room || this.times > 1)) lit.setLit(false);
@@ -155,12 +175,13 @@ export class LostTime {
 
   /** Nothing to see by, nobody on the radio, and not alone. */
   private wakeInTheDark() {
-    const { audio, clock, player, walkie } = this.world;
+    const { clock, player, walkie } = this.world;
     player.flicker.start(0.2, DEAD_FOR);
-    walkie.beOff();
+    // A guest's radio is only switched by the host's game, which never switches it back on.
+    if (!this.isGuest) walkie.beOff();
     const at = player.position.subtract(player.forward.scale(0.6));
-    clock.after(WAKES * 0.6, () => audio.breath(at, true));
-    clock.after(WAKES * 0.6 + 1.5, () => audio.breath(at, false));
+    clock.after(WAKES * 0.6, () => this.sound("breath", [at, true]));
+    clock.after(WAKES * 0.6 + 1.5, () => this.sound("breath", [at, false]));
   }
 
   private standUp() {
@@ -176,6 +197,7 @@ export class LostTime {
   private remark() {
     const { claim, clock, reading, walkie } = this.world;
     const { minutes } = this;
+    if (this.isGuest) return;
     this.ghost.rhythm.omen.cameRound();
     // It has all of them it needs. It only waits for the radio.
     const goes = () => {

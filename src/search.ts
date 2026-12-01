@@ -185,10 +185,9 @@ export class Search {
   private readonly swept = new Set<Room>();
 
   /**
-   * Who it's looking for, as of its last frame. Playing together the ghost can turn to someone else mid-search (`pursuit.ts`),
-   * and what it hears between frames has to be about the one it's after now, as everything else in it is.
+   * Who it's looking for. Playing together the ghost can turn to someone else (`pursuit.ts`), and the search ends there.
    */
-  private officer: Player;
+  private readonly officer: Player;
 
   constructor(
     private world: World,
@@ -242,7 +241,8 @@ export class Search {
   update(dt: number) {
     const { world, ghost } = this;
     const { clock, player } = world;
-    this.officer = player;
+    // Playing together it can turn to someone else mid-search (`pursuit.ts`): what it had on the one before isn't on them.
+    if (player !== this.officer) return this.lose();
     const now = clock.time;
     // Gone outside, they're lost to it, as when it gives up anywhere else.
     if (!world.isIndoors(player.position)) return this.giveUp();
@@ -574,8 +574,14 @@ export class Search {
 
   private giveUp() {
     const { ghost, world } = this;
-    // Still in the house and never found: they know what to do now. Not when it couldn't have found them anyway.
-    if (world.isIndoors(world.player.position) && !world.noAttacks) ghost.rhythm.omen.cameThrough();
+    // Still in the house and never found: they know what to do now. Not when it couldn't have found them anyway, nor for a guest.
+    if (world.isIndoors(world.player.position) && !world.noAttacks && !world.lost.elsewhere) ghost.rhythm.omen.cameThrough();
+    return this.lose();
+  }
+
+  /** It goes about its business again. */
+  private lose() {
+    const { ghost } = this;
     ghost.agitation = Math.max(0, ghost.agitation - CALMS);
     ghost.walkTo(ghost.pickDestination(), true);
     return this.end();

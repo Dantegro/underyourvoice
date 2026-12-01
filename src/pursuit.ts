@@ -28,8 +28,7 @@ const NOISE_FADES = 1.2;
  * Who the ghost is after, when there's more than one officer (notes/multiplayer.md): one at a time, chosen from who's on their
  * own and quiet, and kept to for a while. For a guest, the host's game has a stand-in `Player` that's put where their game says
  * they are, and while the ghost is after them it's the player as far as the ghost is concerned. What it does to them (the
- * fright, the notes, the sting, their flashlight failing) goes to their game. It can't take a guest yet: `noAttacks` while it's
- * after them.
+ * fright, the notes, the sting, their flashlight failing, losing time when it finds them) goes to their game.
  */
 export class Pursuit {
   /** Seat of the one it's after: 0 is the host. */
@@ -152,10 +151,11 @@ export class Pursuit {
     if (!standIn || this.running !== 0) return run();
     const { world } = this;
     const { clock } = world;
-    const [player, heart, noAttacks, lastNoise, after] = [world.player, world.heart, world.noAttacks, world.lastNoise, clock.after];
+    const [player, heart, lastNoise, after] = [world.player, world.heart, world.lastNoise, clock.after];
     world.player = standIn.player;
     world.heart = standIn.heart;
-    world.noAttacks = true;
+    // Found, they go under in their own game.
+    world.lost.elsewhere = () => together.send({ t: "me", to: seat, lost: true });
     // What covers other sounds for them is their own noise, not the host's.
     const theirs = (world.lastNoise = this.noises.get(seat) ?? { loudness: 0, time: 0 });
     world.audio.elsewhere = (name, args) => together.send({ t: "me", to: seat, sound: name, a: args });
@@ -172,7 +172,7 @@ export class Pursuit {
       this.running = 0;
       world.player = player;
       world.heart = heart;
-      world.noAttacks = noAttacks;
+      world.lost.elsewhere = null;
       // A noise made meanwhile (a door it slammed by them) covers what they hear, and stays theirs.
       if (world.lastNoise !== theirs) this.noises.set(seat, world.lastNoise);
       world.lastNoise = lastNoise;
