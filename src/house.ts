@@ -90,10 +90,14 @@ const HEATS = 24;
 const COOLS = 15;
 /** A lamp that's off, with the house's heart going through it. */
 const EMBER = new Color3(1, 0.3, 0.14);
-/** How far a beat brightens one that's off and one that's on, and how much that one dims in between. */
-const BEAT_OFF = 1.1;
-const BEAT_ON = 0.9;
-const BETWEEN_BEATS = 0.4;
+/**
+ * How far a beat brightens one that's off and one that's on, and how much that one dims in between. Softer since 2026-12-01: at
+ * 1.1 every lamp in the house went from black to full red on each beat, two thumps a beat, for the rest of the visit, which was
+ * a strobe to sit through more than a heart to listen to. The beat still reads, and so does the ghost's wrong one.
+ */
+const BEAT_OFF = 0.8;
+const BEAT_ON = 0.65;
+const BETWEEN_BEATS = 0.25;
 /** Boards around doors and windows: how wide, and how far they stand out. */
 const CASING = 0.09;
 const CASING_DEPTH = 0.022;

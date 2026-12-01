@@ -121,7 +121,8 @@ export class Purpose {
   private until = 0;
   /** It has been gone against since it was last heeded, for telling when it gets its way. */
   private wasDefied = false;
-  private camp: object | null = null;
+  /** The camp it last knew of, for each officer: together, whoever it's after is the player. */
+  private camps = new WeakMap<object, object | null>();
 
   constructor(private ghost: Ghost) {}
 
@@ -156,8 +157,8 @@ export class Purpose {
     const wantsToHurt = g.agitation > HURTS_ABOVE && hold.stage >= HURTS_FROM && g.haunting.aggression >= 0.5;
     // Camping somewhere, or back at a spot it was camped on before, it wants them off it before anything else.
     const camp = habits.camp;
-    const newCamp = camp !== null && camp !== this.camp;
-    this.camp = camp;
+    const newCamp = camp !== null && camp !== (this.camps.get(g.world.player) ?? null);
+    this.camps.set(g.world.player, camp);
     // Not over wanting to hurt them, which it has come to on its own.
     if (newCamp && this.name !== "hurt") this.take("dislodge");
     else if (now >= this.until || !this.name) this.choose();

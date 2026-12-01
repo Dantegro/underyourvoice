@@ -398,8 +398,13 @@ try {
   // Hidden, a guest is still the one it's after, and it goes by their breath (2026-12-01: hiding was a way out of being chosen).
   const coats = await host.page.evaluate(() => window.world.hides.findIndex((s) => s.kind === "coats"));
   await guest.page.waitForFunction(() => !window.world.player.isOut && !window.world.lost.isOn, null, { timeout: 30000 });
-  // Where it's waiting, they're found going in, and put out of it in their game.
-  await host.page.evaluate((i) => window.ghost.lieInWait(window.world.hides[i]), coats);
+  // Where it's waiting, they're found going in, and put out of it in their game. It has to be after them: woken, it may have
+  // turned to the host, waited for them at the coats instead, and found them later, which lost the host 14 minutes.
+  await host.page.evaluate((i) => {
+    window.pursuit.seat = 1;
+    window.pursuit.until = Infinity;
+    window.ghost.lieInWait(window.world.hides[i]);
+  }, coats);
   await guest.page.evaluate((i) => window.world.player.hide(window.world.hides[i]), coats);
   await guest.page.waitForTimeout(3000);
   const putOut = await guest.page.evaluate(() => window.world.player.hiding === null);
@@ -423,18 +428,26 @@ try {
   await guest.page.keyboard.press("KeyR");
   await guest.page.keyboard.press("KeyT");
 
-  // The host's radio as the guest hears it: not their lines, and not their key to answer (2026-12-01).
+  // The host's radio as the guest hears it: not their lines, and not their key to answer (2026-12-01). Put up again and again
+  // while it's looked for, since the host's own radio, still going, wrote over it once.
+  await host.page.waitForFunction(() => window.walkie.isFree, null, { timeout: 20000 }).catch(() => {});
   await host.page.evaluate(() => {
     const comms = document.getElementById("comms");
-    comms.hidden = false;
-    comms.innerHTML = '<b>Your voice, on the tape:</b> "Here." <span style="visibility: hidden">Not yet.</span>  [T to answer]';
+    const put = () => {
+      comms.hidden = false;
+      comms.innerHTML = '<b>Your voice, on the tape:</b> "Here." <span style="visibility: hidden">Not yet.</span>  [T to answer]';
+    };
+    put();
+    window.putRadio = setInterval(put, 100);
   });
-  await guest.page.waitForTimeout(800);
+  await guest.page.waitForFunction(() => /on the tape:/.test(document.getElementById("comms").textContent), null, { timeout: 3000 }).catch(() => {});
   const radio = await guest.page.evaluate(() => ({ text: document.getElementById("comms").textContent, unseen: document.querySelector("#comms span")?.style.visibility }));
+  await host.page.evaluate(() => clearInterval(window.putRadio));
   check(/^Unit 12's voice, on the tape:/.test(radio.text) && !/\[/.test(radio.text) && radio.unseen === "hidden", `the host's radio is the host's on the guest's screen (${JSON.stringify(radio)})`);
 
   // One night: the guest's clock is the host's, even when theirs started late. The host's lost time is only theirs.
-  const minutes = () => Promise.all([host, guest].map(({ page }) => page.evaluate(() => window.world.clock.minutesAt())));
+  // The host's night leaves out what the host lost, as the guest's clock does.
+  const minutes = () => Promise.all([host.page.evaluate(() => window.world.clock.nightAt()), guest.page.evaluate(() => window.world.clock.minutesAt())]);
   const before = await minutes();
   await host.page.evaluate(() => window.world.clock.skip(30));
   await guest.page.waitForTimeout(800);
@@ -457,6 +470,8 @@ try {
   // Somewhere quiet in the house for the guest, with a note to tell.
   await place(guest.page, rooms[1].x, rooms[1].z, 0);
   await guest.page.evaluate(() => window.world.notebook.addOnceOver({ text: "Heard footsteps upstairs", kind: "footsteps", room: window.world.player.room.name, weight: Infinity }, { after: 0 }));
+  // On a free channel: with the host's set busy over 6 s, it's put through to the guest alone, as it should be.
+  await host.page.waitForFunction(() => window.walkie.isFree, null, { timeout: 20000 }).catch(() => {});
   await guest.page.keyboard.press("KeyT");
   const menu = await guest.page.evaluate(() => document.getElementById("walkie").textContent);
   await guest.page.keyboard.press("Digit1");

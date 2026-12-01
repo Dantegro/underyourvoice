@@ -21,7 +21,7 @@ import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -352,6 +352,10 @@ const OUT_THERE = 0.04;
 const IN_CORNER = 0.8;
 const IN_FRONT = 0.1;
 const UNSEEN = 0.03;
+/** How good a moment for hanging in a doorway: one they're walking at, one they're stood looking at, and in the corner of their eye. */
+const HANG_COMING = 0.75;
+const HANG_FACED = 0.3;
+const HANG_CORNER = 0.5;
 
 /**
  * Looking out from behind something is what it does most: a doorway, a window, furniture. Seen standing there in full, it was
@@ -2342,7 +2346,8 @@ export const ACTIONS: Action[] = [
     visible: true,
     opportune: true,
     // A doorway it could peek round from where they are comes only a tenth of the time, so drawn two at a time it hardly ever
-    // met one (2026-12-01): weighed every moment there's a chance, like far off, so it's lower.
+    // met one (2026-12-01): weighed every moment there's a chance, like far off, so it's lower. At half it was most of what any
+    // of them did, and crowded out what each keeps to.
     fleeting: true,
     cost: 0.3,
     cooldown: 55,
@@ -2352,7 +2357,7 @@ export const ACTIONS: Action[] = [
       // Best where they might catch it from the corner of their eye, and not where they'd watch it come out. Off to the side of
       // their view it waits there for them to turn (about five seconds), so that's nearly as good: at 0.04 it hardly ever came.
       if (g.world.player.isFacing(plan.out, 0.95)) return 0.05;
-      return 0.5 * (g.world.player.canSee(plan.out) ? 1 : PEEK_UNSEEN) * fartherIsBetter(plan.out, g);
+      return 0.25 * (g.world.player.canSee(plan.out) ? 1 : PEEK_UNSEEN) * fartherIsBetter(plan.out, g);
     },
     run: (g) => {
       g.peek(); // noted if and when the player sees it
@@ -2595,6 +2600,30 @@ export const ACTIONS: Action[] = [
     score: (g) => emerging(g, g.planLintel()),
     run: (g) => {
       g.lintel(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Hanging by its legs into a doorway (`hang.ts`): falling into one they're walking at, or swinging in one they aren't looking at.
+    // Rare, and late: it's the most there is to see of it short of being found, and twice a night would make it a turn.
+    name: "hang",
+    byStage: { 0: 0, 1: 0, 2: 1.4, 3: 2.2 },
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    cost: 0.6,
+    cooldown: 260,
+    score: (g) => {
+      const { player, heart } = g.world;
+      if (!g.world.isIndoors(player.position)) return 0;
+      const plan = g.planHang();
+      if (!plan) return 0;
+      // Walking at it, it's waited for over the door: the one sighting that's laid for where they're going.
+      if (g.hangFaced(plan)) return heart.isStill ? HANG_FACED : HANG_COMING;
+      return player.canSee(plan.out) ? HANG_CORNER * fartherIsBetter(plan.out, g) : UNSEEN;
+    },
+    run: (g) => {
+      g.hang(); // noted if and when the player sees it
       return null;
     },
   },

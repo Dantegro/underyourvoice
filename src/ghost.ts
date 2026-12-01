@@ -11,6 +11,7 @@ import { backdrop, lightAt, standsOut } from "./backdrop";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
+import { Hang, planHang, type HangPlan } from "./hang";
 import { Crossing, CROSSING_NEAREST, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse, type Opening } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, isUnlit, Seeming, type Guises } from "./guise";
@@ -321,10 +322,16 @@ const UNFAVOURED = 0.5;
 const NEVER_HAD = 2;
 // Nor its shadows, which are how anything starts, not what it is.
 // Nor where it waits for them, hidden or coming back: those come of what they do, and took a place among the few (2026-11-29).
-// Nor its peeks, which are what it mostly does: five of them among the twenty, mostly halved, and a visit had none (2026-12-01).
 /** Its first vigil ever has been kept right outside where they hid. */
 const VIGIL_NEAR = "vigilNear";
-const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", "alone", "wait", "peek", "pane", "lurk", "lintel", "gap", ...SHADOWS]);
+const NOT_FAVOURED = new Set<ActionName>(["behind", "pass", "usurp", "near", "end", "alone", "wait", ...SHADOWS]);
+/**
+ * Its peeks are what any of them mostly does, so they aren't halved when they aren't among its few: five among the twenty, they
+ * mostly were, and a visit had none (2026-12-01). They can still be among them, so one that keeps to windows is a face at the glass,
+ * but less so than the rest: already everybody's, at 2.5 a favourite peek was six of seven sightings.
+ */
+const PEEKING = new Set<ActionName>(["peek", "pane", "lurk", "lintel", "gap"]);
+const FAVOURED_PEEK = 1.6;
 /**
  * What's seen of it has to be somewhere it could have got to since they last had any sign of it, at its own pace, give or take
  * this many metres (2026-11-29). A door heard opening on the kitchen and it peeking out of the living room a second later read
@@ -360,7 +367,13 @@ const SEEN_MORE = 1.1;
  * flashlight on, which said nothing about where it would be. What's for the dark (standing in it, in place of something, a
  * door's gap, down the hall as the light fails) and its shadows aren't weighed, so the dark still has those.
  */
-const AGAINST: Partial<Record<ActionName, true>> = { peek: true, cross: true, dash: true, lintel: true, pane: true, lurk: true, afar: true, appear: true, routine: true, usurp: true };
+/**
+ * How often a sighting that's looked at has a sound with it (`GameAudio.jolt`, 2026-12-01), by what it is. As the look begins,
+ * never as it comes, so it warns of nothing and is never heard for something missed. None where the quiet is the point: a
+ * gap, the dark's far end, something in a thing's place. Their nerves get it as often as the ghost does, so it proves nothing.
+ */
+const JOLTS: Partial<Record<Glimpse["kind"], number>> = { dash: 0.5, waits: 0.5, spot: 0.5, lintel: 0.45, pane: 0.4, end: 0.35, peek: 0.3, lurk: 0.3, pass: 0.3, cross: 0.25, afar: 0.25 };
+const AGAINST: Partial<Record<ActionName, true>> = { hang: true, peek: true, cross: true, dash: true, lintel: true, pane: true, lurk: true, afar: true, appear: true, routine: true, usurp: true };
 /** Where several places would do, how much what's behind each counts toward choosing it. */
 const BACKLIT = 4;
 /** Once it's curious about them, how much more it's drawn to a room they're on their way to, by stage of the hold. */
@@ -414,7 +427,8 @@ const DEFIED_ANGERS = 0.008;
  * at their back as they put the lamp on again. How near it can be, and how far it can reach.
  */
 const BAIT_LASTS = 75;
-const LEFT_SPOT = 2.5;
+// From the middle of the part of the room they kept to, which is two metres round it (`AREA` in `habits.ts`).
+const LEFT_SPOT = 3.5;
 const BAIT_WAYS = { nothing: 0.3, spot: 0.35, door: 0.15, breath: 0.2 };
 const USURP_NEAREST = 2.5;
 const USURP_FURTHEST = 10;
@@ -510,6 +524,9 @@ export class Ghost {
   private crossPlan: ReturnType<typeof planCrossing> = null;
   private dashPlan: ReturnType<typeof planCrossing> = null;
   private lintelPlan: EmergePlan | null = null;
+  private hangPlan: HangPlan | null = null;
+  /** The sighting whose sound has been decided on, with or without one. */
+  private joltFor: Glimpse | null = null;
   private panePlan: EmergePlan | null = null;
   private lurkPlan: EmergePlan | null = null;
   private guisePlan: ReturnType<Guises["plan"]> = null;
@@ -664,6 +681,8 @@ export class Ghost {
         return this.dashPlan?.middle ?? null;
       case "lintel":
         return this.lintelPlan?.out ?? null;
+      case "hang":
+        return this.hangPlan?.out ?? null;
       case "pane":
         return this.panePlan?.out ?? null;
       case "lurk":
@@ -685,7 +704,7 @@ export class Ghost {
   private taste(action: Action, leans = this.want.leans(this)) {
     const { visibility } = this.world;
     const { name, visible } = action;
-    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name) * this.threads.leans(name) * (visible && !NOT_FAVOURED.has(name) ? (this.favourites.has(name) ? FAVOURED : UNFAVOURED) : 1);
+    return this.rhythm.readiness(action) * (this.haunting.likes[name] ?? 1) * (leans[name] ?? 1) * this.drawn(action) * (visible ? visibility * SEEN_MORE * (1 + EMBOLDENED_TASTE * this.world.habits.emboldened) * this.luredHere : 1) * (action.likelier ?? 1) * this.purpose.leans(name) * this.threads.leans(name) * (visible && !NOT_FAVOURED.has(name) ? (this.favourites.has(name) ? (PEEKING.has(name) ? FAVOURED_PEEK : FAVOURED) : PEEKING.has(name) ? 1 : UNFAVOURED) : 1);
   }
 
   /** A few ways of showing itself, by what it's like: what it likes is likelier among them, and what they've never had. */
@@ -1384,6 +1403,31 @@ export class Ghost {
     if (this.lintelPlan) this.emerge(this.lintelPlan);
   }
 
+  /** Over a doorway, hanging down into it (`hang.ts`), where there's light to make it out by. */
+  planHang() {
+    const { player } = this.world;
+    const isLit = (p: HangPlan) => p.room.lit || (player.flashlightOn && player.flicker.level > 0 && player.isFacing(p.out, 0.8));
+    return (this.hangPlan = this.openings().map((o) => planHang(this.world, o)).find((p) => p && isLit(p)) ?? null);
+  }
+
+  /** They're turned to the doorway, so it can only fall into it. Otherwise it comes down unwatched, and swings. */
+  hangFaced(plan: HangPlan) {
+    return this.world.player.isFacing(plan.out, 0.86);
+  }
+
+  hang() {
+    const plan = this.hangPlan;
+    if (!plan) return;
+    this.position.copyFrom(plan.stands);
+    const hang = new Hang(this.world, this.figure, plan, this.hangFaced(plan) ? "drop" : "sway", () => {
+      // The one that always has its sound, and frightens as it falls, not once it's written.
+      this.joltFor = hang;
+      this.world.audio.jolt(0.9, true);
+      this.world.heart.frighten(0.7);
+    });
+    this.startGlimpse(hang);
+  }
+
   planPane() {
     const window = shuffled(this.world.windows.filter((w) => w.spec.room === this.room));
     return (this.panePlan = window.map((w) => planPane(this.world, w)).find((p) => p && this.couldBeAt(p.from)) ?? null);
@@ -1540,7 +1584,9 @@ export class Ghost {
       return;
     }
     const { spot } = bait;
-    if (!bait.left && Math.hypot(player.position.x - spot.at.x, player.position.z - spot.at.z) > LEFT_SPOT) {
+    // Together, it waits on the one it moved, not whoever it's after meanwhile.
+    if (spot.by && spot.by !== player) return;
+    if (!bait.left && Math.hypot(player.position.x - (spot.middle ?? spot.at).x, player.position.z - (spot.middle ?? spot.at).z) > LEFT_SPOT) {
       bait.left = true;
       if (bait.way === "nothing") return void (this.bait = null);
     }
@@ -1574,7 +1620,7 @@ export class Ghost {
     const { player, house } = this.world;
     const { spot } = bait;
     const at = bait.way === "spot" ? spot.at : bait.doorway;
-    if (!at) return null;
+    if (!at || (spot.by && spot.by !== player)) return null;
     const isBeside = player.room === spot.room || house.links.some((l) => l.rooms.includes(spot.room) && l.rooms.includes(player.room));
     const distance = Math.hypot(player.position.x - at.x, player.position.z - at.z);
     const head = new Vector3(at.x, HEAD_HEIGHT, at.z);
@@ -1915,7 +1961,14 @@ export class Ghost {
     const looking = isLookedAt(this.world, head, NEEDS_LIGHT.has(glimpse.kind), inView);
     this.ranPast ||= looking && this.world.heart.isRunning;
     // Behind a curtain nobody pulled, it wasn't there to be ignored.
-    if (inView && !(glimpse instanceof Behind && !glimpse.shown)) this.inViewFor += dt;
+    if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !(glimpse instanceof Hang && glimpse.isWaiting)) this.inViewFor += dt;
+    if (looking && this.joltFor !== glimpse && !(glimpse instanceof Hang && glimpse.isWaiting)) {
+      this.joltFor = glimpse;
+      // Swinging in a doorway is looked at for longer than anything, so it nearly always has it.
+      const chance = glimpse instanceof Hang ? 0.8 : (JOLTS[glimpse.kind] ?? 0);
+      const { x, z } = this.world.player.position;
+      if (Math.random() < chance) this.world.audio.jolt(0.85 - 0.35 * Math.min(1, Math.hypot(head.x - x, head.z - z) / 12));
+    }
     if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
     this.seenThere = head.clone();
@@ -1967,6 +2020,11 @@ export class Ghost {
       // It frightened them as they saw it.
       this.noteSight(text, "figure", Infinity, 0);
       this.pressure += 0.5;
+    } else if (glimpse instanceof Hang) {
+      const text = glimpse.way === "drop"
+        ? vary("note hang drop", [`Something fell into the ${name} doorway, head first, and stopped`, "It came down out of the top of the door, right in front of me. It hung there", `Somebody dropped into the ${name} doorway upside down. Their arms hung lower`])
+        : vary("note hang", [`Something was hanging in the ${name} doorway, the wrong way up. Swinging`, `Somebody hung by their legs in the ${name} doorway. Their hands nearly reached the floor`, `There were arms hanging down in the ${name} doorway, and a head between them`]);
+      this.noteSight(text, "glimpse", 3, glimpse.way === "drop" ? 0.2 : 0.6);
     } else if (glimpse instanceof Emerge) {
       const { kind, way } = glimpse.plan;
       const upsideDown = ["A head at the window. It was the wrong way up", `Something hung down outside the ${name} window, and looked in`, "Saw something at the top of the window. Upside down"];
@@ -2566,7 +2624,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

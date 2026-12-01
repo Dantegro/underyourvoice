@@ -11,11 +11,15 @@ const BODY = "#16191f";
 const DOORS = "#85877f";
 const BUMPER = "#0e1013";
 
-/** How lit the inside of it is with somebody in it, how much more while they talk, and how fast that follows, per second. */
-const IDLE = 0.1;
+/**
+ * How lit the inside of it is with somebody in it, how much more while they talk, and how fast that follows, per second. Sitting
+ * quiet it's only just lit (2026-12-01): at 0.1 the whole cabin glowed like a lantern, and read as full of something. Talking it
+ * comes up to about what it was, so their voice still shows.
+ */
+const IDLE = 0.045;
 /** The light over the seats, left on while they're out of it. */
-const DOME = 0.14;
-const TALKING = 0.24;
+const DOME = 0.12;
+const TALKING = 0.3;
 const FOLLOWS = 9;
 /** How bright the small lights along it are, and the headlights. */
 const MARKERS = 0.75;
@@ -33,15 +37,26 @@ const FLASH_OFF = 0.22;
 const FLASH_FOLLOWS = 40;
 /** Seconds after they're asked before they flash, about the time it takes to find the switch. */
 const FLASH_AFTER = 0.9;
-/** How much of the lit glass shows over what's inside. */
-const GLASS = 0.3;
+/** How much of the lit glass shows over what's inside: tinted, so the cabin is a dim space behind it rather than a lit box. */
+const GLASS = 0.42;
 /** How much of the light in there the near glass gives off itself. */
 const NEAR_GLOW = 0.5;
+/**
+ * How much more of the glass shows while they talk (2026-12-01): the lit pane is most of what's seen, and they're a vague shape
+ * behind it. Clear glass showed the dash, wheel and seats, and them as a hard black cut-out.
+ */
+const TALK_FOGS = 0.24;
+/** How much of the cabin's light is on them, so they're a dim shape and not a black hole with a halo. */
+const FIGURE_LIT = 0.1;
+/** The light over the seats as it drives off with somebody in the back, both shapes seen through clearer glass. */
+const LEAVING = 0.2;
 /** Shells around somebody, each bigger and fainter, so their edge is soft and no detail of them can be made out. */
 const SHELLS: [number, number][] = [
-  [1.18, 0.45],
-  [1.4, 0.18],
+  [1.1, 0.3],
+  [1.22, 0.1],
 ];
+/** How much of the cabin's light falls on the seats and dash, so they're darker shapes than what's lit and lighter than them. */
+const FITTINGS_LIT = 0.6;
 const CABIN = new Vector3(-0.1, 1.1, 0.72);
 
 interface Lamp {
@@ -62,6 +77,12 @@ export class Car {
   private markers: Lamp[] = [];
   private headlights: Lamp[] = [];
   private beam: StandardMaterial;
+  /** Seats, dash and wheel, faintly lit with the cabin. */
+  private fittings!: StandardMaterial;
+  /** Theirs, and whoever's in the back. */
+  private figures: StandardMaterial[] = [];
+  /** 0..1, how much they're talking just now, eased. */
+  private talk = 0;
   /** How lit each is now. */
   private cabin = 0;
   private marked = 0;
@@ -104,8 +125,22 @@ export class Car {
       for (const [x1, x2] of [[-1.08, -0.5], [0.24, 0.22], [1.48, 1]]) k.rod("shiny", [x1, 0.78, side * 0.79], [x2, 1.36, side * 0.63], 0.07, BODY);
     }
     k.box("shiny", [-0.54, 1.33, -0.66], [1.04, 1.41, 0.66], BODY);
-    k.box("shiny", [0.05, 1.41, -0.56], [0.33, 1.53, -0.05], "#14224a");
-    k.box("shiny", [0.05, 1.41, 0.05], [0.33, 1.53, 0.56], "#4a1414");
+    // The light bar on its feet, blue and red either side of a clear middle.
+    k.box("matte", [0.04, 1.41, -0.6], [0.34, 1.44, 0.6], "#0b0c0e");
+    k.box("shiny", [0.06, 1.44, -0.58], [0.32, 1.54, -0.07], "#14224a");
+    k.box("shiny", [0.06, 1.44, -0.07], [0.32, 1.52, 0.07], "#6d6e6a");
+    k.box("shiny", [0.06, 1.44, 0.07], [0.32, 1.54, 0.58], "#4a1414");
+    // Grille, headlamps and tail lamps, the bar across the front, and black round the wheels.
+    k.box("matte", [-2.33, 0.44, -0.42], [-2.29, 0.72, 0.42], "#050607");
+    for (const side of [-1, 1]) {
+      const [z1, z2] = side > 0 ? [0.48, 0.82] : [-0.82, -0.48];
+      k.box("shiny", [-2.33, 0.54, z1], [-2.29, 0.7, z2], "#b9b3a2");
+      k.box("shiny", [2.29, 0.52, z1], [2.33, 0.7, z2], "#4c0b08");
+      k.rod("matte", [-2.52, 0.3, side * 0.34], [-2.52, 0.8, side * 0.34], 0.05, "#08090a");
+      k.rod("matte", [-2.52, 0.4, side * 0.34], [-2.34, 0.4, side * 0.34], 0.04, "#08090a");
+      for (const x of [-1.5, 1.5]) k.box("matte", [x - 0.43, 0.3, side > 0 ? 0.88 : -0.886], [x + 0.43, 0.68, side > 0 ? 0.886 : -0.88], "#040405");
+    }
+    k.rod("matte", [-2.52, 0.74, -0.34], [-2.52, 0.74, 0.34], 0.05, "#08090a");
     k.rod("shiny", [1.9, 0.86, -0.6], [2.05, 1.75, -0.6], 0.012, "#0c0c0c", 0.004, 4);
     const built = k.build([]);
 
@@ -122,6 +157,15 @@ export class Car {
     this.backdrop.disableLighting = true;
     this.backdrop.diffuseColor = Color3.Black();
     this.backdrop.specularColor = Color3.Black();
+    // Lit from the light over the seats: bright under the roof, falling off to nothing by the seats.
+    this.backdrop.diffuseTexture = drawTexture(scene, "car-inner", 4, 64, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "#fff");
+      g.addColorStop(0.45, "#b0b0b0");
+      g.addColorStop(1, "#505050");
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+    });
     const inner = new Mesh("car-inner", scene);
     slopes([-1.02, 1.42, 0.78, 0.75], [-0.46, 0.95, 1.33, 0.58], true).applyToMesh(inner);
     inner.material = this.backdrop;
@@ -180,7 +224,8 @@ export class Car {
       m.alpha = alpha;
       return m;
     };
-    const solid = dark("car-inside");
+    this.fittings = dark("car-inside");
+    const solid = this.fittings;
     const inside: Mesh[] = [];
     const block = (from: Vec, to: Vec) => {
       const b = MeshBuilder.CreateBox("car-inside", { width: to[0] - from[0], height: to[1] - from[1], depth: to[2] - from[2] }, scene);
@@ -188,18 +233,30 @@ export class Car {
       b.material = solid;
       inside.push(b);
     };
-    // Both front seats, low enough to leave whoever's in them their shape, and a rounded headrest.
+    // The floor of it, over the top of the body, which the moon lit grey through the glass.
+    block([-1.0, 0.755, -0.8], [1.4, 0.775, 0.8]);
+    // The dash under the windscreen, and the wheel in front of them, seen side on as a bar tipped toward them.
+    block([-1.02, 0.76, -0.68], [-0.74, 0.92, 0.68]);
+    const wheel = MeshBuilder.CreateTorus("car-inside", { diameter: 0.36, thickness: 0.035, tessellation: 20 }, scene);
+    wheel.position.set(-0.52, 1.0, 0.3);
+    wheel.rotation.z = -0.95;
+    wheel.material = solid;
+    const column = MeshBuilder.CreateCylinder("car-inside", { height: 0.32, diameter: 0.05, tessellation: 8 }, scene);
+    column.position.set(-0.66, 0.92, 0.3);
+    column.rotation.z = -0.95;
+    column.material = solid;
+    inside.push(wheel, column);
+    // Both front seat backs, well behind whoever's in them, with a headrest that reads as seat and not as somebody else.
     for (const side of [-1, 1]) {
-      block([0.04, 0.76, side * 0.3 - 0.2], [0.14, 0.98, side * 0.3 + 0.2]);
-      const rest = MeshBuilder.CreateSphere("car-inside", { diameter: 1, segments: 8 }, scene);
-      rest.scaling.set(0.09, 0.14, 0.24);
-      rest.position.set(0.1, 1.1, side * 0.3);
-      rest.material = solid;
-      inside.push(rest);
+      block([0.12, 0.76, side * 0.3 - 0.22], [0.22, 1.12, side * 0.3 + 0.22]);
+      block([0.13, 1.12, side * 0.3 - 0.13], [0.21, 1.24, side * 0.3 + 0.13]);
     }
+    // The back seat.
+    block([0.98, 0.76, -0.62], [1.12, 1.0, 0.62]);
     this.driver = person(scene, dark, "car-driver", [-0.12, 0, 0.3]);
     this.passenger = person(scene, dark, "car-passenger", [0.72, 0, 0.3]);
     this.passenger.setEnabled(false);
+    for (const node of [this.driver, this.passenger]) for (const mesh of node.getChildMeshes()) this.figures.push(mesh.material as StandardMaterial);
 
     for (const mesh of [...built, windows, inner, ...lights, ...inside]) {
       mesh.parent = this.root;
@@ -249,7 +306,10 @@ export class Car {
     const isTalking = walkie.isDispatchTalking;
     const voice = isTalking ? TALKING * (0.6 + 0.4 * Math.sin(clock.time * 13) * Math.sin(clock.time * 7.3)) : 0;
     const { isAway } = walkie;
-    this.cabin += ((isOut ? 0 : isAway ? DOME : IDLE + voice) - this.cabin) * ease;
+    const isLeaving = this.leavesAt !== null;
+    this.cabin += ((isOut ? 0 : isLeaving ? LEAVING : isAway ? DOME : IDLE + voice) - this.cabin) * ease;
+    this.talk += ((isTalking && !isLeaving ? 1 : 0) - this.talk) * (1 - Math.exp(-dt * 4));
+    this.glass.alpha = GLASS + TALK_FOGS * this.talk;
     this.marked += ((isOut ? 0 : MARKERS) - this.marked) * ease;
     // Flashed, they're the other way round from how they were.
     const since = clock.time - this.flashFrom;
@@ -283,6 +343,8 @@ export class Car {
   private light() {
     this.glass.emissiveColor.set(1.3 * this.cabin * NEAR_GLOW, this.cabin * NEAR_GLOW, 0.55 * this.cabin * NEAR_GLOW);
     this.backdrop.emissiveColor.set(1.3 * this.cabin, this.cabin, 0.55 * this.cabin);
+    this.backdrop.emissiveColor.scaleToRef(FITTINGS_LIT, this.fittings.emissiveColor);
+    for (const m of this.figures) this.backdrop.emissiveColor.scaleToRef(FIGURE_LIT, m.emissiveColor);
     for (const { material, color } of this.markers) color.scaleToRef(this.marked, material.emissiveColor);
     for (const { glow, material, color } of this.headlights) {
       color.scaleToRef(this.lit, material.emissiveColor);
@@ -307,7 +369,13 @@ function person(scene: Mesh["_scene"], dark: (name: string, alpha?: number) => S
   const torso = MeshBuilder.CreateSphere(name, { diameter: 1, segments: 12 }, scene);
   torso.scaling.set(0.3, 0.46, 0.52);
   torso.position.y = -0.13;
-  const body = Mesh.MergeMeshes([head, neck, torso], true)!;
+  // A peaked cap, so it's an officer's shape and not just somebody's.
+  const crown = MeshBuilder.CreateCylinder(name, { height: 0.07, diameterTop: 0.23, diameterBottom: 0.19, tessellation: 12 }, scene);
+  crown.position.y = 0.29;
+  const peak = MeshBuilder.CreateBox(name, { width: 0.1, height: 0.015, depth: 0.17 }, scene);
+  peak.position.set(-0.11, 0.255, 0);
+  peak.rotation.z = 0.25;
+  const body = Mesh.MergeMeshes([head, neck, torso, crown, peak], true)!;
   body.material = dark(name);
   const meshes = [body];
   for (const [size, alpha] of SHELLS) {
@@ -330,10 +398,12 @@ function slopes([x1, x2, y1, z1]: number[], [x3, x4, y2, z2]: number[], isInward
   const high = [[x3, y2, -z2], [x4, y2, -z2], [x4, y2, z2], [x3, y2, z2]];
   const positions: number[] = [];
   const indices: number[] = [];
+  const uvs: number[] = [];
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
     const first = positions.length / 3;
     positions.push(...low[i], ...low[j], ...high[j], ...high[i]);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
     indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
   const normals: number[] = [];
@@ -343,5 +413,5 @@ function slopes([x1, x2, y1, z1]: number[], [x3, x4, y2, z2]: number[], isInward
     for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
     VertexData.ComputeNormals(positions, indices, normals);
   }
-  return Object.assign(new VertexData(), { positions, indices, normals });
+  return Object.assign(new VertexData(), { positions, indices, normals, uvs });
 }

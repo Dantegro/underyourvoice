@@ -115,12 +115,14 @@ const ENOUGH = 3;
 /** What a recorder picks up. All of them are made at a place, which comes first. */
 const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
+/** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
+const JOLT_APART = 100;
 /**
  * What only the one it's happening to hears: the sting, their own heart and breath, the house going quiet on them. While the
  * ghost is after another officer, these go to them (`elsewhere`), and the host hears none of it. Not `hold`: it's let go of
  * later, maybe while it's after someone else, and the release would go to the wrong officer.
  */
-const PERSONAL = ["sting", "heartbeat", "hush", "gasp", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
+const PERSONAL = ["sting", "jolt", "heartbeat", "hush", "gasp", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
 /** A sound a guest's own game doesn't make: stopped and cut off already, and over at once. */
 const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
@@ -199,6 +201,9 @@ export class GameAudio {
   insects = true;
   /** Testing: the ghost showing itself makes no sound of its own. */
   stings = true;
+  /** When the last sting or jolt was, and which jolt, so neither comes twice running. */
+  private stungAt = -Infinity;
+  private lastJolt = -1;
   private crickets: GainNode;
   private spaces: Record<Space, ConvolverNode>;
   /** Makes sounds on a thread of its own. Null where that can't be had, and they're made here. */
@@ -1384,6 +1389,70 @@ export class GameAudio {
   }
 
   /**
+   * What goes with a sighting that's looked at, sometimes (2026-12-01): under a second, where the sting is two or three, and
+   * nothing like it, so the sting still means being found. Three of them, never the same one twice running: a bow that yelps and
+   * is lifted off, wood on the strings with a thump under it, and a breath drawn in that stops. Not within `JOLT_APART` of the
+   * last one or of a sting, unless it's `sure`: heard at every other peek it would be a doorbell.
+   */
+  jolt(volume = 1, sure = false) {
+    if (!this.stings) return;
+    const t = this.ctx.currentTime;
+    if (!sure && t - this.stungAt < JOLT_APART) return;
+    this.stungAt = t;
+    const kinds = [0, 1, 2].filter((k) => k !== this.lastJolt);
+    const kind = (this.lastJolt = kinds[Math.floor(Math.random() * kinds.length)]);
+    const hall = new GainNode(this.ctx, { gain: 0.5 });
+    hall.connect(this.spaces.hall);
+    if (kind === 0) {
+      // Two notes a semitone apart, high, pressed sharp as they sound, and lifted off.
+      const lasts = 0.2 + 0.14 * Math.random();
+      const base = 1150 + 500 * Math.random();
+      const out = new GainNode(this.ctx, { gain: 0 });
+      out.gain.setValueAtTime(0, t).linearRampToValueAtTime(0.2 * volume, t + 0.03);
+      out.gain.setTargetAtTime(0, t + lasts, 0.045);
+      const bowed = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: base * 1.3, Q: 0.9 });
+      bowed.connect(out).connect(this.master);
+      out.connect(hall);
+      for (const [i, frequency] of [base, base * 2 ** (1 / 12), base / 2].entries()) {
+        const osc = new OscillatorNode(this.ctx, { type: "sawtooth", frequency, detune: 10 * (Math.random() - 0.5) });
+        osc.frequency.setValueAtTime(frequency, t).linearRampToValueAtTime(frequency * 1.045, t + lasts);
+        osc.connect(new GainNode(this.ctx, { gain: i === 2 ? 0.45 : 1 })).connect(new StereoPannerNode(this.ctx, { pan: [-0.4, 0.4, 0][i] })).connect(bowed);
+        osc.start(t);
+        osc.stop(t + lasts + 0.4);
+      }
+    } else if (kind === 1) {
+      // The wood of the bow on the strings, and something heavy under it.
+      this.burst(this.master, 0.06, 2600 + 1400 * Math.random(), 0.5 * volume, 0.002);
+      this.burst(hall, 0.06, 3000, 0.4 * volume, 0.002);
+      this.drop(this.master, 120 + 40 * Math.random(), 42, 0.5, 0.6 * volume);
+      const ring = new OscillatorNode(this.ctx, { frequency: 2000 + 700 * Math.random() });
+      ring.connect(this.fade(0.035 * volume, 0.8, 0.004)).connect(hall);
+      ring.start(t);
+      ring.stop(t + 0.8);
+    } else {
+      // A breath drawn in, sharper as it goes, cut off: and where it stops, a low string.
+      const lasts = 0.3 + 0.14 * Math.random();
+      const breath = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+      const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 500, Q: 1.6 });
+      tone.frequency.setValueAtTime(500, t).exponentialRampToValueAtTime(3000 + 900 * Math.random(), t + lasts);
+      const drawn = new GainNode(this.ctx, { gain: 0.0001 });
+      drawn.gain.setValueAtTime(0.004, t).exponentialRampToValueAtTime(0.55 * volume, t + lasts);
+      drawn.gain.setTargetAtTime(0, t + lasts, 0.012);
+      breath.connect(tone).connect(drawn).connect(this.master);
+      drawn.connect(hall);
+      breath.start(t, Math.random());
+      breath.stop(t + lasts + 0.2);
+      const low = new OscillatorNode(this.ctx, { type: "triangle", frequency: 62 + 14 * Math.random() });
+      const struck = new GainNode(this.ctx, { gain: 0 });
+      struck.gain.setValueAtTime(0, t + lasts).linearRampToValueAtTime(0.4 * volume, t + lasts + 0.008);
+      struck.gain.setTargetAtTime(0, t + lasts + 0.05, 0.16);
+      low.connect(struck).connect(this.master);
+      low.start(t + lasts);
+      low.stop(t + lasts + 0.9);
+    }
+  }
+
+  /**
    * All of it at once, and then strings that take a while to let go. Never the same chord, and it goes up as often as down.
    * Never the same length either: everything after the hit is drawn out by `s`, mostly toward the short end, where it
    * jolts and is gone rather than hanging about.
@@ -1391,6 +1460,7 @@ export class GameAudio {
   sting(volume = 1) {
     if (!this.stings) return;
     const t = this.ctx.currentTime;
+    this.stungAt = t;
     const s = 0.65 + 0.25 * Math.random() ** 1.5;
     const lasts = 2.8 * s;
     // Bows bitten into, and let up.

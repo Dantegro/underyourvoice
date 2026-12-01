@@ -14,7 +14,12 @@ const REACHED_AT = [0, 0.22, 0.52, 0.85];
  * drowsy or short visit it often never came.
  */
 const LULLS_BEFORE = [0, 1, 1, 1];
-/** What adds to it. None of it is time alone. */
+/**
+ * What adds to it. None of it is time alone. What simply happens to them (being where it happened, being frightened near it) was
+ * cut by about a third (2026-12-01): bots that only stood about reached the last stage in under six minutes, a third of it from
+ * standing in that room and another third from their heart. What they do (calls caught, doing as told) is as it was, so playing
+ * well brings it on as soon as before.
+ */
 const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
   noticed: 0.0165,
@@ -27,15 +32,17 @@ const ADDS = {
   caught: 0.14,
   mistaken: 0.08,
   /** Letting it hear all of a frightened heart. */
-  heart: 0.35,
+  heart: 0.22,
   /** A second in the room where it happened, and a second of it being kept entirely from what it wants. */
-  place: 0.0022,
+  place: 0.0014,
   denied: 0.0013,
   /** Each note played on its own household's piano, or throw of its own household's ball: it teaches them something, and it costs. */
   handled: 0.005,
   /** Each line earlier visits left standing. */
   standing: 0.035,
 };
+/** What earlier visits left standing gives at most this head start: six lines of it was nearly the first stage before going in. */
+const STANDING_MOST = 0.1;
 /** Being given what it wants holds these back, down to a share of them. What the player does counts all the same. */
 const LEAST_SHARE = 0.65;
 const HELD_BACK = new Set<string>(["noticed", "place", "denied"]);
@@ -44,9 +51,16 @@ const HELD_BACK = new Set<string>(["noticed", "place", "denied"]);
 const HUSH = 3;
 const DOOR_GAP = 0.8;
 /** How fast a beat shows in the lamps, and how long it takes to fade. */
-const RISES = 22;
-const FADES = 0.17;
+const RISES = 16;
+const FADES = 0.19;
+/**
+ * The ember left in every lamp between beats once it has them, as a share of a full beat: never quite out, so each beat is a
+ * swell in a red that's always there rather than a flash out of black (2026-12-01).
+ */
+const EMBER_FLOOR = 0.12;
 const IMITATED_STRENGTH = 0.8;
+/** Per second, how fast the ember comes and goes with the beat being held back. */
+const EMBER_FOLLOWS = 2;
 
 /**
  * How far the house has got hold of the player. It's moved by what they do and never by the clock, and once it has reached a
@@ -63,6 +77,8 @@ export class Hold {
   /** For testing: the stage it's kept at. */
   private keptAt: Stage | null = null;
   private beatsFrom = Infinity;
+  /** The ember between beats just now: out while the beat is held back, so the quiet is quiet. */
+  private ember = 0;
   private imitation: Imitation | null = null;
   private nextBeat = 0;
   private beats = 0;
@@ -77,7 +93,7 @@ export class Hold {
     private world: World,
     private ghost: Ghost,
   ) {
-    this.level = ADDS.standing * world.statement.standing.length;
+    this.level = Math.min(STANDING_MOST, ADDS.standing * world.statement.standing.length);
     world.heart.onBeat = () => this.theirs();
   }
 
@@ -203,8 +219,13 @@ export class Hold {
 
     this.thump *= Math.exp(-dt / FADES);
     this.shown += (this.thump - this.shown) * (1 - Math.exp(-dt * RISES));
-    const beat = this.shown < 0.004 ? 0 : this.shown;
-    for (const room of rooms) room.setBeat(beat, clock.time >= this.beatsFrom);
+    const isHeld = clock.time >= this.beatsFrom;
+    const shown = this.shown < 0.004 ? 0 : this.shown;
+    const ember = this.isBeating ? EMBER_FLOOR : 0;
+    this.ember += (ember - this.ember) * (1 - Math.exp(-dt * EMBER_FOLLOWS));
+    if (Math.abs(ember - this.ember) < 1e-3) this.ember = ember;
+    const beat = isHeld ? this.ember + (1 - this.ember) * shown : shown;
+    for (const room of rooms) room.setBeat(beat, isHeld);
   }
 
   private beat(strength: number) {

@@ -111,6 +111,8 @@ export class Pursuit {
         world.player = host;
         world.audio.elsewhere = null;
       }
+      // Where they keep to is theirs, for when it's after them.
+      world.habits.keepTo(player, heart.isStill, dt);
     }
     world.company = Math.max(1, inside);
     this.sendNotes();

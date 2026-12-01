@@ -7,7 +7,9 @@ make it so that sometimes some objects in the room appear to be made out of real
 add more subtle scary details like this
 
 
-
+add second variation of the ghost search
+the ghost appaers in full form and it stands still in the middle of room it is in for 1-3 seconds before it slowly at first but then expoentnailly starts moving towards you and every room it passes if the lights were turned on now turn off
+second vairaiton of that is eveyrhting the same but instead of every room that is being passed having lights turning off it just flickers all the lights of the room itp asses by including unlit rooms
 
 make it so taht the radio if left running for too long starts to expeirnece more interaference and you can reduce that by swithcing radio off when u dont need to or toglge on and off quick a few times to restart it a bit
 

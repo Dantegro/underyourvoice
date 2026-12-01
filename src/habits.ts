@@ -7,6 +7,7 @@ import type { Item } from "./props";
 import type { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 import { isItsOwn } from "./past";
+import type { Player } from "./player";
 
 /** Somewhere the player stood a while, and which way they faced. */
 export interface Spot {
@@ -22,6 +23,28 @@ export interface Spot {
   moved: number;
   /** Its `seconds` when it last moved them off. */
   movedAt: number;
+  /** Whose it is, playing together. */
+  by?: Player;
+  /** The middle of the part of the room it is, for one that's an area. */
+  middle?: Vector3;
+}
+
+/** Part of a room they keep to: `at` is where they last stood still in it, for it to stand in after. */
+interface Area extends Spot {
+  middle: Vector3;
+  /** Seconds they've been in it, for how slowly its middle follows them. */
+  weight: number;
+}
+
+/** One officer's stays in parts of rooms. Together, each officer's are their own. */
+class Keeping {
+  areas: Area[] = [];
+  area: Area | null = null;
+  last: Area | null = null;
+  /** Seconds of the stay going on, as `STILL_COUNTS` has them. */
+  stay = 0;
+  /** Seconds out of it. */
+  out = 0;
 }
 
 /** How near it has to be to notice what they do, in metres. */
@@ -47,11 +70,24 @@ const STOOD = 8;
 const SAME_SPOT = 1;
 const DRAWN = 1.5;
 /**
- * Keeping to one spot, as somewhere that feels safe: seconds stood there in all once they've come back to it, or in one go.
+ * Keeping to one part of a room, as somewhere that feels safe (2026-12-01): within this many metres of where they've been in it,
+ * about four across, whether they stand still or move about, which a single spot missed. A whole room was too much: searching one
+ * properly would count. At five across it was the whole of the living room (5.3 by 5 m), so it's one end of it now.
+ * Where it is follows them, the slower the longer they've been there, so walking through soon leaves it.
+ */
+const AREA = 2;
+/** Seconds out of it before they've left it, so that a step out and back is the same stay. */
+const LEFT_AREA = 4;
+/** Standing still in it counts for this much more than moving about: the old 45 s stood still is about the same. */
+const STILL_COUNTS = 1.5;
+/** A stay of fewer seconds that came to nothing isn't kept: it was only on the way somewhere. */
+const KEPT_AREA = 15;
+/**
+ * Seconds of one stay (as `STILL_COUNTS` has it) once they've come back to a place they kept to before, or in one go.
  * It's the third or so time it stops feeling safe, not the first.
  */
-const CAMPS = 25;
-const CAMPS_AT_ONCE = 45;
+const CAMPS = 45;
+const CAMPS_AT_ONCE = 75;
 /** Seconds of running, and the share of their moving about, that make them somebody who runs. */
 const RUNS_FOR = 15;
 const RUNS_SHARE = 0.3;
@@ -87,6 +123,7 @@ export class Habits {
   private counted = false;
   private spot: Spot | null = null;
   private lastSpot: Spot | null = null;
+  private keeping = new Map<Player, Keeping>();
   private curtains: Kept<Curtain> = { open: new Map(), shut: 0 };
   private running = 0;
   private moving = 0;
@@ -112,6 +149,7 @@ export class Habits {
 
   update(dt: number) {
     const { player, clock, doors, heart } = this.world;
+    this.keepTo(player, heart.isStill, dt);
     if (!this.world.isIndoors(player.position)) {
       this.room = null;
       return;
@@ -237,15 +275,67 @@ export class Habits {
     return times >= SAME_LAMP || (times > 0 && this.lit.size >= MANY_LAMPS);
   }
 
-  /** Where they're keeping to just now, if it's somewhere they keep to. */
+  /** Where they're keeping to just now, if it's somewhere they keep to. Whoever's the player: together, the one it's after. */
   get camp() {
-    const { spot } = this;
-    if (!spot || spot.taken) return null;
+    const keeping = this.keeping.get(this.world.player);
+    const area = keeping?.area;
+    if (!keeping || !area || area.taken || keeping.out > 0) return null;
     // Somewhere it has moved them off before is somewhere it's watching.
-    // Counted from when it last moved them off, or the whole spot would still count.
-    const sooner = 1 + spot.moved;
-    const stood = spot.seconds - spot.movedAt;
-    return (spot.returns > 0 && stood >= CAMPS / sooner) || stood >= CAMPS_AT_ONCE / sooner ? spot : null;
+    // Counted from when it last moved them off, or the whole stay would still count.
+    const sooner = 1 + area.moved;
+    const stood = Math.min(keeping.stay, area.seconds - area.movedAt);
+    return (area.returns > 0 && stood >= CAMPS / sooner) || stood >= CAMPS_AT_ONCE / sooner ? area : null;
+  }
+
+  /**
+   * Each frame for each officer in the house: the part of a room they're keeping to. The host's from `update`, a guest's from
+   * `pursuit.ts`, so it's known whoever it's after.
+   */
+  keepTo(player: Player, still: boolean, dt: number) {
+    let keeping = this.keeping.get(player);
+    if (!keeping) this.keeping.set(player, (keeping = new Keeping()));
+    // Hiding is learned once they've left it (`hid`), outside isn't anywhere, and the reading is where they have to be.
+    if (!this.world.isIndoors(player.position) || player.hiding || player.isOut || this.world.reading.isOn) return this.leaveArea(keeping);
+    const { room } = player;
+    const { x, z } = player.position;
+    // Somewhere it has stood in since starts again: a stretch of room that's never a camp again is too big a gift.
+    const within = (a: Area) => a.room === room && !a.taken && Math.hypot(a.middle.x - x, a.middle.z - z) < AREA;
+    if (keeping.area && !within(keeping.area)) {
+      keeping.out += dt;
+      if (keeping.out < LEFT_AREA) return;
+      this.leaveArea(keeping);
+    }
+    keeping.out = 0;
+    if (!keeping.area) {
+      const again = keeping.areas.find(within);
+      // Back after being somewhere else.
+      if (again && again !== keeping.last) again.returns++;
+      keeping.area = again ?? { room, at: new Vector3(x, 0, z), middle: new Vector3(x, 0, z), weight: 0, heading: Math.atan2(player.forward.x, player.forward.z), seconds: 0, taken: false, returns: 0, moved: 0, movedAt: 0, by: player };
+      if (!again) keeping.areas.push(keeping.area);
+      keeping.last = keeping.area;
+    }
+    const area = keeping.area;
+    area.weight += dt;
+    const follows = dt / area.weight;
+    area.middle.x += (x - area.middle.x) * follows;
+    area.middle.z += (z - area.middle.z) * follows;
+    if (still) {
+      area.at.set(x, 0, z);
+      area.heading = Math.atan2(player.forward.x, player.forward.z);
+    }
+    if (Math.hypot(player.position.x - this.ghost.position.x, player.position.z - this.ghost.position.z) >= NOTICES) return;
+    const counts = still ? STILL_COUNTS * dt : dt;
+    area.seconds += counts;
+    keeping.stay += counts;
+  }
+
+  private leaveArea(keeping: Keeping) {
+    const { area } = keeping;
+    keeping.area = null;
+    keeping.stay = keeping.out = 0;
+    if (!area || area.seconds >= KEPT_AREA || area.returns > 0 || area.moved > 0 || area.taken) return;
+    keeping.areas.splice(keeping.areas.indexOf(area), 1);
+    if (keeping.last === area) keeping.last = null;
   }
 
   /** They run about the house. */

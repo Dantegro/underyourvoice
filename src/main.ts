@@ -847,9 +847,12 @@ sensitivity.addEventListener("input", () => {
   write("sensitivity", sensitivity.value);
 });
 
-// For testing.
+// How often it's seen: Default or High (200%) for everyone, and the testing slider, which goes further, over it in dev.
+const sightings = document.getElementById("sightings") as HTMLSelectElement;
+sightings.value = read("sightings") ?? "1";
+if (sightings.selectedIndex < 0) sightings.value = "1";
 const visibility = document.getElementById("visibility") as HTMLInputElement;
-visibility.value = (isDev && read("visibility")) || "1";
+visibility.value = (isDev && read("visibility")) || sightings.value;
 const applyVisibility = () => (world.visibility = Number(visibility.value));
 applyVisibility();
 visibility.addEventListener("input", () => {
@@ -857,6 +860,11 @@ visibility.addEventListener("input", () => {
   // Whatever's on its way isn't any more.
   if (world.visibility === 0 && !world.reading.isOn) ghost.leaveOff();
   write("visibility", visibility.value);
+});
+sightings.addEventListener("input", () => {
+  write("sightings", sightings.value);
+  visibility.value = sightings.value;
+  visibility.dispatchEvent(new Event("input"));
 });
 
 const stage = document.getElementById("stage") as HTMLSelectElement;

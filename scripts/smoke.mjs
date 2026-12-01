@@ -148,6 +148,12 @@ function checks(visit) {
 
   check("rooms", () => (world.rooms.length === visit.rooms ? null : `${world.rooms.length} rooms, asked for ${visit.rooms}`));
 
+  // Playing alone, the other officers are made but never shown: one once stood in the front door all visit.
+  check("no other officer", () => {
+    const shown = scene.meshes.filter((m) => m.name.startsWith("officer") && m.isEnabled() && m.isVisible && m.visibility > 0);
+    return window.together.hasCompany || shown.length === 0 ? null : `${shown.map((m) => m.name).join(", ")} shown`;
+  });
+
   // Everything lying about lies on something drawn: a keepsake once rested on a sheeted chair's solid, 35 cm over its seat.
   check("nothing floats", () => {
     const itemMeshes = new Set(world.items.map((i) => i.mesh));

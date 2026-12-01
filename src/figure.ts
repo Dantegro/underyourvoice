@@ -1,8 +1,8 @@
 import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
-import { bowedForward, bowedHeight, CRANE_REACH, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
+import { bowedForward, bowedHeight, CRANE_REACH, CROWN, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
-import { ShadowForm } from "./shadowForm";
+import { HANDS, ShadowForm } from "./shadowForm";
 
 export { CROWN, HEAD_FORWARD, HEAD_HEIGHT } from "./bend";
 /** Its head is never quite straight. */
@@ -48,8 +48,19 @@ const DEPTH = 1.22;
  */
 export const PRESENCE = 0.0005;
 export const RIM = 0.0045;
-const WALKING_BROADER = [0.06, 0.14];
-const GLIDING_BROADER = [0.22, 0.45];
+// Walking it's a little more than somebody (2026-12-01, was 0.06 and 0.14): crossing a doorway it was thin enough to be a person.
+const WALKING_BROADER = [0.2, 0.75];
+/**
+ * How much more it fills out on the move, rolled each time it shows itself (2026-12-01): most often as above, sometimes more, now
+ * and then a good deal more, so that some of what people see go past is nearer a shape than a person. Only on the move, which is
+ * when the accounts of something like a blob come; standing, it's its own build. Chances, and how much each fills out by.
+ */
+const BULKS: [number, [number, number]][] = [
+  [0.55, [1, 1]],
+  [0.3, [1.2, 1.4]],
+  [0.15, [1.5, 1.8]],
+];
+const GLIDING_BROADER = [0.25, 0.5];
 const GLIDES = [1.6, 4];
 /** Times a second it's moved, walking: fewer than everything else is. */
 const HELD = 1 / 10;
@@ -57,11 +68,15 @@ const HELD = 1 / 10;
 const MURK = 0.4;
 /** How much of it shows, in metres up its body: nothing below the first, all of it above the second. */
 export type Tail = [number, number];
-/** Thins out toward the floor, where its feet would be. */
-export const FROM_GROUND: Tail = [0.02, 0.55];
+/** Thins out from its hips, and nothing of it below the knee (2026-12-01: it was all there down to the ankle, legs and all). */
+export const FROM_GROUND: Tail = [0.1, 0.9];
 /** Head and shoulders, with nothing under them: the line of the shoulders is what makes it somebody. */
 export const HEAD_ONLY: Tail = [1.1, 1.36];
 export const ALL: Tail = [-2, -1];
+/** Head, shoulders and chest: what hangs down into a doorway (`hang.ts`). */
+export const CHEST_UP: Tail = [0.98, 1.3];
+/** How far past its crown its hands are when its arms hang that way, in metres. */
+export const HANDS_BELOW = HANDS * TALLER - CROWN;
 
 const roll = ([min, max]: number[]) => min + Math.random() * (max - min);
 
@@ -98,6 +113,8 @@ export class Figure {
   private stride = 0;
   /** How fast it's going, as a share of gliding outright, and how broad it is otherwise. */
   private glide = 0;
+  /** How much it fills out on the move this time (`BULKS`). */
+  private filledOut = 1;
   presence = PRESENCE;
   rim = RIM;
   private size = 1;
@@ -194,7 +211,19 @@ export class Figure {
     this.form.bend(this.bend);
     this.applyArms();
     this.form.roll();
+    let chance = Math.random();
+    const [, range] = BULKS.find(([share]) => (chance -= share) < 0) ?? BULKS[0];
+    this.filledOut = roll(range);
     this.lightEyes();
+  }
+
+  /** How much it fills out on the move, as rolled by `show`: set so a guest's is the host's. */
+  get bulk() {
+    return this.filledOut;
+  }
+
+  set bulk(level: number) {
+    this.filledOut = level;
   }
 
   /** Pale unless it's told otherwise, until it hides. */
@@ -227,6 +256,7 @@ export class Figure {
     this.hangs = roll(HANGS);
     this.pose();
     this.reach(0, 0);
+    this.form.dangle();
     this.stature = 1;
     // It comes back standing still, and its build with it.
     this.stride = this.walked = this.nextStep = this.glide = 0;
@@ -266,8 +296,8 @@ export class Figure {
   /** Its build, filled out by how it's moving. Set only when that changes, since setting it counts as moving it. */
   private applyShape() {
     const { scaling } = this.root;
-    const x = this.size * (1 + WALKING_BROADER[0] * this.stride + GLIDING_BROADER[0] * this.glide);
-    const z = this.size * DEPTH * (1 + WALKING_BROADER[1] * this.stride + GLIDING_BROADER[1] * this.glide);
+    const x = this.size * (1 + (WALKING_BROADER[0] * this.stride + GLIDING_BROADER[0] * this.glide) * this.filledOut);
+    const z = this.size * DEPTH * (1 + (WALKING_BROADER[1] * this.stride + GLIDING_BROADER[1] * this.glide) * this.filledOut);
     if (Math.abs(scaling.x - x) > 1e-3 || Math.abs(scaling.z - z) > 1e-3) scaling.set(x, scaling.y, z);
   }
 
@@ -276,6 +306,11 @@ export class Figure {
     this.held[0] = left;
     this.held[1] = right;
     this.applyArms();
+  }
+
+  /** Its arms hang past its head, for when it's the wrong way up, each this far off straight. Until it hides. */
+  dangle(left: number, right: number) {
+    this.form.dangle(left, right);
   }
 
   private applyArms() {

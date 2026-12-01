@@ -146,7 +146,8 @@ export class Officer {
   private nextRay = 0;
   private reach = REACH;
   private readonly was = new Vector3();
-  private shown = false;
+  /** True to begin with, so that the constructor's `show(false)` really hides them. */
+  private shown = true;
 
   constructor(private world: World) {
     const { scene } = world;

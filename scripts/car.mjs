@@ -21,7 +21,8 @@ const car = await game.run(() => {
 const facing = (x, z) => Math.atan2(car.x - x, car.z - z);
 const menu = () => page.evaluate(() => window.walkie.available().map((c) => c.label));
 
-const spots = [{ name: "gate", x: 0.5, z: -7.6 }, ...(car.window ? [{ name: "window", x: car.window.x, z: car.window.z + 0.6 }] : [])];
+// The fence right beside it, looking down into the cabin, where how full it looked inside shows most.
+const spots = [{ name: "gate", x: 0.5, z: -7.6 }, { name: "fence", x: 4.2, z: -8.2 }, ...(car.window ? [{ name: "window", x: car.window.x, z: car.window.z + 0.6 }] : [])];
 for (const spot of spots) {
   const yaw = facing(spot.x, spot.z);
   await game.place({ x: spot.x, z: spot.z, yaw, pitch: 0.06 });

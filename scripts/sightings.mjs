@@ -33,7 +33,7 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const valued = new Set(["stage", "look", "secs", "case", "query", "out", "repeat", "port", "fps", "set", "seed"]);
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && valued.has(args[i - 1].slice(2))));
 
-export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught"];
+export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught"];
 
 const out = arg("out", "out/sightings");
 const secs = Number(arg("secs", 4));
@@ -202,6 +202,7 @@ async function stage({ name, stage, lit, torch, seed }) {
     cross: { plan: () => { const p = g.planCrossing(); return p && player.canSee(p.middle) && p; }, show: () => g.cross() },
     dash: { plan: () => { const p = g.planDash(); return p && player.canSee(p.middle) && p; }, show: () => g.dash() },
     lintel: { plan: () => { const p = g.planLintel(); return p && (!variant || (variant === "side") === (p.way === "side")) && p; }, show: () => g.lintel() },
+    hang: { plan: () => { const p = g.planHang(); return p && (!variant || (variant === "drop") === g.hangFaced(p)) && p; }, show: () => g.hang() },
     pane: { plan: () => g.planPane(), show: () => g.pane() },
     lurk: { plan: () => g.planLurk(), show: () => g.lurk() },
     // Only where it can be seen from: the planner also takes it out of sight, for them to come on.

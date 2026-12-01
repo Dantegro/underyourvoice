@@ -67,6 +67,11 @@ const ANY_TIME = new Set<ActionName>(["call", "sign off", "thread", "answer", "a
  */
 const WORN = 0.75;
 const WORN_FAVOURED = 0.2;
+/**
+ * The way it showed itself last, for the next time (2026-12-01): accounts repeat over nights, not minutes, and the same trick
+ * twice running reads as a loop. Its favourites still come back, just with something else between.
+ */
+const JUST_SHOWN = 0.35;
 export const SHOWN_EVER = "shown";
 
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
@@ -102,6 +107,8 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
  */
 export class Rhythm {
   private phase: Phase = "lull";
+  /** The way it last showed itself. */
+  private lastShown: ActionName | null = null;
   /** Lulls that have come to an end this visit, so that the hold can wait for something to build before it goes further. */
   lullsEnded = 0;
   private until: number | null = null;
@@ -333,6 +340,7 @@ export class Rhythm {
   /** What it's done, so that the next is something else. */
   did({ name, visible }: Action) {
     this.times.set(name, (this.times.get(name) ?? 0) + 1);
+    if (visible) this.lastShown = name;
     if (!visible || this.everShown.has(name)) return;
     this.everShown.add(name);
     remember(SHOWN_EVER, [...this.everShown]);
@@ -352,7 +360,7 @@ export class Rhythm {
     // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.
     if (name === "search") return 0;
     if (visible) {
-      const fresh = 1 / (1 + (this.ghost.favours(name) ? WORN_FAVOURED : WORN) * times);
+      const fresh = (name === this.lastShown ? JUST_SHOWN : 1) / (1 + (this.ghost.favours(name) ? WORN_FAVOURED : WORN) * times);
       // From the yard it's somebody in the house they haven't been in yet.
       if (isOutside) return fresh;
       // Nothing, until they've had enough to wonder about.

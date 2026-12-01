@@ -20,8 +20,8 @@ import { Made, type Making } from "./made";
 /** Times a second the house is sent, and where each officer is. */
 const SENDS = 15;
 /** What the figure is told, which a guest's figure is told the same (its walk and how it comes apart when looked at are worked out where it's seen). */
-const FIGURE_CALLS = ["show", "hide", "fade", "reach", "face", "pose"] as const;
-const FIGURE_SETTERS = ["redEyes", "eyesOpen", "lit", "stature", "girth"] as const;
+const FIGURE_CALLS = ["show", "hide", "fade", "reach", "dangle", "face", "pose"] as const;
+const FIGURE_SETTERS = ["bulk", "redEyes", "eyesOpen", "lit", "stature", "girth"] as const;
 /**
  * Sightings both officers see (notes/multiplayer.md, The first demo has three shared): crossing far down a hall, passing a
  * window, and standing at the far end until the lamp fails. Every other is put on for one, and the other sees nothing there,
@@ -217,7 +217,10 @@ export class Mirror {
       depth++;
       try {
         if (depth === 1 && this.isHost) this.tell(name, pack(args));
-        return call();
+        const result = call();
+        // What it rolled for itself as it showed, so the guest's is the same.
+        if (depth === 1 && this.isHost && name === "show") this.tell("bulk", pack([this.figure.bulk]));
+        return result;
       } finally {
         depth--;
       }

@@ -45,6 +45,14 @@ for (const haunting of hauntings) {
         else this.nextDecision = Math.max(now, this.nextDecision) + 2 + Math.random() * 3;
       };
     }
+    // What the hold was earned by, and how far it had got at each stage.
+    log.hold = {};
+    const addHold = world.hold.add.bind(world.hold);
+    world.hold.add = (what, amount = 1) => {
+      const was = world.hold.level;
+      addHold(what, amount);
+      log.hold[what] = (log.hold[what] ?? 0) + world.hold.level - was;
+    };
     const perform = g.perform.bind(g);
     g.perform = (action) => {
       log.acts.push({ t: world.clock.time, name: action.name, phase: g.rhythm.name, thread: g.threads.kind, stage: world.hold.stage });
@@ -124,7 +132,7 @@ for (const haunting of hauntings) {
     await page.evaluate(() => window.goRound(30));
     await page.waitForTimeout(50);
   }
-  const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace] }));
+  const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level }));
   const own = log.acts.filter((a) => a.name !== "thread");
   const rel = (t) => t - log.entered;
   const first = own[0] ? rel(own[0].t).toFixed(0) : "none";
@@ -136,6 +144,7 @@ for (const haunting of hauntings) {
   console.log(`  first act ${first}s in (${own[0]?.name ?? "-"}), stages at ${log.stages.map((s) => `${s.stage}:${rel(s.t).toFixed(0)}s`).join(" ") || "none"}`);
   const notesPerMinute = Array.from({ length: minutes }, (_, m) => log.notes.filter((t) => rel(t) >= m * 60 && rel(t) < (m + 1) * 60).length);
   const noteGaps = log.notes.slice(1).map((t, i) => t - log.notes[i]);
+  console.log(`  hold ${(log.holdLevel ?? 0).toFixed(2)} from ${Object.entries(log.hold ?? {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ")}`);
   console.log(`  acts a minute  ${perMinute.join(" ")}`);
   console.log(`  notes a minute ${notesPerMinute.join(" ")}   (${log.notes.length}; first ${log.notes[0] ? rel(log.notes[0]).toFixed(0) : "-"}s; gaps <8s ${noteGaps.filter((g) => g < 8).length}, 8-30 ${noteGaps.filter((g) => g >= 8 && g < 30).length}, 30+ ${noteGaps.filter((g) => g >= 30).length})`);
   console.log(`  gaps           ${JSON.stringify(bins)}`);
