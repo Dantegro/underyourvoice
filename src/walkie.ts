@@ -839,7 +839,8 @@ export class Walkie {
 
   /** R would do something. */
   get canSwitchPower() {
-    return !this.signedOff && !this.tape && !this.isTeaching && !this.keys;
+    // A guest's radio is the host's channel, played: nothing on it is theirs to switch yet.
+    return !this.signedOff && !this.tape && !this.isTeaching && !this.keys && together.role !== "guest";
   }
 
   private toggle() {

@@ -77,10 +77,13 @@ for (let i = 0; i < 50; i++) {
   await new Promise((done) => setTimeout(done, 200));
 }
 
-// Without a window: on this machine, behind a local DNS proxy, Playwright's windowed Chromium can't look the relay's name up,
-// where Node, the same Chromium without a window, and a player's own browser all can. The picture may then be drawn by the
-// processor, which is slow to load and enough for this: `together.mjs` is where the picture is looked at.
-const browser = await chromium.launch({ headless: !args.includes("--window"), args: ["--mute-audio", "--force_high_performance_gpu"] });
+// Without a window: on this machine Portmaster won't let Playwright's windowed Chromium look the relay's name up (not even
+// through a proxy), where Node, the same Chromium without a window, and a player's own browser all can. Without a window it
+// draws on the processor unless told to use the graphics card, which these flags do (the RTX 4060, by Direct3D 11).
+const browser = await chromium.launch({
+  headless: !args.includes("--window"),
+  args: ["--mute-audio", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--force_high_performance_gpu"],
+});
 async function officer(name) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 640 } });
   const page = await context.newPage();

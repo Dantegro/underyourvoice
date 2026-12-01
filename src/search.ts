@@ -3,7 +3,7 @@ import { Vector3 } from "./babylon";
 import { ALL, CROOKED, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
-import type { Hiding, HideSpot } from "./hide";
+import type { Hidden, HideSpot } from "./hide";
 import type { Room } from "./house";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
@@ -525,7 +525,7 @@ export class Search {
   }
 
   /** Hidden, it's mostly their breath. */
-  private hiddenExposure({ spot, breath }: Hiding) {
+  private hiddenExposure({ spot, breath }: Hidden) {
     const { ghost, world, checking } = this;
     const { player, heart } = world;
     const distance = ghost.playerDistance;

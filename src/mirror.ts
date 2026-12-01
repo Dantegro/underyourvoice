@@ -8,6 +8,7 @@ import type { Player } from "./player";
 import type { Pursuit } from "./pursuit";
 import { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import { together, type Message } from "./together";
+import { CALL_SIGN } from "./walkie";
 import { flashesFor } from "./weather";
 import { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
@@ -103,6 +104,8 @@ export class Mirror {
   private calls: { m: string; a: unknown }[] = [];
   /** A guest's game: whether what the figure is doing is for them to see. Until it's said, it isn't. */
   private figureForMe = false;
+  /** A guest's clock, put to the host's night on the first word from it. */
+  private clockSet = false;
   private hasStartled = false;
   /** Who the ghost is after, in the host's game: whatever it shows of itself is for them. */
   pursuit: Pursuit | null = null;
@@ -286,7 +289,7 @@ export class Mirror {
 
   private ownPose(): Pose {
     const { player } = this;
-    const { camera } = player;
+    const { camera, hiding } = player;
     const p = camera.globalPosition;
     return {
       p: [round(p.x), round(p.y), round(p.z)],
@@ -296,7 +299,8 @@ export class Mirror {
       light: player.flashlightOn ? round(player.flicker.level) : 0,
       run: player.sprinting,
       radio: this.world.walkie.isInHand,
-      gone: player.hiding !== null || player.isOut,
+      gone: player.isOut,
+      h: hiding ? [this.world.hides.indexOf(hiding.spot), hiding.isIn ? 1 : 0, round(hiding.breath), hiding.isHolding ? 1 : 0, hiding.breaths, hiding.breathedIn ? 1 : 0, round(hiding.age), round(hiding.strain)] : undefined,
     };
   }
 
@@ -332,7 +336,7 @@ export class Mirror {
     const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, this.figureFor()].map(round);
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${comms.innerHTML}` : "";
-    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose };
+    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt() };
     if (words !== this.comms || this.fresh) {
       this.comms = words;
       message.c = words;
@@ -471,6 +475,13 @@ export class Mirror {
     if (typeof m.c === "string") this.showWords(m.c);
     this.made.in(m.mk as [number, Making][] | undefined, m.ms as Record<string, number[]> | undefined);
     this.officerOf(0)!.pose = m.p as Pose;
+    // One night: a guest whose page loaded again mid-visit starts their clock where the host's is (2026-12-01: 11 minutes behind).
+    // Once, and without the host's own lost time, which is only theirs.
+    if (!this.clockSet && typeof m.tn === "number") {
+      this.clockSet = true;
+      const behind = m.tn - world.clock.nightAt();
+      if (behind > 0) world.clock.skip(behind);
+    }
   }
 
   /** A guest's game, each frame: the figure toward where the host's is (see `Door.lead`). */
@@ -489,6 +500,8 @@ export class Mirror {
     const { world } = this;
     if (typeof m.heart === "number") world.heart.frighten(m.heart);
     if (m.lost === true) world.lost.begin();
+    // Found where they're hidden.
+    if (m.out === true) world.player.hiding?.leave();
     if (typeof m.sound === "string") world.audio.replay(m.sound, unpack(m.a) as unknown[]);
     if (typeof m.flicker === "string") {
       const [a, b] = (m.a as number[]) ?? [];
@@ -524,15 +537,28 @@ export class Mirror {
   }
 }
 
+/**
+ * It's the host's radio the guest hears: "You" there is the other officer, and the key to answer it is the host's to press
+ * (2026-12-01: a guest was shown "You: No. That one's wrong" and "[T to answer]" for lines that weren't theirs).
+ */
+function asHeard(text: string) {
+  return text
+    .replace(/^You:$/, `${CALL_SIGN}:`)
+    .replace(/^Your voice/, `${CALL_SIGN}'s voice`)
+    .replace(/\s*\[[^\]]*\]/g, "");
+}
+
 /** Words and the few tags they come in, with no other attributes than a class: what's sent is never run. */
 const ALLOWED = new Set(["SPAN", "B", "I", "EM", "STRONG", "SMALL", "BR", "P", "DIV"]);
 function clean(from: Element): Node[] {
   const out: Node[] = [];
   for (const child of from.childNodes) {
-    if (child.nodeType === 3) out.push(document.createTextNode(child.textContent ?? ""));
+    if (child.nodeType === 3) out.push(document.createTextNode(asHeard(child.textContent ?? "")));
     else if (child instanceof Element && ALLOWED.has(child.tagName)) {
       const copy = document.createElement(child.tagName);
       if (child.className) copy.className = child.className;
+      // What's still to be said takes its room on the line, unseen, as in the host's.
+      if (child instanceof HTMLElement && child.style.visibility === "hidden") copy.style.visibility = "hidden";
       copy.append(...clean(child));
       out.push(copy);
     }

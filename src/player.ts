@@ -4,7 +4,7 @@ import { firstMet, met } from "./acoustics";
 import { Flicker } from "./clock";
 import { Door } from "./door";
 import { drawTexture } from "./drawn";
-import { HideSpot, Hiding } from "./hide";
+import { HideSpot, Hiding, type Hidden } from "./hide";
 import { BARRIER } from "./house";
 import { FrontDoor, Item, LightSwitch } from "./props";
 import { drawBeam } from "./textures";
@@ -143,7 +143,7 @@ export class Player {
   /** Unconscious. */
   isOut = false;
   /** Where they're hidden, if they are. */
-  hiding: Hiding | null = null;
+  hiding: Hidden | null = null;
   private held: Item | null = null;
   /** What they're holding is what using anything would be about: there's nothing else there, or only something to pick up. */
   private putsDown = false;

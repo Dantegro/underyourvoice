@@ -46,7 +46,7 @@ const PLACES: Place[] = [
 /** Seconds to get in or out. */
 const GETS_IN = 0.6;
 /** Seconds in it for it to count as having hidden there. */
-const COUNTS_AFTER = 4;
+export const COUNTS_AFTER = 4;
 
 /** Seconds they can hold their breath, calm and in a full fright, and to get it back. */
 const AIR = [15, 6];
@@ -77,6 +77,8 @@ export class HideSpot implements Interactable {
   known = 0;
   /** There's something in it already. Set by the ghost, which then does what it does. */
   isTaken = () => false;
+  /** Another officer is in it, in their game (`pursuit.ts`). */
+  isTakenElsewhere = () => false;
 
   constructor(
     private world: World,
@@ -96,7 +98,7 @@ export class HideSpot implements Interactable {
   }
 
   interact() {
-    if (!this.isTaken()) this.world.player.hide(this);
+    if (!this.isTaken() && !this.isTakenElsewhere()) this.world.player.hide(this);
   }
 }
 
@@ -123,9 +125,30 @@ export function buildHides(world: World) {
   }
 }
 
+/** Somebody in one of them, as the ghost and the rest of the house go by: the player's own, or a guest's as their game tells it. */
+export interface Hidden {
+  readonly spot: HideSpot;
+  readonly age: number;
+  readonly isIn: boolean;
+  readonly isHolding: boolean;
+  readonly breath: number;
+  readonly strain: number;
+  readonly breathedAt: number;
+  readonly breathedIn: boolean;
+  readonly breaths: number;
+  readonly prompt: string;
+  leave(): void;
+  letGo(quietly?: boolean): void;
+  holdBreath(): void;
+  stop(): void;
+  update(dt: number): boolean;
+}
+
 /** The player, in one of them. Silent and still, until they can't be. */
-export class Hiding {
+export class Hiding implements Hidden {
   age = 0;
+  /** Breaths taken in it so far, so that a game told of them can tell a new one. */
+  breaths = 0;
   /** 0..1, what's left of the breath they're holding. */
   air = 1;
   isHolding = false;
@@ -274,6 +297,7 @@ export class Hiding {
     audio.ownBreath(this.breath, this.inward);
     this.breathedAt = this.world.clock.time;
     this.breathedIn = this.inward;
+    this.breaths++;
     this.inward = !this.inward;
     this.nextBreath = (this.winded > 0 ? 0.7 : lerp(BREATH, fear) / 2) * (0.9 + 0.2 * Math.random());
   }

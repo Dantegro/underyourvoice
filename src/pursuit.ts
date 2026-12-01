@@ -1,5 +1,6 @@
 import { Mesh, Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
+import { COUNTS_AFTER, type Hidden, type HideSpot } from "./hide";
 import { Heart } from "./heart";
 import type { Mirror } from "./mirror";
 import type { Ending, Event } from "./notebook";
@@ -42,6 +43,8 @@ export class Pursuit {
   private until = 0;
   /** When something was last put on for each, by seat. */
   private readonly lastShown = new Map<number, number>();
+  /** Guests it has put out of where they hid, and how long they'd been in, until their game says they're out. */
+  private readonly putOut = new Map<number, { spot: HideSpot; age: number }>();
   /** Each guest's own last noise, which covers what else they'd hear as the host's does for them. */
   private readonly noises = new Map<number, { loudness: number; time: number }>();
   /** Notes for a guest, written once what they're about is over, as the host's notebook does. */
@@ -78,6 +81,8 @@ export class Pursuit {
     }
     const add = world.notebook.addOnceOver.bind(world.notebook);
     world.notebook.addOnceOver = (event, ending) => (this.running === 0 ? add(event, ending) : void this.notes.push({ seat: this.running, event, ending }));
+    // A guest hidden in it in their game: the host can't get in with them.
+    for (const spot of world.hides) spot.isTakenElsewhere = () => [...this.standIns.values()].some((s) => s.player.hiding?.spot === spot);
   }
 
   /** The host's game's stand-in for a guest, the one their noises are put down to. */
@@ -94,6 +99,7 @@ export class Pursuit {
       const pose = this.mirror.poseOf(seat);
       if (!pose) continue;
       player.follow(new Vector3(...pose.p), pose.yaw, pose.pitch, pose.down, pose.down > 0.3, pose.run, pose.light > 0);
+      this.followHiding(seat, player, pose.h);
       if (world.isIndoors(player.position)) inside++;
       // Kept up whether or not it's after them. Its beats aren't sent: their own heart beats in their game, from the fright sent.
       const host = world.player;
@@ -108,8 +114,9 @@ export class Pursuit {
     }
     world.company = Math.max(1, inside);
     this.sendNotes();
-    // Not in the middle of something: a sighting is for whoever it was put on for, to its end.
-    if (this.ghost.sighting !== null || this.world.clock.time < this.until) return;
+    // Not in the middle of something: a sighting, a search, a lure or its hand is for whoever it began for, to its end.
+    const { ghost } = this;
+    if (ghost.sighting !== null || ghost.search || ghost.lure || ghost.hand || this.world.clock.time < this.until) return;
     this.choose();
   }
 
@@ -132,7 +139,7 @@ export class Pursuit {
     void this.sightingFor;
     const standIn = this.seat === 0 ? undefined : this.standIns.get(this.seat);
     const pose = this.mirror.poseOf(this.seat);
-    // Hidden or out of the house, they're out of its reach: it turns to someone else.
+    // Come round elsewhere, or out of the house, they're out of its reach: it turns to someone else. Hidden, they aren't.
     if (!standIn || !pose || pose.gone) {
       if (this.seat !== 0) this.until = 0;
       this.seat = 0;
@@ -145,7 +152,7 @@ export class Pursuit {
    * Runs something as if this officer were the player. What it puts off for later (`clock.after`) is run as them too when it
    * comes, whoever the ghost is after by then: a sighting that ends in a few seconds ends for the one who saw it start.
    */
-  private as(seat: number, run: () => void) {
+  private as<T>(seat: number, run: () => T): T {
     const standIn = this.standIns.get(seat);
     // No pose check: something put off for later stays theirs even if they've left since (`asTarget` checks for itself).
     if (!standIn || this.running !== 0) return run();
@@ -162,7 +169,7 @@ export class Pursuit {
     clock.after = (seconds, later) => after.call(clock, seconds, () => this.as(seat, later));
     this.running = seat;
     try {
-      run();
+      return run();
     } finally {
       if (this.ghost.sighting !== this.lastSighting) {
         this.lastSighting = this.ghost.sighting;
@@ -181,6 +188,40 @@ export class Pursuit {
     }
   }
 
+  /**
+   * Hidden in their game, they're hidden here: the ghost listens for them, looks in, and learns the place as it does the host's.
+   * Gone in where it's waiting, it's there for them, and they're put out of it in their game.
+   */
+  private followHiding(seat: number, player: Player, h: number[] | undefined) {
+    const spot = h ? this.world.hides[h[0]] : undefined;
+    // Put out, they're out here at once, though their game takes a moment to say so: until it does (or they're in again), what it sends is old.
+    const out = this.putOut.get(seat);
+    if (out && (!h || out.spot !== spot || h[6] < out.age)) this.putOut.delete(seat);
+    else if (out) return;
+    const was = player.hiding instanceof HiddenElsewhere ? player.hiding : null;
+    if (was && was.spot !== spot) this.leftHiding(seat, player, was);
+    if (!h || !spot) return;
+    if (!player.hiding) {
+      const hidden: HiddenElsewhere = new HiddenElsewhere(spot, () => {
+        together.send({ t: "me", to: seat, out: true });
+        this.putOut.set(seat, { spot, age: hidden.age });
+        if (player.hiding === hidden) this.leftHiding(seat, player, hidden);
+      });
+      player.hiding = hidden;
+      // Somebody's in it already: the ghost, the child, or another officer.
+      const host = this.world.player.hiding?.spot === spot;
+      const guest = [...this.standIns].some(([other, s]) => other !== seat && s.player.hiding?.spot === spot);
+      if (host || guest || this.as(seat, () => spot.isTaken())) return hidden.leave();
+    }
+    (player.hiding as HiddenElsewhere).follow(h, this.world.clock.time);
+  }
+
+  /** Out of it, as the host's own `Hiding.count` has it: it knows they hide there only if they stayed a while. */
+  private leftHiding(seat: number, player: Player, was: HiddenElsewhere) {
+    player.hiding = null;
+    if (was.age >= COUNTS_AFTER) this.as(seat, () => this.world.habits.hid(was.spot, was.age));
+  }
+
   /** A guest's game says they made a noise: kept as their own, as loud as it was where they are. */
   heard(seat: number, loudness: number) {
     const last = this.noises.get(seat);
@@ -192,7 +233,8 @@ export class Pursuit {
     const { world } = this;
     const officers: { seat: number; at: Vector3; room: unknown; quiet: boolean }[] = [];
     const host = world.player;
-    if (host.enteredAt !== null && !host.hiding && !host.isOut) officers.push({ seat: 0, at: host.position, room: host.room, quiet: !host.sprinting });
+    // Hidden counts: hiding is how they get through it, not a way out of being chosen (2026-12-01).
+    if (host.enteredAt !== null && !host.isOut) officers.push({ seat: 0, at: host.position, room: host.room, quiet: !host.sprinting });
     for (const [seat, { player }] of this.standIns) {
       const pose = this.mirror.poseOf(seat);
       if (pose && !pose.gone && player.enteredAt !== null) officers.push({ seat, at: player.position, room: player.room, quiet: !pose.run });
@@ -228,5 +270,45 @@ export class Pursuit {
       // Infinity doesn't survive being sent: it's what's always written.
       together.send({ t: "me", to: note.seat, note: { ...note.event, weight: Number.isFinite(note.event.weight) ? note.event.weight : -1 } });
     }
+  }
+}
+
+/** A guest hidden in their game, as the host's has it: what the ghost goes by, from what their game sends. */
+class HiddenElsewhere implements Hidden {
+  age = 0;
+  isIn = false;
+  isHolding = false;
+  breath = 0;
+  strain = 0;
+  breathedAt = 0;
+  breathedIn = false;
+  breaths = -1;
+  readonly prompt = "";
+  private isOut = false;
+
+  constructor(
+    readonly spot: HideSpot,
+    private readonly putOut: () => void,
+  ) {}
+
+  follow([, isIn, breath, isHolding, breaths, breathedIn, age, strain]: number[], now: number) {
+    Object.assign(this, { isIn: isIn === 1, breath, isHolding: isHolding === 1, age, strain });
+    // A breath is when the host's game hears of it, which is near enough for something listening at the door.
+    if (breaths !== this.breaths && this.breaths >= 0) [this.breathedAt, this.breathedIn] = [now, breathedIn === 1];
+    this.breaths = breaths;
+  }
+
+  /** Found, they come out in their game, and its next word on them says so. */
+  leave() {
+    if (this.isOut) return;
+    this.isOut = true;
+    this.putOut();
+  }
+
+  letGo() {}
+  holdBreath() {}
+  stop() {}
+  update() {
+    return true;
   }
 }

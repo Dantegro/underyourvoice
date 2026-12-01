@@ -16,8 +16,13 @@ export interface Pose {
   run: boolean;
   /** On the radio, with it up at their face. */
   radio: boolean;
-  /** In a place to hide, or out of the house for good: nothing of them shows. */
+  /** Lost time, or out of the house for good: nothing of them shows, and the ghost lets them be. */
   gone: boolean;
+  /**
+   * Hidden: which of `world.hides`, whether they're in yet, how loud they're breathing, holding it, breaths so far, the last one
+   * in, seconds there, strain. Nothing of them shows, and the ghost goes by this as by a player's own hiding (`pursuit.ts`).
+   */
+  h?: number[];
 }
 
 /** Eye height standing, as the player's collision box makes it. */
@@ -277,8 +282,8 @@ export class Officer {
 
   update(dt: number) {
     const pose = this.target;
-    this.show(pose !== null && !pose.gone);
-    if (!pose || pose.gone) return;
+    this.show(pose !== null && !pose.gone && !pose.h);
+    if (!pose || pose.gone || pose.h) return;
     const k = 1 - Math.exp(-dt * FOLLOWS);
     this.was.copyFrom(this.eyes);
     this.eyes.x += (pose.p[0] - this.eyes.x) * k;

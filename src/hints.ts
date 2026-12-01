@@ -1,5 +1,6 @@
 import { controls, type Control } from "./controls";
 import { recall, remember } from "./storage";
+import { together } from "./together";
 import type { World } from "./world";
 
 /** Which hints came up, or were found out, in how many visits. Before 2026-11-29 it was a list of those told once ever. */
@@ -38,6 +39,9 @@ const HINTS: Hint[] = [
   { control: "radio", id: "steady", text: "Shaking? Dispatch can stay on the line and talk you down", again: "Frightened? Ask dispatch to stay on the line", when: ({ heart, player, walkie }) => heart.isScared && player.enteredAt !== null && !walkie.isInHand && !player.hiding && walkie.canKeepCompany },
   { control: "breath", id: "same place", text: "It learns where you hide", again: "The same place again. It remembers", when: ({ player }) => player.hiding !== null && player.hiding.spot.known >= 2 && player.hiding.age > 4 },
 ];
+
+/** Keys that do nothing in a guest's game yet: the radio is the host's channel, and calling out is done in the host's house. */
+const NOT_A_GUESTS: Control[] = ["radio", "power", "speak"];
 
 /** A player's first visits: what there is to press, when it first matters, and once more on another night. */
 export class Hints {
@@ -124,7 +128,8 @@ export class Hints {
       if (isUseful || isBusy) return;
     }
     if (clock.time < this.next || isBusy) return;
-    const hint = HINTS.find((h) => h !== this.current && !this.isKnown(h.id ?? h.control) && h.when(this.world));
+    const isGuest = together.role === "guest";
+    const hint = HINTS.find((h) => h !== this.current && !(isGuest && NOT_A_GUESTS.includes(h.control)) && !this.isKnown(h.id ?? h.control) && h.when(this.world));
     if (!hint) return;
     const id = hint.id ?? hint.control;
     this.text = (this.before[id] ?? 0) > 0 ? hint.again : hint.text;

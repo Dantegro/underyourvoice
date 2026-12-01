@@ -395,6 +395,46 @@ try {
   const under = await guest.page.evaluate(() => window.wentUnder);
   check(!!under?.woke && under.woke !== under.was && !hostWentUnder, `found while it's after the guest, they lose time and the host doesn't (${under ? `${under.was} to ${under.woke ?? "never woke"}` : "never went under"})`);
 
+  // Hidden, a guest is still the one it's after, and it goes by their breath (2026-12-01: hiding was a way out of being chosen).
+  const coats = await host.page.evaluate(() => window.world.hides.findIndex((s) => s.kind === "coats"));
+  await guest.page.waitForFunction(() => !window.world.player.isOut && !window.world.lost.isOn, null, { timeout: 30000 });
+  // Where it's waiting, they're found going in, and put out of it in their game.
+  await host.page.evaluate((i) => window.ghost.lieInWait(window.world.hides[i]), coats);
+  await guest.page.evaluate((i) => window.world.player.hide(window.world.hides[i]), coats);
+  await guest.page.waitForTimeout(3000);
+  const putOut = await guest.page.evaluate(() => window.world.player.hiding === null);
+  check(putOut, "a guest who hides where it's waiting is found there, and put out of it");
+  await host.page.evaluate(() => window.ghost.halt());
+  await guest.page.evaluate((i) => window.world.player.hide(window.world.hides[i]), coats);
+  await guest.page.waitForTimeout(6000);
+  const hidden = await host.page.evaluate((i) => {
+    window.pursuit.seat = 1;
+    window.pursuit.until = Infinity;
+    window.pursuit.asTarget(() => {}, 0);
+    const hiding = window.pursuit.standInFor(1).hiding;
+    return { seat: window.pursuit.seat, spot: hiding && window.world.hides.indexOf(hiding.spot) === i, isIn: hiding?.isIn, breathed: hiding?.breathedAt > 0, shown: window.mirror.officers.find((o) => o.pose)?.root?.isEnabled() };
+  }, coats);
+  check(hidden.seat === 1 && hidden.spot && hidden.isIn && hidden.breathed && !hidden.shown, `a hidden guest is still the one it's after, hidden where they are, breathing, and not to be seen (${JSON.stringify(hidden)})`);
+  await guest.page.evaluate(() => window.world.player.hiding?.leave());
+
+  // The host's radio as the guest hears it: not their lines, and not their key to answer (2026-12-01).
+  await host.page.evaluate(() => {
+    const comms = document.getElementById("comms");
+    comms.hidden = false;
+    comms.innerHTML = '<b>Your voice, on the tape:</b> "Here." <span style="visibility: hidden">Not yet.</span>  [T to answer]';
+  });
+  await guest.page.waitForTimeout(800);
+  const radio = await guest.page.evaluate(() => ({ text: document.getElementById("comms").textContent, unseen: document.querySelector("#comms span")?.style.visibility }));
+  check(/^Unit 12's voice, on the tape:/.test(radio.text) && !/\[/.test(radio.text) && radio.unseen === "hidden", `the host's radio is the host's on the guest's screen (${JSON.stringify(radio)})`);
+
+  // One night: the guest's clock is the host's, even when theirs started late. The host's lost time is only theirs.
+  const minutes = () => Promise.all([host, guest].map(({ page }) => page.evaluate(() => window.world.clock.minutesAt())));
+  const before = await minutes();
+  await host.page.evaluate(() => window.world.clock.skip(30));
+  await guest.page.waitForTimeout(800);
+  const after = await minutes();
+  check(Math.abs(before[0] - before[1]) <= 1 && after[1] - before[1] <= 1, `the guest's clock keeps the host's night, not the host's lost time (${before.join(" / ")}, then ${after.join(" / ")})`);
+
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));
   for (const { name, errors } of [host, guest]) check(errors.length === 0, `no errors in the ${name}'s window${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);

@@ -689,8 +689,9 @@ function partnerGone(text: string) {
   notebook.flush();
   document.exitPointerLock();
   setPlaying(false);
-  // Nothing to go on with: only leaving is left.
-  (document.getElementById("go") as HTMLButtonElement).disabled = true;
+  // Nothing to go on with: only leaving is left. Not offered at all, since a disabled one looks like the rest.
+  const go = document.getElementById("go") as HTMLButtonElement;
+  go.disabled = go.hidden = true;
   menu.say(text);
 }
 
@@ -772,8 +773,11 @@ function partnerGone(text: string) {
     if (menu.isTitle) say("The other officer has gone.");
   });
   const join = () => {
-    const asked = code.value.trim().toUpperCase();
-    if (asked.length < 5) return say("The code is five letters and numbers.");
+    // As pasted from a message: spaces, a full stop, lower case (a leading space once cut the code short, 2026-12-01).
+    // Or the whole message it came in: the five on their own in it ("Code: AB12C").
+    const words = code.value.match(/[a-z0-9]+/gi) ?? [];
+    const asked = ([...words].reverse().find((w) => w.length === 5) ?? words.join("")).toUpperCase();
+    if (asked.length !== 5) return say("The code is five letters and numbers.");
     hostButton.disabled = joinButton.disabled = true;
     say("Finding the house...");
     together.join(asked).then(

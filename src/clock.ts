@@ -19,9 +19,19 @@ export class Clock {
 
   /** What a clock would say, then or now. */
   timeOfNight(time = this.time) {
-    const skipped = this.skips.reduce((sum, s) => (s.at <= time ? sum + s.minutes : sum), 0);
-    const minutes = this.began + Math.floor(time / MINUTE) + skipped;
+    const minutes = this.minutesAt(time);
     return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  }
+
+  /** Minutes past midnight, then or now. */
+  minutesAt(time = this.time) {
+    const skipped = this.skips.reduce((sum, s) => (s.at <= time ? sum + s.minutes : sum), 0);
+    return this.began + Math.floor(time / MINUTE) + skipped;
+  }
+
+  /** Minutes past midnight as the night's gone, leaving out what this player lost. */
+  nightAt(time = this.time) {
+    return this.began + Math.floor(time / MINUTE);
   }
 
   /** How long this many seconds is on the clocks, in minutes. */
