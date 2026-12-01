@@ -78,6 +78,8 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   ownIn: { make: () => breathe(true, 0.8 + 0.2 * Math.random(), 1.02), volume: 0.16, rate: SPOKEN_RATE },
   ownOut: { make: () => breathe(false, 1 + 0.25 * Math.random()), volume: 0.16, rate: SPOKEN_RATE },
   gasp: { make: () => breathe(true, 0.42, 1.05, 0.15), volume: 0.4, rate: SPOKEN_RATE },
+  // The throat pushing against a held breath: short, low and closed.
+  strain: { make: () => breathe(false, 0.17, 0.72, 0.7), volume: 0.2, rate: SPOKEN_RATE },
   sniff: { make: sniffle, volume: 0.9, rate: SPOKEN_RATE },
   sob: { make: sob, volume: 0.85, rate: SPOKEN_RATE },
 };

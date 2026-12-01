@@ -373,6 +373,9 @@ try {
     () =>
       new Promise((done) => {
         const host = window.world.player;
+        // Still after the guest: the 90 s it was put after them for may have run out, and it chose the host.
+        window.pursuit.seat = 1;
+        window.pursuit.until = Infinity;
         window.pursuit.asTarget(() => window.world.clock.after(0.3, () => done(window.world.player === host ? "host" : "guest")), 0);
       }),
   );
@@ -503,6 +506,69 @@ try {
   const called = await host.page.evaluate(() => ({ lure: !!window.ghost.lure, faked: !!window.channel.faked }));
   const heardFake = await heardOn(guest.page);
   check(faked.faked && faked.lure && deniable && /say that wasn't me/.test(denyMenu) && heardFake.includes("You:") && !called.lure && !called.faked, `the ghost calls the host in the guest's voice; the guest hears it as theirs and says it wasn't, and it's called off (${JSON.stringify({ faked, deniable, heardFake, called })})`);
+
+  // The ghost as the other officer in a doorway in the dark (`uniform.ts`), for one of them only, with the real one elsewhere.
+  // Somewhere it can be put on: every room, way of looking and place for the ghost, with the lamps and the host's light off.
+  const asOther = (seat) => host.page.evaluate(async (seat) => {
+    const { world, ghost, pursuit } = window;
+    // The crossing checked above is still said to be going on: what it shows is the ghost's own again.
+    delete ghost.sighting;
+    ghost.leaveOff();
+    for (const room of world.rooms) if (room.lit) world.switches.find((s) => s.room === room)?.interact();
+    if (world.player.flashlightOn) world.player.toggleFlashlight();
+    pursuit.seat = seat;
+    pursuit.until = Infinity;
+    const { camera } = world.player;
+    const middle = (r) => [(r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2];
+    for (const r of seat === 0 ? world.rooms : [null]) {
+      for (const yaw of seat === 0 ? [0, Math.PI / 2, Math.PI, -Math.PI / 2] : [0]) {
+        if (r) {
+          camera.position.set(middle(r)[0], 1.7, middle(r)[1]);
+          camera.rotation.set(0.05, yaw, 0);
+          // Where the player is and what they see are worked out from the camera as a frame is drawn: no frame comes in this loop.
+          camera.computeWorldMatrix(true);
+          camera.getViewMatrix(true);
+        }
+        for (const g of world.rooms) {
+          ghost.position.set(middle(g)[0], 0, middle(g)[1]);
+          let plan = null;
+          pursuit.asTarget(() => {
+            plan = ghost.planUniform();
+            if (plan) ghost.uniform();
+          }, 0);
+          if (plan) return { room: plan.room.name, sign: plan.sign };
+        }
+      }
+    }
+    return null;
+  }, seat);
+  // For the host: the guest out of the way, and the host's game shows it while the guest's doesn't.
+  let forHost = null;
+  for (const room of rooms.slice(0, 6)) {
+    await place(guest.page, room.x, room.z, 0);
+    await guest.page.waitForTimeout(700);
+    if ((forHost = await asOther(0))) break;
+  }
+  await host.page.waitForTimeout(600);
+  const shownToHost = await host.page.evaluate(() => ({ on: !!window.mirror.decoy.pose && window.mirror.decoy.meshes[0].isEnabled() && window.mirror.decoy.meshes[0].layerMask !== 0 }));
+  const shownToGuest = await guest.page.evaluate(() => (window.mirror.decoy.pose ? { seat: window.together.seat, forMe: window.mirror.figureForMe } : false));
+  check(forHost && forHost.sign === "14" && shownToHost.on && !shownToGuest, `the ghost stands in a doorway as the guest, for the host alone (${JSON.stringify({ forHost, shownToHost, shownToGuest })})`);
+  await host.page.evaluate(() => window.ghost.leaveOff());
+  // For the guest: the host out of the way, the guest looking each way in turn until there's a doorway for it.
+  let asHost = null;
+  for (const [i, yaw] of rooms.slice(0, 6).flatMap((r, i) => [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((y) => [i, y]))) {
+    const away = rooms.reduce((a, b) => (Math.hypot(b.x - rooms[i].x, b.z - rooms[i].z) > Math.hypot(a.x - rooms[i].x, a.z - rooms[i].z) ? b : a));
+    await place(host.page, away.x, away.z, 0);
+    await place(guest.page, rooms[i].x, rooms[i].z, yaw);
+    await guest.page.evaluate(() => window.world.player.flashlightOn && window.world.player.toggleFlashlight());
+    await guest.page.waitForTimeout(700);
+    if ((asHost = await asOther(1))) break;
+  }
+  await guest.page.waitForTimeout(400);
+  const seenByGuest = await guest.page.evaluate(() => !!window.mirror.decoy.pose && window.mirror.decoy.meshes[0].isEnabled());
+  const hiddenFromHost = await host.page.evaluate(() => ({ hidden: window.mirror.decoy.meshes[0].layerMask === 0 && window.mirror.decoy.quiet, sighting: window.ghost.sighting, for: window.pursuit.sightingFor, seat: window.pursuit.seat }));
+  check(asHost && asHost.sign === "12" && seenByGuest && hiddenFromHost.hidden, `and as the host, for the guest alone, in their game (${JSON.stringify({ asHost, seenByGuest, hiddenFromHost })})`);
+  await host.page.evaluate(() => window.ghost.leaveOff());
 
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));

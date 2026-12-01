@@ -1,4 +1,4 @@
-import { Quaternion, TransformNode, Vector3, type Mesh } from "./babylon";
+import { Matrix, Quaternion, TransformNode, Vector3, type Mesh } from "./babylon";
 import { CROWN, HEAD_HEIGHT, type Figure, type Tail } from "./figure";
 import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
@@ -111,11 +111,31 @@ const GONE_DARK = 0.5;
 const IN_LIGHT_CHANCE = 0.15;
 const IN_LIGHT_HASTE = 0.5;
 
+/**
+ * Brushed against, a coat swings on its hook, turns a little and its cloth settles: for each, how fast (radians a second), how
+ * little that dies down (0..1), and how hard a brush of 1 sets it going. Its hem swings a few centimetres, and it's still in a few
+ * seconds. Into the wall it goes no further than this.
+ */
+const SWAYS: [number, number, number][] = [
+  [3.1, 0.12, 0.12], // swing, side to side
+  [3.4, 0.16, 0.06], // swing, out from the wall
+  [2.2, 0.2, 0.22], // turn on the hook
+  [5, 0.18, 1.2], // the cloth settling, across and through
+];
+const NOT_INTO_WALL = 0.008;
+/** How much broader and thinner the cloth gets as it settles, for a settling of 1. */
+const RUMPLES = [0.1, -0.14];
+
 /** Something in the house shaped enough like a person, that can be taken away. */
 export class Thing {
   private meshes: Mesh[];
   private readonly node: TransformNode;
   private swollen = 0;
+  /** Where it hangs from, in its own frame, and how it hangs when nothing's moving it. */
+  private readonly hook: Vector3;
+  private readonly rest: Matrix;
+  /** For each of `SWAYS`, how far and how fast. */
+  private readonly sway = SWAYS.map(() => [0, 0]);
   /** Where it is on the floor, and the way it faces. */
   readonly at: Vector3;
   readonly facing: Vector3;
@@ -133,6 +153,61 @@ export class Thing {
     this.meshes = likeness.own.build([room]);
     for (const mesh of this.meshes) mesh.parent = node;
     world.house.meshes.push(...this.meshes);
+    this.hook = new Vector3(0, likeness.top, 0);
+    this.rest = likeness.at.clone();
+  }
+
+  get isSwaying() {
+    return this.sway.some(([at, speed]) => at !== 0 || speed !== 0);
+  }
+
+  /** Only a coat moves on its hook. Not while the ghost has its place, or is under it. */
+  get canSway() {
+    return this.likeness.kind === "coat" && this.swollen === 0 && this.meshes[0]?.isEnabled(false) !== false;
+  }
+
+  /** Brushed past, `by` 0..1, `side` the way it's pushed: it sways, and its cloth stirs. */
+  brush(by: number, side: number) {
+    if (!this.canSway) return;
+    const pushes = [side, -1, side * (Math.random() < 0.7 ? 1 : -1), 1];
+    SWAYS.forEach(([, , hard], i) => (this.sway[i][1] += pushes[i] * hard * by * (0.8 + 0.4 * Math.random())));
+  }
+
+  /** A damped swing for each, in steps short enough to stay steady on a slow frame, and only set while it moves. */
+  update(dt: number) {
+    if (!this.isSwaying) return;
+    if (!this.canSway) return this.still();
+    const steps = Math.ceil(dt / (1 / 60));
+    const h = dt / steps;
+    let moving = false;
+    SWAYS.forEach(([fast, damps], i) => {
+      const s = this.sway[i];
+      for (let k = 0; k < steps; k++) {
+        s[1] += (-fast * fast * s[0] - 2 * damps * fast * s[1]) * h;
+        s[0] += s[1] * h;
+        // Its hem goes toward the wall with a positive swing out from it, and meets it.
+        if (i === 1 && s[0] > NOT_INTO_WALL) [s[0], s[1]] = [NOT_INTO_WALL, Math.min(0, -0.3 * s[1])];
+      }
+      if (Math.abs(s[0]) < 2e-4 && Math.abs(s[1]) < 2e-3) s[0] = s[1] = 0;
+      else moving = true;
+    });
+    if (!moving) return this.still();
+    const [[roll], [pitch], [twist], [rumple]] = this.sway;
+    const { hook } = this;
+    const scale = Matrix.Scaling(1 + RUMPLES[0] * rumple, 1, 1 + RUMPLES[1] * rumple);
+    const pose = Matrix.Translation(-hook.x, -hook.y, -hook.z)
+      .multiply(scale)
+      .multiply(Matrix.RotationYawPitchRoll(twist, pitch, roll))
+      .multiply(Matrix.Translation(hook.x, hook.y, hook.z))
+      .multiply(this.rest);
+    pose.decompose(this.node.scaling, this.node.rotationQuaternion!, this.node.position);
+  }
+
+  /** Back as it hung, exactly, so it doesn't read as moved. */
+  private still() {
+    for (const s of this.sway) s[0] = s[1] = 0;
+    this.rest.decompose(undefined, this.node.rotationQuaternion!, this.node.position);
+    this.node.scaling.set(1 + this.swollen, 1 + 0.35 * this.swollen, 1 + this.swollen);
   }
 
   get pose() {
@@ -160,6 +235,7 @@ export class Thing {
   swell(by: number) {
     if (by === this.swollen) return;
     this.swollen = by;
+    if (this.isSwaying) this.still();
     this.node.scaling.set(1 + by, 1 + 0.35 * by, 1 + by);
   }
 
@@ -190,6 +266,11 @@ export class Guises {
 
   constructor(private world: World) {
     this.things = [...world.house.kits].flatMap(([room, kit]) => kit.likenesses.map((l) => new Thing(world, room, l)));
+  }
+
+  /** What's been brushed against, settling. */
+  update(dt: number) {
+    for (const thing of this.things) thing.update(dt);
   }
 
   /**

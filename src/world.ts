@@ -141,6 +141,8 @@ export class World {
    * that two don't bring it on twice as fast as one (2026-12-01: the last stage came in five minutes).
    */
   company = 1;
+  /** The officers in the house besides whoever's the player just now, and their numbers on the radio (`pursuit.ts`). */
+  others: () => { player: Player; sign: string }[] = () => [];
   /** The player opened a door that was shut. */
   readonly onOpened = new Observable<Door>();
   /** Somebody tried a door that's held shut against them. */

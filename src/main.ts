@@ -469,6 +469,8 @@ function simulate(dt: number) {
   for (const lamp of world.switches) lamp.update(dt);
   weather.update(dt);
   movers.update(dt);
+  // A guest is sent where the coats are, like anything else that moves.
+  world.guises.update(dt);
   // Together, the ghost is after one officer at a time, and for it they're the player.
   if (mirror.isHost) {
     pursuit.update(dt);
@@ -923,9 +925,12 @@ document.addEventListener("visibilitychange", () => {
 const mirror = new Mirror(world, ghost, figure, player, MOST_PLAYERS - 1);
 const pursuit = new Pursuit(world, ghost, mirror, MOST_PLAYERS - 1);
 mirror.pursuit = pursuit;
+// How lit the other officers are, for how far they're lost in the dark: the lamps next door count too.
+for (const officer of [...mirror.officers, mirror.decoy]) officer.patches = (room) => ghost.cast.patches(room);
+ghost.decoy = mirror.decoy;
 mirror.radio = guestRadio;
 const channel = new Channel(world, ghost, walkie, mirror, pursuit, player);
-const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...mirror.officers.flatMap((o) => o.meshes)];
+const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...[...mirror.officers, mirror.decoy].flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);

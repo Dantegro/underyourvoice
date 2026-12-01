@@ -21,6 +21,12 @@ const RIPPLES = 0.055;
 const BRUSHED = 0.05;
 const BRUSH_SETTLES = 0.9;
 const BRUSHES_WITHIN = 0.75;
+/**
+ * Something unseen brushing past it: how hard it's pushed into the room (radians a second, for a stir of 1), and how long the
+ * cloth goes on rippling after. Slight: a hand's breadth at the hem, and gone in a few swings.
+ */
+const STIR_PUSH = 0.24;
+const STIR_SETTLES = 1.6;
 /** It swings like what it is, cloth hung from a rail: how fast (radians a second) and how little that dies down, 0..1. */
 const SWINGS = 2.6;
 const SWING_DAMPS = 0.16;
@@ -284,6 +290,8 @@ export class Curtain implements Interactable {
   private readonly height: number;
   private rippled = 0;
   private brushed = 0;
+  /** 0..1, how hard something unseen brushed past it, dying down. */
+  stirred = 0;
   /** How far it's swung into the room (negative), and how fast it's going. */
   private swing = 0;
   private swingSpeed = 0;
@@ -409,8 +417,16 @@ export class Curtain implements Interactable {
     return this.target;
   }
 
-  follow(drawn: number) {
+  /** And how stirred: a fresh stir is pushed here too, and otherwise it dies down as the host's does. */
+  follow(drawn: number, stirred: number) {
     this.target = drawn;
+    if (stirred > this.stirred + 0.05) this.stir(stirred);
+  }
+
+  /** Brushed past by something that isn't there, `by` 0..1: it sways into the room a little and the cloth ripples. */
+  stir(by: number) {
+    this.stirred = Math.max(this.stirred, by);
+    this.swingSpeed -= STIR_PUSH * by;
   }
 
   update(dt: number, draft: number) {
@@ -437,11 +453,12 @@ export class Curtain implements Interactable {
     const isNear = into > 0 && into < BRUSHES_WITHIN && across > -0.3 && across < this.width * this.mesh.scaling.x + 0.3;
     if (isNear) this.brushed = Math.max(this.brushed, Math.min(1, pace.length() / 2.5));
     this.brushed *= Math.exp(-dt / BRUSH_SETTLES);
+    if (this.stirred > 0) this.stirred = this.stirred < 0.01 ? 0 : this.stirred * Math.exp(-dt / STIR_SETTLES);
 
     const drive = RIPPLES * draft * (0.4 + gust) * this.exposed + SWING_RIPPLES * Math.abs(this.swingSpeed);
     this.flutter += (drive - this.flutter) * (1 - Math.exp(-dt / (drive > this.flutter ? FLUTTER_RISES : FLUTTER_SETTLES)));
     if (this.flutter < 0.001 && drive === 0) this.flutter = 0;
-    this.ripple(this.flutter + (this.brushed > 0.03 ? BRUSHED * this.brushed * this.exposed : 0) + (this.isMoving ? 0.02 : 0), t);
+    this.ripple(this.flutter + (this.brushed > 0.03 ? BRUSHED * this.brushed * this.exposed : 0) + BRUSHED * this.stirred + (this.isMoving ? 0.02 : 0), t);
   }
 
   /** A damped swing toward `lean`, in steps short enough to stay steady on a slow frame. */

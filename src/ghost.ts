@@ -19,6 +19,8 @@ import type { HideSpot } from "./hide";
 import { lampReaching, PASSAGES, type Link, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
+import type { Officer } from "./officer";
+import { planUniform, Uniform, type UniformPlan } from "./uniform";
 import { planAhead, planBehindDoor, planEntry, planHere, Waiting, type WaitingPlan, type WaitingWay } from "./waiting";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
@@ -294,7 +296,7 @@ const TAKE_CHANCE = 0.5;
 const SURE_RUNNING = 0.1;
 /** Seen against the sky, or by its own eyes. */
 const NEEDS_LIGHT = new Set<Glimpse["kind"]>(["peek", "cross", "dash", "lurk", "lintel", "routine"]);
-const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine", "waits"]);
+const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine", "waits", "uniform"]);
 /** In a lull, how much it's drawn to the rooms furthest from them, where it may be seen standing across the house. */
 const FAR_DRIFT = 1.6;
 const CHANCES_AT_ONCE = 2;
@@ -531,6 +533,9 @@ export class Ghost {
   private lurkPlan: EmergePlan | null = null;
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
+  private uniformPlan: UniformPlan | null = null;
+  /** Another officer's shape, for it to stand in a doorway as them (`uniform.ts`). Made by `mirror.ts`. */
+  decoy: Officer | null = null;
   private presentPlan: WaitingPlan | null = null;
   private withinPlan: WaitingPlan | null = null;
   /** What it's been offered the chance of standing in wait for, while it decides. */
@@ -1467,6 +1472,18 @@ export class Ghost {
     this.startGlimpse(new Loom(this.world, this.figure, this.loomPlan));
   }
 
+  /** Playing together: in a doorway in the dark, as the other officer. */
+  planUniform() {
+    if (!this.decoy) return (this.uniformPlan = null);
+    return (this.uniformPlan = this.reachable(planUniform(this.world, this.position, this.cast.patches), (p) => p.at));
+  }
+
+  uniform() {
+    if (!this.uniformPlan || !this.decoy) return;
+    this.position.copyFrom(this.uniformPlan.at);
+    this.startGlimpse(new Uniform(this.world, this.decoy, this.uniformPlan));
+  }
+
   /** Somewhere in their own room out of their sight, or at the edge of it in the dark. */
   planPresent() {
     return (this.presentPlan = this.reachable(planHere(this.world, this.position, this.lightAt), (p) => p.at));
@@ -2058,6 +2075,14 @@ export class Ghost {
         ahead: [`Somebody was standing in the dark in the ${name}`, `There was somebody in the corner of the ${name}, in the dark`, `It was in the ${name} before I got there`],
       };
       this.noteSight(vary(`note waits ${way}${dark ? "" : " lit"}`, options[way]), "figure", 3, 0.8);
+    } else if (glimpse instanceof Uniform) {
+      const { sign } = glimpse.plan;
+      const text = glimpse.vanished
+        ? vary("note uniform vanished", [`${sign} was in the ${name} doorway. I put my light on them and there was nobody there`, `Somebody in a cap in the ${name} doorway. I thought it was ${sign}. Then there was nobody`])
+        : glimpse.steppedBack
+          ? vary("note uniform stepped back", [`${sign} was standing in the ${name} doorway, no light on. Didn't say anything. Just stepped back out of sight`, `Somebody in uniform in the ${name} doorway with their light off. They didn't answer. They walked off`])
+          : vary("note uniform", [`Somebody in uniform was standing in the ${name} doorway in the dark. I thought it was ${sign}`, `${sign} was in the ${name} doorway with no light, looking at me`]);
+      this.noteSight(text, "glimpse", 3, glimpse.vanished ? 0.6 : 0.35);
     } else if (glimpse.kind === "loom") {
       const text = vary("note loom", [
         `Someone was standing in the ${name}, in the dark`,
@@ -2624,7 +2649,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

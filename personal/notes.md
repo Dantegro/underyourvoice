@@ -14,6 +14,10 @@ second vairaiton of that is eveyrhting the same but instead of every room that i
 make it so taht the radio if left running for too long starts to expeirnece more interaference and you can reduce that by swithcing radio off when u dont need to or toglge on and off quick a few times to restart it a bit
 
 
+make the clothes on the floor look like plates as before again
+
+make dispacher sometimes actually help notify the player when a hutn began
+
 
 
 

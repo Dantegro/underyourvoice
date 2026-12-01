@@ -283,7 +283,13 @@ export class Hiding implements Hidden {
     const fear = heart.nerves;
     this.winded = Math.max(0, this.winded - dt);
     if (this.isHolding) {
+      const was = this.air;
       this.air -= dt / lerp(AIR, fear);
+      // Past the last of it that can be let go quietly: the throat pushes and the heart thumps, so letting go late is learned.
+      if (was >= SHORT && this.air < SHORT) {
+        audio.strain();
+        audio.heartbeat(0.6);
+      }
       if (this.air > 0) return;
       this.air = 0;
       this.isHolding = false;

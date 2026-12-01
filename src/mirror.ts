@@ -90,6 +90,8 @@ const same = (a: number[] | undefined, b: number[]) => a !== undefined && a.leng
 export class Mirror {
   /** The other officers, by seat. */
   readonly officers: Officer[];
+  /** The ghost as another officer, in a doorway in the dark (`uniform.ts`). Shown only to the one it was put on for. */
+  readonly decoy: Officer;
   /** A guest's own walkie-talkie (`guestRadio.ts`). */
   radio: GuestRadio | null = null;
   private readonly bySeat = new Map<number, Officer>();
@@ -102,6 +104,9 @@ export class Mirror {
   private interactables: Interactable[] = [];
   /** What the radio's words looked like when last sent. */
   private comms = "";
+  /** The decoy's pose as last sent, or in a guest's game as last heard (0 for none). */
+  private decoySent = "0";
+  private decoyHeard: Pose | 0 = 0;
   /** Testing: how often each thing has been sent, by name, to find what changes in every frame of only one game. */
   readonly sentCounts = new Map<string, number>();
   /** What the figure has been told since the last sending. */
@@ -131,6 +136,7 @@ export class Mirror {
     count: number,
   ) {
     this.officers = Array.from({ length: count }, () => new Officer(world));
+    this.decoy = new Officer(world);
     this.made = new Made(world);
     this.shareFigure();
     world.audio.share((name, args) => this.sendHost({ t: "a", n: name, a: pack(args) }));
@@ -144,6 +150,8 @@ export class Mirror {
     // Nobody to hear from: they aren't left standing where they last were.
     together.on("lost", () => {
       for (const officer of this.officers) officer.pose = null;
+      this.decoy.pose = null;
+      this.decoyHeard = 0;
     });
   }
 
@@ -196,7 +204,7 @@ export class Mirror {
       this.ghost.trail.mesh,
       this.ghost.trail.wall,
       this.player.camera,
-      ...this.officers.flatMap((o) => [...o.meshes, ...o.nodes]),
+      ...[...this.officers, this.decoy].flatMap((o) => [...o.meshes, ...o.nodes]),
       ...leaveOut,
     ]);
     const isLeftOut = (node: SceneNode) => {
@@ -287,7 +295,7 @@ export class Mirror {
 
   /** Each frame: sends, at its rate, what this game has to send. */
   update(dt: number) {
-    for (const officer of this.officers) officer.update(dt);
+    for (const officer of [...this.officers, this.decoy]) officer.update(dt);
     this.leadFigure(dt);
     this.hideFigureHere();
     if (!together.isTogether) return;
@@ -313,6 +321,7 @@ export class Mirror {
       radio: this.radio?.isInHand ?? this.world.walkie.isInHand,
       off: this.radio?.isOff ?? this.world.walkie.isOff,
       gone: player.isOut,
+      n: round(this.world.heart.nerves),
       h: hiding ? [this.world.hides.indexOf(hiding.spot), hiding.isIn ? 1 : 0, round(hiding.breath), hiding.isHolding ? 1 : 0, hiding.breaths, hiding.breathedIn ? 1 : 0, round(hiding.age), round(hiding.strain)] : undefined,
     };
   }
@@ -320,7 +329,7 @@ export class Mirror {
   private sendHouse(pose: Pose) {
     const { world } = this;
     const doors = [...world.doors, world.frontDoor].flatMap((d) => d.state.map(round));
-    const windows = world.windows.flatMap((w) => [round(w.lift), round(w.curtain.drawn)]);
+    const windows = world.windows.flatMap((w) => [round(w.lift), round(w.curtain.drawn), round(w.curtain.stirred)]);
     const rooms = world.rooms.flatMap((r) => [r.lit ? 1 : 0, r.dead ? 1 : 0, round(r.flicker.level)]);
     const openables = world.openables.flatMap((o) => {
       const [open, isOpen] = o.state;
@@ -350,6 +359,14 @@ export class Mirror {
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${world.walkie.isSayingFalsely ? 1 : 0}|${comms.innerHTML}` : "";
     const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt() };
+    // The ghost as another officer: rounded, and only when it's changed.
+    const decoy = this.decoy.pose;
+    const dk: Pose | 0 = decoy ? { ...decoy, p: decoy.p.map(round) as Pose["p"], yaw: round(decoy.yaw), pitch: round(decoy.pitch) } : 0;
+    const dkSent = JSON.stringify(dk);
+    if (dkSent !== this.decoySent || this.fresh) {
+      this.decoySent = dkSent;
+      message.dk = dk;
+    }
     if (words !== this.comms || this.fresh) {
       this.comms = words;
       message.c = words;
@@ -372,7 +389,8 @@ export class Mirror {
     const hidden = this.isHost && this.figureFor() > 0;
     if (hidden === this.figureHidden) return;
     this.figureHidden = hidden;
-    for (const mesh of this.figure.meshes) mesh.layerMask = hidden ? 0 : 0x0fffffff;
+    for (const mesh of [...this.figure.meshes, ...this.decoy.meshes]) mesh.layerMask = hidden ? 0 : 0x0fffffff;
+    this.decoy.quiet = hidden;
   }
 
   private officerOf(seat: number) {
@@ -445,8 +463,8 @@ export class Mirror {
     world.frontDoor.unlocked = Boolean(m.u);
     const windows = m.w as number[];
     world.windows.forEach((w, i) => {
-      w.follow(windows[2 * i]);
-      w.curtain.follow(windows[2 * i + 1]);
+      w.follow(windows[3 * i]);
+      w.curtain.follow(windows[3 * i + 1], windows[3 * i + 2]);
     });
     const rooms = m.r as number[];
     world.rooms.forEach((room, i) => {
@@ -467,6 +485,9 @@ export class Mirror {
     const f = m.f as number[];
     const { root } = this.figure;
     this.figureForMe = f[8] === -1 || f[8] === together.seat;
+    // The ghost in the shape of another officer, if it's for them: who it's for goes as the figure's does.
+    if (m.dk !== undefined) this.decoyHeard = m.dk as Pose | 0;
+    this.decoy.pose = this.decoyHeard && this.figureForMe ? this.decoyHeard : null;
     const shown = f[0] === 1 && this.figureForMe;
     const wasShown = root.isEnabled(false);
     if (wasShown !== shown) root.setEnabled(shown);

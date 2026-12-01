@@ -34,8 +34,11 @@ const FEWEST_STANDING = 2;
 /** Above this dispatch lets it show. */
 export const WAVERS_ABOVE = 0.5;
 
-/** Seconds to contest it, and how many more while the player is in the middle of that. */
-const WINDOW = 60;
+/**
+ * Seconds to contest it, and how many more while the player is in the middle of that. 30 is two tries at a heart check. It was
+ * 60, and with the grace and the signing off a player who did nothing waited up to two minutes for it to go (2026-12-01).
+ */
+const WINDOW = 30;
 const GRACE = 25;
 const OPENS_IN = 1.5;
 /** Inside and outside of the front door. */

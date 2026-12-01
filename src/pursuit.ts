@@ -1,4 +1,5 @@
 import { Mesh, Vector3 } from "./babylon";
+import { signOf } from "./channel";
 import type { Ghost } from "./ghost";
 import { COUNTS_AFTER, type Hidden, type HideSpot } from "./hide";
 import { Heart } from "./heart";
@@ -81,6 +82,12 @@ export class Pursuit {
     }
     const add = world.notebook.addOnceOver.bind(world.notebook);
     world.notebook.addOnceOver = (event, ending) => (this.running === 0 ? add(event, ending) : void this.notes.push({ seat: this.running, event, ending }));
+    // Everybody but the one it's after, for it to know where the real ones are before it's one of them.
+    const host = world.player;
+    world.others = () => {
+      const guests = [...this.standIns].filter(([seat]) => this.mirror.poseOf(seat) && !this.mirror.poseOf(seat)!.gone).map(([seat, s]) => ({ player: s.player, sign: signOf(seat) }));
+      return [{ player: host, sign: signOf(0) }, ...guests].filter((o) => o.player !== world.player && !o.player.isOut && world.isIndoors(o.player.position));
+    };
     // A guest hidden in it in their game: the host can't get in with them.
     for (const spot of world.hides) spot.isTakenElsewhere = () => [...this.standIns.values()].some((s) => s.player.hiding?.spot === spot);
   }
@@ -145,7 +152,11 @@ export class Pursuit {
     if (!standIn || !pose || pose.gone) {
       if (this.seat !== 0) this.until = 0;
       this.seat = 0;
-      return run();
+      run();
+      // Begun for the host, it's the host's now: something put off for later as a guest, run before this was next asked,
+      // took it for theirs, and it was drawn in their game and not the host's.
+      void this.sightingFor;
+      return;
     }
     this.as(this.seat, run);
   }

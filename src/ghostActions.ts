@@ -21,7 +21,7 @@ import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -121,6 +121,36 @@ export function nearestWall(room: Room, p: Vector3) {
     new Vector3(p.x, 1.4, room.maxZ),
   ];
   return spots.sort((a, b) => Vector3.DistanceSquared(a, p) - Vector3.DistanceSquared(b, p))[0];
+}
+
+/** How near it has to be to something to go and brush past it, and how far out in front of it it passes. */
+const BRUSH_REACH = 4;
+const BRUSHES_AT = 0.3;
+
+/** A curtain or a coat in its room, near enough, at rest, and where it'd be passing: those they can see first. */
+function brushable(g: Ghost) {
+  const { player } = g.world;
+  const near = (at: Vector3) => Math.hypot(at.x - g.position.x, at.z - g.position.z) < BRUSH_REACH;
+  const options: { at: Vector3; stands: Vector3; brush: (by: number, side: number) => void; name: string; coat: boolean }[] = [];
+  for (const { spec, curtain } of g.world.windows) {
+    if (spec.room !== g.room || curtain.isMoving || curtain.stirred > 0.05 || !near(curtain.center)) continue;
+    const stands = new Vector3(curtain.center.x + spec.inward.x * BRUSHES_AT, 0, curtain.center.z + spec.inward.z * BRUSHES_AT);
+    options.push({ at: curtain.center, stands, brush: (by) => curtain.stir(by), name: `${spec.room.name} curtain`, coat: false });
+  }
+  for (const thing of g.world.guises.things) {
+    if (thing.room !== g.room || !thing.canSway || thing.isSwaying || !near(thing.at)) continue;
+    // Its front, clear of the box that stands in for it.
+    const at = new Vector3(thing.at.x, thing.likeness.top - 0.4, thing.at.z).addInPlace(thing.facing.scale(0.25));
+    const stands = thing.at.add(thing.facing.scale(BRUSHES_AT + 0.15));
+    // Passing one, it catches the ones hung beside it, less.
+    const beside = g.world.guises.things.filter((t) => t !== thing && t.room === thing.room && Vector3.Distance(t.at, thing.at) < 0.9);
+    const brush = (by: number, side: number) => {
+      thing.brush(by, side);
+      for (const other of beside) other.brush(by * 0.4, side);
+    };
+    options.push({ at, stands, brush, name: "coat", coat: true });
+  }
+  return options.filter((o) => g.couldBeAt(o.stands)).sort((a, b) => Number(player.canSee(b.at)) - Number(player.canSee(a.at)))[0];
 }
 
 export function nearestWindow(g: Ghost) {
@@ -364,6 +394,9 @@ const HANG_CORNER = 0.5;
  */
 const PEEKS = 1.4;
 const STANDS = 0.9;
+/** The other officer's shape in a doorway, a visit: more and a shape in a cap would stop meaning them. */
+const MAX_UNIFORMS = 3;
+let uniforms = 0;
 /** In their own room (`present`): how good a moment it is, dark and lit, and how many times a visit at most. Rare: a corner-of-the-eye peek is about 1. */
 const PRESENT_DARK = 0.5;
 const PRESENT_LIT = 0.25;
@@ -1189,6 +1222,30 @@ export const ACTIONS: Action[] = [
         jolt: 0.15,
         ending: { done: () => !curtain.isMoving, after: 0.3 },
       };
+    },
+  },
+  {
+    // Passing too close to a curtain or a coat, as anybody would: it stirs, sways a little and settles. It's really there, so it
+    // goes there to do it. Hardly anything, which is the point of it: the house has a draft, or it hasn't.
+    name: "brush",
+    byStage: ORDINARY,
+    cost: 0.08,
+    cooldown: 40,
+    score: (g) => {
+      const it = brushable(g);
+      if (!it) return 0;
+      return g.world.player.canSee(it.at) ? 0.9 : 0.1;
+    },
+    run: (g) => {
+      const it = brushable(g);
+      if (!it) return null;
+      g.position.set(it.stands.x, g.position.y, it.stands.z);
+      it.brush(0.45 + 0.4 * Math.random() + 0.25 * g.agitation, Math.random() < 0.5 ? 1 : -1);
+      g.world.audio.rustle(it.at);
+      const seen = it.coat
+        ? note(g, "brush", "coat brushed", ["One of the coats swung on its hook. Like somebody had brushed past", "The coats moved. Nobody near them", "A coat swayed by itself. Then hung still"], ["The coats again"])
+        : note(g, "brush", "curtain brushed", [`The ${it.name} stirred, like somebody had walked past it`, `Something brushed the ${it.name}. Window's shut`, `The ${it.name} moved. Just a little`], ["A curtain moving again"]);
+      return { at: it.at, seen, thin: true, jolt: 0.05, ending: { after: 1.2 } };
     },
   },
   {
@@ -2427,6 +2484,23 @@ export const ACTIONS: Action[] = [
     score: (g) => 0.6 * (g.planLoom()?.worth ?? 0),
     run: (g) => {
       g.loom(); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Playing together: the other officer in a doorway in the dark, light off, not answering, with the real one well away
+    // (`uniform.ts`). A light on it, or coming close, and there's nobody. Rare, so that a shape in a cap is usually them.
+    name: "uniform",
+    likelier: STANDS,
+    byStage: later(NOTICING),
+    visible: true,
+    opportune: true,
+    cost: 0.5,
+    cooldown: 240,
+    score: (g) => (uniforms >= MAX_UNIFORMS ? 0 : 0.5 * (g.planUniform()?.worth ?? 0)),
+    run: (g) => {
+      uniforms++;
+      g.uniform(); // noted if and when the player sees it
       return null;
     },
   },

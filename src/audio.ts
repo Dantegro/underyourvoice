@@ -113,7 +113,7 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -122,7 +122,7 @@ const JOLT_APART = 100;
  * ghost is after another officer, these go to them (`elsewhere`), and the host hears none of it. Not `hold`: it's let go of
  * later, maybe while it's after someone else, and the release would go to the wrong officer.
  */
-const PERSONAL = ["sting", "jolt", "heartbeat", "hush", "gasp", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
+const PERSONAL = ["sting", "jolt", "heartbeat", "hush", "gasp", "strain", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
 /** A sound a guest's own game doesn't make: stopped and cut off already, and over at once. */
 const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
@@ -761,6 +761,11 @@ export class GameAudio {
     this.play(inward ? "ownIn" : "ownOut", this.master, { strength });
   }
 
+  /** A held breath pushing to be let go: from here on, letting it go is heard. Nobody else hears it. */
+  strain() {
+    this.play("strain", this.master);
+  }
+
   /** Having to breathe. */
   gasp(strength: number) {
     this.play("gasp", this.master, { strength: 0.3 + 0.7 * strength });
@@ -1320,6 +1325,11 @@ export class GameAudio {
   swish(at: Vector3) {
     this.play("curtain", this.at(at));
     this.onLoud(at, 0.6, 0.8);
+  }
+
+  /** Cloth brushed past: the same as a curtain drawn, but soft and short, as a sleeve against it would be. */
+  rustle(at: Vector3) {
+    this.play("curtain", this.at(at), { strength: 0.28, pitch: 1.3 });
   }
 
   /** Wind coming in at a window. Returns how to stop it. */
