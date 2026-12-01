@@ -1385,7 +1385,7 @@ export class Dispatch {
   /** Why they can't be sure. Each is something the player can do something about. */
   cantBeSure(why: "moving" | "racing" | "two") {
     if (why === "moving") return vary("unsure moving", ["All I've got is boots. Stand still, or get low, and ask me again.", "You're moving. Or something is. Hold still and ask again."]);
-    if (why === "racing") return vary("unsure racing", ["That's going too hard to know whose it is. Get it down, then ask me.", "Could be yours. Could be anybody's, going like that. Calm down first."]);
+    if (why === "racing") return vary("unsure racing", ["That's going too hard to know whose it is. Stay on with me a minute.", "Could be yours. Could be anybody's, going like that. Breathe with me first.", "Too fast to tell. I'm not going anywhere. Let it come down."]);
     return vary("unsure two", ["I've got two on here. Walk away from it. Then ask me.", "There's one, and there's one just after it. Get somewhere else, and ask me again."]);
   }
 

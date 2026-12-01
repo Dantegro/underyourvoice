@@ -461,6 +461,8 @@ function simulate(dt: number) {
   movers.update(dt);
   // Together, the ghost is after one officer at a time, and for it they're the player.
   if (mirror.isHost) pursuit.update(dt);
+  // The last guest gone, it's one officer's house again.
+  else world.company = 1;
   pursuit.asTarget(() => ghost.update(dt), dt);
   devTools?.update();
   world.child?.update(dt);

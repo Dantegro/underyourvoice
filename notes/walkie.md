@@ -4,7 +4,7 @@ Reinforces that the player is a police officer, which few if any ghost-hunting g
 
 Rule: witness notes are what the player noticed, and the walkie-talkie is for what they couldn't know on their own. The first version made players report their notes, which was a chore and overshadowed them, so that was removed.
 
-Built: a handset in view while it's in use, two or three calls at a time, only ones that would do something now (whatever's pressing, then listening in or staying on the line, then the log or the file or the room they're in), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
+Built: a handset in view while it's in use, two or three calls at a time, only ones that would do something now (whatever's pressing, then listening in or staying on the line, then the log or the file or the room they're in), a dispatcher who now and then asks for news at random or suggests something to do, and a ghost that hears the radio and jams it when close. It jams in bursts (2026-12-01): a second and a half lost now and then, broken up between, so standing near it costs words and not whole answers (`BURST_EVERY` in `walkie.ts`). Dispatch asks at random rather than after events, so being asked doesn't give away what's real.
 
 Holding it slows the player by a tenth, however they're going, and talking into it by a fifth.
 

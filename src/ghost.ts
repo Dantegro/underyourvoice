@@ -1,3 +1,4 @@
+import type { Player } from "./player";
 import { Afar, planAfar, type AfarPlan } from "./afar";
 import { itsRooms, Purpose } from "./aims";
 import type { Spot } from "./habits";
@@ -609,7 +610,7 @@ export class Ghost {
     this.answers = new Answers(world, this);
     this.rhythm = new Rhythm(world, this);
     this.wanting = new Longing(world, this);
-    world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
+    world.onNoise.add(({ at, loudness, by }) => this.hear(at, loudness, by));
     world.onOpened.add((door) => this.opened(door));
     for (const spot of world.hides) spot.isTaken = () => this.isIn(spot);
   }
@@ -2400,15 +2401,17 @@ export class Ghost {
     this.world.hold.add("heart", testimony.heartKnown - before);
   }
 
-  private hear(at: Vector3, loudness: number) {
+  private hear(at: Vector3, loudness: number, by?: Player) {
     const distance = Vector3.Distance(at, this.position);
     const heard = loudness / (1 + distance / 5);
     if (heard < 0.1 || this.isAtRest || this.hand) return;
-    this.agitation = Math.min(1, this.agitation + heard * (0.04 + 0.08 * this.haunting.aggression));
+    // Shared out among the officers in the house: two making noise are a house as noisy as one, not twice as worked up.
+    const share = 1 / this.world.company;
+    this.agitation = Math.min(1, this.agitation + share * heard * (0.04 + 0.08 * this.haunting.aggression));
     // Noise brings it on: sooner at first, and closer together after.
-    this.rhythm.provoke(heard * PROVOKED_BY_NOISE);
+    this.rhythm.provoke(share * heard * PROVOKED_BY_NOISE);
     this.threads.heard();
-    if (this.search) return this.search.hear(at, heard);
+    if (this.search) return this.search.hear(at, heard, by);
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
     // Lying in wait where they hide, it keeps still for them, whatever it hears.
     if (this.isShowing || this.lure || this.goingOut || this.waiting || Math.random() > heard * 1.5) return;

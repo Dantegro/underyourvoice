@@ -117,6 +117,19 @@ const CHECK_PAUSE = 0.6;
 /** Seconds after dispatch has been sure of them before they ask again, and how often they then do. */
 const SURE_FOR = 80;
 const CHALLENGE_CHANCE = 0.6;
+/**
+ * Seconds after dispatch couldn't tell their heart for how fast it went, during which they don't hold that against them
+ * again (2026-12-01). In the last stage a heart is always racing, and every question was answered "calm down": a dead end
+ * nothing on screen got them out of. Now dispatch stays on the line to steady them at once, and the next answer comes.
+ */
+const RACING_FORGIVEN = 60;
+/**
+ * The ghost close by jams the radio in bursts, not all of it: seconds at a time that are lost, and longer that are only
+ * broken up. As a wall of static it took whole answers for as long as it stood there.
+ */
+const BURST_EVERY = 5.5;
+const BURST_FOR = 1.6;
+const BETWEEN_BURSTS = 0.6;
 /** How near the ghost has to be, and how well it has to know their heart, for dispatch to hear two. */
 const SECOND_HEART_WITHIN = 6;
 const SECOND_HEART_KNOWN = 0.2;
@@ -390,6 +403,8 @@ export class Walkie {
   /** Told how long each frame was, while they have to stand still. */
   private watching: ((dt: number) => void) | null = null;
   private sureUntil = 0;
+  /** When dispatch last couldn't tell their heart for how fast it went, and stayed on the line to steady them. */
+  private racingAt = -Infinity;
   /** They've asked who it is, and couldn't tell. */
   private isUnsure = false;
   private answered = new Set<Entry>();
@@ -540,15 +555,19 @@ export class Walkie {
     const check = () => {
       let moved = 0;
       this.watching = (dt) => (moved += this.isQuietForMic ? 0 : dt);
-      const isRacing = heart.isScared;
+      const isRacing = heart.isScared && this.now - this.racingAt > RACING_FORGIVEN;
       const isNear = ghost.playerDistance < SECOND_HEART_WITHIN && testimony.heartKnown >= SECOND_HEART_KNOWN;
       this.hearHeart((bpm) => {
         this.watching = null;
         const why = moved > LISTEN_FOR * MAX_MOVING ? "moving" : isRacing ? "racing" : isNear ? "two" : null;
         this.isUnsure = why !== null;
-        if (why) {
-          return this.receive({ line: dispatch.cantBeSure(why), softly: true });
+        if (why === "racing") {
+          // Not a refusal to be left with: dispatch talks them down there and then.
+          this.racingAt = this.now;
+          // Already on the line, or only just off it, they stay with what they have.
+          return this.receive({ line: dispatch.cantBeSure(why), softly: true, ended: () => this.canKeepCompany && this.keepCompany() });
         }
+        if (why) return this.receive({ line: dispatch.cantBeSure(why), softly: true });
         claim.proven();
         // They'd have to say it again before they'd believe anybody else.
         this.saidUnsure = Math.min(this.saidUnsure, 1);
@@ -566,7 +585,10 @@ export class Walkie {
     if (this.signedOff || this.world.reading.isOn || this.ghost.isAtRest) return 0;
     if (this.ghost.manifested) return 1;
     const near = Math.min(1, Math.max(0, (4 - this.ghost.playerDistance) / 3));
-    return near * (0.5 + 0.5 * this.ghost.agitation);
+    const jam = near * (0.5 + 0.5 * this.ghost.agitation);
+    // In bursts: each a little off the last, so they can't be counted on.
+    const t = this.now + 1.7 * Math.sin(this.now * 0.37);
+    return (t % BURST_EVERY) < BURST_FOR ? jam : jam * BETWEEN_BURSTS;
   }
 
   update(dt: number) {
@@ -621,6 +643,11 @@ export class Walkie {
 
   private get now() {
     return this.world.clock.time;
+  }
+
+  /** Dispatch would stay on the line if asked: not on it already, and not only just off it (`companyReady` is past both). */
+  get canKeepCompany() {
+    return this.now >= this.companyReady;
   }
 
   /** The player is holding it up. */

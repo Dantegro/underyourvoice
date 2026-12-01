@@ -131,7 +131,12 @@ export class World {
   noAttacks = false;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
-  readonly onNoise = new Observable<{ at: Vector3; loudness: number }>();
+  readonly onNoise = new Observable<{ at: Vector3; loudness: number; by?: Player }>();
+  /**
+   * Officers in the house, playing together (`pursuit.ts`): what the house makes of what they do is shared out among them, so
+   * that two don't bring it on twice as fast as one (2026-12-01: the last stage came in five minutes).
+   */
+  company = 1;
   /** The player opened a door that was shut. */
   readonly onOpened = new Observable<Door>();
   /** The player's own last noise, as it reached them. Another officer's, while the ghost is after them (`pursuit.ts`). */
@@ -263,10 +268,10 @@ export class World {
   }
 
   /** Returns how loud it was where the player is. */
-  makeNoise(at: Vector3, loudness: number) {
+  makeNoise(at: Vector3, loudness: number, by: Player = this.player) {
     const here = loudness * this.carries(at);
     if (here > this.ownNoise) this.lastNoise = { loudness: here, time: this.clock.time };
-    this.onNoise.notifyObservers({ at: at.clone(), loudness });
+    this.onNoise.notifyObservers({ at: at.clone(), loudness, by });
     return here;
   }
 }

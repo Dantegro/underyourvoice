@@ -1,3 +1,4 @@
+import type { Player } from "./player";
 import { Vector3 } from "./babylon";
 import { ALL, CROOKED, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
@@ -121,9 +122,8 @@ const RUSHES = 1.3;
 const STEP_GAP = 0.2;
 /** How often they hear it coming. Otherwise there's nothing until it's there. */
 const HEARD_COMING = 0.3;
-/** How far in front of them its face is, or failing that, and for how long. */
+/** How far in front of them its face is, or failing that. How long it's there is in `TAKES_FOR`. */
 const IN_FRONT = [0.95, 0.65];
-const SHOWS_FOR = 0.6;
 const NEARER = 0.22;
 const REACHES = 1.3;
 const GONE_DARK = 0.6;
@@ -184,11 +184,18 @@ export class Search {
   private sweeping: Vector3[] | null = null;
   private readonly swept = new Set<Room>();
 
+  /**
+   * Who it's looking for, as of its last frame. Playing together the ghost can turn to someone else mid-search (`pursuit.ts`),
+   * and what it hears between frames has to be about the one it's after now, as everything else in it is.
+   */
+  private officer: Player;
+
   constructor(
     private world: World,
     private ghost: Ghost,
     from: Room,
   ) {
+    this.officer = world.player;
     this.endsAt = world.clock.time + LASTS;
     this.goal = from;
     this.go(this.goal);
@@ -206,13 +213,15 @@ export class Search {
   }
 
   /** It heard something, from 0 to 1 as loud as that was to it. */
-  hear(at: Vector3, heard: number) {
-    const { player } = this.world;
+  hear(at: Vector3, heard: number, by?: Player) {
+    const { officer } = this;
     if (this.arrivesAt !== null) return;
-    if (Vector3.Distance(at, player.position) < THEIRS) this.notice += NOISE * heard * this.keenness("sound");
+    // Only what the one it's looking for does gives them away. Another officer's steps beside where they hide were theirs.
+    const isTheirs = by === officer && Vector3.Distance(at, officer.position) < THEIRS;
+    if (isTheirs) this.notice += NOISE * heard * this.keenness("sound");
     if (heard < GOES_TO) return;
     // A voice in a wardrobe is all it needs.
-    const spot = Vector3.Distance(at, player.position) < THEIRS ? player.hiding?.spot : undefined;
+    const spot = isTheirs ? officer.hiding?.spot : undefined;
     if (spot) {
       if (this.checking?.isThere && this.checking.spot === spot) {
         this.notice += HEARD_THERE;
@@ -233,6 +242,7 @@ export class Search {
   update(dt: number) {
     const { world, ghost } = this;
     const { clock, player } = world;
+    this.officer = player;
     const now = clock.time;
     // Gone outside, they're lost to it, as when it gives up anywhere else.
     if (!world.isIndoors(player.position)) return this.giveUp();
@@ -607,13 +617,29 @@ export function inFrontOf({ player }: World) {
   return null;
 }
 
-/** Right in front of them as the light stutters, with its arms out. */
+/**
+ * Right in front of them as the light stutters. How it is when it has them (2026-12-01): one way every time read as a canned animation after the first. Never the same twice
+ * running. Reaching out and coming on; already there and quite still, head over, its eyes opening as the light goes; low and
+ * bent, rising into their face; or with its back to them, its head coming round.
+ */
+type Takes = "reaches" | "still" | "rises" | "turns";
+const TAKES: Takes[] = ["reaches", "still", "rises", "turns"];
+/** Seconds each is there before the light goes. What's slow has to be seen happening, and still be over before it's believed. */
+const TAKES_FOR: Record<Takes, number> = { reaches: 0.6, still: 0.95, rises: 0.85, turns: 0.9 };
+let tookLast: Takes | null = null;
+/** How low it starts, rising, as a share of its height, and how far it's bowed. */
+const CROUCHED = 0.7;
+const BOWED = 0.7;
+
 export class Caught implements Glimpse {
   readonly kind = "caught";
   readonly room: Room;
   seenFor = 0;
   private age = 0;
   private readonly toward: Vector3;
+  private readonly takes: Takes;
+  private readonly crooked: number;
+  private readonly lasts: number;
   /** What its body and edge gave back before it came for them. */
   private readonly was: { presence: number; rim: number };
 
@@ -629,18 +655,27 @@ export class Caught implements Glimpse {
     const { audio, heart, hold, player } = world;
     this.room = player.room;
     this.toward = new Vector3(player.position.x - at.x, 0, player.position.z - at.z).normalize();
+    const ways = TAKES.filter((t) => t !== tookLast);
+    this.takes = tookLast = ways[Math.floor(Math.random() * ways.length)];
+    this.crooked = (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random());
+    this.lasts = TAKES_FOR[this.takes];
     figure.root.position.copyFrom(at);
-    figure.face(this.toward);
-    figure.stature = 1 + 0.06 * Math.random();
-    figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random()), 0, 0);
-    figure.reach(REACHES, REACHES * (0.75 + 0.25 * Math.random()));
+    if (this.takes === "still") figure.root.position.addInPlace(this.toward.scale(NEARER));
+    figure.face(this.takes === "turns" ? this.toward.scale(-1) : this.toward);
+    figure.stature = this.takes === "rises" ? CROUCHED : 1 + 0.06 * Math.random();
+    if (this.takes === "still") figure.pose(0, 1.6 * this.crooked, 0, 0.15);
+    else if (this.takes === "rises") figure.pose(0, 0, 0, BOWED);
+    else figure.pose(0, this.crooked, 0, 0);
+    if (this.takes === "reaches") figure.reach(REACHES, REACHES * (0.75 + 0.25 * Math.random()));
+    else figure.reach(this.takes === "rises" ? 0.5 : 0, this.takes === "rises" ? 0.4 : 0);
     figure.show({ tail: at.y < -1 ? HEAD_ONLY : ALL, firm: FIRM, eyes: true });
+    if (this.takes === "still") figure.eyesOpen = 0;
     // Right in front of them in a stuttering light, it can't be only the dark, or it's a sting and two red points.
     this.was = { presence: figure.presence, rim: figure.rim };
     figure.presence = TAKES_PRESENCE;
     figure.rim = this.was.rim * TAKES_RIM;
-    player.flicker.start(SHOWS_FOR, GONE_DARK);
-    if (this.room.lit) this.room.flicker.start(SHOWS_FOR, GONE_DARK);
+    player.flicker.start(this.lasts, GONE_DARK);
+    if (this.room.lit) this.room.flicker.start(this.lasts, GONE_DARK);
     audio.sting(volume);
     heart.frighten(1);
     hold.add("shown");
@@ -655,8 +690,18 @@ export class Caught implements Glimpse {
     this.age += dt;
     this.seenFor = this.age;
     figure.redEyes = true;
-    figure.root.position.copyFrom(this.at).addInPlace(this.toward.scale(NEARER * Math.min(1, this.age / SHOWS_FOR)));
-    if (this.age < SHOWS_FOR) return true;
+    const t = Math.min(1, this.age / this.lasts);
+    const eased = t * t * (3 - 2 * t);
+    if (this.takes === "reaches") figure.root.position.copyFrom(this.at).addInPlace(this.toward.scale(NEARER * t));
+    else if (this.takes === "still") figure.eyesOpen = eased;
+    else if (this.takes === "rises") {
+      figure.stature = CROUCHED + (1.04 - CROUCHED) * eased;
+      figure.pose(0, this.crooked * eased, 0, BOWED * (1 - eased));
+    } else {
+      // Only its head comes round, as far as a neck goes, and then a little further.
+      figure.pose(0, this.crooked * 0.5, Math.PI * 0.9 * eased, 0);
+    }
+    if (this.age < this.lasts) return true;
     // There's nothing left to hide from.
     this.world.player.hiding?.leave();
     figure.hide();

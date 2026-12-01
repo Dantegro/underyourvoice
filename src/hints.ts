@@ -33,6 +33,10 @@ const HINTS: Hint[] = [
   { control: "speak", text: "Call out. Somebody may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45 },
   { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", again: "Something of theirs, in this room. Call dispatch for the rest", when: ({ reading }) => reading.isOffered },
   { control: "breath", text: "Hold your breath. It listens for it", again: "Hold your breath while you hide", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
+  // What there is to do about it, not what it is (2026-12-01): a frightened player kept asking dispatch for answers that never
+  // came, not knowing they could ask to be talked down. And somebody who'd hidden in the coats each time was caught there.
+  { control: "radio", id: "steady", text: "Shaking? Dispatch can stay on the line and talk you down", again: "Frightened? Ask dispatch to stay on the line", when: ({ heart, player, walkie }) => heart.isScared && player.enteredAt !== null && !walkie.isInHand && !player.hiding && walkie.canKeepCompany },
+  { control: "breath", id: "same place", text: "It learns where you hide", again: "The same place again. It remembers", when: ({ player }) => player.hiding !== null && player.hiding.spot.known >= 2 && player.hiding.age > 4 },
 ];
 
 /** A player's first visits: what there is to press, when it first matters, and once more on another night. */

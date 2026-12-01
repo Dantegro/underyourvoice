@@ -375,7 +375,7 @@ export class Mirror {
     if (m.t === "p") return void (this.officerOf(seat)!.pose = m.p as Pose);
     if (m.t === "noise") {
       this.pursuit?.heard(seat, Number(m.h ?? m.l));
-      return void this.world.onNoise.notifyObservers({ at: unpack(m.at) as Vector3, loudness: Number(m.l) });
+      return void this.world.onNoise.notifyObservers({ at: unpack(m.at) as Vector3, loudness: Number(m.l), by: this.pursuit?.standInFor(seat) });
     }
     if (m.t === "use") {
       const thing = this.interactables[Number(m.i)];
@@ -392,7 +392,7 @@ export class Mirror {
     const makeNoise = world.makeNoise;
     world.makeNoise = (at, loudness) => {
       this.pursuit?.heard(seat, loudness);
-      world.onNoise.notifyObservers({ at: at.clone(), loudness });
+      world.onNoise.notifyObservers({ at: at.clone(), loudness, by: this.pursuit?.standInFor(seat) });
       return loudness;
     };
     try {

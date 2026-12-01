@@ -84,7 +84,9 @@ export class Hold {
   add(what: Exclude<keyof typeof ADDS, "standing">, amount = 1) {
     if (this.isReleased || this.keptAt !== null) return;
     const share = HELD_BACK.has(what) ? Math.min(1, Math.max(LEAST_SHARE, 1 + this.ghost.longing)) : 1;
-    this.level = Math.min(1, this.level + ADDS[what] * amount * share * this.world.wakefulness);
+    // What happens to each officer counts for their share: the time it's kept from what it wants is the house's, and counts whole.
+    const company = what === "denied" || what === "place" ? 1 : this.world.company;
+    this.level = Math.min(1, this.level + (ADDS[what] * amount * share * this.world.wakefulness) / company);
   }
 
   /** Everything it had to say has come out. What's left comes with the next thing to build, without waiting out a lull. */

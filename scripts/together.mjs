@@ -225,11 +225,18 @@ try {
   // What the guest does is heard by the ghost, which is the host's.
   await host.page.evaluate(() => {
     window.noises = [];
-    window.world.onNoise.add((n) => window.noises.push(n.loudness));
+    window.noisesBy = [];
+    window.world.onNoise.add((n) => {
+      window.noises.push(n.loudness);
+      window.noisesBy.push(n.by === window.pursuit.standInFor(1) ? "guest" : n.by === window.world.player ? "host" : "nobody");
+    });
   });
   await guest.page.evaluate(() => window.world.makeNoise(window.world.player.position, 0.7));
   await host.page.waitForTimeout(800);
   check((await host.page.evaluate(() => window.noises)).includes(0.7), "a noise the guest makes is heard in the host's house");
+  // Theirs, not the host's: a search only counts the steps of the one it's looking for.
+  const whose = await host.page.evaluate(() => ({ company: window.world.company, byGuest: window.noisesBy.at(-1) === "guest" }));
+  check(whose.company === 2 && whose.byGuest, `the host's house knows there are two, and whose noise it was (${JSON.stringify(whose)})`);
 
   // How another officer's light looks in the dark: from the side, and pointed at you.
   await host.page.evaluate(() => window.world.rooms.forEach((r) => r.setLit(false)));

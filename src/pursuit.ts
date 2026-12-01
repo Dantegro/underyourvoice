@@ -15,6 +15,12 @@ const APART = 6;
 const ALONE = 1.6;
 const QUIET = 0.8;
 const CHANCE = 0.6;
+/**
+ * And how much going without counts: whoever's had nothing put on for them longest is likelier, up to this after `STARVES`
+ * seconds (2026-12-01). Alone and quiet decided it before, and in the first visit played by two one of them saw nothing all night.
+ */
+const STARVED = 1.4;
+const STARVES = 120;
 /** Seconds for a guest's own noise to stop covering other sounds, as the host's does (`DIN_FADES` in `world.ts`). */
 const NOISE_FADES = 1.2;
 
@@ -35,6 +41,8 @@ export class Pursuit {
   private lastSighting: string | null = null;
   private readonly standIns = new Map<number, { player: Player; heart: Heart }>();
   private until = 0;
+  /** When something was last put on for each, by seat. */
+  private readonly lastShown = new Map<number, number>();
   /** Each guest's own last noise, which covers what else they'd hear as the host's does for them. */
   private readonly noises = new Map<number, { loudness: number; time: number }>();
   /** Notes for a guest, written once what they're about is over, as the host's notebook does. */
@@ -73,13 +81,21 @@ export class Pursuit {
     world.notebook.addOnceOver = (event, ending) => (this.running === 0 ? add(event, ending) : void this.notes.push({ seat: this.running, event, ending }));
   }
 
+  /** The host's game's stand-in for a guest, the one their noises are put down to. */
+  standInFor(seat: number) {
+    return this.standIns.get(seat)?.player;
+  }
+
   /** Each frame in the host's game: puts each guest's stand-in where they are, and sees to who it's after. */
   update(dt: number) {
     const { world } = this;
+    // Everyone in the house right now, for what the house makes of what they do. Out at the car, they're not.
+    let inside = world.isIndoors(world.player.position) ? 1 : 0;
     for (const [seat, { player, heart }] of this.standIns) {
       const pose = this.mirror.poseOf(seat);
       if (!pose) continue;
       player.follow(new Vector3(...pose.p), pose.yaw, pose.pitch, pose.down, pose.down > 0.3, pose.run, pose.light > 0);
+      if (world.isIndoors(player.position)) inside++;
       // Kept up whether or not it's after them. Its beats aren't sent: their own heart beats in their game, from the fright sent.
       const host = world.player;
       world.player = player;
@@ -91,6 +107,7 @@ export class Pursuit {
         world.audio.elsewhere = null;
       }
     }
+    world.company = Math.max(1, inside);
     this.sendNotes();
     // Not in the middle of something: a sighting is for whoever it was put on for, to its end.
     if (this.ghost.sighting !== null || this.world.clock.time < this.until) return;
@@ -106,6 +123,7 @@ export class Pursuit {
     if (sighting !== this.lastSighting) {
       this.lastSighting = sighting;
       this.shownFor = 0;
+      if (sighting !== null) this.lastShown.set(0, this.world.clock.time);
     }
     return sighting === null ? 0 : this.shownFor;
   }
@@ -149,6 +167,7 @@ export class Pursuit {
       if (this.ghost.sighting !== this.lastSighting) {
         this.lastSighting = this.ghost.sighting;
         this.shownFor = seat;
+        if (this.ghost.sighting !== null) this.lastShown.set(seat, this.world.clock.time);
       }
       this.running = 0;
       world.player = player;
@@ -187,7 +206,8 @@ export class Pursuit {
     let bestScore = -Infinity;
     for (const officer of officers) {
       const alone = officers.every((o) => o === officer || (o.room !== officer.room && Vector3.Distance(o.at, officer.at) > APART));
-      const score = (alone ? ALONE : 0) + (officer.quiet ? QUIET : 0) + CHANCE * Math.random();
+      const since = world.clock.time - (this.lastShown.get(officer.seat) ?? 0);
+      const score = (alone ? ALONE : 0) + (officer.quiet ? QUIET : 0) + STARVED * Math.min(1, since / STARVES) + CHANCE * Math.random();
       if (score > bestScore) [best, bestScore] = [officer, score];
     }
     this.seat = best.seat;
