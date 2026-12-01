@@ -40,9 +40,13 @@ export class Lure {
     private world: World,
     private ghost: Ghost,
     readonly ask: Ask,
+    /** What it says instead of dispatch's words: as the other officer, playing together (`channel.ts`). */
+    line?: string,
+    /** What they'd write down if they came, instead of being sent by dispatch. */
+    private note?: string,
   ) {
     this.room = ghost.room;
-    this.line = vary(`lure ${ask}`, ask === "come" ? COME(this.room.name) : ASKS[ask]);
+    this.line = line ?? vary(`lure ${ask}`, ask === "come" ? COME(this.room.name) : ASKS[ask]);
     // Once it's done talking, or nearly.
     this.from = world.clock.time + 3;
     this.until = this.from + PATIENCE[ask];
@@ -139,9 +143,10 @@ export class Lure {
     clock.after(2.5, () => audio.breath(ghost.head, false));
     world.hold.add("obeyed");
     ghost.lured(
-      slammed
+      this.note ??
+      (slammed
         ? vary("note shut in", ["The door shut behind me", "I went in, and the door slammed", "Dispatch sent me in there. Something shut the door"])
-        : vary("note waiting", [`Something was waiting in the ${room.name}`, `I wasn't alone in the ${room.name}. I was sent there`]),
+        : vary("note waiting", [`Something was waiting in the ${room.name}`, `I wasn't alone in the ${room.name}. I was sent there`])),
     );
   }
 }

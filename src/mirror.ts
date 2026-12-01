@@ -9,6 +9,8 @@ import type { Pursuit } from "./pursuit";
 import { FrontDoor, Item, LightSwitch, Radio } from "./props";
 import { together, type Message } from "./together";
 import { CALL_SIGN } from "./walkie";
+import { unitOf } from "./channel";
+import type { GuestRadio } from "./guestRadio";
 import { flashesFor } from "./weather";
 import { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
@@ -88,6 +90,8 @@ const same = (a: number[] | undefined, b: number[]) => a !== undefined && a.leng
 export class Mirror {
   /** The other officers, by seat. */
   readonly officers: Officer[];
+  /** A guest's own walkie-talkie (`guestRadio.ts`). */
+  radio: GuestRadio | null = null;
   private readonly bySeat = new Map<number, Officer>();
   private nodes: TransformNode[] = [];
   private readonly sentNodes = new Map<number, number[]>();
@@ -150,6 +154,11 @@ export class Mirror {
   /** Where a guest is, as their game last said. */
   poseOf(seat: number) {
     return this.bySeat.get(seat)?.pose ?? null;
+  }
+
+  /** The other officers' seats this game has heard from. */
+  seats() {
+    return [...this.bySeat.keys()];
   }
 
   /**
@@ -298,7 +307,8 @@ export class Mirror {
       down: round(player.lowered),
       light: player.flashlightOn ? round(player.flicker.level) : 0,
       run: player.sprinting,
-      radio: this.world.walkie.isInHand,
+      radio: this.radio?.isInHand ?? this.world.walkie.isInHand,
+      off: this.radio?.isOff ?? this.world.walkie.isOff,
       gone: player.isOut,
       h: hiding ? [this.world.hides.indexOf(hiding.spot), hiding.isIn ? 1 : 0, round(hiding.breath), hiding.isHolding ? 1 : 0, hiding.breaths, hiding.breathedIn ? 1 : 0, round(hiding.age), round(hiding.strain)] : undefined,
     };
@@ -335,7 +345,7 @@ export class Mirror {
     const { root } = this.figure;
     const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, this.figureFor()].map(round);
     const comms = document.getElementById("comms");
-    const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${comms.innerHTML}` : "";
+    const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${world.walkie.isSayingFalsely ? 1 : 0}|${comms.innerHTML}` : "";
     const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt() };
     if (words !== this.comms || this.fresh) {
       this.comms = words;
@@ -417,7 +427,12 @@ export class Mirror {
 
   private fromHost(m: Message) {
     const { world } = this;
-    if (m.t === "a") return world.audio.replay(String(m.n), unpack(m.a) as unknown[]);
+    if (m.t === "a") {
+      const args = unpack(m.a) as unknown[];
+      // Switched off, their own set is silent, though not to what the ghost says through it.
+      if (this.radio && !this.radio.hears(String(m.n), args)) return;
+      return world.audio.replay(String(m.n), args);
+    }
     if (m.t === "me") return this.forMe(m);
     if (m.t === "bolt") return world.weather.strike(Number(m.power), m.f as [number, number][]);
     if (m.t !== "s") return;
@@ -498,6 +513,7 @@ export class Mirror {
   /** What the ghost did to this officer in particular, while it was after them. */
   private forMe(m: Message) {
     const { world } = this;
+    this.radio?.told(m);
     if (typeof m.heart === "number") world.heart.frighten(m.heart);
     if (m.lost === true) world.lost.begin();
     // Found where they're hidden.
@@ -529,8 +545,9 @@ export class Mirror {
   /** The host's radio, word for word: everyone hears it. */
   private showWords(words: string) {
     const comms = document.getElementById("comms");
-    if (!comms) return;
-    const [className, hidden, ...html] = words.split("|");
+    const [className, hidden, isFalse, ...html] = words.split("|");
+    // Switched off, only what the ghost says through it, which it hears anyway.
+    if (!comms || (this.radio?.isOff && isFalse !== "1")) return;
     comms.className = className;
     comms.hidden = hidden === "1";
     comms.replaceChildren(...clean(new DOMParser().parseFromString(html.join("|"), "text/html").body));
@@ -544,6 +561,7 @@ export class Mirror {
 function asHeard(text: string) {
   return text
     .replace(/^You:$/, `${CALL_SIGN}:`)
+    .replace(new RegExp(`^${unitOf(together.seat)}:$`), "You:")
     .replace(/^Your voice/, `${CALL_SIGN}'s voice`)
     .replace(/\s*\[[^\]]*\]/g, "");
 }

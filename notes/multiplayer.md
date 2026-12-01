@@ -31,6 +31,13 @@ Steps 1 to 3 of the order below, and most of 4. `npm run together` checks all of
 - **Led, not put** (2026-12-01): the figure and loose things are led in a guest's game to where the host's has them (`leadFigure`, `Item.lead`), as doors are. Put there fifteen times a second the figure stepped, and its walk took each step for one taken unseen and stood still between them; something thrown jumped through the air. Further than a step (1.5 m for the figure, 2 m for a thing) is still put there at once.
 - **A guest can be found** (2026-12-01): while the ghost is after a guest it searches, catches and comes at them as at the host (no more `noAttacks` for them). Found, the host's `LostTime` sends it on (`elsewhere`, set by `pursuit.ts`) and the guest goes under in their own game: the same fall, dark and waking on the floor in another room, worse each time. What's the house's isn't theirs to change: no minutes skipped, no lamps put out, the ghost not moved, and nothing said as them on the radio, since they have none yet (step 5), so they're under 5 s once moved instead of for the call. Under, they're out (`isOut`), so the ghost turns to the other officer, who sees them gone. `together` checks a guest goes under and wakes elsewhere while the host doesn't.
 - **What it costs** (`npm run together`, 2026-12-01): the host sends about 10 KB/s to each guest, 15 messages a second, and a guest about 1.6 KB/s. The relay passes the host's on as it came, without reading it back out.
+- **The radio together** (2026-12-01, `channel.ts`, `guestRadio.ts`): one channel, one dispatcher (Marsh), the host Unit 12, a guest Unit 14. The host's walkie-talkie is the channel: a guest's call and dispatch's answer go out on it (`walkie.air`, when it's free) and everyone hears them, each other officer in a voice of their own (`THROATS.partner`, `officerVoice`); nobody hears their own call on their own set. With the host's set off, or busy for more than 6 s, it's put through to the guest alone (`radio` in `me`). A guest's menu is short on purpose, three things at most, so a first-timer can't get lost in it:
+  - **Check in**, or **report what happened** when there's a new note: their last note, said on air ("14. Heard footsteps upstairs."). It's how two officers share what they found without talking over the game, and it's noise where they are.
+  - **Stay on the line** when frightened: dispatch talks them down for 25 s, as the host's does, and every line comes out of their set where they're standing.
+  - **Say that wasn't me**, for 25 s after a call in their voice.
+  - Switched off (R), nothing comes out of their set, so it gives nothing away, and they're alone: no talking down, nothing from dispatch. The ghost still comes through it.
+  - Gone quiet for a few minutes, dispatch asks after them ("14, you still with us?") and they can answer; not answered, it asks 12 to find them. Each set that's on is heard by the ghost where it is whenever dispatch talks.
+- **In the other's voice** (2026-12-01, the action `as other`): the core of playing together. Three times a visit at most, from three minutes in, the ghost calls the one it's after in the other officer's voice, to the room it's in ("12, it's 14. I'm in the dining room. Come here."), and waits there as its lure does (`Lure` "come", with that line). Only the officer whose voice it was can say so, and their own set says it to them in their own voice, under "You:", with a hint the first times. Said in time, dispatch tells the other to stay put and it's called off. Not said, the other walks in and it's shut in with them. It's made to be talked about out loud: "was that you?" is the question the game wants two people asking each other.
 
 ## Decided
 
@@ -91,7 +98,7 @@ Everything assumes one person. Each of these needs a rule:
 
 ## Next
 
-- **A guest's radio** (step 5): they hear the host's, and have no menu of their own; `walkie.ts` and `calling.ts` ignore their keys.
+- **Voice** (step 5, rest): push-to-talk with real voices, which the ghost can jam. The ghost already copies each officer's game voice on the radio (`as other`).
 
 ## Pitfalls known before building
 

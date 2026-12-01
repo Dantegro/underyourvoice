@@ -218,7 +218,7 @@ const MOST_SHOWN = 110;
 const RECENT = 100;
 const MAX_ANSWERS = 2;
 
-interface Choice {
+export interface Choice {
   /** What choosing it does. Stays the same, so it can be learned; what's said varies. */
   label: string;
   say(): string;
@@ -250,7 +250,7 @@ export interface Reply {
   /** The player's mic is open during it, so a noise in the house can cut it off. */
   micOpen?: boolean;
   /** Says it out loud, if it isn't dispatch who does. Not if there's too much static for words. */
-  voice?: () => Spoken;
+  voice?: () => Spoken | null;
   heard?: () => void;
   /** Called when the voice stops, whether or not it was understood. Not if it's cut off. */
   ended?: () => void;
@@ -451,7 +451,7 @@ export class Walkie {
     );
 
     controls.onPress.add(({ control, down, index }) => {
-      // A guest has no radio of their own yet: they hear the host's (notes/multiplayer.md, Next).
+      // A guest's keys work their own radio (`guestRadio.ts`): this one, in their game, is nobody's.
       if (!down || !world.player.isActive || world.player.isOut || together.role === "guest") return;
       if (this.keys) {
         if (control === "radio") this.keys.object?.();
@@ -665,6 +665,16 @@ export class Walkie {
   }
 
   /** Nobody's saying anything, or about to. */
+  /** The ghost is on the air in somebody's voice. */
+  get isImpersonating() {
+    return this.now < this.impostorUntil;
+  }
+
+  /** On the air in a voice that isn't who it says, so a guest whose set is off still gets its words (`mirror.ts`). */
+  get isSayingFalsely() {
+    return this.speech?.reply.impostor === true;
+  }
+
   get isFree() {
     return !this.isBusy && this.speech === null && this.keys === null && !this.signedOff;
   }
@@ -839,7 +849,7 @@ export class Walkie {
 
   /** R would do something. */
   get canSwitchPower() {
-    // A guest's radio is the host's channel, played: nothing on it is theirs to switch yet.
+    // A guest's own radio is `guestRadio.ts`: this one is nobody's in their game.
     return !this.signedOff && !this.tape && !this.isTeaching && !this.keys && together.role !== "guest";
   }
 
@@ -893,7 +903,21 @@ export class Walkie {
     }
     if (this.world.claim.isOpen) return [...choices, this.contest()];
     if (this.isAway) return [this.callAnyway()];
-    return [...choices, ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls().slice(0, Math.max(MOST_CALLS, this.world.reading.isOffered ? this.world.reading.acts.length : 0)))];
+    return [...choices, ...this.forOthers(), ...(this.isAsked ? [...this.answers(), ...this.help()] : this.calls().slice(0, Math.max(MOST_CALLS, this.world.reading.isOffered ? this.world.reading.acts.length : 0)))];
+  }
+
+  /** Playing together, what the other officer on the channel makes worth calling about (`channel.ts`). */
+  forOthers: () => Choice[] = () => [];
+
+  /**
+   * Something for everyone on the channel, said as soon as nothing else is: false if it can't be now. Playing together, the
+   * other officer's calls and what dispatch says back to them go out this way (`channel.ts`).
+   */
+  air(reply: Reply) {
+    // What the ghost says comes out of a set that's off, and out of one nobody's at the desk for.
+    if ((this.isOff && !reply.impostor) || !this.isFree || this.listening || (this.isAway && !reply.impostor) || this.now < this.impostorUntil) return false;
+    this.receive(reply);
+    return true;
   }
 
   /** To dispatch they're on their way out, so this is all they can call about. */
@@ -1289,7 +1313,7 @@ export class Walkie {
     this.chatter?.cut();
     const gotThrough = this.canSend;
     audio.keyDown(gotThrough);
-    const talking = this.utter(choice.say());
+    const talking = this.utter(choice.say(), gotThrough);
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
     this.world.makeNoise(player.position, TALK_NOISE);
@@ -1803,7 +1827,7 @@ export class Walkie {
     const { audio, clock } = this.world;
     this.chatter?.cut();
     audio.keyDown(this.canSend);
-    const talking = this.utter(words);
+    const talking = this.utter(words, this.canSend);
     this.busyUntil = this.now + talking + 1;
     clock.after(talking, () => this.isOff || audio.keyUp(this.canSend));
     clock.after(talking + 0.9, then);
@@ -1827,9 +1851,13 @@ export class Walkie {
     this.receive({ line, speaker: "A small voice", impostor: true, inHouse: true, from, isLiving, linger: 1.2 });
   }
 
-  /** The player's own words, as frightened as they are. Returns how long it takes to get them out. */
-  private utter(words: string) {
+  /**
+   * The player's own words, as frightened as they are. Returns how long it takes to get them out. `isSent` over the air:
+   * playing together, the other officers hear them in this officer's voice, as they hear the ghost's copy of it.
+   */
+  private utter(words: string, isSent = false) {
     const delivery = Delivery.aloud(words, this.world.heart.nerves);
+    if (isSent) this.world.audio.officerVoice(delivery.text, delivery.seconds, 0, false);
     this.sendingUntil = this.now + delivery.seconds;
     this.show("", delivery.seconds + STAYS_UP);
     this.talk = { delivery, began: this.now };
@@ -1954,7 +1982,7 @@ export class Walkie {
     if (!this.orderDone || !this.isCalm || !this.canSend) return;
     const say = `${this.order.report}, dispatch.`;
     this.world.audio.keyDown();
-    const talking = this.utter(say);
+    const talking = this.utter(say, true);
     this.order = null;
     this.inCall = true;
     this.busyUntil = this.now + talking + 0.9;

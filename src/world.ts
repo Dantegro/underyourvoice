@@ -129,6 +129,10 @@ export class World {
   visibility = 1;
   /** Testing only: it never gets to them, whether by finding them or lying in wait. */
   noAttacks = false;
+  /** Playing together, the ghost calling one officer in the other's voice (`channel.ts`), for `ghostActions.ts`. */
+  asOther: { score(): number; run(): boolean } | null = null;
+  /** Until when this player can tell dispatch a call in their voice wasn't them, playing together. */
+  deniableUntil = 0;
 
   /** Noise the player causes, loudness 0..1. The ghost listens to this. */
   readonly onNoise = new Observable<{ at: Vector3; loudness: number; by?: Player }>();

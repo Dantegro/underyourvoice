@@ -23,6 +23,8 @@ export interface Pose {
    * in, seconds there, strain. Nothing of them shows, and the ghost goes by this as by a player's own hiding (`pursuit.ts`).
    */
   h?: number[];
+  /** Their radio is switched off: nothing comes out of it where they are. */
+  off?: boolean;
 }
 
 /** Eye height standing, as the player's collision box makes it. */

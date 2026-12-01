@@ -78,6 +78,8 @@ import { HouseWindow } from "./window";
 import { World } from "./world";
 import { Mirror } from "./mirror";
 import { Pursuit } from "./pursuit";
+import { Channel } from "./channel";
+import { GuestRadio } from "./guestRadio";
 import { CARRIED, MOST_PLAYERS, together } from "./together";
 import { TITLE_FROM } from "./yard";
 
@@ -106,6 +108,8 @@ ambient.intensity = 0.04;
 ambient.groundColor = Color3.White();
 
 const audio = new GameAudio();
+// Whose voice is whose on the radio, playing together (`officerVoice`).
+audio.seat = together.seat;
 // The same case number makes the same house, with the same things in it, the same ghost and the same past.
 rollFromCase(1);
 const clock = new Clock();
@@ -191,9 +195,10 @@ movers.takeDownSwingIn(weather.strongestWind);
 // After every other light exists, since it keeps them off the handset.
 const handset = new Handset(scene, player.camera);
 const grip = new Grip(scene, player.camera, handset);
-// A guest hears the host's radio, and has none of their own yet: theirs talks to nobody.
+// A guest's walkie-talkie is theirs to use (`guestRadio.ts`): this one, the host's kind, talks to nobody in their game.
 const walkie = isGuest ? new Walkie(world, ghost, document.createElement("div"), document.createElement("div"), handset) : new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
+const guestRadio = isGuest ? new GuestRadio(world, handset, document.getElementById("walkie")!, document.getElementById("comms")!) : null;
 world.car = new Car(world);
 rollFreely();
 const outdoorMeshes = [...house.yard, ...yard, ...world.car.meshes, ...movers.yard];
@@ -429,6 +434,9 @@ function simulateGuest(dt: number) {
   world.heart.update(dt);
   world.lost.update();
   caseFile.update();
+  guestRadio?.update(dt);
+  // For what's shown of it while hidden.
+  walkie.isOff = guestRadio?.isOff ?? false;
   hints.update();
   updateGrade(dt);
   updateEyes(dt);
@@ -462,7 +470,10 @@ function simulate(dt: number) {
   weather.update(dt);
   movers.update(dt);
   // Together, the ghost is after one officer at a time, and for it they're the player.
-  if (mirror.isHost) pursuit.update(dt);
+  if (mirror.isHost) {
+    pursuit.update(dt);
+    channel.update();
+  }
   // The last guest gone, it's one officer's house again.
   else world.company = 1;
   pursuit.asTarget(() => ghost.update(dt), dt);
@@ -904,6 +915,8 @@ document.addEventListener("visibilitychange", () => {
 const mirror = new Mirror(world, ghost, figure, player, MOST_PLAYERS - 1);
 const pursuit = new Pursuit(world, ghost, mirror, MOST_PLAYERS - 1);
 mirror.pursuit = pursuit;
+mirror.radio = guestRadio;
+const channel = new Channel(world, ghost, walkie, mirror, pursuit, player);
 const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...mirror.officers.flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
@@ -1177,4 +1190,4 @@ const perf = import.meta.env.DEV
   : null;
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio });

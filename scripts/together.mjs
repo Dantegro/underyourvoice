@@ -415,7 +415,13 @@ try {
     return { seat: window.pursuit.seat, spot: hiding && window.world.hides.indexOf(hiding.spot) === i, isIn: hiding?.isIn, breathed: hiding?.breathedAt > 0, shown: window.mirror.officers.find((o) => o.pose)?.root?.isEnabled() };
   }, coats);
   check(hidden.seat === 1 && hidden.spot && hidden.isIn && hidden.breathed && !hidden.shown, `a hidden guest is still the one it's after, hidden where they are, breathing, and not to be seen (${JSON.stringify(hidden)})`);
+  // Hiding switched their set off and left it in hand, as the host's does: back on, and put away, before the radio checks.
+  const offInHiding = await guest.page.evaluate(() => window.guestRadio.isOff);
+  check(offInHiding, "a guest's radio switches off when they hide");
   await guest.page.evaluate(() => window.world.player.hiding?.leave());
+  await guest.page.waitForTimeout(500);
+  await guest.page.keyboard.press("KeyR");
+  await guest.page.keyboard.press("KeyT");
 
   // The host's radio as the guest hears it: not their lines, and not their key to answer (2026-12-01).
   await host.page.evaluate(() => {
@@ -434,6 +440,54 @@ try {
   await guest.page.waitForTimeout(800);
   const after = await minutes();
   check(Math.abs(before[0] - before[1]) <= 1 && after[1] - before[1] <= 1, `the guest's clock keeps the host's night, not the host's lost time (${before.join(" / ")}, then ${after.join(" / ")})`);
+
+  // The guest's own radio (`guestRadio.ts`, `channel.ts`): what's said on the channel, as each of them reads it.
+  for (const { page } of [host, guest]) {
+    await page.evaluate(() => {
+      window.onAir = [];
+      const comms = document.getElementById("comms");
+      new MutationObserver(() => {
+        const text = comms.textContent.trim();
+        const label = /^[^:]+:/.exec(text)?.[0];
+        if (label && window.onAir.at(-1) !== label) window.onAir.push(label);
+      }).observe(comms, { childList: true, subtree: true, characterData: true });
+    });
+  }
+  const heardOn = (page) => page.evaluate(() => window.onAir.splice(0));
+  // Somewhere quiet in the house for the guest, with a note to tell.
+  await place(guest.page, rooms[1].x, rooms[1].z, 0);
+  await guest.page.evaluate(() => window.world.notebook.addOnceOver({ text: "Heard footsteps upstairs", kind: "footsteps", room: window.world.player.room.name, weight: Infinity }, { after: 0 }));
+  await guest.page.keyboard.press("KeyT");
+  const menu = await guest.page.evaluate(() => document.getElementById("walkie").textContent);
+  await guest.page.keyboard.press("Digit1");
+  // Their call, then dispatch's answer once the channel's free.
+  await host.page.waitForFunction(() => window.onAir.includes("Unit 14:") && window.onAir.lastIndexOf("Dispatch:") > window.onAir.indexOf("Unit 14:"), null, { timeout: 20000 }).catch(() => {});
+  const [onHost, onGuest] = [await heardOn(host.page), await heardOn(guest.page)];
+  check(/report what happened/.test(menu) && onHost.includes("Unit 14:") && onHost.includes("Dispatch:") && onGuest.includes("You:"), `a guest reports on their own radio: the host reads Unit 14 and dispatch's answer, the guest reads it as theirs (${JSON.stringify({ menu: menu.split("\n")[3], onHost, onGuest })})`);
+  // Off, their set says nothing where they are, and the host's game knows.
+  await guest.page.keyboard.press("KeyR");
+  await host.page.waitForTimeout(800);
+  const off = await host.page.evaluate(() => window.mirror.poseOf(1)?.off);
+  await guest.page.keyboard.press("KeyR");
+  check(off === true, "a guest can switch their radio off, and the host's game knows it");
+  // In the guest's voice, to the host: only the guest can say it wasn't them, and saying so calls it off.
+  const faked = await host.page.evaluate(async () => {
+    for (let i = 0; i < 40 && !window.channel.faked; i++) {
+      window.pursuit.seat = 0;
+      window.pursuit.asTarget(() => window.channel.fake(), 0);
+      if (!window.channel.faked) await new Promise((done) => setTimeout(done, 500));
+    }
+    return { faked: !!window.channel.faked, lure: !!window.ghost.lure };
+  });
+  await guest.page.waitForTimeout(1500);
+  const deniable = await guest.page.evaluate(() => window.world.deniableUntil > window.world.clock.time);
+  await guest.page.keyboard.press("KeyT");
+  const denyMenu = await guest.page.evaluate(() => document.getElementById("walkie").textContent);
+  await guest.page.keyboard.press("Digit1");
+  await host.page.waitForFunction(() => !window.ghost.lure, null, { timeout: 15000 }).catch(() => {});
+  const called = await host.page.evaluate(() => ({ lure: !!window.ghost.lure, faked: !!window.channel.faked }));
+  const heardFake = await heardOn(guest.page);
+  check(faked.faked && faked.lure && deniable && /say that wasn't me/.test(denyMenu) && heardFake.includes("You:") && !called.lure && !called.faked, `the ghost calls the host in the guest's voice; the guest hears it as theirs and says it wasn't, and it's called off (${JSON.stringify({ faked, deniable, heardFake, called })})`);
 
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));

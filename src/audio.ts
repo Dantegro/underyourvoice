@@ -79,6 +79,11 @@ const THROATS = {
   /** Over the air. */
   line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
   radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
+  /**
+   * The other officer, playing together: lower than the player's own and rougher, so that "is that them or me" is never a
+   * question of the voice, only of who said it.
+   */
+  partner: { size: 1.05, pitch: 91, voiced: 0.7, uneven: 0.45, rough: 0.26, fillers: 0.18 },
   /** The other cars on the channel, each with a voice of its own. */
   unit0: { size: 1.04, pitch: 98, voiced: 0.75, uneven: 0.45, rough: 0.25, fillers: 0.3 },
   unit1: { size: 0.95, pitch: 126, voiced: 0.7, uneven: 0.5, rough: 0.1, fillers: 0.2 },
@@ -121,7 +126,7 @@ const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
 const SHARED = [
   ...TAPED.filter((name) => !["startWater", "startDraft", "radioHiss"].includes(name)),
-  ...(["chatter", "chatterReply", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice"] as const),
+  ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice"] as const),
 ] satisfies readonly (keyof GameAudio)[];
 /** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
 const REPLAYED = 3;
@@ -1096,6 +1101,23 @@ export class GameAudio {
     if (uneven === 0) return this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, IMPOSTOR_VOLUME, duration);
     const sent = this.transmitter(interference);
     const spoken = this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, DISPATCH_VOLUME, duration, sent.input);
+    sent.stopAfter(spoken.seconds + 0.2);
+    return spoken;
+  }
+
+  /** This game's officer, playing together: 0 for the host. Whose voice is whose depends on it (`officerVoice`). */
+  seat = 0;
+
+  /**
+   * An officer on the radio, playing together (`channel.ts`): `seat`'s voice, sent over the air, or with `isFake` the ghost's
+   * copy of it, which has no carrier and gives itself away now and then. Nobody hears their own real call on their own set.
+   */
+  officerVoice(line: string, duration: number, seat: number, isFake: boolean): Spoken | null {
+    if (!this.hearsDispatch || (seat === this.seat && !isFake)) return null;
+    const theirs = seat === this.seat ? THROATS.officer : THROATS.partner;
+    if (isFake) return this.sayUntilCut(line, { ...theirs, uneven: rand01(0.12, 0.3), rough: 0.3, slips: slipsFor(rand01(0.25, 0.6)) }, IMPOSTOR_VOLUME, duration);
+    const sent = this.transmitter(0);
+    const spoken = this.sayUntilCut(line, theirs, DISPATCH_VOLUME, duration, sent.input);
     sent.stopAfter(spoken.seconds + 0.2);
     return spoken;
   }
