@@ -3,6 +3,7 @@ import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { wrap } from "./papers";
 import { Scene } from "./signs";
+import { MOST_LIGHTS } from "./spill";
 import type { World } from "./world";
 
 /** Playing together, in the host's game: told of each, with what's written, to be written the same in a guest's (`mirror.ts`). */
@@ -58,7 +59,7 @@ function plane({ light }: Room, width: number, height: number, texture: Texture)
   mat.specularColor = new Color3(0.12, 0.1, 0.1);
   mat.zOffset = -2;
   // As many as `allowEveryLight` gives it next frame, or the shader worked out at once below is the wrong one.
-  mat.maxSimultaneousLights = 9;
+  mat.maxSimultaneousLights = MOST_LIGHTS;
   const mesh = MeshBuilder.CreatePlane("scrawl", { width, height }, scene);
   mesh.material = mat;
   mesh.isPickable = false;

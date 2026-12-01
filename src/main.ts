@@ -415,11 +415,15 @@ function simulateGuest(dt: number) {
   clock.update(dt);
   player.update(dt);
   for (const door of world.doors) door.update(dt);
+  // The front door's own doings are the host's (who's leaving, when it shuts): here it only goes where it's said to be.
+  world.frontDoor.lead(dt);
   for (const window of world.windows) window.update(dt);
   world.fog.update(dt);
   air.update(dt);
   for (const openable of world.openables) openable.update(dt);
   for (const lamp of world.switches) lamp.update(dt);
+  // A lamp's filament warms and cools with the frames: without this every lamp was on and none gave any light.
+  for (const room of world.rooms) room.updateGlow(dt);
   weather.update(dt);
   world.heart.update(dt);
   caseFile.update();
@@ -658,6 +662,20 @@ function closeVisit(taken: boolean) {
   }
 }
 
+/**
+ * Playing together, another officer's flashlight is one more light on whatever it reaches, and a mesh's shader is different
+ * with it. So before anybody goes in, it's put on everything and all the shaders are asked for again: after that, coming
+ * into its beam or going out of it only changes to a shader that's already there, where it would have held the game up.
+ */
+let warming = false;
+let hasWarmed = false;
+let afterWarming = () => {};
+function warmForCompany() {
+  if (hasWarmed) return;
+  hasWarmed = warming = true;
+  mirror.lightOfficers(true);
+}
+
 /** Their partner's visit is over, so theirs is: what they saw is theirs to make of. */
 function partnerGone(text: string) {
   if (ended) return;
@@ -727,12 +745,18 @@ function partnerGone(text: string) {
     if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
     say("The other officer is on their way...");
     go.disabled = true;
+    warmForCompany();
   });
-  together.on("ready", (m) => {
-    together.guests.set(Number(m.from), { ready: true });
-    if (waiting()) return;
+  // Both: their house is built, and this one's shaders know their flashlight.
+  const company = () => {
+    if (waiting() || warming) return;
     say("The other officer is at the car. Go in when you're ready.");
     go.disabled = false;
+  };
+  afterWarming = () => together.role === "host" && together.guests.size > 0 && company();
+  together.on("ready", (m) => {
+    together.guests.set(Number(m.from), { ready: true });
+    company();
   });
   together.on("left", (m) => {
     const seat = Number(m.seat);
@@ -930,7 +954,17 @@ function frame() {
         // Before anything can be seen past the opening.
         rehearsal.draw();
         menu.ready();
+        if (isGuest) warmForCompany();
+      }
+    }
+    // Every shader again with another officer's flashlight on it, asked for the same way and found the same way.
+    if (warming && menu.isReady && began > nextCheck) {
+      nextCheck = began + 150;
+      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && rehearsal.isReady) {
+        warming = false;
+        mirror.lightOfficers(false);
         if (isGuest) together.send({ t: "ready" });
+        afterWarming();
       }
     }
     updateTitle(Math.min(0.1, engine.getDeltaTime() / 1000));
@@ -1098,6 +1132,13 @@ const perf = import.meta.env.DEV
         },
         set shadows(on: boolean) {
           scene.shadowsEnabled = on;
+        },
+        /** Another officer beside them with their flashlight on everything in view: what playing together costs at its worst. */
+        set company(on: boolean) {
+          mirror.lightOfficers(on);
+          const { camera } = player;
+          const p = camera.globalPosition;
+          mirror.officers[0].pose = on ? { p: [p.x + 0.5, p.y, p.z], yaw: camera.rotation.y, pitch: camera.rotation.x, down: 0, light: 1, run: false, radio: false, gone: false } : null;
         },
         /** Off is the plain look, which sees less to the sides. */
         set bend(on: boolean) {

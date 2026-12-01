@@ -1,3 +1,4 @@
+import { LEADS } from "./door";
 import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3, type Ray } from "./babylon";
 import type { Obstacle } from "./body";
 import { BARRIER, CLIMBABLE, type Room } from "./house";
@@ -53,6 +54,8 @@ export class Openable implements Interactable {
   private readonly inside: number;
   /** Radians a second, for what it runs into. */
   private turning = 0;
+  /** A guest's game: how open the host's game has it. Null in a game that moves its own. */
+  private led: number | null = null;
   private readonly glow: StandardMaterial | null = null;
   private held: Mesh | null = null;
 
@@ -156,8 +159,15 @@ export class Openable implements Interactable {
     // Shut further than it was left ajar, it's been used there, which shuts it all the way.
     if (!isOpen && open < this.shutAt - 1e-4) this.shutAt = 0;
     // It comes rounded: at rest it has to be exactly at rest, or it's moved again with every word.
-    if (Math.abs(open - this.target) < 1e-4) open = this.target;
-    if (open !== this.open) this.moveTo(open);
+    this.led = Math.abs(open - this.target) < 1e-4 ? this.target : open;
+  }
+
+  /** A guest's game: toward where the host's has it, and nothing of its own (see `Door.lead`). What's in a drawer follows the host's too. */
+  private lead(dt: number) {
+    const left = this.led! - this.open;
+    if (left === 0) return;
+    this.open = Math.abs(left) < 1e-3 ? this.led! : this.open + left * (1 - Math.exp(-dt * LEADS));
+    this.pose();
   }
 
   private get target() {
@@ -299,6 +309,7 @@ export class Openable implements Interactable {
     const { position } = this.world.player;
     const isFar = Math.hypot(position.x - this.root.position.x, position.z - this.root.position.z) > FAR;
     this.barrier.checkCollisions = this.open >= AJAR && !this.isOverhead && (isFar || this.playerGap(this.open).length() > this.inside);
+    if (this.led !== null) return this.lead(dt);
     if (!this.isMoving) return;
     const { target } = this;
     const step = dt / TAKES[this.spec.kind];

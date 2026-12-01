@@ -183,6 +183,13 @@ for (const part of ["corners", "bloom", "grain", "bend", "shadows"]) {
   await settle();
 }
 
+// The other way round: something added. Another officer's flashlight is one more light on every material it reaches.
+await page.evaluate(() => (window.perf.company = true));
+await settle();
+console.log(row("with another officer", await measure(2500)));
+await page.evaluate(() => (window.perf.company = false));
+await settle();
+
 if (has("profile")) {
   await page.evaluate(() => window.__place("hallway"));
   const cdp = await page.context().newCDPSession(page);

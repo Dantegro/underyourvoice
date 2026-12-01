@@ -1,3 +1,4 @@
+import { LEADS } from "./door";
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Texture } from "./babylon";
 import { paintTexture } from "./drawn";
 import type { WindowSpec } from "./house";
@@ -53,6 +54,8 @@ export class HouseWindow implements Interactable {
   private restY: number;
   private openHeight: number;
   private target = 0;
+  /** A guest's game: how far up the host's game has it. Null in a game that slides its own. */
+  private led: number | null = null;
   private speed = SLIDE_SPEED;
   private slidFrom = 0;
   private stopWind = () => {};
@@ -131,10 +134,7 @@ export class HouseWindow implements Interactable {
 
   /** Where the host's game has the sash (`mirror.ts`). */
   follow(travel: number) {
-    this.target = travel;
-    if (travel === this.travel) return;
-    this.travel = travel;
-    this.lower.position.y = this.restY + travel;
+    this.target = this.led = travel;
   }
 
   get isMoving() {
@@ -209,6 +209,14 @@ export class HouseWindow implements Interactable {
 
   update(dt: number) {
     this.curtain.update(dt, this.travel / this.openHeight);
+    // A guest's game: led to where the host's has it (see `Door.lead`), with none of its own sliding or sounds.
+    if (this.led !== null) {
+      const left = this.led - this.travel;
+      if (left === 0) return;
+      this.travel = Math.abs(left) < 1e-3 ? this.led : this.travel + left * (1 - Math.exp(-dt * LEADS));
+      this.lower.position.y = this.restY + this.travel;
+      return;
+    }
     if (!this.isMoving) return;
     // It comes down onto whatever's lying in the way, and stays there.
     if (this.target < this.travel) this.target = Math.min(this.travel, Math.max(this.target, this.propped()));

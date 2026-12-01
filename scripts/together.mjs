@@ -131,10 +131,35 @@ try {
     room.setLit(true);
     return room.name;
   });
-  await host.page.waitForTimeout(2000);
+  // Watched in the guest's game as it swings: it only ever goes one way. Swung there as well as followed, it went back on itself.
+  const swing = await guest.page.evaluate(
+    (i) =>
+      new Promise((done) => {
+        const angles = [];
+        const sample = () => {
+          angles.push(window.world.doors[i].angle);
+          if (angles.length < 90) requestAnimationFrame(sample);
+          else done(angles);
+        };
+        sample();
+      }),
+    door,
+  );
+  const steps = swing.slice(1).map((a, i) => a - swing[i]).filter((d) => Math.abs(d) > 1e-4);
+  check(steps.length > 3 && (steps.every((d) => d > 0) || steps.every((d) => d < 0)), `a door swinging in the host's house swings one way in the guest's (${steps.length} steps)`);
+  await host.page.waitForTimeout(1000);
   const [hostDoor, guestDoor] = await Promise.all([host.page, guest.page].map((p) => p.evaluate((i) => window.world.doors[i].angle, door)));
   check(Math.abs(hostDoor - guestDoor) < 0.02, `a door the host's house opens opens in the guest's (${hostDoor.toFixed(2)} / ${guestDoor.toFixed(2)})`);
   check(await guest.page.evaluate((name) => window.world.rooms.find((r) => r.name === name).lit, room), `a lamp lit in the host's house is lit in the guest's (${room})`);
+  // On, and giving light: its filament has to have warmed in the guest's game too, or it's a lit lamp in a dark room.
+  const [hostLamp, guestLamp] = await Promise.all([host.page, guest.page].map((p) => p.evaluate((name) => window.world.rooms.find((r) => r.name === name).light.intensity, room)));
+  check(hostLamp > 0 && guestLamp > 0.9 * hostLamp, `and gives as much light there (${hostLamp.toFixed(2)} / ${guestLamp.toFixed(2)})`);
+  // The host's flashlight is a light in the guest's game, on what's in the rooms it reaches.
+  const lamp = await guest.page.evaluate(() => {
+    const { lamp } = window.mirror.officers[0];
+    return { on: lamp.isEnabled(), level: lamp.intensity, reaches: lamp.includedOnlyMeshes.length };
+  });
+  check(lamp.on && lamp.level > 1 && lamp.reaches > 10, `the host's flashlight lights the guest's house (${JSON.stringify(lamp)})`);
 
   // The guest shuts that door: it's done in the host's house, and comes back to theirs.
   await guest.page.evaluate((i) => window.world.doors[i].interact(), door);

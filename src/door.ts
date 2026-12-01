@@ -69,12 +69,17 @@ export const UNDER_DOOR = 0.012;
 const LEAF_MIN = new Vector3(-0.035, 0, 0);
 const LEAF_MAX = new Vector3(0.035, 2.1, 1);
 
+/** How fast something follows where the host's game has it, per second (`lead`, here and in what else opens). */
+export const LEADS = 22;
+
 export class Door implements Interactable {
   readonly mesh;
   readonly center: Vector3;
   readonly rooms: [Room, Room];
   private hinge;
   private target: number;
+  /** A guest's game: the angle the host's game has it at, which it's led to. Null in a game that swings its own doors. */
+  private led: number | null = null;
   private speed = SWING_SPEED;
   /** Radians a second, for what it runs into. */
   private turning = 0;
@@ -363,15 +368,25 @@ export class Door implements Interactable {
     this.target = Math.abs(this.hinge.rotation.y - this.spec.shutAngle) < 0.06 ? this.spec.shutAngle : this.hinge.rotation.y;
   }
 
-  /** Where the host's game has it, and where it's going (`mirror.ts`). It goes on swinging here between one word and the next. */
+  /**
+   * Where the host's game has it, and where it's going (`mirror.ts`). Nothing of its swing is worked out here: it's led to
+   * where it's said to be (`lead`). Swinging it here as well, and being put right fifteen times a second, had it start, jump
+   * back and start again.
+   */
   follow(angle: number, target: number) {
     this.free = null;
     // It comes rounded: shut has to be exactly shut, or it counts as open.
     const shut = this.spec.shutAngle;
     this.target = Math.abs(target - shut) < 1e-3 ? shut : target;
-    if (Math.abs(angle - shut) < 1e-3) angle = shut;
-    if (Math.abs(this.hinge.rotation.y - angle) < 1e-3) return;
-    this.hinge.rotation.y = angle;
+    this.led = Math.abs(angle - shut) < 1e-3 ? shut : angle;
+  }
+
+  /** A guest's game, each frame: toward where the host's has it, quickly enough to keep up and smoothly enough to hide the gaps. */
+  lead(dt: number) {
+    if (this.led === null) return;
+    const left = this.led - this.hinge.rotation.y;
+    if (left === 0) return;
+    this.hinge.rotation.y = Math.abs(left) < 2e-3 ? this.led : this.hinge.rotation.y + left * (1 - Math.exp(-dt * LEADS));
     this.hinge.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
   }
@@ -387,7 +402,8 @@ export class Door implements Interactable {
 
   update(dt: number) {
     const from = this.hinge.rotation.y;
-    this.move(dt);
+    if (this.led !== null) this.lead(dt);
+    else this.move(dt);
     this.turning = dt > 0 ? (this.hinge.rotation.y - from) / dt : 0;
     // Or they'd be stuck in it.
     const { position, camera } = this.world.player;

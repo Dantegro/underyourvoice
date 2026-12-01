@@ -141,6 +141,18 @@ export class Mirror {
     return this.bySeat.get(seat)?.pose ?? null;
   }
 
+  /**
+   * Somebody's playing together: the other officers' flashlights are lights from now on. While `everything` is true they
+   * reach every mesh, for the loading that works out each shader with one more light (`main.ts`); after it, only the rooms
+   * each is in.
+   */
+  lightOfficers(everything: boolean) {
+    for (const officer of this.officers) {
+      officer.lightUp();
+      officer.reachesAll = everything;
+    }
+  }
+
   get isGuest() {
     return together.role === "guest";
   }
@@ -367,6 +379,8 @@ export class Mirror {
     }
     if (m.t === "use") {
       const thing = this.interactables[Number(m.i)];
+      // Sent on the next frame, not the next turn: what a guest has just used is what they're watching.
+      this.nextSend = 0;
       if (thing instanceof FrontDoor) return this.guestsNoise(seat, () => thing.letIn());
       if (thing && SHARED_USE.some((kind) => thing instanceof kind)) this.guestsNoise(seat, () => thing.interact());
     }

@@ -1,4 +1,4 @@
-import { Color3, Constants, Effect, Matrix, Mesh, MeshBuilder, Ray, ShaderMaterial, StandardMaterial, TransformNode, Vector3, type Scene } from "./babylon";
+import { Color3, Constants, Effect, Matrix, Mesh, MeshBuilder, Ray, ShaderMaterial, SpotLight, StandardMaterial, TransformNode, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { firstMet } from "./acoustics";
 import { lightIn, type Room } from "./house";
 import type { World } from "./world";
@@ -28,9 +28,11 @@ const STRIDE = 0.72;
 const REACH = 9;
 const SPREAD = 0.3;
 /** How bright the shaft, the patch it makes and the lens are, at their brightest: the house is lit very low, and the picture's curve is fitted to that, so a little is a lot. */
-const BEAM = 0.04;
+const BEAM = 0.012;
 const POOL = 0.35;
-const GLINT = 1.1;
+const GLINT = 0.5;
+/** Seconds between seeing again which rooms their light reaches: what's in a room changes as things are carried about. */
+const LIGHTS_AGAIN = 0.5;
 
 // Light of its own, added to what's behind it, in linear colour like the rest. A standard material's alpha did nothing to it.
 Effect.ShadersStore.officerLightVertexShader = `
@@ -94,8 +96,10 @@ const SKIN = "#33281f";
 
 /**
  * Another officer, seen by the one who isn't them (notes/multiplayer.md, The other officer). Made in code like everything
- * else. Their flashlight can't be a light, since every material already has as many as it can take: it's a faint shaft
- * through the dust and a soft patch where it lands, which is what's seen of somebody else's light in a dark house anyway.
+ * else. Indoors their flashlight is a light like one's own, with the same beam, so that what they light is lit as they see it
+ * lit. It casts no shadows, which would be a second picture of the house every frame, so it only lights what's in the room
+ * they're in and the room its beam lands in (a lamp's own list, as lamps do): through a wall it would light the far side.
+ * A faint shaft and the lens are drawn on top. Outdoors, where nothing is in a room's list, it's the shaft and a soft patch.
  */
 export class Officer {
   readonly meshes: Mesh[];
@@ -112,6 +116,13 @@ export class Officer {
   /** The lens, seen from in front: their light in your eyes. */
   private readonly glint: Mesh;
   private readonly glintMat: ShaderMaterial;
+  /** Their flashlight, as a light. Off until somebody's playing together, so that alone no shader has it. */
+  private readonly lamp: SpotLight;
+  private readonly full: number;
+  private lighting: Room[] = [];
+  private lightsAll = false;
+  private nextLit = 0;
+  private landsIn: Room | null = null;
   private readonly beamMat: ShaderMaterial;
   private readonly poolMat: ShaderMaterial;
   private poolPower = 0;
@@ -206,9 +217,38 @@ export class Officer {
     this.glintMat = lightMaterial(scene, "officer-glint", 1);
     this.glint.material = this.glintMat;
 
+    // The same light as the player's own, beam and all, so the two can't be told apart by how they light a wall.
+    const own = world.player.flashlight;
+    this.full = own.intensity || 1.45;
+    this.lamp = new SpotLight("officer-flashlight", Vector3.Zero(), new Vector3(0, 0, 1), own.angle, own.exponent, scene);
+    this.lamp.diffuse = own.diffuse.clone();
+    this.lamp.specular = this.lamp.diffuse;
+    this.lamp.range = own.range;
+    this.lamp.projectionTexture = own.projectionTexture;
+    this.lamp.projectionTextureLightNear = own.projectionTextureLightNear;
+    this.lamp.projectionTextureLightFar = own.projectionTextureLightFar;
+    this.lamp.intensity = 0;
+    this.lamp.includedOnlyMeshes = [this.beam];
+    this.lamp.setEnabled(false);
+
     this.meshes = [body, head, legL.mesh, legR.mesh, armL.mesh, armR.mesh, held, this.beam, this.pool, this.glint];
     this.nodes = [this.root, this.lens, ...this.legs, ...this.arms];
     this.show(false);
+  }
+
+  /** Somebody's playing together: from now on their flashlight is a light. Never switched off again, which would be new shaders in play. */
+  lightUp() {
+    this.lamp.setEnabled(true);
+  }
+
+  /**
+   * While it's loading: their light on everything, so that every shader is worked out with it as well as without. After
+   * that, a mesh coming into its light or going out of it only changes to a shader that's already there.
+   */
+  set reachesAll(all: boolean) {
+    this.lightsAll = all;
+    this.lamp.includedOnlyMeshes = all ? [] : [this.beam];
+    this.lighting = [];
   }
 
   /** What's lit by the room they're in, so that a lamp lights them and `sight.ts` draws them only where that room is seen. */
@@ -297,7 +337,10 @@ export class Officer {
     this.beam.setEnabled(isOn);
     // The glint too, or it stays lit where the hand was when the light went off.
     this.glint.setEnabled(isOn);
-    if (!isOn) return this.pool.setEnabled(false);
+    if (!isOn) {
+      if (this.lamp.intensity !== 0) this.lamp.intensity = 0;
+      return this.pool.setEnabled(false);
+    }
     // From the hand: a little right of the eyes and below them.
     const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
     const from = new Vector3(this.eyes.x + 0.25 * c + 0.2 * s, this.eyes.y - 0.35, this.eyes.z - 0.25 * s + 0.2 * c);
@@ -310,7 +353,11 @@ export class Officer {
       this.nextRay = now + 1 / 20;
       hit = firstMet(new Ray(from, aim, REACH), this.world.solid, (m) => m.isEnabled() && !this.meshes.includes(m as Mesh));
       this.reach = hit?.hit ? Math.max(0.2, hit.distance) : REACH;
-      if (hit?.hit && hit.pickedPoint) {
+      const landed = hit?.pickedPoint ? hit.pickedPoint.subtract(aim.scale(0.15)) : null;
+      this.landsIn = landed && this.world.isIndoors(landed) ? this.world.roomAt(landed) : null;
+      // Indoors the light itself lands on things: the patch is only for where no room's list has what it lands on.
+      if (this.litIn) this.pool.setEnabled(false);
+      else if (hit?.hit && hit.pickedPoint) {
         const normal = hit.getNormal(true) ?? aim.scale(-1);
         const size = Math.max(0.25, 2 * this.reach * Math.tan(SPREAD) * 0.9);
         this.pool.position.copyFrom(hit.pickedPoint).addInPlace(normal.scale(0.015));
@@ -322,6 +369,12 @@ export class Officer {
       } else this.pool.setEnabled(false);
     }
     this.beam.scaling.setAll(this.reach);
+    // Through their setters: a spot light's beam is only worked out again when they're set, not when what they hold changes.
+    this.lamp.position = from;
+    this.lamp.direction = aim;
+    const level = this.full * strength;
+    if (this.lamp.intensity !== level) this.lamp.intensity = level;
+    this.lightRooms(now);
     // Pointed at you, it's in your eyes; from the side, only the lens shows.
     const eye = this.world.scene.activeCamera?.globalPosition;
     const toEye = eye ? eye.subtract(from) : aim;
@@ -337,9 +390,24 @@ export class Officer {
     this.poolMat.setFloat("power", this.poolPower * strength);
   }
 
+  /** Their light reaches what's in their room and in the room its beam lands in, as those rooms' lamps do. */
+  private lightRooms(now: number) {
+    if (this.lightsAll || now < this.nextLit) return;
+    this.nextLit = now + LIGHTS_AGAIN;
+    const rooms = [...new Set([this.litIn, this.landsIn])].filter((r): r is Room => !!r);
+    const lit = new Set<AbstractMesh>(rooms.flatMap((r) => r.light.includedOnlyMeshes));
+    lit.add(this.beam);
+    const before = this.lamp.includedOnlyMeshes;
+    // Only when it's different: setting it has every mesh look again at which lights reach it.
+    if (rooms.length === this.lighting.length && rooms.every((r, i) => r === this.lighting[i]) && before.length === lit.size && before.every((m) => lit.has(m))) return;
+    this.lighting = rooms;
+    this.lamp.includedOnlyMeshes = [...lit];
+  }
+
   private show(on: boolean) {
     if (on === this.shown) return;
     this.shown = on;
+    if (!on) this.lamp.intensity = 0;
     this.root.setEnabled(on);
     this.lens.setEnabled(on);
     this.pool.setEnabled(on && this.pool.isEnabled());
