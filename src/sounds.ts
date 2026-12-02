@@ -26,6 +26,7 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   cupboard: { make: samples.cupboard, volume: 0.3 },
   cupboardShut: { make: samples.cupboardShut, volume: 0.36 },
   pipes: { make: samples.pipes, volume: 0.5 },
+  flush: { make: samples.flush, volume: 0.8 },
   ...each("piano", PIANO_KEYS, (k) => samples.pianoNote(Number(k)), () => 0.88),
   bolt: { make: samples.bolt, volume: 0.89 },
   sash: { make: samples.sash, volume: 0.8 },
@@ -75,6 +76,8 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   // Through a throat.
   ghostIn: { make: () => breathe(true, 0.65 + 0.3 * Math.random(), 0.96, 0.5), volume: 0.42, rate: SPOKEN_RATE },
   ghostOut: { make: () => breathe(false, 0.85 + 0.4 * Math.random(), 0.94, 0.75), volume: 0.46, rate: SPOKEN_RATE },
+  // Long and let all the way out, the breath of somebody sitting down at the end of a shift.
+  sigh: { make: () => breathe(false, 2.1 + 0.5 * Math.random(), 0.97, 0.45), volume: 0.5, rate: SPOKEN_RATE },
   ownIn: { make: () => breathe(true, 0.8 + 0.2 * Math.random(), 1.02), volume: 0.16, rate: SPOKEN_RATE },
   ownOut: { make: () => breathe(false, 1 + 0.25 * Math.random()), volume: 0.16, rate: SPOKEN_RATE },
   gasp: { make: () => breathe(true, 0.42, 1.05, 0.15), volume: 0.4, rate: SPOKEN_RATE },

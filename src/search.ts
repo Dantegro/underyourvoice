@@ -5,6 +5,8 @@ import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import type { Hidden, HideSpot } from "./hide";
 import type { Room } from "./house";
+import { happened, may } from "./gags";
+import { speakingTime } from "./nerves";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -111,6 +113,8 @@ const LEAKS_KNOWN = 0.85;
 const SITS = 0.4;
 const SITS_FOR = [6, 9];
 const SITTING = 0.15;
+/** Now and then (`gags.ts`), sat down, it sighs, long, like somebody at the end of a shift: this many seconds after. */
+const SIGHS_AFTER = 1.8;
 
 /** How bright lamps glare for one that goes by light, and for how long, and how many beats it keeps of their heart. */
 const GLARE = 2.1;
@@ -137,6 +141,25 @@ const TAKES_RIM = 2.2;
 const CALMS = 0.4;
 const LEARNS = 0.14;
 
+/**
+ * Now and then (`gags.ts`), stopping to listen, the telephone rings, and it goes and answers it. It lets it ring this many seconds
+ * first, standing where it is, then walks to it, audibly; it's on the line this long, says a few words low in their voice this
+ * far in, puts it down and carries on looking. Not until it's been looking this long, not with the telephone or them this near
+ * it, and only so often when it could.
+ */
+const LETS_RING = [4, 6.5];
+const RINGS_ON = 60;
+const ON_THE_LINE = [7, 10];
+const SAYS_AFTER = 3.2;
+const CALLED_AFTER = 15;
+const PHONE_AWAY = 4;
+const ANSWERS_PHONE = 0.35;
+const ON_THE_PHONE = ["No. ...Not yet.", "Yes. ...Still here.", "No. ...Still looking."];
+/** Where it stands to answer it, from the telephone, into the hallway. */
+const AT_PHONE = 0.55;
+/** How loud it rang, for whether they heard it picked up (as the ghost's own ringing, `sound` on "phone"). */
+const PHONE_HEARD = 1.8;
+
 /** How much they're giving themselves away just now by what it goes by, as a draw to where they are. */
 export function drawToThem({ sense, world }: Ghost) {
   const { player, heart } = world;
@@ -150,7 +173,11 @@ export function drawToThem({ sense, world }: Ghost) {
  * give them away, and something thrown sends it elsewhere. It knows no more than that: it starts with where they were.
  */
 export class Search {
-  private readonly endsAt: number;
+  private endsAt: number;
+  private readonly began: number;
+  /** It has gone to answer the telephone, and how far it's got with that. */
+  private call: { stage: "ringing" | "going" | "on"; until: number; began: number } | null = null;
+  private hasCalled = false;
   private roomsLeft = Math.round(between(ROOMS));
   private readonly looked = new Set<Room>();
   private goal: Room;
@@ -196,6 +223,7 @@ export class Search {
   ) {
     this.officer = world.player;
     this.endsAt = world.clock.time + LASTS;
+    this.began = world.clock.time;
     this.goal = from;
     this.go(this.goal);
     // It goes quiet outside, and every lamp knows. With none on where they are, the one in their hand does.
@@ -218,7 +246,7 @@ export class Search {
     // Only what the one it's looking for does gives them away. Another officer's steps beside where they hide were theirs.
     const isTheirs = by === officer && Vector3.Distance(at, officer.position) < THEIRS;
     if (isTheirs) this.notice += NOISE * heard * this.keenness("sound");
-    if (heard < GOES_TO) return;
+    if (heard < GOES_TO || this.call) return;
     // A voice in a wardrobe is all it needs.
     const spot = isTheirs ? officer.hiding?.spot : undefined;
     if (spot) {
@@ -252,6 +280,7 @@ export class Search {
       return this.end();
     }
 
+    if (this.call) return this.onCall(now);
     const exposure = this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
     this.notice = Math.max(0, this.notice + (Math.min(exposure, this.surest + FORGETS) - FORGETS) * dt);
     if (!this.hasTold && this.notice > SUSPECTS) this.suspect();
@@ -304,6 +333,7 @@ export class Search {
   private stop(seconds: number) {
     const { world, ghost } = this;
     const { clock } = world;
+    if (this.mayTakeCall()) return this.takeCall();
     ghost.halt();
     // Its own thing, lying there, is something to stop for.
     const { own } = world.keepsakes;
@@ -350,6 +380,67 @@ export class Search {
     const listens = !this.breathIn && --this.unbroken <= 0 && Math.random() > 0.2;
     this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3.5 + 4 * Math.random() : 1.4);
     this.breathIn = !this.breathIn;
+  }
+
+  private mayTakeCall() {
+    const { world, ghost } = this;
+    const { telephone, player, clock } = world;
+    const { hallway } = world.house.rooms;
+    if (this.hasCalled || this.checking || this.notice > SUSPECTS || telephone.isRinging || world.walkie.isBusy || clock.time - this.began < CALLED_AFTER) return false;
+    if (player.room === hallway || ghost.room === hallway || Vector3.Distance(player.position, telephone.at) < PHONE_AWAY) return false;
+    return Math.random() < ANSWERS_PHONE && may("phone call");
+  }
+
+  /** The telephone rings. It stops where it is, and lets it. */
+  private takeCall() {
+    const { clock, telephone } = this.world;
+    happened("phone call");
+    this.hasCalled = true;
+    this.ghost.halt();
+    this.until = 0;
+    telephone.ring(RINGS_ON);
+    this.call = { stage: "ringing", until: clock.time + between(LETS_RING), began: clock.time };
+  }
+
+  private onCall(now: number) {
+    const { call, ghost, world } = this;
+    const { telephone, clock, audio, notebook } = world;
+    if (!call) return true;
+    if (call.stage === "ringing") {
+      if (now < call.until) return true;
+      call.stage = "going";
+      const at = telephone.at;
+      ghost.creepTo(world.house.rooms.hallway, new Vector3(at.x - AT_PHONE, 0, at.z), true);
+      return true;
+    }
+    if (call.stage === "going") {
+      ghost.openDoors();
+      if (ghost.isMoving) return true;
+      // Somebody got there first.
+      if (!telephone.isRinging) return this.offCall(now);
+      telephone.pickUp();
+      call.stage = "on";
+      call.until = now + between(ON_THE_LINE);
+      const line = vary("on the phone", ON_THE_PHONE);
+      const at = ghost.head;
+      clock.after(SAYS_AFTER, () => this.call?.stage === "on" && audio.mutter(at, speakingTime(line), line));
+      if (world.canHear(telephone.at, PHONE_HEARD, false)) {
+        const text = vary("note phone answered", ["Something stopped looking for me to answer the telephone", "The telephone rang. It went and answered it", "It picked up the telephone. It's on the telephone"]);
+        notebook.addOnceOver({ text, kind: "phone", room: "hallway", weight: 1.5 }, { done: () => this.call === null, after: 0.5 });
+      }
+      return true;
+    }
+    if (now < call.until) return true;
+    telephone.hangUp();
+    return this.offCall(now);
+  }
+
+  /** Back to looking for them, with the time it was gone given back. */
+  private offCall(now: number) {
+    this.endsAt += now - (this.call?.began ?? now);
+    this.call = null;
+    this.go(this.goal);
+    return true;
   }
 
   /** What it goes by shows in how it goes about it: at lamps, listening, or in time with their heart. */
@@ -492,6 +583,21 @@ export class Search {
     if (sits) {
       audio.groan(spot.eye);
       clock.after(0.5, () => audio.rock(spot.eye, 1));
+      // Only when there's somebody to hear it, or it's used up for nothing.
+      const { player } = this.world;
+      const under = player.hiding?.spot === spot;
+      if ((under || this.world.canHear(spot.eye, 1, false)) && may("sigh")) {
+        happened("sigh");
+        const at = this.ghost.head;
+        clock.after(SIGHS_AFTER, () => {
+          if (this.checking !== checking) return;
+          audio.sigh(at);
+          if (!under || player.hiding?.spot !== spot) return;
+          const on = spot.place.solid === "table" ? "the table" : "the bed";
+          const text = vary("note sigh", [`It sat on ${on}. Right over me. It sighed`, `It sat down on ${on} I'm under, and sighed. Like it was tired of looking`, `It sat on ${on} and let out a long breath. Like somebody at the end of a shift`]);
+          this.world.notebook.addOnceOver({ text, kind: "sigh", room: spot.room.name, weight: 2 }, { after: 2.5 });
+        });
+      }
     } else if (spot.kind === "wardrobe") {
       clock.after(0.5, () => audio.scratch(spot.eye));
     } else {
@@ -601,6 +707,10 @@ export class Search {
   }
 
   private end() {
+    const { telephone } = this.world;
+    if (this.call?.stage === "on") telephone.hangUp();
+    else if (this.call) telephone.stopRinging();
+    this.call = null;
     this.world.audio.hold(false);
     return false;
   }

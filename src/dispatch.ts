@@ -11,6 +11,7 @@ import type { Sense } from "./search";
 import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
+import { happened, may } from "./gags";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -517,6 +518,9 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   flashlight: ["An officer lost their light in there once. Batteries were fine.", "Last unit's report says: bring spare batteries. Underlined."],
   window: ["Every caller mentioned the windows. Always open, whatever the weather.", "The windows were painted shut. Didn't help, it says."],
   curtain: ["One tenant nailed the curtains shut.", "Neighbor says the curtains move. Place has been empty for months."],
+  rehearse: ["One caller kept hearing herself in the next room. Saying her own name. Like she was learning it.", "There's a tape in evidence of an officer saying his call sign. He says he never made it."],
+  bits: ["One caller says it knocks half a knock, and you wait for the rest. It comes. Later, it says.", "Somebody wrote: if it starts a knock, don't finish it for it."],
+  flush: ["There's a plumber's bill in here. Nothing wrong with it, it says. Underlined.", "One caller just kept saying, the toilet. Wouldn't say what about it."],
   brush: ["One caller kept walking into a draft in there. In the middle of the room, with the windows shut.", "Says here the coats in the hall move when somebody goes by. Nobody went by."],
   peek: ["Kids used to dare each other to look around the corners in there.", "Half these callers say it watches from doorways."],
   pane: ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who lives there."],
@@ -615,7 +619,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "brush" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature>;
+type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -653,6 +657,17 @@ const DESCRIBED: Record<Ghost["haunting"]["name"], string[]> = {
 };
 /** Just as often, nothing about which: a reply that always hinted made a solve sheet of the case file (2026-11-30). */
 const DESCRIBED_CHANCE = 0.5;
+/**
+ * The form still has to be filled in (`gags.ts`): once in a while, after the worst thing they've had to report, said as flatly
+ * as the rest, and how often it's at a report when it may be.
+ */
+const PAPERWORK = [
+  "...For the form. Would you call that a disturbance, or a noise complaint? ...I'll put other.",
+  "...Male or female? ...I'll put unknown.",
+  "...Height? Roughly. ...I'll put tall.",
+  "...Does it want to press charges? ...I'll leave that blank.",
+];
+const PAPERWORK_CHANCE = 0.5;
 const DESCRIBED_PLAIN = ["Copy. I've written down what you told me.", "All right. I'm putting it in the file, word for word.", "I've got that. I don't know what to tell you about it.", "Copy. I won't pretend I know what that was."];
 
 const LOCKED_IN = [
@@ -1049,6 +1064,19 @@ export class Dispatch {
     return 0.7 * this.worry + (this.world.heart.isScared ? 0.3 : 0);
   }
 
+  /**
+   * Nothing to do with anything (`gags.ts`): the desk's own night, said just as it would be on any other, at the one moment they
+   * needed the radio quiet. It's what keying up in a search costs.
+   */
+  stapler() {
+    return vary("stapler", [
+      "12, quick one. Did you take the good stapler off the front desk? ...The red one. ...Never mind. Carry on.",
+      "Unit 12. Is the coffee in the car yours? ...Can I have it? ...12? ...I'll take that as a yes.",
+      "12, do you know a five letter word for an evil spirit? ...Not ghost. ...Never mind. Got it.",
+      "12, your mother called the desk. She says call her back. ...I said you were busy. ...Copy.",
+    ]);
+  }
+
   /** They can't hear the player about. Said out loud, wherever the player is. */
   wentStill() {
     return vary("went still", ["12? I can't hear you moving. Where are you?", "Unit 12, you've gone very quiet. Talk to me.", "Officer? Say something. 12?", "12, come in. I've lost your boots."]);
@@ -1345,6 +1373,11 @@ export class Dispatch {
     const line = Math.random() < DESCRIBED_CHANCE ? vary("described", DESCRIBED[this.ghost.haunting.name]) : vary("described plain", DESCRIBED_PLAIN);
     if (this.reports.includes(entry)) return line;
     const times = this.timesTold("figure");
+    if (times > 0 && Math.random() < PAPERWORK_CHANCE && may("paperwork")) {
+      happened("paperwork");
+      this.reports.push(entry);
+      return `${vary("seen again", SEEN_AGAIN)} ${line} ${vary("paperwork", PAPERWORK)}`;
+    }
     this.reports.push(entry);
     if (times > 1) return `${vary("doubted", DOUBTED(COUNTS[times - 2] ?? "more than ten"))} ${line}`;
     return times > 0 ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;

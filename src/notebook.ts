@@ -2,6 +2,7 @@ import type { Clock } from "./clock";
 import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
 import { Delivery } from "./nerves";
+import { vary } from "./vary";
 
 const SHOW_FOR = 3;
 /**
@@ -16,10 +17,37 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "corner" | "dash" | "lintel" | "hang" | "uniform"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle" | "residual";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "corner" | "dash" | "lintel" | "hang" | "uniform"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle" | "residual" | "stuck" | "sigh";
 
 /** Nobody needs telling that they saw it. */
 const PLAIN = new Set<EntryKind>(["figure", "glimpse", "shadow", "search", "lure", "exit", "hold", "shut in"]);
+
+/**
+ * The officer gets tired of writing the same thing the long way (2026-12-01): only once it's happened this many times, only while
+ * they're this calm, now and then, and well apart. Flat, never a joke on purpose, so it's theirs and not the game's.
+ */
+const TIRED_AFTER = 4;
+const TIRED_CALMER = 0.5;
+const TIRED_CHANCE = 0.3;
+const TIRED_APART = 120;
+const TIRED: Partial<Record<EntryKind, string[]>> = {
+  door: ["A door. Again", "Another door. Fine", "Door"],
+  lights: ["The lights. Sure", "Lights again. Noted"],
+  footsteps: ["Footsteps. Still not mine", "Somebody's still walking about. Noted"],
+  knock: ["More knocking. I'm not answering it", "Knocking. Nobody's home"],
+  window: ["The window. I'm not shutting it again", "Window. Again"],
+  curtain: ["The curtain did a thing", "Curtains. Again"],
+  flashlight: ["Flashlight. Of course", "Light's gone. Again. It'll be back"],
+  radio: ["The radio's on again. Nobody's listening to it but me"],
+  throw: ["Something else got thrown. Not at me, this time", "More things on the floor"],
+  sway: ["The lamp's swinging. It does that now"],
+  ring: ["The bell. I'm not coming"],
+  phone: ["The telephone. I'm not getting it"],
+  scratch: ["More scratching. It's got a lot to say"],
+  rock: ["The chair's at it again"],
+  brush: ["The coats are at it again", "Curtain moved. Draft. Sure"],
+  creep: ["That door's moved again. I've stopped checking"],
+};
 
 export interface Event {
   text: string;
@@ -55,6 +83,7 @@ export class Notebook {
   /** The last note as it's put into words. What's on file is the plain words: the log mustn't tell whose they are. */
   private writing: { delivery: Delivery; began: number; shown: HTMLElement; rest: HTMLElement } | null = null;
   private wroteFor = 0;
+  private tiredAt = -Infinity;
   private shownEntry: Entry | null = null;
   private pending: { event: Event; ending: Ending; doneAt?: number }[] = [];
 
@@ -107,7 +136,7 @@ export class Notebook {
   }
 
   private add(event: Event) {
-    const entry = { ...event, ...this.stamp(), time: this.clock.time };
+    const entry = { ...event, text: this.tired(event) ?? event.text, ...this.stamp(), time: this.clock.time };
     this.entries.push(entry);
     if (event.isPlain || PLAIN.has(event.kind)) return;
     const time = document.createElement("time");
@@ -127,6 +156,16 @@ export class Notebook {
       // Plain entries aren't shown, so they don't count as a newer one.
       if (this.shownEntry === entry) this.element.classList.remove("show");
     });
+  }
+
+  /** Written the short way, if they're tired of it. */
+  private tired({ kind, isPlain }: Event) {
+    const options = TIRED[kind];
+    const now = this.clock.time;
+    if (!options || isPlain || PLAIN.has(kind) || now - this.tiredAt < TIRED_APART || this.nerves() > TIRED_CALMER || Math.random() > TIRED_CHANCE) return null;
+    if (this.entries.filter((e) => e.kind === kind).length < TIRED_AFTER) return null;
+    this.tiredAt = now;
+    return vary(`tired ${kind}`, options);
   }
 
   private updateWriting() {

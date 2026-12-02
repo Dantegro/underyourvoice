@@ -139,13 +139,12 @@ export class Reading {
     return this.wrong !== null;
   }
 
-  /** What they could ask for where they are. Putting it back takes it having been put down. */
+  /**
+   * What they could ask for where they are. All four, always: putting it back was once offered only with the thing already
+   * on the floor, and nobody holding it ever learned it was there (2026-12-01). Held, it's put down as it's asked for.
+   */
   get acts(): Act[] {
-    const { keepsakes, player } = this.world;
-    const isPutDown = keepsakes.all.some((k) => k.isFound && !k.held && k.isAt(player.room));
-    const acts: Act[] = ["read", "truth", "charge"];
-    if (isPutDown) acts.push("return");
-    return acts;
+    return ["read", "truth", "return", "charge"];
   }
 
   private get couldBeHere() {
@@ -161,8 +160,10 @@ export class Reading {
     if (player.room !== room || !this.couldBeHere || !this.acts.includes(act)) return walkie.say({ line: vary("reading broken", BROKEN_OFF) });
     this.place = room;
     this.act = act;
-    // Put back means put down, not held.
-    const isTheirs = keepsakes.own.isAt(this.place) && !(act === "return" && keepsakes.own.held);
+    // Judged before it's let go of: held, it's in the room they're in, and dropped it may still be falling, or in a wall.
+    const isTheirs = keepsakes.own.isAt(this.place);
+    // Put back means put down, not held: a keepsake in their hand goes down where they stand.
+    if (act === "return" && keepsakes.all.some((k) => k === player.holding)) player.letGoOf();
     this.wrong = this.place !== past.place ? "place" : !isTheirs ? "thing" : act !== ACT_FOR[this.ghost.haunting.name] ? "act" : null;
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.

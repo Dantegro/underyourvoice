@@ -63,6 +63,14 @@ const PUSH_SPEED = 1.2;
 const HALF_THICK = 0.025;
 const IN_BY = 0.01;
 
+/**
+ * One that's swollen in its frame (`sticks`): eased shut it goes, but slammed it meets the frame this far from shut, thumps, and
+ * comes back off it, to hang about this far open.
+ */
+const STICKS_AT = 0.07;
+const STICKS_BACK = [0.9, 1.3];
+const STICKS_OPEN = 0.07;
+
 /** How far above the floor it hangs: light from a lit room shows under it (`spill.ts`). */
 export const UNDER_DOOR = 0.012;
 /** The door itself, hanging from its hinge. */
@@ -93,6 +101,8 @@ export class Door implements Interactable {
   /** Something's at the handle, the ghost or a draught, and they're leaning on it. */
   private triedUntil = 0;
   private bracedUntil = 0;
+  /** It's swollen in its frame, and won't slam (`gags.ts`). Whoever slams it. */
+  sticks = false;
 
   constructor(
     protected world: World,
@@ -508,8 +518,19 @@ export class Door implements Interactable {
       const next = Math.abs(toGo) <= step ? this.target : angle + Math.sign(toGo) * step;
 
       if (this.isStopped(next, dt)) break;
+      // Held shut, it's pushed home past where it would stick.
+      if (this.sticks && !this.isHeld && this.speed === SLAM_SPEED && this.target === this.spec.shutAngle && Math.abs(next - this.target) < STICKS_AT) return this.stick();
       this.hinge.rotation.y = next;
     }
+  }
+
+  /** It meets the frame short of shut, and comes back off it. */
+  private stick() {
+    const { audio } = this.world;
+    audio.doorThud(this.center, 1);
+    audio.rattle(this.center);
+    for (const room of this.rooms) room.sway(SHAKES_LAMPS * 0.5);
+    this.swingFreely(this.spec.shutAngle + OPEN_ANGLE * STICKS_OPEN * this.spec.turn, between(STICKS_BACK));
   }
 
   /** How fast it's going just now: a door has weight, so it takes a moment to start and to stop. */

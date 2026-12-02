@@ -20,8 +20,10 @@ import type { HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
+import { happened, may } from "./gags";
+import { speakingTime } from "./nerves";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -121,6 +123,111 @@ export function nearestWall(room: Room, p: Vector3) {
     new Vector3(p.x, 1.4, room.maxZ),
   ];
   return spots.sort((a, b) => Vector3.DistanceSquared(a, p) - Vector3.DistanceSquared(b, p))[0];
+}
+
+/** Seconds before it tries a door that wouldn't slam once more, and after that, before it's let be. */
+const TRIES_AGAIN = 1.7;
+const LETS_BE = 2.5;
+
+/** A slam that didn't take. It tries again, the same, and then leaves it, as somebody would who'd made their point. */
+function stuck(g: Ghost, door: Door): Omen {
+  const { clock } = g.world;
+  const { name } = door.spec;
+  let tried = false;
+  clock.after(TRIES_AGAIN, () => {
+    tried = true;
+    if (door.isOpen && !door.isHeld) door.slam();
+  });
+  return {
+    at: door.center,
+    seen: note(g, "stuck", "door stuck seen", [`Something slammed the ${name}. It didn't shut. It tried again. It still didn't`, `The ${name} slammed and came straight back open. Twice`, `Something tried to slam the ${name}. The door sticks`]),
+    heard: note(g, "stuck", "door stuck heard", ["A door slammed. Then it slammed again. It didn't sound like it shut", "Something's trying to slam a door. It won't go", "Two slams. Same door. Neither took"]),
+    sight: 1.2,
+    sound: 1.6,
+    jolt: 0.35,
+    ending: { done: () => tried && !door.isMoving, after: LETS_BE },
+  };
+}
+
+/**
+ * Practising their call sign, from another room (`gags.ts`): each try and how far off their voice it still is, getting closer,
+ * and the seconds between. It's bad at it, and then it isn't.
+ */
+const REHEARSAL: [string, number][] = [
+  ["Unit... twelve.", 0.95],
+  ["Unit twelve.", 0.7],
+  ["Unit. Twelve. ...Unit 12.", 0.45],
+  ["Dispatch, this is Unit 12.", 0.1],
+];
+const TRIES_APART = [1.6, 2.6];
+/** How far off they have to be, at least, and how well it has to carry to them. */
+const REHEARSES_FURTHER = 4;
+const REHEARSAL_HEARD = 0.9;
+
+/**
+ * The knock everybody knows, but only the first five (`gags.ts`), on a wall where it is. The last two come later, from the room
+ * they're in, or on whatever they're hiding in. In beats of `KNOCK_BEAT` seconds, then the seconds before the rest is owed, and
+ * how long it's owed before it's let go.
+ */
+const SHAVE = [0, 1, 1.5, 2, 3];
+const BITS = [0, 1];
+const KNOCK_BEAT = 0.36;
+const OWED_AFTER = [90, 240];
+const OWED_FOR = 600;
+/** How near the wall it knocks on in their room may be to them, at the least. */
+const BITS_CLEAR = 1.5;
+let owedBits: { from: number; until: number } | null = null;
+
+/** Where the rest of the knock comes from: on what they're hiding in, or on the nearest wall of their room that isn't right at them. */
+function bitsAt(g: Ghost): { knock: Vector3; stands: Vector3 } | null {
+  const { player } = g.world;
+  const hiding = player.hiding?.isIn ? player.hiding.spot : null;
+  if (hiding) {
+    // At their height: on a wardrobe's door, on the side of a bed.
+    const y = Math.min(1.2, hiding.eye.y + 0.25);
+    const front = new Vector3(hiding.front.x, y, hiding.front.z);
+    return { knock: Vector3.Lerp(front, new Vector3(hiding.eye.x, y, hiding.eye.z), 0.5), stands: new Vector3(hiding.front.x, 0, hiding.front.z) };
+  }
+  const { room, position: p } = player;
+  const walls = [new Vector3(room.minX, 1.3, p.z), new Vector3(room.maxX, 1.3, p.z), new Vector3(p.x, 1.3, room.minZ), new Vector3(p.x, 1.3, room.maxZ)]
+    .map((at) => ({ at, distance: Math.hypot(at.x - p.x, at.z - p.z) }))
+    .filter(({ distance }) => distance >= BITS_CLEAR)
+    .sort((a, b) => a.distance - b.distance);
+  const wall = walls[0]?.at;
+  if (!wall) return null;
+  // Just inside the room, toward them: a point in the wall counts as the hallway.
+  const into = new Vector3(p.x - wall.x, 0, p.z - wall.z).normalize().scale(0.35);
+  return { knock: wall.add(into.scale(0.3)), stands: new Vector3(wall.x + into.x, 0, wall.z + into.z) };
+}
+
+/**
+ * A tune on the piano it's learning (`gags.ts`): semitones from its lowest note, and which one it keeps getting wrong, and how.
+ * It plays up to that, stops, starts again, gets it wrong again, and leaves it. Later, once it has hold of them, it plays it right.
+ */
+const TUNE = [0, 4, 7, 5, 4, 2, 0];
+const TUNE_FROM = -10;
+const SOUR_AT = 3;
+const SOUR = 1;
+const TUNE_BEAT = 0.52;
+const STARTS_AGAIN = 1.5;
+let practised = false;
+let playedRight = false;
+
+/** The keys' `along` for a semitone from middle C (`GameAudio.piano`). */
+const keyAt = (semitone: number) => semitone / 24;
+
+/** The toilet's only flushed with them this far off at least: it's heard from another room, never seen. */
+const FLUSH_FURTHER = 5;
+const FLUSH_SOUND = 1.4;
+
+/** Its cistern, where it's heard from. */
+function toilet(g: Ghost) {
+  const { house } = g.world;
+  const room = house.rooms.bathroom;
+  // The bowl and the tank are both "toilet": the tank is the taller.
+  const boxes = house.solids.filter((m) => m.name === "toilet").map((m) => m.getBoundingInfo().boundingBox);
+  const tank = boxes.sort((a, b) => b.maximumWorld.y - a.maximumWorld.y)[0]?.centerWorld;
+  return tank ? new Vector3(tank.x, 0.7, tank.z) : new Vector3((room.minX + room.maxX) / 2, 0.7, (room.minZ + room.maxZ) / 2);
 }
 
 /** How near it has to be to something to go and brush past it, and how far out in front of it it passes. */
@@ -780,6 +887,18 @@ export const ACTIONS: Action[] = [
     cooldown: 30,
     score: (g) => (g.isMoving || g.playerInRoom ? 0.3 : 1),
     run: (g) => {
+      const { player, clock } = g.world;
+      // Somewhere they'll hear it, and not in their room: the rest of it is for there.
+      const shaveAt = nearestWall(g.room, g.head);
+      if (!owedBits && !g.playerInRoom && g.world.isIndoors(player.position) && g.world.canHear(shaveAt, 1.1, false) && may("knock")) {
+        happened("knock");
+        const at = shaveAt;
+        for (const beat of SHAVE) clock.after(beat * KNOCK_BEAT, () => g.world.audio.knock(at));
+        const from = clock.time + between(OWED_AFTER[0], OWED_AFTER[1]);
+        owedBits = { from, until: from + OWED_FOR };
+        const heard = note(g, "knock", "shave", ["Somebody knocked the first part of a knock. Then nothing", "Knocking. The one everybody knows. It didn't finish it", "Five knocks. It stopped before the last two"]);
+        return { at, heard, sound: 1.1, jolt: 0.1, sounding: () => true, ending: { after: SHAVE[SHAVE.length - 1] * KNOCK_BEAT + 1.5 } };
+      }
       const window = Math.random() < 0.5 ? nearestWindow(g) : undefined;
       const at = window?.center ?? nearestWall(g.room, g.head);
       // On a wall it's its own knock, the same every time; on glass, a tapping.
@@ -846,8 +965,14 @@ export const ACTIONS: Action[] = [
           ending,
         };
       }
+      // Now and then one's swollen in its frame (`gags.ts`): from its first slam to the end of the visit, it won't.
+      if (!door.sticks && g.world.doors.every((d) => !d.sticks) && may("sticks")) {
+        happened("sticks");
+        door.sticks = true;
+      }
       door.slam();
       lastSlam = now;
+      if (door.sticks) return stuck(g, door);
       if (door.rooms.includes(g.world.player.room) && Math.random() < g.haunting.aggression) door.holdShut(between(3, 7));
       return {
         at,
@@ -1101,6 +1226,24 @@ export const ACTIONS: Action[] = [
       } else if (g.world.hold.stage > 0 && g.room !== place && Math.random() < TOWARD_PLACE) {
         direction = new Vector3((place.minX + place.maxX) / 2 - item.mesh.position.x, 0, (place.minZ + place.maxZ) / 2 - item.mesh.position.z).normalize();
       }
+      // Now and then something soft, at them, and it doesn't get there (`gags.ts`).
+      const { player } = g.world;
+      if (item.material === "cloth" && g.playerInRoom && player.canSee(item.mesh.position) && may("flop")) {
+        happened("flop");
+        const toThem = player.position.subtract(item.mesh.position);
+        toThem.y = 0;
+        const flop = toThem.normalize().scale(between(0.5, 0.9));
+        flop.y = between(0.8, 1.2);
+        item.launch(flop, false);
+        const { name } = item.mesh;
+        return {
+          at: item.mesh.position,
+          seen: note(g, "throw", "flop", [`Something threw the ${name} at me. It didn't get far`, `The ${name} came at me. It landed about a foot from where it started`, `Something tried to throw the ${name} at me`]),
+          sound: 0.5,
+          jolt: 0.1,
+          ending: { done: () => item.isDone, after: 0.6 },
+        };
+      }
       const velocity = direction.scale(between(1.5, 3 + 3 * g.agitation));
       velocity.y = between(1, 2.5);
       item.launch(velocity, false);
@@ -1246,6 +1389,84 @@ export const ACTIONS: Action[] = [
         ? note(g, "brush", "coat brushed", ["One of the coats swung on its hook. Like somebody had brushed past", "The coats moved. Nobody near them", "A coat swayed by itself. Then hung still"], ["The coats again"])
         : note(g, "brush", "curtain brushed", [`The ${it.name} stirred, like somebody had walked past it`, `Something brushed the ${it.name}. Window's shut`, `The ${it.name} moved. Just a little`], ["A curtain moving again"]);
       return { at: it.at, seen, thin: true, jolt: 0.05, ending: { after: 1.2 } };
+    },
+  },
+  {
+    // Its idea of their voice, practised where they'll hear it and can't see it (`gags.ts`): the call sign, again and again,
+    // closer each time, and the last one right.
+    name: "rehearse",
+    byStage: NOTICING,
+    cost: 0.15,
+    cooldown: 600,
+    score: (g) => {
+      const { player, walkie } = g.world;
+      if (g.playerInRoom || g.playerDistance < REHEARSES_FURTHER || g.search || walkie.isBusy || !g.world.isIndoors(player.position)) return 0;
+      return g.world.canHear(g.head, REHEARSAL_HEARD, false) && may("rehearse") ? 1.4 : 0;
+    },
+    run: (g) => {
+      happened("rehearse");
+      const { audio, clock } = g.world;
+      const at = g.head;
+      let wait = 0;
+      for (const [line, tell] of REHEARSAL) {
+        const when = wait;
+        clock.after(when, () => audio.rehearsal(at, speakingTime(line), line, tell));
+        wait += speakingTime(line) + between(TRIES_APART[0], TRIES_APART[1]);
+      }
+      const heard = note(g, "rehearse", "rehearse", ["Something in the next room was saying my call sign. In my voice. Practising", "It was saying Unit 12 over and over. It got better at it", "Somebody was practising my voice. The last one was right"]);
+      return { at, heard, sound: 1, jolt: 0.2, sounding: () => true, ending: { after: wait } };
+    },
+  },
+  {
+    // The rest of the knock it left unfinished, where they are now, from right beside them.
+    name: "bits",
+    opportune: true,
+    cost: 0.3,
+    cooldown: 30,
+    score: (g) => {
+      const { clock, player } = g.world;
+      if (!owedBits || clock.time < owedBits.from) return 0;
+      if (clock.time > owedBits.until) {
+        owedBits = null;
+        return 0;
+      }
+      if (g.search || g.lure || !g.world.isIndoors(player.position)) return 0;
+      const spot = bitsAt(g);
+      return spot && g.couldBeAt(spot.stands) ? 3 : 0;
+    },
+    run: (g) => {
+      const spot = bitsAt(g);
+      if (!spot) return null;
+      owedBits = null;
+      g.position.set(spot.stands.x, g.position.y, spot.stands.z);
+      for (const beat of BITS) g.world.clock.after(beat * KNOCK_BEAT, () => g.world.audio.knock(spot.knock));
+      const hiding = g.world.player.hiding;
+      const on = !hiding?.isIn ? null : hiding.spot.kind === "wardrobe" ? "the door I'm behind" : hiding.spot.kind === "bed" ? (hiding.spot.place.solid === "table" ? "the table I'm under" : "the bed I'm under") : "right where I was hiding";
+      const heard = on
+        ? note(g, "bits", "bits hidden", [`Two knocks. On ${on}. It finished it`, `It finished the knock. On ${on}`])
+        : note(g, "bits", "bits", ["Two knocks. In here, with me. It finished it", "The last two knocks. Right here", "It finished the knock. In this room"]);
+      return { at: spot.knock, heard, sound: 1.4, jolt: 0.55, sounding: () => true, ending: { after: KNOCK_BEAT + 1 } };
+    },
+  },
+  {
+    // The toilet, from wherever they are but the bathroom, in the quiet (`gags.ts`). Rare, and never followed up: no water left
+    // running, no wet footprints, nothing in the bowl. Their note is as flat as it was.
+    name: "flush",
+    cost: 0.05,
+    cooldown: 600,
+    score: (g) => {
+      const { bathroom } = g.world.house.rooms;
+      const { player } = g.world;
+      if (g.room !== bathroom || player.room === bathroom || !g.world.isIndoors(player.position) || g.playerDistance < FLUSH_FURTHER) return 0;
+      // For somebody to hear: nothing's funny about one nobody heard.
+      return g.world.canHear(toilet(g), FLUSH_SOUND, false) && may("flush") ? 1.5 : 0;
+    },
+    run: (g) => {
+      happened("flush");
+      const at = toilet(g);
+      g.world.audio.flush(at);
+      const heard = note(g, "flush", "flush", ["Somebody flushed the toilet", "The toilet flushed", "Toilet flushed. I'm the only one here"]);
+      return { at, heard, sound: FLUSH_SOUND, jolt: 0.1, ending: { after: 5 } };
     },
   },
   {
@@ -1546,6 +1767,35 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.room !== g.world.piano.room ? 0 : g.playerInRoom ? 0.3 : 1.3 + 0.4 * g.agitation),
     run: (g) => {
       const { piano, clock } = g.world;
+      const tune = !practised && may("piano") ? "sour" : practised && !playedRight && g.world.hold.stage >= 2 && Math.random() < 0.5 ? "right" : null;
+      if (tune) {
+        let wait = 0;
+        const play = (semitone: number) => {
+          const at = wait;
+          clock.after(at, () => piano.play(keyAt(TUNE_FROM + semitone), between(0.6, 0.8)));
+        };
+        if (tune === "sour") {
+          happened("piano");
+          practised = true;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            for (let i = 0; i <= SOUR_AT; i++) {
+              play(i === SOUR_AT ? TUNE[i] + SOUR : TUNE[i]);
+              wait += i === SOUR_AT ? STARTS_AGAIN : TUNE_BEAT;
+            }
+          }
+        } else {
+          playedRight = true;
+          for (const semitone of TUNE) {
+            play(semitone);
+            wait += TUNE_BEAT;
+          }
+        }
+        const heard =
+          tune === "sour"
+            ? note(g, "play", "play sour", ["Somebody's practising the piano. They keep getting the same note wrong", "The piano. The same few notes, and the same wrong one. Twice", "Somebody's learning something on the piano. Badly"])
+            : note(g, "play", "play right", ["The piano again. It got it right this time", "That tune on the piano. All of it, this time. Every note right"]);
+        return { at: piano.mesh.position, heard, seen: heard, sound: 1.2, jolt: tune === "right" ? 0.35 : 0.1, sounding: () => true, ending: { after: wait + 1.2 } };
+      }
       const count = Math.floor(between(1, 5));
       let wait = 0;
       let key = between(LOW_KEYS[0], LOW_KEYS[1]);

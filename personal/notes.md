@@ -20,6 +20,11 @@ make dispacher sometimes actually help notify the player when a hutn began
 
 
 
+make the player be able to undo the wrongs in their alst satmenets from the latest game if they caught all lines correctly and won the game
+
+add ghost sightings animation to see some shadow / footsteps naer behidn the a closed door ofa lit room
+
+
 
 make it so that when the flashlight is temporarily disabled by ghost, therei s a chance their silloute is appeared but then when they turn the falshligh tback on it turns out it was just an object (but the ghost temporarily showed itself in a form of a silloute that mtached an object)
 

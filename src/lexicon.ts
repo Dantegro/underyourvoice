@@ -167,6 +167,10 @@ woman:w.uh1.m.ax.n won't:w.ow1.n.t wonder:w.ah1.n.d.er wood:w.uh1.d word:w.er1.d
 wouldn't:w.uh1.d.ax.n.t wound:w.uw1.n.d wreck:r.eh1.k write:r.ay1.t writing:r.ay1.t.ih.ng written:r.ih1.t.ax.n wrong:r.ao1.ng wrote:r.ow1.t
 year:y.iy1.r yes:y.eh1.s yet:y.eh1.t you:y.uw you'd:y.uw.d you'll:y.uw.l you're:y.er you've:y.uw.v your:y.er yours:y.uh1.r.z
 engage:ih.n.g.ey1.j entry:eh1.n.t.r.iy prior:p.r.ay1.er received:r.ih.s.iy1.v.d sarge:s.aa1.r.j subject:s.ah1.b.j.eh.k.t supervisor:s.uw1.p.er.v.ay.z.er treat:t.r.iy1.t unknown:ah.n.n.ow1.n update:ah1.p.d.ey.t
+blue:b.l.uw1 carry:k.ae1.r.iy deliver:d.ih.l.ih1.v.er dennis:d.eh1.n.ih.s desk:d.eh1.s.k evil:iy1.v.ax.l hi:hh.ay1 rosa's:r.ow1.z.ax.z
+spirit:s.p.ih1.r.ih.t stapler:s.t.ey1.p.l.er yeah:y.ae1
+disturbance:d.ih.s.t.er1.b.ax.n.s elm:eh1.l.m female:f.iy1.m.ey.l garden:g.aa1.r.d.ax.n gnome:n.ow1.m goat:g.ow1.t male:m.ey1.l roof:r.uw1.f
+roughly:r.ah1.f.l.iy store:s.t.ao1.r
 `;
 
 const LEXICON = new Map(

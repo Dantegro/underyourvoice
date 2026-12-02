@@ -15,6 +15,7 @@ import type { Act } from "./reading";
 import type { Entry } from "./notebook";
 import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation } from "./tape";
 import { isFirstVisit } from "./endings";
+import { happened, may } from "./gags";
 import type { Call } from "./testimony";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -32,6 +33,8 @@ const CRACKLES = 0.2;
 
 const TALK_NOISE = 0.35;
 const SPEAKER_NOISE = 0.2;
+/** How near it has to be, looking for them, for dispatch to pick that moment. */
+const STAPLER_NEAR = 8;
 /** While it's looking for them there's nothing else to hear. */
 const SPEAKER_IN_SILENCE = 0.45;
 
@@ -57,6 +60,28 @@ const CHATTER: [number, string | null, string | null][] = [
   [0, "Fourteen. Going for coffee. Anybody want one?", "Not tonight, fourteen."],
   [3, "Twenty two. Show me at the hospital.", "Copy, twenty two."],
 ];
+/**
+ * Now and then (`gags.ts`) another car's night runs on through the visit, a few calls apart, as flat as the rest of the channel:
+ * one of these, from the start, in order, and always answered the same dry way. Away from the house, it's somebody else's
+ * problem, which is what makes theirs lonelier.
+ */
+const SAGAS: [number, string, string | null][][] = [
+  [
+    [1, "Dispatch, seven. There's a goat on the roof of the feed store.", "On the roof? ...Copy, seven."],
+    [1, "Seven. Goat's still on the roof. It's looking at me.", "Copy. Leave it be, seven."],
+    [1, "Seven. Fire truck's here. ...Goat's not coming down.", "Copy."],
+    [1, "Dispatch, seven. ...There's two goats now.", "...Copy, seven."],
+  ],
+  [
+    [0, "Fourteen. Caller on Elm says somebody keeps moving her garden gnome.", "Copy, fourteen. Go and have a look."],
+    [0, "Fourteen. Gnome's in her kitchen now. She says she didn't put it there.", "...Copy."],
+    [0, "Fourteen. I've put the gnome in the car. Bringing it in.", "Copy. Bring it in."],
+    [0, "Fourteen. ...The gnome's not in the car.", null],
+  ],
+];
+/** How often, once it's begun, the next call on the channel is the next of it. */
+const SAGA_NEXT = 0.6;
+
 /** How far off each car is, 0..1: the further, the weaker and more broken up. */
 const FAINT = [0.3, 0.5, 0.2, 0.7];
 /** Seconds between, at first. Each stage of the hold spaces it out more, and in the last the county's gone quiet. */
@@ -306,6 +331,8 @@ export class Walkie {
   private chatterUntil = 0;
   private nextChatter = 0;
   private lastChatter = -1;
+  /** Another car's night, if this visit has one, and how far into it the channel is. */
+  private saga: { calls: [number, string, string | null][]; next: number } | null = null;
   private nextHiss = 0;
   private lineId = 0;
   /** Cuts off the end of the last line, let run on a moment after it was over. */
@@ -603,6 +630,7 @@ export class Walkie {
     this.updateAway();
     this.updateOff(dt);
     this.updateWondering();
+    this.updateStapler();
     this.updateOrder(dt);
     this.updateTelling();
     this.updateChatter();
@@ -793,6 +821,19 @@ export class Walkie {
     this.receive({ line: this.unprompted(this.dispatch.wentStill()) });
   }
 
+  /**
+   * The desk's own business, once in a while (`gags.ts`), at the worst time: it's looking for them, near, and they've gone still
+   * or hidden with the set on. Said out loud like anything else from the speaker, so it's heard (`SPEAKER_IN_SILENCE`).
+   */
+  private updateStapler() {
+    const { search } = this.ghost;
+    const { player, heart, claim } = this.world;
+    if (!search || search.scareIn !== null || this.ghost.playerDistance > STAPLER_NEAR || !(player.hiding?.isIn || heart.isStill)) return;
+    if (this.isOff || !this.isFree || this.isAway || claim.isOpen || this.now < this.impostorUntil || this.now < this.chatterUntil || !may("stapler")) return;
+    happened("stapler");
+    this.receive({ line: this.dispatch.stapler() });
+  }
+
   /** Dispatch has left the radio. Nobody answers, or nobody who should. */
   get isAway() {
     return this.awayUntil > 0;
@@ -827,10 +868,7 @@ export class Walkie {
     const { audio, heart, reading } = this.world;
     const isFree = !this.isBusy && !this.speech && !this.talk && !this.inCall && !this.signedOff && !this.isOff && !this.tape;
     if (stage === 3 || !isFree || reading.isOn || heart.isScared || this.ghost.manifested || this.now < this.impostorUntil + 5) return;
-    let n = Math.floor(Math.random() * CHATTER.length);
-    if (n === this.lastChatter) n = (n + 1) % CHATTER.length;
-    this.lastChatter = n;
-    const [unit, call, answer] = CHATTER[n];
+    const [unit, call, answer] = this.nextSaga() ?? this.anyChatter();
     const id = this.callId;
     const reply = () => {
       // Away from the radio, nobody answers them either.
@@ -845,6 +883,23 @@ export class Walkie {
     // What's turned up loud on the radio gets heard.
     this.world.makeNoise(this.world.player.position, SPEAKER_NOISE * 0.6);
     this.world.clock.after(this.chatter.seconds + 0.4 + 0.6 * Math.random(), reply);
+  }
+
+  private anyChatter() {
+    let n = Math.floor(Math.random() * CHATTER.length);
+    if (n === this.lastChatter) n = (n + 1) % CHATTER.length;
+    this.lastChatter = n;
+    return CHATTER[n];
+  }
+
+  /** The next of another car's night, if this visit has one going and it's its turn. */
+  private nextSaga() {
+    if (!this.saga) {
+      if (!may("saga")) return null;
+      happened("saga");
+      this.saga = { calls: SAGAS[Math.floor(Math.random() * SAGAS.length)], next: 0 };
+    } else if (Math.random() > SAGA_NEXT) return null;
+    return this.saga.calls[this.saga.next++] ?? null;
   }
 
   /** R would do something. */
@@ -1662,10 +1717,11 @@ export class Walkie {
     });
   }
 
-  /** Out of the telephone, in the player's own voice, or nothing but the line. */
-  overPhone(line: string, isVoice: boolean) {
-    const voice = isVoice ? () => this.world.audio.phoneVoice(this.world.telephone.at, speakingTime(line), line) : undefined;
-    this.receive({ line, speaker: isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5, voice });
+  /** Out of the telephone, in the player's own voice, or nothing but the line, or (`stranger`) somebody who's got the wrong number. */
+  overPhone(line: string, isVoice: boolean, stranger = false) {
+    const { audio, telephone } = this.world;
+    const voice = stranger ? () => audio.strangerVoice(telephone.at, speakingTime(line), line) : isVoice ? () => audio.phoneVoice(telephone.at, speakingTime(line), line) : undefined;
+    this.receive({ line, speaker: stranger ? "Somebody, on the telephone" : isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5, voice });
   }
 
   /** Something they could say wasn't them, if it's a moment to bring it up. */

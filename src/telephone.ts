@@ -2,6 +2,7 @@ import { MeshBuilder, Vector3, type Mesh } from "./babylon";
 import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
+import { happened, may } from "./gags";
 import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
@@ -33,6 +34,16 @@ const ITS_OWN = [
   "There's a police officer in here. I can see the light moving about. Please send somebody.",
   "Don't hang up. They go away when I hang up.",
   "I can hear you in both ears.",
+];
+
+/**
+ * Now and then (`gags.ts`) a person, ordinary and alive, who has the wrong number, on a line that's been cut for years. Never
+ * explained: the next time it rings, it could be either.
+ */
+const WRONG_NUMBER = [
+  "Hi, yeah. Is this Rosa's? ...Do you still deliver out this way? ...Hello?",
+  "Oh. Sorry, I think I've got the wrong number. ...Is Dennis there? ...Okay. Sorry.",
+  "Yeah, hi. I'm calling about the car? The blue one, in the paper? ...Is it still for sale?",
 ];
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
@@ -81,9 +92,28 @@ export class Telephone implements Interactable {
     if (walkie.isFree) walkie.overPhone("...", false);
   }
 
-  ring() {
-    this.until = this.world.clock.time + between(RINGS_FOR);
+  /** For as long as it's let ring, or `seconds`. */
+  ring(seconds = between(RINGS_FOR)) {
+    this.until = this.world.clock.time + seconds;
     this.nextRing = 0;
+  }
+
+  /** Picked up by somebody who isn't them. */
+  pickUp() {
+    this.until = 0;
+    this.stopRing();
+    this.world.audio.deadClick(AT);
+  }
+
+  /** Whoever was calling gives up. */
+  stopRinging() {
+    this.until = 0;
+    this.stopRing();
+  }
+
+  /** And put down again. */
+  hangUp() {
+    this.world.audio.deadClick(AT);
   }
 
   private answer() {
@@ -95,6 +125,10 @@ export class Telephone implements Interactable {
     audio.deadClick(AT);
     heart.frighten(0.25);
     hold.add("noticed");
+    if (may("wrong number")) {
+      happened("wrong number");
+      return walkie.overPhone(vary("wrong number", WRONG_NUMBER), false, true);
+    }
     const options = (Object.keys(TO_COME) as ActionName[]).filter((a) => a !== "flashlight" || this.world.player.flashlightOn);
     const action = options[Math.floor(Math.random() * options.length)];
     if (Math.random() > FORETELLS) return walkie.overPhone(vary("phone own", ITS_OWN), true);

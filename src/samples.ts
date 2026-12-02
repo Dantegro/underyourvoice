@@ -333,6 +333,27 @@ export function pipes() {
   return level(out);
 }
 
+/**
+ * A cistern let go: the handle, the bowl rushing and churning and gulped away, and the tank filling again behind it, a thin hiss
+ * that rises as it fills and stops.
+ */
+export function flush() {
+  const out = blank(7.5);
+  const lever = blank(0.3);
+  blow(lever, 0, 0.0009, 1);
+  add(out, ring(lever, iron(rand(850, 1200), 0.05)), 0, 0.3);
+  add(out, ring(lever, panel(rand(190, 260), 0.06)), 0.015, 0.25);
+  const rush = rand(2.3, 2.9);
+  const churn = rand(40, 60);
+  add(out, noise(rush, 220, 2400, (t) => Math.min(1, t * 9) * (1 - t) ** 0.6 * (0.7 + 0.3 * Math.sin(t * churn + Math.sin(t * 15) * 3))), 0.12, 1);
+  add(out, noise(rush * 0.8, 1200, 5500, (t) => Math.min(1, t * 7) * (1 - t) ** 1.6), 0.15, 0.3);
+  // The last of it going down, in gulps.
+  for (let i = 0, t = 0.12 + rush * 0.72; i < 4; i++, t += rand(0.14, 0.24)) add(out, noise(0.2, 110, 650, fadeOut(1.4, 0.03)), t, 0.55 * (1 - 0.2 * i));
+  const fills = rand(3.6, 4.2);
+  add(out, noise(fills, 1700, 7000, (t) => Math.min(1, t * 4) * Math.min(1, (1 - t) * 12) * (0.6 + 0.4 * t)), 0.12 + rush * 0.9, 0.2);
+  return level(out);
+}
+
 /** One note of a piano nobody has tuned: two of its strings don't agree, and the felt's gone hard. `key` is in semitones from middle C. */
 export function pianoNote(key: number) {
   const base = 261.6 * 2 ** (key / 12);

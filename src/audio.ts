@@ -113,7 +113,7 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -779,6 +779,27 @@ export class GameAudio {
   /** The player's voice out of a telephone receiver, where it lies. */
   phoneVoice(at: Vector3, duration: number, line: string) {
     return this.sayAt(at, line, { ...mimicked(), rough: 0.4 }, 0.85, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
+  }
+
+  /** Somebody nobody knows, out of the same receiver: a voice like one of the other cars', and nothing like theirs. */
+  strangerVoice(at: Vector3, duration: number, line: string) {
+    return this.sayAt(at, line, { ...THROATS.unit2, pitch: 118, fillers: 0.5 }, 0.8, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
+  }
+
+  /** Sat down, it lets one out. */
+  sigh(at: Vector3) {
+    this.play("sigh", this.at(at));
+  }
+
+  /** Their voice, as it's got it so far: `tell` 0..1 how far off it still is, so a practice can get better as it goes. */
+  rehearsal(at: Vector3, duration: number, line: string, tell: number) {
+    return this.sayAt(at, line, { ...THROATS.officer, uneven: 0.2 + 0.3 * tell, rough: 0.24, fillers: 0, slips: slipsFor(tell) }, 0.6, duration);
+  }
+
+  /** A cistern let go somewhere in the house. */
+  flush(at: Vector3) {
+    this.play("flush", this.at(at));
+    this.onLoud(at, 0.9, 3);
   }
 
   /**
