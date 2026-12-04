@@ -23,7 +23,7 @@ import { floorAt } from "./rugs";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -153,12 +153,22 @@ function stuck(g: Ghost, door: Door): Omen {
  * Practising their call sign, from another room (`gags.ts`): each try and how far off their voice it still is, getting closer,
  * and the seconds between. It's bad at it, and then it isn't.
  */
-const REHEARSAL: [string, number][] = [
-  ["Unit... twelve.", 0.95],
-  ["Unit twelve.", 0.7],
-  ["Unit. Twelve. ...Unit 12.", 0.45],
-  ["Dispatch, this is Unit 12.", 0.1],
-];
+const REHEARSAL = (sign: string): [string, number][] => {
+  const said = SAID[sign] ?? sign;
+  return [
+    [`Unit... ${said}.`, 0.95],
+    [`Unit ${said}.`, 0.7],
+    [`Unit. ${said[0].toUpperCase()}${said.slice(1)}. ...Unit ${sign}.`, 0.45],
+    [`Dispatch, this is Unit ${sign}.`, 0.1],
+  ];
+};
+/** Call signs as words, for when it's still getting them wrong. */
+const SAID: Record<string, string> = { "12": "twelve", "14": "fourteen", "16": "sixteen", "18": "eighteen" };
+/**
+ * Only the host has the set it can key, sign off and speak through (guests' radios are step 5 of notes/multiplayer.md). While
+ * it's after a guest these would happen on the host's radio and be noted by the guest.
+ */
+const onHostsSet = (g: Ghost) => g.world.sign === "12";
 const TRIES_APART = [1.6, 2.6];
 /** How far off they have to be, at least, and how well it has to carry to them. */
 const REHEARSES_FURTHER = 4;
@@ -659,6 +669,28 @@ function leaveFeet({ world }: Ghost, { room, heading }: Spot, { at: spot, isBehi
   kit.build([room]);
 }
 
+/**
+ * The officer's own muddy bootprints in from the rain, a room or two of them through where it is, none of them where they could
+ * see it being done, and they're not in either room.
+ */
+function treadable(g: Ghost) {
+  const { tracks, player, clock } = g.world;
+  if (!tracks.isWet || treads >= MAX_TREADS) return null;
+  const prints = tracks.of(player);
+  let at = prints.length - 1;
+  while (at >= 0 && !(prints[at].room === g.room && !prints[at].trodden && clock.time - prints[at].made < TREAD_SINCE)) at--;
+  if (at < 0) return null;
+  // The walk they made through here, as far as the next room on each side, and no gap where they stopped and went on later.
+  const rooms = new Set([g.room]);
+  const joined = (a: (typeof prints)[number], b: (typeof prints)[number]) => Math.abs(a.made - b.made) < 6 && !b.trodden && (rooms.has(b.room) || rooms.size < 2);
+  let [from, to] = [at, at];
+  while (from > 0 && joined(prints[from], prints[from - 1])) rooms.add(prints[--from].room);
+  while (to < prints.length - 1 && joined(prints[to], prints[to + 1])) rooms.add(prints[++to].room);
+  const walk = prints.slice(from, to + 1);
+  if (walk.length < TREAD_LEAST || rooms.has(player.room) || walk.some((p) => player.canSee(p.at))) return null;
+  return walk;
+}
+
 /** Where it could do that: somewhere in its room, with the player out of it and unable to see. */
 function standable(g: Ghost) {
   const spot = g.playerInRoom ? null : g.world.habits.spotIn(g.room);
@@ -845,6 +877,11 @@ let scrawls = 0;
 
 const MAX_STANDS = 3;
 let stands = 0;
+/** How old their bootprints can be for it to walk in them, how few make a walk, and how many times a visit. */
+const TREAD_SINCE = 150;
+const TREAD_LEAST = 4;
+const MAX_TREADS = 2;
+let treads = 0;
 
 const MAX_PRINTS = 6;
 let prints = 0;
@@ -1069,6 +1106,7 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       const { walkie, testimony, past, player, clock } = g.world;
       if (testimony.isOver || clock.time - (player.enteredAt ?? Infinity) < (testimony.isFirst ? FIRST_CALL_EVER : FIRST_CALL)) return 0;
+      if (!onHostsSet(g)) return 0;
       // While they listen to their log, it can put one more line on it.
       if (walkie.canAddToTape) return testimony.interrupted || g.agitation < 0.3 ? 0 : g.playerInRoom ? 8 : 3;
       if (!walkie.canCallIn) return 0;
@@ -1105,7 +1143,7 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       const { walkie, player, clock } = g.world;
       // Not on the first visit, which teaches the log alone.
-      if (isFirstVisit || g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || walkie.isOff || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
+      if (!onHostsSet(g) || isFirstVisit || g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || walkie.isOff || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
       if (clock.time - (player.enteredAt ?? Infinity) < FIRST_LURE || !g.world.isIndoors(player.position)) return 0;
       // With nobody there to say it wasn't them.
       return (0.6 + g.agitation) * (walkie.isAway ? 2.5 : 1);
@@ -1196,7 +1234,7 @@ export const ACTIONS: Action[] = [
     cooldown: 240,
     score: (g) => {
       const { claim, walkie, player } = g.world;
-      if (!claim.isReady || !walkie.canCallIn || g.playerDistance < SIGNS_OFF_FROM || !g.world.isIndoors(player.position)) return 0;
+      if (!onHostsSet(g) || !claim.isReady || !walkie.canCallIn || g.playerDistance < SIGNS_OFF_FROM || !g.world.isIndoors(player.position)) return 0;
       return 9;
     },
     run: (g) => {
@@ -1408,12 +1446,12 @@ export const ACTIONS: Action[] = [
       const { audio, clock } = g.world;
       const at = g.head;
       let wait = 0;
-      for (const [line, tell] of REHEARSAL) {
+      for (const [line, tell] of REHEARSAL(g.world.sign)) {
         const when = wait;
         clock.after(when, () => audio.rehearsal(at, speakingTime(line), line, tell));
         wait += speakingTime(line) + between(TRIES_APART[0], TRIES_APART[1]);
       }
-      const heard = note(g, "rehearse", "rehearse", ["Something in the next room was saying my call sign. In my voice. Practising", "It was saying Unit 12 over and over. It got better at it", "Somebody was practising my voice. The last one was right"]);
+      const heard = note(g, "rehearse", "rehearse", ["Something in the next room was saying my call sign. In my voice. Practising", `It was saying Unit ${g.world.sign} over and over. It got better at it`, "Somebody was practising my voice. The last one was right"]);
       return { at, heard, sound: 1, jolt: 0.2, sounding: () => true, ending: { after: wait } };
     },
   },
@@ -2250,6 +2288,21 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    // Bare feet inside their muddy bootprints, the same stride, for a room or two. Never noted: theirs to find, or not.
+    name: "tread",
+    byStage: NOTICING,
+    cost: 0.2,
+    cooldown: 120,
+    score: (g) => (treadable(g) ? 1.2 : 0),
+    run: (g) => {
+      const walk = treadable(g);
+      if (!walk) return null;
+      g.world.tracks.tread(walk);
+      treads++;
+      return null;
+    },
+  },
+  {
     // The line's been dead for years. It's from wherever it is to the hallway.
     name: "phone",
     byStage: NOTICING,
@@ -2326,7 +2379,7 @@ export const ACTIONS: Action[] = [
     cooldown: 120,
     score: (g) => {
       const { calling, player, walkie } = g.world;
-      if (parroted >= MAX_PARROTED || calling.said.length < 2 || g.playerDistance < 3 || !walkie.canCallIn || !walkie.isFree || !g.world.isIndoors(player.position)) return 0;
+      if (!onHostsSet(g) || parroted >= MAX_PARROTED || calling.said.length < 2 || g.playerDistance < 3 || !walkie.canCallIn || !walkie.isFree || !g.world.isIndoors(player.position)) return 0;
       return g.world.canHear(g.head, 1.3, false) ? 0.8 + 0.5 * g.agitation : 0;
     },
     run: (g) => {

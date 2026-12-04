@@ -74,11 +74,12 @@ import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
 import { Weather, type Sky } from "./weather";
+import { Tracks } from "./tracks";
 import { HouseWindow } from "./window";
 import { World } from "./world";
 import { Mirror } from "./mirror";
 import { Pursuit } from "./pursuit";
-import { Channel } from "./channel";
+import { Channel, signOf } from "./channel";
 import { GuestRadio } from "./guestRadio";
 import { CARRIED, MOST_PLAYERS, together } from "./together";
 import { TITLE_FROM } from "./yard";
@@ -191,9 +192,10 @@ const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("w
 const weather = new Weather(world, moon, ambient, (forced as Sky | null) ?? undefined);
 const yard = scene.meshes.slice(outdoors).filter((m) => m.name !== "wet-glass");
 world.weather = weather;
+world.tracks = new Tracks(world);
 movers.takeDownSwingIn(weather.strongestWind);
 // After every other light exists, since it keeps them off the handset.
-const handset = new Handset(scene, player.camera);
+const handset = new Handset(scene, player.camera, signOf(together.seat));
 const grip = new Grip(scene, player.camera, handset);
 // A guest's walkie-talkie is theirs to use (`guestRadio.ts`): this one, the host's kind, talks to nobody in their game.
 const walkie = isGuest ? new Walkie(world, ghost, document.createElement("div"), document.createElement("div"), handset) : new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
@@ -468,6 +470,7 @@ function simulate(dt: number) {
   for (const item of world.items) item.update(dt);
   for (const lamp of world.switches) lamp.update(dt);
   weather.update(dt);
+  world.tracks.update();
   movers.update(dt);
   // A guest is sent where the coats are, like anything else that moves.
   world.guises.update(dt);
@@ -761,13 +764,15 @@ function partnerGone(text: string) {
     const seat = Number(m.seat);
     together.guests.set(seat, { ready: false });
     if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
+    warmForCompany();
+    // Back in after their page loaded again mid-visit: `go` is the pause menu's "Go on" now, and nobody waits at the car.
+    if (!menu.isTitle) return;
     say("The other officer is on their way...");
     go.disabled = true;
-    warmForCompany();
   });
   // Both: their house is built, and this one's shaders know their flashlight.
   const company = () => {
-    if (waiting() || warming) return;
+    if (waiting() || warming || !menu.isTitle) return;
     say("The other officer is at the car. Go in when you're ready.");
     go.disabled = false;
   };

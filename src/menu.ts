@@ -1,4 +1,5 @@
 import type { GameAudio } from "./audio";
+import { unitOf } from "./channel";
 import { controls, type Control } from "./controls";
 import { ENDINGS, record, type Ending } from "./endings";
 import type { Statement } from "./statement";
@@ -6,6 +7,7 @@ import { desktop } from "./desktop";
 import { forget, read, recall, write } from "./storage";
 import { HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings } from "./vary";
+import { together } from "./together";
 
 /** What's kept of their visits. Settings and keys stay. */
 const KEPT = ["statement", "cases", "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
@@ -153,6 +155,8 @@ export class Menu {
 
   private file() {
     const { standing, isClean } = this.hooks.statement;
+    // A guest has 12's statement for the visit (`CARRIED`): it isn't theirs to have signed.
+    if (together.role === "guest") return [`${unitOf(together.seat)}. Assisting Unit 12.`];
     if (standing.length === 0) return [isClean ? "Unit 12. Last statement signed and filed." : "Unit 12. No statement on file."];
     // A line of it, as signed. Never how many aren't theirs, or that any isn't: they'd have to remember saying it.
     const { at, from, text } = standing[Math.floor(Math.random() * standing.length)];

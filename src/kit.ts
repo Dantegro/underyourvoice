@@ -452,12 +452,15 @@ export class Kit {
     const v = 1 - (Math.floor(cell / grid.columns) + 1) / grid.rows;
     const data = new VertexData();
     const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+    // A negative width is the picture mirrored: turned over, its face was away from the light, and black.
+    const mirror = Math.sign(width) || 1;
+    width = Math.abs(width);
     const [c, s] = [Math.cos(spin), Math.sin(spin)];
     data.positions = corners.flatMap(([x, y]) => [x * width * c - y * height * s, x * width * s + y * height * c, 0]);
     data.normals = corners.flatMap(() => [0, 0, 1]);
     // Seen from +z, +x is on the left.
     const inset = 0.004;
-    data.uvs = corners.flatMap(([x, y]) => [u + (0.5 - x * (1 - inset * 2)) / grid.columns, v + (0.5 + y * (1 - inset * 2)) / grid.rows]);
+    data.uvs = corners.flatMap(([x, y]) => [u + (0.5 - mirror * x * (1 - inset * 2)) / grid.columns, v + (0.5 + y * (1 - inset * 2)) / grid.rows]);
     data.indices = [0, 2, 1, 0, 3, 2];
     this.add(finish, data, center, color, 0);
   }

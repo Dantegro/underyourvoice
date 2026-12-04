@@ -94,7 +94,7 @@ const AIMS: Record<AimName, Aim> = {
     leans: { creep: 1.5, knock: 1.4, lights: 1.4, cast: 1.4, play: 1.4, ring: 1.4, peek: 1.3, afar: 1.3, mimic: 1.3, reply: 1.3, roll: 1.3 },
     draws: ({ world }, room) => (isNext(world, room, world.player.room) ? 1.5 : 1),
     defied: ({ world }) => {
-      const last = world.notebook.entries.at(-1)?.time ?? world.player.enteredAt ?? 0;
+      const last = world.lastNoted() ?? world.player.enteredAt ?? 0;
       const since = world.clock.time - last;
       return since > IGNORED_AFTER ? 1 : since < NOTICED_WITHIN ? -1 : 0;
     },

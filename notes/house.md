@@ -12,7 +12,9 @@ Because they mean something, these marks aren't part of the fixed decoration. Ne
 
 During the visit the ghost leaves more of them (`print`): hands and scratches, only in rooms the player isn't in, and never noted.
 
-Planned: **two sets of footprints in the rain**. On wet visits the player tracks muddy bootprints in from the yard, which dry as the visit goes on. From the second stage, now and then, bare prints walk inside theirs, the same stride, for a room or two. Never noted. Likely the `SIGNS` footprint decals.
+**Two sets of footprints in the rain** (`tracks.ts`, 2026-12-04). On rain and storm visits every officer coming in from the yard leaves muddy bootprints, left and right in turn, fainter each step until the mud's worn off after a dozen or so. They stay as they were for a minute, then dry to nothing over four more. The mud is a dried grey-brown, paler than the hallway's dark runner, since dark mud on a dark rug didn't show at all. From the second stage the ghost may walk in one officer's prints (`tread`): it has to be in a room the walk went through, and the prints must be under 150 s old, none of them where that officer can see. It sets bare wet feet inside each boot, a room or two of them. Twice a visit at most, never noted. It's the one trail in the house, and it's theirs: the bare feet are only found by looking back down at your own steps. Together, each officer's prints are their own; the host's game lays them and they're sent like anything else a kit builds. `node scripts/tracks.mjs` walks in, looks back, treads and dries them.
+
+A mark drawn mirrored (a left foot) was its quad turned over, facing away from the light and drawn black. `Kit.picture` now mirrors the picture instead, so the ghost's left bare feet show too (2026-12-04).
 
 ### More that it does, and that the house does
 

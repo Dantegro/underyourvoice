@@ -96,8 +96,8 @@ const THROATS = {
  * The ghost in the player's voice: close, with some of their unevenness, but never all of it, and something always
  * wrong (`slipsFor`). `tell` 0..1 is how much: mostly slight, now and then plain.
  */
-function mimicked(tell = Math.min(1, rand01(0.15, 0.55) + (Math.random() < 0.25 ? rand01(0.25, 0.5) : 0))): Throat {
-  return { ...THROATS.officer, uneven: rand01(0.12, 0.3), rough: 0.24, fillers: 0.05, slips: slipsFor(tell) };
+function mimicked(officer: Throat, tell = Math.min(1, rand01(0.15, 0.55) + (Math.random() < 0.25 ? rand01(0.25, 0.5) : 0))): Throat {
+  return { ...officer, uneven: rand01(0.12, 0.3), rough: 0.24, fillers: 0.05, slips: slipsFor(tell) };
 }
 const rand01 = (min: number, max: number) => min + Math.random() * (max - min);
 /** Heard, if they're heard at all, as words. None of them says anything about whose house it was. */
@@ -552,14 +552,14 @@ export class GameAudio {
    * game, where they are. Not what only the host's nerves hear, nor what goes on till it's stopped. A guest's own house makes
    * none of these: they come only from the host, so nothing is heard twice. Their flashlight's click is their own.
    */
-  share(send: (name: string, args: unknown[]) => void) {
+  share(send: (name: string, args: unknown[], voice: number) => void) {
     const made = this as unknown as Record<string, (...args: unknown[]) => unknown>;
     for (const name of SHARED) {
       const make = made[name].bind(this);
       made[name] = (...args) => {
         // What's kept of a sound (how to stop it, how long it's said for) has to be there even when it isn't made.
         if (this.hearsOnlyHost && !this.isReplaying && name !== "click") return UNMADE;
-        if (!this.hearsOnlyHost && !this.speaker && !this.isUnrecorded) send(name, args);
+        if (!this.hearsOnlyHost && !this.speaker && !this.isUnrecorded) send(name, args, this.copying);
         return make(...args);
       };
     }
@@ -580,13 +580,16 @@ export class GameAudio {
   hearsOnlyHost = false;
   private isReplaying = false;
 
-  replay(name: string, args: unknown[]) {
+  replay(name: string, args: unknown[], voice = this.copying) {
     if (![...SHARED, ...PERSONAL].includes(name as never)) return;
+    const kept = this.copying;
     this.isReplaying = true;
+    this.copying = voice;
     try {
       (this as unknown as Record<string, (...args: unknown[]) => unknown>)[name](...args);
     } finally {
       this.isReplaying = false;
+      this.copying = kept;
     }
   }
 
@@ -773,12 +776,12 @@ export class GameAudio {
 
   /** The ghost, in the player's voice, in another room or in this one. */
   mutter(at: Vector3, duration: number, line: string) {
-    return this.sayAt(at, line, mimicked(), 0.62, duration);
+    return this.sayAt(at, line, mimicked(this.copied), 0.62, duration);
   }
 
   /** The player's voice out of a telephone receiver, where it lies. */
   phoneVoice(at: Vector3, duration: number, line: string) {
-    return this.sayAt(at, line, { ...mimicked(), rough: 0.4 }, 0.85, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
+    return this.sayAt(at, line, { ...mimicked(this.copied), rough: 0.4 }, 0.85, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1700, Q: 0.9 })]);
   }
 
   /** Somebody nobody knows, out of the same receiver: a voice like one of the other cars', and nothing like theirs. */
@@ -793,7 +796,7 @@ export class GameAudio {
 
   /** Their voice, as it's got it so far: `tell` 0..1 how far off it still is, so a practice can get better as it goes. */
   rehearsal(at: Vector3, duration: number, line: string, tell: number) {
-    return this.sayAt(at, line, { ...THROATS.officer, uneven: 0.2 + 0.3 * tell, rough: 0.24, fillers: 0, slips: slipsFor(tell) }, 0.6, duration);
+    return this.sayAt(at, line, { ...this.copied, uneven: 0.2 + 0.3 * tell, rough: 0.24, fillers: 0, slips: slipsFor(tell) }, 0.6, duration);
   }
 
   /** A cistern let go somewhere in the house. */
@@ -1138,6 +1141,20 @@ export class GameAudio {
 
   /** This game's officer, playing together: 0 for the host. Whose voice is whose depends on it (`officerVoice`). */
   seat = 0;
+  /**
+   * Whose voice the ghost's copies and their own tapes are in, by seat: in the host's game, whoever the ghost is after
+   * (`pursuit.ts`); in a guest's, what the host's game said it was. Otherwise everyone heard their own.
+   */
+  copying = 0;
+
+  private get copied() {
+    return this.throatOf(this.copying);
+  }
+
+  /** This game's officer's own voice, or the other's. */
+  private throatOf(seat: number): Throat {
+    return seat === this.seat ? THROATS.officer : THROATS.partner;
+  }
 
   /**
    * An officer on the radio, playing together (`channel.ts`): `seat`'s voice, sent over the air, or with `isFake` the ghost's
@@ -1145,7 +1162,7 @@ export class GameAudio {
    */
   officerVoice(line: string, duration: number, seat: number, isFake: boolean): Spoken | null {
     if (!this.hearsDispatch || (seat === this.seat && !isFake)) return null;
-    const theirs = seat === this.seat ? THROATS.officer : THROATS.partner;
+    const theirs = this.throatOf(seat);
     if (isFake) return this.sayUntilCut(line, { ...theirs, uneven: rand01(0.12, 0.3), rough: 0.3, slips: slipsFor(rand01(0.25, 0.6)) }, IMPOSTOR_VOLUME, duration);
     const sent = this.transmitter(0);
     const spoken = this.sayUntilCut(line, theirs, DISPATCH_VOLUME, duration, sent.input);
@@ -1155,12 +1172,12 @@ export class GameAudio {
 
   /** A line on a tape in the player's voice: theirs, how unevenly they said it, or with `slips` the ghost's copy of it. */
   tapeVoice(line: string, duration: number, uneven: number, slips?: Slips): Spoken {
-    return this.sayUntilCut(line, slips ? { ...mimicked(), slips } : { ...THROATS.officer, uneven }, 0.8, duration);
+    return this.sayUntilCut(line, slips ? { ...mimicked(this.copied), slips } : { ...this.copied, uneven }, 0.8, duration);
   }
 
   /** The ghost's speech over the walkie-talkie: anything, if it isn't to be made out, or `line` in the player's voice, with `slips` if it's to give itself away as it did before. */
   lineVoice(duration: number, line?: string, slips?: Slips): Spoken {
-    const copied = () => ({ ...mimicked(), rough: 0.4, ...(slips && { slips }) });
+    const copied = () => ({ ...mimicked(this.copied), rough: 0.4, ...(slips && { slips }) });
     return this.sayUntilCut(line ?? this.whispered(), line ? copied() : THROATS.line, 0.85, duration);
   }
 

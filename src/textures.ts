@@ -817,7 +817,7 @@ export function drawArt(c: Ctx, part: number, of: number, stopped: number, take:
 
 /** Marks with see-through backgrounds. */
 export const MARK_GRID = { columns: 4, rows: 6 };
-export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16, thread: 17, bare: 18, tide: 19, gone: 20, fallen: 21, torn: 22 };
+export const MARK = { hand: 0, smear: 1, scratches: 2, tally: 3, ring: 4, stain: 5, drips: 6, web: 7, crack: 8, soot: 9, mold: 10, drag: 11, dent: 12, split: 13, foot: 14, scribble: 15, puddle: 16, thread: 17, bare: 18, tide: 19, gone: 20, fallen: 21, torn: 22, boot: 23 };
 
 export function drawMarks(c: Ctx, w: number, h: number) {
   const size = w / MARK_GRID.columns;
@@ -1178,6 +1178,27 @@ export function drawMarks(c: Ctx, w: number, h: number) {
       const rim = 0.3 * Math.exp(-Math.max(0, inside) / 0.0025) * fade(-0.0022, 0, inside);
       const grit = 0.75 + 0.5 * n(u * 50, v * 100, 1);
       return [22, 17, 13, Math.min(0.6, (fill + rim) * grit)];
+    });
+  }
+  {
+    // A muddy boot, worked out in metres across the 0.12 by 0.3 it's laid down at, toe up: the sole and the heel apart, where
+    // the instep didn't touch, in lugs, and the mud going on as it can, thick in the middle of the tread and broken at its edge.
+    const n = noise();
+    const blob = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) => (Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry);
+    pixels(MARK.boot, (u, v) => {
+      const [x, y] = [(u - 0.5) * 0.12, (v - 0.5) * 0.3];
+      const rough = (n(u * 24, v * 12, 2) - 0.5) * 0.006;
+      // The sole: wide at the ball, narrowing to the waist; and the heel, a squarer block behind it.
+      const sole = Math.max(blob(x, y, 0.002, -0.052, 0.048, 0.095), y - 0.035);
+      const heel = Math.max(Math.abs(x) - 0.04, Math.abs(y - 0.105) - 0.035) + 0.004;
+      const inside = -(Math.min(sole, heel) + rough);
+      if (inside < -0.002) return [0, 0, 0, 0];
+      // Chevron lugs, a centimetre apart, and the ones at the edge are the ones that print.
+      const lug = (((y * 55 + Math.abs(x) * 35) % 1) + 1) % 1;
+      const pressed = fade(0.62, 0.5, lug) * (0.45 + 0.55 * fade(0.25, 0.65, n(u * 4 + 9, v * 2.5, 2)));
+      const fill = (0.18 + 0.75 * pressed) * fade(-0.002, 0.003, inside);
+      const grit = 0.75 + 0.4 * n(u * 60, v * 120, 1);
+      return [92, 80, 62, Math.min(0.92, fill * grit)];
     });
   }
   cell(MARK.scribble, () => {

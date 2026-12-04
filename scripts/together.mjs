@@ -570,6 +570,102 @@ try {
   check(asHost && asHost.sign === "12" && seenByGuest && hiddenFromHost.hidden, `and as the host, for the guest alone, in their game (${JSON.stringify({ asHost, seenByGuest, hiddenFromHost })})`);
   await host.page.evaluate(() => window.ghost.leaveOff());
 
+  // The way it's best seen: just this side of a lit room's doorway, a shape against its light. The hallway and the host's room
+  // dark, every other lamp on, and only a plan that stands with a lit room behind it is taken.
+  // The guest shut in the bathroom, every other door open: out in the yard they're not in the house, and anywhere else, with
+  // the doors open, they'd be seen.
+  const shutIn = await host.page.evaluate(() => {
+    const { world } = window;
+    const room = world.rooms.find((r) => r.name === "bathroom") ?? world.rooms.find((r) => world.doors.filter((d) => d.spec.rooms.includes(r)).length === 1);
+    for (const door of world.doors) if (door.isOpen !== !door.spec.rooms.includes(room)) door.interact();
+    return { name: room.name, x: (room.minX + room.maxX) / 2, z: (room.minZ + room.maxZ) / 2 };
+  });
+  await place(guest.page, shutIn.x, shutIn.z, 0);
+  await guest.page.waitForTimeout(700);
+  // One lamp on at a time, given time to warm (a filament), and the host in each other room in turn, looking each way, with the
+  // ghost in each room, until a plan stands it against that lamp's light, which is put on.
+  const names = await host.page.evaluate((shutIn) => {
+    const { world, ghost, pursuit } = window;
+    delete ghost.sighting;
+    ghost.leaveOff();
+    if (world.player.flashlightOn) world.player.toggleFlashlight();
+    pursuit.seat = 0;
+    pursuit.until = Infinity;
+    return world.rooms.filter((r) => r.name !== "hallway" && r.name !== shutIn).map((r) => r.name);
+  }, shutIn.name);
+  let lit = null;
+  for (const name of names) {
+    await host.page.evaluate((name) => {
+      const { world } = window;
+      for (const room of world.rooms) if (room.lit !== (room.name === name)) world.switches.find((s) => s.room === room)?.interact();
+    }, name);
+    await host.page.waitForTimeout(2500);
+    lit = await host.page.evaluate((name) => {
+      const { world, ghost, pursuit } = window;
+      const { camera } = world.player;
+      const middle = (r) => [(r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2];
+      for (const mine of world.rooms.filter((r) => r.name !== name)) {
+        for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+          camera.position.set(middle(mine)[0], 1.7, middle(mine)[1]);
+          camera.rotation.set(0.05, yaw, 0);
+          camera.computeWorldMatrix(true);
+          camera.getViewMatrix(true);
+          for (const g of world.rooms) {
+            ghost.position.set(middle(g)[0], 0, middle(g)[1]);
+            for (let i = 0; i < 4; i++) {
+              let plan = null;
+              pursuit.asTarget(() => (plan = ghost.planUniform()), 0);
+              window.__tried = window.__tried ?? { plans: 0, doorway: 0, backdrop: 0, open: world.doors.filter((d) => d.isWide).length, doors: world.doors.length, others: world.others().length };
+              if (plan) window.__tried.plans++;
+              if (plan?.against) window.__tried[plan.against]++;
+              if (plan?.against !== "doorway") continue;
+              pursuit.asTarget(() => ghost.uniform(), 0);
+              return { mine: mine.name, room: plan.room.name, lamp: name, sign: plan.sign };
+            }
+          }
+        }
+      }
+      return null;
+    }, name);
+    if (lit) break;
+  }
+  const againstLight = !!lit;
+  if (!lit) console.log("tried:", JSON.stringify(await host.page.evaluate(() => window.__tried)));
+  // Turned to it, as they would be.
+  await host.page.evaluate(() => {
+    const { camera } = window.world.player;
+    const pose = window.mirror.decoy.pose;
+    if (pose) camera.rotation.set(0.02, Math.atan2(pose.p[0] - camera.position.x, pose.p[2] - camera.position.z), 0);
+    // Held there while their eyes get used to the dark, which they'd have done coming up to it.
+    const g = window.ghost.glimpse;
+    if (g?.kind === "uniform") Object.assign(g, { seenAtMost: 99, stays: 99 });
+  });
+  await host.page.waitForTimeout(3500);
+  const litShown = await host.page.evaluate(() => !!window.mirror.decoy.pose && window.mirror.decoy.meshes[0].isEnabled() && window.mirror.decoy.meshes[0].layerMask !== 0);
+  // Where on the screen it stands, to look at it there.
+  const onScreen = await host.page.evaluate(() => {
+    const { scene, mirror } = window;
+    const pose = mirror.decoy.pose;
+    if (!pose) return null;
+    const V = window.world.player.position.constructor;
+    const camera = scene.activeCamera;
+    const engine = scene.getEngine();
+    const [w, h] = [engine.getRenderWidth(), engine.getRenderHeight()];
+    const at = (y) => V.Project(new V(pose.p[0], y, pose.p[2]), camera.getWorldMatrix().constructor.Identity(), scene.getTransformMatrix(), camera.viewport.toGlobal(w, h));
+    const [head, feet] = [at(1.75), at(0)];
+    const scale = window.innerWidth / w;
+    return { head: [head.x * scale, head.y * scale].map(Math.round), feet: [feet.x * scale, feet.y * scale].map(Math.round), from: [+camera.position.x.toFixed(2), +camera.position.z.toFixed(2)], yaw: +camera.rotation.y.toFixed(2), active: camera === window.world.player.camera, at: [pose.p[0], pose.p[2]].map((v) => +v.toFixed(2)) };
+  });
+  console.log("against the light, on screen:", JSON.stringify(onScreen), JSON.stringify(lit));
+  await host.page.screenshot({ path: `${out}/host-sees-uniform-against-light.png` });
+  // The same without it, to see what it is against.
+  await host.page.evaluate(() => window.mirror.decoy.meshes.forEach((m) => m.setEnabled(false)));
+  await host.page.waitForTimeout(150);
+  await host.page.screenshot({ path: `${out}/host-sees-uniform-against-light-not-there.png` });
+  await host.page.evaluate(() => window.mirror.decoy.meshes.forEach((m) => m.setEnabled(true)));
+  check(againstLight && litShown, `the ghost stands as the guest against a lit doorway, for the host (${JSON.stringify({ lit, againstLight, litShown })}, ${out}/host-sees-uniform-against-light.png)`);
+  await host.page.evaluate(() => window.ghost.leaveOff());
+
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));
   for (const { name, errors } of [host, guest]) check(errors.length === 0, `no errors in the ${name}'s window${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);

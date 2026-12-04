@@ -58,7 +58,7 @@ const EARLY = 0.5;
 
 /** Done unseen, for somebody to come across. */
 // The toilet too: it comes out of the quiet, so it belongs to a lull.
-const UNSEEN = new Set<ActionName>(["flush", "alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
+const UNSEEN = new Set<ActionName>(["tread", "flush", "alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
 // The rest of a knock it owes them comes when it comes.
 const ANY_TIME = new Set<ActionName>(["bits", "call", "sign off", "thread", "answer", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near", "follow"]);

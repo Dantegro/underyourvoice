@@ -640,7 +640,8 @@ export class Ghost {
 
   /** What it's showing of itself just now, if it's a sighting (`mirror.ts`: some are only for whoever they're put on for). */
   get sighting() {
-    return this.glimpse?.kind ?? null;
+    // Standing there (`appear`, `watch`) is a sighting too, for whoever it was after when it began.
+    return this.glimpse?.kind ?? (this.manifested ? "appear" : null);
   }
 
   get room() {

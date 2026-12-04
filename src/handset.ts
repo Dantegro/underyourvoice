@@ -92,12 +92,13 @@ export class Handset {
   constructor(
     private scene: Scene,
     private camera: UniversalCamera,
+    sign = "12",
   ) {
     this.root = new TransformNode("handset", scene);
     this.root.parent = camera;
     this.root.rotation.copyFrom(HELD);
 
-    const radio = buildRadio(scene);
+    const radio = buildRadio(scene, sign);
     const hand = buildHand(scene);
     this.led = radio.led;
     this.screen = radio.screen;
@@ -227,7 +228,7 @@ const merged = (group: Mesh[]) => [...new Set(group.map((m) => m.material))].map
 // ---- The walkie-talkie ----
 
 /** The player sees the -z side. */
-function buildRadio(scene: Scene) {
+function buildRadio(scene: Scene, sign: string) {
   const body = painted(scene, "handset", "#ffffff", 0.16, 26);
   body.diffuseTexture = drawTexture(scene, "handset-face", 320, 640, drawFace);
   const plate = painted(scene, "handset-plate", "#0d0e10", 0.3, 60);
@@ -283,7 +284,7 @@ function buildRadio(scene: Scene) {
 
   // A strip of tape with the unit it belongs to.
   const tape = painted(scene, "handset-tape", "#ffffff");
-  tape.diffuseTexture = drawTexture(scene, "handset-tape", 128, 64, drawTape);
+  tape.diffuseTexture = drawTexture(scene, "handset-tape", 128, 64, (c, w, h) => drawTape(c, w, h, sign));
   const label = block(tape, { size: [0.0285, 0.0145, 0.0006], corner: 0.0005, edge: 0.0002 });
   label.position.set(-0.016, -0.053, -0.0172);
   label.rotation.z = 0.05;
@@ -358,7 +359,21 @@ function drawFace(c: Ctx, w: number, h: number) {
   }
 }
 
-function drawTape(c: Ctx, w: number, h: number) {
+/** Marker strokes for each figure on the tape, from its top left, about 28 wide and 40 high. */
+const MARKER: Record<string, number[][][]> = {
+  "0": [[[14, 0], [4, 6], [1, 20], [4, 35], [14, 40], [24, 34], [27, 20], [24, 5], [14, 0]]],
+  "1": [[[0, 9], [12, 0], [11, 40]]],
+  "2": [[[0, 10], [6, 0], [20, 0], [24, 11], [16, 22], [0, 39], [28, 38]]],
+  "3": [[[2, 4], [12, 0], [23, 4], [22, 15], [11, 19], [24, 25], [24, 36], [12, 40], [1, 36]]],
+  "4": [[[19, 40], [19, 0], [0, 28], [27, 27]]],
+  "5": [[[25, 1], [5, 1], [3, 18], [15, 15], [25, 22], [24, 35], [13, 40], [1, 36]]],
+  "6": [[[22, 2], [12, 0], [3, 12], [0, 28], [5, 39], [17, 40], [24, 31], [20, 22], [9, 21], [2, 27]]],
+  "7": [[[0, 1], [27, 0], [12, 40]]],
+  "8": [[[14, 19], [4, 13], [5, 3], [14, 0], [22, 4], [22, 13], [14, 19], [3, 26], [3, 36], [13, 40], [24, 36], [24, 26], [14, 19]]],
+  "9": [[[25, 13], [18, 19], [7, 18], [3, 9], [9, 1], [20, 0], [25, 9], [24, 26], [16, 40], [5, 39]]],
+};
+
+function drawTape(c: Ctx, w: number, h: number, sign: string) {
   c.fillStyle = "#6d6650";
   c.fillRect(0, 0, w, h);
   for (let i = 0; i < 260; i++) {
@@ -373,11 +388,15 @@ function drawTape(c: Ctx, w: number, h: number) {
   c.strokeStyle = "#0d0b09";
   c.lineWidth = 8.5;
   c.lineCap = c.lineJoin = "round";
-  for (const line of [[[37, 21], [49, 12], [48, 52]], [[66, 22], [72, 12], [86, 12], [90, 23], [82, 34], [66, 51], [94, 50]]]) {
-    c.beginPath();
-    for (const [x, y] of line) c.lineTo(x, y);
-    c.stroke();
-  }
+  const figures = [...sign];
+  figures.forEach((figure, i) => {
+    const left = 37 + (i - (figures.length - 2) / 2) * 29;
+    for (const line of MARKER[figure] ?? []) {
+      c.beginPath();
+      for (const [x, y] of line) c.lineTo(left + x, 12 + y);
+      c.stroke();
+    }
+  });
 }
 
 /** Which bars of a figure are lit for each digit: from the top, clockwise, and then the one in the middle. */

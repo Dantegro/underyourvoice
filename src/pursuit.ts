@@ -50,6 +50,8 @@ export class Pursuit {
   private readonly noises = new Map<number, { loudness: number; time: number }>();
   /** Notes for a guest, written once what they're about is over, as the host's notebook does. */
   private readonly notes: { seat: number; event: Event; ending: Ending; doneAt?: number }[] = [];
+  /** When each guest was last sent anything to note, for whether they noticed it (`aims.ts`). */
+  private readonly notedAt = new Map<number, number>();
 
   constructor(
     private world: World,
@@ -88,6 +90,8 @@ export class Pursuit {
       const guests = [...this.standIns].filter(([seat]) => this.mirror.poseOf(seat) && !this.mirror.poseOf(seat)!.gone).map(([seat, s]) => ({ player: s.player, sign: signOf(seat) }));
       return [{ player: host, sign: signOf(0) }, ...guests].filter((o) => o.player !== world.player && !o.player.isOut && world.isIndoors(o.player.position));
     };
+    // Every officer in the visit, wherever they are, for what they leave behind them (`tracks.ts`).
+    world.officers = () => [host, ...[...this.standIns].filter(([seat]) => this.mirror.poseOf(seat) && !this.mirror.poseOf(seat)!.gone).map(([, s]) => s.player)];
     // A guest hidden in it in their game: the host can't get in with them.
     for (const spot of world.hides) spot.isTakenElsewhere = () => [...this.standIns.values()].some((s) => s.player.hiding?.spot === spot);
   }
@@ -104,7 +108,11 @@ export class Pursuit {
     let inside = world.isIndoors(world.player.position) ? 1 : 0;
     for (const [seat, { player, heart }] of this.standIns) {
       const pose = this.mirror.poseOf(seat);
-      if (!pose) continue;
+      // Gone from the visit while hidden, their hiding place isn't kept taken.
+      if (!pose) {
+        if (player.hiding) this.followHiding(seat, player, undefined);
+        continue;
+      }
       player.follow(new Vector3(...pose.p), pose.yaw, pose.pitch, pose.down, pose.down > 0.3, pose.run, pose.light > 0);
       this.followHiding(seat, player, pose.h);
       if (world.isIndoors(player.position)) inside++;
@@ -171,9 +179,13 @@ export class Pursuit {
     if (!standIn || this.running !== 0) return run();
     const { world } = this;
     const { clock } = world;
-    const [player, heart, lastNoise, after] = [world.player, world.heart, world.lastNoise, clock.after];
+    const [player, heart, lastNoise, after, sign, copying, lastNoted] = [world.player, world.heart, world.lastNoise, clock.after, world.sign, world.audio.copying, world.lastNoted];
     world.player = standIn.player;
     world.heart = standIn.heart;
+    // Their number, and their voice for what it copies of them.
+    world.sign = signOf(seat);
+    world.audio.copying = seat;
+    world.lastNoted = () => this.notedAt.get(seat) ?? null;
     // Found, they go under in their own game.
     world.lost.elsewhere = () => together.send({ t: "me", to: seat, lost: true });
     // What covers other sounds for them is their own noise, not the host's.
@@ -192,6 +204,9 @@ export class Pursuit {
       this.running = 0;
       world.player = player;
       world.heart = heart;
+      world.sign = sign;
+      world.audio.copying = copying;
+      world.lastNoted = lastNoted;
       world.lost.elsewhere = null;
       // A noise made meanwhile (a door it slammed by them) covers what they hear, and stays theirs.
       if (world.lastNoise !== theirs) this.noises.set(seat, world.lastNoise);
@@ -280,6 +295,8 @@ export class Pursuit {
       if (note.doneAt === undefined && (note.ending.done?.() ?? true)) note.doneAt = now;
       if (!all && (note.doneAt === undefined || now < note.doneAt + (note.ending.after ?? 0))) continue;
       this.notes.splice(i, 1);
+      // When it's written, as the host's own notebook dates its entries.
+      this.notedAt.set(note.seat, now);
       // Infinity doesn't survive being sent: it's what's always written.
       together.send({ t: "me", to: note.seat, note: { ...note.event, weight: Number.isFinite(note.event.weight) ? note.event.weight : -1 } });
     }

@@ -139,7 +139,7 @@ export class Mirror {
     this.decoy = new Officer(world);
     this.made = new Made(world);
     this.shareFigure();
-    world.audio.share((name, args) => this.sendHost({ t: "a", n: name, a: pack(args) }));
+    world.audio.share((name, args, voice) => this.sendHost({ t: "a", n: name, a: pack(args), ...(voice && { v: voice }) }));
     // A bolt in the host's sky is the same bolt in everyone's.
     const strike = world.weather.strike.bind(world.weather);
     world.weather.strike = (power = Math.random(), flashes = flashesFor(power)) => {
@@ -452,7 +452,7 @@ export class Mirror {
       const args = unpack(m.a) as unknown[];
       // Switched off, their own set is silent, though not to what the ghost says through it.
       if (this.radio && !this.radio.hears(String(m.n), args)) return;
-      return world.audio.replay(String(m.n), args);
+      return world.audio.replay(String(m.n), args, Number(m.v ?? 0));
     }
     if (m.t === "me") return this.forMe(m);
     if (m.t === "bolt") return world.weather.strike(Number(m.power), m.f as [number, number][]);

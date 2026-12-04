@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import { lightAt } from "./backdrop";
+import { backdrop, lightAt } from "./backdrop";
 import type { Patch } from "./cast";
 import { openingsInto, type Glimpse } from "./glimpse";
 import type { Room } from "./house";
@@ -44,6 +44,8 @@ export interface UniformPlan {
   away: Vector3;
   /** Who they'd take it for: the other officer's number. */
   sign: string;
+  /** Seen against light behind it, a shape cut out of it: a lit room through the doorway, or whatever else is lit back there. */
+  against: "doorway" | "backdrop" | null;
   worth: number;
 }
 
@@ -64,11 +66,11 @@ export function planUniform(world: World, ghost: Vector3, patches: (room: Room) 
   // lamp doesn't light it and it's the shape of somebody against the light. Never in their own room, nor in a lit one.
   const options = rooms
     .filter((room) => room !== player.room)
-    .flatMap((beyond) => openingsInto(world, beyond).map((o) => ({ inward: o.inward, away: beyond.lit ? o.along.scale(Math.random() < 0.5 ? 1 : -1) : o.inward, at: o.link.point.add(o.inward.scale(beyond.lit ? -INTO : INTO)) })))
+    .flatMap((beyond) => openingsInto(world, beyond).map((o) => ({ link: o.link, beyond, inward: o.inward, away: beyond.lit ? o.along.scale(Math.random() < 0.5 ? 1 : -1) : o.inward, at: o.link.point.add(o.inward.scale(beyond.lit ? -INTO : INTO)) })))
     .map((o) => ({ ...o, at: new Vector3(o.at.x, 0, o.at.z) }))
     .filter((o) => world.isIndoors(o.at))
     .map((o) => ({ ...o, room: world.roomAt(o.at) }))
-    .filter(({ room, at }) => {
+    .filter(({ room, at, link, beyond }) => {
       if (room === player.room || room.lit) return false;
       const distance = Math.hypot(at.x - player.position.x, at.z - player.position.z);
       if (distance < NEAREST || distance > FURTHEST || Vector3.Distance(at, up(ghost, 0)) > IN_REACH || !room.isClear(at, SPACE)) return false;
@@ -78,20 +80,27 @@ export function planUniform(world: World, ghost: Vector3, patches: (room: Room) 
       const toward = player.position.subtract(at);
       toward.y = 0;
       const front = up(at, HEAD).add(toward.normalize().scale(0.8));
-      return lightAt(world, front, patches) < DARK_FRONT;
+      // With a lit room at its back, the light coming out of that doorway is on its back, not its front.
+      const before = beyond.lit ? (r: Room) => patches(r).filter((p) => p.link !== link) : patches;
+      return lightAt(world, front, before) < DARK_FRONT;
     })
-    .map(({ room, at, inward, away }) => {
+    .map(({ room, at, away, beyond }) => {
       const head = up(at, HEAD);
-      const behind = lightAt(world, up(at.add(inward.scale(1.8)), HEAD), patches);
-      const worth = (!player.canSee(head) ? 0.6 : player.isFacing(head, DIRECT) ? 0.3 : 1) * (behind > AGAINST ? 1.5 : 1);
-      return { room, at, away, worth, order: worth * (0.5 + Math.random()) };
+      // What's behind it as they see it, along their line of sight. The lit room counts only when that line goes on through the
+      // doorway into it, so it's the lamp-lit room behind its head and shoulders, not a patch of floor or a wall beside the door.
+      const way = head.subtract(player.position).normalize();
+      const past = head.add(way.scale(1.5));
+      const through = beyond.lit && world.isIndoors(past) && world.roomAt(past) === beyond && player.hasLineOfSight(past) && lightAt(world, past, patches) > AGAINST;
+      const against: UniformPlan["against"] = through ? "doorway" : backdrop(world, head, patches) > AGAINST ? "backdrop" : null;
+      const worth = (!player.canSee(head) ? 0.6 : player.isFacing(head, DIRECT) ? 0.3 : 1) * (against ? 1.5 : 1);
+      return { room, at, away, against, worth, order: worth * (0.5 + Math.random()) };
     });
   const best = options.sort((a, b) => b.order - a.order)[0];
   if (!best) return null;
   // Taken for whichever of them is furthest off, and least likely to turn up beside it.
   const far = (o: (typeof others)[number]) => Math.hypot(o.player.position.x - best.at.x, o.player.position.z - best.at.z);
   const sign = others.reduce((a, b) => (far(b) > far(a) ? b : a)).sign;
-  return { room: best.room, at: best.at, away: best.away, worth: Math.min(1, best.worth), sign };
+  return { room: best.room, at: best.at, away: best.away, against: best.against, worth: Math.min(1, best.worth), sign };
 }
 
 /**

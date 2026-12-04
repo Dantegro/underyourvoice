@@ -38,6 +38,7 @@ import type { Testimony } from "./testimony";
 import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
 import type { Weather } from "./weather";
+import type { Tracks } from "./tracks";
 import type { HouseWindow } from "./window";
 
 /** How well something has to carry to be noticed in silence, and how much more per unit of din. */
@@ -121,6 +122,7 @@ export class World {
   log!: Log;
   walkie!: Walkie;
   weather!: Weather;
+  tracks!: Tracks;
   movers!: Movers;
   car!: Car;
   pictures!: Pictures;
@@ -141,8 +143,14 @@ export class World {
    * that two don't bring it on twice as fast as one (2026-12-01: the last stage came in five minutes).
    */
   company = 1;
+  /** Whoever's the player just now: their number on the radio. Only the host's (12) has a set the ghost can use (`pursuit.ts`). */
+  sign = "12";
+  /** When whoever's the player last noted anything: their own notebook, or what `pursuit.ts` sent a guest. */
+  lastNoted: () => number | null = () => this.notebook.entries.at(-1)?.time ?? null;
   /** The officers in the house besides whoever's the player just now, and their numbers on the radio (`pursuit.ts`). */
   others: () => { player: Player; sign: string }[] = () => [];
+  /** Every officer in the visit, the host first, indoors or out (`pursuit.ts`). */
+  officers: () => Player[] = () => [this.player];
   /** The player opened a door that was shut. */
   readonly onOpened = new Observable<Door>();
   /** Somebody tried a door that's held shut against them. */
