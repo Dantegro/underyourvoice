@@ -51,6 +51,7 @@ import { buildProps } from "./props";
 import { Readback } from "./readback";
 import { Reading } from "./reading";
 import { Rehearsal } from "./rehearsal";
+import { prepareLandings } from "./bounce";
 import { Fog } from "./fog";
 import { StoppedClocks } from "./stopped";
 import { dropFlashlight, LeftInside } from "./leftInside";
@@ -937,6 +938,7 @@ mirror.radio = guestRadio;
 const channel = new Channel(world, ghost, walkie, mirror, pursuit, player);
 const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...[...mirror.officers, mirror.decoy].flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
+prepareLandings(scene.meshes);
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
 mirror.begin(glare);

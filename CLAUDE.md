@@ -2,7 +2,7 @@
 
 A first-person horror game in the browser, made with TypeScript, Babylon.js and Vite. The player is a police officer looking around a haunted house with a flashlight and a walkie-talkie. The ghost is simulated: it always has a real position, a temperament and a mood, and picks what to do from the situation.
 
-It's a prototype built by one person, with no asset files: geometry, textures and sounds are made in code, as stand-ins for real art.
+It's a prototype built by one person. So far there are no asset files: geometry, textures and sounds are made in code, as stand-ins for real art. That's how it started, not a rule: bringing in models and textures is planned (`notes/README.md`, Realism).
 
 ## Design rules
 
@@ -26,7 +26,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 ## Gotchas
 
 - Lamps shine through walls: their shadows (`shadows.ts`) are only of what's in the room. `includedOnlyMeshes` decides what each one lights, and an empty list lights everything. Split walls at room borders, and use `lightIn` for anything that moves.
-- Each room has two more lights, lamps next door through the doorways or light going on from the room beyond (`spill.ts`), sharing its lamp's `includedOnlyMeshes`. So a material may get nine lights (two rooms' lamps and two spills each, flashlight, moon, ambient), and `allowEveryLight` raises every material to that, those made in play too. Below it Babylon silently drops one.
+- Each room has two more lights, lamps next door through the doorways or light going on from the room beyond (`spill.ts`), sharing its lamp's `includedOnlyMeshes`. So a material may get nine lights (two rooms' lamps and two spills each, flashlight, moon, ambient), and `allowEveryLight` raises every material to that, those made in play too. Below it Babylon silently drops one. Above it there's no room: each light is a uniform block, a door with another officer's flashlight already uses all 12, and one more fails to link. Light that has to reach everything goes in an existing light's block, as the flashlight's bounce does (`bounce.ts`).
 - A spot light's projection is only worked out again when `position`, `direction` or `angle` is set through its setter: changing the vector in place leaves it aimed where it was.
 - `World.roomAt` falls back to the hallway. Points in an outside wall count as hallway, so place sounds and things to notice just inside the room.
 - Rooms are single-storey rectangles. The ghost walks straight lines inside them, so an L-shaped space is two rooms.
@@ -53,7 +53,7 @@ It's a prototype built by one person, with no asset files: geometry, textures an
 - Import Babylon through `src/babylon.ts`, never `@babylonjs/core`, which takes in all of it. Features that need a module loaded do nothing without it there.
 - What's made in play needs its shader worked out while loading, or it holds the game up just as the ghost acts. `rehearsal.ts` does that for every `Kit` finish and whatever's hidden. A new material or kind of mesh made in play has to be added. Its stand-ins stay, since a shader goes with the last mesh it's for.
 - Sounds and speech are made in a worker: `sounds.ts`, `samples.ts`, `speech.ts` and `lexicon.ts` may not import Babylon.
-- Rays at walls and furniture go through `met` in `acoustics.ts`, with `world.solid`. Babylon's picking looks at every mesh.
+- Rays at walls and furniture go through `met` in `acoustics.ts`, with `world.solid`. Babylon's picking looks at every mesh. The one exception is `landingOn` (`bounce.ts`), for the colour of what the beam is on, which the solids don't have: it looks only near where `met` already found something.
 - Setting a mesh's position, rotation or scaling counts as moving it even when the value is the same, and gets the shadows it's in redrawn. Set them only when they change.
 - `audio.ts` lets every sound that's at a place be taped (`TAPED`) and played again through `speaker`, so it has to connect to what `at` gives it and take its place first. What's always there goes by way of `bed`, around the limiter.
 - How often the ghost does anything is in `rhythm.ts`. A new action is put with what's found later (`UNSEEN`) or what's always allowed (`ANY_TIME`) if it's either.

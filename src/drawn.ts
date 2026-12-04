@@ -96,9 +96,24 @@ function blank(scene: Scene, name: string, width: number, height: number) {
   return texture;
 }
 
-function upload(texture: Texture, image: ImageData) {
+/** The average colour of what's painted, 0..1, from every 61st pixel that shows. Not of pictures in pieces, or reliefs. */
+const averages = new Map<Texture, [number, number, number]>();
+export const averageOf = (texture: unknown) => averages.get(texture as Texture);
+
+function upload(texture: Texture, image: ImageData, isAveraged = false) {
   const internal = texture.getInternalTexture();
   if (!internal) return;
+  const { data } = image;
+  const sum = [0, 0, 0];
+  let count = 0;
+  if (isAveraged)
+    for (let i = 0; i < data.length; i += 61 * 4) {
+      // What's cut out isn't seen, whatever colour it was left.
+      if (data[i + 3] === 0) continue;
+      for (let c = 0; c < 3; c++) sum[c] += data[i + c];
+      count++;
+    }
+  if (count > 0) averages.set(texture, [sum[0] / count / 255, sum[1] / count / 255, sum[2] / count / 255]);
   texture.getScene()!.getEngine().updateDynamicTexture(internal, image, true);
   // It would be kept for a graphics card that loses it. It can be drawn again.
   internal._dynamicTextureSource = null;
@@ -123,7 +138,7 @@ export function paintTexture(scene: Scene, name: string, width: number, height: 
     isDone: false,
     finish: () => {
       const drawn = collect(id);
-      if (drawn) upload(texture, new ImageData(drawn.pixels, drawn.width, drawn.height));
+      if (drawn) upload(texture, new ImageData(drawn.pixels, drawn.width, drawn.height), true);
       return drawn !== null;
     },
     again: () => send(order),

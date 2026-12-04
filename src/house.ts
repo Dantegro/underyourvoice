@@ -10,7 +10,7 @@ import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
 import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
 
-const HEIGHT = 2.7;
+export const HEIGHT = 2.7;
 export const DOOR_HEIGHT = 2.1;
 const THICK = 0.2;
 const SILL = 0.95;

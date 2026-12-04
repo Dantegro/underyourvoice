@@ -317,10 +317,12 @@ const LEFT_THERE: Record<Household, (s: Scene, room: Room) => void> = {
         k.box("shiny", [-0.026, 0, -0.072], [0.026, 0.034, 0.072], "#4a2620");
         k.box("shiny", [-0.024, 0.03, -0.066], [0.024, 0.068, 0], "#4a2620");
       });
-      for (let i = 0; i < 4; i++) {
-        const [bx, bz] = [p.x + rand(-0.24, 0.24), p.z + rand(-0.24, 0.24)];
-        k.place([bx, floorAt(bx, bz), bz], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(["#7a4a3a", "#4a5a6b", "#7a6f4a"])));
-      }
+      // Stacked, three high, by somebody small, and nothing in years has knocked them down. Scattered, they were only toys.
+      const [bx, bz] = [p.x + rand(0.14, 0.22) * pick([-1, 1]), p.z + rand(0.14, 0.22) * pick([-1, 1])];
+      const colors = shuffled(["#7a4a3a", "#4a5a6b", "#7a6f4a"]);
+      for (let i = 0; i < 3; i++) k.place([bx + rand(-0.006, 0.006), floorAt(bx, bz) + i * 0.05, bz + rand(-0.006, 0.006)], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], colors[i]));
+      const [a, r] = [rand(0, 6.3), rand(0.07, 0.14)];
+      k.place([bx + Math.cos(a) * r, floorAt(bx, bz), bz + Math.sin(a) * r], rand(0, 6), () => k.box("wood", [-0.025, 0, -0.025], [0.025, 0.05, 0.025], pick(colors)));
     });
   },
   // Glasses, trodden on, and a stick.
@@ -502,6 +504,47 @@ function dropped(k: Kit, x: number, z: number, size: number, color: string) {
   });
 }
 
+/**
+ * Cloth pressed flat as a plate, in an outline across the floor (x across, z along), with its thin edge darker. Stiff and flat is
+ * what makes clothes on the floor wrong: dropped ones heap, and these lie as if nobody's body had ever been in them, or still is.
+ */
+function slab(k: Kit, outline: [number, number][], thick: number, color: string) {
+  const area = outline.reduce((sum, [x, z], i) => {
+    const [nx, nz] = outline[(i + 1) % outline.length];
+    return sum + x * nz - nx * z;
+  }, 0);
+  const points = area < 0 ? outline.slice().reverse() : outline;
+  k.place([0, thick, 0], 0, () => k.polygon("cloth", points, color), Math.PI / 2);
+  const ring = [...points, points[0]];
+  k.surface("cloth", [ring.map(([x, z]): Vec => [x, thick, z]), ring.map(([x, z]): Vec => [x, 0, z])], shade(color, 0.6));
+}
+
+/** Pressed flat, sleeves straight down its sides, collar up the way it would be worn: laid out for whoever's coming back for it. */
+function garment(k: Kit, x: number, z: number, color: string) {
+  const kind = pick(["coat", "dress", "trousers"] as const);
+  const floor = Math.max(...[[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => floorAt(x + dx * 0.35, z + dz * 0.35)));
+  k.place([x, floor + 0.002, z], rand(0, 6), () => {
+    const tone = shade(color, rand(0.85, 1));
+    if (kind === "trousers") {
+      slab(k, [[-0.19, 0.34], [0.19, 0.34], [0.2, 0.1], [0.17, -0.38], [0.04, -0.38], [0.01, 0.06], [-0.01, 0.06], [-0.04, -0.38], [-0.17, -0.38], [-0.2, 0.1]], 0.006, tone);
+      // A turn-up gone back on itself.
+      if (Math.random() < 0.5) k.place([0.105, 0.006, -0.36], 0, () => slab(k, [[-0.065, 0], [0.065, 0], [0.063, 0.05], [-0.063, 0.05]], 0.004, shade(color, 0.75)));
+      return;
+    }
+    slab(k, kind === "coat"
+      ? [[-0.24, -0.4], [0.24, -0.4], [0.2, 0.05], [0.21, 0.2], [0.24, 0.3], [0.07, 0.35], [0, 0.27], [-0.07, 0.35], [-0.24, 0.3], [-0.21, 0.2], [-0.2, 0.05]]
+      : [[-0.32, -0.45], [0.32, -0.45], [0.14, 0.02], [0.16, 0.2], [0.18, 0.3], [0.06, 0.34], [0, 0.29], [-0.06, 0.34], [-0.18, 0.3], [-0.16, 0.2], [-0.14, 0.02]], 0.006, tone);
+    for (const side of [-1, 1]) {
+      // Coat sleeves to the hips, a dress's short. Lying on the body, so a little higher, and turned only a little out.
+      const [length, wide] = kind === "coat" ? [0.5, 0.075] : [0.14, 0.07];
+      k.place([side * 0.215, 0.006, 0.27], -side * rand(0.04, 0.12), () => slab(k, [[-wide, 0], [wide, 0], [wide * 0.85, -length], [-wide * 0.85, -length]], 0.005, shade(tone, 0.92)));
+    }
+    if (kind === "coat") for (let i = 0; i < 3; i++) k.cylinder("shiny", [0, 0.006, 0.14 - i * 0.14], 0.004, 0.022, "#191614");
+    // A corner of the hem folded back, crisp, showing its lining.
+    if (Math.random() < 0.5) k.place([kind === "coat" ? 0.24 : 0.32, 0.006, kind === "coat" ? -0.4 : -0.45], 0, () => slab(k, [[0, 0], [-0.15, 0], [0, 0.13]], 0.004, shade(color, 0.7)));
+  });
+}
+
 const footprints = (s: Scene, room: Room) =>
   s.onFloor(room, 0.35, (k, start) => {
     const heading = rand(0, Math.PI * 2);
@@ -576,11 +619,24 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
   },
   vanished: (s, room) => {
     s.onFloor(room, 0.4, (k, p) => {
-      // Clothes, lying as if someone had been in them.
-      k.ball("cloth", [p.x, 0.03, p.z], [0.46, 0.05, 0.6], "#3c4650");
+      // Clothes, lying as someone lay in them, and flat: nobody in them now. Rounded, they were a figure drawn on the floor. The
+      // shoes still stand where the feet were.
+      const floor = Math.max(...[[0, 0.2], [-0.3, 0], [0.3, 0], [0, -0.5], [0, -0.85]].map(([dx, dz]) => floorAt(p.x + dx, p.z + dz)));
+      k.place([p.x, floor + 0.002, p.z], 0, () => {
+        slab(k, [[-0.17, -0.05], [0.17, -0.05], [0.16, -0.3], [0.15, -0.8], [0.03, -0.8], [0.01, -0.36], [-0.01, -0.36], [-0.03, -0.8], [-0.15, -0.8], [-0.16, -0.3]], 0.005, "#2a2622");
+        k.place([0, 0.005, 0], 0, () => {
+          slab(k, [[-0.21, -0.3], [0.21, -0.3], [0.19, -0.02], [0.21, 0.16], [0.24, 0.26], [0.08, 0.32], [0, 0.24], [-0.08, 0.32], [-0.24, 0.26], [-0.21, 0.16], [-0.19, -0.02]], 0.007, "#3c4650");
+          slab(k, [[-0.08, 0.32], [0, 0.24], [0.08, 0.32], [0.04, 0.36], [-0.04, 0.36]], 0.009, "#2f3840");
+          for (let i = 0; i < 3; i++) k.cylinder("shiny", [0, 0.007, 0.12 - i * 0.13], 0.004, 0.02, "#191614");
+          // Out from the sides a little, the way arms lie, and one bent at the elbow, back across the body.
+          k.place([0.22, 0.007, 0.24], -0.35, () => slab(k, [[-0.065, 0], [0.065, 0], [0.058, -0.5], [-0.058, -0.5]], 0.005, "#36404a"));
+          k.place([-0.22, 0.007, 0.24], 0.45, () => {
+            slab(k, [[-0.065, 0], [0.065, 0], [0.06, -0.27], [-0.06, -0.27]], 0.005, "#36404a");
+            k.place([0, 0.001, -0.25], -1.2, () => slab(k, [[-0.06, 0.02], [0.06, 0.02], [0.055, -0.26], [-0.055, -0.26]], 0.005, "#36404a"));
+          });
+        });
+      });
       for (const side of [-1, 1]) {
-        k.rod("cloth", [p.x + side * 0.18, 0.04, p.z + 0.2], [p.x + side * 0.46, 0.03, p.z + 0.05], 0.1, "#3c4650", 0.08);
-        k.rod("cloth", [p.x + side * 0.1, 0.04, p.z - 0.25], [p.x + side * 0.16, 0.03, p.z - 0.75], 0.13, "#2a2622", 0.1);
         k.place([p.x + side * 0.17, floorAt(p.x + side * 0.17, p.z - 0.9), p.z - 0.9], Math.PI + side * 0.2, () => {
           k.box("shiny", [-0.045, 0, -0.13], [0.045, 0.06, 0.13], "#1d1714");
           k.box("shiny", [-0.042, 0.05, -0.12], [0.042, 0.12, 0], "#1d1714");
@@ -621,7 +677,7 @@ const EVENTS: Record<Happening, (s: Scene, room: Room) => void> = {
     // Nowhere to put that without it being in the way.
     if (!packed) s.onFloor(room, 0.3, (k, p) => k.place([p.x, 0, p.z], rand(0, 6), () => suitcase(k, 0, 0, 0, 0.5, 0.16, "#4a3220")));
     // What they dropped on the way out.
-    for (let i = rand(1, 2.99) | 0; i > 0; i--) s.onFloor(room, 0.3, (k, p) => dropped(k, p.x, p.z, rand(0.4, 0.55), pick(["#3a3034", "#333b42", "#55503f"])));
-    if (Math.random() < 0.5) s.onFloor(s.world.house.rooms.hallway, 0.3, (k, p) => dropped(k, p.x, p.z, 0.45, "#333b42"));
+    for (let i = rand(1, 2.99) | 0; i > 0; i--) s.onFloor(room, 0.45, (k, p) => garment(k, p.x, p.z, pick(["#3a3034", "#333b42", "#55503f"])));
+    if (Math.random() < 0.5) s.onFloor(s.world.house.rooms.hallway, 0.45, (k, p) => garment(k, p.x, p.z, "#333b42"));
   },
 };

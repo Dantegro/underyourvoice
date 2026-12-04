@@ -723,13 +723,25 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         }
       }),
     );
-    // Paper patterns, pinned up: a sleeve, a back, and a front. Flat to the wall: a few millimetres off it, the flashlight
-    // threw a sliver of shadow down one side that crawled as it moved.
+    // Card patterns, pinned up: a sleeve, a back, and a front. Thick card with its edge down to the wall, so they stand off it
+    // and shade it right at their edge. A face floating a few millimetres off with no edge threw a sliver of shadow down one
+    // side that crawled as the flashlight moved; one only 1.5 mm off, as they were from 2026-11-29, looked painted on.
     east(11.15, () => {
       for (const [x, y, tone, shape] of [
         [-0.28, 1.5, 1, [[-0.1, -0.3], [0.1, -0.3], [0.13, 0.12], [0, 0.26], [-0.13, 0.12]]],
         [0.12, 1.55, 0.92, [[-0.16, -0.32], [0.16, -0.32], [0.13, 0], [0.16, 0.2], [0.05, 0.3], [-0.05, 0.3], [-0.16, 0.2], [-0.13, 0]]],
-      ] as [number, number, number, [number, number][]][]) k.place([x, y, 0.0015], 0, () => k.polygon("matte", shape, shade("#8a7a58", tone)), 0, rand(-0.06, 0.06));
+      ] as [number, number, number, [number, number][]][]) {
+        const color = shade("#8a7a58", tone);
+        k.place([x, y, 0], 0, () => {
+          const THICK = 0.006;
+          k.place([0, 0, THICK], 0, () => k.polygon("matte", shape, color));
+          const ring = [...shape, shape[0]];
+          k.surface("cloth", [ring.map(([px, py]): [number, number, number] => [px, py, THICK]), ring.map(([px, py]): [number, number, number] => [px, py, 0.0005])], shade(color, 0.55));
+          // Pinned at the top, through to the wall.
+          const top = Math.max(...shape.map(([, py]) => py));
+          k.ball("shiny", [0, top - 0.035, THICK + 0.003], 0.012, "#8c8d8c");
+        }, 0, rand(-0.06, 0.06));
+      }
     });
     // Thread, from everything to everything.
     const ends: [number, number, number][] = [[-8.9, 1.4, 14.2], [-8.85, 1.35, 10.95], [-7.5, 0.83, 12.7], [-7, 0.83, 12.9], [-9.1, 0.9, 12.25]];

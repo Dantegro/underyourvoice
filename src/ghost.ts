@@ -313,6 +313,11 @@ const WORSE_AT_ONCE = [1, 4];
 const WORSE_AT_ONCE_CHANCE = 0.25;
 const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast", "trail"]);
 /**
+ * Seconds after it was last seen whole (or came for them) before their nerves make a shadow (2026-12-04): shaken most just then,
+ * they saw one in the corner a second after the figure, an echo that wore out what a shadow warns of. Its own already wait.
+ */
+const SHADOW_AFTER_WHOLE = [16, 38];
+/**
  * The few ways of showing itself this one keeps to, a visit (2026-11-29): real accounts repeat themselves ("it was always the
  * woman in the hallway"), and leaning to whatever they'd never had made a first visit go through the lot like a showreel. How
  * many, and how much more and less it's drawn to them and the rest. What comes of something they did isn't counted.
@@ -500,6 +505,10 @@ export class Ghost {
   private showsAgainAfter = 0;
   /** All there was of it last time was its shadow, and how long until something worse can follow that. */
   private onlyShadow = false;
+  /** When it was last seen whole or came for them, and how long until their nerves can make a shadow after that. */
+  private lastWhole = -Infinity;
+  private shadowAfterWhole = 0;
+  private wasWhole = false;
   private worseAfter = 0;
   private wasShowing = false;
   private seenFor = 0;
@@ -851,6 +860,11 @@ export class Ghost {
     return this.manifested || this.glimpse !== null;
   }
 
+  /** Long enough since it was last seen whole for their nerves to make a shadow. */
+  get canShadow() {
+    return this.world.clock.time >= this.lastWhole + this.shadowAfterWhole;
+  }
+
   /** How long since any of it was last out to be seen. */
   get sinceShown() {
     return this.world.clock.time - this.lastShown;
@@ -907,6 +921,10 @@ export class Ghost {
     if (this.manifested || (this.glimpse !== null && !isNerves)) this.onlyShadow = false;
     if (showing) this.lastShown = clock.time;
     this.wasShowing = showing;
+    const whole = this.manifested || (this.glimpse !== null && !isNerves) || this.search !== null;
+    if (whole && !this.wasWhole) this.shadowAfterWhole = between(SHADOW_AFTER_WHOLE) / Math.max(1, this.world.visibility);
+    if (whole) this.lastWhole = clock.time;
+    this.wasWhole = whole;
     this.updateShade(dt);
     this.updateCast(dt);
     this.updateTrail(dt);
@@ -2295,6 +2313,7 @@ export class Ghost {
       this.imagined(thing.room, "guise");
       return;
     }
+    if (!this.canShadow) return;
     const plan = (Math.random() < BY_THE_COATS ? this.besideCoats() : null) ?? this.shade.planStill();
     if (!plan) return;
     this.isMistaken = true;

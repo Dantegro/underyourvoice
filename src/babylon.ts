@@ -56,5 +56,7 @@ import "@babylonjs/core/Rendering/depthRendererSceneComponent";
 import "@babylonjs/core/Rendering/geometryBufferRendererSceneComponent";
 import "@babylonjs/core/Rendering/prePassRendererSceneComponent";
 import "@babylonjs/core/Shaders/default.fragment";
+// Loaded now, not when first asked for, so `bounce.ts` can change its light blocks to match the fragment shader's.
+import "@babylonjs/core/Shaders/default.vertex";
 import "@babylonjs/core/Shaders/fxaa.fragment";
 import "@babylonjs/core/Shaders/fxaa.vertex";

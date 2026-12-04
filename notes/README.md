@@ -42,5 +42,15 @@ It still has to be a game: something happens often enough, the player has things
 
 - Voices for dispatch and the officer
 - Danger: the hold, lost time and the ghost leaving as the player. How often they come off needs tuning by playing
-- Real art in place of the grey boxes
 - Saving in the middle of a visit
+
+## Realism (agreed 2026-12-04)
+
+The user wants light, physics and detail closer to what eyes expect, not prettier. In this order:
+
+1. **Flashlight bounce**: done 2026-12-04 (looks.md, Bounce). Not Babylon's reflective shadow maps: a source at the landing spot in the flashlight's own shader data, since no shader had room for another light. Unshadowed, so it reaches under tables.
+2. **Lamp bounce worked out at load**: each lamp's bounced light computed once the house is built and switched with the lamp, in place of the fakes in `spill.ts`.
+3. **Physically based materials**, still matt, in place of `StandardMaterial`. Worth little before 1 and 2.
+4. **Physics**: Havok in place of `body.ts`, for tumbling, stacking, hinges and things knocked over. Touches items, doors, openables and what's sent to guests.
+5. **More to use and handle**, in the house and outside.
+6. **Real models and textures** in place of what's made in code, designed by the AI: the officer's hands, furniture, clutter, the house.

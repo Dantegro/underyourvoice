@@ -33,7 +33,6 @@ const SKIES: Record<Sky, { odds: number; cloud: number; fog: number; rain: numbe
 
 const MOONLIGHT = 1.4;
 const MOON = new Color3(0.6, 0.72, 1);
-const BOUNCED = new Color3(1, 0.88, 0.7);
 const SUN = new Color3(1, 0.82, 0.62);
 const DAYLIGHT = 1.9;
 const DAY_BREAKS_IN = 75;
@@ -508,9 +507,9 @@ export class Weather {
     if (day > 0) Color3.LerpToRef(this.moon.diffuse, SUN, day, this.moon.diffuse);
     // A lamp's light that has landed and gone on is each lamp's own (`LAMP_FILL` in `house.ts`), so it's in its room and
     // nowhere else. It was here, one amount for the whole house, set by where they stood: crossing a doorway put it out.
-    const bounced = player.bounce;
-    this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + bounced + (indoors ? 0.09 : 0.24) * day;
-    Color3.LerpToRef(WHITE, BOUNCED, bounced / (bounced + 0.04), this.ambient.diffuse);
+    // The flashlight's that comes back is its own too (`bounce.ts`), from where it lands. It was here, all over the house.
+    this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + (indoors ? 0.09 : 0.24) * day;
+    this.ambient.diffuse.copyFrom(WHITE);
     this.ambient.groundColor.copyFrom(this.ambient.diffuse);
     if (this.skyFill) {
       this.skyFill.intensity = SKY_FILL * (1 - 0.55 * sky.cloud) * (1 - day) + 0.25 * bolt;

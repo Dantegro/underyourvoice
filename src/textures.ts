@@ -14,21 +14,37 @@ export function shade(hex: string, by: number) {
 
 /** A flashlight's beam as it falls on a wall: a hot middle, a ring where the reflector doubles up, and spill with flaws in it. */
 export function drawBeam(c: Ctx, w: number, h: number) {
-  c.fillStyle = "#000";
-  c.fillRect(0, 0, w, h);
-  const ring = (stops: [number, string][]) => {
-    const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    for (const [at, color] of stops) g.addColorStop(at, color);
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-  };
-  c.globalCompositeOperation = "lighter";
   // A wider soft spill and a gentler hot middle than it had (2026-11-28): pointed down a hall, the walls beside them were
   // only at the very edge of it and went dark, and what the middle fell on glared.
-  ring([[0, "#6e6d68"], [0.1, "#646259"], [0.24, "#5c584e"], [0.45, "#433e35"], [0.7, "#28241d"], [0.86, "#100e0b"], [1, "#000"]]);
-  ring([[0, "#4e4d4a"], [0.09, "#44423e"], [0.17, "#24221f"], [0.27, "#0a0908"], [0.4, "#000"], [1, "#000"]]);
-  ring([[0, "#000"], [0.2, "#000"], [0.255, "#17150f"], [0.3, "#000"], [0.66, "#000"], [0.75, "#0a0907"], [0.8, "#000"], [1, "#000"]]);
-  c.globalCompositeOperation = "source-over";
+  // Worked out pixel by pixel since 2026-12-04, every part dying away to nothing without a corner. Drawn as gradients they
+  // came down to black in straight lines, and on a pale wall, with the eyes used to the dark, where each one stopped showed
+  // as a drawn circle: the edge of the hot middle and of the spill. Each pixel is nudged by under a step of the picture's
+  // 256, or the faint edge of the spill comes in rings.
+  const image = c.createImageData(w, h);
+  const { data } = image;
+  const smooth = (from: number, to: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const r = Math.hypot((x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h / 2) / (h / 2));
+      // Falling all the way out, as much at the middle as the side as it was, with no flat top to it: a flat top with the
+      // eyes used to the dark looked a disc, wherever it began to fall.
+      const spill = 0.43 * (1 - smooth(0.1, 1, r)) ** 1.2;
+      const middle = 0.31 * Math.exp(-((r / 0.15) ** 2));
+      // Where the reflector doubles up, faintly. A second ring near the edge drew a line round the beam.
+      const rings = 0.05 * Math.exp(-(((r - 0.26) / 0.05) ** 2));
+      const light = spill + middle + rings;
+      // Warmer toward the edge, as a real one is.
+      const nudge = (((x * 73856093) ^ (y * 19349663)) & 1023) / 1023 - 0.5;
+      const i = (y * w + x) * 4;
+      data[i] = light * 255 + nudge;
+      data[i + 1] = light * (1 - 0.12 * r * r) * 255 + nudge;
+      data[i + 2] = light * (1 - 0.3 * r * r) * 255 + nudge;
+      data[i + 3] = 255;
+    }
+  c.putImageData(image, 0, 0);
   // Dust on the glass, and a scratch.
   for (let i = 0; i < 46; i++) blotch(c, w * 9, rand(0, w), rand(0, h), rand(3, 26), rand(3, 26), "0,0,0", rand(0.05, 0.22));
   for (let i = 0; i < 3; i++) crack(c, rand(w * 0.3, w * 0.7), rand(h * 0.3, h * 0.7), rand(0, 6), rand(20, 70), 1.2, "rgba(0,0,0,0.1)");

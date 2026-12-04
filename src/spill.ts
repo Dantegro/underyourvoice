@@ -530,7 +530,7 @@ function buildUnderDoors(scene: Scene, world: World, ghost: Ghost) {
 
 /**
  * Every material may be lit by a room's lamp and the two lights through from next door, twice that for a door, the flashlight,
- * the moon and the bounce: nine. And another officer's flashlight, when there is one (`officer.ts`).
+ * the moon and the ambient: nine. And another officer's flashlight, when there is one (`officer.ts`).
  */
 export const MOST_LIGHTS = 10;
 /** Materials made later set their own limit after they're made, so it's raised once they have. */
