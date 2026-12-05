@@ -61,6 +61,8 @@ class Keeping {
 const NOTICES = 10;
 /** Seconds hidden after which it learns the place wherever it was, and learns it twice over. */
 const LEARNED_AFTER = 40;
+/** How near it has to be, metres, for a door shut between them to be shut on it. */
+const SHUT_ON_IT = 8;
 const LEARNED_TWICE = 90;
 /** Doors they went through before it's a habit, and the share of those they did the same with. */
 const DOORS_SHUT = 3;
@@ -129,6 +131,10 @@ export class Habits {
   private leftAs = new Map<Door, { open: boolean; time: number }>();
   private passed: { door: Door; time: number } | null = null;
   private room: Room | null = null;
+  /** In the dark or hidden, last frame, with the flashlight and room it was. */
+  private wasGone = false;
+  private wasLightOn = true;
+  private wasIn: Room | null = null;
   private since = 0;
   private counted = false;
   private spot: Spot | null = null;
@@ -162,6 +168,15 @@ export class Habits {
   update(dt: number) {
     const { player, clock, doors, heart } = this.world;
     this.keepTo(player, heart.isStill, dt);
+    // Gone dark, or into hiding: it loses them, and a search that was coming comes of it (`Rhythm.lostThem`).
+    // Their own doing: hiding, their switch, or walking into the dark. Not the flashlight failing, going under, or the ghost putting
+    // their lamp out (their own lamp switch is in `used`).
+    const isGone = Boolean(player.hiding) || (!player.flashlightOn && !player.room.lit);
+    const isTheirs = (Boolean(player.hiding) && !this.wasGone) || player.flashlightOn !== this.wasLightOn || player.room !== this.wasIn;
+    if (isGone && !this.wasGone && isTheirs && !player.isOut && !this.world.lost.isOn && this.world.isIndoors(player.position)) this.ghost.rhythm.lostThem();
+    this.wasGone = isGone;
+    this.wasLightOn = player.flashlightOn;
+    this.wasIn = player.room;
     if (!this.world.isIndoors(player.position)) {
       this.room = null;
       return;
@@ -216,9 +231,18 @@ export class Habits {
     const door = doors.find((d) => d === thing);
     // Trying the handle of one that's held shut changes nothing.
     if (door && !door.isHeld) this.leftAs.set(door, { open: door.isOpen, time: this.world.clock.time });
+    // A door shut between them and it, with it near: it's lost them.
+    if (door && !door.isHeld && !door.wasOpening && !this.ghost.playerInRoom && this.ghost.playerDistance < SHUT_ON_IT) this.ghost.rhythm.lostThem();
     this.lastDone = this.doneWith(thing);
     const lamp = switches.find((s) => s === thing);
-    if (lamp?.room.lit && this.isNoticed) this.lit.set(lamp.room, (this.lit.get(lamp.room) ?? 0) + 1);
+    // Their own lamp out over them, their flashlight off: gone dark.
+    const { player } = this.world;
+    if (lamp && !lamp.room.lit && lamp.room === player.room && !player.flashlightOn && !player.hiding) this.ghost.rhythm.lostThem();
+    if (lamp?.room.lit && this.isNoticed) {
+      this.lit.set(lamp.room, (this.lit.get(lamp.room) ?? 0) + 1);
+      // The same one again is a way of theirs.
+      if ((this.lit.get(lamp.room) ?? 0) > 1) this.world.taken.learned("lit");
+    }
     const window = windows.find((w) => w === thing);
     if (window) this.leave(this.windows, window);
     const curtain = windows.find((w) => w.curtain === thing)?.curtain;
@@ -249,6 +273,7 @@ export class Habits {
     if (!this.isNoticed || !this.world.isIndoors(this.world.player.position)) return;
     this.throws++;
     this.lastThrow = { item, time: this.world.clock.time };
+    if (this.throws > 1) this.world.taken.learned("threw");
   }
 
   /**
@@ -258,7 +283,9 @@ export class Habits {
   hid(spot: HideSpot, seconds: number) {
     this.lastDone = { what: "hid", name: spot.kind, room: this.world.player.room, time: this.world.clock.time };
     if (!this.isNoticed && seconds < LEARNED_AFTER) return;
-    spot.known += seconds >= LEARNED_TWICE ? 2 : 1;
+    const learned = seconds >= LEARNED_TWICE ? 2 : 1;
+    spot.known += learned;
+    this.world.taken.learned("hid", learned);
   }
 
   get drawsCurtains() {

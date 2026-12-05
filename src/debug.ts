@@ -58,6 +58,7 @@ export class DebugOverlay {
       `agitation ${bar(g.agitation)}`,
       `longing   ${g.longing.toFixed(2)} for ${g.want.what}`,
       `hold ${this.world.hold.stage}    ${bar(this.world.hold.level)}`,
+      `has   ${this.world.taken.summary}`,
       `claim     ${bar(this.world.claim.level)}${this.world.claim.state ? ` ${this.world.claim.state}` : ""}`,
       `pressure  ${bar(g.pressure)}`,
       `rhythm    ${g.rhythm.name}`,

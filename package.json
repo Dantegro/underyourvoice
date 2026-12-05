@@ -15,8 +15,11 @@
     "walk": "node scripts/walk.mjs",
     "sightings": "node scripts/sightings.mjs",
     "together": "node scripts/together.mjs",
+    "pacing:together": "node scripts/pacing-together.mjs",
     "running": "node scripts/running.mjs",
     "pacing": "node scripts/pacing.mjs",
+    "record": "node scripts/record.mjs",
+    "check": "node scripts/check.mjs",
     "packaged": "node scripts/packaged.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },

@@ -591,6 +591,8 @@ export class Walkie {
         if (why === "racing") {
           // Not a refusal to be left with: dispatch talks them down there and then.
           this.racingAt = this.now;
+          // Somewhere in the house, it was listening to that too.
+          this.world.taken.racing();
           // Already on the line, or only just off it, they stay with what they have.
           return this.receive({ line: dispatch.cantBeSure(why), softly: true, ended: () => this.canKeepCompany && this.keepCompany() });
         }
@@ -1372,6 +1374,7 @@ export class Walkie {
     const wait = 0.7 + Math.random() * 0.8;
     this.busyUntil = this.now + talking + wait + 0.1;
     this.world.makeNoise(player.position, TALK_NOISE);
+    this.world.taken.heardVoice(this.ghost, player.position, "talked");
     // Only the repeater's beep says it got out.
     clock.after(talking, () => this.isOff || audio.keyUp(gotThrough));
 
@@ -2043,6 +2046,7 @@ export class Walkie {
     this.inCall = true;
     this.busyUntil = this.now + talking + 0.9;
     this.world.makeNoise(this.world.player.position, TALK_NOISE);
+    this.world.taken.heardVoice(this.ghost, this.world.player.position, "talked");
     this.world.clock.after(talking, () => this.isOff || this.world.audio.keyUp(true));
     this.world.clock.after(talking + 0.8, () => this.signedOff || this.receive({ line: vary("thanks", ["Copy. Thanks.", "Good. That helps.", "Copy that. Appreciate it."]) }));
   }

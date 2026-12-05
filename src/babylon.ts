@@ -27,6 +27,7 @@ export { FresnelParameters } from "@babylonjs/core/Materials/fresnelParameters";
 export { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 export { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 export { Texture } from "@babylonjs/core/Materials/Textures/texture";
+export { RawTexture3D } from "@babylonjs/core/Materials/Textures/rawTexture3D";
 export { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 export { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 export { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";

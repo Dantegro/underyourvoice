@@ -3,7 +3,14 @@
 // Brings one on (stage 1, the ghost two rooms or more away, `demandSearch`), so the silence, its signs and the search are the
 // game's own. "No attacks" is on, so it's never finished: being found shows as how sure it got (0.99 is found).
 //
-//   node scripts/search.mjs [lit|dark|hidden|beam ...]   (dev server running; SENSE=light|sound|heart for what it goes by)
+//   node scripts/search.mjs [lit|dark|hidden|beam ...]   (dev server running; SENSE=light|sound|heart for what it goes by,
+//   HAUNTING=grieving|unaware|unfinished|spiteful for why it's here, AS_THEM=1 for it looking as them, in their boots)
+//
+// `found` is `lit` with attacks on: it finds them, and what comes of it is printed: the first time in a visit it lets them be
+// and takes one of their voice, heart or ways (`taken.ts`), and shows it; FOUND_BEFORE=1 makes it the second, with lost time.
+//
+// What it says and does on the way that tells which it is (lamps put on, calls under its breath, drawers, their voice, the house
+// coming back) is printed as it happens.
 //
 // Prints the silence, its signs, how far the house's own sounds and the flashlight sank in it, then a line a second: where it
 // is, how sure, whether it's walking the room. Last, when it breathed, in seconds from the start of each stop.
@@ -13,11 +20,32 @@ const modes = process.argv.slice(2).length > 0 ? process.argv.slice(2) : ["lit",
 const LONGEST = 100;
 
 for (const [i, mode] of modes.entries()) {
-  const game = await open({ caseNumber: 4100 + i, lights: "keep" });
+  const game = await open({ caseNumber: 4100 + i, lights: "keep", calm: mode !== "found", query: process.env.HAUNTING ? `haunting=${process.env.HAUNTING}` : "" });
   const { page } = game;
-  await page.evaluate(([mode, sense]) => {
+  await page.evaluate(([mode, sense, asThem, foundBefore]) => {
     const { world, ghost } = window;
+    if (foundBefore) world.taken.found = 1;
+    if (mode === "found") mode = "lit";
     if (sense) ghost.sense = sense;
+    if (asThem) {
+      world.taken.take("ways");
+      world.hold.keepAt(2);
+    }
+    // What tells which it is, as it happens.
+    const told = (window.searchTold = []);
+    const when = () => world.clock.time.toFixed(1);
+    for (const name of ["mutter", "whisper", "click", "drawer", "sigh", "searcherStep"]) {
+      const was = world.audio[name].bind(world.audio);
+      world.audio[name] = (...args) => {
+        if (name !== "searcherStep" || !told.some((t) => t.includes("boots"))) told.push(`${when()} ${name === "searcherStep" ? "boots" : name}${typeof args[2] === "string" ? ` "${args[2]}"` : typeof args[1] === "string" ? ` "${args[1]}"` : ""}`);
+        return was(...args);
+      };
+    }
+    const thin = world.audio.thin.bind(world.audio);
+    world.audio.thin = (level, s) => {
+      told.push(`${when()} outside to ${level}`);
+      return thin(level, s);
+    };
     const r = ghost.rhythm;
     const bedroom = world.rooms.find((x) => x.name === "bedroom");
     const cx = (bedroom.minX + bedroom.maxX) / 2;
@@ -29,8 +57,9 @@ for (const [i, mode] of modes.entries()) {
     const spots = Array.from({ length: 40 }, () => bedroom.randomPoint());
     const open = spots.sort((a, b) => clear(b) - clear(a))[0];
     cam.position.set(open.x, cam.position.y, open.z);
-    world.hold.stage = 1;
-    r.stage = 1;
+    // As them is from the third stage (`keepAt` above holds it there).
+    world.hold.stage = asThem ? 2 : 1;
+    r.stage = world.hold.stage;
     r.openingEnds = 0;
     r.until = 1e9;
     ghost.agitation = 0.5;
@@ -67,7 +96,7 @@ for (const [i, mode] of modes.entries()) {
       });
     }
     r.demandSearch();
-  }, [mode, process.env.SENSE]);
+  }, [mode, process.env.SENSE, process.env.AS_THEM === "1", process.env.FOUND_BEFORE === "1"]);
 
   const start = Date.now();
   let hushAt = null;
@@ -109,12 +138,29 @@ for (const [i, mode] of modes.entries()) {
         last = Math.floor(t);
         console.log(`${(t - searchAt).toFixed(0).padStart(3)} s  ${s.room.padEnd(12)} ${s.distance.toFixed(1).padStart(5)} m  sure ${s.notice.toFixed(2)}${s.sweeping ? "  walking the room" : ""}${s.hidden ? "" : mode === "hidden" ? "  (out)" : ""}  [${s.why}]`);
       }
-      if (foundAt !== null || !s.searching || t - searchAt > LONGEST) break;
+      if (foundAt !== null || !s.searching || t - searchAt > LONGEST + 60) break;
     }
     await page.waitForTimeout(200);
   }
   const at = (x) => (x === null ? "never" : `${(x - searchAt).toFixed(1)} s in`);
   console.log(`${mode}: suspected ${at(suspectAt)}, found ${at(foundAt)}${foundAt && suspectAt ? ` (${(foundAt - suspectAt).toFixed(1)} s after)` : ""}, surest ${peak.toFixed(2)}`);
+  // A few seconds more, for how it ends: longer once found, for what it took to show.
+  if (mode === "found" && foundAt !== null) {
+    const after = [];
+    for (let s = 0; s < 40; s++) {
+      await page.waitForTimeout(1000);
+      after.push(await page.evaluate(() => {
+        const { world } = window;
+        const beat = Math.max(...world.rooms.map((r) => r.beat ?? 0));
+        return `${world.lost.isOn ? "under" : "up"}${beat > 0.05 ? ` lamps beating ${beat.toFixed(2)}` : ""}`;
+      }));
+    }
+    const { taken, lost } = await page.evaluate(() => ({ taken: window.world.taken.summary, lost: window.world.lost.isOn }));
+    console.log(`after being found, a second at a time: ${after.join(", ")}`);
+    console.log(`it has: ${taken}${lost ? ", still under" : ""}`);
+  } else await page.waitForTimeout(6000);
+  const told = await page.evaluate(() => window.searchTold);
+  console.log(`what told which it was (game seconds): ${told.join(" | ") || "nothing"}`);
   const breaths = await page.evaluate(() => window.searchLog.breaths);
   let from = 0;
   console.log(`breaths by stop: ${breaths.map((b, i) => (b === "|" ? ((from = breaths[i + 1]), "|") : breaths[i - 1] === "|" ? "" : (b - from).toFixed(1))).filter(Boolean).join(" ")}`);

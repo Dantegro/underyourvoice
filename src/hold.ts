@@ -7,7 +7,11 @@ import type { World } from "./world";
 /** 0: it could all be explained. 1: it has noticed them. 2: it's working against them. 3: it has them, until they leave. */
 export type Stage = 0 | 1 | 2 | 3;
 
-const REACHED_AT = [0, 0.22, 0.52, 0.85];
+/**
+ * The first sooner and the last later (2026-12-05, `npm run pacing -- --matrix`): a five-minute visit hardly ever got as far as it
+ * noticing them, and a player working the case reached the last stage at 6 to 10 minutes, the rest of the visit all climax.
+ */
+const REACHED_AT = [0, 0.13, 0.52, 0.97];
 /**
  * Lulls that have to have passed since the last stage before the next is taken, and then only as something builds. However fast
  * it's earned, each stage gets room to be felt. Two before the last held it back four or five minutes past being earned, and on a
@@ -22,7 +26,8 @@ const LULLS_BEFORE = [0, 1, 1, 1];
  */
 const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
-  noticed: 0.0165,
+  // Was 0.0165: once the bots caught calls as players do, one working the case had it all at six to eight minutes (2026-12-05).
+  noticed: 0.0145,
   shown: 0.05,
   /** Being found when it went looking for them. */
   found: 0.03,
@@ -88,6 +93,8 @@ export class Hold {
   private lullsAtStage = 0;
   /** Every call has been caught. */
   private isComplete = false;
+  /** Their own heartbeats the lamps still have to show, before the last stage: it has their heart now (`taken.ts`). */
+  private borrowed = 0;
 
   constructor(
     private world: World,
@@ -139,6 +146,8 @@ export class Hold {
   private stopBeating() {
     this.beatsFrom = Infinity;
     this.imitation = null;
+    this.borrowed = 0;
+    this.thump = this.shown = 0;
     for (const room of this.world.rooms) room.setBeat(0, false);
   }
 
@@ -194,8 +203,26 @@ export class Hold {
     return clock.time >= this.beatsFrom && !walkie.isTaping && (!heart.hushed || this.goesOn);
   }
 
+  /**
+   * The next `beats` of their own heart are in the lamp over them, as every lamp's will be at the last stage, and then gone: a
+   * moment of knowing it has their heart, long before it has them.
+   */
+  borrow(beats: number) {
+    if (this.isReleased || this.stage === 3) return;
+    this.borrowed = beats;
+  }
+
   /** One beat of the player's own heart. */
   private theirs() {
+    if (this.borrowed > 0 && this.stage < 3 && !this.isReleased && !this.world.heart.hushed && !this.world.walkie.isTaping) {
+      this.borrowed--;
+      const { strength } = this.world.heart.pulse;
+      // From the lamp over them, not from where it happened: it's theirs.
+      const at = this.world.player.room.light.position;
+      this.beat(0.5 + 0.5 * strength, at);
+      this.world.clock.after(SECOND_THUMP, () => this.isReleased || this.world.walkie.isTaping || this.beat(0.3 + 0.3 * strength, at));
+      return;
+    }
     if (!this.isBeating || this.imitation || this.goesOn) return;
     const { strength } = this.world.heart.pulse;
     this.beat(strength);
@@ -203,7 +230,7 @@ export class Hold {
   }
 
   private updateBeat(dt: number) {
-    if (this.stage < 3) return;
+    if (this.stage < 3) return this.updateBorrowed(dt);
     const { clock, testimony, rooms } = this.world;
     const isWithThem = this.goesOn || (this.ghost.playerInRoom && this.world.isIndoors(this.world.player.position));
     if (!isWithThem) this.imitation = null;
@@ -228,9 +255,22 @@ export class Hold {
     for (const room of rooms) room.setBeat(beat, isHeld);
   }
 
-  private beat(strength: number) {
+  /**
+   * Before the last stage, only what's borrowed, and only in the lamp over them: every lamp in the house beating red is the last
+   * stage's, and spent mid-visit it was spent. Nothing every frame once that's gone.
+   */
+  private updateBorrowed(dt: number) {
+    if (this.borrowed <= 0 && this.shown === 0 && this.thump === 0) return;
+    this.thump *= Math.exp(-dt / FADES);
+    this.shown += (this.thump - this.shown) * (1 - Math.exp(-dt * RISES));
+    if (this.thump < 0.004 && this.shown < 0.004) this.thump = this.shown = 0;
+    const over = this.world.isIndoors(this.world.player.position) ? this.world.player.room : null;
+    for (const room of this.world.rooms) room.setBeat(room === over ? this.shown : 0, false);
+  }
+
+  private beat(strength: number, at = this.source) {
     this.thump = Math.max(this.thump, strength);
-    this.world.audio.houseBeat(this.source, strength);
+    this.world.audio.houseBeat(at, strength);
   }
 
   private get source(): Vector3 {

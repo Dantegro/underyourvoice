@@ -1,12 +1,14 @@
 import type { Player } from "./player";
 import { Vector3 } from "./babylon";
 import { ALL, CROOKED, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
-import type { Ghost } from "./ghost";
+import type { Ghost, Haunting } from "./ghost";
+import type { Taking } from "./taken";
 import type { Glimpse } from "./glimpse";
 import type { Hidden, HideSpot } from "./hide";
 import type { Room } from "./house";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
+import { floorAt } from "./rugs";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -19,6 +21,12 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 /** How much more it makes of what it goes by, and less of the rest. */
 const KEEN = 1.7;
 const DULL = 0.65;
+/**
+ * A heart, to one that doesn't go by it, counts for less again (2026-12-05): with it coming near, fear has their heart at its height
+ * whatever they do, and in the open, dark and still, that alone found them from two or three metres, through walls too, in nearly
+ * every search. What they can't help shouldn't be what gives them away to one that goes by something else.
+ */
+const HEART_DULL = 0.35;
 /** How much likelier it is to go where they are while they're giving themselves away like that, and while they aren't. */
 const DRAWN = 1.6;
 const LOST = 0.55;
@@ -59,6 +67,11 @@ const TOUCHED = 0.55;
 const CLOSE = 1.8;
 const CLOSE_RATE = 0.75;
 /**
+ * Of that, standing quite still with no light, as dispatch tells them to (2026-12-05): measured, a player doing exactly that in the
+ * open was found in every search, 29 of 29, so the advice was a lie. Still a gamble: near enough to touch is as before.
+ */
+const STILL_DARK = 0.45;
+/**
  * However much they give away, it takes this many seconds at the least to be sure: a moment to see it coming and do something.
  * Rolled for each search.
  */
@@ -68,7 +81,8 @@ const TELLS = 0.85;
 const TELLS_AGAIN = 0.5;
 /** How many places in a room it walks through once it has stood and listened, and how close to them one may be, the surer it is. */
 const SWEEPS = [1, 2];
-const SWEEP_TOWARD = 0.7;
+// 0.7 until 2026-12-05: measured, one standing dark and still in the open, as dispatch says to, was found every time.
+const SWEEP_TOWARD = 0.5;
 const SWEEP_NEAR = 1.1;
 /** What a noise they make counts for, and how well it has to hear one to go and see. */
 const NOISE = 0.9;
@@ -77,11 +91,21 @@ const GOES_TO = 0.12;
 const LINGERS = 2.6;
 /** A noise made this near them is theirs. */
 const THEIRS = 1.6;
+/** Seconds their own radio talk still counts as what gave them away. */
+const VOICE_LATELY = 15;
 
 /** Hidden, how loud their breathing is to it, and from how far off, and what's left of a pounding heart. */
 const BREATHING = 0.5;
 const BREATH_HEARD = 3.2;
 const MUFFLED = 0.75;
+/**
+ * And of that while they hold their breath, to one that doesn't go by the heart and to one that does (2026-12-05). With it standing
+ * near, fear has their heart at its height whatever they do, so hidden and holding their breath they were still found in four
+ * seconds by a heart they had no way to quiet: 14 finds out of 14, every one with it a metre or two off. Holding their breath is
+ * what they can do, so it's what counts; one that goes by the heart hears it all the same, only less.
+ */
+const HELD_DOWN = 0.3;
+const HELD_DOWN_HEART = 0.6;
 /** Seconds behind theirs that it breathes, once it has listened for them, and how often it lets one of theirs go by unanswered. */
 const ECHOES_AFTER = 0.45;
 const SKIPS_ECHO = 0.3;
@@ -107,14 +131,78 @@ const ONTO = 0.4;
 const HEARD_THERE = 0.6;
 /** Seconds it's at it, and how soon that gives them away, per second, more for each time. */
 const AT_IT = [2.6, 3.6];
-const LEAKS = 0.2;
-const LEAKS_KNOWN = 0.85;
+/**
+ * A place it hasn't learned gives little away when it looks in (2026-12-05): at 0.2 a hidden first-timer was found in 10 searches
+ * out of 10, by its looking in the very place, and "go dark, don't move" was a death sentence. A place it knows is as bad as ever,
+ * so where to hide is the thing to learn, not whether.
+ */
+const LEAKS = 0.08;
+const LEAKS_KNOWN = 1.6;
 /** How often it sits down on the bed, for how long, and how soon that does. */
 const SITS = 0.4;
 const SITS_FOR = [6, 9];
 const SITTING = 0.15;
 /** Now and then (`gags.ts`), sat down, it sighs, long, like somebody at the end of a shift: this many seconds after. */
 const SIGHS_AFTER = 1.8;
+
+/**
+ * How it looks for them goes by why it's still here (2026-12-05): what it's after, what gives them away, and how it ends, so that
+ * a search says which ghost this is, and what gets them through one is learned from it, not from a rule.
+ * - Unaware: somebody's in its house, and it's the frightened one. It puts the lamps on as it goes, and the light is what shows them.
+ *   It ends with its lamps going out one after another, and its own business taken up again.
+ * - Grieving: it's looking for somebody who lived here, not for them. It calls under its breath, looks in the beds, is slow to be
+ *   sure of them, and sits down at the end of it and sighs.
+ * - Unfinished: it's looking for its thing. It goes through drawers, and what of its they carry draws it. It ends going back to
+ *   where it happened.
+ * - Spiteful: it's looking for them. Half the time it lets the house come back, walks off, and comes back (`FEINT`).
+ */
+const LIGHTS_UP = 0.75;
+/**
+ * For one that puts the lamps on, seconds after it does that it's still blinking at its own light, and how much of them it sees by it
+ * meanwhile: a lamp on over them was a find in three seconds, with nowhere to go (2026-12-05). The moment is theirs, to get out of
+ * the light or behind something.
+ */
+const DAZZLED = 3;
+const DAZZLED_SEES = 0.25;
+/** Seconds between one of its lamps going out and the next, at the end. */
+const LAMPS_OUT = 1.1;
+/** How much longer one that isn't looking for them takes to be sure. */
+const NOT_FOR_THEM = 1.3;
+/** And one that's frightened itself, of whoever's in its house. */
+const FRIGHTENED = 1.2;
+/**
+ * Seconds between its calls under its breath, walking, at most how many a search, and what it calls. Uncapped it was about fifteen
+ * a search from five lines, and a voice heard that often is furniture.
+ */
+const CALLS_EVERY = [6, 10];
+const CALLS_MOST = 3;
+const CALLS = ["Where did you go", "Are you in here", "It's only me", "Come out now, it's late", "Where are you"];
+/** How much likelier it looks in a bed, and how much more lying in one gives them away to it. */
+const BEDS = 0.35;
+const IN_ITS_BED = 1.6;
+/** How likely one that's after its thing goes through what's in a room, stopping. */
+const RUMMAGES = 0.7;
+/**
+ * How often a spiteful one pretends it's done: the outside comes back, it walks off, and this many seconds later it's back, from the
+ * room they were in, without a sign, for this long and this many rooms. Once a search.
+ */
+const FEINTS = 0.25;
+const FEINT = [7, 12];
+const BACK_FOR = [28, 42];
+const BACK_ROOMS = 2;
+
+/**
+ * With their ways (`taken.ts`), from the third stage, it looks for them as they would (2026-12-05): their boots, room after room,
+ * and in their voice, low, calling each one. It calls the last clear in their voice too, and that's when it's over: it has filed a
+ * report as them. How often it says a room, and at most how many.
+ */
+const SAYS_ROOM = 0.5;
+const ROOMS_SAID = 3;
+const ROOM_LINES = (room: string) => [`Checking the ${room}.`, `${cap(room)}. Nothing.`, `${cap(room)}, clear.`, "Clear.", `In the ${room} now.`];
+const ALL_CLEAR = ["Nothing here.", "All clear. Coming out.", "Nobody here. Clear.", "That's clear."];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** With their heart, how much more it makes of it pounding. */
+const HAS_HEART = 1.35;
 
 /** How bright lamps glare for one that goes by light, and for how long, and how many beats it keeps of their heart. */
 const GLARE = 2.1;
@@ -204,7 +292,24 @@ export class Search {
   /** It heard somebody in there. */
   private onto: HideSpot | null = null;
   /** The fastest it can become sure, per second. */
-  private readonly surest = 1 / between(SUREST);
+  private readonly surest: number;
+  /** Why it's still here, which says how it looks (see `LIGHTS_UP`). */
+  private readonly way: Haunting["name"];
+  /** It's looking as them, in their boots and their voice. */
+  readonly isAsThem: boolean;
+  private roomsSaid = 0;
+  /** The lamps it put on, for one that does, and when. */
+  private readonly itsLamps: Room[] = [];
+  private readonly litAt = new Map<Room, number>();
+  /** When it next calls under its breath, for one that does, and how many it has. */
+  private nextCall = 0;
+  private calls = 0;
+  /** It's pretending it's done, until then, and they were here when it did. */
+  private feint: { until: number; from: Room } | null = null;
+  private hasFeinted = false;
+  /** What's giving them away just now, by what it would take of them, and whether it heard their radio. */
+  private parts = { light: 0, sound: 0, heart: 0 };
+  private heardVoiceAt = -Infinity;
   /** It has shown that it suspects them, until it's less sure again. */
   private hasTold = false;
   /** Where it's still to walk in this room, and the rooms it has walked. */
@@ -224,6 +329,10 @@ export class Search {
     this.officer = world.player;
     this.endsAt = world.clock.time + LASTS;
     this.began = world.clock.time;
+    this.way = ghost.haunting.name;
+    this.surest = 1 / between(SUREST) / (this.way === "grieving" ? NOT_FOR_THEM : this.way === "unaware" ? FRIGHTENED : 1);
+    this.isAsThem = world.taken.has("ways") && world.hold.stage >= 2;
+    this.nextCall = world.clock.time + between(CALLS_EVERY) / 2;
     this.goal = from;
     this.go(this.goal);
     // It goes quiet outside, and every lamp knows. With none on where they are, the one in their hand does.
@@ -242,9 +351,11 @@ export class Search {
   /** It heard something, from 0 to 1 as loud as that was to it. */
   hear(at: Vector3, heard: number, by?: Player) {
     const { officer } = this;
-    if (this.arrivesAt !== null) return;
+    if (this.arrivesAt !== null || this.feint) return;
     // Only what the one it's looking for does gives them away. Another officer's steps beside where they hide were theirs.
     const isTheirs = by === officer && Vector3.Distance(at, officer.position) < THEIRS;
+    // Their radio, talking, where they are: if that's how it has them, it's their voice it takes.
+    if (isTheirs && this.world.walkie.isTalking && heard >= GOES_TO) this.heardVoiceAt = this.world.clock.time;
     if (isTheirs) this.notice += NOISE * heard * this.keenness("sound");
     if (heard < GOES_TO || this.call) return;
     // A voice in a wardrobe is all it needs.
@@ -279,8 +390,15 @@ export class Search {
       this.catch();
       return this.end();
     }
+    if (this.feint) {
+      ghost.openDoors();
+      if (now < this.feint.until) return true;
+      this.comeBack();
+      return true;
+    }
 
     if (this.call) return this.onCall(now);
+    this.callOut(now);
     const exposure = this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
     this.notice = Math.max(0, this.notice + (Math.min(exposure, this.surest + FORGETS) - FORGETS) * dt);
     if (!this.hasTold && this.notice > SUSPECTS) this.suspect();
@@ -293,7 +411,7 @@ export class Search {
     // Over in time even if noises keep sending it on before it ever finishes a stop. Not halfway into looking in something.
     if (now > this.endsAt && !this.checking?.isThere) {
       this.noteUnfound();
-      return this.giveUp();
+      return this.done();
     }
     if (this.until === 0) {
       ghost.openDoors();
@@ -317,7 +435,7 @@ export class Search {
     this.checking = null;
     const arrived = ghost.room === this.goal;
     // However often a noise has sent it somewhere else.
-    if (now > this.endsAt || (arrived && --this.roomsLeft <= 0)) return this.giveUp();
+    if (now > this.endsAt || (arrived && --this.roomsLeft <= 0)) return this.done();
     this.go(arrived ? this.next() : this.goal);
     return true;
   }
@@ -338,6 +456,7 @@ export class Search {
     // Its own thing, lying there, is something to stop for.
     const { own } = world.keepsakes;
     this.until = clock.time + seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1);
+    if (!this.looked.has(ghost.room) && !this.checking) this.cameInto(ghost.room);
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
     this.tell();
@@ -380,6 +499,46 @@ export class Search {
     const listens = !this.breathIn && --this.unbroken <= 0 && Math.random() > 0.2;
     this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3.5 + 4 * Math.random() : 1.4);
     this.breathIn = !this.breathIn;
+  }
+
+  /** The first time it stops in a room: as itself, by why it's here, or as them. */
+  private cameInto(room: Room) {
+    const { world, ghost } = this;
+    const { audio, clock } = world;
+    if (this.isAsThem) {
+      if (this.roomsSaid < ROOMS_SAID && Math.random() < SAYS_ROOM) {
+        this.roomsSaid++;
+        const line = vary("search as them room", ROOM_LINES(room.name));
+        const at = ghost.head;
+        clock.after(0.6 + Math.random(), () => this.isStill(at) && audio.mutter(at, speakingTime(line), line));
+      }
+    }
+    if (this.way === "unaware" && !room.lit && !room.dead && Math.random() < LIGHTS_UP) {
+      // Who's there? It puts the light on.
+      clock.after(0.5 + 0.6 * Math.random(), () => {
+        if (this.ghost.search !== this || room.lit) return;
+        room.setLit(true);
+        audio.click(room.light.position);
+        this.itsLamps.push(room);
+        this.litAt.set(room, this.world.clock.time);
+      });
+    } else if (this.way === "unfinished" && Math.random() < RUMMAGES) {
+      // Through what's in here, for its thing.
+      const at = ghost.position.add(new Vector3(0, 0.8, 0));
+      const isThere = () => this.ghost.search === this && this.until > 0 && this.arrivesAt === null && !this.feint;
+      clock.after(0.8 + Math.random(), () => isThere() && audio.drawer(at));
+      clock.after(2 + Math.random(), () => isThere() && audio.rustle(at));
+    }
+  }
+
+  /** Walking, one that's looking for somebody else calls under its breath. Not as them: then it's their voice, and their job. */
+  private callOut(now: number) {
+    const { ghost, world } = this;
+    if (this.way !== "grieving" || this.isAsThem || this.calls >= CALLS_MOST || now < this.nextCall || !ghost.isMoving || this.checking) return;
+    this.nextCall = now + between(CALLS_EVERY);
+    if (!world.canHear(ghost.head, 0.9, false)) return;
+    this.calls++;
+    world.audio.whisper(ghost.head, vary("search call", CALLS));
   }
 
   private mayTakeCall() {
@@ -560,7 +719,9 @@ export class Search {
     const { ghost } = this;
     const onto = this.notice > SUSPECTS / 2 ? ONTO : 0;
     const spots = shuffled(this.world.hides.filter((s) => s.room === ghost.room && !this.checked.has(s))).sort((a, b) => b.known - a.known);
-    const spot = spots.find((s) => s === this.onto) ?? spots.find((s) => Math.random() < LOOKS_IN + KNOWN * s.known + onto);
+    // One that's looking for somebody who lived here looks where they'd have been: in bed.
+    const beds = (s: HideSpot) => (this.way === "grieving" && s.kind === "bed" ? BEDS : 0);
+    const spot = spots.find((s) => s === this.onto) ?? spots.find((s) => Math.random() < LOOKS_IN + KNOWN * s.known + onto + beds(s));
     if (!spot) return false;
     this.onto = null;
     this.checked.add(spot);
@@ -576,7 +737,7 @@ export class Search {
     const { spot } = checking;
     checking.isThere = true;
     const sits = spot.kind === "bed" && Math.random() < SITS;
-    checking.leaks = sits ? SITTING : LEAKS * (1 + LEAKS_KNOWN * spot.known);
+    checking.leaks = (sits ? SITTING : LEAKS * (1 + LEAKS_KNOWN * spot.known)) * (this.way === "grieving" && spot.kind === "bed" ? IN_ITS_BED : 1);
     // Over them.
     if (sits) this.ghost.position.set(spot.eye.x - 0.2, 0, spot.eye.z);
     this.stop(between(sits ? SITS_FOR : AT_IT));
@@ -607,7 +768,7 @@ export class Search {
 
 
   private keenness(sense: Sense) {
-    return this.ghost.sense === sense ? KEEN : DULL;
+    return this.ghost.sense === sense ? KEEN : sense === "heart" ? HEART_DULL : DULL;
   }
 
   /** How fast they're giving themselves away, per second. */
@@ -626,8 +787,25 @@ export class Search {
     const sound = heart.isStill ? 0 : heard * (heart.isRunning ? RUNNING : player.isCreeping ? CREEPING : WALKING);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
     const felt = POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
-    const touch = isInSight && distance < CLOSE ? CLOSE_RATE * (1 - distance / CLOSE) + (distance < TOUCHES ? TOUCHED : 0) : 0;
-    return light * this.keenness("light") + sound * this.keenness("sound") + felt * this.keenness("heart") + touch;
+    const still = heart.isStill && !beam && player.room.shining === 0 ? STILL_DARK : 1;
+    const touch = isInSight && distance < CLOSE ? CLOSE_RATE * still * (1 - distance / CLOSE) + (distance < TOUCHES ? TOUCHED : 0) : 0;
+    this.parts = {
+      light: light * this.keenness("light") * this.dazzled + touch,
+      sound: sound * this.keenness("sound"),
+      heart: felt * this.keenness("heart") * this.heartKept,
+    };
+    return this.parts.light + this.parts.sound + this.parts.heart;
+  }
+
+  /** Just after it put the lamp on where they are, it hardly sees by it. */
+  private get dazzled() {
+    const at = this.litAt.get(this.world.player.room);
+    return at !== undefined && this.world.clock.time - at < DAZZLED ? DAZZLED_SEES : 1;
+  }
+
+  /** It has their heart, and knows it when it's near. */
+  private get heartKept() {
+    return this.world.taken.has("heart") ? HAS_HEART : 1;
   }
 
   /** Hidden, it's mostly their breath. */
@@ -640,9 +818,27 @@ export class Search {
     const seen = ghost.playerInRoom && distance < SEES ? LAMP * player.room.shining * spot.place.shows : 0;
     const heard = BREATHING * breath * Math.max(0, 1 - distance / BREATH_HEARD);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
-    const felt = MUFFLED * POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
+    const held = this.world.player.hiding?.isHolding ? (ghost.sense === "heart" ? HELD_DOWN_HEART : HELD_DOWN) : 1;
+    const felt = MUFFLED * POUNDING * pounding * Math.max(0, 1 - distance / FEELS) * held;
     const leaks = checking?.isThere && checking.spot === spot ? checking.leaks : 0;
-    return Math.max(beam, seen) * this.keenness("light") + heard * this.keenness("sound") + felt * this.keenness("heart") + leaks;
+    // Hidden, what gives them away is their body: breath and heart, and the light.
+    this.parts = {
+      light: Math.max(beam, seen) * this.keenness("light") * this.dazzled,
+      sound: 0,
+      heart: heard * this.keenness("sound") + felt * this.keenness("heart") * this.heartKept + leaks,
+    };
+    return this.parts.light + this.parts.heart;
+  }
+
+  /** What it takes of them for having found them (`taken.ts`): what gave them away. */
+  private cause(): Taking {
+    const { light, sound, heart } = this.parts;
+    if (this.world.clock.time - this.heardVoiceAt < VOICE_LATELY) return "voice";
+    // None of the three (a noise, or what they carry): it learned how they go about.
+    if (heart > 0 && heart >= light && heart >= sound) return "heart";
+    // Their steps, to one that goes by sound, are how they talk to the house.
+    if (sound > light && this.ghost.sense === "sound") return "voice";
+    return "ways";
   }
 
   /** The light goes, and it comes, mostly without a sound. */
@@ -668,29 +864,169 @@ export class Search {
     ghost.agitation = Math.max(0, ghost.agitation - CALMS);
     testimony.heartKnown = Math.min(1, testimony.heartKnown + LEARNS);
     hold.add("found");
-    world.lost.begin();
+    const { taken, lost } = world;
+    let isSpared = false;
+    // Playing together, a guest found goes under in their game (`pursuit.ts`). `taken` is what it has of the host only, so a guest
+    // is never spared and nothing is taken of them.
+    if (lost.elsewhere) {
+      lost.begin();
+    } else {
+      const took = taken.take(this.cause());
+      // The first time in a visit it has them, it only looks, takes what it came for, and lets them be: being found is a turn in
+      // the visit, not its end, and the cost is in what it can do with them from now on (2026-12-05). Not a spiteful one: it was
+      // looking for them, and it has them.
+      isSpared = taken.found++ === 0 && this.way !== "spiteful";
+      if (isSpared) this.spare(took);
+      else {
+        lost.showing = took;
+        lost.begin();
+      }
+    }
     if (ghost.catchInFront()) return;
-    // Nowhere to be seen from, so only at their ear.
+    // Nowhere to be seen from, so only at their ear. Spared too: a note alone, 2.5 s later, was nothing happening at all.
     audio.breath(player.position.subtract(player.forward.scale(0.3)), true);
     audio.whisper(player.position.subtract(player.forward.scale(0.3)));
     world.heart.frighten(0.8);
+    if (isSpared) return;
     const text = vary("note found", ["It found me. It was at my ear", "It found me in the dark. I felt it breathe", "It came straight to me"]);
     ghost.noteSight(text, "search", 2.5, 0, undefined, false, player.room.name);
+  }
+
+  /**
+   * Found for the first time this visit: it had them, and it's gone, with something of theirs. How it lets them be says why it's
+   * here: one that thought somebody was in its house finds it was right and runs from them; one looking for somebody else sees it
+   * isn't them, and sighs; one after its thing takes it out of their hands, if that's what they're holding.
+   */
+  private spare(took: Taking | null) {
+    const { world, ghost } = this;
+    const { audio, clock, keepsakes, notebook, past, player, taken } = world;
+    const room = player.room;
+    let lines = ["It found me. It looked at me, and it let me be", "It was right in front of me. Then it wasn't. It took something", "It had me. It didn't do anything. That's worse"];
+    if (this.way === "unaware") {
+      lines = ["It found me, and it was frightened. Of me. It ran", "It saw me and it ran, like I was what's wrong with this house", "It was right in front of me. It backed away from me and it ran"];
+      // Away, every step heard, as far from them as the house goes.
+      const far = world.rooms.filter((r) => r !== room).sort((a, b) => Vector3.DistanceSquared(b.light.position, player.position) - Vector3.DistanceSquared(a.light.position, player.position))[0];
+      if (far) clock.after(1.1, () => !ghost.search && ghost.walkTo(far, true));
+    } else if (this.way === "grieving") {
+      lines = ["It found me. It looked at me like I was the wrong one", "It looked right at me. I wasn't who it wanted. It sighed", "It had me, and it let me go. It's looking for somebody else"];
+      const at = ghost.head;
+      clock.after(1.6, () => !ghost.search && audio.sigh(at));
+    } else if (this.way === "unfinished") {
+      const { own } = keepsakes;
+      if (player.holding === own) {
+        lines = ["It took it out of my hands. It's gone back to where it happened", "It found me, and it took what I was holding. That's all it wanted", "It had me. It only wanted what was in my hand"];
+        player.letGoOf();
+        for (let i = 0; i < 20; i++) {
+          const p = past.place.randomPoint();
+          p.y = floorAt(p.x, p.z);
+          if (past.place.isClear(p, 0.15) && !player.canSee(p.add(new Vector3(0, 0.06, 0)))) {
+            own.moveTo(p, Math.random() * 6);
+            break;
+          }
+        }
+      } else lines = ["It found me. It looked at my hands. Then it was gone", "It had me. It looked at what I was carrying, and it let me be", "It found me, and it wanted something I didn't have"];
+    }
+    notebook.addOnceOver({ text: vary("note spared " + this.way, lines), kind: "search", room: room.name, weight: Infinity }, { after: 2.5 });
+    if (took) clock.after(1, () => taken.show(took));
+  }
+
+  /** It has been round the house, and it's over, one way or another, by why it's here. */
+  private done() {
+    const { world } = this;
+    if (this.way === "spiteful" && !this.hasFeinted && world.isIndoors(world.player.position) && Math.random() < FEINTS) return this.pretend();
+    // Already called clear when it pretended it was done.
+    if (this.isAsThem && !this.hasFeinted) this.callClear();
+    return this.giveUp();
   }
 
   private giveUp() {
     const { ghost, world } = this;
     // Still in the house and never found: they know what to do now. Not when it couldn't have found them anyway, nor for a guest.
-    if (world.isIndoors(world.player.position) && !world.noAttacks && !world.lost.elsewhere) ghost.rhythm.omen.cameThrough();
-    return this.lose();
+    const isIndoors = world.isIndoors(world.player.position);
+    if (isIndoors && !world.noAttacks && !world.lost.elsewhere) ghost.rhythm.omen.cameThrough();
+    // Only given up in the house does it end the way it would: gone outside, they've just slipped it.
+    return this.lose(isIndoors);
   }
 
-  /** It goes about its business again. */
-  private lose() {
-    const { ghost } = this;
+  /** It goes about its business again. Given up in the house, how it ends says which it is. */
+  private lose(isOver = false) {
+    const { ghost, world } = this;
     ghost.agitation = Math.max(0, ghost.agitation - CALMS);
+    const { audio, clock, past } = world;
+    if (isOver && this.way === "unaware") {
+      // Its lamps go out, one after another, and it goes back to what it was doing.
+      const lamps = this.itsLamps.filter((r) => r.lit);
+      this.itsLamps.length = 0;
+      lamps.forEach((room, i) =>
+        clock.after(0.8 + i * LAMPS_OUT, () => {
+          if (!room.lit) return;
+          room.setLit(false);
+          audio.click(room.light.position);
+        }),
+      );
+      clock.after(1.5 + lamps.length * LAMPS_OUT, () => !ghost.search && ghost.tryTo("routine"));
+    } else if (isOver && this.way === "grieving") {
+      // It sits down where it is, as it were, and lets out a long breath. Then it goes.
+      ghost.halt();
+      const at = ghost.head;
+      clock.after(0.8, () => !ghost.search && audio.sigh(at));
+      clock.after(3.2, () => !ghost.search && !ghost.isMoving && ghost.walkTo(ghost.pickDestination(), true));
+      return this.end();
+    } else if (isOver && this.way === "unfinished") {
+      // Back to where it happened, as if its thing might be there after all.
+      ghost.walkTo(past.place, true);
+      return this.end();
+    }
     ghost.walkTo(ghost.pickDestination(), true);
     return this.end();
+  }
+
+  /** As them, it calls it clear in their voice, and it's filed: dispatch has it from them that the house is clear. */
+  private callClear() {
+    const { world, ghost } = this;
+    const { audio, claim, notebook } = world;
+    const line = vary("search as them clear", ALL_CLEAR);
+    const at = ghost.head;
+    audio.mutter(at, speakingTime(line), line);
+    claim.answeredForThem();
+    if (!world.canHear(at, 0.8, false)) return;
+    const text = vary("note called clear", ["It called the room clear. In my voice", "My voice, in the next room: nothing here. I'm not in the next room", "It said it was all clear. It sounded like me"]);
+    notebook.addOnceOver({ text, kind: "voice", room: ghost.room.name, weight: 2.5 }, { after: speakingTime(line) + 0.5 });
+  }
+
+  /**
+   * A spiteful one lets the house come back, and walks off, every step heard going away. Then, without a sign, it's back where they
+   * were when it left: the end of a search is something they have to be sure of, not something they're told.
+   */
+  private pretend() {
+    const { world, ghost } = this;
+    const { clock, audio, player } = world;
+    this.hasFeinted = true;
+    this.feint = { until: clock.time + between(FEINT), from: player.room };
+    this.checking = this.sweeping = null;
+    this.until = 0;
+    if (this.isAsThem) this.callClear();
+    audio.hold(false);
+    const rooms = world.rooms.filter((r) => r !== player.room && r !== ghost.room);
+    const far = rooms.sort((a, b) => Vector3.DistanceSquared(b.light.position, player.position) - Vector3.DistanceSquared(a.light.position, player.position))[0];
+    if (far) ghost.walkTo(far, true);
+    return true;
+  }
+
+  private comeBack() {
+    const { world, ghost } = this;
+    const { clock, audio } = world;
+    const from = this.feint?.from ?? world.player.room;
+    this.feint = null;
+    this.notice = 0;
+    this.hasTold = false;
+    this.endsAt = clock.time + between(BACK_FOR);
+    this.roomsLeft = BACK_ROOMS;
+    this.looked.delete(from);
+    this.swept.delete(from);
+    audio.thin(0.06, 0.5);
+    ghost.agitation = Math.max(ghost.agitation, 0.5);
+    this.go(from);
   }
 
   /** It's moving on, having stood there with them. */
@@ -707,7 +1043,16 @@ export class Search {
   }
 
   private end() {
-    const { telephone } = this.world;
+    const { telephone, clock, audio } = this.world;
+    // However it ended, the lamps it put on don't stay on. Given up, they've already gone out one by one (`lose`).
+    this.itsLamps.forEach((room, i) =>
+      clock.after(2 + i * LAMPS_OUT, () => {
+        if (!room.lit) return;
+        room.setLit(false);
+        audio.click(room.light.position);
+      }),
+    );
+    this.itsLamps.length = 0;
     if (this.call?.stage === "on") telephone.hangUp();
     else if (this.call) telephone.stopRinging();
     this.call = null;

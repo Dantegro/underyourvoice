@@ -5,6 +5,7 @@
 //   npm run smoke -- --minutes 10      longer in each house, simulated
 //   npm run smoke -- --headless        no window, though the graphics may then be the processor's
 //   npm run smoke -- --desktop         in the desktop app instead of the browser
+//   npm run smoke -- --jobs 1          one visit at a time (all four at once otherwise)
 // Each visit goes in, stands in every room for a few real frames, then lets the night run fast. It fails on any error in the
 // console, and on the checks below, each for something that once went wrong. Add one when a bug is worth not seeing again.
 import { launch } from "./launch.mjs";
@@ -35,7 +36,15 @@ try {
 const runner = await launch({ desktop: has("desktop"), headless: has("headless") });
 
 let failed = 0;
-for (const [i, visit] of VISITS.entries()) {
+// All four at once, each its own window (`--jobs` to hold back): one after the other it was a minute and a half. Loading is
+// staggered so the graphics card isn't asked for four houses in the same second.
+// The app has one window, so there it is one visit at a time.
+const jobs = has("desktop") ? 1 : Number(arg("jobs", String(VISITS.length)));
+const queue = [...VISITS.entries()];
+await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_, lane) => {
+  await new Promise((ok) => setTimeout(ok, lane * 1500));
+  for (let next = queue.shift(); next; next = queue.shift()) {
+  const [i, visit] = next;
   const query = `case=${firstCase + i}&haunting=${visit.haunting}&weather=${visit.weather}&rooms=${visit.rooms}`;
   const page = await runner.open({ viewport: { width: 1280, height: 720 } });
   const errors = [];
@@ -128,7 +137,8 @@ for (const [i, visit] of VISITS.entries()) {
   for (const p of problems) console.log(`      ${p}`);
   if (problems.length) failed++;
   await runner.release(page);
-}
+  }
+}));
 await runner.close();
 console.log(failed ? `\n${failed} of ${VISITS.length} visits had problems.` : `\nAll ${VISITS.length} visits ran clean.`);
 process.exit(failed ? 1 : 0);
@@ -242,6 +252,32 @@ function checks(visit) {
     const c = item.mesh.getBoundingInfo().boundingBox.centerWorld;
     const off = Math.hypot(c.x - item.mesh.position.x, c.z - item.mesh.position.z);
     return off < 0.05 ? null : `box ${off.toFixed(2)} m from where it lies`;
+  });
+
+  // A search comes to an end, however it goes: by why it's here, as them in their boots, and a spiteful one pretending it's over
+  // and coming back (`search.ts`). Last, since it moves the visit on.
+  check("search ends", () => {
+    const { ghost } = window;
+    const { hold, taken } = world;
+    if (!world.isIndoors(world.player.position)) return null;
+    world.noAttacks = true;
+    hold.keepAt(2);
+    taken.take("ways");
+    ghost.rhythm.demandSearch();
+    let began = null;
+    let asThem = false;
+    for (let t = 0; t < 420; t += 0.1) {
+      simulate(0.1);
+      if (ghost.search && began === null) {
+        began = world.clock.time;
+        asThem = ghost.search.isAsThem;
+      }
+      if (began !== null && !ghost.search) break;
+    }
+    world.noAttacks = false;
+    if (began === null) return "asked for, it never started";
+    if (ghost.search) return `still looking ${(world.clock.time - began).toFixed(0)} s in`;
+    return asThem ? null : "with their ways at the third stage, it didn't look as them";
   });
 
   return problems;

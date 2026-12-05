@@ -1,10 +1,10 @@
-import { Color3, Effect, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, VertexBuffer, type AbstractMesh, type StandardMaterial } from "./babylon";
+import { Color3, Effect, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
 import { controls } from "./controls";
 import { firstMet, met } from "./acoustics";
-import { bounceOf, landingOn, type Bounce, type Landing } from "./bounce";
+import { bounceOf, landingOn, PLAIN_SURFACE, surfaceColor, type Bounce } from "./bounce";
 import { Flicker } from "./clock";
 import { Door } from "./door";
-import { averageOf, drawTexture } from "./drawn";
+import { drawTexture } from "./drawn";
 import { HideSpot, Hiding, type Hidden } from "./hide";
 import { BARRIER, HEIGHT, type Room } from "./house";
 import { FrontDoor, Item, LightSwitch } from "./props";
@@ -141,8 +141,6 @@ const BOUNCE = 0.075;
  */
 const BOUNCE_STRENGTH = 1.5;
 const BOUNCE_FOLLOWS = 10;
-/** What's assumed of a surface whose colour can't be known. */
-const PLAIN_SURFACE: [number, number, number] = [0.6, 0.58, 0.55];
 /** How far before the box the beam lands on, and past it, what it lands on is looked for. */
 const LANDING_BEFORE = 0.35;
 const LANDING_PAST = 0.6;
@@ -828,6 +826,8 @@ export class Player {
   }
 
   private updateBounce(dt: number) {
+    // Only for the eye: with nothing drawn it was a fifth of a simulated visit.
+    if (this.world.isUndrawn) return;
     // Eased toward, so it needn't be looked for every frame.
     this.bounceDue -= dt;
     if (this.bounceDue <= 0) {
@@ -964,23 +964,6 @@ export class Player {
   private applyFlashlight() {
     this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT_INTENSITY * this.flicker.level : 0;
   }
-}
-
-/** The colour of a surface where it was met: its material's, its own (`Kit` gives each shape one), and its picture's on the whole. */
-function surfaceColor({ mesh, face }: Landing): [number, number, number] {
-  const material = mesh.material as StandardMaterial;
-  const c = material.diffuseColor ?? Color3.White();
-  const out: [number, number, number] = [c.r, c.g, c.b];
-  const texture = material.diffuseTexture ? averageOf(material.diffuseTexture) : undefined;
-  if (texture) for (let i = 0; i < 3; i++) out[i] *= texture[i];
-  else if (material.diffuseTexture) for (let i = 0; i < 3; i++) out[i] *= PLAIN_SURFACE[i];
-  const colors = mesh.getVerticesData(VertexBuffer.ColorKind);
-  const indices = mesh.getIndices();
-  if (colors && indices && indices.length > face * 3 + 2) {
-    const v = indices[face * 3];
-    for (let i = 0; i < 3; i++) out[i] *= colors[v * 4 + i];
-  }
-  return out;
 }
 
 /**

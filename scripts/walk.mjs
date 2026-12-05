@@ -13,7 +13,10 @@ import { jumps, open } from "./drive.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
-const game = await open({ port: Number(arg("port", 5173)), caseNumber: Number(arg("case", 12345)), query: arg("query", "rooms=12&weather=clear") });
+const game = await open({ port: Number(arg("port", 5173)), caseNumber: Number(arg("case", 12345)), query: arg("query", "rooms=12&weather=clear"), gpu: args.includes("--igpu") ? "low" : "high" });
+// The ghost gone, since what's checked is light changing as they walk: a lamp it dipped (or a silence's lamps sinking) read
+// as a jump in the full check of 2026-12-05.
+await game.run(() => window.ghost.rest());
 const torch = args.includes("--torch");
 const shots = arg("shots", null);
 

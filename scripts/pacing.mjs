@@ -1,29 +1,141 @@
-// How a visit is paced: when the ghost first does anything, how much it does each minute, how bunched it comes (episodes),
-// which threads builds follow, and how often it answers what was undone. One visit per haunting, simulated fast, the hold
-// left to grow by itself. Needs the dev server.
+// How a visit is paced for different players: when the ghost first does anything, how much it does each minute, how bunched it
+// comes, which threads builds follow, when each stage, silence and search comes, what it takes of them and by which route, and
+// the longest time with nothing to notice. Then each run is held to the targets for a public demo (TARGETS) and marked PASS or
+// WARN. Simulated fast, the hold left to grow by itself. Needs the dev server.
 //
-//   npm run pacing                      12 minutes each, all four hauntings
-//   npm run pacing -- --minutes 8 --haunting spiteful --case 777
-//   npm run pacing -- --still           a player who mostly stands about, to compare
-//   npm run pacing -- --before          with the pacing, threads and answers of 2026-11-29 switched off at runtime, as it was
+//   npm run pacing                                   12 minutes each, all four hauntings, the wandering bot
+//   npm run pacing -- --bot cautious                 one playstyle (wander, still, cautious, investigator, rusher, camper, leaver)
+//   npm run pacing -- --quick                        cautious, investigator and rusher, every haunting, 8 minutes: about a minute
+//   npm run pacing -- --matrix                       every playstyle x haunting x 3 cases, 15 minutes, with a summary of WARNs
+//   npm run pacing -- --matrix --seeds 1 --bots cautious,rusher --haunting spiteful
+//   npm run pacing -- --minutes 8 --haunting spiteful --case 777 --quiet
+//   npm run pacing -- --before                       with the pacing, threads and answers of 2026-11-29 switched off at runtime
 //
-// The camera goes room to room along straight lines, stops in each for a while looking about, and now and then undoes
-// what the ghost did to doors and lamps near it, as a player shutting what opened would. No collisions, so it's about how
-// often and in what order, never how it looks or sounds.
+// The bots move the camera along straight lines between doorways and room middles: no collisions, so this is about how often,
+// in what order and in answer to what, never how it looks or sounds. What each does (`BOTS`) is what the game reacts to: speed,
+// light, the radio, hiding in silences, fear at what they notice, carrying its things, throwing, going to see. A bot isn't a
+// person, so the targets are ranges a person's play should fall in, not exact goals.
 import { open } from "./drive.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { TARGETS } from "./targets.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
-const minutes = Number(arg("minutes", 12));
-const caseNumber = Number(arg("case", 12345));
-const still = args.includes("--still");
+// `--quick`: the three that differ most, every haunting once, 8 minutes, all at once. About a minute: for while working.
+const quick = args.includes("--quick");
+const matrix = args.includes("--matrix") || quick;
 const before = args.includes("--before");
+const quiet = args.includes("--quiet") || matrix;
+const minutes = Number(arg("minutes", quick ? 8 : matrix ? 15 : 12));
+const firstCase = Number(arg("case", 12345));
+const seeds = Number(arg("seeds", quick ? 1 : matrix ? 3 : 1));
 const hauntings = arg("haunting", null) ? [arg("haunting")] : ["grieving", "unaware", "unfinished", "spiteful"];
+const ALL_BOTS = ["cautious", "investigator", "rusher", "camper", "leaver"];
+const bots = arg("bots", null)?.split(",") ?? (arg("bot", null) ? [arg("bot")] : quick ? ["cautious", "investigator", "rusher"] : matrix ? ALL_BOTS : [args.includes("--still") ? "still" : "wander"]);
 
-for (const haunting of hauntings) {
-  const game = await open({ caseNumber, query: `haunting=${haunting}&weather=clear`, headless: false, lights: "keep", calm: false });
+/**
+ * How each plays. speed m/s; stay [min, max] s in a room; light: always on, off when standing, or off and the room's lamp on;
+ * radio seconds between calls to dispatch (0 never); onSilence: hide, dark (light off, stand still) or nothing; fear: how much of
+ * a fright what they notice is; carries its things; throws things about; follows what it hears; camps in one room; leaves early.
+ * As a person would: `react` seconds before doing anything about a silence, and `slips` how often they don't (miss it, forget the
+ * light); `obeys` how often they go where dispatch's voice sends them, true or not; `callsOut` seconds between calling out loud.
+ */
+const BOTS = {
+  wander: { speed: 1.4, stay: [4, 18], light: "on", radio: 0, onSilence: null, fear: 0, undoes: true },
+  still: { speed: 1.4, stay: [20, 60], light: "on", radio: 0, onSilence: null, fear: 0, undoes: true },
+  cautious: { react: [1, 3], slips: 0.1, obeys: 0.6, callsOut: 0,  catches: 0.5, speed: 0.9, stay: [8, 22], light: "standing", radio: 150, onSilence: "hide", fear: 0.3, undoes: true },
+  investigator: { react: [0.8, 2.5], slips: 0.2, obeys: 0.4, callsOut: 150,  catches: 0.85, speed: 1.4, stay: [4, 14], light: "on", radio: 60, onSilence: "away", fear: 0.15, carries: true, follows: true, undoes: true },
+  rusher: { react: [2, 5], slips: 0.5, obeys: 0.7, callsOut: 120,  catches: 0.25, speed: 3.2, stay: [1, 5], light: "on", radio: 90, onSilence: null, fear: 0.1, throws: true, running: true },
+  camper: { react: [1, 3], slips: 0.15, obeys: 0.2, callsOut: 0,  catches: 0.5, speed: 1.4, stay: [90, 150], light: "lamp", radio: 70, onSilence: "hide", fear: 0.25, camps: true },
+  leaver: { react: [1.5, 4], slips: 0.4, obeys: 0.5, callsOut: 200,  catches: 0.4, speed: 1.4, stay: [4, 14], light: "on", radio: 90, onSilence: "dark", fear: 0.2, leaves: [4, 6] },
+};
+
+
+const warnings = [];
+const results = [];
+// Several visits at once, each its own browser (`--jobs`, 8 for the matrix): one at a time the matrix took 45 minutes, and a mistake
+// found at the end cost all of it again. A one-minute visit first, so anything broken shows in seconds, not after the lot.
+const jobs = Number(arg("jobs", matrix ? 6 : 1));
+// Visible, on the graphics card: headless, eight loading at once never got as far as the door. One loads at a time (`loading`),
+// since that's the graphics card's work; the visits themselves are only script, and run side by side.
+const headless = args.includes("--headless");
+// How many load at once (`--loads`): the simulating is quick now, so loading the house is most of a run. One at a time made a quick
+// run three minutes; eight headless at once never got in.
+const loads = Number(arg("loads", 3));
+let loadingNow = 0;
+const waiting = [];
+const loadSlot = async () => {
+  if (loadingNow >= loads) await new Promise((ok) => waiting.push(ok));
+  loadingNow++;
+};
+const loadDone = () => {
+  loadingNow--;
+  waiting.shift()?.();
+};
+if (matrix) {
+  const trial = await visit(bots[0], hauntings[0], firstCase, 60);
+  if (trial.errors.length) {
+    console.log(`Stopped: the game logged errors in a one-minute visit.\n  ${trial.errors.slice(0, 5).join("\n  ")}`);
+    process.exit(1);
+  }
+}
+// A different case for each haunting and seed (the same for every playstyle, so those compare): 12345 to 12347 all made a ghost
+// that goes by light, so nothing measured before 2026-12-05 had one that goes by sound or the heart.
+const queue = bots.flatMap((bot) => hauntings.flatMap((haunting, h) => Array.from({ length: seeds }, (_, seed) => ({ bot, haunting, caseNumber: firstCase + seed * 3 + h * 37 }))));
+await Promise.all(
+  Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const { bot, haunting, caseNumber } = job;
+      const r = await visit(bot, haunting, caseNumber);
+      results.push(r);
+      const failed = TARGETS.filter((t) => (!t.who || t.who(bot)) && !t.check(r));
+      for (const t of failed) warnings.push(`${bot} ${haunting} case ${caseNumber}: ${t.name}${t.show ? ` (${t.show(r)})` : ""}`);
+      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+      if (!matrix) for (const f of r.finds) console.log(`        found at ${((f.t - 0) / 60).toFixed(1)}: ${f.hidden ? "hidden" : "in the open"}, by ${f.by}, ${f.d} m${f.sameRoom ? "" : " (other room)"}, light ${f.light ? "on" : "off"}, lamp ${f.lamp ? "on" : "off"}, heart ${f.heart}, it goes by ${f.sense}${f.hidden ? `, breath ${f.breath}${f.holding ? " held" : ""}${f.lookingIn ? ", looking in" : ""}, known ${f.known}` : ""}${f.taken ? ", has their heart" : ""}`);
+    }
+  }),
+);
+// Kept for `record.mjs` to set a person's visit beside.
+mkdirSync("out/pacing", { recursive: true });
+writeFileSync("out/pacing/last.json", JSON.stringify({ at: new Date().toISOString(), results }, null, 1));
+if (results.length > 1) {
+  // One run is noisy: what happens in play isn't seeded. So by playstyle, the middle of each and how often.
+  const median = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
+  const min = (x) => (x === null || x === undefined ? "-" : (x / 60).toFixed(1));
+  console.log("\nby playstyle (medians, minutes):");
+  for (const bot of bots) {
+    const rs = results.filter((r) => r.bot === bot);
+    const share = (f) => `${rs.filter(f).length}/${rs.length}`;
+    console.log(`  ${bot.padEnd(12)} first search ${min(median(rs.filter((r) => r.firstSearch !== null).map((r) => r.firstSearch)))} (had one ${share((r) => r.searches > 0)}), stages ${[1, 2, 3].map((n) => min(median(rs.filter((r) => r.stages[n] !== undefined).map((r) => r.stages[n])))).join("/")} (last reached ${share((r) => r.stages[3] !== undefined)}, every call caught ${share((r) => r.complete)}), searches ${median(rs.map((r) => r.searches))}, found ${median(rs.map((r) => r.found))}, quiet ${median(rs.map((r) => r.longestQuiet)).toFixed(0)} s, sighting ${share((r) => r.sightings > 0)}, taken first ${min(median(rs.filter((r) => r.takings.length).map((r) => r.takings[0].at)))}, voice by talking ${share((r) => r.takings.some((t) => t.what === "voice" && t.route === "talked"))}, hold from ${Object.entries(rs.reduce((o, r) => { for (const [k, v] of Object.entries(r.hold ?? {})) o[k] = (o[k] ?? 0) + v / rs.length; return o; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(" ")}, by sense ${["light", "sound", "heart"].map((x) => `${x} ${rs.filter((r) => r.sense === x).length} found ${median(rs.filter((r) => r.sense === x).map((r) => r.found)) ?? "-"}`).join(", ")}`);
+  }
+  // How searches found them, by playstyle: hidden or not, and what gave them away most.
+  for (const bot of bots) {
+    const finds = results.filter((r) => r.bot === bot).flatMap((r) => r.finds);
+    if (!finds.length) continue;
+    const count = (f) => finds.filter(f).length;
+    console.log(`  ${bot}: ${finds.length} finds, hidden ${count((f) => f.hidden)}, light on ${count((f) => f.light)}, lamp on ${count((f) => f.lamp)}, by light ${count((f) => f.by === "light")} sound ${count((f) => f.by === "sound")} heart ${count((f) => f.by === "heart")}, heart over 0.5 ${count((f) => f.heart > 0.5)}, median ${finds.map((f) => f.d).sort((a, b) => a - b)[Math.floor(finds.length / 2)]} m`);
+  }
+  console.log(`\n${results.length} runs, ${results.length - new Set(warnings.map((w) => w.split(":")[0])).size} clean.`);
+  const byTarget = {};
+  for (const w of warnings) {
+    const name = w.slice(w.indexOf(": ") + 2).replace(/ \(.*\)$/, "");
+    (byTarget[name] ??= []).push(w.slice(0, w.indexOf(": ")) + (w.match(/ \((.*)\)$/) ? ` (${w.match(/ \((.*)\)$/)[1]})` : ""));
+  }
+  for (const [name, runs] of Object.entries(byTarget)) console.log(`  WARN ${name}: ${runs.length}\n    ${runs.join("\n    ")}`);
+}
+
+async function visit(bot, haunting, caseNumber, only = null) {
+  const style = BOTS[bot];
+  const length = only ?? (style.leaves ? Math.round(60 * (style.leaves[0] + Math.random() * (style.leaves[1] - style.leaves[0]))) : minutes * 60);
+  await loadSlot();
+  let game;
+  try {
+    game = await open({ caseNumber, query: `haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false });
+  } finally {
+    loadDone();
+  }
   const { page } = game;
-  await page.evaluate(({ still, before }) => {
+  await page.evaluate(({ style, before }) => {
     const { world, ghost: g } = window;
     const log = (window.pacing = { entered: world.player.enteredAt ?? world.clock.time, acts: [], threads: [], stages: [], notes: [], undone: 0 });
     if (before) {
@@ -58,60 +170,354 @@ for (const haunting of hauntings) {
       log.acts.push({ t: world.clock.time, name: action.name, phase: g.rhythm.name, thread: g.threads.kind, stage: world.hold.stage });
       return perform(action);
     };
-    const begin = g.threads.begin.bind(g.threads);
+    const beginThread = g.threads.begin.bind(g.threads);
     g.threads.begin = () => {
-      begin();
+      beginThread();
       log.threads.push({ t: world.clock.time, kind: g.threads.kind, stage: world.hold.stage });
     };
-    const add = world.notebook.addOnceOver.bind(world.notebook);
-    world.notebook.addOnceOver = (...a) => {
-      log.notes.push(world.clock.time);
-      return add(...a);
+    // When each thing they'd have noticed happened, and the rest of what's reported.
+    Object.assign(log, { noticed: [], silences: 0, falseSilences: 0, searches: [], caused: 0, lost: 0, sightings: 0, takings: [], did: { radio: 0, hid: 0, picked: 0, threw: 0, answered: 0, checked: 0, logs: 0, caught: 0, missed: 0, obeyed: 0, calledOut: 0 }, finds: [] });
+    const noteSight = g.noteSight.bind(g);
+    g.noteSight = (text, kind, ...rest) => {
+      if (kind !== "search") log.sightings++;
+      return noteSight(text, kind, ...rest);
     };
+    const r = g.rhythm;
+    // What it did out of turn for there having been nothing to notice (`DROUGHT_NUDGE`), and whether it could.
+    log.nudges = { tried: 0, done: 0 };
+    const tryTo = g.tryTo.bind(g);
+    g.tryTo = (name) => {
+      const ok = tryTo(name);
+      if (["footsteps", "knock", "door", "creep", "whisper"].includes(name)) log.nudges.tried++, ok && log.nudges.done++;
+      return ok;
+    };
+    let causedAt = -Infinity;
+    const lostThem = r.lostThem.bind(r);
+    r.lostThem = () => {
+      const was = r.searchAt;
+      lostThem();
+      if (r.searchAt !== was) causedAt = world.clock.time;
+    };
+    const begin = world.lost.begin.bind(world.lost);
+    world.lost.begin = (...a) => {
+      log.lost++;
+      return begin(...a);
+    };
+    // Which route last gave it each, for when it's got.
+    const taken = world.taken;
+    const route = {};
+    for (const [method, what] of [["heardVoice", "voice"], ["answered", "voice"], ["heartLearned", "heart"], ["racing", "heart"], ["learned", "ways"]]) {
+      const was = taken[method].bind(taken);
+      taken[method] = (...a) => {
+        route[what] = method === "learned" ? a[0] : method === "heardVoice" ? a[2] : method;
+        return was(...a);
+      };
+    }
+    const take = taken.take.bind(taken);
+    taken.take = (prefer) => {
+      for (const t of ["voice", "heart", "ways"]) if (!taken.got(t)) route[t] = "found";
+      return take(prefer);
+    };
+    // What's actually written: some of what's noticed is crowded out, and that the player never sees either.
+    const add = world.notebook.add.bind(world.notebook);
+    world.notebook.add = (entry, ...a) => {
+      log.notes.push(world.clock.time);
+      log.noticed.push(world.clock.time);
+      lastNote = { time: world.clock.time, room: entry?.room };
+      // Only on top of what the game's own heart takes from it, and only for what's seen happening, not what's come across.
+      if (style.fear && FRIGHTENING.has(entry?.kind)) world.heart.frighten(style.fear * (0.6 + 0.4 * Math.random()));
+      return add(entry, ...a);
+    };
+    let lastNote = null;
+    const FRIGHTENING = new Set(["glimpse", "figure", "shadow"]);
+
     const rooms = world.rooms;
     const links = world.house.links.filter((l) => l.rooms.every((r) => rooms.includes(r)));
     const middle = (r) => ({ x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 });
-    let room = world.player.room;
+    const between = ([a, b]) => a + Math.random() * (b - a);
+    const player = world.player;
+    const cam = player.camera;
+    let room = player.room;
     let stayUntil = 0;
     let lastStage = 0;
-    const legs = [];
-    const plan = () => {
-      const out = links.filter((l) => l.rooms.includes(room));
-      const link = out[Math.floor(Math.random() * out.length)];
-      const next = link.rooms[0] === room ? link.rooms[1] : link.rooms[0];
-      legs.push({ x: link.point.x, z: link.point.z }, middle(next));
-      room = next;
+    let legs = [];
+    let wasHushed = false;
+    let wasSearching = false;
+    let hidUntil = 0;
+    let hurrying = false;
+    let reactAt = Infinity;
+    let lureSeen = null;
+    let callAt = world.clock.time + (style.callsOut ? between([30, style.callsOut]) : Infinity);
+    let checking = false;
+    let answering = false;
+    let radioAt = world.clock.time + (style.radio ? between([20, style.radio]) : Infinity);
+    let throwAt = world.clock.time + 40;
+    const camp = style.camps ? rooms.filter((r) => r.name !== "hallway" && world.hides.some((s) => s.room === r))[0] ?? room : null;
+    // The way through doorways from one room to another.
+    const path = (from, to) => {
+      const came = new Map([[from, null]]);
+      const queue = [from];
+      while (queue.length) {
+        const at = queue.shift();
+        if (at === to) break;
+        for (const l of links.filter((l) => l.rooms.includes(at))) {
+          const next = l.rooms[0] === at ? l.rooms[1] : l.rooms[0];
+          if (!came.has(next)) came.set(next, { at, link: l }), queue.push(next);
+        }
+      }
+      const out = [];
+      for (let at = to; came.get(at); at = came.get(at).at) out.unshift({ x: came.get(at).link.point.x, z: came.get(at).link.point.z }, middle(at));
+      return out;
     };
-    const cam = world.player.camera;
+    const plan = () => {
+      let to;
+      if (camp && room !== camp) to = camp;
+      else if (style.follows && lastNote && world.clock.time - lastNote.time < 15) to = rooms.find((r) => r.name === lastNote.room);
+      // Looking round for what was left behind, as somebody working the case would.
+      else if (style.carries && !player.holding && Math.random() < 0.4) to = world.keepsakes.all.find((k) => k.isResting && k.room !== room)?.room;
+      if (!to || to === room) {
+        const out = links.filter((l) => l.rooms.includes(room));
+        const link = out[Math.floor(Math.random() * out.length)];
+        to = link.rooms[0] === room ? link.rooms[1] : link.rooms[0];
+      }
+      lastNote = null;
+      legs = path(room, to);
+      // Its things lying in the way, picked up.
+      if (style.carries && !player.holding) {
+        const k = world.keepsakes.all.find((k) => k.room === to && k.isResting);
+        if (k) legs.push({ x: k.mesh.position.x, z: k.mesh.position.z, pick: k });
+      }
+      room = to;
+    };
+    const light = (standing) => {
+      const on = style.light === "on" || (style.light === "standing" && !standing);
+      // Dark through the silence and the search after it, as dispatch says.
+      player.flashlightOn = on && !((wasHushed || wasSearching) && style.onSilence);
+      if (style.light === "lamp" && player.room === camp && !camp.lit && !camp.dead) {
+        const s = world.switches.find((s) => s.room === camp);
+        if (s) s.interact(), player.markUsed(s), world.habits.used(s);
+      }
+    };
+    const hide = () => {
+      const spots = world.hides.filter((s) => s.room === player.room);
+      // A camper goes back to the same place every time; anyone else takes whichever.
+      const spot = style.camps ? spots.sort((a, b) => b.known - a.known)[0] : spots[Math.floor(Math.random() * spots.length)];
+      if (!spot) return false;
+      cam.position.x = spot.front.x;
+      cam.position.z = spot.front.z;
+      spot.interact();
+      if (!player.hiding) return false;
+      hidUntil = world.clock.time + 40;
+      log.did.hid++;
+      return true;
+    };
     let nextUndo = 0;
     window.goRound = (seconds) => {
       const dt = 0.05;
       for (let t = 0; t < seconds; t += dt) {
         const now = world.clock.time;
         if (world.hold.stage > lastStage) log.stages.push({ t: now, stage: (lastStage = world.hold.stage) });
-        if (now < stayUntil) {
+        // Silences and searches as they start.
+        const hushed = g.rhythm.isHushed;
+        if (hushed && !wasHushed) {
+          log.silences++;
+          log.noticed.push(now);
+          // Not at once, and not always.
+          reactAt = Math.random() < (style.slips ?? 0) ? Infinity : now + between(style.react ?? [0, 0]);
+        }
+        if (now >= reactAt) {
+          reactAt = Infinity;
+          if (style.onSilence === "hide" && !player.hiding && !hide()) {
+            // Nowhere here: quickly to the nearest room that has somewhere, as a frightened player would.
+            const near = rooms.filter((x) => x !== player.room && world.hides.some((h) => h.room === x)).map((x) => ({ x, p: path(player.room, x) })).filter((o) => o.p.length).sort((a, b) => a.p.length - b.p.length)[0];
+            if (near) {
+              legs = near.p;
+              room = near.x;
+              hurrying = true;
+              stayUntil = 0;
+            }
+          }
+          else if (style.onSilence === "dark") stayUntil = now + 12;
+          else if (style.onSilence === "away") {
+            // As dispatch says: dark, and out of sight, which in the open means out of the room it'll come to first.
+            const out = links.filter((l) => l.rooms.includes(player.room));
+            const link = out[Math.floor(Math.random() * out.length)];
+            if (link) {
+              const next = link.rooms[0] === player.room ? link.rooms[1] : link.rooms[0];
+              legs = path(player.room, next);
+              room = next;
+              hurrying = true;
+              stayUntil = 0;
+            }
+          }
+        }
+        wasHushed = hushed;
+        const searching = Boolean(g.search);
+        if (searching && !wasSearching) {
+          log.searches.push(now);
+          // Brought on by what they did: slipping it with one due, the silence and all, a search follows within about 20 s.
+          if (now - causedAt < 25) log.caused++;
+        }
+        if (!searching && wasSearching && hidUntil > now) hidUntil = now + 3 + Math.random() * 4;
+        wasSearching = searching;
+        // How it found them, as it comes for them.
+        const sr = g.search;
+        if (sr && sr.arrivesAt !== null && !sr.logged) {
+          sr.logged = true;
+          const p = sr.parts;
+          const by = Object.entries(p).sort((a, b) => b[1] - a[1])[0][0];
+          log.finds.push({ t: now, hidden: Boolean(player.hiding?.isIn), by, light: player.flashlightOn, lamp: player.room.lit, heart: +world.heart.intensity.toFixed(2), d: +g.playerDistance.toFixed(1), sense: g.sense, sameRoom: g.room === player.room, breath: +(player.hiding?.breath ?? 0).toFixed(2), holding: Boolean(player.hiding?.isHolding), lookingIn: Boolean(sr.checking?.isThere && sr.checking.spot === player.hiding?.spot), known: player.hiding?.spot.known ?? 0, taken: world.taken.has("heart") });
+        }
+        for (const what of ["voice", "heart", "ways"]) if (taken.got(what) && !log.takings.some((x) => x.what === what)) log.takings.push({ what, at: now, route: route[what] ?? "?" });
+
+        // It going from room to room looking for them isn't a quiet stretch either: its note only comes afterwards.
+        if (searching && now - (log.noticed[log.noticed.length - 1] ?? 0) > 5) log.noticed.push(now);
+        const isDown = world.lost.isOn || player.isOut;
+        // The longest it thought they'd had nothing, and what it was at then: for when that and the notes disagree.
+        const dry = now - g.rhythm.noticedAt(now);
+        if (dry > (log.dry?.s ?? 0)) log.dry = { s: Math.round(dry), phase: g.rhythm.name, hidden: Boolean(player.hiding), quiet: Boolean(g.quiet), rest: g.isAtRest, search: Boolean(g.search), down: isDown };
+        if (isDown) {
+          // Gone under isn't a quiet stretch: it's the worst thing that happens to them.
+          if (now - (log.noticed[log.noticed.length - 1] ?? 0) > 5) log.noticed.push(now);
+          legs = [];
+          room = player.room;
+        } else if (player.hiding) {
+          // Holding their breath with it near, and letting go before it's too much.
+          const h = player.hiding;
+          // Only with it in here and close, so there's breath left when it matters, and out once it has gone.
+          const close = g.room === player.room && g.playerDistance < 3;
+          // Let go with half the air left, so as not to gasp (strain tops out at 0.46, so it never said when).
+          if (h.isIn && !h.isHolding && close) h.holdBreath();
+          else if (h.isHolding && (h.air < 0.5 || !close)) h.letGo();
+          if (now > hidUntil && !searching) {
+            h.leave();
+            room = player.room;
+            stayUntil = now + 4;
+          }
+        } else if ((style.onSilence === "dark" || (style.onSilence === "away" && !legs.length)) && (hushed || searching)) {
+          // Go dark and don't move: still, until it's over.
+          light(true);
+          player.sprinting = false;
+          stayUntil = Math.max(stayUntil, now + 2);
+        } else if (now < stayUntil) {
+          light(true);
+          player.sprinting = false;
           cam.rotation.y += dt * 0.6 * Math.sin(now * 0.7);
         } else {
           if (!legs.length) {
             plan();
-            stayUntil = now + (still ? 20 + Math.random() * 40 : 4 + Math.random() * 14);
+            stayUntil = now + between(style.stay);
           }
           const to = legs[0];
-          const dx = to.x - cam.position.x;
-          const dz = to.z - cam.position.z;
-          const d = Math.hypot(dx, dz);
-          if (d < 1.4 * dt) {
-            legs.shift();
-            if (!legs.length) stayUntil = now + (still ? 20 + Math.random() * 40 : 4 + Math.random() * 14);
-          } else {
-            cam.position.x += (dx / d) * 1.4 * dt;
-            cam.position.z += (dz / d) * 1.4 * dt;
-            cam.position.y = 1.6;
-            cam.rotation.y = Math.atan2(dx, dz) + 0.5 * Math.sin((now * Math.PI * 2) / 3);
+          if (to) {
+            light(false);
+            player.sprinting = Boolean(style.running);
+            const dx = to.x - cam.position.x;
+            const dz = to.z - cam.position.z;
+            const d = Math.hypot(dx, dz);
+            const step = (hurrying ? Math.max(style.speed, 2.2) : style.speed) * dt;
+            if (d < step || (to.pick && d < 0.9)) {
+              legs.shift();
+              if (to.pick && !player.holding && to.pick.isResting) player.take(to.pick), log.did.picked++;
+              if (!legs.length) {
+                stayUntil = now + between(style.stay);
+                if (hurrying && (g.rhythm.isHushed || g.search)) hide();
+                hurrying = false;
+              }
+            } else {
+              cam.position.x += (dx / d) * step;
+              cam.position.z += (dz / d) * step;
+              cam.position.y = 1.6;
+              cam.rotation.y = Math.atan2(dx, dz) + 0.5 * Math.sin((now * Math.PI * 2) / 3);
+            }
+          }
+        }
+        // Dispatch: answering what they're asked, keeping still and calm to be heard (a heart check), and on the log, saying which
+        // calls they never made. A player catches most of the ghost's but not all, and now and then disowns one of their own.
+        const w = world.walkie;
+        if (!isDown && style.radio) {
+          if (w.watching) {
+            if (!checking) log.did.checked++;
+            checking = true;
+            stayUntil = Math.max(stayUntil, now + 1);
+          } else checking = false;
+          if (w.isAsked && !w.isBusy && !answering) {
+            answering = true;
+            // A moment to think, as anyone would.
+            world.clock.after(1.5 + Math.random() * 2, () => {
+              answering = false;
+              if (!w.isAsked || w.isBusy) return;
+              const choices = w.answers();
+              if (!choices.length) return;
+              if (!w.isInHand) w.toggle();
+              w.choices = choices;
+              // Mostly what they noticed, sometimes "nothing".
+              w.choose(Math.random() < 0.8 ? 0 : choices.length - 1);
+              log.did.answered++;
+            });
+          }
+          const tape = w.tape;
+          if (tape && tape.canObject && tape.lines[tape.index] && tape.judged !== tape.index) {
+            tape.judged = tape.index;
+            const line = tape.lines[tape.index];
+            const isGhosts = Boolean(line.call);
+            if (isGhosts && Math.random() < (style.catches ?? 0)) {
+              world.clock.after(0.6 + Math.random(), () => tape.canObject && tape.object());
+              log.did.caught++;
+            } else if (isGhosts) log.did.missed++;
+            else if (Math.random() < 0.04) world.clock.after(0.8, () => tape.canObject && tape.object());
+          }
+        }
+        // Dispatch's voice sending them somewhere: often they go, true or not.
+        if (!isDown && g.lure && g.lure !== lureSeen && !player.hiding) {
+          lureSeen = g.lure;
+          const to = g.lure.room;
+          if (to && Math.random() < (style.obeys ?? 0)) {
+            world.clock.after(between([2, 6]), () => {
+              if (player.hiding || world.lost.isOn) return;
+              legs = path(player.room, to);
+              room = to;
+              stayUntil = 0;
+              log.did.obeyed++;
+            });
+          }
+        }
+        // Calling out loud into the house, as somebody does who thinks there's somebody there.
+        if (!isDown && now >= callAt) {
+          callAt = now + between([style.callsOut * 0.6, style.callsOut * 1.4]);
+          if (!player.hiding && world.walkie.isFree) {
+            world.calling.choose(Math.floor(Math.random() * 3));
+            log.did.calledOut++;
+          }
+        }
+        // Calling dispatch, as they would to ask for something: their log first, when there's something new on it.
+        if (!isDown && now >= radioAt) {
+          radioAt = now + between([style.radio * 0.6, style.radio * 1.4]);
+          if (!w.isBusy && !w.isSignedOff && !w.isOff && !w.tape) {
+            const choices = w.available();
+            if (choices.length) {
+              if (!w.isInHand) w.toggle();
+              w.choices = choices;
+              const logAt = world.log.hasNew && !world.log.isClosed ? choices.findIndex((c) => /log/i.test(c.label)) : -1;
+              if (logAt >= 0) log.did.logs++;
+              w.choose(logAt >= 0 && Math.random() < 0.7 ? logAt : Math.floor(Math.random() * choices.length));
+              log.did.radio++;
+              if (w.isInHand) w.putAway();
+            }
+          }
+        }
+        // Something picked up and thrown, to see.
+        if (style.throws && !isDown && !player.hiding && now >= throwAt) {
+          throwAt = now + 45 + Math.random() * 45;
+          const item = world.items.find((i) => i.room === player.room && i.isResting && Math.hypot(i.mesh.position.x - cam.position.x, i.mesh.position.z - cam.position.z) < 4);
+          if (item && !player.holding) {
+            player.take(item);
+            player.throwHeld();
+            log.did.threw++;
           }
         }
         // Undoing what it did near them, now and then, as a player shutting what came open.
-        if (now >= nextUndo) {
+        if (style.undoes && !isDown && now >= nextUndo) {
           nextUndo = now + 1;
           for (const d of g.answers.doings ?? []) {
             const thing = d.thing.kind === "door" ? d.thing.door : d.thing.kind === "lamp" ? world.switches.find((s) => s.room === d.thing.room) : d.thing.window;
@@ -127,20 +533,65 @@ for (const haunting of hauntings) {
         window.simulate(dt);
       }
     };
-  }, { still, before });
-  for (let done = 0; done < minutes * 60; done += 30) {
-    await page.evaluate(() => window.goRound(30));
-    await page.waitForTimeout(50);
+  }, { style, before });
+  // Nothing drawn while it runs (`--draw` to keep it): a pacing visit is script, and six windows drawing the house fought over the
+  // graphics card for nothing. Simulated in two-minute pieces, which is all the page is asked for.
+  if (!args.includes("--draw")) await page.evaluate(() => (window.scene.getEngine().stopRenderLoop(), (window.world.isUndrawn = true)));
+  for (let done = 0; done < length; done += 120) {
+    await page.evaluate((s) => window.goRound(s), Math.min(120, length - done));
   }
-  const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level }));
-  const own = log.acts.filter((a) => a.name !== "thread");
+  const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level, found: window.world.taken.found, ended: window.world.clock.time, sense: window.ghost.sense, complete: window.world.hold.isComplete }));
   const rel = (t) => t - log.entered;
+  const noticed = log.noticed.map(rel).filter((t) => t >= 0).sort((a, b) => a - b);
+  let longestQuiet = 0;
+  for (let i = 0, last = 60; i <= noticed.length; i++) {
+    // To when it stopped, from going in: the clock was running before they were through the door.
+    const t = i < noticed.length ? noticed[i] : rel(log.ended);
+    if (t < 60) continue;
+    longestQuiet = Math.max(longestQuiet, t - last);
+    last = t;
+  }
+  const result = {
+    bot,
+    haunting,
+    caseNumber,
+    length,
+    firstNoticed: noticed[0] ?? null,
+    longestQuiet,
+    firstSearch: log.searches.length ? rel(log.searches[0]) : null,
+    searches: log.searches.length,
+    caused: log.caused,
+    silences: log.silences,
+    falseSilences: log.silences - log.searches.length,
+    stages: Object.fromEntries(log.stages.map((s) => [s.stage, rel(s.t)])),
+    found: log.found,
+    lost: log.lost,
+    takings: log.takings.map((t) => ({ ...t, at: rel(t.at) })),
+    sightings: log.sightings,
+    did: log.did,
+    finds: log.finds,
+    errors: game.errors,
+    nudges: log.nudges,
+    sense: log.sense,
+    hold: log.hold,
+    complete: log.complete,
+    dry: log.dry,
+  };
+  if (!quiet) report(log, rel, bot, haunting, length);
+  if (game.errors.length) console.log(`  console: ${game.errors.slice(0, 3).join("\n")}`);
+  await game.close();
+  return result;
+}
+
+function report(log, rel, bot, haunting, length) {
+  const minutes = Math.ceil(length / 60);
+  const own = log.acts.filter((a) => a.name !== "thread");
   const first = own[0] ? rel(own[0].t).toFixed(0) : "none";
   const perMinute = Array.from({ length: minutes }, (_, m) => own.filter((a) => rel(a.t) >= m * 60 && rel(a.t) < (m + 1) * 60).length);
   const gaps = own.slice(1).map((a, i) => a.t - own[i].t);
   const bins = { "<6s": gaps.filter((g) => g < 6).length, "6-15": gaps.filter((g) => g >= 6 && g < 15).length, "15-30": gaps.filter((g) => g >= 15 && g < 30).length, "30+": gaps.filter((g) => g >= 30).length };
   const count = (list, key) => list.reduce((o, a) => ((o[a[key] ?? "none"] = (o[a[key] ?? "none"] ?? 0) + 1), o), {});
-  console.log(`\n${haunting}: ${minutes} min${still ? ", standing about" : ""}${before ? ", as before" : ""}`);
+  console.log(`\n${haunting}, ${bot}: ${minutes} min${before ? ", as before" : ""}`);
   console.log(`  first act ${first}s in (${own[0]?.name ?? "-"}), stages at ${log.stages.map((s) => `${s.stage}:${rel(s.t).toFixed(0)}s`).join(" ") || "none"}`);
   const notesPerMinute = Array.from({ length: minutes }, (_, m) => log.notes.filter((t) => rel(t) >= m * 60 && rel(t) < (m + 1) * 60).length);
   const noteGaps = log.notes.slice(1).map((t, i) => t - log.notes[i]);
@@ -153,6 +604,4 @@ for (const haunting of hauntings) {
   console.log(`  answers ${own.filter((a) => a.name === "answer").length} (undone by bot ${log.undone}), both ${own.filter((a) => a.name === "both").length}, thread steps ${log.acts.length - own.length}`);
   console.log(`  thread trace   ${(log.trace ?? []).join(" | ")}`);
   console.log(`  last acts      ${own.slice(-12).map((a) => a.name).join(", ")}`);
-  if (game.errors.length) console.log(`  console: ${game.errors.slice(0, 3).join("\n")}`);
-  await game.close();
 }

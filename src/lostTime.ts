@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
+import type { Taking } from "./taken";
 import { together } from "./together";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -42,6 +43,8 @@ export class LostTime {
   private times = 0;
   /** In the host's game while the ghost is after a guest: they go under in theirs (`pursuit.ts`). */
   elsewhere: (() => void) | null = null;
+  /** What it took of them this time (`taken.ts`), to show once they're on their feet. */
+  showing: Taking | null = null;
   /**
    * In a guest's game it's only what happens to them: the clock, the ghost, the lamps and dispatch are the host's, and a sound at
    * a place is only heard when the host's game sends it, so theirs are played as if it had.
@@ -70,6 +73,7 @@ export class LostTime {
     if (!this.state) return;
     if (this.state !== "going") this.standUp();
     this.state = null;
+    this.showing = null;
     this.element.style.opacity = "0";
   }
 
@@ -82,6 +86,8 @@ export class LostTime {
       if (player.hiding) return player.hiding.leave();
       if (!this.world.isIndoors(player.position) || walkie.isSignedOff) {
         this.state = null;
+        // Not gone under, so nothing of this time to show at the next.
+        this.showing = null;
         return;
       }
       return this.goUnder();
@@ -199,6 +205,9 @@ export class LostTime {
     const { minutes } = this;
     if (this.isGuest) return;
     this.ghost.rhythm.omen.cameRound();
+    // What it took, plain, now that they're up to notice it.
+    if (this.showing) this.world.taken.show(this.showing);
+    this.showing = null;
     // It has all of them it needs. It only waits for the radio.
     const goes = () => {
       if (walkie.isSignedOff || reading.isDone || this.isOn || claim.state !== null) return;

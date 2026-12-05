@@ -22,6 +22,7 @@ import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
+import type { Taking } from "./taken";
 
 export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | Signature;
 
@@ -46,6 +47,8 @@ export interface Action {
   wantedBy?: Happening;
   /** How much it's drawn to this at each stage of its hold on the player. 0 means it won't yet. 1 if left out. */
   byStage?: Record<Stage, number>;
+  /** What it has to have of them first (`taken.ts`): their voice to speak as dispatch, their ways to be one of them. */
+  needs?: Taking;
   /** The ghost itself is seen, whole or as a shadow. The player's "ghost visibility" setting scales these. */
   visible?: boolean;
   /** How much readier it is for this than for anything else, all else being equal. 1 if left out. */
@@ -1079,6 +1082,7 @@ export const ACTIONS: Action[] = [
   {
     name: "walkie",
     byStage: NOTICING,
+    needs: "voice",
     cost: 0.35,
     cooldown: 150,
     score: (g) => {
@@ -1138,6 +1142,7 @@ export const ACTIONS: Action[] = [
     // In dispatch's voice, which the player can hear. Nothing is noted unless they do as they're told.
     name: "lure",
     byStage: NOTICING,
+    needs: "voice",
     cost: 0.2,
     cooldown: 120,
     score: (g) => {
@@ -1160,6 +1165,7 @@ export const ACTIONS: Action[] = [
     // Playing together, in the other officer's voice: come to where it is. Only that officer can say it wasn't them (`channel.ts`).
     name: "as other",
     byStage: NOTICING,
+    needs: "voice",
     cost: 0.25,
     cooldown: 200,
     score: (g) => g.world.asOther?.score() ?? 0,
@@ -1215,6 +1221,7 @@ export const ACTIONS: Action[] = [
     // Into a place they've kept hiding, while they're elsewhere. It's there if they go to hide again.
     name: "wait",
     byStage: NOTICING,
+    needs: "ways",
     visible: true,
     opportune: true,
     cost: 0.1,
@@ -1230,6 +1237,7 @@ export const ACTIONS: Action[] = [
     // Dispatch would take it for them, so it goes home in their place.
     name: "sign off",
     byStage: { 0: 0, 1: 0, 2: 1, 3: 1.4 },
+    needs: "voice",
     cost: 0.35,
     cooldown: 240,
     score: (g) => {
@@ -1785,6 +1793,7 @@ export const ACTIONS: Action[] = [
     // the way they faced. Or in the doorway they come back through.
     name: "usurp",
     byStage: NOTICING,
+    needs: "ways",
     visible: true,
     opportune: true,
     fleeting: true,
@@ -2269,6 +2278,7 @@ export const ACTIONS: Action[] = [
     // It has stood where they stand.
     name: "stand",
     byStage: NOTICING,
+    needs: "ways",
     cost: 0.25,
     cooldown: 100,
     score: (g) => (stands < MAX_STANDS && standable(g) ? 1.4 : 0),
@@ -2291,6 +2301,7 @@ export const ACTIONS: Action[] = [
     // Bare feet inside their muddy bootprints, the same stride, for a room or two. Never noted: theirs to find, or not.
     name: "tread",
     byStage: NOTICING,
+    needs: "ways",
     cost: 0.2,
     cooldown: 120,
     score: (g) => (treadable(g) ? 1.2 : 0),
@@ -2796,6 +2807,7 @@ export const ACTIONS: Action[] = [
     name: "uniform",
     likelier: STANDS,
     byStage: later(NOTICING),
+    needs: "ways",
     visible: true,
     opportune: true,
     cost: 0.5,

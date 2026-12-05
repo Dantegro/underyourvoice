@@ -124,6 +124,7 @@ export class Claim {
   answeredForThem() {
     const { hiding } = this.world.player;
     this.answered = Math.min(MOST_ANSWERED, this.answered + (hiding && hiding.age > HIDDEN_ANSWERED ? 1.5 : 1));
+    this.world.taken.answered();
   }
 
   /**

@@ -111,6 +111,7 @@ export class Calling {
     if (!this.said.includes(words)) this.said.push(words);
     const talking = walkie.sayAloud(words);
     this.world.makeNoise(player.position, SPOKEN);
+    this.world.taken.heardVoice(this.ghost, player.position, "calledOut");
     this.isWaiting = true;
     this.ready = clock.time + talking + AGAIN;
     clock.after(talking + ANSWERS_IN[0] + Math.random() * (ANSWERS_IN[1] - ANSWERS_IN[0]), () => {

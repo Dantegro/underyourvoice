@@ -113,7 +113,7 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -675,6 +675,14 @@ export class GameAudio {
   /** Slower and heavier than the player's, and softer: some of them hardly there at all. */
   ghostStep(at: Vector3) {
     this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: 0.45 + 0.55 * Math.random() ** 0.6, pitch: 0.94 });
+  }
+
+  /**
+   * The ghost in their boots (`taken.ts`): the player's own tread, at their pace, where it is. Not `officerStep`, which is a real
+   * officer's and isn't sent to guests: this is the host's ghost, and everyone hears it.
+   */
+  searcherStep(at: Vector3) {
+    this.play(`boot ${this.floorAt(at)}`, this.at(at), { strength: 0.7 + 0.15 * Math.random(), pitch: 0.99 });
   }
 
   /** A child's, hurrying. */
@@ -1688,10 +1696,18 @@ export class GameAudio {
 
   /** Only what's outside, for as long as it's kept up, and not all the way. */
   hold(quiet: boolean) {
+    this.thin(quiet ? 0.06 : 1, quiet ? 1.2 : 3);
+  }
+
+  /**
+   * Only what's outside, down to `level` of itself, over about `seconds` (a time constant): the house going quiet on them a step at
+   * a time, so that the silence before it looks is something that comes, not something switched (2026-12-05).
+   */
+  thin(level: number, seconds = 1.6) {
     const t = this.ctx.currentTime;
     for (const { gain } of [this.outside, this.storm]) {
       gain.cancelScheduledValues(t);
-      gain.setTargetAtTime(quiet ? 0.06 : 1, t, quiet ? 1.2 : 3);
+      gain.setTargetAtTime(level, t, seconds);
     }
   }
 

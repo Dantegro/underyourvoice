@@ -38,7 +38,8 @@ const NEARS: Record<Phase, number> = { lull: 0.6, build: 1.6, peak: 1 };
  * the same after a minute of the house's own noises lands. Two rolls averaged, so mostly near the middle, and never a set time.
  * Noise, slammed doors, calling out and going into its rooms bring it on sooner (`provoke`), never sooner than the least.
  */
-const OPENING = [35, 80];
+// Was 35 to 80: measured by playstyle, one visit in five had nothing written down by a minute and a half (2026-12-05).
+const OPENING = [28, 65];
 const OPENING_LEAST = 25;
 /** Seconds taken off the opening for each whole of provoking. */
 const PROVOKE_OPENING = 12;
@@ -49,6 +50,19 @@ const PROVOKE_OPENING = 12;
 const LULL_PACE = [1.45, 1.15, 0.9, 0.75];
 const PROVOKED_SHORTENS = 0.6;
 const PROVOKED_FADES = 60;
+/**
+ * Seconds with nothing to notice, once it's begun, before a lull is cut short (2026-12-05): measured, one who kept to a room went
+ * two minutes and more with nothing at all, which isn't dread, it's waiting. Only a lull: what builds is meant to be heard.
+ */
+const DROUGHT = 55;
+const DROUGHT_NEARS = 2.5;
+/**
+ * Seconds with nothing to notice before it does something they'd hear, near them, out of turn, and how long before it would again,
+ * and what. Cutting the lull short and drawing it nearer wasn't enough for one who keeps to a room and hides: still two minutes.
+ */
+const DROUGHT_NUDGE = 80;
+const NUDGE_AGAIN = 25;
+const NUDGES: ActionName[] = ["footsteps", "knock", "door", "creep", "whisper"];
 /** How readily one thing it does runs on into the next, by stage: more of it at once, and closer together, as it goes on. */
 const TEMPO = [0.7, 1, 1.15, 1.3];
 
@@ -77,8 +91,11 @@ const JUST_SHOWN = 0.35;
 export const SHOWN_EVER = "shown";
 
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
-const SEARCH_DUE = [[0, 0], [70, 150], [60, 160], [50, 120]];
+// The first after it notices them sooner than the rest (2026-12-05): measured, a five-minute visit never saw one.
+const SEARCH_DUE = [[0, 0], [20, 45], [60, 160], [50, 120]];
 const HUSH = [7, 14];
+/** Seconds from going in before it may look for them at all. */
+const FIRST_SEARCH_AFTER = 150;
 /** How often the silence is short, and how short. */
 const SHORT_HUSH = 0.12;
 const SHORT = [3, 4.5];
@@ -90,6 +107,13 @@ const GIVES_UP = 6;
 const READY = 0.45;
 /** Seconds before it tries again, having gone quiet and never looked. */
 const TRIES_AGAIN = [25, 45];
+/**
+ * A search doesn't come out of nowhere on a timer (2026-12-05). When one is due within this many seconds and they slip it (go
+ * dark, hide, shut a door on it), it comes of that, now: what they did is why it lost them. Given what it wanted in the silence
+ * before it, it lets it go, and it's put off by this much again.
+ */
+const LOST_WITHIN = 45;
+const AVERTED_FOR = 2;
 /** Seconds between asking whether it can search. */
 const ASKS_EVERY = 0.25;
 /**
@@ -134,6 +158,13 @@ export class Rhythm {
   /** 0..1, how much they've pushed it lately. */
   provoked = 0;
   private lastTime = 0;
+  /** When it may next do something out of turn for there having been nothing to notice. */
+  private nudgeAt = 0;
+  /** Seconds with nothing to notice since they last had something, counting only time they could have noticed anything. */
+  private dryFor = 0;
+  private lastNoticed = NaN;
+  /** When the last silence began. */
+  private lastHush = -Infinity;
   private readonly times = new Map<ActionName, number>();
   private readonly everShown = new Set(recall<ActionName[]>(SHOWN_EVER, []));
 
@@ -185,9 +216,27 @@ export class Rhythm {
       this.until = this.openingEnds;
     }
     if (now < this.openingEnds) return;
+    // Too long with nothing to notice: the lull ends now, and longer still, it does something they'd hear.
+    const { world } = this;
+    const isAway = !world.isIndoors(player.position) || player.isOut || world.lost.isOn || world.claim.isOpen || world.reading.isOn;
+    const noticed = this.noticedAt(now);
+    if (noticed !== this.lastNoticed) {
+      this.lastNoticed = noticed;
+      this.dryFor = Math.max(0, now - noticed);
+    } else if (!isAway) this.dryFor += dt;
+    const dry = !this.hush && !this.ghost.search && !isAway ? this.dryFor : 0;
+    if (this.phase === "lull" && this.until !== null && this.until > now && dry > DROUGHT) this.until = now;
+    if (dry > DROUGHT_NUDGE && now >= this.nudgeAt) {
+      this.nudgeAt = now + NUDGE_AGAIN;
+      for (const name of [...NUDGES].sort(() => Math.random() - 0.5)) if (this.ghost.tryTo(name)) break;
+    }
     if (hold.stage > this.stage) {
+      // Noticing them for the first time, and never seen yet this visit: what's coming comes now, not after another lull. A visit of
+      // five minutes saw nothing of it at all, measured, two times in three.
+      if (this.stage === 0 && this.lastShown === null && this.phase === "lull" && this.until !== null) this.until = Math.min(this.until, now + 4);
       this.stage = hold.stage;
-      this.searchAt = Math.min(this.searchAt, now + between(SEARCH_DUE[this.stage]));
+      // Never in the first minutes in, however fast the first stage came: measured, a player quick about the house had it at two.
+      this.searchAt = Math.min(this.searchAt, Math.max(now + between(SEARCH_DUE[this.stage]), player.enteredAt + FIRST_SEARCH_AFTER));
       this.ghost.answers.turned();
     }
     this.updateSearch(now);
@@ -271,14 +320,16 @@ export class Rhythm {
       // Mostly long enough to do something in, and now and then hardly any warning at all.
       const until = now + (Math.random() < SHORT_HUSH ? between(SHORT) : between(HUSH));
       this.hush = { until, end: until + GIVES_UP, from: world.player.room };
+      this.lastHush = now;
       this.omen.begin(until - now, false);
       return;
     }
     if (now < this.hush.until) return;
     if (this.hush.idle) {
-      // It listened, and let it be.
+      // It listened, and let it be: what it was listening for shows, somewhere off, if it was anything.
       this.hush = null;
       this.omen.end();
+      this.omen.listened();
       return;
     }
     if (now > this.hush.end) {
@@ -301,14 +352,24 @@ export class Rhythm {
     if (ghost.search || ghost.isShowing || ghost.lure || ghost.hand || world.walkie.isBusy || world.notebook.isWriting) return;
     const until = now + between(FALSE_LASTS);
     this.hush = { until, end: until, from: world.player.room, idle: true };
+    this.lastHush = now;
     this.omen.begin(until - now, true);
+  }
+
+  /** When they last had something to notice: a note written, a silence, or the opening ending. */
+  private noticedAt(now: number) {
+    const { entries } = this.world.notebook;
+    const last = entries.length ? entries[entries.length - 1].time : -Infinity;
+    return Math.max(last, this.openingEnds ?? now, this.lastHush);
   }
 
   /** How much likelier it is to go near them just now. */
   get nears() {
     // Before it has noticed them it keeps its distance, building or not: the first of it is off somewhere.
     if (this.hush || (this.world.hold.stage === 0 && this.phase === "build")) return 1;
-    return NEARS[this.phase];
+    // Long with nothing they could have noticed, what it does comes where they'd hear it: one keeping to a room went two minutes
+    // and more with all of it off at the far end of the house.
+    return NEARS[this.phase] * (this.dryFor > DROUGHT ? DROUGHT_NEARS : 1);
   }
 
   /** Where they were when it went quiet: it comes there first, so that slipping away in the silence is worth it. */
@@ -319,6 +380,26 @@ export class Rhythm {
   /** There's to be nothing at all. */
   get isHushed() {
     return this.hush !== null;
+  }
+
+  /** They've slipped it: gone dark, hidden, shut a door on it. A search due soon comes of it now. */
+  lostThem() {
+    const now = this.world.clock.time;
+    if (this.hush || this.ghost.search || this.searchAt === Infinity || this.searchAt <= now || this.searchAt - now > LOST_WITHIN) return;
+    this.searchAt = now;
+  }
+
+  /**
+   * It had what it wanted of them, in the silence before it looked (`aims.ts`): it listened, and lets it be. What was coming
+   * still comes, later. Not once it's looking.
+   */
+  averted() {
+    const { hush } = this;
+    if (!hush || hush.idle || this.ghost.search) return;
+    const now = this.world.clock.time;
+    hush.idle = true;
+    hush.until = Math.min(hush.until, now + 1.5);
+    this.searchAt = now + AVERTED_FOR * between(TRIES_AGAIN);
   }
 
   /** It's to come looking for them, and soon, however often it has. */

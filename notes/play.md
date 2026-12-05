@@ -32,7 +32,10 @@ Everything that was heard was the ghost, so there was nothing to doubt. Now ther
 - **The hand** (`leading.ts`): where it has answered as somebody alive, the ghost may come as them, and take hold of the player's coat in the same words. It never asks for a heart, makes no step, its hand keeps perfectly still, it can keep up with anyone running or spinning round, and it makes the radio crackle. Spun round on, it's still holding and there's nobody there, which is noted. At the front door dispatch counts hearts, with the radio on: "I've got your heart. Where's theirs?" Found out, its fingers get longer. It lets go if it's told to stay. Walked out of the door, it comes too.
 - **Settling** (`settling.ts`): boards, pipes, rats and the frame ticking in a wall as it cools, now and then, so that not every sound is the ghost's. In wind, a shut window rattles in its frame, each in its own voice (2026-11-26).
 
-Left out on purpose: money and replacing gear (a light lost for good would be annoying), any fight that can be won, and people who are easily seen. No gun so far. One would have to cost more than it's worth.
+Left out on purpose: money and replacing gear (a light lost for good would be annoying), any fight that can be won, and people who are easily seen. 
+
+- **No gun** (decided 2026-12-05). Even one that only makes things worse (a hand given up to draw it, a shot that might hit the child or another officer) was turned down: the fatal mistake under doubt is already the verdict, the hand and the log, made slowly and by trust; it would be the only tool that acts instead of finding out; players would fire it at everything, and the quiet goes; and a shot child would be heavier than all the rest of the game. The one version with something to it is officers shooting each other when it passes for one of them: look again only if playing together becomes the main way to play.
+- **Planned in its place**, so an unarmed officer isn't odd: a holster on the uniform (`uniform.ts`) that's never drawn, and one line from dispatch at the door making it a welfare check, nothing they'd draw for.
 
 ### Things to try
 
@@ -46,6 +49,10 @@ Added on 2026-11-25: there was plenty to take in and little to try. Which of the
   - A new sound is only recorded if it's in `TAPED` in `audio.ts`, and its place has to come first.
 - **Calling out** (`calling.ts`, `parrot`): V. Three things an officer would say: is anybody there, come out, stay where you are. It was a list of questions with one knock for yes and two for no, which was every other ghost game's spirit box, and asked for the answers outright. Nothing is asked of the ghost now. It may knock, come nearer, lose patience, or answer as somebody alive would, and it calls the same words back in the player's voice from another room. After that a child has heard them too, and says so.
 - **The camera and the thread** were the player's, and went: they're every ghost hunter's, and led away from the voice. What the ghost did with the camera stayed: the last 12's camera, which nobody can use, goes off by itself (`snap`, `flashCamera.ts`): where they can see in, somebody's standing by it for as long as the flash lasts. The flash is that room's own lamp, bluer and brighter for a moment, so it spills through its doorways and casts shadows; it lit the whole house evenly before (2026-11-27).
+
+- **A stethoscope** (planned, agreed 2026-12-05; build with "More to use and handle" in README.md): the one more tool, and the last. It's for somebody else's heart, not the player's own, which the hands, the sound and dispatch already tell: pressed to a door, a wardrobe, a sheet or the coats, it says now whether what answered from in there has one. Until it, only dispatch and the recorder hear hearts, one of which the ghost passes for and the other of which is late.
+  - Found in the house, not carried in: only in some cases (of the case number), and only once the ghost has fooled them as dispatch, since before that it makes dispatch less needed, and that need is what the ghost works on. Never unlocked by an ending.
+  - What it costs: the one hand; the room muffled while listening, so nothing is heard coming; frightened, only their own heart is heard, so it wants them near, still and calm, as the child does; and once the ghost puts a heart under its voice it can put one behind a door, a little too even. So it's no more proof than the rest.
 
 Nothing found out in any of these ways establishes anything. It's for the reading.
 

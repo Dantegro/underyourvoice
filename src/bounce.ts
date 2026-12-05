@@ -1,4 +1,6 @@
-import { Color3, Effect, Matrix, Ray, SpotLight, Vector3, VertexBuffer, type AbstractMesh, type UniformBuffer } from "./babylon";
+import { Color3, Effect, Matrix, Ray, SpotLight, Vector3, VertexBuffer, type AbstractMesh, type StandardMaterial } from "./babylon";
+import { averageOf } from "./drawn";
+import { addLightFields } from "./lightFields";
 
 /**
  * Light the flashlight sends back off what it's on. The spot where the beam lands becomes a dim, matt source of the colour of
@@ -20,21 +22,23 @@ const SOFT = 1.5;
  */
 const AGAIN = 0.14;
 const AGAIN_REACH = 3;
-const FIELDS =["vBounceAt", "vBounceColor", "vBounceLow", "vBounceHigh"];
+const FIELDS = ["vBounceAt", "vBounceColor", "vBounceLow", "vBounceHigh"];
 
+const isLaid = addLightFields(SpotLight, "SPOTLIGHT", FIELDS, (light, ubo, index) => {
+  const bounce = bounces.get(light);
+  if (!bounce) return;
+  const { at, facing, low, high, isIndoors, power } = bounce;
+  const color = bounce.color.scale(power);
+  ubo.updateFloat4("vBounceAt", at.x, at.y, at.z, facing.x, index);
+  ubo.updateFloat4("vBounceColor", color.r, color.g, color.b, color.r + color.g + color.b > 0.0005 ? (isIndoors ? 1 : 0.5) : 0, index);
+  ubo.updateFloat4("vBounceLow", low.x, low.y, low.z, facing.y, index);
+  ubo.updateFloat4("vBounceHigh", high.x, high.y, high.z, facing.z, index);
+});
 {
   const { IncludesShadersStore: includes } = Effect;
-  const END = "vec4 shadowsInfo;vec2 depthValues;} light{X};";
-  const FALLOFF = "uniform vec4 vLightDirection{X};uniform vec4 vLightFalloff{X};";
-  const blocks = ["lightUboDeclaration", "lightVxUboDeclaration"];
-  const loose = ["lightFragmentDeclaration", "lightVxFragmentDeclaration"];
   const fragment = includes.lightFragment;
   const end = fragment.trimEnd().lastIndexOf("#endif");
-  if (blocks.every((n) => includes[n]?.includes(END)) && loose.every((n) => includes[n]?.includes(FALLOFF)) && end > 0 && fragment.includes("diffuseBase+=")) {
-    // In the same place in the vertex and the fragment shader: a block declared two ways doesn't link.
-    for (const n of blocks)
-      includes[n] = includes[n].replace(END, `vec4 shadowsInfo;vec2 depthValues;\n#ifdef SPOTLIGHT{X}\n${FIELDS.map((f) => `vec4 ${f};`).join("")}\n#endif\n} light{X};`);
-    for (const n of loose) includes[n] = includes[n].replace(FALLOFF, FALLOFF + FIELDS.map((f) => `uniform vec4 ${f}{X};`).join(""));
+  if (isLaid && end > 0 && fragment.includes("diffuseBase+=")) {
     const f = (n: number) => n.toFixed(4);
     includes.lightFragment =
       fragment.slice(0, end) +
@@ -48,36 +52,6 @@ const FIELDS =["vBounceAt", "vBounceColor", "vBounceLow", "vBounceHigh"];
       `if(bounced.a>0.75)diffuseBase+=bounced.rgb*${f(AGAIN)}*edge*(0.5+0.5*max(0.,dot(normalW,l)))/(1.+far2/${f(AGAIN_REACH ** 2)});}}\n` +
       "#endif\n" +
       fragment.slice(end);
-
-    type Laid = { _uniformBuffer: UniformBuffer; _buildUniformLayout(): void; transferToEffect(effect: unknown, index: string): unknown };
-    const spot = SpotLight.prototype as unknown as Laid;
-    const lay = spot._buildUniformLayout;
-    // Added last, as they're declared, just before Babylon makes the block.
-    spot._buildUniformLayout = function (this: Laid) {
-      const ubo = this._uniformBuffer;
-      const create = ubo.create;
-      ubo.create = () => {
-        for (const field of FIELDS) ubo.addUniform(field, 4);
-        ubo.create = create;
-        create.call(ubo);
-      };
-      lay.call(this);
-    };
-    const transfer = spot.transferToEffect;
-    spot.transferToEffect = function (this: Laid, effect: unknown, index: string) {
-      transfer.call(this, effect, index);
-      const bounce = bounces.get(this as unknown as SpotLight);
-      if (bounce) {
-        const { at, facing, low, high, isIndoors, power } = bounce;
-        const color = bounce.color.scale(power);
-        const ubo = this._uniformBuffer;
-        ubo.updateFloat4("vBounceAt", at.x, at.y, at.z, facing.x, index);
-        ubo.updateFloat4("vBounceColor", color.r, color.g, color.b, color.r + color.g + color.b > 0.0005 ? (isIndoors ? 1 : 0.5) : 0, index);
-        ubo.updateFloat4("vBounceLow", low.x, low.y, low.z, facing.y, index);
-        ubo.updateFloat4("vBounceHigh", high.x, high.y, high.z, facing.z, index);
-      }
-      return this;
-    };
   } else console.warn("Babylon's shader has changed, so the flashlight's light doesn't come back off what it's on");
 }
 
@@ -258,4 +232,24 @@ export function prepareLandings(meshes: AbstractMesh[]) {
     if (!positions || !indices || indices.length / 3 <= MANY || mesh.hasThinInstances || cellsOf.has(mesh) || mesh.getVertexBuffer(VertexBuffer.PositionKind)?.isUpdatable()) continue;
     cellsOf.set(mesh, new Cells(positions, indices));
   }
+}
+
+/** What's assumed of a surface whose colour can't be known. */
+export const PLAIN_SURFACE: [number, number, number] = [0.6, 0.58, 0.55];
+
+/** The colour of a surface where it was met: its material's, its own (`Kit` gives each shape one), and its picture's on the whole. */
+export function surfaceColor({ mesh, face }: Landing): [number, number, number] {
+  const material = mesh.material as StandardMaterial;
+  const c = material.diffuseColor ?? Color3.White();
+  const out: [number, number, number] = [c.r, c.g, c.b];
+  const texture = material.diffuseTexture ? averageOf(material.diffuseTexture) : undefined;
+  if (texture) for (let i = 0; i < 3; i++) out[i] *= texture[i];
+  else if (material.diffuseTexture) for (let i = 0; i < 3; i++) out[i] *= PLAIN_SURFACE[i];
+  const colors = mesh.getVerticesData(VertexBuffer.ColorKind);
+  const indices = mesh.getIndices();
+  if (colors && indices && indices.length > face * 3 + 2) {
+    const v = indices[face * 3];
+    for (let i = 0; i < 3; i++) out[i] *= colors[v * 4 + i];
+  }
+  return out;
 }

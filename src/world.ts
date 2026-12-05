@@ -15,6 +15,7 @@ import type { Habits } from "./habits";
 import type { Heart } from "./heart";
 import type { HideSpot } from "./hide";
 import type { Hold } from "./hold";
+import type { Taken } from "./taken";
 import { BARRIER, DECOR, type House, type Room, type RoomName } from "./house";
 import type { Keepsakes } from "./keepsakes";
 import type { Leading } from "./leading";
@@ -88,6 +89,8 @@ export class World {
   player!: Player;
   heart!: Heart;
   hold!: Hold;
+  /** What it has of them: their voice, their heart, their ways (`taken.ts`). */
+  taken!: Taken;
   habits!: Habits;
   claim!: Claim;
   doors: Door[] = [];
@@ -131,6 +134,8 @@ export class World {
   visibility = 1;
   /** Testing only: it never gets to them, whether by finding them or lying in wait. */
   noAttacks = false;
+  /** For testing: nothing is being drawn (`scripts/pacing.mjs`), so what's only for the eye needn't be worked out. */
+  isUndrawn = false;
   /** Playing together, the ghost calling one officer in the other's voice (`channel.ts`), for `ghostActions.ts`. */
   asOther: { score(): number; run(): boolean } | null = null;
   /** Until when this player can tell dispatch a call in their voice wasn't them, playing together. */

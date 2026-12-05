@@ -664,11 +664,13 @@ export class Ghost {
   }
 
   /** How drawn it is to an action at this stage of the hold. From the yard it's somebody in a house they haven't been in yet. */
-  private drawn({ name, byStage, fromOutside }: Action) {
-    const { hold, player } = this.world;
+  private drawn({ name, byStage, fromOutside, needs }: Action) {
+    const { hold, player, taken } = this.world;
     // Sent for, it comes whatever the stage.
     if (name === "search" && this.rhythm?.isDemanded) return 1;
     if (fromOutside && !this.world.isIndoors(player.position)) return 1;
+    // What it hasn't got of them yet, it can't use, whatever the stage.
+    if (needs && !taken.has(needs)) return 0;
     return byStage?.[hold.stage] ?? 1;
   }
 
@@ -1798,7 +1800,7 @@ export class Ghost {
   /** It could be talking to dispatch as them. */
   get canAnswerForThem() {
     const { hold, player } = this.world;
-    return hold.stage > 0 && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && !this.hand && this.playerDistance > 2;
+    return hold.stage > 0 && this.world.taken.has("voice") && this.world.isIndoors(player.position) && !this.isShowing && !this.goingOut && !this.settled && !this.lure && !this.hand && this.playerDistance > 2;
   }
 
   /** The camera beside it goes off. Where that was. */
@@ -2503,6 +2505,7 @@ export class Ghost {
     const before = testimony.heartKnown;
     testimony.heartKnown = Math.min(1, before + (near * heart.intensity * dt) / HEART_LEARNED_IN);
     this.world.hold.add("heart", testimony.heartKnown - before);
+    this.world.taken.heartLearned(testimony.heartKnown - before);
   }
 
   private hear(at: Vector3, loudness: number, by?: Player) {
@@ -2561,7 +2564,9 @@ export class Ghost {
       // Now and then one isn't heard, as if it had stopped, though it hasn't. Never while it's looking for them: those are how it's known.
       this.isStepping = this.audible && (!!this.search || Math.random() > MISSED_STEP);
       if (this.isStepping) {
-        this.world.audio.ghostStep(this.position);
+        // Looking for them as them, it's their boots.
+        if (this.search?.isAsThem) this.world.audio.searcherStep(this.position);
+        else this.world.audio.ghostStep(this.position);
         if (this.world.canHear(this.position, STEP_HEARD, false)) this.perceive(this.position);
       }
       if (this.audible && --this.stepsLeft <= 0) this.audible = false;

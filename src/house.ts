@@ -52,7 +52,8 @@ export const lampAttenuation = (far: number) => LAMP_NORM * fading(far);
  * doesn't change with where anybody is. It used to be the scene's one ambient light, turned up by the room the player was
  * in: two steps from a lit hall into the dark doorway beside it and the hall's light went out of everything (2026-11-28).
  * `LAMP_FILL` is how much of the lamp's light, falling off gently over `FILL_REACH` and to nothing at its range, more from
- * the lamp's side of things. Not shadowed: it comes from everywhere. It flickers, warms and goes out with the lamp.
+ * the lamp's side of things. Not shadowed: it comes from everywhere. It flickers, warms and goes out with the lamp. Only where
+ * `lampBounce.ts` isn't: its light worked out round the room is put in its place.
  */
 const LAMP_FILL = 0.42;
 const FILL_REACH = 4.5;
@@ -64,7 +65,7 @@ const FILL_REACH = 4.5;
     const f = (n: number) => n.toFixed(4);
     includes.lightFragment =
       fragment.slice(0, end) +
-      "#if defined(POINTLIGHT{X}) && !defined(PBR) && !defined(SHADOWONLY)\n" +
+      "#if defined(POINTLIGHT{X}) && !defined(PBR) && !defined(SHADOWONLY) && !defined(LAMPBOUNCE)\n" +
       `{vec3 toLamp=light{X}.vLightData.xyz-vPositionW;float far2=dot(toLamp,toLamp);float edge=max(0.,1.0-far2/${f(LAMP_REACH ** 2)});` +
       `diffuseBase+=light{X}.vLightDiffuse.rgb*${f(LAMP_FILL)}*edge*edge*(0.6+0.4*dot(normalW,normalize(toLamp)))/(1.0+far2/${f(FILL_REACH ** 2)});}\n` +
       "#endif\n" +

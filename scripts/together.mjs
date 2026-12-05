@@ -401,6 +401,14 @@ try {
   // Hidden, a guest is still the one it's after, and it goes by their breath (2026-12-01: hiding was a way out of being chosen).
   const coats = await host.page.evaluate(() => window.world.hides.findIndex((s) => s.kind === "coats"));
   await guest.page.waitForFunction(() => !window.world.player.isOut && !window.world.lost.isOn, null, { timeout: 30000 });
+  // Close to it, and back for the host too: it gives up waiting for someone over 10 m off (`WAITS_WITHIN`), or who's gone,
+  // and if it looks before their hiding has reached the host's game, it has.
+  const front = await host.page.evaluate((i) => window.world.hides[i].front.asArray(), coats);
+  await place(guest.page, front[0], front[2], 0);
+  await host.page.waitForFunction(([x, z]) => {
+    const pose = window.mirror.poseOf(1);
+    return pose && !pose.gone && window.pursuit.standIns.get(1) && Math.hypot(window.pursuit.standIns.get(1).player.position.x - x, window.pursuit.standIns.get(1).player.position.z - z) < 3;
+  }, [front[0], front[2]], { timeout: 30000 });
   // Where it's waiting, they're found going in, and put out of it in their game. It has to be after them: woken, it may have
   // turned to the host, waited for them at the coats instead, and found them later, which lost the host 14 minutes.
   await host.page.evaluate((i) => {
@@ -564,8 +572,8 @@ try {
     await guest.page.waitForTimeout(700);
     if ((asHost = await asOther(1))) break;
   }
-  await guest.page.waitForTimeout(400);
-  const seenByGuest = await guest.page.evaluate(() => !!window.mirror.decoy.pose && window.mirror.decoy.meshes[0].isEnabled());
+  // As soon as it's come through the relay, which may take a while.
+  const seenByGuest = await guest.page.waitForFunction(() => !!window.mirror.decoy.pose && window.mirror.decoy.meshes[0].isEnabled(), null, { timeout: 3000 }).then(() => true, () => false);
   const hiddenFromHost = await host.page.evaluate(() => ({ hidden: window.mirror.decoy.meshes[0].layerMask === 0 && window.mirror.decoy.quiet, sighting: window.ghost.sighting, for: window.pursuit.sightingFor, seat: window.pursuit.seat }));
   check(asHost && asHost.sign === "12" && seenByGuest && hiddenFromHost.hidden, `and as the host, for the guest alone, in their game (${JSON.stringify({ asHost, seenByGuest, hiddenFromHost })})`);
   await host.page.evaluate(() => window.ghost.leaveOff());
@@ -604,9 +612,13 @@ try {
       const { world, ghost, pursuit } = window;
       const { camera } = world.player;
       const middle = (r) => [(r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2];
+      // Not only the middle of each room: it takes a dark room and two open doorways in a line, which a layout may have only
+      // from a corner.
+      const across = (r, [u, v]) => [r.minX + (r.maxX - r.minX) * u, r.minZ + (r.maxZ - r.minZ) * v];
       for (const mine of world.rooms.filter((r) => r.name !== name)) {
+        for (const [x, z] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].map((uv) => across(mine, uv)))
         for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-          camera.position.set(middle(mine)[0], 1.7, middle(mine)[1]);
+          camera.position.set(x, 1.7, z);
           camera.rotation.set(0.05, yaw, 0);
           camera.computeWorldMatrix(true);
           camera.getViewMatrix(true);

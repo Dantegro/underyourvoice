@@ -2,7 +2,7 @@ import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import type { Sense } from "./search";
 import { recall, remember } from "./storage";
-import { shuffled } from "./vary";
+import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
 /**
@@ -12,9 +12,17 @@ import type { World } from "./world";
  */
 const TAUGHT = "searchTaught";
 type Taught = { level: number; passed?: boolean };
-const FIRST = "Twelve. Go dark. Don't move.";
-const ONCE_MORE = "Go dark, Twelve. Don't move.";
-const AGAIN = "When it goes quiet like that, Twelve. Go dark, and don't move.";
+/**
+ * The same for every one of them. Told by why it's still here (tried 2026-12-05) it named the haunting in the first silence, when
+ * working that out is the visit, and every one of them still finds them by light, steps and heart: "go dark" is right for all.
+ */
+// "Don't move" until 2026-12-05: it comes first to where they were when it went quiet, so doing just that in the open was found in
+// every search measured. Out of sight is what works: hidden, or gone from that room.
+const FIRST = "Twelve. Go dark. Get out of sight.";
+const ONCE_MORE = "Go dark, Twelve. Out of sight.";
+const AGAIN = "When it goes quiet like that, Twelve. Go dark, and get out of sight.";
+/** How far the outside has thinned at the start of the silence, by two fifths of it, and by three quarters: it comes, it isn't switched. */
+const THINS = [0.45, 0.2, 0.06];
 /** Seconds into the silence that dispatch says it. */
 const SAYS_AFTER = 1.4;
 /** Seconds after they come around that it's said again, and how often it tries while the radio's busy. */
@@ -87,9 +95,11 @@ export class Omen {
     }
     const id = ++this.run;
     this.undim = [];
-    // Outside goes, and the house's own sounds with it.
+    // Outside goes, a step at a time, and the house's own sounds with it.
     const { audio, clock, walkie } = this.world;
-    audio.hold(true);
+    audio.thin(THINS[0], 1.2);
+    clock.after(seconds * 0.4, () => id === this.run && audio.thin(THINS[1], 1.4));
+    clock.after(seconds * 0.75, () => id === this.run && audio.thin(THINS[2], 1));
     this.isHolding = true;
     audio.hush(seconds, 1.5);
     for (const sign of signs) this.show(sign, seconds, plain, id);
@@ -119,6 +129,38 @@ export class Omen {
     this.isHolding = false;
     // The reading holds it quiet too, and lets it go itself.
     if (!this.ghost.search && !this.world.reading.isOn) this.world.audio.hold(false);
+  }
+
+  /**
+   * A silence that came to nothing was for something (2026-12-05): it was listening, and what it was listening for shows, off
+   * somewhere, if they're near enough to have it. One looking for somebody who lived here asks under its breath; one that thinks
+   * it's alive puts a lamp on in the room it's in, and off again; one after its thing goes through a drawer. A spiteful one gives
+   * nothing: it was listening for them.
+   */
+  listened() {
+    const { ghost, world } = this;
+    const { audio, clock } = world;
+    const { room, head } = ghost;
+    if (!world.canHear(head, 0.8, false)) return;
+    const way = ghost.haunting.name;
+    if (way === "grieving") {
+      clock.after(0.6, () => audio.whisper(ghost.head, vary("listened", ["Was that you", "Is somebody there", "I thought I heard you"])));
+    } else if (way === "unaware" && room !== world.player.room && !room.dead && !room.lit) {
+      let isOn = false;
+      clock.after(0.4, () => {
+        if (room.lit || room.dead) return;
+        room.setLit(true);
+        isOn = true;
+        audio.click(room.light.position);
+      });
+      clock.after(2.6 + Math.random(), () => {
+        if (!isOn || !room.lit || room.dead) return;
+        room.setLit(false);
+        audio.click(room.light.position);
+      });
+    } else if (way === "unfinished") {
+      clock.after(0.5, () => audio.drawer(ghost.position.add(new Vector3(0, 0.8, 0))));
+    }
   }
 
   /** A search has taken over the quiet, and lets it go itself. */

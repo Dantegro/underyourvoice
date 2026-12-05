@@ -160,6 +160,7 @@ export class Purpose {
     const newCamp = camp !== null && camp !== (this.camps.get(g.world.player) ?? null);
     this.camps.set(g.world.player, camp);
     // Not over wanting to hurt them, which it has come to on its own.
+    if (newCamp && camp) g.world.taken.learned("camped");
     if (newCamp && this.name !== "hurt") this.take("dislodge");
     else if (now >= this.until || !this.name) this.choose();
     // Only a change to hurting them: re-rolling to another aim would throw away how much it has come to insist.
@@ -171,6 +172,8 @@ export class Purpose {
     } else if (defied < 0) {
       // Done as it wanted, after it had to insist: that's what it was after.
       if (this.wasDefied && this.insistence > WORKED_AT) g.agitation = Math.max(0, g.agitation - SETTLES);
+      // Giving way to it in the silence before it looks for them is enough: it lets them be.
+      if (this.wasDefied) g.rhythm.averted();
       this.wasDefied = false;
       this.insistence = Math.max(0, this.insistence - EASES * dt);
       // Off their spot, there's nothing more to it.
