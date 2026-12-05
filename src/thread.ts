@@ -29,14 +29,25 @@ const BY_HAUNTING: Record<string, Record<ThreadKind, number>> = {
   unfinished: { business: 0.4, leading: 1.5, testing: 1, coming: 1.3, keeping: 0.5 },
   spiteful: { business: 0.3, leading: 0.5, testing: 1.5, coming: 1.4, keeping: 0.6 },
 };
-/** A build with no thread at all, as it all used to be. */
+/** A build with no thread at all, as it all used to be: before it has noticed them, and seldom after (2026-12-05). */
 const NONE = 0.6;
+const NONE_NOTICED = 0.1;
+/**
+ * Once it has noticed them, going about its business is less of what it does: measured, directed threads (coming, leading,
+ * testing, keeping) were 0 to 20% of what it did, and the rest a shuffle.
+ */
+const BUSINESS_NOTICED = 0.6;
+/** Seconds after one thread is done before the next begins, while something's building. */
+const NEXT_THREAD = [6, 14];
+/** Seconds a thread that's going somewhere is let run on into a lull, to come to what it was coming to. */
+const RUNS_ON = 40;
 /** How often one is dropped partway, and when. */
 const DROPPED = 0.2;
 const DROPPED_AFTER = [8, 30];
 /** What it does more of along a thread, and how much less of everything else: about two thirds of what it does is the thread's. */
-const ON_THREAD = 1.8;
-const OFF_THREAD = 0.55;
+// 1.8 and 0.55 until 2026-12-05, when what it did off a thread was still most of it.
+const ON_THREAD = 3;
+const OFF_THREAD = 0.3;
 const POOLS: Record<ThreadKind, ActionName[]> = {
   business: ["rummage", "water", "play", "rock", "ring", "lights", "footsteps", "radio", "curtain", "routine", "cross", "afar", "sway", "creep", "phone"],
   coming: ["door", "knock", "scratch", "creep", "cast", "peek", "follow", "near", "echo"],
@@ -44,6 +55,11 @@ const POOLS: Record<ThreadKind, ActionName[]> = {
   testing: ["scratch", "knock", "whisper", "echo", "creep", "shadow", "corner", "peek", "unsettle"],
   keeping: ["door", "lights", "footsteps", "knock", "creep", "gape", "shadow", "cast"],
 };
+/**
+ * What of a thread's own breaks a silence: heard through a wall. Its shadow or a door eased a crack are only for somebody
+ * looking, and measured, a silence broken by them went on to 80 to 146 s for one who kept to a room.
+ */
+const HEARD: ActionName[] = ["footsteps", "knock", "door", "scratch", "whisper", "ring", "echo"];
 /** How much likelier it is to go to its own rooms going about its business, and to where it keeps them out of. */
 const ITS_ROOMS = 3;
 /** Seconds it stops in each room on its way to them, and waits outside before what comes. */
@@ -101,6 +117,8 @@ export class Threads {
   private step: (() => Omen | null) | null = null;
   /** When they last made a noise it could hear. */
   private heardAt = -Infinity;
+  /** When the next thread begins, one having come to its end while something's still building. */
+  private nextAt = Infinity;
   /** What it did along threads lately, for the overlay and for checking. */
   readonly trace: string[] = [];
 
@@ -113,8 +131,8 @@ export class Threads {
     return this.thread && !this.thread.done ? this.thread.kind : null;
   }
 
-  /** A build has begun: it may be going somewhere. */
-  begin() {
+  /** A build has begun, or what it was doing has come to an end: it may be going somewhere. `going`: only somewhere, after them. */
+  begin(going = false) {
     const { hold } = this.world;
     const g = this.ghost;
     const aim = g.purpose.name;
@@ -124,23 +142,47 @@ export class Threads {
       hold.stage === 0
         ? [["business", 1], [null, NONE]]
         : [
-            ["business", likes.business],
+            ["business", going ? 0 : likes.business * BUSINESS_NOTICED],
             ["coming", likes.coming],
             ["leading", this.world.player.room === this.world.past.place ? 0 : likes.leading],
             ["testing", likes.testing],
             ["keeping", aim === "alone" || aim === "out" ? likes.keeping : 0],
-            [null, NONE],
+            [null, going ? 0 : NONE_NOTICED],
           ];
     const kind = pick(options);
     const now = this.world.clock.time;
+    // Nothing to follow: it may find something later in the same build.
+    this.nextAt = kind ? Infinity : now + 2 * between(NEXT_THREAD);
     this.thread = kind
       ? { kind, dropAt: Math.random() < DROPPED ? now + between(DROPPED_AFTER) : Infinity, target: null, step: 0, at: now, sound: null, from: null, soundAt: 0, wasFacing: false, retargets: 0, calledAgain: false, going: null, done: false }
       : null;
     if (this.thread) this.note(`${kind} begins`);
   }
 
+  /** A lull: what was building is over, but what was coming somewhere is let get there first. */
   end() {
+    this.nextAt = Infinity;
+    const t = this.thread;
+    if (t && !t.done && this.isLeading) {
+      t.dropAt = Math.min(t.dropAt, this.world.clock.time + RUNS_ON);
+      return;
+    }
     this.thread = null;
+  }
+
+  /**
+   * Long with nothing to notice (`DROUGHT_NUDGE` in `rhythm.ts`): what's next along the thread comes now, or one begins, so that
+   * the silence is broken by something going somewhere rather than a sound on its own. True if that's what it did.
+   */
+  hurry() {
+    if (this.world.hold.stage === 0) return false;
+    if (!this.isDirected) this.begin(true);
+    const t = this.thread;
+    if (!t || t.done || !this.isDirected) return false;
+    // Its next step comes sooner, and something of the thread's own now: a step that's only walking, or waiting on them, would
+    // leave the silence as it was.
+    if (!t.going) t.at = Math.min(t.at, this.world.clock.time);
+    return this.tryAny(POOLS[t.kind].filter((name) => HEARD.includes(name)));
   }
 
   /** They made a noise it could hear. */
@@ -163,6 +205,12 @@ export class Threads {
     if (kind === "keeping" && g.purpose.name === "alone") return itsRooms(g).includes(room) ? ITS_ROOMS : 1;
     if (kind === "keeping" && g.purpose.name === "out") return room === this.world.player.room ? 2 : 1;
     return 1;
+  }
+
+  /** On a thread with somewhere or someone to it, keeping included: not to be swapped for another partway. */
+  get isDirected() {
+    const kind = this.kind;
+    return kind !== null && kind !== "business";
   }
 
   /** It's walking a thread of its own just now, and isn't to wander off. */
@@ -195,10 +243,12 @@ export class Threads {
   }
 
   update() {
-    const t = this.thread;
     const g = this.ghost;
-    if (!t || t.done || !this.isLeading || !g.isFree || g.answers.isBusy) return;
     const now = this.world.clock.time;
+    // One done, and still building: the next comes of it.
+    if ((!this.thread || this.thread.done) && now >= this.nextAt && !g.rhythm.isLull && !g.rhythm.isHushed && !g.search) this.begin();
+    const t = this.thread;
+    if (!t || t.done || !this.isLeading || !g.isFree || g.answers.isBusy) return;
     if (now >= t.dropAt) return this.finish();
     // On its way, it gets there first.
     if (t.going) {
@@ -214,6 +264,7 @@ export class Threads {
   private finish(why = "") {
     if (this.thread && !this.thread.done) this.note(`${this.thread.kind} done${why ? ` (${why})` : ""}`);
     if (this.thread) this.thread.done = true;
+    this.nextAt = this.world.clock.time + between(NEXT_THREAD);
   }
 
   private note(what: string) {
@@ -279,7 +330,8 @@ export class Threads {
     const door = doors.find((d) => d.rooms.includes(theirs) && d.rooms.includes(g.room) && Math.hypot(d.center.x - link.point.x, d.center.z - link.point.z) < 1.2);
     const watching = player.isFacing(link.point, 0.7);
     const way = pick<"nothing" | "handle" | "look" | "behind" | "in">([
-      ["nothing", 0.35],
+      // Less often nothing than it was (0.35): three comings in four ended outside their door with nothing.
+      ["nothing", 0.2],
       ["handle", door && !door.isOpen ? 1.3 : 0],
       ["look", (!door || door.isOpen) && watching ? 1.1 : 0],
       ["behind", !watching ? 1 : 0],
@@ -366,14 +418,16 @@ export class Threads {
   private arrived() {
     const g = this.ghost;
     const own: Record<string, ActionName[]> = { grieving: ["sob", "whisper"], unaware: ["rummage", "play", "water"], unfinished: ["tend", "knock"], spiteful: ["taunt", "whisper"] };
-    const way = pick<"nothing" | "seen" | "own">([
-      ["nothing", 0.35],
+    // Followed all the way, it always comes to something (2026-12-05): "nothing" here was a third of the time, and the one lead a
+    // player took to its end paid them nothing.
+    const way = pick<"seen" | "own">([
       ["seen", 0.9],
       ["own", 0.9],
     ]);
     this.note(`leading arrived: ${way}`);
-    if (way === "seen") this.tryAny(["afar", "routine", "cross", "peek", "present"]) || this.tryAny(own[g.haunting.name] ?? ["knock"]);
-    else if (way === "own") this.tryAny(own[g.haunting.name] ?? ["knock"]);
+    const did = way === "seen" ? this.tryAny(["afar", "routine", "cross", "peek", "present"]) || this.tryAny(own[g.haunting.name] ?? ["knock"]) : this.tryAny(own[g.haunting.name] ?? ["knock"]);
+    // Nothing else it could do just then: its own knock, from there.
+    if (!did && !g.tryTo("knock")) this.act(() => this.knockHere());
   }
 
   /** Something small, and then whether they answered it. */
@@ -412,8 +466,8 @@ export class Threads {
         t.step = 2;
         return;
       }
-      // Answered twice, it's heard enough: as often as not nothing more, or it's behind them after all.
-      if (Math.random() < 0.5) this.atTheirBack(t);
+      // Answered twice, it's heard enough: mostly it's behind them after all, and now and then nothing more.
+      if (Math.random() < 0.75) this.atTheirBack(t);
       return this.finish();
     }
     if (now < t.at) return;

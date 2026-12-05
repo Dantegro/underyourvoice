@@ -3,8 +3,10 @@
 //   npm run together                  checks that the guest's house follows the host's, and the host hears the guest
 //   npm run together -- --port 5174   another server
 //   npm run together -- --keep        leaves both windows open at the end, to look round in
+//   npm run together -- --only night,radio   joining, then only these parts (SECTIONS), each about a minute or two
+//   npm run together -- --failed      only the parts that failed last time (out/together/failed.json), after a fix
 // It fails on console errors in either window and on each check below. Screenshots of both views go in out/together/.
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const args = process.argv.slice(2);
@@ -17,6 +19,17 @@ const caseNumber = arg("case", "12345");
 const base = `http://localhost:${port}/`;
 const out = "out/together";
 mkdirSync(out, { recursive: true });
+// The parts after joining, in order. Each sets up what it needs, so any of them can run alone.
+const SECTIONS = ["sync", "night", "pursuit", "radio", "uniform", "drop"];
+const lastFailed = existsSync(`${out}/failed.json`) ? JSON.parse(readFileSync(`${out}/failed.json`, "utf8")) : SECTIONS;
+const wanted = args.includes("--failed") ? lastFailed : (arg("only", null)?.split(",") ?? SECTIONS);
+for (const w of wanted) if (w !== "join" && !SECTIONS.includes(w)) {
+  console.error(`No part called ${w}: ${SECTIONS.join(", ")}`);
+  process.exit(1);
+}
+const runs = (name) => wanted.includes(name);
+let section = "join";
+const failedIn = new Set();
 
 const browser = await chromium.launch({
   headless: false,
@@ -26,7 +39,11 @@ const browser = await chromium.launch({
 const problems = [];
 const check = (ok, what) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
-  if (!ok) problems.push(what);
+  if (!ok) problems.push(what), failedIn.add(section);
+};
+const begin = (name) => {
+  section = name;
+  console.log(`--- ${name}`);
 };
 
 async function officer(name) {
@@ -133,6 +150,21 @@ try {
   await host.page.screenshot({ path: `${out}/host-sees-guest.png` });
   await guest.page.screenshot({ path: `${out}/guest-sees-host.png` });
 
+  const rooms = await host.page.evaluate(() => window.world.rooms.map((r) => ({ x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 })));
+  const seconds = Number(arg("seconds", "90"));
+  // The ghost about and busy, for the parts that need it.
+  let awake = false;
+  const wake = async () => {
+    if (awake) return;
+    awake = true;
+    await host.page.evaluate(() => {
+      window.world.hold.keepAt(2);
+      window.world.visibility = 6;
+    });
+  };
+
+  if (runs("sync")) {
+  begin("sync");
   // A door and a lamp in the host's house, then in the guest's.
   const door = await host.page.evaluate(() => {
     const index = window.world.doors.findIndex((d) => !d.isOpen);
@@ -298,20 +330,19 @@ try {
   await host.page.waitForTimeout(1500);
   await guest.page.screenshot({ path: `${out}/guest-in-host-light.png` });
 
+  }
+
+  if (runs("night")) {
+  begin("night");
   // A stretch of night with the ghost about and both walking the house: nothing may go wrong in either game.
-  const seconds = Number(arg("seconds", "90"));
   host.wire.largest = guest.wire.largest = 0;
   const wireFrom = { host: { ...host.wire }, guest: { ...guest.wire }, at: Date.now() };
-  await host.page.evaluate(() => {
-    window.world.hold.keepAt(2);
-    window.world.visibility = 6;
-  });
+  await wake();
   await guest.page.evaluate(() => {
     window.heard = { sounds: 0, figure: 0 };
     window.together.on("a", () => window.heard.sounds++);
     window.together.on("s", (m) => (window.heard.figure += m.fc.length));
   });
-  const rooms = await host.page.evaluate(() => window.world.rooms.map((r) => ({ x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 })));
   for (let t = 0; t < seconds; t += 6) {
     const [a, b] = [rooms[(t / 6) % rooms.length], rooms[(t / 6 + 3) % rooms.length]];
     await place(host.page, a.x, a.z, (t * 0.7) % 6.28);
@@ -328,6 +359,11 @@ try {
   console.log(`in ${seconds} s the guest heard ${heard.sounds} of the host's sounds and the figure was told ${heard.figure} things`);
   check(heard.sounds > 0, "the guest hears the house as the night goes on");
 
+  }
+
+  if (runs("pursuit")) {
+  begin("pursuit");
+  await wake();
   // The ghost after the guest alone: what it puts on is drawn for them and not for the host, and what it does to them reaches them.
   await guest.page.evaluate(() => {
     window.forGuest = { shown: 0, me: 0, notes: 0 };
@@ -439,6 +475,10 @@ try {
   await guest.page.keyboard.press("KeyR");
   await guest.page.keyboard.press("KeyT");
 
+  }
+
+  if (runs("radio")) {
+  begin("radio");
   // The host's radio as the guest hears it: not their lines, and not their key to answer (2026-12-01). Put up again and again
   // while it's looked for, since the host's own radio, still going, wrote over it once.
   await host.page.waitForFunction(() => window.walkie.isFree, null, { timeout: 20000 }).catch(() => {});
@@ -515,6 +555,10 @@ try {
   const heardFake = await heardOn(guest.page);
   check(faked.faked && faked.lure && deniable && /say that wasn't me/.test(denyMenu) && heardFake.includes("You:") && !called.lure && !called.faked, `the ghost calls the host in the guest's voice; the guest hears it as theirs and says it wasn't, and it's called off (${JSON.stringify({ faked, deniable, heardFake, called })})`);
 
+  }
+
+  if (runs("uniform")) {
+  begin("uniform");
   // The ghost as the other officer in a doorway in the dark (`uniform.ts`), for one of them only, with the real one elsewhere.
   // Somewhere it can be put on: every room, way of looking and place for the ghost, with the lamps and the host's light off.
   const asOther = (seat) => host.page.evaluate(async (seat) => {
@@ -678,11 +722,42 @@ try {
   check(againstLight && litShown, `the ghost stands as the guest against a lit doorway, for the host (${JSON.stringify({ lit, againstLight, litShown })}, ${out}/host-sees-uniform-against-light.png)`);
   await host.page.evaluate(() => window.ghost.leaveOff());
 
+  }
+
+  if (runs("drop")) {
+  begin("drop");
+  // The host's line drops by itself (wifi, the relay's machine): the visit waits for it, and their game takes it back.
+  const lineText = (page) => page.evaluate(() => document.getElementById("room").textContent);
+  await host.page.evaluate(() => window.together.socket.close());
+  await guest.page.waitForFunction(() => /off the air/.test(document.getElementById("room").textContent), null, { timeout: 5000 }).catch(() => {});
+  const guestWaited = await lineText(guest.page);
+  await guest.page.waitForFunction(() => /Back on the air/.test(document.getElementById("room").textContent), null, { timeout: 15000 }).catch(() => {});
+  const afterDrop = await host.page.evaluate(() => ({ role: window.together.role, guests: window.together.guests.size }));
+  const dropDoor = await host.page.evaluate(() => {
+    const i = window.world.doors.findIndex((d) => !d.isOpen && d.unlocked !== false);
+    window.world.doors[i].interact();
+    return i;
+  });
+  await host.page.waitForTimeout(2500);
+  const followed = await guest.page.evaluate((i) => window.world.doors[i].isOpen, dropDoor);
+  check(/off the air/.test(guestWaited) && /Back on the air/.test(await lineText(guest.page)) && afterDrop.role === "host" && afterDrop.guests === 1 && followed, `the host's line drops and comes back, and the visit goes on (${JSON.stringify({ guestWaited, afterDrop, followed })})`);
+  // So does a guest's.
+  await guest.page.evaluate(() => window.together.socket.close());
+  await guest.page.waitForFunction(() => /Back on the air/.test(document.getElementById("room").textContent) && window.together.socket?.readyState === 1, null, { timeout: 15000 }).catch(() => {});
+  await host.page.evaluate((i) => window.world.doors[i].interact(), dropDoor);
+  await host.page.waitForTimeout(2500);
+  const guestBack = await guest.page.evaluate((i) => ({ role: window.together.role, door: window.world.doors[i].isOpen }), dropDoor);
+  check(guestBack.role === "guest" && guestBack.door === false, `a guest's line drops and comes back, and their house still follows the host's (${JSON.stringify(guestBack)})`);
+
+  }
+
+  section = "errors";
   // What the host sends over and over: anything in every frame is likely something that should be each game's own.
   console.log("sent most:", await host.page.evaluate(() => [...window.mirror.sentCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n} ${c}`).join(", ")));
   for (const { name, errors } of [host, guest]) check(errors.length === 0, `no errors in the ${name}'s window${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
 } catch (error) {
   problems.push(String(error));
+  failedIn.add(section);
   console.error(error);
   for (const { name, page, errors } of [host, guest]) {
     console.error(name, await status(page).catch(() => "?"), await page.evaluate(() => ({ role: window.together?.role, guests: [...(window.together?.guests ?? [])] })).catch(() => "?"));
@@ -690,6 +765,10 @@ try {
   }
 }
 
-console.log(problems.length ? `\n${problems.length} failed` : "\nall passed");
+// For `--failed`: what to run again after a fix. Errors in a window can't be put down to a part, so they mean all of them.
+const again = failedIn.has("errors") || failedIn.has("join") ? SECTIONS : SECTIONS.filter((s) => failedIn.has(s));
+// Only what was run is forgotten as passed; a part not run keeps whatever it had.
+writeFileSync(`${out}/failed.json`, JSON.stringify([...new Set([...lastFailed.filter((s) => !wanted.includes(s)), ...again])]));
+console.log(problems.length ? `\n${problems.length} failed, in ${[...failedIn].join(", ")}: npm run together -- --failed runs those again` : "\nall passed");
 if (!args.includes("--keep")) await browser.close();
 process.exit(problems.length ? 1 : 0);

@@ -72,7 +72,7 @@ const EARLY = 0.5;
 
 /** Done unseen, for somebody to come across. */
 // The toilet too: it comes out of the quiet, so it belongs to a lull.
-const UNSEEN = new Set<ActionName>(["tread", "flush", "alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
+const UNSEEN = new Set<ActionName>(["fixate", "tread", "flush", "alter", "turn", "print", "undo", "deaden", "tend", "stand", "veil", "bare", "scrawl", "ransack", "contrary", "pocket", "crack", "creep"]);
 /** It comes of something they've done, or it's had its own reasons to wait. */
 // The rest of a knock it owes them comes when it comes.
 const ANY_TIME = new Set<ActionName>(["bits", "call", "sign off", "thread", "answer", "alone", "wait", "shut in", "latch", "mimic", "echo", "behind", "pass", "reply", "roll", "unsettle", "usurp", "near", "follow"]);
@@ -228,7 +228,8 @@ export class Rhythm {
     if (this.phase === "lull" && this.until !== null && this.until > now && dry > DROUGHT) this.until = now;
     if (dry > DROUGHT_NUDGE && now >= this.nudgeAt) {
       this.nudgeAt = now + NUDGE_AGAIN;
-      for (const name of [...NUDGES].sort(() => Math.random() - 0.5)) if (this.ghost.tryTo(name)) break;
+      // Along a thread if it can (2026-12-05): a sound on its own was one more thing going nowhere.
+      if (!this.ghost.threads.hurry()) for (const name of [...NUDGES].sort(() => Math.random() - 0.5)) if (this.ghost.tryTo(name)) break;
     }
     if (hold.stage > this.stage) {
       // Noticing them for the first time, and never seen yet this visit: what's coming comes now, not after another lull. A visit of
@@ -238,6 +239,8 @@ export class Rhythm {
       // Never in the first minutes in, however fast the first stage came: measured, a player quick about the house had it at two.
       this.searchAt = Math.min(this.searchAt, Math.max(now + between(SEARCH_DUE[this.stage]), player.enteredAt + FIRST_SEARCH_AFTER));
       this.ghost.answers.turned();
+      // Noticing them, or more of them, mid-build: what's building now goes somewhere.
+      if (this.phase !== "lull" && !this.ghost.threads.isDirected) this.ghost.threads.begin(true);
     }
     this.updateSearch(now);
     // The quiet after a search starts once it's over, so it's held meanwhile.

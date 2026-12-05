@@ -140,7 +140,7 @@ const BOUNCE = 0.075;
  * only less as it fades toward its range.
  */
 const BOUNCE_STRENGTH = 1.5;
-const BOUNCE_FOLLOWS = 10;
+const BOUNCE_FOLLOWS = 6;
 /** How far before the box the beam lands on, and past it, what it lands on is looked for. */
 const LANDING_BEFORE = 0.35;
 const LANDING_PAST = 0.6;
@@ -156,6 +156,12 @@ const BOUNCE_EVERY = 0.06;
 /** Where across the beam that's looked for, and how much each counts: the middle, and four around it. */
 const BOUNCE_RAYS: [number, number, number][] = [[0, 0, 0.4], [0.3, 0, 0.15], [-0.3, 0, 0.15], [0, 0.22, 0.15], [0, -0.3, 0.15]];
 const BOUNCE_AXES = new Vector3();
+/** One of those that met something. */
+interface Look {
+  ray: Ray;
+  distance: number;
+  part: number;
+}
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
@@ -847,7 +853,7 @@ export class Player {
 
   /**
    * Across the beam, not only down its middle: one ray at the end of a hall found nothing near, and all the light the walls
-   * beside them were sending back went with it. Then what's really there, where it lands, for its colour and the way it faces.
+   * beside them were sending back went with it. Then what's really there, where each lands, for its colour and the way it faces.
    */
   private findBounce() {
     const aim = this.bounceAim;
@@ -858,8 +864,7 @@ export class Player {
     }
     let sum = 0;
     let landed = 0;
-    // Where most of the beam's light is landing: the middle, unless one side of it is on something much nearer.
-    let most: { ray: Ray; distance: number; part: number } | null = null;
+    const looks: Look[] = [];
     for (const [x, y, weight] of BOUNCE_RAYS) {
       const ray = new Ray(this.camera.globalPosition.clone(), new Vector3(), BOUNCE_REACH);
       this.camera.getDirectionToRef(BOUNCE_AXES.set(x, y, 1), ray.direction);
@@ -870,29 +875,39 @@ export class Player {
       const part = (weight * Math.max(0, 1 - hit.distance / BOUNCE_REACH)) / (1 + (hit.distance / BEAM_SOFT) ** 2);
       sum += part;
       landed += weight;
-      if (!most || part > most.part) most = { ray, distance: hit.distance, part };
+      looks.push({ ray, distance: hit.distance, part });
     }
     const power = this.flashlight.intensity / FLASHLIGHT_INTENSITY;
-    if (most) this.findLanding(most.ray, most.distance, BOUNCE_STRENGTH * landed);
+    if (looks.length > 0) this.findLanding(looks, BOUNCE_STRENGTH * landed);
     else aim.color.set(0, 0, 0);
     return power * BOUNCE * Math.min(1, sum * 1.25);
   }
 
-  /** What the beam's light comes back off: the surface that's shown, not the plain box that stands for it. */
-  private findLanding(ray: Ray, distance: number, strength: number) {
+  /**
+   * What the beam's light comes back off: the surfaces that are shown, not the plain boxes that stand for them. It comes from
+   * the middle of where the beam's light lands in the room it's most in, each part counting as much as the light on it. Until
+   * 2026-12-05 it came from wherever the most of it landed alone, so a side of the beam brushing a nearer door frame or picture
+   * threw the whole of it across the hall and back.
+   */
+  private findLanding(looks: Look[], strength: number) {
     const aim = this.bounceAim;
     const shown = (m: AbstractMesh) =>
       m.isVisible && m.isEnabled() && m.visibility > 0 && !!m.material && !m.material.needAlphaBlending() && !m.isDescendantOf(this.camera);
-    // Near the box: what's shown can stand a little out from it, or well inside it.
-    const hit = landingOn(ray, Math.max(0, distance - LANDING_BEFORE), distance + LANDING_PAST, this.world.scene.meshes, shown);
-    const at = hit?.point ?? ray.origin.add(ray.direction.scale(distance));
-    const facing = hit?.facing ?? ray.direction.negate();
-    // Fading to nothing at the beam's range.
-    const fade = Math.max(0, 1 - distance / FLASHLIGHT_REACH) ** 2;
-    // Only into the room it landed in, which a lamp's light keeps to as well. Outdoors, anywhere in front of it but the house.
-    const into = at.add(facing.scale(0.1));
-    const isIndoors = this.world.isIndoors(into);
-    const room = isIndoors ? this.world.roomAt(into) : null;
+    const landings = looks.map(({ ray, distance, part }) => {
+      // Near the box: what's shown can stand a little out from it, or well inside it.
+      const hit = landingOn(ray, Math.max(0, distance - LANDING_BEFORE), distance + LANDING_PAST, this.world.scene.meshes, shown);
+      const at = hit?.point ?? ray.origin.add(ray.direction.scale(distance));
+      const facing = hit?.facing ?? ray.direction.negate();
+      // Only into the room it landed in, which a lamp's light keeps to as well. Outdoors, anywhere in front of it but the house.
+      const into = at.add(facing.scale(0.1));
+      const room = this.world.isIndoors(into) ? this.world.roomAt(into) : null;
+      // Fading to nothing at the beam's range.
+      const fade = Math.max(0, 1 - distance / FLASHLIGHT_REACH) ** 2;
+      return { at, facing, room, part, color: hit ? surfaceColor(hit) : PLAIN_SURFACE, fade };
+    });
+    const main = landings.reduce((a, b) => (b.part > a.part ? b : a));
+    const { room } = main;
+    const isIndoors = room !== null;
     const isOut = this.bounced.color.r + this.bounced.color.g + this.bounced.color.b < 0.01;
     if (room !== this.bounceRoom) {
       this.nextRoomFor = room === this.nextRoom ? this.nextRoomFor + 1 : 1;
@@ -911,15 +926,30 @@ export class Player {
         this.bounced.high.set(room.maxX + 0.15, HEIGHT + 0.5, room.maxZ + 0.15);
       }
     } else this.nextRoomFor = 0;
+    const at = new Vector3();
+    const facing = new Vector3();
+    const color = [0, 0, 0];
+    let whole = 0;
+    for (const l of landings) {
+      if (l.room !== room) continue;
+      whole += l.part;
+      at.addInPlace(l.at.scale(l.part));
+      facing.addInPlace(l.facing.scale(l.part));
+      for (let i = 0; i < 3; i++) color[i] += l.color[i] * l.fade * l.part;
+    }
+    at.scaleInPlace(1 / whole);
+    for (let i = 0; i < 3; i++) color[i] /= whole;
+    // Into a corner it faces out of it; straight at itself, as it was.
+    if (facing.length() < 0.05 * whole) facing.copyFrom(main.facing);
+    facing.normalize();
     // Turned to face the other way, it would never come round: put out first, then on again facing the new way.
     if (!isOut && Vector3.Dot(this.bounced.facing, facing) < 0) {
       aim.color.set(0, 0, 0);
       return;
     }
     // Outdoors it has no shadows, so the house is kept out of it, or the rooms behind the siding were lit through it.
-    if (!room) this.keepOutOfHouse(into);
-    const [r, g, b] = hit ? surfaceColor(hit) : PLAIN_SURFACE;
-    aim.color.set(r, g, b).multiplyInPlace(this.flashlight.diffuse).scaleInPlace(strength * fade);
+    if (!room) this.keepOutOfHouse(at.add(facing.scale(0.1)));
+    aim.color.set(color[0], color[1], color[2]).multiplyInPlace(this.flashlight.diffuse).scaleInPlace(strength);
     // Where it was, if there was none: it would come on sweeping across from wherever it last was.
     if (isOut) {
       this.bounced.at.copyFrom(at);

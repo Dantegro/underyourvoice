@@ -131,6 +131,7 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   varying vec3 vNormal;
   varying vec2 vUv;
   varying float vHeight;
+  #include<outdoorFog>
   // Without sine: it's given pixels and time, far past where the desktop app's is right.
   float hash(vec3 p) {
     p = fract(p * 0.1031);
@@ -202,7 +203,7 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     }
     if (max(solid, shines) < 0.01) discard;
     // Far off in fog it goes the way everything else does, or it's a cutout.
-    float far = distance(eye, vPosition) * fogDensity;
+    float far = fogDepth(eye, vPosition, fogDensity);
     float clear = clamp(exp(-far * far), 0.0, 1.0);
     vec3 color = pow(mix(fogColor, pow(max(tone, 0.0) + shine * shines, vec3(1.0 / 2.2)), clear), vec3(2.2));
     gl_FragColor = vec4(color, max(solid, min(1.0, shines * step(0.001, shine.r))));

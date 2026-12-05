@@ -11,12 +11,16 @@ const MOST_VISITS = 40;
 const MOST_CONNECTIONS = 200;
 /** Seconds a guest's place is kept after they go, so a reload gets it back. */
 const KEPT_FOR = 90;
+/** Seconds a visit waits for its host's line to come back: the house is in the host's page, which may still be running. */
+const HOST_KEPT_FOR = 60;
 /** Bytes in one message. Each is a moment of the house, which is small. */
 const LARGEST = 256 * 1024;
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+/** What a host whose line is down is told once it's back: who came and went meanwhile. The rest is stale by then. */
+const KEPT_FOR_HOST = new Set(["peer", "left", "ready"]);
 
-/** code → { host, guests: Map<seat, { socket, token, goneAt }>, isOpen } */
+/** code → { host: { socket, send, token, goneAt }, guests: Map<seat, { socket, send, token, goneAt }>, isOpen } */
 const visits = new Map();
 let connections = 0;
 
@@ -61,14 +65,28 @@ function connect(socket, key) {
     if (!message || typeof message !== "object" || Array.isArray(message)) return;
     if (!visit) {
       if (key && message.key !== key) return send({ t: "refused", why: "key" });
+      if (message.t === "host" && message.code) {
+        // The host's line came back: same page, same house, so the visit goes on.
+        const code = String(message.code);
+        const found = visits.get(code);
+        if (!found || !message.token || found.host.token !== message.token) return send({ t: "refused", why: "none" });
+        if (found.host.socket !== socket && !found.host.socket.destroyed) found.host.socket.destroy();
+        Object.assign(found.host, { socket, send, goneAt: 0 });
+        visit = found;
+        const seats = [...found.guests].filter(([, g]) => !g.goneAt).map(([s]) => s);
+        for (const guest of found.guests.values()) if (!guest.goneAt) guest.send({ t: "back" });
+        send({ t: "hosted", code, token: found.host.token, again: true, seats });
+        for (const missed of found.host.missed?.splice(0) ?? []) send(missed);
+        return;
+      }
       if (message.t === "host") {
         if (visits.size >= MOST_VISITS) return send({ t: "refused", why: "busy" });
         let code;
         do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
         while (visits.has(code));
-        visit = { host: { socket, send }, guests: new Map(), isOpen: true };
+        visit = { host: { socket, send, token: randomToken(), goneAt: 0 }, guests: new Map(), isOpen: true };
         visits.set(code, visit);
-        return send({ t: "hosted", code });
+        return send({ t: "hosted", code, token: visit.host.token });
       }
       if (message.t === "join") {
         const found = visits.get(String(message.code ?? "").toUpperCase().trim());
@@ -87,19 +105,21 @@ function connect(socket, key) {
         }
         visit = found;
         send({ t: "joined", seat, token: found.guests.get(seat).token });
-        return visit.host.send({ t: "peer", seat, again: Boolean(again) });
+        return toHost(visit, { t: "peer", seat, again: Boolean(again) });
       }
       return;
     }
     if (seat === 0) {
       if (message.t === "close") return void (visit.isOpen = false);
+      // The host's page is going: nothing can bring the house back, so nobody waits for it.
+      if (message.t === "end") return end(visit);
       const to = message.to;
       // As it came: the house is sent fifteen times a second, and writing it out again for each guest is most of the work here.
       for (const [s, guest] of visit.guests) if ((to === undefined || to === s) && !guest.goneAt) guest.send(text);
       return;
     }
     message.from = seat;
-    visit.host.send(message);
+    toHost(visit, message);
   };
 
   let pending = Buffer.alloc(0);
@@ -147,28 +167,53 @@ function connect(socket, key) {
       clearInterval(ping);
       if (!visit) return;
       if (seat === 0) {
-        for (const guest of visit.guests.values()) if (!guest.goneAt) guest.send({ t: "gone" });
-        for (const guest of visit.guests.values()) guest.socket?.end();
-        for (const [code, v] of visits) if (v === visit) visits.delete(code);
+        // Only if it's still this connection's: the host may already be back on another.
+        if (visit.host.socket !== socket || !visits.has(codeOf(visit))) return;
+        visit.host.goneAt = Date.now();
+        for (const guest of visit.guests.values()) if (!guest.goneAt) guest.send({ t: "waiting" });
         return;
       }
       const guest = visit.guests.get(seat);
       // Only if it's still this connection's place: a reload may already have taken it back.
       if (guest?.socket !== socket) return;
       guest.goneAt = Date.now();
-      visit.host.send({ t: "left", seat, kept: true });
+      toHost(visit, { t: "left", seat, kept: true });
     },
   };
 }
 
+/** To the host, or kept for when their line is back if it's down (`KEPT_FOR_HOST`). */
+function toHost(visit, message) {
+  if (!visit.host.goneAt) return visit.host.send(message);
+  if (!KEPT_FOR_HOST.has(message.t)) return;
+  visit.host.missed ??= [];
+  if (visit.host.missed.length < 64) visit.host.missed.push(message);
+}
+
+function codeOf(visit) {
+  for (const [code, v] of visits) if (v === visit) return code;
+  return null;
+}
+
+/** The visit is over for everyone in it. */
+function end(visit) {
+  for (const guest of visit.guests.values()) if (!guest.goneAt) guest.send({ t: "gone" });
+  for (const guest of visit.guests.values()) guest.socket?.end();
+  visits.delete(codeOf(visit));
+}
+
 function sweep() {
   const now = Date.now();
-  for (const visit of visits.values()) {
+  for (const visit of [...visits.values()]) {
+    if (visit.host.goneAt && now - visit.host.goneAt > HOST_KEPT_FOR * 1000) {
+      end(visit);
+      continue;
+    }
     for (const [seat, guest] of visit.guests) {
       if (!guest.goneAt || now - guest.goneAt <= KEPT_FOR * 1000) continue;
       visit.guests.delete(seat);
       // Their place is no longer kept: a host still waiting for them to load can stop.
-      visit.host.send({ t: "left", seat });
+      toHost(visit, { t: "left", seat });
     }
   }
 }

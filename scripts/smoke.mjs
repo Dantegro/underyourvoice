@@ -9,6 +9,7 @@
 // Each visit goes in, stands in every room for a few real frames, then lets the night run fast. It fails on any error in the
 // console, and on the checks below, each for something that once went wrong. Add one when a bug is worth not seeing again.
 import { launch } from "./launch.mjs";
+import { broken, guard } from "./invariants.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -19,6 +20,12 @@ const has = (name) => args.includes(`--${name}`);
 const port = arg("port", "5173");
 const firstCase = Number(arg("case", "12345"));
 const minutes = Number(arg("minutes", "4"));
+// Play's chance seeded (`?play=`) and printed, so what went wrong can be looked at again. Not the same run each time: the
+// frames drawn between differ. `--play n` for another.
+const playBase = Number(arg("play", "1"));
+/** How bright a room with its lamp on may look on screen, the average after the lens: below, black; above, burnt out. */
+const BRIGHTNESS = [0.04, 0.6];
+// Seen on 2026-12-05 across all four houses: 0.09 (the passage) to 0.33 (the utility room). `--shown` prints them.
 const VISITS = [
   { haunting: "grieving", weather: "clear", rooms: 9 },
   { haunting: "unaware", weather: "fog", rooms: 10 },
@@ -45,7 +52,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
   await new Promise((ok) => setTimeout(ok, lane * 1500));
   for (let next = queue.shift(); next; next = queue.shift()) {
   const [i, visit] = next;
-  const query = `case=${firstCase + i}&haunting=${visit.haunting}&weather=${visit.weather}&rooms=${visit.rooms}`;
+  const query = `case=${firstCase + i}&haunting=${visit.haunting}&weather=${visit.weather}&rooms=${visit.rooms}&play=${playBase + i}`;
   const page = await runner.open({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -68,6 +75,8 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
 
   const problems = [];
   const startedAt = Date.now();
+  const took = {};
+  const lap = (name, from) => (took[name] = ((Date.now() - from) / 1000).toFixed(0));
   try {
     await page.goto(`http://localhost:${port}/?${query}`);
     await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
@@ -76,18 +85,32 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
     await page.click("#go");
     await page.waitForFunction(() => document.getElementById("menu").hidden);
     await page.waitForTimeout(500);
+    lap("load", startedAt);
+    await guard(page);
 
-    // Every room, drawn for real: what's seen, lit and shadowed changes with each.
+    // Every room, drawn for real: what's seen, lit and shadowed changes with each. With its lamp on, the picture can't be black or
+    // burnt out: a shader that failed, a light that went to NaN, a pass in the wrong order.
+    const roomsFrom = Date.now();
     const rooms = await page.evaluate(() => window.world.rooms.map((r) => r.name));
+    const shown = [];
     for (const name of rooms) {
-      await page.evaluate((name) => {
+      const wasLit = await page.evaluate((name) => {
         const room = window.world.rooms.find((r) => r.name === name);
         const { camera } = window.world.player;
         camera.position.set((room.minX + room.maxX) / 2, 1.6, (room.minZ + room.maxZ) / 2);
         camera.setTarget(camera.position.clone().set(room.maxX, 1, room.maxZ));
+        const was = room.lit;
+        room.setLit(true);
+        return was;
       }, name);
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(400);
+      const level = await page.evaluate(brightness);
+      shown.push(`${name} ${level.toFixed(3)}`);
+      if (!(level > BRIGHTNESS[0] && level < BRIGHTNESS[1])) problems.push(`${name} with its lamp on shows ${level.toFixed(3)} (between ${BRIGHTNESS.join(" and ")} expected)`);
+      await page.evaluate(([name, was]) => window.world.rooms.find((r) => r.name === name).setLit(was), [name, wasLit]);
     }
+    if (has("shown")) console.log(`      ${shown.join(", ")}`);
+    lap("rooms", roomsFrom);
 
     problems.push(...(await page.evaluate(checks, visit)));
 
@@ -116,6 +139,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
     });
 
     // The night, fast. In pieces, or the call times out.
+    const nightFrom = Date.now();
     for (let done = 0; done < minutes * 60; done += 60) {
       const stuck = await page.evaluate(() => {
         for (let i = 0; i < 600; i++) window.simulate(0.1);
@@ -126,6 +150,8 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
       // A real frame or two between, so that what only happens as it's drawn does.
       await page.waitForTimeout(200);
     }
+    lap("night", nightFrom);
+    problems.push(...(await broken(page)).map((b) => `invariant: ${b}`));
     const tooFar = await page.evaluate(() => window.outOfReach);
     if (tooFar.length) problems.push(`shown where it couldn't have got to: ${tooFar.slice(0, 3).join(", ")}`);
   } catch (error) {
@@ -133,7 +159,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
   }
   problems.push(...[...new Set(errors)].slice(0, 5).map((e) => `console: ${e.split("\n").slice(0, 4).join("\n    ")}`));
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
-  console.log(`${problems.length ? "FAIL" : "ok  "}  ${query}  (${seconds} s)`);
+  console.log(`${problems.length ? "FAIL" : "ok  "}  ${query}  (${seconds} s: ${Object.entries(took).map(([k, v]) => `${k} ${v}`).join(", ")})`);
   for (const p of problems) console.log(`      ${p}`);
   if (problems.length) failed++;
   await runner.release(page);
@@ -142,6 +168,26 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
 await runner.close();
 console.log(failed ? `\n${failed} of ${VISITS.length} visits had problems.` : `\nAll ${VISITS.length} visits ran clean.`);
 process.exit(failed ? 1 : 0);
+
+/** Run in the page: the average brightness of the next frame on screen, 0..1, as `sample` in drive.mjs reads it. */
+function brightness() {
+  return new Promise((done) => {
+    const engine = window.scene.getEngine();
+    engine.onEndFrameObservable.addOnce(() => {
+      const gl = engine._gl;
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4 * 37) {
+        sum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+        n++;
+      }
+      done(sum / n);
+    });
+  });
+}
 
 /** Run in the page. Each returns what's wrong, if anything. Keep them quick, and about what the player would notice. */
 function checks(visit) {
@@ -278,6 +324,15 @@ function checks(visit) {
     if (began === null) return "asked for, it never started";
     if (ghost.search) return `still looking ${(world.clock.time - began).toFixed(0)} s in`;
     return asThem ? null : "with their ways at the third stage, it didn't look as them";
+  });
+
+  // The house's outside is always in the moon's shadows, wherever they stand: left out from inside a shut room, the moon
+  // came through the roof and lit the room in slanting bands (2026-12-05).
+  check("roof stops the moon", () => {
+    const map = scene.getLightByName("moon").getShadowGenerator().getShadowMap();
+    const drawn = new Set(map.getCustomRenderList(0, map.renderList, map.renderList.length));
+    const missing = world.house.yard.filter((m) => map.renderList.includes(m) && !drawn.has(m));
+    return missing.length ? `${missing.length} of the house's outside left out, ${missing[0].name} first` : null;
   });
 
   return problems;

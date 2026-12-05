@@ -27,7 +27,8 @@ const LULLS_BEFORE = [0, 1, 1, 1];
 const ADDS = {
   /** Something it did that they noticed, and it showing itself. */
   // Was 0.0165: once the bots caught calls as players do, one working the case had it all at six to eight minutes (2026-12-05).
-  noticed: 0.0145,
+  // Then 0.0145, until threads went somewhere and more of what it did was heard: the last stage came at 5.5 to 7.5 again.
+  noticed: 0.013,
   shown: 0.05,
   /** Being found when it went looking for them. */
   found: 0.03,

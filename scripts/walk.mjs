@@ -38,6 +38,12 @@ const ways = await game.run(() => {
     };
     list.push({ lit: a.name, dark: b.name, from: inside(a), door: p, to: inside(b) });
   }
+  // And out of the front door into the yard, looking back at it on the way in: fog and the dark outside went thick or thin
+  // with which side of the threshold they stood on until 2026-12-05.
+  const { center } = window.world.frontDoor;
+  const hall = window.world.rooms.find((r) => r.name === "hallway");
+  const out = Math.sign(center.z - (hall.minZ + hall.maxZ) / 2) || -1;
+  list.push({ lit: "hallway", dark: "outside", from: [center.x, center.z - out * 2.2], door: [center.x, center.z], to: [center.x, center.z + out * 2.2] });
   return list;
 });
 
@@ -50,6 +56,12 @@ for (const [n, way] of ways.entries()) {
     const { world } = window;
     for (const room of world.rooms) room.setLit(room.name === way.lit);
     for (const door of world.doors) if (door.spec.rooms.every((r) => r.name === way.lit || r.name === way.dark)) door.open();
+    // It shuts again by itself unless it's letting someone in, so it's held open for the length of the walk.
+    if (way.dark === "outside") {
+      world.frontDoor.unlocked = true;
+      world.frontDoor.letIn();
+      world.frontDoor.heldOpenUntil = Infinity;
+    }
     world.player.flashlightOn = torch;
   }, { way, torch });
   const yaw = Math.atan2(way.to[0] - way.from[0], way.to[1] - way.from[1]);

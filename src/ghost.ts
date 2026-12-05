@@ -34,6 +34,7 @@ import { Shade } from "./shade";
 import { Cast } from "./cast";
 import { Trail } from "./trail";
 import { Threads } from "./thread";
+import { Fixation } from "./fixation";
 import { Answers } from "./answers";
 import type { HouseWindow } from "./window";
 import { shuffled, vary } from "./vary";
@@ -95,6 +96,11 @@ export interface Haunting {
   aggression: number;
   /** Preferences between actions; anything unlisted is 1. */
   likes: Partial<Record<ActionName, number>>;
+  /**
+   * What it never does (2026-12-05), so that what it does says which it is: with every one drawing on all ninety-odd things at
+   * odds of 0.4 to 2, the four couldn't be told apart by what they did, only by their searches.
+   */
+  never: ActionName[];
 }
 
 const HAUNTINGS: Haunting[] = [
@@ -105,7 +111,8 @@ const HAUNTINGS: Haunting[] = [
     activity: 0.85,
     approach: 0.4,
     aggression: 0.25,
-    likes: { cast: 1.4, sob: 2, whisper: 1.5, lurk: 1.5, watch: 1.4, stand: 1.4, creep: 1.4, crack: 1.4, echo: 1.5, parrot: 1.5, mimic: 1.3, veil: 1.3, alter: 1.3, scratch: 1.2, knock: 1.2, guise: 1.2, throw: 0.4, flashlight: 0.6, search: 0.5, ransack: 0.5, routine: 0.6 },
+    likes: { cast: 1.4, sob: 2, whisper: 1.5, lurk: 1.5, watch: 1.4, stand: 1.4, creep: 1.4, crack: 1.4, echo: 1.5, parrot: 1.5, mimic: 1.3, veil: 1.3, alter: 1.3, scratch: 1.2, knock: 1.2, guise: 1.2, throw: 0.4, flashlight: 0.6, search: 0.5, routine: 0.6 },
+    never: ["ransack", "contrary", "snap"],
   },
   {
     name: "unaware",
@@ -115,7 +122,8 @@ const HAUNTINGS: Haunting[] = [
     // Not below 1: under that it keeps out of the beam and away from what it hears, and this one comes to see who's there.
     approach: 1,
     aggression: 0.4,
-    likes: { cast: 1.3, routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, parrot: 0.6, mimic: 0.7, search: 0.8, appear: 0.7 },
+    likes: { cast: 1.3, routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, search: 0.8, appear: 0.7 },
+    never: ["sob", "parrot", "mimic", "echo", "contrary", "scrawl"],
   },
   {
     name: "unfinished",
@@ -124,7 +132,8 @@ const HAUNTINGS: Haunting[] = [
     activity: 1.05,
     approach: 2.5,
     aggression: 0.75,
-    likes: { cast: 1.3, trail: 1.3, door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, mimic: 0.4, parrot: 0.4, echo: 0.4, reply: 0.5, roll: 0.5, sob: 0.5, routine: 0.4 },
+    likes: { cast: 1.3, trail: 1.3, door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, reply: 0.5, roll: 0.5, sob: 0.5 },
+    never: ["mimic", "parrot", "echo", "contrary", "routine", "play", "rock"],
   },
   {
     name: "spiteful",
@@ -134,7 +143,8 @@ const HAUNTINGS: Haunting[] = [
     activity: 1.1,
     approach: 1.8,
     aggression: 0.8,
-    likes: { cast: 1.2, trail: 1.4, call: 2, "sign off": 1.8, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, sob: 0.2, routine: 0.3, tend: 0.4, reply: 0.6, roll: 0.5, play: 0.5 },
+    likes: { cast: 1.2, trail: 1.4, call: 2, "sign off": 1.8, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, tend: 0.4, reply: 0.6, roll: 0.5 },
+    never: ["sob", "routine", "play", "rock", "water"],
   },
 ];
 
@@ -614,6 +624,8 @@ export class Ghost {
   readonly threads: Threads;
   /** How it answers what they do, there and then (`answers.ts`). */
   readonly answers: Answers;
+  /** The one thing it keeps coming back to (`fixation.ts`). */
+  readonly fixation: Fixation;
   /** A few things done close together, as one, and then a while of nothing. */
   private episode: { left: number; until: number } | null = null;
   /** Its own knock, and its own door, chosen the first time they're wanted, in play. */
@@ -640,6 +652,7 @@ export class Ghost {
     this.trail.onNearer = (at) => world.audio.ghostStep(at);
     this.threads = new Threads(world, this);
     this.answers = new Answers(world, this);
+    this.fixation = new Fixation(world, this);
     this.rhythm = new Rhythm(world, this);
     this.wanting = new Longing(world, this);
     world.onNoise.add(({ at, loudness, by }) => this.hear(at, loudness, by));
@@ -660,7 +673,8 @@ export class Ghost {
   /** What it could do, with what's behind it. */
   private get actions() {
     const { past } = this.world;
-    return ACTIONS.filter((a) => (!a.wantedBy || a.wantedBy === past.happening) && this.drawn(a) > 0);
+    const { never } = this.haunting;
+    return ACTIONS.filter((a) => (!a.wantedBy || a.wantedBy === past.happening) && !never.includes(a.name) && this.drawn(a) > 0);
   }
 
   /** How drawn it is to an action at this stage of the hold. From the yard it's somebody in a house they haven't been in yet. */
@@ -726,7 +740,7 @@ export class Ghost {
 
   /** A few ways of showing itself, by what it's like: what it likes is likelier among them, and what they've never had. */
   private chooseFavourites() {
-    const pool = ACTIONS.filter((a) => a.visible && !a.wantedBy && !NOT_FAVOURED.has(a.name));
+    const pool = ACTIONS.filter((a) => a.visible && !a.wantedBy && !NOT_FAVOURED.has(a.name) && !this.haunting.never.includes(a.name));
     const had = new Set(recall<ActionName[]>(SHOWN_EVER, []));
     const chosen = new Set<ActionName>();
     const many = Math.round(between(FAVOURITES));
@@ -1001,6 +1015,7 @@ export class Ghost {
     if (this.intent) return;
     this.answers.update(dt);
     this.threads.update();
+    this.fixation.update();
     // Not on the frame something has just begun, which isn't counted as shown until the next.
     if (!this.manifested && !this.glimpse) this.takeChances();
     if (!this.manifested && !this.glimpse && (!this.shade.isShowing || this.isMistaken) && clock.time >= this.nextDecision) this.decide();
@@ -1234,7 +1249,7 @@ export class Ghost {
       w *= this.world.habits.draw(room);
       w *= this.world.keepsakes.draw(room);
       w *= this.purpose.draws(room);
-      w *= this.threads.draws(room) * this.answers.draws(room);
+      w *= this.threads.draws(room) * this.answers.draws(room) * this.fixation.draws(room);
       if (room === theirs) w *= drawToThem(this);
       // Their own room is touched by all of its doorways, but isn't next to itself.
       const beside = room === theirs ? [] : links.filter((l) => l.rooms.includes(room) && l.rooms.includes(theirs));

@@ -24,7 +24,7 @@ import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -3135,10 +3135,20 @@ export const ACTIONS: Action[] = [
     run: (g) => g.threads.runStep(),
   },
   {
+    // The one thing it keeps coming back to, nearer to them each time (`fixation.ts`). Driven from there, step by step.
+    name: "fixate",
+    byStage: { 0: 0, 1: 1, 2: 1, 3: 1 },
+    cost: 0.15,
+    cooldown: 20,
+    score: (g) => g.fixation.score(),
+    run: (g) => g.fixation.run(),
+  },
+  {
     // What it does there and then in answer to them (`answers.ts`): what they undid, done again; their light on it; its steps
     // with theirs.
     name: "answer",
-    byStage: { 0: 0, 1: 1, 2: 1, 3: 1 },
+    // From the start, for the first thing undone (`Answers`); everything else it answers waits for it to have noticed them.
+    byStage: { 0: 1, 1: 1, 2: 1, 3: 1 },
     opportune: true,
     cost: 0.2,
     cooldown: 0,

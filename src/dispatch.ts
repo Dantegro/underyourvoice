@@ -500,6 +500,7 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
+  fixate: ["A tenant said one thing in the house kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."],
   tread: ["One of ours tracked mud in on a wet night. Went back over their own prints and wouldn't say what they saw.", "A caller asks that you wipe your feet. Not for the floor's sake."],
   tend: ["A caller kept putting a thing away in a drawer. Every morning it was out, in the same room.", "It says here it knows its own things. It doesn't say how anyone found out."],
   parrot: ["One of them held a seance in there. The house asked the questions.", "A caller says don't talk to it. Not because it won't answer."],
@@ -620,7 +621,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature>;
+type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {

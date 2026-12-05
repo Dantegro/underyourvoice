@@ -5,7 +5,7 @@ description: Check a change in the running game. Use after changing anything tha
 
 Check only what the change could affect, and report what you ran and saw. Skip it for notes, config and tooling.
 
-1. Run `npx tsc --noEmit`, then `npm run smoke`. If the change fixed a bug worth guarding, add a check to `checks()` in `scripts/smoke.mjs`.
+1. Run `npm run check -- --changed`: it runs only the steps whose files changed since each last passed (types, smoke, walking by real keys, endings, quick pacing). If the change fixed a bug worth guarding, add a check to `checks()` in `scripts/smoke.mjs`, or to `scripts/invariants.mjs` if it must never be true in any run. After fixing a failure, rerun that one script, not the lot, then `check --changed` once.
 2. Make sure the dev server is running (`preview_start` with `ghost` if not), then open it in visible Chromium (see Playwright). Use the preview pane only if that fails.
 3. Drive the game with real input, and with `page.evaluate` for the rest. `world`, `ghost`, `scene`, `audio`, `walkie`, `figure` and `simulate` are globals.
 4. Take screenshots if it shows, and check the console for errors. The log keeps errors from earlier page loads, so compare times.

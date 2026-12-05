@@ -411,7 +411,8 @@ export class Mirror {
   private fromGuest(m: Message) {
     const seat = m.from ?? -1;
     // All of it again, for a house that's only just been built.
-    if (m.t === "ready") return void (this.fresh = true);
+    // So too once a guest's line or the host's own is back: what was sent meanwhile never came.
+    if (m.t === "ready" || (m.t === "hosted" && m.again)) return void (this.fresh = true);
     if (m.t === "left") {
       this.officerOf(Number(m.seat))!.pose = null;
       return;

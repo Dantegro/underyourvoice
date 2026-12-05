@@ -21,6 +21,7 @@
 //   what's shown. Compare it between samples, not with a number from memory.
 // - Its sound is muted (the user may be playing at the same time), but still runs.
 import { chromium } from "playwright-core";
+import { broken, guard } from "./invariants.mjs";
 
 /**
  * Opens the game, goes in, and skips dispatch's opening words. `query` is added to the address, as in smoke.mjs.
@@ -28,7 +29,10 @@ import { chromium } from "playwright-core";
  * `calm` (the default) turns on the dev server's "No attacks", so the ghost doesn't take them in the middle of a check. It
  * still acts otherwise: doors, lamps, sounds. A check of how something looks may catch it.
  */
-export async function open({ port = 5173, query = "", caseNumber = 12345, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, video = null } = {}) {
+export async function open({ port = 5173, query = "", caseNumber = 12345, play = null, frozen = false, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, solids = false, video = null } = {}) {
+  // `frozen`: nothing drawn from before going in, and play only goes on by `simulate`. With `play`, the same run each time.
+  // `play`: the seed for play's chance (`?play=`), so a run can be had again. Print it with anything that fails.
+  if (play !== null) query = `${query ? `${query}&` : ""}play=${play}`;
   const args = ["--mute-audio"];
   if (gpu === "high") args.push("--force_high_performance_gpu");
   const browser = await chromium.launch({ headless, args });
@@ -55,6 +59,7 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, width 
   await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
   await page.mouse.click(width / 2, height / 2);
   await page.waitForTimeout(2500);
+  if (frozen) await page.evaluate(() => (window.scene.getEngine().stopRenderLoop(), (window.world.isUndrawn = true)));
   await page.click("#go");
   await page.waitForFunction(() => document.getElementById("menu").hidden);
   await page.evaluate(({ lights, calm }) => {
@@ -62,7 +67,14 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, width 
     if (lights !== "keep") for (const room of window.world.rooms) room.setLit(false);
     if (calm) window.world.noAttacks = true;
   }, { lights, calm });
-  await page.waitForTimeout(500);
+  // What must never happen (invariants.mjs), checked as it runs and gathered into `errors`, so every script fails on it.
+  // `solids` for runs where the player walks by real keys, and can't be inside furniture.
+  await guard(page, { solids });
+  const gather = async () => {
+    for (const b of await broken(page).catch(() => [])) errors.push(`invariant: ${b}`);
+  };
+  const gathering = setInterval(gather, 3000);
+  if (!frozen) await page.waitForTimeout(500);
 
   const game = {
     page,
@@ -204,7 +216,12 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, width 
     shot: (path) => page.screenshot({ path, type: path.endsWith(".png") ? "png" : "jpeg" }),
     /** Runs something in the page, with the game's globals (`world`, `scene`, `ghost`, ...). */
     run: (fn, arg) => page.evaluate(fn, arg),
-    close: () => browser.close(),
+    /** Console errors and broken invariants so far, gathered now. */
+    problems: async () => (await gather(), errors),
+    close: async () => {
+      clearInterval(gathering);
+      await browser.close();
+    },
   };
   return game;
 }

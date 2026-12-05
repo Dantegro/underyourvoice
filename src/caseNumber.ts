@@ -50,8 +50,22 @@ export function rollOf(seed: number) {
   };
 }
 
-/** In play it's all chance. */
+/**
+ * `?play=N` in dev: play's chance comes from N as well, so the scripts can have a run again from the seed they print. As far
+ * as play doesn't hang on timing: simulated with nothing drawn (pacing) it's the same each time, drawn frames between aren't.
+ */
+const playSeed = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("play")) || null : null;
+let played = playSeed === null ? real : rollOf(playSeed >>> 0);
+
+/** Going in starts the seeded stream over: how long the title ran, and what it rolled meanwhile, mustn't count. */
+export function startPlay() {
+  if (playSeed === null) return;
+  played = rollOf(playSeed >>> 0);
+  if (!isFromCase) Math.random = played;
+}
+
+/** In play it's all chance. One stream for the whole visit, carried on after each texture painted from the case. */
 export function rollFreely() {
   isFromCase = false;
-  Math.random = real;
+  Math.random = played;
 }

@@ -1,12 +1,11 @@
-
-fix the sponge in the seweing room no longer being an object but now looks liek a flat paitnign / drawing on the wall instead, the meshes are gone
-
+the door swinging or moving seems to not have a completely smooth animation, as right when the animation stops the door moving the angle teleports to svery sligthly diffenret one but i can tell, as in either the angle of the door at the start of the aniatmion should be the same as towards the end or if preferably the door is more dynamic (and a bit more (but not siginficantly) uneven so it looks more natural and real if u get me) then the door can sway at the start at any angle and then at then when it stops the door stops there and doens't teleport back in some other angle which i assume is perhaps the itinial angle the doorr was at before the swingin animation got triggered.
 
 make it so that sometimes some objects in the room appear to be made out of real humans but then somehow that quickly changes back to normal when approached near them , perhaps only show them when they are in the corner of the users peripherals
 
 add more subtle scary details like this
 
-
+distpacher reveals how ghost can manipualte radio / voice too early, saying how if there is a voice with no heart under it yuo didn't say it - he says that the very first time i ask to play the log, re-word it to be something less revealing but still not confusing
+he also says no not again this isn't you - for the first time i catch the ghost voice, shouldn't not say again or iss this part of htel ore where dispatcher has had expeirnece with this before
 
 make lamp lights a bit less brighter and stronger and make flashlgith a bit more stronger
 

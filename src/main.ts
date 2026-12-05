@@ -5,7 +5,7 @@ import { GameAudio } from "./audio";
 import { Calling } from "./calling";
 import { Car } from "./car";
 import { CaseFile } from "./caseFile";
-import { caseNumber, hasChild, rollFreely, rollFromCase } from "./caseNumber";
+import { caseNumber, hasChild, rollFreely, rollFromCase, startPlay } from "./caseNumber";
 import { buildSheets, Child } from "./child";
 import { Claim } from "./claim";
 import { Clock, Flicker } from "./clock";
@@ -76,7 +76,7 @@ import { leaveTraces } from "./traces";
 import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
-import { Weather, type Sky } from "./weather";
+import { fogFollowsOutline, Weather, type Sky } from "./weather";
 import { Tracks } from "./tracks";
 import { HouseWindow } from "./window";
 import { World } from "./world";
@@ -118,6 +118,7 @@ audio.seat = together.seat;
 rollFromCase(1);
 const clock = new Clock();
 const house = buildHouse(scene, clock);
+fogFollowsOutline(house.outline);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
 world.doors = house.doors.map((spec) => new Door(world, spec));
@@ -595,6 +596,7 @@ function updateTitle(dt: number) {
 let hasGoneIn = false;
 function goIn() {
   hasGoneIn = true;
+  startPlay();
   // Nobody else joins a visit that's under way.
   together.close();
   document.getElementById("together-open")?.remove();
@@ -739,7 +741,8 @@ function partnerGone(text: string) {
       isGoing = true;
       location.replace(location.pathname);
     };
-    together.on("refused", backToOwn);
+    // Mid-visit a refusal is the redial finding the visit gone: it's over, not to be left without a word.
+    together.on("refused", () => (menu.isTitle ? backToOwn() : partnerGone("The other officer's visit is over, and so is yours.")));
     together.on("gone", () => (menu.isTitle ? backToOwn() : partnerGone("The other officer's visit is over, and so is yours.")));
     together.on("over", () => partnerGone("The other officer has signed off. Your visit ends with theirs."));
     together.on("lost", () => (menu.isTitle ? backToOwn() : partnerGone("The line to the other officer has gone dead.")));
@@ -753,6 +756,21 @@ function partnerGone(text: string) {
       if (!menu.isTitle) menu.say("The line to the other officer has gone dead.");
     });
   }
+  // A line that drops by itself is tried again for a minute (`redial` in together.ts), the host's included: the house
+  // freezes for the guest meanwhile, and goes on for the host. Said where the room's name goes, since nobody opens a menu for it.
+  const line = document.getElementById("room")!;
+  const lineSays = (text: string) => {
+    line.textContent = text;
+    line.classList.add("show");
+    say(text);
+  };
+  together.on("waiting", (m) => lineSays(m.self ? "Your radio's lost the channel. Trying again..." : "The other officer's gone off the air. Waiting for them..."));
+  together.on("back", () => {
+    lineSays("Back on the air.");
+    world.clock.after(3, () => line.textContent === "Back on the air." && line.classList.remove("show"));
+  });
+  together.on("lost", () => line.classList.remove("show"));
+  together.on("gone", () => line.classList.remove("show"));
   hostButton.addEventListener("click", () => {
     hostButton.disabled = joinButton.disabled = true;
     say("Opening the visit...");
@@ -833,7 +851,7 @@ buildSpills(scene, world, ghost);
 allowEveryLight(scene);
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024, () => player.holding?.mesh ?? null);
-castMoonShadows(scene, moon, moonCasters, sight, () => player.holding?.mesh ?? null);
+castMoonShadows(scene, moon, moonCasters, sight, () => player.holding?.mesh ?? null, new Set(house.yard));
 castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512, () => player.holding?.mesh ?? null);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.

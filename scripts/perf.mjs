@@ -5,8 +5,12 @@
 //   npm run perf -- --rooms kitchen,study --case 777 --screen 1920x1080
 //   npm run perf -- --igpu             on the laptop's integrated graphics, which a browser gets unless told otherwise
 //   npm run perf -- --desktop          in the desktop app, whose screen is the real one (--screen is left out)
+//   npm run perf -- --baseline         keep this run as what later runs on this graphics card are held to
+// It fails on console errors, and on the mean over the rooms costing much more than the kept run on the same graphics card
+// (out/perf/, kept by the first run on a card or with --baseline): BUDGET says how much more.
 // Times are milliseconds a frame, medians: cpu is scene.render(), sim the game's own update inside it, gpu from a timer
 // query. The picture is held at the quality's sharpness ("balanced" unless --quality), so runs compare.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { launch } from "./launch.mjs";
 
 const args = process.argv.slice(2);
@@ -216,3 +220,28 @@ if (has("profile")) {
 
 if (errors.length) console.log("\nErrors in the console:\n" + [...new Set(errors)].slice(0, 10).join("\n"));
 await runner.close();
+
+// Held to the last kept run on this graphics card, the rooms' mean: draws are near exact, times wander a little.
+const BUDGET = { draws: [1.15, 10], cpu: [1.35, 0.4], gpu: [1.35, 0.4] };
+// An odd screen or house is a setup of its own, never held to (or kept as) the default run's.
+const odd = [!has("desktop") && arg("screen", "2560x1440") !== "2560x1440" && `screen ${arg("screen")}`, arg("case", "12345") !== "12345" && `case ${arg("case")}`].filter(Boolean).join(" ");
+const card = `${setup.renderer}${has("desktop") ? " app" : ""} ${quality}${odd ? ` ${odd}` : ""}`;
+const kept = `out/perf/${card.replace(/[^\w]+/g, "-").slice(0, 120)}.json`;
+const now = { cpu: mean("cpu"), gpu: mean("gpu"), draws: mean("draws"), at: new Date().toISOString() };
+const over = [];
+if (!has("baseline") && !arg("rooms", null) && existsSync(kept)) {
+  const was = JSON.parse(readFileSync(kept, "utf8"));
+  console.log("");
+  for (const [key, [times, plus]] of Object.entries(BUDGET)) {
+    if (!Number.isFinite(now[key]) || !Number.isFinite(was[key])) continue;
+    const most = was[key] * times + plus;
+    console.log(`${key.padEnd(6)} ${now[key].toFixed(2)} against ${was[key].toFixed(2)} kept ${was.at.slice(0, 10)}, at most ${most.toFixed(2)}`);
+    if (now[key] > most) over.push(`${key} ${now[key].toFixed(2)} over ${most.toFixed(2)}`);
+  }
+} else if (!arg("rooms", null)) {
+  mkdirSync("out/perf", { recursive: true });
+  writeFileSync(kept, JSON.stringify(now, null, 1));
+  console.log(`\nKept as what later runs on this card are held to: ${kept}`);
+}
+if (over.length) console.log(`\nOver budget: ${over.join(", ")}. If it's meant, run again with --baseline.`);
+process.exit(errors.length || over.length ? 1 : 0);

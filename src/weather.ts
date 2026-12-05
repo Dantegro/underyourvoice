@@ -18,6 +18,7 @@ import {
 } from "./babylon";
 import { Flicker } from "./clock";
 import { drawTexture } from "./drawn";
+import { HEIGHT, type Outline } from "./house";
 import type { World } from "./world";
 
 export type Sky = "clear" | "fog" | "rain" | "storm";
@@ -60,8 +61,42 @@ const DIN_OUTDOORS = 0.2;
 const SHUT_IN = 0.22;
 const OPENING = 0.46;
 const MOST_INDOORS = 0.8;
-/** The thickest the haze gets while they're in the house, a clear night's: thicker lit up the dark far ends of rooms and halls. */
+/** The thickest the haze gets in the house, a clear night's: thicker lit up the dark far ends of rooms and halls. */
 const FOG_INDOORS = 0.011;
+
+/**
+ * Fog is in the air outside, not in whoever's looking. Each sightline is fogged by how much of it is out of doors and how much
+ * under the roof, so stepping over the threshold changes only the half metre that was walked. Until 2026-12-05 the whole
+ * scene's fog went thin or thick with where the player stood: a step back off the doorstep tripled the fog on the trees.
+ * `fogDepth(eye, at, outdoors)` is how much fog there is between two points, for `exp(-d * d)`. Babylon's materials use it
+ * in place of their own, and the figure's shader too. Set once the house's outline is known, before anything is drawn.
+ */
+export function fogFollowsOutline(outline: Outline) {
+  const f = (n: number) => n.toFixed(3);
+  const rects = Object.values(outline).map((r) => `vec4(${f(r.minX)},${f(r.maxX)},${f(r.minZ)},${f(r.maxZ)})`);
+  const { IncludesShadersStore: includes } = Effect;
+  // The rooms don't overlap, so what's under the roof is the share of the line inside each, added up. Only below the
+  // ceiling: a sightline from the yard to the roof or the trees beyond crosses the outline above it, in the open air.
+  includes.outdoorFog =
+    `float underRoof(vec2 a,vec2 d,vec4 r,float b0,float b1){vec2 s=mix(d,vec2(1e-5),vec2(lessThan(abs(d),vec2(1e-5))));` +
+    `vec2 t0=(vec2(r.x,r.z)-a)/s,t1=(vec2(r.y,r.w)-a)/s,lo=min(t0,t1),hi=max(t0,t1);` +
+    `return max(0.,min(min(hi.x,hi.y),b1)-max(max(lo.x,lo.y),b0));}\n` +
+    `float fogDepth(vec3 eye,vec3 at,float outdoors){vec2 a=eye.xz,d=at.xz-eye.xz;float inside=0.,dy=at.y-eye.y,b0=0.,b1=1.;` +
+    `if(abs(dy)>1e-5){float c=(${f(HEIGHT)}-eye.y)/dy;if(dy>0.)b1=min(b1,c);else b0=max(b0,c);}else if(eye.y>${f(HEIGHT)})b1=0.;` +
+    rects.map((r) => `inside+=underRoof(a,d,${r},b0,b1);`).join("") +
+    `inside=min(inside,1.);return distance(eye,at)*mix(outdoors,min(outdoors,${FOG_INDOORS.toFixed(4)}),inside);}\n`;
+  // Only in the standard material's: the fog of particles and lines has no place in the world to go by.
+  const { ShadersStore: shaders } = Effect;
+  const shader = shaders.defaultPixelShader;
+  const [declared, mixed] = ["#include<fogFragmentDeclaration>", "#include<fogFragment>"];
+  if (shader.includes("fogDepth")) return;
+  if (shader.split(declared).length === 2 && shader.split(mixed).length === 2)
+    shaders.defaultPixelShader = shader
+      .replace(declared, `${declared}\n#ifdef FOG\n#include<outdoorFog>\n#endif\n`)
+      .replace(mixed, "#ifdef FOG\n{float depth=fogDepth(vEyePosition.xyz,vPositionW,vFogInfos.w);color.rgb=mix(vFogColor,color.rgb,clamp(exp(-depth*depth),0.,1.));}\n#endif\n");
+  else console.warn("Babylon's shader has changed, so fog is as thick indoors as out");
+}
+
 /** How much rain on windows is heard with none of them near, how near one has to be to be all that's heard, and how far off they count. */
 const FAR_PANES = 0.4;
 const BY_PANE = 1.6;
@@ -379,8 +414,6 @@ export class Weather {
   private isBreaking = false;
   /** 0..1, how far the morning has come. */
   private day = 0;
-  /** 0..1, eased toward 1 under the roof, so the yard doesn't clear all at once through the doorway. */
-  private underRoof = 0;
   private horizon = new Color3();
   private mistLight = new Color3();
   private swell = Math.random() * 100;
@@ -522,8 +555,8 @@ export class Weather {
     HORIZON.scaleToRef(haze, horizon);
     FLASHED.scaleAndAddToRef(this.flash, horizon);
     MORNING.scaleAndAddToRef(day, horizon);
-    this.underRoof += ((indoors ? 1 : 0) - this.underRoof) * (1 - Math.exp(-dt * 1.5));
-    scene.fogDensity = sky.fog + (Math.min(sky.fog, FOG_INDOORS) - sky.fog) * this.underRoof;
+    // Outside's: how much of it reaches into a sightline is `fogFollowsOutline`'s.
+    scene.fogDensity = sky.fog;
     horizon.toGammaSpaceToRef(scene.fogColor);
     scene.clearColor.set(horizon.r, horizon.g, horizon.b, 1);
     this.sky.setColor3("horizon", horizon);

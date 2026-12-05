@@ -1,15 +1,24 @@
 // Every check there is, at three depths, one after the other, with a summary at the end. Needs the dev server for all but tsc.
 //
-//   npm run check                quick, after any change (~3 min): types, smoke (four visits at once), pacing --quick
-//   npm run check -- full        before a commit (~10 min): quick, plus playing together, the doorway walk, and every playstyle once
+//   npm run check                quick, after any change: types, smoke (four visits at once), walking by real keys, the ten
+//                                endings, pacing --quick (each about two minutes)
+//   npm run check -- full        before a commit: quick, plus playing together, the doorway walk, and every playstyle once
+//                                instead of pacing --quick
 //   npm run check -- release     before a release (~45 min, leave it running): full, plus the whole pacing matrix, the desktop app,
 //                                pacing for two officers, speed on both graphics cards, the walk on the integrated one, and the packaged app if it's built
 //
+//   --changed                    only the steps whose files changed since each last passed here (out/check/passed.json),
+//                                so a step that failed runs again, and one nothing of has changed is skipped. Use it while
+//                                working: `npm run check -- --changed` after a change, `npm run check -- full --changed` before a commit.
+//
 // What it can't tell: whether it's frightening, and what a person would do. For that, play it with `npm run record`.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
-const level = process.argv[2] ?? "quick";
+const flags = process.argv.slice(2);
+const changedOnly = flags.includes("--changed");
+const level = flags.find((f) => !f.startsWith("--")) ?? "quick";
 const LEVELS = ["quick", "full", "release"];
 if (!LEVELS.includes(level)) {
   console.error(`Unknown level ${level}: ${LEVELS.join(", ")}`);
@@ -17,21 +26,55 @@ if (!LEVELS.includes(level)) {
 }
 const deep = LEVELS.indexOf(level);
 
+// What each step watches, for --changed: source files by name (without .ts), and the scripts it runs. A step also watches the
+// scripts every run uses. When unsure, a file belongs: a step run for nothing costs minutes, one skipped wrongly a bug.
+const BY_EVERY_RUN = ["scripts/drive.mjs", "scripts/launch.mjs", "scripts/invariants.mjs", "package.json", "vite.config.mjs", "index.html"];
+/** Only how it looks, sounds or is shown: what the simulation never reads. */
+const NOT_PLAY = ["lens", "shadows", "spill", "lampBounce", "lightFields", "bounce", "textures", "wallpaper", "rugs", "paintings", "recipes", "painter", "drawn", "rehearsal", "glare", "dust", "bend", "shade", "sculpt", "handset", "grip", "viewMotion", "pace", "backdrop", "flaws", "overhead", "sounds", "samples", "speech", "lexicon", "soundMaker", "menu", "storage", "desktop", "debug", "devTools", "together", "mirror", "channel", "guestRadio", "made", "officer"];
+const LOOKS = ["lens", "shadows", "spill", "lampBounce", "lightFields", "bounce", "sight", "textures", "wallpaper", "rugs", "paintings", "recipes", "painter", "drawn", "rehearsal", "glare", "dust", "bend", "shade", "sculpt", "pace", "backdrop", "flaws", "pictures", "exterior", "overhead", "kit", "house", "furnish", "furniture", "fittings", "fog", "weather", "window", "yard", "main", "babylon"];
+const TOGETHER = ["together", "mirror", "pursuit", "channel", "guestRadio", "made", "officer", "uniform", "main", "world", "ghost", "ghostActions", "figure", "door", "walkie", "dispatch", "search", "hide", "player", "audio", "clock", "lostTime", "hold", "notebook", "server/relay.mjs"];
+const MOVING = ["player", "controls", "bumps", "door", "openables", "props", "hide", "house", "furnish", "furniture", "kit", "aims", "main", "world", "fittings", "attic", "window"];
+const ENDING = ["endings", "claim", "ghost", "ghostActions", "door", "hold", "readback", "reading", "log", "child", "leading", "taken", "walkie", "dispatch", "statement", "testimony", "caseFile", "lostTime", "main", "world", "menu", "storage", "score"];
+const src = (names) => (f) => names.some((n) => f === `src/${n}.ts` || f === n);
+const anySrc = (f) => f.startsWith("src/") || f.startsWith("server/");
+const play = (f) => f.startsWith("src/") && !NOT_PLAY.some((n) => f === `src/${n}.ts`);
+const scripts = (...names) => (f) => names.some((n) => f === `scripts/${n}`);
+
 const steps = [
-  ["types", "npx", ["tsc", "--noEmit"]],
-  ["smoke", "node", ["scripts/smoke.mjs"]],
-  deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"]],
-  deep >= 1 && ["together", "node", ["scripts/together.mjs"]],
-  deep >= 1 && ["doorway walk", "node", ["scripts/walk.mjs"]],
-  deep === 1 && ["pacing (every playstyle once)", "node", ["scripts/pacing.mjs", "--matrix", "--seeds", "1"]],
-  deep >= 2 && ["pacing (matrix)", "node", ["scripts/pacing.mjs", "--matrix"]],
-  deep >= 2 && ["pacing together (real time)", "node", ["scripts/pacing-together.mjs"]],
-  deep >= 2 && ["smoke in the desktop app", "node", ["scripts/smoke.mjs", "--desktop", "--jobs", "1"]],
-  deep >= 2 && ["speed", "node", ["scripts/perf.mjs"]],
-  deep >= 2 && ["speed, integrated graphics", "node", ["scripts/perf.mjs", "--igpu"]],
-  deep >= 2 && ["doorway walk, integrated graphics", "node", ["scripts/walk.mjs", "--igpu"]],
-  deep >= 2 && existsSync("release") && ["packaged app", "node", ["scripts/packaged.mjs"]],
+  ["types", "npx", ["tsc", "--noEmit"], [(f) => f.startsWith("src/") || f === "tsconfig.json"]],
+  ["smoke", "node", ["scripts/smoke.mjs"], [anySrc, scripts("smoke.mjs")]],
+  ["walking by real keys", "node", ["scripts/rounds.mjs"], [src(MOVING), scripts("rounds.mjs")]],
+  ["endings", "node", ["scripts/endings.mjs"], [src(ENDING), scripts("endings.mjs")]],
+  deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"], [play, scripts("pacing.mjs", "targets.mjs")]],
+  deep >= 1 && ["together", "node", ["scripts/together.mjs"], [src(TOGETHER), scripts("together.mjs")]],
+  deep >= 1 && ["doorway walk", "node", ["scripts/walk.mjs"], [src(LOOKS), scripts("walk.mjs")]],
+  deep === 1 && ["pacing (every playstyle once)", "node", ["scripts/pacing.mjs", "--matrix", "--seeds", "1"], [play, scripts("pacing.mjs", "targets.mjs")]],
+  deep >= 2 && ["pacing (matrix)", "node", ["scripts/pacing.mjs", "--matrix"], [play, scripts("pacing.mjs", "targets.mjs")]],
+  deep >= 2 && ["pacing together (real time)", "node", ["scripts/pacing-together.mjs"], [src(TOGETHER), play, scripts("pacing-together.mjs")]],
+  deep >= 2 && ["smoke in the desktop app", "node", ["scripts/smoke.mjs", "--desktop", "--jobs", "1"], [anySrc, (f) => f.startsWith("desktop/"), scripts("smoke.mjs")]],
+  deep >= 2 && ["speed", "node", ["scripts/perf.mjs"], [src(LOOKS), anySrc, scripts("perf.mjs")]],
+  deep >= 2 && ["speed, integrated graphics", "node", ["scripts/perf.mjs", "--igpu"], [anySrc, scripts("perf.mjs")]],
+  deep >= 2 && ["doorway walk, integrated graphics", "node", ["scripts/walk.mjs", "--igpu"], [src(LOOKS), scripts("walk.mjs")]],
+  deep >= 2 && existsSync("release") && ["packaged app", "node", ["scripts/packaged.mjs"], [() => true]],
 ].filter(Boolean);
+
+// Every file a step could watch, and what's in it now.
+const files = new Map();
+const add = (path) => {
+  if (!existsSync(path)) return;
+  if (statSync(path).isDirectory()) for (const name of readdirSync(path)) add(`${path}/${name}`);
+  else files.set(path, createHash("sha1").update(readFileSync(path)).digest("hex"));
+};
+for (const path of ["src", "scripts", "server", "desktop", "package.json", "vite.config.mjs", "index.html", "tsconfig.json"]) add(path);
+const RECORD = "out/check/passed.json";
+const passed = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, "utf8")) : {};
+const watched = (watches) => new Map([...files].filter(([f]) => BY_EVERY_RUN.includes(f) || watches.some((w) => w(f))));
+const changedFor = (name, watches) => {
+  const was = passed[name];
+  if (!was) return ["never passed here"];
+  const now = watched(watches);
+  return [...new Set([...now.keys(), ...Object.keys(was)])].filter((f) => now.get(f) !== was[f]);
+};
 
 {
   try {
@@ -44,9 +87,20 @@ const steps = [
 
 const results = [];
 const began = Date.now();
-for (const [name, command, args] of steps) {
+for (const [name, command, args, watches] of steps) {
+  // As they were when it started: changed while it ran, it runs again next time.
+  const record = Object.fromEntries(watched(watches));
+  if (changedOnly) {
+    const changed = changedFor(name, watches);
+    if (!changed.length) {
+      console.log(`\n=== ${name}: nothing it watches changed since it last passed`);
+      results.push({ name, ok: true, skipped: true, seconds: 0, tail: [] });
+      continue;
+    }
+    console.log(`\n=== ${name} (${changed.length > 4 ? `${changed.length} files` : changed.join(", ")} changed)`);
+  }
   const start = Date.now();
-  console.log(`\n=== ${name}`);
+  if (!changedOnly) console.log(`\n=== ${name}`);
   // Output as it comes, and the end of it kept for the summary.
   const tail = [];
   // Whole lines only: a chunk can end mid-line. WARNs counted over all of it, not only the tail kept.
@@ -73,10 +127,15 @@ for (const [name, command, args] of steps) {
   }
   // Pacing's WARNs are for reading, not failing: it exits 0 and they're counted from what it printed.
   results.push({ name, ok: code === 0, warned, seconds: (Date.now() - start) / 1000, tail });
+  if (code === 0) {
+    passed[name] = record;
+    mkdirSync("out/check", { recursive: true });
+    writeFileSync(RECORD, JSON.stringify(passed));
+  }
 }
 
 console.log(`\n=== ${level} check, ${((Date.now() - began) / 60000).toFixed(1)} min`);
-for (const r of results) console.log(`${r.ok ? (r.warned ? "warn" : "ok  ") : "FAIL"}  ${r.name}  (${r.seconds.toFixed(0)} s)`);
+for (const r of results) console.log(`${r.skipped ? "skip" : r.ok ? (r.warned ? "warn" : "ok  ") : "FAIL"}  ${r.name}${r.skipped ? "" : `  (${r.seconds.toFixed(0)} s)`}`);
 const failed = results.filter((r) => !r.ok);
 for (const r of failed) console.log(`\n${r.name}:\n  ${r.tail.join("\n  ")}`);
 process.exit(failed.length ? 1 : 0);

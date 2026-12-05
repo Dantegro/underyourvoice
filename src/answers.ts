@@ -62,6 +62,12 @@ const AROUND = 8;
 const ELSEWHERE = 0.2;
 /** Seconds it tries to get there and do it before it lets it go. */
 const GIVES_UP = 14;
+/**
+ * The first thing of its they undo in a visit, it always does again (2026-12-05), from the start, wherever it is in the house,
+ * and with longer to get there: measured, it answered about one in ten, so nobody could tell what they did had done anything.
+ * Until it has, the next is the first.
+ */
+const FIRST_GIVES_UP = 40;
 /** Their light on it: seconds of beam, how likely then, and how long before it can be again. */
 const LIT_FOR = 0.3;
 const FLINCHES = 0.55;
@@ -172,6 +178,8 @@ export class Answers {
   private turnRoom: Room | null = null;
   private wasWalking = false;
   private nextTurnTry = 0;
+  /** It has done again something they undid, this visit. */
+  private hasAnswered = false;
   /** What it's answered once already this visit. */
   private once = new Set<string>();
   private rattles: { door: Door; count: number; last: number } | null = null;
@@ -297,7 +305,14 @@ export class Answers {
     this.watchStares(dt);
     this.watchStudy(dt);
     this.updateGives();
-    if (this.world.hold.stage === 0 || !g.isFree) return;
+    if (!g.isFree) return;
+    // Before it has noticed them, only the first thing undone.
+    if (this.world.hold.stage === 0) {
+      if (this.hasAnswered) return;
+      this.watchUndone();
+      this.updateDue();
+      return;
+    }
     this.watchUndone();
     this.watchBeam(dt);
     this.updateDue();
@@ -329,19 +344,20 @@ export class Answers {
     const rounds = was && this.world.clock.time - was.last < STARTS_OVER ? was.count : 0;
     const most = doing.thing.kind === "window" ? WINDOW_ROUNDS : ROUNDS;
     if (rounds >= most || this.due) return;
+    const first = !this.hasAnswered;
     const at = this.whereOf(doing.thing);
-    if (Math.hypot(at.x - g.position.x, at.z - g.position.z) > KNOWS_WITHIN) return;
+    if (!first && Math.hypot(at.x - g.position.x, at.z - g.position.z) > KNOWS_WITHIN) return;
     // Not every time: it isn't theirs to command.
     const isItsDoor = doing.thing.kind === "door" && doing.thing.door === g.itsDoor;
     const willing = (WILLING[g.haunting.name] ?? 0.5) * (0.8 + 0.5 * g.agitation) * (rounds > 0 ? KEEPS_ON : 1) * (isItsDoor ? ITS_DOOR : 1);
-    if (Math.random() >= willing) return;
+    if (!first && Math.random() >= willing) return;
     // The last time, a gentle one may only let it be.
     if (rounds === most - 1 && g.haunting.aggression < 0.5 && g.agitation < 0.6 && Math.random() < 0.5) {
       this.rounds.set(key, { count: most, last: this.world.clock.time });
       return;
     }
     const now = this.world.clock.time;
-    this.due = { doing, round: rounds + 1, at: now + between(DELAY[Math.min(rounds, DELAY.length - 1)]), until: now + GIVES_UP, elsewhere: doing.thing.kind === "door" && Math.random() < ELSEWHERE, sentFor: false };
+    this.due = { doing, round: rounds + 1, at: now + between(DELAY[Math.min(rounds, DELAY.length - 1)]), until: now + (first ? FIRST_GIVES_UP : GIVES_UP), elsewhere: doing.thing.kind === "door" && Math.random() < ELSEWHERE, sentFor: false };
   }
 
   private updateDue() {
@@ -375,9 +391,12 @@ export class Answers {
       return;
     }
     if (g.isMoving) return;
+    // The first it keeps trying until it gives up: a door still swinging, or a moment it can't act in, isn't a reason.
+    const isDoorBusy = thing.kind === "door" && (thing.door.isMoving || thing.door.isHeld);
+    if (isDoorBusy && !this.hasAnswered) return;
     this.due = null;
-    if (thing.kind === "door" && (thing.door.isMoving || thing.door.isHeld)) return;
-    this.act({ kind: "undone", due });
+    if (isDoorBusy) return;
+    if (!this.act({ kind: "undone", due }) && !this.hasAnswered) this.due = due;
   }
 
   /** It does it again, from the far side. */
@@ -388,6 +407,7 @@ export class Answers {
     const { audio, clock, player } = this.world;
     const key = this.keyOf(thing);
     this.rounds.set(key, { count: round, last: clock.time });
+    this.hasAnswered = true;
     const isNasty = g.haunting.aggression >= 0.5 || g.agitation > 0.6;
     const again = round > 1;
     if (thing.kind === "door") {

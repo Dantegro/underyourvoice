@@ -19,6 +19,9 @@ const KEY: string = import.meta.env.VITE_RELAY_KEY ?? "";
 export const CARRIED = ["statement", "cases", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", "wordings"];
 /** Kept for the page's life, so a guest's reload into the host's house knows where it was going. */
 const SEAT = "together";
+/** How long a dropped line is tried again before the visit is given up: a little under the relay's keeping it (`HOST_KEPT_FOR`). */
+const REDIAL_FOR = 55_000;
+const REDIAL_EVERY = 2_000;
 
 export type Message = { t: string; from?: number; to?: number; [key: string]: unknown };
 type Listener = (message: Message) => void;
@@ -41,6 +44,11 @@ class Together {
   private socket: WebSocket | null = null;
   private listeners = new Map<string, Set<Listener>>();
   private queue: string[] = [];
+  /** The host's proof that the visit is theirs, for taking it back after the line drops. */
+  private hostToken = "";
+  /** When the line dropped mid-visit and is being tried again; 0 while it's up. */
+  private droppedAt = 0;
+  private stopRedial = () => {};
 
   constructor() {
     const kept = this.kept;
@@ -87,8 +95,9 @@ class Together {
   send(message: Message) {
     const text = JSON.stringify(message);
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(text);
-    // Only for a line that's still opening: with none, there's nobody it could ever reach.
-    else if (this.socket) this.queue.push(text);
+    // Only for a line that's still opening: with none, there's nobody it could ever reach. Not while it's being tried
+    // again, either: a minute of the house sent at once would be a minute late, and it's all sent afresh once it's back.
+    else if (this.socket && !this.droppedAt) this.queue.push(text);
   }
 
   /** Opens a visit for others to join, and resolves with its code. */
@@ -99,6 +108,7 @@ class Together {
           stop();
           this.role = "host";
           this.code = String(m.code);
+          this.hostToken = String(m.token ?? "");
           done(this.code);
         }),
         this.on("refused", (m) => stop(String(m.why))),
@@ -160,6 +170,9 @@ class Together {
   }
 
   leave() {
+    if (this.role === "host") this.send({ t: "end" });
+    this.stopRedial();
+    this.droppedAt = 0;
     this.socket?.close();
     this.socket = null;
     write(SEAT, "null", "sessionStorage");
@@ -184,20 +197,80 @@ class Together {
       } catch {
         return;
       }
-      for (const listener of [...(this.listeners.get(message.t) ?? [])]) listener(message);
-      for (const listener of [...(this.listeners.get("*") ?? [])]) listener(message);
+      this.deliver(message);
     });
     socket.addEventListener("close", () => {
       if (this.socket !== socket) return;
       this.socket = null;
       this.queue.length = 0;
+      if (this.redial()) return;
       // A host without the relay has nobody: their game is their own again, and stops for the menu.
       const was = this.role;
       this.guests.clear();
       if (was === "host") this.role = "solo";
-      for (const listener of [...(this.listeners.get("lost") ?? [])]) listener({ t: "lost", was });
+      this.emit({ t: "lost", was });
     });
+  }
+
+  /** As if it came from the relay: to everyone listening, the mirror's "*" included. */
+  private deliver(message: Message) {
+    for (const listener of [...(this.listeners.get(message.t) ?? [])]) listener(message);
+    for (const listener of [...(this.listeners.get("*") ?? [])]) listener(message);
+  }
+
+  private emit(message: Message) {
+    for (const listener of [...(this.listeners.get(message.t) ?? [])]) listener(message);
+  }
+
+  /**
+   * The line dropped by itself mid-visit (wifi, the relay's machine): try it again for a while rather than end the visit,
+   * since the house is still here, or still in the host's page. Says "waiting" once, and "back" when it's up. False when
+   * there's nothing to take back, or it's been tried long enough.
+   */
+  private redial(): boolean {
+    const kept = this.kept;
+    const canTakeBack = this.role === "host" ? Boolean(this.hostToken) : this.role === "guest" && Boolean(kept);
+    if (!canTakeBack || (this.droppedAt && performance.now() - this.droppedAt > REDIAL_FOR)) {
+      this.stopRedial();
+      this.droppedAt = 0;
+      return false;
+    }
+    if (!this.droppedAt) {
+      this.droppedAt = performance.now();
+      this.emit({ t: "waiting", self: true });
+      const offs = [
+        this.on(this.role === "host" ? "hosted" : "joined", (m) => {
+          // An older relay opens a new visit instead of giving this one back: nobody else is in that.
+          if (this.role === "host" && !m.again) return void this.socket?.close();
+          stop();
+          this.droppedAt = 0;
+          if (this.role === "host") {
+            const seats = new Set((m.seats as number[] | undefined) ?? []);
+            // Gone while the line was down: gone everywhere, as if the relay had said so (it does too, once more, after this).
+            for (const seat of [...this.guests.keys()]) if (!seats.has(seat)) this.deliver({ t: "left", seat });
+          } else this.send({ t: "ready" });
+          this.emit({ t: "back", self: true });
+        }),
+        this.on("refused", () => {
+          stop();
+          this.droppedAt = performance.now() - REDIAL_FOR - 1;
+          this.socket?.close();
+        }),
+      ];
+      const stop = (this.stopRedial = () => offs.forEach((off) => off()));
+    }
+    setTimeout(() => {
+      if (!this.droppedAt || this.socket) return;
+      try {
+        this.open(() => this.send(this.role === "host" ? { t: "host", code: this.code, token: this.hostToken, key: KEY } : { t: "join", code: this.kept!.code, token: this.kept!.token, key: KEY }));
+      } catch {
+        this.droppedAt = 0;
+      }
+    }, REDIAL_EVERY);
+    return true;
   }
 }
 
 export const together = new Together();
+// The host's page going takes the house with it: the others are told now, not after the relay's minute of waiting.
+addEventListener("pagehide", () => together.role === "host" && together.send({ t: "end" }));

@@ -16,6 +16,12 @@ export const TARGETS = [
   { name: "something taken by 10 min", who: (b) => b !== "leaver", check: (r) => r.takings.some((t) => t.at <= 600) || r.length < 600, show: (r) => r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}`).join(" ") || "none" },
   { name: "leaver: a sighting, a silence and a search", who: (b) => b === "leaver", check: (r) => r.sightings > 0 && r.silences > 0 && r.searches > 0, show: (r) => `${r.sightings} sightings, ${r.silences} silences, ${r.searches} searches` },
   // The first time it lets them be, so twice is losing time once: more than that and hiding isn't worth learning.
+  // Once it has noticed them, most of what it does goes somewhere (`thread.ts`, 2026-12-05): it was 0 to 20%, a shuffle. Unaware,
+  // mostly about its own business, runs 35-70% and now and then lower, so the floor is 30%. Short
+  // visits that hardly got past the first stage aren't held to it.
+  { name: "directed threads 30%+ of what builds, once it has noticed them", check: (r) => r.directed == null || r.stages[1] === undefined || r.length - r.stages[1] < 120 || r.directed >= 0.3, show: (r) => (r.directed == null ? "-" : `${Math.round(r.directed * 100)}%`) },
+  // The first thing of its undone is done again (`Answers`, 2026-12-05): one sure cause and effect a visit.
+  { name: "the first thing undone answered within 90 s", check: (r) => r.firstUndone == null || (r.firstUndoAnswer !== null && r.firstUndoAnswer - r.firstUndone <= 90) || r.length - r.firstUndone < 90, show: (r) => (r.firstUndone == null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s`) },
   { name: "cautious: found at most twice", who: (b) => b === "cautious", check: (r) => r.found <= 2, show: (r) => `${r.found}` },
 ];
 export const stageAt = (r, n) => (r.stages[n] === undefined ? "never" : `${(r.stages[n] / 60).toFixed(1)} min`);

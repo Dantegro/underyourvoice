@@ -10,14 +10,23 @@
 //   npm run pacing -- --matrix --seeds 1 --bots cautious,rusher --haunting spiteful
 //   npm run pacing -- --minutes 8 --haunting spiteful --case 777 --quiet
 //   npm run pacing -- --before                       with the pacing, threads and answers of 2026-11-29 switched off at runtime
+//   npm run pacing -- --quick --baseline             keep this run as what later runs of the same kind are held to
+//   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
+//
+// Play is seeded and nothing is drawn, so the same command gives the same runs until the game changes. Each kind of run (its
+// options) is held to the one kept in out/pacing/ (the first, or --baseline): the same is "pacing untouched"; more WARNs than
+// it by over a margin fails (exit 1), as does any console error or broken invariant. If the change was meant, keep it.
 //
 // The bots move the camera along straight lines between doorways and room middles: no collisions, so this is about how often,
 // in what order and in answer to what, never how it looks or sounds. What each does (`BOTS`) is what the game reacts to: speed,
 // light, the radio, hiding in silences, fear at what they notice, carrying its things, throwing, going to see. A bot isn't a
 // person, so the targets are ranges a person's play should fall in, not exact goals.
 import { open } from "./drive.mjs";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { TARGETS } from "./targets.mjs";
+
+/** The threads that go somewhere, as against going about its business. */
+const DIRECTED = ["coming", "leading", "testing", "keeping"];
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
@@ -31,6 +40,11 @@ const firstCase = Number(arg("case", 12345));
 const seeds = Number(arg("seeds", quick ? 1 : matrix ? 3 : 1));
 const hauntings = arg("haunting", null) ? [arg("haunting")] : ["grieving", "unaware", "unfinished", "spiteful"];
 const ALL_BOTS = ["cautious", "investigator", "rusher", "camper", "leaver"];
+// Play's own chance is seeded (`?play=`), the same for the same playstyle, haunting and case unless `--fresh` (or `--play n`):
+// a run that differs from the last one's is the game having changed, not luck, and any run can be had again from its seed.
+const playBase = args.includes("--fresh") ? Math.floor(Math.random() * 1e6) : Number(arg("play", 1));
+if (args.includes("--fresh")) console.log(`play seeds from --play ${playBase}`);
+const playOf = (bot, caseNumber) => (playBase * 100003 + caseNumber * 7 + Object.keys(BOTS).indexOf(bot)) % 2 ** 31;
 const bots = arg("bots", null)?.split(",") ?? (arg("bot", null) ? [arg("bot")] : quick ? ["cautious", "investigator", "rusher"] : matrix ? ALL_BOTS : [args.includes("--still") ? "still" : "wander"]);
 
 /**
@@ -89,15 +103,20 @@ await Promise.all(
       const r = await visit(bot, haunting, caseNumber);
       results.push(r);
       const failed = TARGETS.filter((t) => (!t.who || t.who(bot)) && !t.check(r));
-      for (const t of failed) warnings.push(`${bot} ${haunting} case ${caseNumber}: ${t.name}${t.show ? ` (${t.show(r)})` : ""}`);
-      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+      for (const t of failed) warnings.push(`${bot} ${haunting} case ${caseNumber} play ${r.play}: ${t.name}${t.show ? ` (${t.show(r)})` : ""}`);
+      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}`);
       if (!matrix) for (const f of r.finds) console.log(`        found at ${((f.t - 0) / 60).toFixed(1)}: ${f.hidden ? "hidden" : "in the open"}, by ${f.by}, ${f.d} m${f.sameRoom ? "" : " (other room)"}, light ${f.light ? "on" : "off"}, lamp ${f.lamp ? "on" : "off"}, heart ${f.heart}, it goes by ${f.sense}${f.hidden ? `, breath ${f.breath}${f.holding ? " held" : ""}${f.lookingIn ? ", looking in" : ""}, known ${f.known}` : ""}${f.taken ? ", has their heart" : ""}`);
     }
   }),
 );
+// A console error or a broken invariant is a failure, not a WARN.
+const errored = results.filter((r) => r.errors.length);
+for (const r of errored) console.log(`FAIL  ${r.bot} ${r.haunting} case ${r.caseNumber} play ${r.play}:\n  ${[...new Set(r.errors)].slice(0, 5).join("\n  ")}`);
 // Kept for `record.mjs` to set a person's visit beside.
 mkdirSync("out/pacing", { recursive: true });
 writeFileSync("out/pacing/last.json", JSON.stringify({ at: new Date().toISOString(), results }, null, 1));
+const regressed = compare();
+process.exitCode = errored.length || regressed ? 1 : 0;
 if (results.length > 1) {
   // One run is noisy: what happens in play isn't seeded. So by playstyle, the middle of each and how often.
   const median = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
@@ -130,7 +149,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
   await loadSlot();
   let game;
   try {
-    game = await open({ caseNumber, query: `haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false });
+    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw"), query: `haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false });
   } finally {
     loadDone();
   }
@@ -171,8 +190,8 @@ async function visit(bot, haunting, caseNumber, only = null) {
       return perform(action);
     };
     const beginThread = g.threads.begin.bind(g.threads);
-    g.threads.begin = () => {
-      beginThread();
+    g.threads.begin = (...args) => {
+      beginThread(...args);
       log.threads.push({ t: world.clock.time, kind: g.threads.kind, stage: world.hold.stage });
     };
     // When each thing they'd have noticed happened, and the rest of what's reported.
@@ -185,6 +204,11 @@ async function visit(bot, haunting, caseNumber, only = null) {
     const r = g.rhythm;
     // What it did out of turn for there having been nothing to notice (`DROUGHT_NUDGE`), and whether it could.
     log.nudges = { tried: 0, done: 0 };
+    // When it did again what the bot had undone (`Answers.undo`), and when the bot first undid anything.
+    log.undoAnswers = [];
+    log.firstUndone = null;
+    const undo = g.answers.undo.bind(g.answers);
+    g.answers.undo = (due) => (log.undoAnswers.push(world.clock.time), undo(due));
     const tryTo = g.tryTo.bind(g);
     g.tryTo = (name) => {
       const ok = tryTo(name);
@@ -527,6 +551,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
             world.player.markUsed(thing);
             world.habits.used(thing);
             log.undone++;
+            log.firstUndone ??= world.clock.time;
             break;
           }
         }
@@ -536,11 +561,11 @@ async function visit(bot, haunting, caseNumber, only = null) {
   }, { style, before });
   // Nothing drawn while it runs (`--draw` to keep it): a pacing visit is script, and six windows drawing the house fought over the
   // graphics card for nothing. Simulated in two-minute pieces, which is all the page is asked for.
-  if (!args.includes("--draw")) await page.evaluate(() => (window.scene.getEngine().stopRenderLoop(), (window.world.isUndrawn = true)));
   for (let done = 0; done < length; done += 120) {
     await page.evaluate((s) => window.goRound(s), Math.min(120, length - done));
   }
-  const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level, found: window.world.taken.found, ended: window.world.clock.time, sense: window.ghost.sense, complete: window.world.hold.isComplete }));
+  await game.problems();
+  const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level, found: window.world.taken.found, ended: window.world.clock.time, sense: window.ghost.sense, complete: window.world.hold.isComplete, fixation: { steps: window.ghost.fixation.step, item: window.ghost.fixation.item?.mesh.name ?? null } }));
   const rel = (t) => t - log.entered;
   const noticed = log.noticed.map(rel).filter((t) => t >= 0).sort((a, b) => a - b);
   let longestQuiet = 0;
@@ -555,6 +580,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     bot,
     haunting,
     caseNumber,
+    play: playOf(bot, caseNumber),
     length,
     firstNoticed: noticed[0] ?? null,
     longestQuiet,
@@ -576,6 +602,19 @@ async function visit(bot, haunting, caseNumber, only = null) {
     hold: log.hold,
     complete: log.complete,
     dry: log.dry,
+    // Once it has noticed them, how much of what it does while something builds is along a thread that goes somewhere (its steps
+    // included). Lulls are its own time, mostly what's found later, and not counted.
+    directed: (() => {
+      const after = log.acts.filter((a) => a.stage >= 1 && a.phase !== "lull" && a.phase !== "hush");
+      return after.length ? after.filter((a) => DIRECTED.includes(a.thread)).length / after.length : null;
+    })(),
+    firstUndone: log.firstUndone === null ? null : rel(log.firstUndone),
+    firstUndoAnswer: (() => {
+      const t = log.undoAnswers.find((t) => log.firstUndone !== null && t >= log.firstUndone);
+      return t === undefined ? null : rel(t);
+    })(),
+    undoAnswers: log.undoAnswers.length,
+    fixation: log.fixation,
   };
   if (!quiet) report(log, rel, bot, haunting, length);
   if (game.errors.length) console.log(`  console: ${game.errors.slice(0, 3).join("\n")}`);
@@ -604,4 +643,38 @@ function report(log, rel, bot, haunting, length) {
   console.log(`  answers ${own.filter((a) => a.name === "answer").length} (undone by bot ${log.undone}), both ${own.filter((a) => a.name === "both").length}, thread steps ${log.acts.length - own.length}`);
   console.log(`  thread trace   ${(log.trace ?? []).join(" | ")}`);
   console.log(`  last acts      ${own.slice(-12).map((a) => a.name).join(", ")}`);
+}
+
+/** Held to the run kept for the same options. True if it's worse by more than chance between seeds would make it. */
+function compare() {
+  if (args.includes("--fresh") || before) return false;
+  const kind = [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase].join("-");
+  const file = `out/pacing/kept-${kind}.json`;
+  const key = (r) => `${r.bot} ${r.haunting} ${r.caseNumber}`;
+  const summary = Object.fromEntries(results.map((r) => [key(r), { warns: TARGETS.filter((t) => (!t.who || t.who(r.bot)) && !t.check(r)).map((t) => t.name), first: r.firstNoticed, quiet: Math.round(r.longestQuiet), search: r.firstSearch && Math.round(r.firstSearch), found: r.found, stages: r.stages }]));
+  if (args.includes("--baseline") || !existsSync(file)) {
+    writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), summary }, null, 1));
+    console.log(`\nKept as what later runs of this kind are held to: ${file}`);
+    return false;
+  }
+  const kept = JSON.parse(readFileSync(file, "utf8"));
+  const count = (sum) => Object.values(sum).reduce((n, r) => n + r.warns.length, 0);
+  const [now, was] = [count(summary), count(kept.summary)];
+  const keys = new Set([...Object.keys(summary), ...Object.keys(kept.summary)]);
+  const same = [...keys].every((k) => JSON.stringify(summary[k]) === JSON.stringify(kept.summary[k]));
+  if (same) {
+    console.log(`\nThe same runs as the kept ones (${kept.at.slice(0, 16)}): nothing changed in how a visit goes.`);
+    return false;
+  }
+  // Between one seed and another a run gains or loses a WARN or two by chance; past that, something changed.
+  const margin = Math.max(2, Math.ceil(was * 0.25));
+  console.log(`\nAgainst the kept runs (${kept.at.slice(0, 16)}): ${now} WARNs, kept ${was}, at most ${was + margin}.`);
+  const byTarget = (sum) => Object.values(sum).flatMap((r) => r.warns).reduce((o, n) => ((o[n] = (o[n] ?? 0) + 1), o), {});
+  const [a, b] = [byTarget(summary), byTarget(kept.summary)];
+  for (const name of new Set([...Object.keys(a), ...Object.keys(b)])) if ((a[name] ?? 0) !== (b[name] ?? 0)) console.log(`  ${name}: ${b[name] ?? 0} -> ${a[name] ?? 0}`);
+  if (now > was + margin) {
+    console.log(`Worse than the kept runs by more than chance. If the change meant it, keep these: the same command with --baseline.`);
+    return true;
+  }
+  return false;
 }

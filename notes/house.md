@@ -89,6 +89,14 @@ Where: `src/wants.ts`, `wantedBy` in `src/ghostActions.ts`, `Ghost.longing`.
   - Put back once they've found it and left the room. Sometimes as soon as they look away, and now and then never, so that there's no rule to learn.
   - Silent and never noted: it's their memory against the house. Only one at a time, and a chance and not a rule, or turning around becomes a trick.
   - Not furniture: what's in the way would have to move too.
+- **The one thing it keeps to** (`fixation.ts`, `fixate`, 2026-12-05): once it has noticed them, it picks one thing one would know again (music box, doll, candlestick and so on), preferably in its own rooms, and comes back to it a step at a time, a minute or two apart, each nearer them:
+  1. turned toward where it happened;
+  2. moved just inside the doorway of its room that's on their side;
+  3. carried, unheard, to where they stood longest, put down facing as they faced (noted);
+  4. from the second stage, turned to the way they'll come back (noted).
+  - Everything else it does is spread over the house. This is the one thread that keeps, so by the third step it's plainly about them without anything saying so. The first two aren't noted, so they have to notice them.
+  - It's always really where the thing moves: it walks there itself when nothing else has it going somewhere. It only acts where they can't see, never in their room, and puts it down only once they've left that room.
+  - If they pick it up or break it, it's over for the visit. It isn't in any haunting's likes: `update` asks for it, and `draws` pulls the ghost's wandering toward it. A typical visit gets two to four steps.
 - A slammed door or a hard throw of something heavy also sets lamps swinging, whoever did it. A bouncing ball did, every bounce, and the shadows under the lamp kept moving. The swing outside is only there in fog, the one weather with too little wind to move it (2026-11-26): the wind kept the moon's shadows of the whole house being drawn again. There, the player can set it going by walking into it, and the ghost can from the study. Nothing but the ghost ever moves the rocking chair.
 
 - **Lamps fail by themselves** (`Settling.failLamp`, 2026-11-27): every two to five minutes one they can see stutters, and three times in ten goes out, noted in the same words as when it's the ghost. So a lamp going is never sure to be it. Which doors and lamps it uses, and how, for what it's after, is in escalation.md.

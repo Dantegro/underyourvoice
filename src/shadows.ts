@@ -79,17 +79,20 @@ const NEAR_SLACK = 1.5;
 const GROUND_PAST = 6;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
-export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight, held: () => AbstractMesh | null) {
+export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight, held: () => AbstractMesh | null, shell: Set<AbstractMesh>) {
   const map = sharp(light, casters.filter((m) => !isSmall(m)), MOON_SIZE);
   map.refreshRate = 0;
   // Only what's in a space that can be seen: the rest is behind walls, which are in their own rooms, and was most of the
   // cost of every redraw, the whole house each time something moved nearby (2026-11-28). What's in their hand moves every
   // frame and would have it drawn again each time, so it has no moon shadow while it's held.
+  // The house's outside (`shell`: roofs, siding, porch) always, though it's the yard's and can't be seen from a shut room.
+  // Left out, the moon came through the roof, since a ceiling faces down and the moon only sees what faces it, and lit the
+  // room under it, cut into slanting bands by its walls (2026-12-05).
   const listed: AbstractMesh[] = [];
   map.getCustomRenderList = (_, list) => {
     const hand = held();
     listed.length = 0;
-    for (const m of list ?? []) if (m !== hand && sight.couldShow(m)) listed.push(m);
+    for (const m of list ?? []) if (m !== hand && (shell.has(m) || sight.couldShow(m))) listed.push(m);
     return listed;
   };
   const movable = map.renderList!.filter((m) => !m.isWorldMatrixFrozen);
