@@ -7,6 +7,7 @@ import { floorIn, surfaceIn } from "./keepsakes";
 import { drawCarried, Item } from "./props";
 import type { Room } from "./house";
 import { together } from "./together";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -47,7 +48,7 @@ export class Stethoscope extends Item {
   /** Made with the house, in the cases that have one. */
   static build(world: World, ghost: Ghost) {
     if (Math.random() >= FOUND_IN) return null;
-    const rooms = world.rooms.filter((r) => r.name !== "hallway");
+    const rooms = world.rooms.filter((r) => r !== world.house.rooms.hallway);
     const room = rooms[Math.floor(Math.random() * rooms.length)];
     const at = surfaceIn(world, room) ?? floorIn(world, room);
     if (!at) return null;
@@ -87,7 +88,7 @@ export class Stethoscope extends Item {
   private show() {
     const { world } = this;
     const { player } = world;
-    const rooms = world.rooms.filter((r) => r !== player.room && r.name !== "hallway").sort(() => Math.random() - 0.5);
+    const rooms = world.rooms.filter((r) => r !== player.room && r !== world.house.rooms.hallway).sort(() => Math.random() - 0.5);
     for (const room of rooms) {
       const at = surfaceIn(world, room);
       if (!at || player.canSee(at.add(new Vector3(0, 0.05, 0)))) continue;
@@ -96,7 +97,7 @@ export class Stethoscope extends Item {
       this.moveTo(at, Math.random() * Math.PI * 2);
       world.walkie.tellWhenQuiet(
         vary("stethoscope", [
-          `The last call-out to this house was a doctor's. She says she left her stethoscope in the ${room.name}. Don't take my word for what's in there tonight. Listen for yourself.`,
+          `The last call-out to this ${isMotel ? "motel" : "house"} was a doctor's. She says she left her stethoscope in the ${room.name}. Don't take my word for what's in there tonight. Listen for yourself.`,
           `I've had the family doctor on. There's a stethoscope of hers in the ${room.name}. If you can't trust what you hear on here, use that.`,
         ]),
       );

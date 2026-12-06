@@ -1019,8 +1019,9 @@ export class Answers {
 
   private doorName(door: Door) {
     const { player } = this.world;
+    const hall = this.world.house.rooms.hallway;
     const other = door.rooms.find((r) => r !== player.room) ?? door.rooms[0];
-    return other.name === "hallway" && door.rooms.some((r) => r.name !== "hallway") ? door.rooms.find((r) => r.name !== "hallway")!.name : other.name;
+    return other === hall && door.rooms.some((r) => r !== hall) ? door.rooms.find((r) => r !== hall)!.name : other.name;
   }
 
   private distance(room: Room) {

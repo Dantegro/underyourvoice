@@ -1,4 +1,5 @@
 import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Texture, Vector3, VertexData, type Scene } from "./babylon";
+import { isMotel } from "./site";
 import { drawTexture } from "./drawn";
 import { FENCE } from "./exterior";
 import type { Outline, WindowSpec } from "./house";
@@ -18,6 +19,8 @@ const BARE = [
   [-1.7, 1.7, -2.3, 0],
   [-0.75, 0.75, -10, -2],
   [-30, 30, -13, -9.1],
+  // The motel's lot and walkway.
+  ...(isMotel ? [[-24, 12, -9.1, 0]] : []),
 ];
 /** The road past the gate, where the car is (`car.ts`). */
 const ROAD = { z: -10.9, halfWidth: 1.9 };

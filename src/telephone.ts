@@ -3,6 +3,7 @@ import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
 import { happened, may } from "./gags";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
@@ -19,7 +20,7 @@ const LOUD = 0.6;
 
 /** Things it could do, as they'd write them down. */
 const TO_COME: Partial<Record<ActionName, string[]>> = {
-  knock: ["Something's knocking.", "Heard knocking. Inside the house."],
+  knock: isMotel ? ["Something's knocking.", "Heard knocking. Inside the building."] : ["Something's knocking.", "Heard knocking. Inside the house."],
   door: ["A door, by itself.", "Heard a door. I didn't touch it."],
   footsteps: ["Somebody's walking about. It isn't me.", "Footsteps. Not mine."],
   lights: ["The light's going.", "The lights are stuttering."],
@@ -29,7 +30,7 @@ const TO_COME: Partial<Record<ActionName, string[]>> = {
   flashlight: ["My flashlight's gone out.", "I've lost my light."],
 };
 const ITS_OWN = [
-  "I'd like to report somebody in my house. They've got a flashlight.",
+  isMotel ? "I'd like to report somebody in my room. They've got a flashlight." : "I'd like to report somebody in my house. They've got a flashlight.",
   "It's for you. ...It's always for you.",
   "There's a police officer in here. I can see the light moving about. Please send somebody.",
   "Don't hang up. They go away when I hang up.",

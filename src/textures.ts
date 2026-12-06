@@ -255,6 +255,39 @@ export function drawConcrete(base: string): Draw {
   };
 }
 
+/**
+ * Motel carpet, 2 m square: a short pile in `base`, a small repeating lozenge in `pattern` over it, worn flat and paler in
+ * patches and stained dark in others. Tiles both ways.
+ */
+export function drawCarpet(base: string, pattern: string): Draw {
+  return (c, w, h) => {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+    // Eight to the 2 m, so a lozenge is a hand and a half across.
+    const step = w / 8;
+    c.strokeStyle = pattern;
+    c.lineWidth = step * 0.06;
+    for (let i = 0; i <= 8; i++) {
+      for (let j = 0; j <= 8; j++) {
+        const [x, y] = [i * step, j * step];
+        c.beginPath();
+        c.moveTo(x, y - step * 0.32);
+        c.lineTo(x + step * 0.32, y);
+        c.lineTo(x, y + step * 0.32);
+        c.lineTo(x - step * 0.32, y);
+        c.closePath();
+        c.stroke();
+        c.fillStyle = pattern;
+        c.fillRect(x + step / 2 - step * 0.04, y + step / 2 - step * 0.04, step * 0.08, step * 0.08);
+      }
+    }
+    for (let i = 0; i < 18; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(60, 260), rand(60, 260), "150,140,120", rand(0.04, 0.12));
+    for (let i = 0; i < 10; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(15, 70), rand(15, 60), "20,12,8", rand(0.15, 0.4));
+    // The pile: fine flecks, lighter and darker.
+    speckle(c, w, h, 60000, 0.25, 2);
+  };
+}
+
 /** Boards that overlap downwards, 12 to the height of the texture. */
 export function drawSiding(base: string): Draw {
   return (c, w, h) => {

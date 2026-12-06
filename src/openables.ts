@@ -1,4 +1,6 @@
 import { LEADS } from "./door";
+import { isMotel } from "./site";
+import * as motel from "./motelSpots";
 import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3, type Ray } from "./babylon";
 import { sharpness } from "./surface";
 import type { Obstacle } from "./body";
@@ -446,6 +448,11 @@ export class Tap implements Interactable {
 export function buildOpenables(world: World) {
   const { kits, rooms } = world.house;
   for (const [room, kit] of kits) for (const spec of kit.openables) world.openables.push(new Openable(world, room, spec));
+  if (isMotel) {
+    for (const { room, at, width } of motel.TAPS) world.taps.push(new Tap(world, world.roomNamed(room)!, new Vector3(...at), width));
+    world.piano = new Piano(world, rooms["living room"], new Vector3(...motel.PIANO));
+    return;
+  }
   world.taps.push(
     new Tap(world, rooms.kitchen, new Vector3(6.2, 1.13, 7.3), 0.23),
     new Tap(world, rooms.bathroom, new Vector3(-1.39, 0.97, 8.92), 0.12),

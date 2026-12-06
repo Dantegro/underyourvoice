@@ -14,6 +14,7 @@ import type { Item } from "./props";
 import { scrawl } from "./scrawl";
 import { Scene } from "./signs";
 import { MARK } from "./textures";
+import { isMotel } from "./site";
 import { shuffled, vary } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
@@ -492,7 +493,8 @@ function turnable({ world, room }: Ghost) {
   const options: ((to: Vector3) => void)[] = [];
   const doll = items.find((i) => i.mesh.name === "doll");
   if (doll?.isResting && movers.rocker.swing === 0 && world.isIndoors(doll.mesh.position) && world.roomAt(doll.mesh.position) === room && !player.canSee(doll.mesh.position)) options.push((to) => doll.face(to));
-  if (world.windows.some((w) => w.spec.room === room) && !player.canSee(movers.scarecrow.head)) options.push((to) => movers.scarecrow.face(to));
+  const { scarecrow } = movers;
+  if (scarecrow && world.windows.some((w) => w.spec.room === room) && !player.canSee(scarecrow.head)) options.push((to) => scarecrow.face(to));
   return options;
 }
 
@@ -914,7 +916,7 @@ export const ACTIONS: Action[] = [
         g,
         "footsteps",
         "footsteps",
-        ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
+        isMotel ? ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the building"] : ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
         ["Footsteps again", "It was walking around again", "More footsteps"],
       );
       return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
@@ -948,7 +950,7 @@ export const ACTIONS: Action[] = [
       if (window) for (let i = 0; i < count; i++) g.world.clock.after(i * gap, () => g.world.audio.tap(at));
       const heard = window
         ? note(g, "knock", "tapping", ["Heard tapping on glass", "Something tapped on a window", "Tapping. Fingernails, maybe"], ["Tapping on the glass again"])
-        : note(g, "knock", "knocking", ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`, "The same knocking. The same way as before", `That knock again. ${NUMBERS[count]}, and the pause`]);
+        : note(g, "knock", "knocking", isMotel ? ["Heard knocking", "Something knocked", "Knocking, from inside the building"] : ["Heard knocking", "Something knocked", "Knocking, from inside the house"], ["More knocking", "It knocked again", `Knocking again. ${NUMBERS[count]} times`, "The same knocking. The same way as before", `That knock again. ${NUMBERS[count]}, and the pause`]);
       return { at, heard, sound: 1.1, jolt: 0.1, thin: window !== undefined, sounding: () => true, ending: { after: length + 0.4 } };
     },
   },
@@ -1193,8 +1195,8 @@ export const ACTIONS: Action[] = [
         g,
         "search",
         "search",
-        ["Something was going from room to room. Looking", "It went through the house, opening doors", "Footsteps, and they'd stop, and go on. It was looking for me"],
-        ["It was looking for me again", "It came through the house again, room by room"],
+        isMotel ? ["Something was going from room to room. Looking", "It went through the building, opening doors", "Footsteps, and they'd stop, and go on. It was looking for me"] : ["Something was going from room to room. Looking", "It went through the house, opening doors", "Footsteps, and they'd stop, and go on. It was looking for me"],
+        isMotel ? ["It was looking for me again", "It came through the building again, room by room"] : ["It was looking for me again", "It came through the house again, room by room"],
       );
       return { at: g.position, heard, sound: 1.5, sounding: () => g.isStepping, enough: 3, ending: { done: () => !g.search, after: 0.8 } };
     },
@@ -1565,7 +1567,7 @@ export const ACTIONS: Action[] = [
       return {
         at: bells.at(room),
         seen,
-        heard: note(g, "ring", "bell heard", ["A bell rang. Somewhere in the house", "Heard a small bell, like for a servant", "Somebody rang for someone"], ["That bell again", "It rang again"]),
+        heard: note(g, "ring", "bell heard", isMotel ? ["A bell rang. Somewhere in the building", "Heard a small bell, like for a servant", "Somebody rang for someone"] : ["A bell rang. Somewhere in the house", "Heard a small bell, like for a servant", "Somebody rang for someone"], ["That bell again", "It rang again"]),
         sound: 1.1,
         jolt: 0.25,
         sounding: () => bells.isSwinging(room),
@@ -2328,7 +2330,7 @@ export const ACTIONS: Action[] = [
       const { telephone } = g.world;
       phoned++;
       telephone.ring();
-      const heard = note(g, "phone", "phone", ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
+      const heard = note(g, "phone", "phone", isMotel ? ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the front desk"] : ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
       return { at: telephone.at, heard, sound: 1.8, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
     },
   },
@@ -3184,7 +3186,7 @@ export const ACTIONS: Action[] = [
         clock.after(between(0.08, 0.3), () => far.shove(0.85));
         return {
           at: plan.near,
-          heard: () => vary("note both doors", [`Two doors shut at once. The ${a} and the ${b}`, `A door went in the ${a}, and the same moment one in the ${b}`, `Doors shut at both ends of the house. Together`]),
+          heard: () => vary("note both doors", [`Two doors shut at once. The ${a} and the ${b}`, `A door went in the ${a}, and the same moment one in the ${b}`, isMotel ? `Doors shut at both ends of the building. Together` : `Doors shut at both ends of the house. Together`]),
           sound: 1.8,
           jolt: 0.45,
           ending: { after: 1.2 },
@@ -3194,7 +3196,7 @@ export const ACTIONS: Action[] = [
       clock.after(between(0.03, 0.12), () => g.knock(plan.far));
       return {
         at: plan.near,
-        heard: () => vary("note both knocks", [`Knocking from the ${a} and the ${b} at once`, `The same knock, in the ${a} and in the ${b}. At the same time`, "It knocked at both ends of the house at once"]),
+        heard: () => vary("note both knocks", [`Knocking from the ${a} and the ${b} at once`, `The same knock, in the ${a} and in the ${b}. At the same time`, isMotel ? "It knocked at both ends of the building at once" : "It knocked at both ends of the house at once"]),
         sound: 1.2,
         jolt: 0.45,
         sounding: () => true,

@@ -17,6 +17,7 @@ import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation 
 import { isFirstVisit } from "./endings";
 import { happened, may } from "./gags";
 import type { Call } from "./testimony";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -54,7 +55,7 @@ const CHATTER: [number, string | null, string | null][] = [
   [3, "Twenty two, ten minutes out.", "Ten four."],
   [0, "Fourteen. Kids on the bridge again. Sent them home.", "Copy that."],
   [1, "Dispatch, seven. Quiet out here tonight.", "Don't say that, seven."],
-  [2, "Nine. Is twelve still at that house?", "Still there."],
+  [2, isMotel ? "Nine. Is twelve still at that motel?" : "Nine. Is twelve still at that house?", "Still there."],
   [3, "Twenty two. Can't read you, dispatch. Say again?", null],
   [-1, null, "Nine, call in when you can."],
   [0, "Fourteen. Going for coffee. Anybody want one?", "Not tonight, fourteen."],
@@ -218,7 +219,7 @@ const SAYS_WHERE = 0.35;
 const MISSED_THEM = 18;
 /** How well its voice in the house carries. */
 const VOICE_CARRIES = 1.3;
-const IN_THE_HOUSE = "Your voice, in the house";
+const IN_THE_HOUSE = isMotel ? "Your voice, in the building" : "Your voice, in the house";
 /** How unevenly a frightened child talks, 0..1, and how much slower. */
 const FALTERS = 0.85;
 const FALTERS_BY = 1.25;
@@ -1139,7 +1140,7 @@ export class Walkie {
       say: () =>
         this.speak(
           "ask file",
-          ["What have you got on this address?", "Pull the file on this house for me.", "Anyone call about this place before?", "Dispatch, what's the history here?", "Who used to live here?"],
+          isMotel ? ["What have you got on this address?", "Pull the file on this place for me.", "Anyone call about this place before?", "Dispatch, what's the history here?", "Who used to stay here?"] : ["What have you got on this address?", "Pull the file on this house for me.", "Anyone call about this place before?", "Dispatch, what's the history here?", "Who used to live here?"],
           ["What is this place?", "The file. What's in the file?", "What happened in here?"],
         ),
       send: () => {
@@ -1380,7 +1381,7 @@ export class Walkie {
         },
       };
     });
-    const say = () => this.speak("nothing", ["Nothing to report.", "All quiet.", "Nothing so far.", "Nothing. Just an empty house."], ["Nothing.", "No. Nothing I could swear to.", "Nothing. I'm fine."]);
+    const say = () => this.speak("nothing", isMotel ? ["Nothing to report.", "All quiet.", "Nothing so far.", "Nothing. Just an empty motel."] : ["Nothing to report.", "All quiet.", "Nothing so far.", "Nothing. Just an empty house."], ["Nothing.", "No. Nothing I could swear to.", "Nothing. I'm fine."]);
     return [...choices, { label: "Nothing", say, send: () => this.receive({ line: this.dispatch.reactToNothing() }) }];
   }
 

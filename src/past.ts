@@ -1,5 +1,6 @@
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
+import { isMotel } from "./site";
 import { shuffled, vary } from "./vary";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -59,7 +60,7 @@ interface Home {
 const HOMES: Record<Household, Home> = {
   family: { people: "a couple and their child", victim: "the child", culprit: "the father", listed: "a family with one kid" },
   elderly: { people: "an old couple", victim: "the old man", culprit: "his wife", listed: "an old couple" },
-  lodger: { people: "a landlord and one lodger", victim: "the lodger", culprit: "the landlord", listed: "a landlord and a lodger" },
+  lodger: isMotel ? { people: "an owner and one long-stay guest", victim: "the guest", culprit: "the owner", listed: "an owner and a long-stay guest" } : { people: "a landlord and one lodger", victim: "the lodger", culprit: "the landlord", listed: "a landlord and a lodger" },
   nurse: { people: "a patient and a live-in nurse", victim: "the patient", culprit: "the nurse", listed: "somebody sick, and a live-in nurse" },
 };
 
@@ -71,7 +72,7 @@ const OWNS = { ball: "family", piano: "elderly" } as const satisfies Record<stri
 export const isItsOwn = (past: Past, thing: keyof typeof OWNS) => past.household === OWNS[thing];
 
 /** All of them, for when it was never one of them. */
-export const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
+export const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: isMotel ? "the owner and the guest" : "the landlord and the lodger", nurse: "the patient and the nurse" };
 
 export const VICTIMS = Object.fromEntries(Object.entries(HOMES).map(([h, { victim }]) => [h, victim])) as Record<Household, string>;
 export const CULPRITS = Object.fromEntries(Object.entries(HOMES).map(([h, { culprit }]) => [h, culprit])) as Record<Household, string>;
@@ -102,7 +103,7 @@ const ACCOUNTS: Record<Happening, Account> = {
   },
   vanished: {
     suits: { unfinished: 2, unaware: 1.3, spiteful: 0.8 },
-    filed: ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
+    filed: isMotel ? ["a missing person who never left the building", "somebody gone, with every door locked from inside"] : ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
     truth: (v, place) => `${cap(v)} went into the ${place} and was never seen again.`,
   },
   killed: {
@@ -122,15 +123,15 @@ const ANY = Object.keys(ACCOUNTS) as Happening[];
 
 /** None of these says which of several things it was, or where, so that they've to be put together with what's in the rooms. */
 const HEADLINES: { fits: Happening[]; text: string }[] = [
-  { fits: ANY, text: "NEIGHBORS HEARD NOTHING ALL NIGHT" },
-  { fits: ANY, text: "ONE FEWER AT THE LANE HOUSE" },
-  { fits: ANY, text: "POLICE SATISFIED. STREET IS NOT" },
+  { fits: ANY, text: isMotel ? "GUESTS HEARD NOTHING ALL NIGHT" : "NEIGHBORS HEARD NOTHING ALL NIGHT" },
+  { fits: ANY, text: isMotel ? "ONE FEWER AT THE LANE MOTEL" : "ONE FEWER AT THE LANE HOUSE" },
+  { fits: ANY, text: isMotel ? "POLICE SATISFIED. COUNTY IS NOT" : "POLICE SATISFIED. STREET IS NOT" },
   { fits: DEATHS, text: "NO CAUSE GIVEN IN LANE DEATH" },
   { fits: ["fire", "drowned"], text: "CORONER: 'I CANNOT ACCOUNT FOR IT'" },
   { fits: ["fire", "killed", "drowned"], text: "ONE ROOM SEALED, REST 'FIT TO LIVE IN'" },
   { fits: ["shut away", "vanished", "left"], text: "LIGHTS SEEN. DOOR NEVER ANSWERED" },
   { fits: ["shut away", "vanished"], text: "'WE THOUGHT THERE WERE ONLY TWO OF THEM'" },
-  { fits: ["vanished", "left"], text: "HOUSE SEARCHED AGAIN. TABLE STILL LAID" },
+  { fits: ["vanished", "left"], text: isMotel ? "MOTEL SEARCHED AGAIN. TABLE STILL LAID" : "HOUSE SEARCHED AGAIN. TABLE STILL LAID" },
   { fits: ["killed", "vanished", "left"], text: "NOTHING TAKEN, NOTHING PACKED" },
 ];
 
@@ -140,14 +141,21 @@ const PAGES: { fits: Happening[]; lines: string[] }[] = [
   { fits: ["fire", "drowned", "vanished"], lines: ["One minute talking to me", "and then not.", "", "I was only gone as long", "as it takes to boil water."] },
   { fits: ["drowned", "vanished", "left"], lines: ["I turned around and", "there were more of them.", "", "I do not turn around now."] },
   { fits: ["shut away", "left", "killed"], lines: ["It is better with the", "door shut.", "", "It is better for everyone.", "It will stop."] },
-  { fits: ["shut away", "left", "vanished"], lines: ["Put the plate down.", "Do not look up.", "Come back down the hall.", "", "Count us."] },
-  { fits: ["vanished", "left", "fire"], lines: ["I can still hear", "somebody moving about.", "", "He says it is the house.", "He does not look up."] },
+  { fits: ["shut away", "left", "vanished"], lines: isMotel ? ["Put the plate down.", "Do not look up.", "Come back down the corridor.", "", "Count us."] : ["Put the plate down.", "Do not look up.", "Come back down the hall.", "", "Count us."] },
+  { fits: ["vanished", "left", "fire"], lines: isMotel ? ["I can still hear", "somebody moving about.", "", "He says it is the building.", "He does not look up."] : ["I can still hear", "somebody moving about.", "", "He says it is the house.", "He does not look up."] },
   { fits: ["killed", "drowned", "shut away"], lines: ["He is always sorry after.", "", "I have hidden the key", "where even I", "will not think of it."] },
   { fits: ANY, lines: ["The doctor would not stay.", "The priest would not stay.", "The man for the bells", "would not be paid.", "", "We cannot sell it."] },
 ];
 
 /** About the house itself, whoever had it. */
-const HOUSE_PAGES = [
+const HOUSE_PAGES = isMotel
+  ? [
+      ["I have counted the rooms", "from outside, and then", "from in here.", "", "It is not the same."],
+      ["There is nobody to ring it.", "The wire goes up", "and through the ceiling", "and there is only", "the roof over us."],
+      ["We boarded the doors", "to the walkway shut.", "That night we heard it", "being boarded again,", "", "from outside."],
+      ["Every one of us has slept", "in every room by now.", "", "It likes us better", "in some than in others."],
+    ]
+  : [
   ["I have counted the rooms", "from outside, and then", "from in here.", "", "It is not the same."],
   ["There is nobody to ring it.", "The wire goes up", "and through the ceiling", "and there is only", "the attic over us."],
   ["We nailed the hatch", "to the attic shut.", "That night we heard it", "being nailed again,", "", "from above."],
@@ -186,7 +194,7 @@ export function rollPast(ghost: Ghost): Past {
     cuttings: distinct(events, HEADLINES, (h) => h.text, "headline").map((headline, i) => ({ year: events[i].year, headline })),
     pages: [...distinct(events, PAGES, (p) => p.lines, "page"), vary("page house", HOUSE_PAGES)],
     stopped: pick(homes).year,
-    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened in the house in ${other.year} happened to somebody else, and it's over.`,
+    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened in the ${isMotel ? "motel" : "house"} in ${other.year} happened to somebody else, and it's over.`,
   };
 }
 
@@ -206,7 +214,7 @@ const LIVED = ([a, b, c]: string[][]) => [
   `County has ${a[0]} in there to ${a[1]}, ${b[0]} to ${b[1]}, and ${c[0]} to ${c[1]}. Nobody since.`,
 ];
 const HAPPENED = ([a, b]: string[]) => [
-  `There's two reports on that house, years apart. One's ${a}. The other's ${b}. Somebody's torn the dates off.`,
+  `There's two reports on that ${isMotel ? "motel" : "house"}, years apart. One's ${a}. The other's ${b}. Somebody's torn the dates off.`,
   `Two things on file. ${cap(a)}. And ${b}. It doesn't say which of them's still in there. ...It wouldn't, would it.`,
   `It's down for ${a}, and for ${b}. Different years, different people. Don't ask me which is yours.`,
 ];

@@ -1,6 +1,7 @@
 import { caseNumber, rollOf } from "./caseNumber";
 import type { Event, Happening, Household, Past } from "./past";
 import { OF, VICTIMS } from "./past";
+import { isMotel } from "./site";
 import type { Standing } from "./statement";
 import { sentence } from "./tape";
 import { shuffled } from "./vary";
@@ -57,14 +58,14 @@ const WHO: Record<Household, (year: number) => Paper[]> = {
     {
       name: "rent book",
       hand: "typed",
-      lines: ["ROOM, WITH MEALS", "", "Week 39        paid", "Week 40        paid", "", `${year}. Paid to the end`, "of the month. Not seen."],
-      gist: `A rent book that stops in ${year}. They had a lodger.`,
+      lines: [isMotel ? "ROOM, BY THE WEEK" : "ROOM, WITH MEALS", "", "Week 39        paid", "Week 40        paid", "", `${year}. Paid to the end`, "of the month. Not seen."],
+      gist: isMotel ? `A rent book that stops in ${year}. Somebody stayed by the week.` : `A rent book that stops in ${year}. They had a lodger.`,
     },
     {
       name: "telegram",
       hand: "printed",
-      lines: [String(year), "", "NO REPLY TO LAST THREE", "IS MY BROTHER STILL", "LODGING WITH YOU", "IF SO PLEASE STOP HIM", "TELEPHONING"],
-      gist: `A telegram about a lodger, ${year}.`,
+      lines: [String(year), "", "NO REPLY TO LAST THREE", "IS MY BROTHER STILL", isMotel ? "STAYING WITH YOU" : "LODGING WITH YOU", "IF SO PLEASE STOP HIM", "TELEPHONING"],
+      gist: isMotel ? `A telegram about a long-stay guest, ${year}.` : `A telegram about a lodger, ${year}.`,
     },
   ],
   nurse: (year) => [
@@ -91,7 +92,7 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
   ],
   drowned: (year) => [
     { name: "coroner's slip", hand: "typed", lines: [String(year), "", "Lungs:   full", "Clothes: dry", "Floor:   dry", "", "Nearest water: a tap,", "which was off."], gist: `A drowning in ${year}, with no water.` },
-    { name: "plumber's bill", hand: "printed", lines: [`LANE HOUSE, ${year}`, "", "To finding the leak      nil", "To looking again         nil", "", "To the wet feet on my own", "stairs, since          no charge"], gist: `A plumber found no leak here in ${year}. Something followed him home.` },
+    { name: "plumber's bill", hand: "printed", lines: [isMotel ? `LANE MOTEL, ${year}` : `LANE HOUSE, ${year}`, "", "To finding the leak      nil", "To looking again         nil", "", "To the wet feet on my own", "stairs, since          no charge"], gist: `A plumber found no leak here in ${year}. Something followed him home.` },
   ],
   "shut away": (year) => [
     { name: "locksmith's bill", hand: "printed", lines: [String(year), "", "Two bolts, fitted to the", "OUTSIDE, as instructed.", "", "I did not like the job.", "I did not ask."], gist: `Two bolts, on the outside of a door, ${year}.` },
@@ -115,7 +116,7 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
 const NOTICE = ({ household, happening, year, place }: Event): Paper => ({
   name: "notice",
   hand: "printed",
-  lines: ["THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`Last let to ${OF[household]}.`, 24), "", ...wrap(`The ${place.name} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, at home, in the ${place.name}.`, 24), "", "No flowers.", "No callers."])],
+  lines: [isMotel ? "THE LANE MOTEL" : "THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`Last let to ${OF[household]}.`, 24), "", ...wrap(`The ${place.name} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, at home, in the ${place.name}.`, 24), "", "No flowers.", "No callers."])],
   gist: happening === "left" ? `Last let to ${OF[household]}. The ${place.name} wasn't to be shown, ${year}.` : `${cap(VICTIMS[household])}, in the ${place.name}, ${year}.`,
 });
 
@@ -129,7 +130,7 @@ const NOTHING = (household: Household, year: number): Paper => ({
 const LEFT_WELL: Record<Household, string> = {
   family: "All three of us. I counted.",
   elderly: "He still asks to go back.",
-  lodger: "Our lodger says the same.",
+  lodger: isMotel ? "Our guest says the same." : "Our lodger says the same.",
   nurse: "My nurse says the same.",
 };
 
@@ -151,7 +152,7 @@ const NOTEBOOK: string[][] = [
   ["I signed it. I was so tired", "and they were all things", "I could have said."],
   ["There's somebody outside", "in my car, talking to", "dispatch about the", "weather."],
   ["Gone two. My heart's", "going like anything.", "", "Dispatch says I sound", "calm. Says they've never", "heard me so calm."],
-  ["Counted the coats in", "the hall. Seven.", "", "Counted them on the", "way back. Eight.", "", "I didn't go back", "a third time."],
+  isMotel ? ["Counted the coats in", "the rooms. Seven.", "", "Counted them on the", "way back. Eight.", "", "I didn't go back", "a third time."] : ["Counted the coats in", "the hall. Seven.", "", "Counted them on the", "way back. Eight.", "", "I didn't go back", "a third time."],
 ];
 
 /** The end of what's on a page, in whole sentences, as it's remembered. */

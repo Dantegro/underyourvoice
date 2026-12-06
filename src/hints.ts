@@ -1,6 +1,7 @@
 import { controls, type Control } from "./controls";
 import { recall, remember } from "./storage";
 import { together } from "./together";
+import { isMotel } from "./site";
 import type { World } from "./world";
 
 /** Which hints came up, or were found out, in how many visits. Before 2026-11-29 it was a list of those told once ever. */
@@ -31,7 +32,7 @@ const HINTS: Hint[] = [
   { control: "radio", id: "not me", text: "That wasn't you on the radio. Tell dispatch", again: "Not you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil },
   { control: "flashlight", text: "Flashlight", again: "Flashlight. If it dies, it comes back by itself", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
   { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. They can listen in, stay on the line, or look things up", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "host" },
-  { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "guest" },
+  { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: isMotel ? "Check in. Everyone on the channel hears you, and so does the place" : "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "guest" },
   { control: "use", text: "Drawers and cupboards open. Some have something left in them", again: "Open things. Look for what they left behind", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
   { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. Dispatch can still listen while you creep", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
   { control: "file", text: "Your case file", again: "Case file. What you've found is kept in it", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },

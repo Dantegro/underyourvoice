@@ -1,5 +1,6 @@
 import { seedOf } from "./caseNumber";
 import { established } from "./past";
+import { isMotel } from "./site";
 import { recall, remember } from "./storage";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -90,7 +91,7 @@ export function outcome(world: World, left: number) {
   }
   if (child && log.verdict === "living") return vary("outcome sent", [`The second car found a child of ${age} ${child.where}. They asked to hear the officer's heart first.`, `A child of ${age} was found ${child.where}. They wouldn't come out until the officer stood still and let them listen.`]);
   if (child) return vary("outcome left", [`A child of ${age} was still in there, ${child.where}. They'd been told to wait for a voice, and one came.`, `There was a child of ${age} ${child.where} the whole time. They heard you leave.`]);
-  if (log.verdict === "living" && reading.isDone) return "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
+  if (log.verdict === "living" && reading.isDone) return isMotel ? "The second car went in after a voice. Two officers. Two came out, and said it was only an old motel." : "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
   if (log.verdict === "living") return "The second car went in after a voice. Two officers. One came out, and said there was nobody.";
   return null;
 }
@@ -103,12 +104,22 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
   const who = established(past, "who");
   // One of several, as everything said is. The last of being taken is always said.
   const words: Record<Ending, string[]> = {
-    rest: [
+    rest: isMotel
+      ? [
+          `You stood in ${place} while ${DONE_AS[reading.doneAs]}, with it standing there, and then there was nobody standing there.`,
+          `What happened to ${who} is on file now, and nobody else has signed for it. The morning shift drove past at seven. Every curtain in the place was open.`,
+          `The motel went up for sale that spring. Whoever views it gets shown ${place} last. Nothing in it has moved since.`,
+        ]
+      : [
       `You stood in ${place} while ${DONE_AS[reading.doneAs]}, with it standing there, and then there was nobody standing there.`,
       `What happened to ${who} is on file now, and nobody else has signed for it. The morning shift drove past at seven. Every curtain in the house was open.`,
       `The house went up for sale that spring. Whoever views it gets shown ${place} last. Nothing in it has moved since.`,
     ],
-    brought: [
+    brought: isMotel ? [
+          "Two hearts came out of that motel. Dispatch played the tape back twice, to be sure.",
+          "In the car they asked whether the other one was coming too. Dispatch said there was no other one.",
+          "Dispatch logged two hearts at the door. On the tape there's a third, a step behind. Dispatch says it's the walkway.",
+        ] : [
       "Two hearts came out of that house. Dispatch played the tape back twice, to be sure.",
       "In the car they asked whether the other one was coming too. Dispatch said there was no other one.",
       "Dispatch logged two hearts at the door. On the tape there's a third, a step behind. Dispatch says it's the porch.",
@@ -118,7 +129,11 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
       "The second car brought them out in a blanket. They said they'd been waiting for the one with a heart.",
       "Somebody went in because you said so, and came out with them. Neither of them will say who kept them company.",
     ],
-    left: [
+    left: isMotel ? [
+          "They were good. They waited till they heard your voice again. It wasn't long.",
+          "They'd been told to stay hidden till somebody came back for them. Somebody did, in your voice.",
+          "The motel was boarded up again that week. Drivers who sleep in the lot say something small knocks, some nights, from the inside.",
+        ] : [
       "They were good. They waited till they heard your voice again. It wasn't long.",
       "They'd been told to stay hidden till somebody came back for them. Somebody did, in your voice.",
       "The house was boarded up that week. The neighbors say something small knocks, some nights, from the inside.",
@@ -128,7 +143,11 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
       "Dispatch logged one heart in the car. In the morning there were two cups on your table, and you'd put out one.",
       "You walked it out by the hand. It hasn't let go.",
     ],
-    closed: [
+    closed: isMotel ? [
+          "It's all on paper, and none of it is in your voice by mistake. That isn't the same as it being over.",
+          "Every line on the log is yours. The motel is up for sale again by the end of the month.",
+          "The file's signed and in a drawer. Drivers still call about the noise.",
+        ] : [
       "It's all on paper, and none of it is in your voice by mistake. That isn't the same as it being over.",
       "Every line on the log is yours. The house is up for sale again by the end of the month.",
       "The file's signed and in a drawer. The neighbors still call about the noise.",
@@ -137,7 +156,11 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
       `${tookOut} There's still a light on in ${place}. It comes and goes, as if somebody's walking past it.`,
       `${tookOut} Nobody's said yet what happened to ${log.known.includes("who") ? who : "whoever it was"}. The next unit gets your file, and your call sign.`,
     ],
-    wrong: [
+    wrong: isMotel ? [
+          "It had only said what you came to hear.",
+          "The second car found an empty motel. On their tape, something small asks them to stay.",
+          "They went through it twice, room by room. Something kept asking them where you'd gone.",
+        ] : [
       "It had only said what you came to hear.",
       "The second car found an empty house. On their tape, something small asks them to stay.",
       "They went through it twice, room by room. Something kept asking them where you'd gone.",

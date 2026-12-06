@@ -3,6 +3,7 @@ import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import type { Happening, Household } from "./past";
 import type { Standing } from "./statement";
+import { isMotel } from "./site";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -65,7 +66,7 @@ const WHERE = (place: string) => [`Stood in the ${place} for a while. It's quiet
 const ODD: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["Nobody here. I'm sure of it", "I'd like to stay a little longer", "I keep going back to that room", "I stayed very still and it passed me"],
   // Near a real note's wording, one of these would be taken for the player's. Keep them clear of the attic, the telephone and `parrot`.
-  unaware: ["Somebody's left the kettle on", "Laid the table. Nobody came down", "Somebody's in my house", "Somebody keeps saying my call sign. Not you"],
+  unaware: isMotel ? ["Somebody's left the kettle on", "Laid the table. Nobody came", "Somebody's in my room", "Somebody keeps saying my call sign. Not you"] : ["Somebody's left the kettle on", "Laid the table. Nobody came down", "Somebody's in my house", "Somebody keeps saying my call sign. Not you"],
   unfinished: ["Don't send anyone else", "It wants something. I'm going to find it", "Checked every room. It isn't where it should be", "I let myself in. I can let myself out"],
   spiteful: ["It wasn't me", "I was here that night", "Put my name on it, then", "Nobody saw anything"],
 };
@@ -77,15 +78,15 @@ const LISTENING = ["I can hear you listening to this", "I'm right here. Keep lis
 
 const I_WAS: Record<Household, string[]> = {
   family: ["There were three of us. I was the little one.", "I was the child. I'm still the child."],
-  elderly: ["I was the old man. Forty years in this house, and she never said my name in it again.", "I was her husband. She can't hear me either."],
-  lodger: ["I rented the room. Nobody wrote down my name.", "I was the lodger. I paid to the end of the month."],
+  elderly: [isMotel ? "I was the old man. Forty years in this place, and she never said my name in it again." : "I was the old man. Forty years in this house, and she never said my name in it again.", "I was her husband. She can't hear me either."],
+  lodger: isMotel ? ["I rented the room. Nobody wrote down my name.", "I stayed by the week. I paid to the end of the month."] : ["I rented the room. Nobody wrote down my name.", "I was the lodger. I paid to the end of the month."],
   nurse: ["I was the patient. She said she would be right back.", "I was the one in the bed. I rang and I rang."],
 };
 /** When whoever lived there got away, it was never one of them. */
 const I_WATCHED: Record<Household, string[]> = {
   family: ["There were three of them. I counted them every night."],
   elderly: ["There were two of them, and they were old. I counted them every night."],
-  lodger: ["There was a landlord and a lodger. I had them both by name."],
+  lodger: isMotel ? ["There was an owner and a long-stay guest. I had them both by name."] : ["There was a landlord and a lodger. I had them both by name."],
   nurse: ["One in the bed and one in the chair. I sat up with both of them."],
 };
 
@@ -144,10 +145,10 @@ export class Testimony {
 
   /** `earlier`: seconds to take off that visit's times to have them on this one's clock. */
   restore(kept: ReturnType<Testimony["keep"]>, earlier: number) {
-    const { rooms } = this.world.house;
+    const { world } = this;
     for (const c of kept.calls) {
-      const room = rooms[c.room];
-      const forgedIn = c.forged && rooms[c.forged.room];
+      const room = world.roomNamed(c.room);
+      const forgedIn = c.forged && world.roomNamed(c.forged.room);
       if (room && (!c.forged || forgedIn)) this.calls.push({ ...c, time: c.time - earlier, room, forged: c.forged && { ...c.forged, room: forgedIn! } });
     }
     this.left = kept.left;
@@ -202,7 +203,7 @@ export class Testimony {
     const { notebook, clock } = this.world;
     if (Math.random() < CARRIED_CHANCE) {
       const [carried] = this.carried.splice(Math.floor(Math.random() * this.carried.length), 1);
-      if (carried) return { text: carried.text, room: this.world.house.rooms[carried.from] ?? ghost.room, carried };
+      if (carried) return { text: carried.text, room: this.world.roomNamed(carried.from) ?? ghost.room, carried };
     }
     const { missed } = ghost;
     if (missed && clock.time - missed.time < STILL_NEWS && Math.random() < FORGE_CHANCE) {

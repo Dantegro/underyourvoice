@@ -2,6 +2,7 @@ import type { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
 import { vary } from "./vary";
+import { isMotel } from "./site";
 import type { World } from "./world";
 
 /** 0: it could all be explained. 1: it has noticed them. 2: it's working against them. 3: it has them, until they leave. */
@@ -206,7 +207,7 @@ export class Hold {
     player.flicker.start(0.5, HUSH - 0.5);
     const shut = doors.filter((d) => !d.isOpen && !d.isMoving);
     shut.forEach((door, i) => clock.after(HUSH + 2 + i * DOOR_GAP, () => this.isReleased || door.isOpen || door.isMoving || door.ease()));
-    const text = vary("note hold", ["It all went out. Then there was a heart, in the walls", "The house has a heartbeat. I think it's mine", "Everything stopped, and then the house began to beat"]);
+    const text = vary("note hold", isMotel ? ["It all went out. Then there was a heart, in the walls", "The building has a heartbeat. I think it's mine", "Everything stopped, and then the building began to beat"] : ["It all went out. Then there was a heart, in the walls", "The house has a heartbeat. I think it's mine", "Everything stopped, and then the house began to beat"]);
     notebook.addOnceOver({ text, kind: "hold", room: player.room.name, weight: Infinity }, { after: HUSH + 2.5 });
     clock.after(HUSH, () => heart.frighten(0.7));
     clock.after(HUSH + 6, () => audio.score.motif(0.8));

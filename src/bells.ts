@@ -1,4 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Mesh } from "./babylon";
+import { isMotel } from "./site";
+import { BELLS_MIDDLE } from "./motelSpots";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit } from "./kit";
@@ -7,7 +9,7 @@ import type { World } from "./world";
 
 /** Where the board hangs, on the passage's wall: how high, and where its middle is. */
 const HEIGHT = 2.2;
-const MIDDLE = 8.12;
+const MIDDLE = isMotel ? BELLS_MIDDLE : 8.12;
 const APART = 0.125;
 /** How far one swings, how fast, and how many seconds it goes on. */
 const SWINGS = 0.55;

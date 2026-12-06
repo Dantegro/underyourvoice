@@ -1,4 +1,6 @@
 import { BoundingBox, Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3 } from "./babylon";
+import { isMotel } from "./site";
+import * as motel from "./motelSpots";
 import { Body, type Make, type Obstacle } from "./body";
 import { isPhysicsRunning } from "./physics";
 import { Door, LEADS } from "./door";
@@ -793,7 +795,7 @@ export class Item implements Interactable {
     if (y < -1) return true;
     // Outdoors once they're in: the only way out again is the front door, which ends the visit.
     const isOutside = this.world.player.enteredAt !== null && !this.world.isIndoors(this.mesh.position);
-    return this.resting && (y > OUT_OF_REACH || x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ || isOutside || this.isUnderneath);
+    return this.resting && (y > OUT_OF_REACH || (!isMotel && (x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ)) || isOutside || this.isUnderneath);
   }
 
   /** Under a bed or a low table, too far in to be reached or kicked out. Only asked as it comes to rest. */
@@ -832,24 +834,29 @@ export function buildProps(world: World) {
   const addSwitch = (room: Room | undefined, x: number, z: number) => {
     if (room) world.switches.push(new LightSwitch(world, room, new Vector3(x, 1.2, z)));
   };
-  addSwitch(rooms.hallway, -0.98, 1.1);
-  addSwitch(rooms["back hall"], -1.5, 5.22);
-  addSwitch(rooms.passage, -0.98, 7.45);
-  addSwitch(rooms.study, -1.22, 2.75);
-  addSwitch(rooms["living room"], 1.22, 3.25);
-  addSwitch(rooms.kitchen, 1.22, 6.85);
-  addSwitch(rooms["utility room"], 1.22, 12.2);
-  addSwitch(rooms["dining room"], 5.6, 10.42);
-  addSwitch(rooms.bathroom, -1.4, 7.22);
-  addSwitch(rooms.bedroom, -5.22, 6.85);
-  addSwitch(rooms["spare room"], -1.22, 13.65);
-  addSwitch(rooms["sewing room"], -5.22, 10.75);
+  if (isMotel) for (const { room, x, z } of motel.SWITCHES) addSwitch(world.roomNamed(room), x, z);
+  else addSwitch(rooms.hallway, -0.98, 1.1);
+  if (!isMotel) {
+    addSwitch(rooms["back hall"], -1.5, 5.22);
+    addSwitch(rooms.passage, -0.98, 7.45);
+    addSwitch(rooms.study, -1.22, 2.75);
+    addSwitch(rooms["living room"], 1.22, 3.25);
+    addSwitch(rooms.kitchen, 1.22, 6.85);
+    addSwitch(rooms["utility room"], 1.22, 12.2);
+    addSwitch(rooms["dining room"], 5.6, 10.42);
+    addSwitch(rooms.bathroom, -1.4, 7.22);
+    addSwitch(rooms.bedroom, -5.22, 6.85);
+    addSwitch(rooms["spare room"], -1.22, 13.65);
+    addSwitch(rooms["sewing room"], -5.22, 10.75);
+  }
 
   world.frontDoor = new FrontDoor(world);
-  world.radio = new Radio(world, new Vector3(2.4, 0.92, 4.8));
+  world.radio = new Radio(world, isMotel ? new Vector3(...motel.RADIO) : new Vector3(2.4, 0.92, 4.8));
 
   const add = (name: string, finish: Finish, x: number, surface: number, z: number, draw: (k: Kit, finish: Finish) => void) => {
-    world.items.push(new Item(world, drawCarried(world, name, finish, draw), new Vector3(x, surface, z)));
+    // In the motel each is somewhere else of its own (`motelSpots.ts`).
+    const at = isMotel ? new Vector3(...motel.ITEMS[name]) : new Vector3(x, surface, z);
+    world.items.push(new Item(world, drawCarried(world, name, finish, draw), at));
   };
 
   add("can", "shiny", 0.8, 0.9, 4.36, (k, f) => {

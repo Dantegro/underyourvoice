@@ -5,6 +5,7 @@ import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
 import { Tape } from "./tape";
 import { endingOf, ENDINGS, isFirstVisit, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 import { CALL_SIGN, type Walkie } from "./walkie";
 import type { World } from "./world";
@@ -206,7 +207,7 @@ export class Readback {
     // Reloading is the simplest clean slate: new ghost, house put back as it was.
     const buttons = add(page, "nav", "");
     add(buttons, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.assign(location.pathname));
-    add(buttons, "button", "The same house again").addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
+    add(buttons, "button", isMotel ? "The same motel again" : "The same house again").addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
     if (desktop) add(buttons, "button", "Quit").addEventListener("click", () => desktop!.quit());
     element.hidden = false;
     buttons.querySelector("button")!.focus({ preventScroll: true });

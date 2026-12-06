@@ -7,6 +7,7 @@ import { drawCarried, Item } from "./props";
 import { floorAt } from "./rugs";
 import { Scene } from "./signs";
 import { shuffled } from "./vary";
+import { isMotel } from "./site";
 import type { World } from "./world";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -77,7 +78,7 @@ const LOOKS: Record<Household, Look> = {
   lodger: {
     name: "latchkey",
     finish: "wood",
-    gist: "A latchkey, on a tag with a room number. From the landlord and the lodger.",
+    gist: isMotel ? "A latchkey, on a tag with a room number. From the owner and the guest." : "A latchkey, on a tag with a room number. From the landlord and the lodger.",
     draw: (k, f) => {
       k.box(f, [-0.03, -0.01, -0.11], [0.03, 0.006, -0.01], "#6b4d33");
       k.box(f, [-0.018, 0.005, -0.09], [0.018, 0.008, -0.04], "#b5ad9a");

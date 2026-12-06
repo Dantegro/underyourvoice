@@ -1,11 +1,12 @@
 import type { RoomName } from "./house";
 import { rollOf, seedOf } from "./caseNumber";
 import { recall, remember } from "./storage";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 import type { World } from "./world";
 
 /** In words no note uses. */
-const WALKED_OUT = ["House is clear. I'm coming out", "Every room's empty. I'm coming home", "Nobody in there but me. I'm done"];
+const WALKED_OUT = isMotel ? ["Building's clear. I'm coming out", "Every room's empty. I'm coming home", "Nobody in there but me. I'm done"] : ["House is clear. I'm coming out", "Every room's empty. I'm coming home", "Nobody in there but me. I'm done"];
 const STORED = "statement";
 /** Older ones are forgotten. */
 const MOST = 6;
@@ -106,7 +107,7 @@ export class Statement {
   /** Something walked out as them, and signed for all of it, and for having been the one to. */
   signAsThem(world: World) {
     this.saved.leftIn = world.player.room.name;
-    this.saved.standing.push({ text: vary("walked out", WALKED_OUT), from: "hallway", at: world.clock.timeOfNight() });
+    this.saved.standing.push({ text: vary("walked out", WALKED_OUT), from: world.house.rooms.hallway.name, at: world.clock.timeOfNight() });
     this.sign(world, true);
   }
 

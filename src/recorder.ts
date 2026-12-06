@@ -6,6 +6,7 @@ import { BARRIER } from "./house";
 import { drawCarried, Item } from "./props";
 import type { Happening, Household } from "./past";
 import { vary } from "./vary";
+import { isMotel } from "./site";
 import type { World } from "./world";
 
 /** On the chest in the hallway, with the rest of what the 12 before left. */
@@ -74,7 +75,7 @@ const OF_NOTHING = ["...who left this on...", "...one, two. One, two. Is it list
 /** What it says when nothing in particular prompts it, by why it's still here: the likeliest thing on a tape to give that away. */
 const WHY_STILL: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["...I should have... I should have...", "...it keeps happening. Every night it happens again...", "...don't go in there. Please don't go in there..."],
-  unaware: ["...who are you? Who let you in...", "...this is my house. Get out of my house...", "...why doesn't anybody answer me..."],
+  unaware: ["...who are you? Who let you in...", isMotel ? "...this is my room. Get out of my room..." : "...this is my house. Get out of my house...", "...why doesn't anybody answer me..."],
   unfinished: ["...not yet. Not till it's back...", "...you have to... you have to find it...", "...it isn't where I left it..."],
   spiteful: ["...you did it. Say you did it...", "...nobody saw. Nobody ever saw...", "...it wasn't me. It was never me..."],
 };

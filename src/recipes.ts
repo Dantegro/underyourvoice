@@ -1,4 +1,4 @@
-import { ART_GRID, drawArt, drawBricks, drawConcrete, drawFloorTiles, drawGrain, drawGrass, drawMarks, drawPlanks, drawShingles, drawSiding, drawWear, MARK_GRID, type Draw } from "./textures";
+import { ART_GRID, drawArt, drawBricks, drawCarpet, drawConcrete, drawFloorTiles, drawGrain, drawGrass, drawMarks, drawPlanks, drawShingles, drawSiding, drawWear, MARK_GRID, type Draw } from "./textures";
 import { drawRugs } from "./rugs";
 import { drawBrocade, drawCeiling, drawWall } from "./wallpaper";
 import { rollOf } from "./caseNumber";
@@ -8,6 +8,7 @@ import { CELL } from "./paintings";
 const RECIPES = {
   bricks: (): Draw => drawBricks,
   brocade: (): Draw => drawBrocade,
+  carpet: drawCarpet,
   ceiling: drawCeiling,
   concrete: drawConcrete,
   grain: (): Draw => drawGrain,

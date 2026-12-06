@@ -10,6 +10,8 @@ import { type Recipe } from "./recipes";
 import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
 import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
+import { isMotel } from "./site";
+import { motelPlan } from "./motel";
 
 export const HEIGHT = 2.7;
 export const DOOR_HEIGHT = 2.1;
@@ -121,11 +123,28 @@ export type RoomName =
   | "bathroom"
   | "bedroom"
   | "spare room"
-  | "sewing room";
+  | "sewing room"
+  // The motel's (`motel.ts`). Its rooms take the house's parts, so `rooms.hallway` is its reception: see `Rooms`.
+  | "reception"
+  | "office"
+  | "corridor"
+  | "lounge"
+  | "washroom"
+  | "laundry"
+  | "room 1"
+  | "room 2"
+  | "room 3"
+  | "room 4"
+  | "room 5";
 
 /** Rooms along the back, which not every house has. */
 export type Extra = "utility room" | "dining room" | "spare room" | "sewing room";
-export type Rooms = Record<Exclude<RoomName, Extra>, Room> & Partial<Record<Extra, Room>>;
+/**
+ * Keyed by part, which in the house is also its name. In the motel each part is another room (`motel.ts`): the hallway is its
+ * reception, the study its office, the bedroom and the four extras its units. Whatever goes by a room's name asks `room.name`.
+ */
+export type Part = "hallway" | "back hall" | "passage" | "study" | "living room" | "kitchen" | "bathroom" | "bedroom";
+export type Rooms = Record<Part, Room> & Partial<Record<Extra, Room>>;
 
 /** Which of them it has, besides the eight it always does. Mostly one or two. A dining room has to have the utility room beside it. */
 const LAYOUTS: { odds: number; extras: Extra[] }[] = [
@@ -215,7 +234,7 @@ export interface Outline {
 }
 
 /** Ways from one room to another, where nobody would stay. */
-export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage"];
+export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage", "reception", "corridor"];
 
 export class Room {
   lit = false;
@@ -438,7 +457,7 @@ export interface House {
   addSolid: AddSolid;
 }
 
-type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete";
+type FloorStyle = "planks" | "dark planks" | "lino" | "tiles" | "concrete" | "carpet";
 
 export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: string; floor: FloorStyle; wainscot?: string }> = {
   hallway: { walls: "stripes", color: "#79765f", trim: "#3d2c20", floor: "dark planks", wainscot: "#46331f" },
@@ -453,6 +472,17 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
   bedroom: { walls: "floral", color: "#8c7c76", trim: "#6e6659", floor: "planks" },
   "spare room": { walls: "floral", color: "#6b7678", trim: "#57544b", floor: "planks" },
   "sewing room": { walls: "damask", color: "#767560", trim: "#4b4234", floor: "planks" },
+  reception: { walls: "paint", color: "#7a7462", trim: "#3f3326", floor: "lino", wainscot: "#4a3a2a" },
+  office: { walls: "paint", color: "#6c6f60", trim: "#3a3128", floor: "lino" },
+  corridor: { walls: "stripes", color: "#6f6a58", trim: "#3b3024", floor: "carpet" },
+  lounge: { walls: "damask", color: "#76604c", trim: "#3f3024", floor: "carpet" },
+  washroom: { walls: "tile", color: "#7f8676", trim: "#68695f", floor: "tiles" },
+  laundry: { walls: "plaster", color: "#77756c", trim: "#55524a", floor: "concrete" },
+  "room 1": { walls: "floral", color: "#7d7466", trim: "#4f4536", floor: "carpet" },
+  "room 2": { walls: "floral", color: "#6e7469", trim: "#4f4536", floor: "carpet" },
+  "room 3": { walls: "floral", color: "#7f6d63", trim: "#4f4536", floor: "carpet" },
+  "room 4": { walls: "floral", color: "#6c6f74", trim: "#4f4536", floor: "carpet" },
+  "room 5": { walls: "floral", color: "#7a7560", trim: "#4f4536", floor: "carpet" },
 };
 
 /**
@@ -476,7 +506,8 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
  *               +----------+--front--+------------------+
  */
 export function buildHouse(scene: Scene, clock: Clock): House {
-  const { extras } = rollLayout();
+  // The motel rolls its own (`motel.ts`), and the house's isn't rolled at all there.
+  const extras = isMotel ? [] : rollLayout().extras;
   const grounds = rollYard();
   const material = (name: string, color: string) => {
     const m = new StandardMaterial(name, scene);
@@ -499,45 +530,16 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.04, 0.5),
     tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.05, 0.4),
     concrete: textured("concrete", ["concrete", "#5f5c56"], 1.6),
-  };
+    // Only the motel's: made only there, since every texture adds to loading.
+    ...(isMotel && { carpet: textured("carpet", ["carpet", "#3a2a22", "#5a4630"], 1.4, 0.02, 0.8) }),
+  } as Record<FloorStyle, StandardMaterial>;
   const ceilingMat = textured("ceiling", ["ceiling", "#8b877b"], 1.2);
   const sidingMat = textured("siding", ["siding", grounds.siding], 1.8);
   const porchMat = material("porch", "#6e6a62");
   const finishes = buildFinishes(scene);
 
-  const hall = new Room(scene, clock, "hallway", -1, 1, 0, 7);
-  const passage = new Room(scene, clock, "passage", -1, 1, 7.2, 14.8);
-  const back = new Room(scene, clock, "back hall", -5, -1.2, 5.2, 7);
-  const study = new Room(scene, clock, "study", -5, -1.2, 0, 5);
-  const living = new Room(scene, clock, "living room", 1.2, 6.5, 0, 5);
-  const kitchen = new Room(scene, clock, "kitchen", 1.2, 6.5, 5.2, 10.2);
-  const extra = (name: Extra, minX: number, maxX: number) => (extras.includes(name) ? new Room(scene, clock, name, minX, maxX, 10.4, 14.8) : undefined);
-  const dining = extra("dining room", 3, 6.5);
-  const utility = extra("utility room", 1.2, 2.8);
-  const bath = new Room(scene, clock, "bathroom", -5, -1.2, 7.2, 10.2);
-  const bed = new Room(scene, clock, "bedroom", -9.4, -5.2, 4.6, 10.2);
-  const spare = extra("spare room", -5, -1.2);
-  const sewing = extra("sewing room", -9.4, -5.2);
-  const rooms: Rooms = {
-    hallway: hall,
-    "back hall": back,
-    passage,
-    study,
-    "living room": living,
-    kitchen,
-    ...(dining && { "dining room": dining }),
-    ...(utility && { "utility room": utility }),
-    bathroom: bath,
-    bedroom: bed,
-    ...(spare && { "spare room": spare }),
-    ...(sewing && { "sewing room": sewing }),
-  };
-  const BACK = 15;
-  const outline: Outline = {
-    main: { minX: -5.2, maxX: 6.7, minZ: -0.2, maxZ: 10.4 },
-    rear: { minX: spare ? -5.2 : -1.2, maxX: dining ? 6.7 : utility ? 3 : 1.2, minZ: 10.4, maxZ: BACK },
-    wing: { minX: -9.6, maxX: -5.2, minZ: 4.4, maxZ: sewing ? BACK : 10.4 },
-  };
+  const plan = isMotel ? motelPlan(scene, clock) : housePlan(scene, clock, extras);
+  const { rooms, outline } = plan;
 
   const meshes: Mesh[] = [];
   const solids: Mesh[] = [];
@@ -586,7 +588,6 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   }
   const outdoors = new Kit(scene, finishes, hiddenBox);
 
-  type Axis = "x" | "z";
   /** A point given by how far along a wall, how high, and how far across it. */
   const corner = (along: Axis, p: number, y: number, q: number): Vec => (along === "x" ? [p, y, q] : [q, y, p]);
 
@@ -694,7 +695,6 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   const links: Link[] = [];
   const doors: DoorSpec[] = [];
-  type Opening = { from: number; to: number; door?: { name: string; turn: 1 | -1 } };
   /** Wall between two rooms, running along an axis. `at` is its low face on the other axis. */
   const divider = (along: Axis, at: number, from: number, to: number, between: [Room, Room], opening?: Opening) => {
     const piece = (a: number, b: number, y1 = 0) => wall(along, at, a, b, between, y1);
@@ -719,24 +719,6 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     links.push(door);
     doors.push(door);
   };
-
-  divider("z", -1.2, 0, 5.1, [hall, study], { from: 1.5, to: 2.5, door: { name: "study door", turn: -1 } });
-  divider("z", -1.2, 5.1, 7.1, [hall, back], { from: 5.4, to: 6.8 });
-  divider("z", -1.2, 7.1, 10.3, [bath, passage]);
-  divider("z", 1, 0, 5.1, [hall, living], { from: 2, to: 3, door: { name: "living room door", turn: 1 } });
-  divider("z", 1, 5.1, 7.1, [hall, kitchen], { from: 5.6, to: 6.6, door: { name: "kitchen door", turn: 1 } });
-  divider("z", 1, 7.1, 10.3, [kitchen, passage]);
-  divider("z", -5.2, 4.4, 5.1, [study, bed]);
-  divider("z", -5.2, 5.1, 7.1, [back, bed], { from: 5.6, to: 6.6, door: { name: "bedroom door", turn: -1 } });
-  divider("z", -5.2, 7.1, 10.3, [bath, bed], {
-    from: 8,
-    to: 9,
-    door: { name: "door between the bedroom and bathroom", turn: -1 },
-  });
-  divider("x", 5, -5, -1.2, [study, back]);
-  divider("x", 5, 1.2, 6.5, [living, kitchen], { from: 3.3, to: 4.5 });
-  divider("x", 7, -5, -1.2, [back, bath], { from: -2.6, to: -1.6, door: { name: "bathroom door", turn: -1 } });
-  divider("x", 7, -1, 1, [hall, passage], { from: -0.7, to: 0.7 });
 
   const windows: WindowSpec[] = [];
   /** Outside wall of one room, with at most one window. `at` is its low face, as for dividers. */
@@ -770,57 +752,12 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     windows.push({ room, x, z, width: gap.to - gap.from, sill, top: DOOR_HEIGHT, inward });
   };
 
-  outer("x", -THICK, -5.2, -1.1, study, { from: -3.2, to: -1.9 });
-  wall("x", -THICK, -1.1, -0.5, [hall]);
-  wall("x", -THICK, 0.5, 1.1, [hall]);
-  wall("x", -THICK, -0.5, 0.5, [hall], DOOR_HEIGHT);
-  casing(kits.get(hall)!, "x", 0, 1, -0.5, 0.5, 0, trimOf(hall));
-  casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, grounds.trim);
-  outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
-  outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
-  outer("z", 6.5, 5.1, dining ? 10.3 : 10.4, kitchen, { from: 6.4, to: 7.8 });
-  outer("x", 14.8, -1.1, 1.1, passage, { from: -0.8, to: 0.1 });
-  outer("z", -9.6, 4.4, sewing ? 10.3 : 10.4, bed, { from: 4.95, to: 6.15 });
-  if (dining) {
-    outer("z", 6.5, 10.3, BACK, dining, { from: 11.9, to: 13.3 });
-    outer("x", 14.8, 2.9, 6.5, dining, { from: 4.1, to: 5.4 });
-  }
-  if (utility) outer("x", 14.8, 1.1, 2.9, utility);
-  if (spare) outer("x", 14.8, -5.1, -1.1, spare, { from: -3.7, to: -2.5 });
-  if (sewing) {
-    outer("x", 14.8, -9.6, -5.1, sewing, { from: -8.2, to: -7 });
-    outer("z", -9.6, 10.3, 14.8, sewing, { from: 11.6, to: 12.9 });
-  }
-  /** Between two rooms that may not be there. With only one of them it's the outside of the house, and reaches its corner. */
-  const between = (along: Axis, at: number, from: number, to: number, a: Room | undefined, b: Room | undefined, opening?: Opening) => {
-    if (a && b) divider(along, at, from, to, [a, b], opening);
-    else if (a ?? b) outer(along, at, from, along === "z" && to > 14 ? BACK : to, (a ?? b)!);
-  };
-  between("z", -1.2, 10.3, 14.8, spare, passage, { from: 12.4, to: 13.4, door: { name: "spare room door", turn: -1 } });
-  between("z", 1, 10.3, 14.8, utility, passage, { from: 12.55, to: 13.55 });
-  between("z", 2.8, utility && dining ? 10.4 : 10.3, 14.8, utility, dining);
-  between("z", -5.2, 10.3, 14.8, spare, sewing, { from: 13.2, to: 14.2, door: { name: "door between the spare room and sewing room", turn: -1 } });
-  between("x", 10.2, spare ? -5 : -5.2, -1.2, bath, spare);
-  between("x", 10.2, sewing ? -9.4 : -9.6, -5.2, bed, sewing, { from: -6.4, to: -5.4, door: { name: "sewing room door", turn: -1 } });
-  between("x", 10.2, 1.2, 2.9, kitchen, utility, { from: 1.6, to: 2.6, door: { name: "utility room door", turn: 1 } });
-  between("x", 10.2, 2.9, 6.5, kitchen, dining, { from: 4.3, to: 5.3, door: { name: "dining room door", turn: -1 } });
-  outer("x", 4.4, -9.4, -5.2, bed, { from: -6.7, to: -5.7 });
-  outer("z", -5.2, 0, 4.4, study, { from: 1.1, to: 2.3 });
+  const shell: Shell = { wall, divider, outer, casing, visibleBox, kits, outdoors, trimOf, grounds, porch: porchMat };
+  const frontDoor = plan.build(shell);
 
-  // Opens inward. Outdoors counts as the hallway, so that's on both sides of it.
-  const doorway = new Vector3(0, 0, -THICK / 2);
-  const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, width: 1, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
-  visibleBox("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
-  visibleBox("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
-
-  furnish(rooms, kits);
-  decay(rooms, kits);
-  buildShutters(outdoors, windows, outline);
-  buildExterior(outdoors, outline, [...windows, { x: doorway.x, z: doorway.z, width: frontDoor.width }], grounds);
   // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
   const fence = new Kit(scene, finishes, hiddenBox);
-  buildFence(fence);
-  buildYard(fence, grounds);
+  plan.dress(shell, fence, windows, frontDoor);
   const yard = fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];
@@ -834,6 +771,148 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   for (const mesh of yard) mesh.freezeWorldMatrix();
 
   return { rooms, outline, links, doors, frontDoor, windows, meshes, yard, solids, finishes, kits, grounds, addSolid: hiddenBox };
+}
+
+type Axis = "x" | "z";
+type Opening = { from: number; to: number; door?: { name: string; turn: 1 | -1 } };
+
+/** What the builder lends a place's plan to put up its walls with (`buildHouse`). */
+export interface Shell {
+  /** One piece of wall, drawn on each side by the room there, or the outside. `at` is its low face. */
+  wall(along: Axis, at: number, from: number, to: number, between: Room[], y1?: number, y2?: number): void;
+  /** Wall between two rooms, with at most one opening, a door if it says so. */
+  divider(along: Axis, at: number, from: number, to: number, between: [Room, Room], opening?: Opening): void;
+  /** Outside wall of one room, with at most one window. */
+  outer(along: Axis, at: number, from: number, to: number, room: Room, gap?: { from: number; to: number; sill?: number }): void;
+  casing(kit: Kit, along: Axis, face: number, dir: number, from: number, to: number, sill: number, color: string): void;
+  visibleBox(name: string, from: Vec, to: Vec, mat: StandardMaterial, litBy: Room[]): Mesh;
+  kits: Map<Room, Kit>;
+  outdoors: Kit;
+  trimOf(room: Room): string;
+  grounds: YardLayout;
+  porch: StandardMaterial;
+}
+
+/** What a place is, apart from what every place is built of: its rooms, its walls and what's in and around it. */
+export interface Plan {
+  rooms: Rooms;
+  outline: Outline;
+  /** Puts up its walls, doors and windows, and gives its front door. */
+  build(shell: Shell): DoorSpec;
+  /** Furnishes it, and puts up what's outside: the fence, and the yard's things in `fence`. */
+  dress(shell: Shell, fence: Kit, windows: WindowSpec[], frontDoor: DoorSpec): void;
+}
+
+/** The house: see the drawing over `buildHouse`. */
+function housePlan(scene: Scene, clock: Clock, extras: Extra[]): Plan {
+  const hall = new Room(scene, clock, "hallway", -1, 1, 0, 7);
+  const passage = new Room(scene, clock, "passage", -1, 1, 7.2, 14.8);
+  const back = new Room(scene, clock, "back hall", -5, -1.2, 5.2, 7);
+  const study = new Room(scene, clock, "study", -5, -1.2, 0, 5);
+  const living = new Room(scene, clock, "living room", 1.2, 6.5, 0, 5);
+  const kitchen = new Room(scene, clock, "kitchen", 1.2, 6.5, 5.2, 10.2);
+  const extra = (name: Extra, minX: number, maxX: number) => (extras.includes(name) ? new Room(scene, clock, name, minX, maxX, 10.4, 14.8) : undefined);
+  const dining = extra("dining room", 3, 6.5);
+  const utility = extra("utility room", 1.2, 2.8);
+  const bath = new Room(scene, clock, "bathroom", -5, -1.2, 7.2, 10.2);
+  const bed = new Room(scene, clock, "bedroom", -9.4, -5.2, 4.6, 10.2);
+  const spare = extra("spare room", -5, -1.2);
+  const sewing = extra("sewing room", -9.4, -5.2);
+  const rooms: Rooms = {
+    hallway: hall,
+    "back hall": back,
+    passage,
+    study,
+    "living room": living,
+    kitchen,
+    ...(dining && { "dining room": dining }),
+    ...(utility && { "utility room": utility }),
+    bathroom: bath,
+    bedroom: bed,
+    ...(spare && { "spare room": spare }),
+    ...(sewing && { "sewing room": sewing }),
+  };
+  const BACK = 15;
+  const outline: Outline = {
+    main: { minX: -5.2, maxX: 6.7, minZ: -0.2, maxZ: 10.4 },
+    rear: { minX: spare ? -5.2 : -1.2, maxX: dining ? 6.7 : utility ? 3 : 1.2, minZ: 10.4, maxZ: BACK },
+    wing: { minX: -9.6, maxX: -5.2, minZ: 4.4, maxZ: sewing ? BACK : 10.4 },
+  };
+  return {
+    rooms,
+    outline,
+    build({ wall, divider, outer, casing, visibleBox, kits, outdoors, trimOf, grounds, porch: porchMat }) {
+      divider("z", -1.2, 0, 5.1, [hall, study], { from: 1.5, to: 2.5, door: { name: "study door", turn: -1 } });
+      divider("z", -1.2, 5.1, 7.1, [hall, back], { from: 5.4, to: 6.8 });
+      divider("z", -1.2, 7.1, 10.3, [bath, passage]);
+      divider("z", 1, 0, 5.1, [hall, living], { from: 2, to: 3, door: { name: "living room door", turn: 1 } });
+      divider("z", 1, 5.1, 7.1, [hall, kitchen], { from: 5.6, to: 6.6, door: { name: "kitchen door", turn: 1 } });
+      divider("z", 1, 7.1, 10.3, [kitchen, passage]);
+      divider("z", -5.2, 4.4, 5.1, [study, bed]);
+      divider("z", -5.2, 5.1, 7.1, [back, bed], { from: 5.6, to: 6.6, door: { name: "bedroom door", turn: -1 } });
+      divider("z", -5.2, 7.1, 10.3, [bath, bed], {
+        from: 8,
+        to: 9,
+        door: { name: "door between the bedroom and bathroom", turn: -1 },
+      });
+      divider("x", 5, -5, -1.2, [study, back]);
+      divider("x", 5, 1.2, 6.5, [living, kitchen], { from: 3.3, to: 4.5 });
+      divider("x", 7, -5, -1.2, [back, bath], { from: -2.6, to: -1.6, door: { name: "bathroom door", turn: -1 } });
+      divider("x", 7, -1, 1, [hall, passage], { from: -0.7, to: 0.7 });
+
+      outer("x", -THICK, -5.2, -1.1, study, { from: -3.2, to: -1.9 });
+      wall("x", -THICK, -1.1, -0.5, [hall]);
+      wall("x", -THICK, 0.5, 1.1, [hall]);
+      wall("x", -THICK, -0.5, 0.5, [hall], DOOR_HEIGHT);
+      casing(kits.get(hall)!, "x", 0, 1, -0.5, 0.5, 0, trimOf(hall));
+      casing(outdoors, "x", -THICK, -1, -0.5, 0.5, 0, grounds.trim);
+      outer("x", -THICK, 1.1, 6.7, living, { from: 4, to: 5.4 });
+      outer("z", 6.5, 0, 5.1, living, { from: 3.6, to: 4.7 });
+      outer("z", 6.5, 5.1, dining ? 10.3 : 10.4, kitchen, { from: 6.4, to: 7.8 });
+      outer("x", 14.8, -1.1, 1.1, passage, { from: -0.8, to: 0.1 });
+      outer("z", -9.6, 4.4, sewing ? 10.3 : 10.4, bed, { from: 4.95, to: 6.15 });
+      if (dining) {
+        outer("z", 6.5, 10.3, BACK, dining, { from: 11.9, to: 13.3 });
+        outer("x", 14.8, 2.9, 6.5, dining, { from: 4.1, to: 5.4 });
+      }
+      if (utility) outer("x", 14.8, 1.1, 2.9, utility);
+      if (spare) outer("x", 14.8, -5.1, -1.1, spare, { from: -3.7, to: -2.5 });
+      if (sewing) {
+        outer("x", 14.8, -9.6, -5.1, sewing, { from: -8.2, to: -7 });
+        outer("z", -9.6, 10.3, 14.8, sewing, { from: 11.6, to: 12.9 });
+      }
+      /** Between two rooms that may not be there. With only one of them it's the outside of the house, and reaches its corner. */
+      const between = (along: Axis, at: number, from: number, to: number, a: Room | undefined, b: Room | undefined, opening?: Opening) => {
+        if (a && b) divider(along, at, from, to, [a, b], opening);
+        else if (a ?? b) outer(along, at, from, along === "z" && to > 14 ? BACK : to, (a ?? b)!);
+      };
+      between("z", -1.2, 10.3, 14.8, spare, passage, { from: 12.4, to: 13.4, door: { name: "spare room door", turn: -1 } });
+      between("z", 1, 10.3, 14.8, utility, passage, { from: 12.55, to: 13.55 });
+      between("z", 2.8, utility && dining ? 10.4 : 10.3, 14.8, utility, dining);
+      between("z", -5.2, 10.3, 14.8, spare, sewing, { from: 13.2, to: 14.2, door: { name: "door between the spare room and sewing room", turn: -1 } });
+      between("x", 10.2, spare ? -5 : -5.2, -1.2, bath, spare);
+      between("x", 10.2, sewing ? -9.4 : -9.6, -5.2, bed, sewing, { from: -6.4, to: -5.4, door: { name: "sewing room door", turn: -1 } });
+      between("x", 10.2, 1.2, 2.9, kitchen, utility, { from: 1.6, to: 2.6, door: { name: "utility room door", turn: 1 } });
+      between("x", 10.2, 2.9, 6.5, kitchen, dining, { from: 4.3, to: 5.3, door: { name: "dining room door", turn: -1 } });
+      outer("x", 4.4, -9.4, -5.2, bed, { from: -6.7, to: -5.7 });
+      outer("z", -5.2, 0, 4.4, study, { from: 1.1, to: 2.3 });
+
+      // Opens inward. Outdoors counts as the hallway, so that's on both sides of it.
+      const doorway = new Vector3(0, 0, -THICK / 2);
+      const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, width: 1, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
+      visibleBox("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
+      visibleBox("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
+      return frontDoor;
+    },
+    dress({ kits, outdoors, grounds }, fence, windows, frontDoor) {
+      furnish(rooms, kits);
+      decay(rooms, kits);
+      buildShutters(outdoors, windows, outline);
+      buildExterior(outdoors, outline, [...windows, { x: frontDoor.point.x, z: frontDoor.point.z, width: frontDoor.width }], grounds);
+      buildFence(fence);
+      buildYard(fence, grounds);
+    },
+  };
 }
 
 /** Plaster, around where a lamp hangs. The plain ones are only a plate. */

@@ -38,6 +38,8 @@ import type { Testimony } from "./testimony";
 import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
 import type { Weather } from "./weather";
+import { isMotel } from "./site";
+import { walkwayRoof } from "./motelSpots";
 import type { Tracks } from "./tracks";
 import type { HouseWindow } from "./window";
 
@@ -74,6 +76,17 @@ const SPACES: Record<RoomName, Space> = {
   "dining room": "soft",
   "spare room": "soft",
   "sewing room": "soft",
+  reception: "hall",
+  office: "soft",
+  corridor: "hall",
+  lounge: "soft",
+  washroom: "tiled",
+  laundry: "hard",
+  "room 1": "soft",
+  "room 2": "soft",
+  "room 3": "soft",
+  "room 4": "soft",
+  "room 5": "soft",
 };
 
 /** Something the player can use with E. */
@@ -208,14 +221,28 @@ export class World {
     return [...this.doors, ...windows, ...this.switches, ...this.items, ...this.openables, ...this.taps, this.piano, ...this.hides, this.radio, this.frontDoor];
   }
 
+  /** The room called this, if this place has one: in the motel a room's name isn't its part (`Rooms`). */
+  roomNamed(name: RoomName) {
+    return this.rooms.find((r) => r.name === name);
+  }
+
   roomAt(p: Vector3) {
     return this.rooms.find((r) => r.contains(p)) ?? this.house.rooms.hallway;
   }
 
+  /** Outside the motel: boards along the walkway, tarmac across the lot (`motelOutside.ts`), weeds past it. */
+  private lotAt(p: Vector3): Floor {
+    const west = Math.min(...this.rooms.map((r) => r.minX));
+    const [minX, maxX, minZ] = walkwayRoof(west);
+    if (p.x > minX && p.x < maxX && p.z > minZ) return "porch";
+    return p.x > west - 4 && p.x < 11 && p.z > -9 && p.z < 0 ? "concrete" : "grass";
+  }
+
   private floorAt(p: Vector3): Floor {
-    if (!this.isIndoors(p)) return Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
+    if (!this.isIndoors(p)) return isMotel ? this.lotAt(p) : Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
     const { floor } = DECOR[this.roomAt(p).name];
-    return floor === "dark planks" ? "planks" : floor;
+    // Carpet has no steps of its own yet: lino's are the quietest.
+    return floor === "dark planks" ? "planks" : floor === "carpet" ? "lino" : floor;
   }
 
   isIndoors(p: Vector3) {

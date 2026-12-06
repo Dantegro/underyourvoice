@@ -1,4 +1,6 @@
 import { MeshBuilder, Vector3, type AbstractMesh, type UniversalCamera } from "./babylon";
+import { isMotel } from "./site";
+import * as motel from "./motelSpots";
 import { controls } from "./controls";
 import type { Room, RoomName } from "./house";
 import type { Interactable, World } from "./world";
@@ -105,9 +107,9 @@ export class HideSpot implements Interactable {
 /** Before the player, who needs to be able to aim at them. */
 export function buildHides(world: World) {
   const { scene, house } = world;
-  for (const place of PLACES) {
+  for (const place of isMotel ? motel.HIDES : PLACES) {
     const { solid, eye } = place;
-    const room = house.rooms[place.room];
+    const room = world.roomNamed(place.room);
     if (!room) continue;
     // Others elsewhere may have the same name.
     const isIn = (m: AbstractMesh) => m.position.x > room.minX && m.position.x < room.maxX && m.position.z > room.minZ && m.position.z < room.maxZ;

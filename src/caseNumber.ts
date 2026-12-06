@@ -15,7 +15,9 @@ export const KEPT_VERSION = 1;
 /** What the address asks for besides the case, which makes another house. */
 export const asked = () => {
   const params = new URLSearchParams(location.search);
-  return ["weather", "rooms", "haunting"].map((name) => `${name}=${params.get(name) ?? ""}`).join("&");
+  // The site only when asked for, so that visits kept before there was a choice still match.
+  const place = params.has("site") ? `&site=${params.get("site")}` : "";
+  return ["weather", "rooms", "haunting"].map((name) => `${name}=${params.get(name) ?? ""}`).join("&") + place;
 };
 
 /** The case of the visit left in the middle, if this game can take it up. */

@@ -4,6 +4,7 @@ import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import { PASSAGES, type Room } from "./house";
 import { CULPRITS } from "./past";
+import { isMotel } from "./site";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -198,25 +199,29 @@ export class Reading {
       truth: [
         `This is for whoever's still in the ${this.place.name}. Listen to me.`,
         ...said.slice(1),
-        past.year >= Math.max(past.other.year, past.third.year) ? `That was in ${past.year}. Nobody's lived here since.` : `That was in ${past.year}. Other people have lived here since. None of them were you.`,
-        "You're dead. You've been dead a long time. There's nobody left to keep house for.",
+        isMotel
+          ? past.year >= Math.max(past.other.year, past.third.year)
+            ? `That was in ${past.year}. Nobody's stayed here since.`
+            : `That was in ${past.year}. Other people have stayed here since. None of them were you.`
+          : past.year >= Math.max(past.other.year, past.third.year) ? `That was in ${past.year}. Nobody's lived here since.` : `That was in ${past.year}. Other people have lived here since. None of them were you.`,
+        isMotel ? "You're dead. You've been dead a long time. There's nobody left to keep the rooms for." : "You're dead. You've been dead a long time. There's nobody left to keep house for.",
         "That's the truth of it, and somebody stood in there and said it to you. You can go.",
       ],
       return: [
-        `This is for the record. The Lane house, the ${this.place.name}.`,
+        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, the ${this.place.name}.`,
         ...said.slice(1),
         "What was theirs is back where it was left. Nobody's going to move it again.",
         "Whatever it was waiting on has been seen to, and somebody stood there and saw it done. You can stop.",
       ],
       charge: [
-        `This is for the record. The Lane house, the ${this.place.name}, ${past.year}.`,
+        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, the ${this.place.name}, ${past.year}.`,
         ...said.slice(1),
         `It was ${CULPRITS[past.household]} that did it. That's the name that goes on it. Not ours. Not the officer's.`,
         "It's on file now, in its own name, and it stays there. Nobody else is signing for it.",
         "That's the charge, read out in there with you standing in it. It's yours. You're done.",
       ],
     };
-    this.lines = this.isWrong ? [`This is for the record. The Lane house, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
+    this.lines = this.isWrong ? [`This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
     this.at = 0;
     this.leftFor = 0;
     this.ghost.hand?.letGo();
@@ -319,7 +324,7 @@ export class Reading {
       // Told it's dead, it won't have it, until it does.
       const isDenied = this.act === "truth" && !this.isWrong;
       if (isDenied && step === 2) {
-        audio.whisper(head, vary("denies", ["...no. No, this is my house...", "...that isn't so. I'm right here..."]));
+        audio.whisper(head, vary("denies", isMotel ? ["...no. No, this is my place...", "...that isn't so. I'm right here..."] : ["...no. No, this is my house...", "...that isn't so. I'm right here..."]));
         audio.score.denyRite();
         audio.sting(0.5);
         player.flicker.start(1.2, DARK * 3);
@@ -437,7 +442,7 @@ export class Reading {
       const isWithThem = child !== null && !child.isOut && child.isFollowing;
       // It goes on the log as theirs, so it can't say what isn't so.
       const rest = ["It heard all of it. Then there was nobody there", "It shut its eyes, and it was gone. I can hear the birds"];
-      const text = isAnother || isWithThem ? vary("note rest with another", rest) : vary("note rest", [...rest, "There's only one heart in this house"]);
+      const text = isAnother || isWithThem ? vary("note rest with another", rest) : vary("note rest", [...rest, isMotel ? "There's only one heart in this place" : "There's only one heart in this house"]);
       notebook.addOnceOver({ text, kind: "hold", room: past.place.name, weight: Infinity }, { after: 1.5 });
       clock.after(Math.max(6, rests + 3), () => {
         // They may be out already, with their log being read back.

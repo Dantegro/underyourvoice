@@ -1,13 +1,14 @@
 import { Color3, DirectionalLight, MeshBuilder, Scene, StandardMaterial, Vector3 } from "./babylon";
+import { isMotel } from "./site";
 import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
 import { buildDistance, buildPlants, TREELINE } from "./yard";
 
-/** Roughly the middle of the house. */
-const CENTER = new Vector3(-1.5, 0, 7);
+/** Roughly the middle of the house, or of the motel, which is longer and goes on west. */
+const CENTER = new Vector3(isMotel ? -5 : -1.5, 0, 7);
 
 /** How far from the middle the player can walk, short of the trees. */
-const YARD_X = 17;
+const YARD_X = isMotel ? 20 : 17;
 const YARD_Z = 16;
 
 /** The yard and night sky. Returns the moonlight. */

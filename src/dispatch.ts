@@ -12,6 +12,7 @@ import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
 import { happened, may } from "./gags";
+import { isMotel } from "./site";
 import { shuffled, vary } from "./vary";
 import type { World } from "./world";
 
@@ -38,7 +39,19 @@ const HELD_HEAR_CHANCE = 0.5;
 const FRONT_TO = 4;
 const MIDDLE_TO = 10;
 
-const OPENINGS = [
+const OPENINGS = isMotel
+  ? [
+      "a truck driver says there's a light on in one of the rooms at that motel. It's been shut for years. Take a look around. I'm in the car if you need me.",
+      "got a noise complaint for that address. Nobody's supposed to be staying there. Have a look, and call me if you need me.",
+      "third call tonight about that motel. Caller hung up each time. See what's going on. I'll be out front, on this channel.",
+      "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
+      "somebody pulled in off the highway and heard screaming, then nothing. Probably kids. Check it out, and I'll be right here in the car.",
+      "we had a call from the front desk of that motel. That line was disconnected years ago. Go and see who's in there.",
+      "there's a kid not home tonight, a few miles up the road, and somebody saw that door open. Might be nothing. Go and see.",
+      "somebody stopped in the lot to sleep and heard a child in there. Or a cat. Walk it through, and tell me which.",
+      "that motel is meant to be locked up. A driver says it isn't, and says it isn't empty. Have a look for me.",
+    ]
+  : [
   "neighbors say there's noise in that house and nobody's answering. Take a look around. I'm in the car if you need me.",
   "got a noise complaint for that address. Nobody's supposed to be living there. Have a look, and call me if you need me.",
   "third call tonight about that house. Caller hung up each time. See what's going on. I'll be out front, on this channel.",
@@ -75,17 +88,29 @@ const MIC_HEARD = (bpm: number) => [`There you are. ${bpm}. Go on in.`, `${bpm}.
 
 /** Whoever had the call sign before. Dispatch answered them all night, and how that ended is why they listen for a heart. */
 const BEFORE = {
-  who: [
+  who: isMotel ? [
+        "There was a 12 before you. Same call sign. They sent them to the same motel, and I was on that night too.",
+        "You're not the first 12, you know. They gave you the number back after. I had the last one on this channel.",
+        "I had another 12 once, in that motel. They told me it was bad luck to give the number out again. Then they gave it to you.",
+      ] : [
     "There was a 12 before you. Same call sign. They sent them to the same house, and I was on that night too.",
     "You're not the first 12, you know. They gave you the number back after. I had the last one on this channel.",
     "I had another 12 once, in that house. They told me it was bad luck to give the number out again. Then they gave it to you.",
   ],
-  calls: [
+  calls: isMotel ? [
+        "They called in all night. Every ten minutes, polite as you like. I answered every one.",
+        "Kept calling in. Office is clear, corridor's clear. Over and over. I wrote it all down.",
+        "I talked to them till it got light. They never asked to come out. I thought that was nerve.",
+      ] : [
     "They called in all night. Every ten minutes, polite as you like. I answered every one.",
     "Kept calling in. Kitchen's clear, hall's clear. Over and over. I wrote it all down.",
     "I talked to them till it got light. They never asked to come out. I thought that was nerve.",
   ],
-  end: [
+  end: isMotel ? [
+        "They found them sitting in the car. Had been since two, the doctor said. I'd logged their last call at five.",
+        "They'd walked out at two and gone home. Slept right through. It was still calling me at five, in their voice.",
+        "When we opened the door there was nobody. The radio was on the corridor floor, warm. Keyed down.",
+      ] : [
     "They found them sitting in the car. Had been since two, the doctor said. I'd logged their last call at five.",
     "They'd walked out at two and gone home. Slept right through. It was still calling me at five, in their voice.",
     "When we opened the door there was nobody. The radio was on the hall floor, warm. Keyed down.",
@@ -101,7 +126,7 @@ const BEFORE = {
  * where it was said only if this house has that room: the last visit was often another house.
  */
 function standingLine({ standing }: Statement, house: World["house"], roll: () => number) {
-  const here = standing.filter((s) => house.rooms[s.from as keyof typeof house.rooms]);
+  const here = standing.filter((s) => Object.values(house.rooms).some((r) => r?.name === s.from));
   const options = here.length ? here : standing;
   const { at, from, text } = options[Math.floor(roll() * options.length)];
   return { at, text, where: here.length ? `, from the ${from}` : "" };
@@ -138,7 +163,7 @@ const QUESTIONS = [
   "Still with me? What's going on?",
   "Haven't heard from you. Everything okay?",
   "Give me an update when you can. What have you seen?",
-  "Run me through it. What's the house like?",
+  isMotel ? "Run me through it. What's the place like?" : "Run me through it. What's the house like?",
   "Anyone in there with you?",
   "Status check. Anything for me?",
   "Where are you at in there? Anything?",
@@ -216,7 +241,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   flashlight: "your flashlight",
   phone: "that telephone",
   scrawl: "what's written on the walls",
-  attic: "whoever's in the attic",
+  attic: isMotel ? "whoever's on the roof" : "whoever's in the attic",
   window: "the windows",
   curtain: "the curtains",
   rock: "that chair",
@@ -242,7 +267,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   parrot: "your own voice calling",
   voice: "somebody small in there",
   hand: "a hand on your coat",
-  settle: "the house creaking",
+  settle: isMotel ? "the building creaking" : "the house creaking",
   eased: "it going quiet",
   sob: "somebody crying",
   snap: "that camera",
@@ -276,7 +301,7 @@ const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
   { kinds: ["footsteps", "door"], line: "Copy. Footsteps, and now doors. Sounds like it's moving room to room, 12." },
   { kinds: ["footsteps", "knock"], line: "Footsteps and knocking. Treat that as one subject till you know different." },
   { kinds: ["footsteps", "figure"], line: "Copy. Then I'm putting the footsteps down to your subject." },
-  { kinds: ["lights", "flashlight"], line: "House lights, and now yours. Have you got a spare on you, 12?" },
+  { kinds: ["lights", "flashlight"], line: isMotel ? "The lights in there, and now yours. Have you got a spare on you, 12?" : "House lights, and now yours. Have you got a spare on you, 12?" },
   { kinds: ["radio", "walkie"], line: "The radio in there, and now this channel. I'm logging both as unknown voice." },
   { kinds: ["window", "curtain"], line: "Windows and curtains. Stay out of view of the glass, 12." },
   { kinds: ["knock", "window"], line: "Knocking, now the windows. Check your points of entry, 12." },
@@ -327,12 +352,12 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
   voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
-  settle: ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
+  settle: isMotel ? ["Old building. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."] : ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
   snap: ["Leave it where it is.", "There's no film in that. The last 12 used all of it."],
   eased: ["Quiet isn't the same as gone.", "It let you be? ...Copy. Don't thank it.", "It went quiet? ...I don't like that either."],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
   undo: ["You're sure? ...No. I believe you.", "Then something knows which way you leave them.", "Do it differently next time. See if it minds.", "It's been behind you, then. Copy."],
-  deaden: ["Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
+  deaden: isMotel ? ["Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole building, officer. I can see it from here."] : ["Was it working before? ...Then it isn't the bulb.", "It picked that one, did it? Copy. Use your flashlight.", "Power's on to the whole house, officer. I can see it from here."],
   stand: ["Which way are they facing? ...Copy.", "Don't stand in one place too long.", "That close to where you stood. And you never heard it. Copy."],
   bare: ["Leave them how they are now. Don't go drawing them again.", "Then somebody wants you looking out. Or wants to see in.", "You're sure you drew it? ...Okay. Copy."],
   mimic: ["You threw first? ...Copy. Stop throwing things.", "Then it's watching your hands.", "Don't start a game with it, officer."],
@@ -364,7 +389,16 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "Did you see a hand on it? ...Good. I think.",
     "Keep count of which ones are shut.",
   ],
-  lights: [
+  lights: isMotel
+    ? [
+        "Power company shows no faults on that stretch of road.",
+        "Copy. Keep that flashlight close.",
+        "Nobody else in there to flip a switch, officer.",
+        "If they go out, stay where you are.",
+        "At least there's power. Keep moving.",
+        "Copy. Somebody's home, then. Be careful.",
+      ]
+    : [
     "Power company shows no faults on that street.",
     "Copy. Keep that flashlight close.",
     "Nobody else in there to flip a switch, officer.",
@@ -403,7 +437,16 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "That means it's close. Somebody wrote that in the file.",
     "Copy. Count to ten. It comes back, they say.",
   ],
-  window: [
+  window: isMotel
+    ? [
+        "That place was locked up, officer.",
+        "Copy. Shut it, and stay away from the glass.",
+        "Nothing should be able to open those.",
+        "Windows. Copy. Was anything outside?",
+        "Did it get colder in there?",
+        "Don't lean out to look.",
+      ]
+    : [
     "That house was locked up, officer.",
     "Copy. Shut it, and stay away from the glass.",
     "Nothing should be able to open those.",
@@ -427,14 +470,14 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   echo: ["Copy. Then it's keeping up with you.", "How many more? One? ...Copy.", "Walk, and stop, and tell me if it does it again. No. Don't."],
   hold: ["In the walls. And it goes when yours goes? ...Come out of there. Slowly.", "I've been hearing it on your mic. I thought it was you. Listen to it. If it goes wrong, it's in the room.", "Whose does it sound like? ...Then you'll know when it isn't."],
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Give it a moment. Step back from it, maybe."],
-  phone: ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
+  phone: isMotel ? ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that place. Nobody has.", "Copy. If it says a time, write it down."] : ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
   scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
-  attic: ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since they built it."],
+  attic: isMotel ? ["There's no way up on that roof from inside. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since it closed."] : ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since they built it."],
   rock: ["Don't sit in it.", "Is it still going? ...Don't put a hand on it to stop it.", "Leave it. Let it stop by itself."],
   ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."],
   rummage: ["Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
   ransack: ["Everything? ...And you heard nothing. Copy.", "Don't go putting it all back.", "How long were you out of there? ...Copy."],
-  water: ["Water's been off at the street for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."],
+  water: isMotel ? ["Water's been shut off out there for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."] : ["Water's been off at the street for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."],
   play: ["Was it a tune? ...Good.", "Nobody's tuned that since it went in. Copy.", "Copy. Don't sit down at it."],
   crack: ["Copy. Shut it and put something against it.", "How wide? ...Wide enough.", "Copy. Don't put your eye to it."],
   gape: ["Anyone in the doorway?", "It's being polite, then. Let it go first.", "Copy. Wait till it stops before you go near."],
@@ -442,7 +485,16 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   whisper: ["Don't answer it.", "Copy. If it was words, I don't want to know which.", "Was it talking to you?"],
   scratch: ["From which side?", "They've had pest control out there. Twice.", "Copy. Keep away from that wall."],
   sway: ["Are the windows shut?", "Copy. Don't watch the light. Watch what it isn't lighting.", "Something's walking about, then. Or hanging on it. Sorry. Copy."],
-  figure: [
+  figure: isMotel
+    ? [
+        "Say again? That place is supposed to be empty.",
+        "Copy. Don't go near it.",
+        "...Copy. What did it look like? Actually, don't tell me.",
+        "If you want out, the door's your call.",
+        "Nobody here is going to laugh at you. Keep your distance.",
+        "Copy. Don't turn your back on where it was.",
+      ]
+    : [
     "Say again? That house is supposed to be empty.",
     "Copy. Don't go near it.",
     "...Copy. What did it look like? Actually, don't tell me.",
@@ -473,13 +525,27 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
 const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there.", "Copy. It's going in the log.", "Copy. Keep telling me."];
 
 const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
-  grieving: [
+  grieving: isMotel
+    ? [
+        "Drivers who sleep in the lot hear crying from in there. Same time, most nights.",
+        "One note here says it keeps going back to the same room.",
+        "Somebody wrote: it isn't after anybody. It's sorry.",
+        "A caller covered every mirror before she'd stay the night. Said it couldn't stand to see itself.",
+      ]
+    : [
     "Neighbors hear crying from that house. Same time, most nights.",
     "One note here says it keeps going back to the same room.",
     "Somebody wrote: it isn't after anybody. It's sorry.",
     "A caller covered every mirror before she'd stay the night. Said it couldn't stand to see itself.",
   ],
-  unaware: [
+  unaware: isMotel
+    ? [
+        "Old reports say somebody still runs the place. Lamp on at the desk, beds turned down.",
+        "A guest said it told her to get out of its room. Like she was the stranger.",
+        "Caller last year said it walked right past him, like it was late for something.",
+        "A babysitter said the kettle went on every evening at six. The power was off.",
+      ]
+    : [
     "Old reports say somebody still keeps house in there. Cups put out, beds turned down.",
     "A tenant said it told her to get out of its house. Like she was the stranger.",
     "Caller last year said it walked right past him, like it was late for something.",
@@ -491,7 +557,14 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
     "There's a warning on this file. Doesn't say what for. Just: don't go alone.",
     "A priest went out there once. Said it wasn't angry. It was waiting.",
   ],
-  spiteful: [
+  spiteful: isMotel
+    ? [
+        "Every owner after them said the same. Somebody in there's still angry. Not sad. Angry.",
+        "Last owners had a priest out. He wouldn't say what he thought it was.",
+        "A caller said it laughed at her. She said it wasn't a nice laugh.",
+        "Somebody's written in the margin: it isn't the one it happened to. It's the other one.",
+      ]
+    : [
     "Every family after them said the same. Somebody in there's still angry. Not sad. Angry.",
     "Last family had a priest out. He wouldn't say what he thought it was.",
     "A caller said it laughed at her. She said it wasn't a nice laugh.",
@@ -500,112 +573,119 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
-  fixate: ["A tenant said one thing in the house kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."],
+  fixate: isMotel ? ["A guest said one thing in there kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."] : ["A tenant said one thing in the house kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."],
   tread: ["One of ours tracked mud in on a wet night. Went back over their own prints and wouldn't say what they saw.", "A caller asks that you wipe your feet. Not for the floor's sake."],
   tend: ["A caller kept putting a thing away in a drawer. Every morning it was out, in the same room.", "It says here it knows its own things. It doesn't say how anyone found out."],
-  parrot: ["One of them held a seance in there. The house asked the questions.", "A caller says don't talk to it. Not because it won't answer."],
-  sob: ["There's a page of these. Neighbors, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."],
+  parrot: isMotel ? ["One of them held a seance in there. The place asked the questions.", "A caller says don't talk to it. Not because it won't answer."] : ["One of them held a seance in there. The house asked the questions.", "A caller says don't talk to it. Not because it won't answer."],
+  sob: isMotel ? ["There's a page of these. Guests, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."] : ["There's a page of these. Neighbors, hearing a child. There were no children by then.", "One of ours followed the crying all night. It kept to the next room."],
   snap: ["There's a roll of film in evidence. Nobody's ever owned up to taking it.", "One of ours took a camera in. All the pictures were of one of ours."],
-  search: ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
-  lure: ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. It doesn't say whose."],
+  search: isMotel ? ["One guest used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."] : ["One tenant used to hear it try every door. They'd sit in the dark till it was done.", "Somebody here says it isn't haunting the place. It's looking for somebody."],
+  lure: isMotel ? ["One of ours took orders from us all night in that motel. We hadn't sent any.", "Somebody in there does voices. It doesn't say whose."] : ["One of ours took orders from us all night in that house. We hadn't sent any.", "Somebody in there does voices. It doesn't say whose."],
   "as other": ["Two of ours went in together once. Each of them said the other one called them in.", "It says here a partner called for help from inside. The partner was standing right next to them."],
   call: ["The last officer we sent there denied half their own log.", "Whoever was there before you called in all night. They swore they hadn't."],
   footsteps: ["One caller only ever complained about someone walking.", "Old complaint here about pacing, all night."],
   knock: ["One caller kept asking who was knocking.", "There's a list here of times. All of them say: knocked again."],
-  door: ["Last tenants took half the doors off before they left.", "Landlord replaced the hinges in there twice."],
+  door: isMotel ? ["Last owners took half the doors off before they left.", "The owner replaced the hinges in there twice."] : ["Last tenants took half the doors off before they left.", "Landlord replaced the hinges in there twice."],
   lights: ["Power company's been out there nine times. Never found a fault.", "Every electrician that went out there refused to go back."],
-  radio: ["There's a complaint here about a radio. Says it talked back.", "One tenant threw out four radios in a month."],
+  radio: isMotel ? ["There's a complaint here about a radio. Says it talked back.", "The owner threw out four radios in a month."] : ["There's a complaint here about a radio. Says it talked back.", "One tenant threw out four radios in a month."],
   walkie: ["Two units reported someone else on the channel in there.", "Last unit kept asking who was talking. Nobody was."],
-  throw: ["Last tenant had stitches. Said something was thrown.", "One report's just a list of broken dishes."],
+  throw: isMotel ? ["Last guest had stitches. Said something was thrown.", "One report's just a list of broken dishes."] : ["Last tenant had stitches. Said something was thrown.", "One report's just a list of broken dishes."],
   flashlight: ["An officer lost their light in there once. Batteries were fine.", "Last unit's report says: bring spare batteries. Underlined."],
   window: ["Every caller mentioned the windows. Always open, whatever the weather.", "The windows were painted shut. Didn't help, it says."],
-  curtain: ["One tenant nailed the curtains shut.", "Neighbor says the curtains move. Place has been empty for months."],
+  curtain: isMotel ? ["One guest nailed the curtains shut.", "A driver says the curtains move. Place has been empty for years."] : ["One tenant nailed the curtains shut.", "Neighbor says the curtains move. Place has been empty for months."],
   rehearse: ["One caller kept hearing herself in the next room. Saying her own name. Like she was learning it.", "There's a tape in evidence of an officer saying his call sign. He says he never made it."],
   bits: ["One caller says it knocks half a knock, and you wait for the rest. It comes. Later, it says.", "Somebody wrote: if it starts a knock, don't finish it for it."],
   flush: ["There's a plumber's bill in here. Nothing wrong with it, it says. Underlined.", "One caller just kept saying, the toilet. Wouldn't say what about it."],
-  brush: ["One caller kept walking into a draft in there. In the middle of the room, with the windows shut.", "Says here the coats in the hall move when somebody goes by. Nobody went by."],
+  brush: isMotel ? ["One caller kept walking into a draft in there. In the middle of the room, with the windows shut.", "Says here the coats in the rooms move when somebody goes by. Nobody went by."] : ["One caller kept walking into a draft in there. In the middle of the room, with the windows shut.", "Says here the coats in the hall move when somebody goes by. Nobody went by."],
   peek: ["Kids used to dare each other to look around the corners in there.", "Half these callers say it watches from doorways."],
-  pane: ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who lives there."],
+  pane: isMotel ? ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who's staying there."] : ["Kid across the road drew what they saw at that window. Everyone told them they had it upside down.", "Somebody out there counts who is at the windows. Then counts who lives there."],
   lurk: ["They cleared the furniture out of there once. Said there was nowhere left for it to be.", "One caller kept moving the sofa away from the wall. To check."],
-  guise: ["One caller counted the coats in the hall. Every time they went past.", "They pulled the sheets off everything in there. Had to be sure, it says."],
+  guise: isMotel ? ["One caller counted the coats in the rooms. Every time they went past.", "They pulled the sheets off everything in there. Had to be sure, it says."] : ["One caller counted the coats in the hall. Every time they went past.", "They pulled the sheets off everything in there. Had to be sure, it says."],
   behind: ["Last one who went to shut a window in there had to draw the curtain first. Wouldn't say what was behind it.", "One caller kept every curtain in the place open. So they'd know, they said."],
-  pass: ["Callers kept seeing someone go by the window. There's nothing on that side to walk to.", "One tenant stopped shutting the windows. Didn't like what went past."],
+  pass: isMotel ? ["Callers kept seeing someone go by the window. There's nothing on that side to walk to.", "One guest stopped shutting the windows. Didn't like what went past."] : ["Callers kept seeing someone go by the window. There's nothing on that side to walk to.", "One tenant stopped shutting the windows. Didn't like what went past."],
   present: ["A caller says she'd turn round in her own kitchen and someone would be by the wall. Every time she turned back, nobody.", "One of ours wrote: don't stand with your back to the room in there."],
-  within: ["A family stopped shutting the doors in there. They said it was worse opening them.", "It says here: switch the light on before you go in. Not after."],
-  loom: ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
-  afar: ["Caller kept seeing somebody at the other end of the house. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."],
-  gap: ["Caller said never to leave a door half open in that house. Shut, or all the way.", "Somebody wrote that they kept looking at the gap in a door. They couldn't say what at."],
+  within: isMotel ? ["The owners stopped shutting the doors in there. They said it was worse opening them.", "It says here: switch the light on before you go in. Not after."] : ["A family stopped shutting the doors in there. They said it was worse opening them.", "It says here: switch the light on before you go in. Not after."],
+  loom: isMotel ? ["One guest never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."] : ["One tenant never turned a light off again. Wouldn't say what was in the corner.", "It says here: if the lights go, don't look down the far end."],
+  afar: isMotel ? ["Caller kept seeing somebody at the other end of the building. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."] : ["Caller kept seeing somebody at the other end of the house. Never when they looked.", "One of these says to keep the doors shut. So you can't see through."],
+  gap: isMotel ? ["Caller said never to leave a door half open in that motel. Shut, or all the way.", "Somebody wrote that they kept looking at the gap in a door. They couldn't say what at."] : ["Caller said never to leave a door half open in that house. Shut, or all the way.", "Somebody wrote that they kept looking at the gap in a door. They couldn't say what at."],
   unsettle: ["Somebody who sat up in there all night wrote that it doesn't like you settling. Anywhere.", "A caller said the lamp they sat by kept going. Only that one."],
   usurp: ["One caller says she went to fix a lamp, and when she turned round someone was in her chair.", "Says here: don't keep to one spot in there. Doesn't say why."],
   reply: ["The piano was the old couple's. Too heavy to move, so it stayed when they went.", "Inventory has a piano. The old couple's. Says they played it every night."],
   roll: ["There's a ball on the inventory. The kid's. Nobody's thrown it out.", "The family with the kid left a ball. Somebody keeps finding it in the middle of the floor."],
-  end: ["Says here batteries don't last in that house. Says they saw someone down the hall every time one went.", "A caller's flashlight kept going in the hallway. Wrote that they stopped looking down it when it did."],
-  cross: ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
-  routine: ["Neighbor says there's somebody at one of the windows most nights. Same window. Never turns around.", "A caller watched somebody do the same thing in there, twice. Says the third time it noticed them."],
+  end: isMotel ? ["Says here batteries don't last in that motel. Says they saw someone down the corridor every time one went.", "A caller's flashlight kept going in the corridor. Wrote that they stopped looking down it when it did."] : ["Says here batteries don't last in that house. Says they saw someone down the hall every time one went.", "A caller's flashlight kept going in the hallway. Wrote that they stopped looking down it when it did."],
+  cross: isMotel ? ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone down the corridor. Ran out of corridor."] : ["Lots of people saw someone walk past in there. No one ever saw where to.", "A caller chased someone through the house. Ran out of house."],
+  routine: isMotel ? ["A driver says there's somebody at one of the windows most nights. Same window. Never turns around.", "A caller watched somebody do the same thing in there, twice. Says the third time it noticed them."] : ["Neighbor says there's somebody at one of the windows most nights. Same window. Never turns around.", "A caller watched somebody do the same thing in there, twice. Says the third time it noticed them."],
   shadow: ["Someone photographed the walls. Every picture has a shadow in it.", "Complaint about shadows. Dated the week the lights were off."],
-  corner: ["A caller kept a lamp on in every corner of that house. Said it helped. For a while.", "Somebody wrote: it stands in the corners. Then crossed it out."],
-  cast: ["A caller said she'd sit in the dark hall and watch the light from the kitchen. Somebody'd go past the lamp. Nobody was in the kitchen.", "Note here says keep the hall light on, or the next room's off. One or the other."],
-  trail: ["Caller said he'd see two shadows going down the hall. He only had the one.", "It says: don't walk the hallway with your flashlight off. That's all it says."],
+  corner: isMotel ? ["A caller kept a lamp on in every corner of that room. Said it helped. For a while.", "Somebody wrote: it stands in the corners. Then crossed it out."] : ["A caller kept a lamp on in every corner of that house. Said it helped. For a while.", "Somebody wrote: it stands in the corners. Then crossed it out."],
+  cast: isMotel ? ["A caller said she'd sit in the dark corridor and watch the light from the kitchen. Somebody'd go past the lamp. Nobody was in the kitchen.", "Note here says keep the corridor light on, or the next room's off. One or the other."] : ["A caller said she'd sit in the dark hall and watch the light from the kitchen. Somebody'd go past the lamp. Nobody was in the kitchen.", "Note here says keep the hall light on, or the next room's off. One or the other."],
+  trail: isMotel ? ["Caller said he'd see two shadows going down the corridor. He only had the one.", "It says: don't walk the corridor with your flashlight off. That's all it says."] : ["Caller said he'd see two shadows going down the hall. He only had the one.", "It says: don't walk the hallway with your flashlight off. That's all it says."],
   thread: ["Caller said it'd walk to whatever room she was in. Room by room. She could hear it coming.", "Note says if you hear it going away from you, it wants you to follow. Doesn't say whether to."],
   answer: ["One family said whatever you shut, it opened. Whatever you opened, it shut. Like it was arguing.", "Says here: don't fight it over the doors. It'll keep on."],
-  both: ["One caller swore there were two of them. Doors shutting both ends of the house at once.", "Somebody's written: it can't be in two places. Underlined, twice."],
+  both: isMotel ? ["One caller swore there were two of them. Doors shutting both ends of the corridor at once.", "Somebody's written: it can't be in two places. Underlined, twice."] : ["One caller swore there were two of them. Doors shutting both ends of the house at once.", "Somebody's written: it can't be in two places. Underlined, twice."],
   dash: ["Caller said something kept running past the doorways. Their dog wouldn't go near them.", "The note says, don't watch the doorways. Watch beside them."],
-  uniform: ["Two of ours went in together once. One of them waited a long time in a doorway for the other, who was upstairs.", "There's a note: if your partner's got no light on, call them before you go to them."],
-  hang: ["Caller wouldn't walk under a door frame in that house. Went round by the porch.", "There's a note: look up before you go through. Somebody's written 'at what' under it."],
+  uniform: isMotel ? ["Two of ours went in together once. One of them waited a long time in a doorway for the other, who was out in the lot.", "There's a note: if your partner's got no light on, call them before you go to them."] : ["Two of ours went in together once. One of them waited a long time in a doorway for the other, who was upstairs.", "There's a note: if your partner's got no light on, call them before you go to them."],
+  hang: isMotel ? ["Caller wouldn't walk under a door frame in that motel. Went round by the walkway.", "There's a note: look up before you go through. Somebody's written 'at what' under it."] : ["Caller wouldn't walk under a door frame in that house. Went round by the porch.", "There's a note: look up before you go through. Somebody's written 'at what' under it."],
   lintel: ["One caller asked us to check above the doors. Nobody knew what they meant.", "A kid out there said it was taller than the doors. They wouldn't say how they knew."],
-  watch: ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
+  watch: isMotel ? ["A driver reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."] : ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
   rock: ["Caller said somebody sits up with them at night. They could hear the chair.", "They took a rocking chair out of there three times. It's on the inventory again."],
-  ring: ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
+  ring: isMotel ? ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the corridor. Somebody's written: go and see which."] : ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
   rummage: ["Nothing was ever taken from there. Just gone through.", "One caller kept finding the drawers open. Nailed them shut. Kept finding them open."],
   ransack: ["Last unit came back to a room and everything in it was open. Took them a while to write that down.", "There's a photo here. Every cupboard in the place. They'd only gone to answer the door."],
   water: ["Water company's been out twice about somebody using it. There's no supply.", "One of these says not to wash in there. Doesn't say what with."],
-  play: ["They sold the piano. It's on the inventory again.", "Neighbor's complaint: somebody practicing, at four in the morning. Badly."],
-  crack: ["There's a page here that's only doors and widths. An inch. Two inches. An inch.", "One tenant taped every door in the place. It's all been slit."],
+  play: isMotel ? ["They sold the piano. It's on the inventory again.", "Guest's complaint: somebody practicing, at four in the morning. Badly."] : ["They sold the piano. It's on the inventory again.", "Neighbor's complaint: somebody practicing, at four in the morning. Badly."],
+  crack: isMotel ? ["There's a page here that's only doors and widths. An inch. Two inches. An inch.", "The owner taped every door in the place. It's all been slit."] : ["There's a page here that's only doors and widths. An inch. Two inches. An inch.", "One tenant taped every door in the place. It's all been slit."],
   gape: ["Caller said the doors open for somebody. Slowly, like they've their hands full.", "One of these just says: it holds the door. It waits."],
   creep: ["Nobody ever sees the doors open. They're just open.", "One note says: check which doors you shut. Then check again."],
   whisper: ["Somebody in here says it knows your name. It says it quietly.", "Half of these mention whispering. None of them say what."],
   scratch: ["They opened the walls up for rats. No rats.", "Complaint about scratching. Dated the week after they laid poison."],
   sway: ["Electrician's note: fitting swings. No draft. Not coming back.", "Somebody filmed the lamps swinging. All of them. In time."],
   print: ["They painted over the hands four times, it says.", "Cleaner quit. Said she'd wash the walls and find more."],
-  contrary: ["A tenant said she'd leave a light on and come back to it off. Every time. Like it was the opposite of her.", "It says here: whatever you do in there, it undoes."],
-  pocket: ["Things go missing in that house, and turn up all together. In the one room.", "Somebody lost their keys in there. Found them a week later, in a room they never went in."],
+  contrary: isMotel ? ["A guest said she'd leave a light on and come back to it off. Every time. Like it was the opposite of her.", "It says here: whatever you do in there, it undoes."] : ["A tenant said she'd leave a light on and come back to it off. Every time. Like it was the opposite of her.", "It says here: whatever you do in there, it undoes."],
+  pocket: isMotel ? ["Things go missing in that motel, and turn up all together. In the one room.", "Somebody lost their keys in there. Found them a week later, in a room they never went in."] : ["Things go missing in that house, and turn up all together. In the one room.", "Somebody lost their keys in there. Found them a week later, in a room they never went in."],
   taunt: ["A caller said it whispered that she'd done it. Done what, she asked. It laughed.", "Somebody wrote: don't let it tell you what you did."],
-  near: ["A caller saw it at the end of the hall and went to look. It said they shouldn't have.", "It says when you've seen it, it hasn't gone. It's gone round the corner."],
+  near: isMotel ? ["A caller saw it at the end of the corridor and went to look. It said they shouldn't have.", "It says when you've seen it, it hasn't gone. It's gone round the corner."] : ["A caller saw it at the end of the hall and went to look. It said they shouldn't have.", "It says when you've seen it, it hasn't gone. It's gone round the corner."],
   follow: ["A caller heard it open the door to the room she was in. She says it came in. Some nights it didn't.", "It says here: when it opens your door, don't wait to see if it comes through."],
-  echo: ["One caller said they were never the last one walking.", "Somebody used to stop dead in the hall and count. Every night, it says."],
+  echo: isMotel ? ["One caller said they were never the last one walking.", "Somebody used to stop dead in the corridor and count. Every night, it says."] : ["One caller said they were never the last one walking.", "Somebody used to stop dead in the hall and count. Every night, it says."],
   "sign off": ["Somebody's marked one of these visits closed. Then somebody's crossed it out.", "Two people signed out of there the same night. One went in."],
-  undo: ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
+  undo: isMotel ? ["The owner got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."] : ["One tenant got locks for every door. Said it only ever undid the ones they'd shut.", "Somebody here says it learned their rounds. Took it one night."],
   deaden: ["A note here says: it's always the lamp you go for first.", "One caller said the lights worked fine for everyone but them."],
   phone: ["That number's been dead since they left. We still get calls from it.", "One caller said the telephone told them what they'd had for breakfast. The day before they had it."],
   scrawl: ["There's a photo here of a wall. It's the last unit's own report, word for word. From before they'd filed it.", "They painted the walls every year. It says they had to, to stop reading them."],
   stand: ["Caller used the phone in the same spot every night. They stopped when they looked at the floor.", "Complaint about bare footprints. Always behind the caller's own."],
-  bare: ["One tenant pinned the curtains shut every night. They'd wake up to moonlight.", "Complaint about the curtains. They kept them drawn. Something didn't."],
+  bare: isMotel ? ["One guest pinned the curtains shut every night. They'd wake up to moonlight.", "Complaint about the curtains. They kept them drawn. Something didn't."] : ["One tenant pinned the curtains shut every night. They'd wake up to moonlight.", "Complaint about the curtains. They kept them drawn. Something didn't."],
   veil: ["Caller kept shutting the same window. Then they stopped going near the curtain. Wouldn't say why.", "One of these just says: if there's a draft, leave the curtain alone."],
-  mimic: ["Kids here used to throw a ball down the hall. Says here it got thrown back.", "One caller dropped a plate. Then heard another one go."],
-  turn: ["One tenant turned every doll in the house to the wall. They didn't stay.", "There's a scarecrow mentioned. Just: it was facing the road this morning."],
-  alter: ["One tenant photographed every picture in the house. Then kept checking.", "Caller said the pictures were wrong. Officer looked, and they were fine."],
+  mimic: isMotel ? ["Kids here used to throw a ball down the corridor. Says here it got thrown back.", "One caller dropped a plate. Then heard another one go."] : ["Kids here used to throw a ball down the hall. Says here it got thrown back.", "One caller dropped a plate. Then heard another one go."],
+  turn: isMotel ? ["One guest turned every doll in the room to the wall. They didn't stay.", "Somebody wrote: it was facing the road this morning. Doesn't say what was."] : ["One tenant turned every doll in the house to the wall. They didn't stay.", "There's a scarecrow mentioned. Just: it was facing the road this morning."],
+  alter: isMotel ? ["The owner photographed every picture in the place. Then kept checking.", "Caller said the pictures were wrong. Officer looked, and they were fine."] : ["One tenant photographed every picture in the house. Then kept checking.", "Caller said the pictures were wrong. Officer looked, and they were fine."],
   appear: ["Two people have reported seeing someone in there. Same description.", "There's a sketch in this file. I'd rather not describe it."],
 };
 
 /** What it's after, as somebody who lived with it found out. */
 const WANT_CLUES: Record<Happening, string[]> = {
-  fire: ["One tenant lived in there in the dark. Said it was quieter that way.", "Somebody took out every bulb in the house. Complaints stopped for a month."],
-  drowned: ["One tenant slept with the windows up, all winter. Only one who lasted.", "Somebody's written in the margin: if it gets bad, open a window."],
+  fire: isMotel ? ["One guest lived in there in the dark. Said it was quieter that way.", "Somebody took out every bulb in the place. Complaints stopped for a month."] : ["One tenant lived in there in the dark. Said it was quieter that way.", "Somebody took out every bulb in the house. Complaints stopped for a month."],
+  drowned: isMotel ? ["One guest slept with the windows up, all winter. Only one who lasted.", "Somebody's written in the margin: if it gets bad, open a window."] : ["One tenant slept with the windows up, all winter. Only one who lasted.", "Somebody's written in the margin: if it gets bad, open a window."],
   "shut away": ["One caller said it only let up when they shut themselves in a room.", "A note here says: shut the door. With you on the inside."],
   vanished: ["Somebody wrote: it's worse if you don't look.", "One kid said it stops if you turn around. So they turned around."],
-  killed: ["One tenant wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."],
-  left: ["It's always worse when they go for the door, it says here.", "One tenant used to sit still with it, evenings. Said it was company."],
+  killed: isMotel ? ["One guest wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."] : ["One tenant wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."],
+  left: isMotel ? ["It's always worse when they go for the door, it says here.", "The owner used to sit still with it, evenings. Said it was company."] : ["It's always worse when they go for the door, it says here.", "One tenant used to sit still with it, evenings. Said it was company."],
 };
 
 /** What it goes by when it's looking for somebody. */
 const SENSE_CLUES: Record<Sense, string[]> = {
-  light: ["One tenant lit the place up like a church. It found them every time. Then the bulb went, and it walked right past.", "Somebody wrote this inside the cover. When it comes looking, put your light out."],
-  sound: ["Somebody here hid with every light on. Says it came in, and stood there, and left. They hadn't moved a finger.", "A tenant wrote: when it's looking for you, don't take a step. Not one."],
+  light: isMotel ? ["One guest lit the place up like a church. It found them every time. Then the bulb went, and it walked right past.", "Somebody wrote this inside the cover. When it comes looking, put your light out."] : ["One tenant lit the place up like a church. It found them every time. Then the bulb went, and it walked right past.", "Somebody wrote this inside the cover. When it comes looking, put your light out."],
+  sound: isMotel ? ["Somebody here hid with every light on. Says it came in, and stood there, and left. They hadn't moved a finger.", "A guest wrote: when it's looking for you, don't take a step. Not one."] : ["Somebody here hid with every light on. Says it came in, and stood there, and left. They hadn't moved a finger.", "A tenant wrote: when it's looking for you, don't take a step. Not one."],
   heart: ["One caller said it walked past her husband, with the light on, and came straight to her. She was the one who was frightened.", "One note just says: when it comes, don't be afraid. As if you could help it."],
 };
 
 /** About the house and not who's in it. It doesn't add up, and nobody says why. */
-const HOUSE_CLUES = [
+const HOUSE_CLUES = isMotel
+  ? [
+      "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
+      "Man who built it ran it alone and had bells put in every room. Then one more bell.",
+      "Power company reads that meter as occupied. All night, every night. It's one of the rooms.",
+      "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
+    ]
+  : [
   "There's an attic on the drawings, with a stair up to it. It says here the hatch was nailed. Both sides.",
   "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
   "Man who built it lived in it alone and had bells put in every room. Then one more bell.",
@@ -637,11 +717,18 @@ const WARNINGS: Record<Warning, string[]> = {
   whisper: ["If you hear your name in there, don't turn around.", "Somebody's written: don't listen too close in there.", "It talks in there. Low. That's all I've got."],
   scratch: ["There's scratching in those walls. They checked.", "Keep off the walls in there.", "Caller said the plaster in there's hollow. And it isn't empty."],
   sway: ["If the lamp moves in there, leave.", "Watch the shadows in there when the light swings.", "Electrician won't go back in there. Says the lamp wouldn't hang still."],
-  curtain: ["Caller said not to turn your back on the curtains in there.", "If the curtains move in there, let them.", "One tenant took the curtains down. They were back by morning."],
+  curtain: isMotel ? ["Caller said not to turn your back on the curtains in there.", "If the curtains move in there, let them.", "One guest took the curtains down. They were back by morning."] : ["Caller said not to turn your back on the curtains in there.", "If the curtains move in there, let them.", "One tenant took the curtains down. They were back by morning."],
 };
 
 /** Someone across the street, who can only see what's at a window. */
-const SIGHTINGS = (when: string) => [
+const SIGHTINGS = (when: string) =>
+  isMotel
+    ? [
+        `Got a driver on the other line. Says something crossed that window ${when}.`,
+        `Somebody parked out by the road saw a shape in there ${when}. It wasn't you.`,
+        `There's a truck in the lot with somebody awake in it. Somebody was at that window, ${when}.`,
+      ]
+    : [
   `Neighbor's on the other line. Says something crossed that window ${when}.`,
   `Caller across the street saw a shape in there ${when}. It wasn't you.`,
   `Got a neighbor watching the house. Somebody was at that window, ${when}.`,
@@ -653,7 +740,7 @@ const SIGHTING_CHANCE = 0.5;
 /** After the player has seen it clearly. Hints at its haunting. */
 const DESCRIBED: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["Did it look at you? ...They say it doesn't, mostly. It looks at the floor.", "It went, didn't it? It always goes back to where it was.", "Sounds like it's still crying over something. I know how that sounds."],
-  unaware: ["Did it look at you like you shouldn't be there? ...That's what the tenant said.", "Sounds like it was on its way somewhere. Don't stand in its way.", "Like it was busy? ...Somebody else said that. Busy."],
+  unaware: [isMotel ? "Did it look at you like you shouldn't be there? ...That's what the guest said." : "Did it look at you like you shouldn't be there? ...That's what the tenant said.", "Sounds like it was on its way somewhere. Don't stand in its way.", "Like it was busy? ...Somebody else said that. Busy."],
   unfinished: ["That matches the last officer's statement. Word for word.", "Did it come towards you? ...The last officer said it kept coming.", "Then it's seen you. It won't let you go now, not till it's done."],
   spiteful: ["Did it look straight at you? ...That's the one. It doesn't look away.", "It wanted you to see it. Don't give it that again.", "Then it knows your face. Don't let it have your voice too."],
 };
@@ -675,7 +762,7 @@ const DESCRIBED_PLAIN = ["Copy. I've written down what you told me.", "All right
 const LOCKED_IN = [
   "Okay. Breathe. It lets go, every time. Keep a hand on that door.",
   "Stay with me. Don't fight it, just wait, then try again.",
-  "I'm right here. Watch the hallway, not the door. Try it again in a second.",
+  isMotel ? "I'm right here. Watch the room, not the door. Try it again in a second." : "I'm right here. Watch the hallway, not the door. Try it again in a second.",
   "Easy. Last unit was in there two minutes. Felt longer. Keep trying.",
 ];
 
@@ -704,7 +791,7 @@ const COMPANY = [
 /** What the weather's doing to them, out in the car. */
 const COMPANY_WEATHER: Record<string, string[]> = {
   clear: ["Cold one tonight. I can see my breath in here.", "There's a lot of stars out here. Wasted on me."],
-  fog: ["Fog's so thick I can only just see the porch light. I'm still looking at it.", "Can't see the end of the street for fog. I can see your door, though."],
+  fog: isMotel ? ["Fog's so thick I can only just see the walkway. I'm still looking at it.", "Can't see the road for fog. I can see your door, though."] : ["Fog's so thick I can only just see the porch light. I'm still looking at it.", "Can't see the end of the street for fog. I can see your door, though."],
   rain: ["Rain's loud on the roof out here. If I go quiet, that's all it is.", "Wipers on, so I can see the door. Squeak, squeak. Riveting."],
   storm: ["That last one was close. Car's fine. Don't worry about me.", "Wind's rocking the car about. Lucky I'm heavy."],
 };
@@ -876,7 +963,7 @@ export class Dispatch {
     if (isFirstVisit && !this.world.child) return "Walk it through for me, and tell me what's in there. Keep me on the radio.";
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
     // They don't forget it.
-    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
+    if (record().at(-1)?.ending === "left") return vary("goal left", isMotel ? ["The last place you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."] : ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
     return vary("goal", ["Same as ever. If it has a heart, bring it out. If it hasn't, find out whose it was.", "Is anybody alive in there? That's all I want. And sign for nothing you didn't say.", "Find out what's in there. If it has a heart, bring it out. If it hasn't, it wants reading out to."]);
   }
 
@@ -936,12 +1023,12 @@ export class Dispatch {
 
   /** The one thing they were sent in to find out. */
   asksWho() {
-    return vary("asks who", ["So. Is there anybody alive in that house?", "Tell me, for the file. Is anybody alive in there?", "Before anything else. Do I send somebody in?"]);
+    return vary("asks who", isMotel ? ["So. Is there anybody alive in that motel?", "Tell me, for the file. Is anybody alive in there?", "Before anything else. Do I send somebody in?"] : ["So. Is there anybody alive in that house?", "Tell me, for the file. Is anybody alive in there?", "Before anything else. Do I send somebody in?"]);
   }
 
   hasFiled(verdict: Verdict | null) {
     const filed: Record<Verdict, string[]> = {
-      living: ["I'm sending the second car in. Stay off the path.", "Then somebody's going in. I've got two on the way."],
+      living: isMotel ? ["I'm sending the second car in. Stay out of their way.", "Then somebody's going in. I've got two on the way."] : ["I'm sending the second car in. Stay off the path.", "Then somebody's going in. I've got two on the way."],
       nobody: ["Then I'm having it locked up.", "Nobody goes in, then. I'll have it boarded up."],
     };
     return verdict ? vary(`filed ${verdict}`, filed[verdict]) : vary("filed nothing", ["Then I can't send anybody in. I'll leave it blank.", "All right. Blank. I hope there's nobody waiting on us."]);
@@ -1101,7 +1188,7 @@ export class Dispatch {
       return "There you are. 12, while you were off, something answered me in your voice. I took it for you. Everything it tells me goes down as you. Switch me off if you have to hide, but not for long.";
     }
     if (hasAnswered) return vary("back on answered", ["There's the click. You were saying, 12? Something about staying put.", "Say again? You were telling me it's all fine in there. You broke off.", "You're clearer now. A minute ago you sounded closer to the mic."]);
-    return vary("back on", ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come up that path."]);
+    return vary("back on", isMotel ? ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come across that lot."] : ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come up that path."]);
   }
 
   /** What the ghost tells dispatch, in the player's voice, while the radio's off. `room` is where they're hiding, if it says so. */
@@ -1167,7 +1254,7 @@ export class Dispatch {
   }
 
   quiet() {
-    if (this.world.heart.isScared) return vary("quiet scared", ["Hold your breath if you can. Listening.", "Easy. Stand still, and let me hear the house."]);
+    if (this.world.heart.isScared) return vary("quiet scared", isMotel ? ["Hold your breath if you can. Listening.", "Easy. Stand still, and let me hear the building."] : ["Hold your breath if you can. Listening.", "Easy. Stand still, and let me hear the house."]);
     return vary("quiet", ["Quiet a second. I'm listening.", "Hold still, and hold the button down.", "Okay. Don't move. Listening.", "Turning you up. Not a sound."]);
   }
 
@@ -1324,7 +1411,7 @@ export class Dispatch {
     if (distance < FAINT) {
       return moving
         ? vary("hear far moving", ["Something's moving. Not close.", "Steps, I think. A long way in.", "Something's on the move in there. Not near you.", "Somebody's walking around in there. Not by you."])
-        : vary("hear far", ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."]);
+        : vary("hear far", isMotel ? ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the building.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."] : ["Maybe something, further in. Can't be sure.", "Faint. Could be something, could be the house.", "There's a sound, but it's a ways off.", "Almost nothing. Almost."]);
     }
     if (this.world.heart.isScared) return vary("hear nothing scared", ["Just you. And your heart.", "Nothing but your breathing. It's loud.", "There's only you on here. Slow it down."]);
     return vary("hear nothing", ["Just you.", "Nothing. Only you.", "One heart. Yours.", "Dead quiet on this end.", "I've got nothing but you breathing.", "You're alone, far as I can tell."]);
@@ -1373,6 +1460,13 @@ export class Dispatch {
   /** A part of the house with the room in it, as seen coming in the front door. */
   private areaOf(room: Room) {
     const x = (room.minX + room.maxX) / 2;
+    if (isMotel) {
+      // The units and reception are the front row, and the units go on west.
+      const areas = [room.minZ < FRONT_TO ? "the front of the building" : "the back of the building"];
+      if (x < -1) areas.push("the west end");
+      if (x > 1) areas.push("the east end");
+      return pick(areas);
+    }
     const areas = [room.minZ < FRONT_TO ? "the front of the house" : room.minZ < MIDDLE_TO ? "the middle of the house" : "the back of the house"];
     if (x < -1) areas.push("the left side of the house");
     if (x > 1) areas.push("the right side of the house");
@@ -1401,7 +1495,7 @@ export class Dispatch {
 
   /** What the ghost says to be let go, in the player's voice. */
   signingOff() {
-    return vary("signing off", ["Dispatch, 12. House is clear. I'm coming out.", "12 to dispatch. Nobody here. I'm done, I'm walking out.", "That's every room, dispatch. Empty. I'm coming home."]);
+    return vary("signing off", isMotel ? ["Dispatch, 12. Building's clear. I'm coming out.", "12 to dispatch. Nobody here. I'm done, I'm walking out.", "That's every room, dispatch. Empty. I'm coming home."] : ["Dispatch, 12. House is clear. I'm coming out.", "12 to dispatch. Nobody here. I'm done, I'm walking out.", "That's every room, dispatch. Empty. I'm coming home."]);
   }
 
   /** It has them convinced, and why. */
@@ -1417,7 +1511,7 @@ export class Dispatch {
   }
 
   restored() {
-    return vary("restored", ["Then who's that in the hall? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay off the hall a minute."]);
+    return vary("restored", isMotel ? ["Then who's that in the corridor? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay out of the corridor a minute."] : ["Then who's that in the hall? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay off the hall a minute."]);
   }
 
   /** They'd rather be sure. */

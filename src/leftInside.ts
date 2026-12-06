@@ -329,7 +329,7 @@ class DroppedFlashlight extends Item {
 
 /** The visit after it walked out as them, their flashlight is on the floor of the room they were left in, where the title showed it. */
 export function dropFlashlight(world: World, leftIn: RoomName | null) {
-  const room = leftIn ? world.house.rooms[leftIn] : undefined;
+  const room = leftIn ? world.roomNamed(leftIn) : undefined;
   if (!room) return;
   let at: Vector3 | null = null;
   new Scene(world).onFloor(room, 0.3, (_, p) => (at ??= p.clone()));

@@ -5,6 +5,7 @@ import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
 import type { Happening } from "./past";
 import { recall, remember } from "./storage";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -46,7 +47,7 @@ const SPEAKS = 0.6;
  */
 const UNGUARDED: Record<Ghost["haunting"]["name"], string[]> = {
   grieving: ["...I was right here. I was right here, and I didn't...", "...every night. Every night it happens again...", "...if I'd only come down..."],
-  unaware: ["...where is everybody? It's on the table...", "...somebody's been moving my things...", "...why won't anybody answer me in my own house..."],
+  unaware: ["...where is everybody? It's on the table...", "...somebody's been moving my things...", isMotel ? "...why won't anybody answer me in my own place..." : "...why won't anybody answer me in my own house..."],
   unfinished: ["...it was here. It has to go back...", "...not till it's back where it belongs...", "...somebody took it. Somebody took it from here..."],
   spiteful: ["...nobody saw. Nobody will ever know...", "...it was their own fault...", "...let somebody else sign for it..."],
 };

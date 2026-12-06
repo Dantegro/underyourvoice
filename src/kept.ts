@@ -170,7 +170,7 @@ export class Keeping {
     // Left on the doorstep or in the yard, they're at the door again, with nothing to come round from.
     if (!world.isIndoors(at)) return;
     world.lost.comeBack(at, kept.yaw, kept.found, kept.flashlightOn);
-    ghost.goElsewhere(world.house.rooms[kept.room] ?? player.room);
+    ghost.goElsewhere(world.roomNamed(kept.room) ?? player.room);
     if (kept.wasLooking) ghost.rhythm.stillLooking(STILL_LOOKING[0] + Math.random() * (STILL_LOOKING[1] - STILL_LOOKING[0]));
   }
 }

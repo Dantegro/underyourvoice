@@ -1,4 +1,5 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
+import { isMotel } from "./site";
 import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
@@ -165,7 +166,8 @@ rollFromCase(3);
 world.finds = new Finds(world, ghost, document.getElementById("read")!);
 leaveTraces(world, world.past);
 rollFromCase(4);
-buildAtticPane(scene);
+// The motel's roof is flat, with no attic in it.
+if (!isMotel) buildAtticPane(scene);
 leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
@@ -674,7 +676,7 @@ world.frontDoor.onUse = () => {
     if (ghost.holdingExitUntil === notedHold) return;
     notedHold = ghost.holdingExitUntil;
     const text = vary("note exit", ["The front door wouldn't open", "Couldn't get the front door open", "Something held the front door shut"]);
-    const event = { text, kind: "exit" as const, room: "hallway" as const, weight: Infinity };
+    const event = { text, kind: "exit" as const, room: world.house.rooms.hallway.name, weight: Infinity };
     notebook.addOnceOver(event, { after: 0.6 });
     world.heart.frighten(0.4);
     return;
@@ -846,7 +848,7 @@ function partnerGone(text: string) {
     const asked = ([...words].reverse().find((w) => w.length === 5) ?? words.join("")).toUpperCase();
     if (asked.length !== 5) return say("The code is five letters and numbers.");
     hostButton.disabled = joinButton.disabled = true;
-    say("Finding the house...");
+    say(isMotel ? "Finding the motel..." : "Finding the house...");
     together.join(asked).then(
       (welcome) => {
         isGoing = true;

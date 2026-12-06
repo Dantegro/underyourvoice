@@ -1,4 +1,6 @@
 import { Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3 } from "./babylon";
+import { isMotel } from "./site";
+import { ROCKER } from "./motelSpots";
 import { Bells } from "./bells";
 import { chair } from "./furniture";
 import type { Room } from "./house";
@@ -278,13 +280,14 @@ export class Movers {
   readonly rocker: Rocker;
   /** None in weather windy enough to swing it: drawing its shadows again as it went cost more than it was worth. */
   swing: Rocker | null;
-  readonly scarecrow: Scarecrow;
+  readonly scarecrow: Scarecrow | null;
   readonly bells: Bells;
 
   constructor(private world: World) {
     const { scene, house, audio } = world;
     const kit = () => new Kit(scene, house.finishes);
-    this.rocker = new Rocker(scene, "rocking chair", house.rooms.bedroom, new Vector3(-8.55, 0, 5.4), 0.15, { seconds: 1.9, settles: 5, widest: 0.13 }, kit(), (k) => {
+    const [rockerAt, rockerYaw] = isMotel ? [new Vector3(...ROCKER.at), ROCKER.yaw] : [new Vector3(-8.55, 0, 5.4), 0.15];
+    this.rocker = new Rocker(scene, "rocking chair", house.rooms.bedroom, rockerAt, rockerYaw, { seconds: 1.9, settles: 5, widest: 0.13 }, kit(), (k) => {
       chair(k, OAK, false);
       for (const x of [-0.23, 0.2]) {
         k.rod("wood", [x + 0.015, 0.06, -0.4], [x + 0.015, 0.02, 0], 0.035, DARK);
@@ -297,6 +300,12 @@ export class Movers {
 
     this.bells = new Bells(world);
 
+    // The motel has no tree to hang one from, and nobody to stand in a field.
+    if (isMotel) {
+      this.swing = null;
+      this.scarecrow = null;
+      return;
+    }
     // Hung from the bough of the dead tree.
     const [x, , z] = house.grounds.tree;
     const hung = new Vector3(x + 1.375, 2.62, z - 0.66);
@@ -316,7 +325,7 @@ export class Movers {
 
   /** What's only outdoors. */
   get yard() {
-    return [...(this.swing?.meshes ?? []), ...this.scarecrow.root.getChildMeshes()];
+    return [...(this.swing?.meshes ?? []), ...(this.scarecrow?.root.getChildMeshes() ?? [])];
   }
 
   /** Gone, if the wind there'll be at its strongest would set it going. Before anything else has been given its meshes. */

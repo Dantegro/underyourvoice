@@ -1,3 +1,5 @@
+import { isMotel } from "./site";
+import { walkwayRoof } from "./motelSpots";
 import {
   Color3,
   Constants,
@@ -114,7 +116,7 @@ const DROP_WIDTH = 0.009;
 /** Ground mist: thin sheets this high, over this much of the yard around the house's middle. */
 const MIST_AT = [0.06, 0.18, 0.32, 0.5, 0.72];
 const MIST_SIZE = 76;
-const MIST_CENTER = new Vector3(-1.5, 0, 7);
+const MIST_CENTER = new Vector3(isMotel ? -5 : -1.5, 0, 7);
 
 /**
  * 0..1 for a whole-numbered point, for value noise. In whole numbers, because the noise needs a corner's value to come out the
@@ -209,7 +211,7 @@ Effect.ShadersStore.rainVertexShader = `
   uniform float wind;
   uniform float rain;
   uniform float pixel;
-  uniform vec4 roofs[3];
+  uniform vec4 roofs[4];
   varying vec2 vUv;
   varying float vAlpha;
   varying float vSplash;
@@ -253,7 +255,7 @@ Effect.ShadersStore.rainVertexShader = `
     }
     vAlpha *= step(uv2.y, rain);
     // Nothing falls through the roof or the porch, or into the ground.
-    bool dry = under(p.xz, roofs[0]) || under(p.xz, roofs[1]) || under(p.xz, roofs[2]) || under(p.xz, vec4(-1.6, 1.6, -2.05, 0.0));
+    bool dry = under(p.xz, roofs[0]) || under(p.xz, roofs[1]) || under(p.xz, roofs[2]) || under(p.xz, roofs[3]);
     if (dry || p.y < -0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     else gl_Position = viewProjection * vec4(p + corner, 1.0);
   }`;
@@ -456,7 +458,9 @@ export class Weather {
     this.drops.backFaceCulling = false;
     this.drops.alphaMode = Constants.ALPHA_ONEONE;
     this.drops.disableDepthWrite = true;
-    this.drops.setArray4("roofs", Object.values(world.house.outline).flatMap((r) => [r.minX - EAVES, r.maxX + EAVES, r.minZ - EAVES, r.maxZ + EAVES]));
+    // The fourth is the porch roof, or the motel's walkway roof, as long as its units go.
+    const porch = isMotel ? walkwayRoof(Math.min(...world.rooms.map((r) => r.minX))) : [-1.6, 1.6, -2.05, 0];
+    this.drops.setArray4("roofs", [...Object.values(world.house.outline).flatMap((r) => [r.minX - EAVES, r.maxX + EAVES, r.minZ - EAVES, r.maxZ + EAVES]), ...porch]);
     this.rainMesh = buildDrops(scene);
     this.rainMesh.material = this.drops;
 

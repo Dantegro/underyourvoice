@@ -13,7 +13,7 @@ ambulance:ae1.m.b.y.ax.l.ax.n.s among:ax.m.ah1.ng an:ax.n and:ax.n.d angle:ae1.n
 any:eh1.n.iy anybody:eh1.n.iy.b.aa.d.iy anyone:eh1.n.iy.w.ah.n anything:eh1.n.iy.th.ih.ng anyway:eh1.n.iy.w.ey anywhere:eh1.n.iy.w.eh.r apart:ax.p.aa1.r.t
 appreciate:ax.p.r.iy1.sh.iy.ey.t approach:ax.p.r.ow1.ch are:er area:eh1.r.iy.ax aren't:aa1.r.ax.n.t argue:aa1.r.g.y.uw arguing:aa1.r.g.y.uw.ih.ng
 armchair:aa1.r.m.ch.eh.r arms:aa1.r.m.z around:er.aw1.n.d arrived:er.ay1.v.d as:ae.z ask:ae1.s.k asleep:ax.s.l.iy1.p at:ae.t atropa:ae1.t.r.ax.p.ax
-atropos:ae1.t.r.ax.p.ow.s attacks:ax.t.ae1.k.s attention:ax.t.eh1.n.sh.ax.n attic:ae1.t.ih.k away:ax.w.ey1
+atropos:ae1.t.r.ax.p.ow.s attacks:ax.t.ae1.k.s attention:ax.t.eh1.n.sh.ax.n attic:ae1.t.ih.k awake:ax.w.ey1.k away:ax.w.ey1
 babysitter:b.ey1.b.iy.s.ih.t.er back:b.ae1.k bad:b.ae1.d badly:b.ae1.d.l.iy bait:b.ey1.t ball:b.ao1.l band:b.ae1.n.d bare:b.eh1.r bathroom:b.ae1.th.r.uw.m
 batteries:b.ae1.t.er.iy.z be:b.iy beat:b.iy1.t because:b.ih.k.ah1.z bed:b.eh1.d bedroom:b.eh1.d.r.uw.m been:b.ih.n before:b.ih.f.ao1.r began:b.ih.g.ae1.n
 begin:b.ih.g.ih1.n behind:b.ih.hh.ay1.n.d being:b.iy1.ih.ng believe:b.ih.l.iy1.v bell:b.eh1.l belladonna:b.eh.l.ax.d.aa1.n.ax belong:b.ih.l.ao1.ng
@@ -21,7 +21,7 @@ beside:b.ih.s.ay1.d besides:b.ih.s.ay1.d.z bet:b.eh1.t better:b.eh1.t.er between
 blank:b.l.ae1.ng.k blanket:b.l.ae1.ng.k.ih.t block:b.l.aa1.k blow:b.l.ow1 blur:b.l.er1 board:b.ao1.r.d boil:b.oy1.l bolt:b.ow1.l.t book:b.uh1.k
 boot:b.uw1.t both:b.ow1.th box:b.aa1.k.s bradley:b.r.ae1.d.l.iy breakfast:b.r.eh1.k.f.ax.s.t break:b.r.ey1.k breath:b.r.eh1.th breathe:b.r.iy1.dh
 breathed:b.r.iy1.dh.d breathing:b.r.iy1.dh.ih.ng bridge:b.r.ih1.j bright:b.r.ay1.t bring:b.r.ih1.ng broadcasting:b.r.ao1.d.k.ae.s.t.ih.ng broke:b.r.ow1.k
-broken:b.r.ow1.k.ax.n brother:b.r.ah1.dh.er brought:b.r.ao1.t brush:b.r.ah1.sh build:b.ih1.l.d built:b.ih1.l.t bulb:b.ah1.l.b bump:b.ah1.m.p
+broken:b.r.ow1.k.ax.n brother:b.r.ah1.dh.er brought:b.r.ao1.t brush:b.r.ah1.sh build:b.ih1.l.d building:b.ih1.l.d.ih.ng built:b.ih1.l.t bulb:b.ah1.l.b bump:b.ah1.m.p
 burned:b.er1.n.d busy:b.ih1.z.iy but:b.ax.t button:b.ah1.t.ax.n by:b.ay
 calendar:k.ae1.l.ax.n.d.er call:k.ao1.l caller:k.ao1.l.er calm:k.aa1.m came:k.ey1.m camera:k.ae1.m.r.ax camps:k.ae1.m.p.s can:k.ax.n can't:k.ae1.n.t
 cannot:k.ae1.n.aa.t cant:k.ae1.n.t capped:k.ae1.p.t car:k.aa1.r card:k.aa1.r.d care:k.eh1.r careful:k.eh1.r.f.ax.l carried:k.ae1.r.iy.d
@@ -32,7 +32,7 @@ claw:k.l.ao1 clean:k.l.iy1.n clear:k.l.iy1.r click:k.l.ih1.k close:k.l.ow1.z clo
 clue:k.l.uw1 coat:k.ow1.t coffee:k.ao1.f.iy cold:k.ow1.l.d come:k.ah1.m comes:k.ah1.m.z comfortable:k.ah1.m.f.t.er.b.ax.l coming:k.ah1.m.ih.ng
 company:k.ah1.m.p.ax.n.iy complained:k.ax.m.p.l.ey1.n.d complaint:k.ax.m.p.l.ey1.n.t computer:k.ax.m.p.y.uw1.t.er content:k.aa1.n.t.eh.n.t
 contrary:k.aa1.n.t.r.eh.r.iy control:k.ax.n.t.r.ow1.l cooling:k.uw1.l.ih.ng copy:k.aa1.p.iy copying:k.aa1.p.iy.ih.ng corner:k.ao1.r.n.er
-coroner:k.ao1.r.ax.n.er correspondent:k.ao.r.ax.s.p.aa1.n.d.ax.n.t cost:k.ao1.s.t could:k.uh.d couldn't:k.uh1.d.ax.n.t count:k.aw1.n.t
+coroner:k.ao1.r.ax.n.er correspondent:k.ao.r.ax.s.p.aa1.n.d.ax.n.t corridor:k.ao1.r.ih.d.er cost:k.ao1.s.t could:k.uh.d couldn't:k.uh1.d.ax.n.t count:k.aw1.n.t
 county:k.aw1.n.t.iy couple:k.ah1.p.ax.l courier:k.er1.iy.er cover:k.ah1.v.er crack:k.r.ae1.k crash:k.r.ae1.sh creak:k.r.iy1.k creep:k.r.iy1.p
 cross:k.r.ao1.s crouch:k.r.aw1.ch crying:k.r.ay1.ih.ng cup:k.ah1.p cupboard:k.ah1.b.er.d curtain:k.er1.t.ax.n curve:k.er1.v cut:k.ah1.t
 dare:d.eh1.r dark:d.aa1.r.k dash:d.ae1.sh dated:d.ey1.t.ih.d date:d.ey1.t day:d.ey1 dead:d.eh1.d death:d.eh1.th deer:d.iy1.r demo:d.eh1.m.ow
@@ -60,7 +60,7 @@ fourteen:f.ao.r.t.iy1.n frame:f.r.ey1.m friend:f.r.eh1.n.d fright:f.r.ay1.t frig
 full:f.uh1.l furniture:f.er1.n.ih.ch.er further:f.er1.dh.er
 game:g.ey1.m gap:g.ae1.p gape:g.ey1.p gas:g.ae1.s gasping:g.ae1.s.p.ih.ng gave:g.ey1.v georgia:j.ao1.r.j.ax get:g.eh1.t getting:g.eh1.t.ih.ng
 ghost:g.ow1.s.t give:g.ih1.v given:g.ih1.v.ax.n glad:g.l.ae1.d glared:g.l.eh1.r.d glass:g.l.ae1.s go:g.ow1 goal:g.ow1.l god:g.aa1.d goes:g.ow1.z
-going:g.ow1.ih.ng gone:g.ao1.n good:g.uh1.d goofy:g.uw1.f.iy got:g.aa1.t grip:g.r.ih1.p guise:g.ay1.z
+going:g.ow1.ih.ng gone:g.ao1.n good:g.uh1.d goofy:g.uw1.f.iy got:g.aa1.t grip:g.r.ih1.p guest:g.eh1.s.t guise:g.ay1.z
 habit:hh.ae1.b.ih.t had:hh.ae.d hadn't:hh.ae1.d.ax.n.t half:hh.ae1.f hall:hh.ao1.l hallway:hh.ao1.l.w.ey hand:hh.ae1.n.d
 handwriting:hh.ae1.n.d.r.ay.t.ih.ng hang:hh.ae1.ng happen:hh.ae1.p.ax.n happened:hh.ae1.p.ax.n.d happening:hh.ae1.p.ax.n.ih.ng happy:hh.ae1.p.iy
 hard:hh.aa1.r.d hardly:hh.aa1.r.d.l.iy hardware:hh.aa1.r.d.w.eh.r has:hh.ae.z hasn't:hh.ae1.z.ax.n.t hatch:hh.ae1.ch haunting:hh.ao1.n.t.ih.ng have:hh.ae.v
@@ -78,31 +78,31 @@ jesus:j.iy1.z.ax.s job:j.aa1.b joint:j.oy1.n.t jump:j.ah1.m.p just:j.ax.s.t
 keep:k.iy1.p kept:k.eh1.p.t kettle:k.eh1.t.ax.l key:k.iy1 kid:k.ih1.d kill:k.ih1.l kind:k.ay1.n.d kitchen:k.ih1.ch.ax.n knew:n.uw1 knock:n.aa1.k
 know:n.ow1 known:n.ow1.n knuckle:n.ah1.k.ax.l
 laid:l.ey1.d lamp:l.ae1.m.p land:l.ae1.n.d landing:l.ae1.n.d.ih.ng landlord:l.ae1.n.d.l.ao.r.d lane:l.ey1.n last:l.ae1.s.t latch:l.ae1.ch
-latchkey:l.ae1.ch.k.iy late:l.ey1.t later:l.ey1.t.er laugh:l.ae1.f lead:l.iy1.d leading:l.iy1.d.ih.ng leak:l.iy1.k lean:l.iy1.n learn:l.er1.n
+latchkey:l.ae1.ch.k.iy late:l.ey1.t later:l.ey1.t.er laugh:l.ae1.f laundry:l.ao1.n.d.r.iy lead:l.iy1.d leading:l.iy1.d.ih.ng leak:l.iy1.k lean:l.iy1.n learn:l.er1.n
 learned:l.er1.n.d least:l.iy1.s.t leave:l.iy1.v leaves:l.iy1.v.z leaving:l.iy1.v.ih.ng led:l.eh1.d left:l.eh1.f.t less:l.eh1.s let:l.eh1.t let's:l.eh1.t.s
 letter:l.eh1.t.er license:l.ay1.s.ax.n.s lifted:l.ih1.f.t.ih.d light:l.ay1.t like:l.ay1.k limp:l.ih1.m.p line:l.ay1.n lintel:l.ih1.n.t.ax.l list:l.ih1.s.t
 listen:l.ih1.s.ax.n listened:l.ih1.s.ax.n.d listening:l.ih1.s.ax.n.ih.ng lit:l.ih1.t little:l.ih1.t.ax.l live:l.ih1.v lived:l.ih1.v.d lives:l.ih1.v.z
 living:l.ih1.v.ih.ng lock:l.aa1.k locksmith:l.aa1.k.s.m.ih.th lodger:l.aa1.j.er lodging:l.aa1.j.ih.ng log:l.ao1.g long:l.ao1.ng longer:l.ao1.ng.g.er
-longing:l.ao1.ng.ih.ng look:l.uh1.k loom:l.uw1.m loose:l.uw1.s lost:l.ao1.s.t lot:l.aa1.t loud:l.aw1.d low:l.ow1 lower:l.ow1.er luck:l.ah1.k
+longing:l.ao1.ng.ih.ng look:l.uh1.k loom:l.uw1.m loose:l.uw1.s lost:l.ao1.s.t lot:l.aa1.t loud:l.aw1.d lounge:l.aw1.n.j low:l.ow1 lower:l.ow1.er luck:l.ah1.k
 lunch:l.ah1.n.ch lungs:l.ah1.ng.z lure:l.uh1.r lying:l.ay1.ih.ng
 made:m.ey1.d make:m.ey1.k making:m.ey1.k.ih.ng man:m.ae1.n many:m.eh1.n.iy margin:m.aa1.r.j.ih.n mark:m.aa1.r.k match:m.ae1.ch matches:m.ae1.ch.ih.z
 matter:m.ae1.t.er may:m.ey maybe:m.ey1.b.iy me:m.iy meal:m.iy1.l mean:m.iy1.n meant:m.eh1.n.t measuring:m.eh1.zh.er.ih.ng meet:m.iy1.t melt:m.eh1.l.t
 men:m.eh1.n mention:m.eh1.n.sh.ax.n mentioned:m.eh1.n.sh.ax.n.d mere:m.iy1.r message:m.eh1.s.ih.j meter:m.iy1.t.er mic:m.ay1.k middle:m.ih1.d.ax.l
 might:m.ay.t mile:m.ay1.l mill:m.ih1.l mimic:m.ih1.m.ih.k mind:m.ay1.n.d mine:m.ay1.n minute:m.ih1.n.ih.t mirror:m.ih1.r.er misheard:m.ih.s.hh.er1.d
 missing:m.ih1.s.ih.ng mistake:m.ih.s.t.ey1.k mistaken:m.ih.s.t.ey1.k.ax.n moment:m.ow1.m.ax.n.t month:m.ah1.n.th months:m.ah1.n.th.s
-moonlight:m.uw1.n.l.ay.t more:m.ao1.r morning:m.ao1.r.n.ih.ng most:m.ow1.s.t mostly:m.ow1.s.t.l.iy mother:m.ah1.dh.er motion:m.ow1.sh.ax.n
+moonlight:m.uw1.n.l.ay.t more:m.ao1.r morning:m.ao1.r.n.ih.ng most:m.ow1.s.t mostly:m.ow1.s.t.l.iy motel:m.ow.t.eh1.l mother:m.ah1.dh.er motion:m.ow1.sh.ax.n
 mouse:m.aw1.s mouth:m.aw1.th move:m.uw1.v much:m.ah1.ch music:m.y.uw1.z.ih.k must:m.ax.s.t my:m.ay myself:m.ay.s.eh1.l.f
 nail:n.ey1.l name:n.ey1.m near:n.iy1.r nearly:n.iy1.r.l.iy neck:n.eh1.k need:n.iy1.d negative:n.eh1.g.ax.t.ih.v neighbor:n.ey1.b.er neither:n.iy1.dh.er
 nerve:n.er1.v never:n.eh1.v.er new:n.uw1 news:n.uw1.z newspaper:n.uw1.z.p.ey.p.er next:n.eh1.k.s.t nice:n.ay1.s night:n.ay1.t nightgown:n.ay1.t.g.aw.n
 nine:n.ay1.n nineteen:n.ay.n.t.iy1.n ninety:n.ay1.n.t.iy no:n.ow1 nobody:n.ow1.b.aa.d.iy noise:n.oy1.z none:n.ah1.n north:n.ao1.r.th nose:n.ow1.z
 not:n.aa1.t note:n.ow1.t notebook:n.ow1.t.b.uh.k nothing:n.ah1.th.ih.ng notice:n.ow1.t.ih.s now:n.aw1 nowhere:n.ow1.w.eh.r number:n.ah1.m.b.er
 nurse:n.er1.s
-o'clock:ax.k.l.aa1.k object:aa1.b.j.eh.k.t occupied:aa1.k.y.ax.p.ay.d odd:aa1.d of:ax.v off:ao1.f officer:ao1.f.ih.s.er often:ao1.f.ax.n oh:ow1
+o'clock:ax.k.l.aa1.k object:aa1.b.j.eh.k.t occupied:aa1.k.y.ax.p.ay.d odd:aa1.d of:ax.v off:ao1.f office:ao1.f.ih.s officer:ao1.f.ih.s.er often:ao1.f.ax.n oh:ow1
 okay:ow.k.ey1 old:ow1.l.d on:aa.n once:w.ah1.n.s one:w.ah1.n only:ow1.n.l.iy open:ow1.p.ax.n opened:ow1.p.ax.n.d opening:ow1.p.ax.n.ih.ng
 opposite:aa1.p.ax.z.ih.t or:er order:ao1.r.d.er other:ah1.dh.er ought:ao1.t our:aw.er ours:aw1.er.z out:aw1.t outcome:aw1.t.k.ah.m outside:aw.t.s.ay1.d
 over:ow1.v.er overhead:ow.v.er.hh.eh1.d overheard:ow.v.er.hh.er1.d overnight:ow.v.er.n.ay1.t own:ow1.n owner:ow1.n.er
 pace:p.ey1.s paces:p.ey1.s.ih.z pacing:p.ey1.s.ih.ng pack:p.ae1.k page:p.ey1.j paid:p.ey1.d paint:p.ey1.n.t pane:p.ey1.n panel:p.ae1.n.ax.l
-paper:p.ey1.p.er part:p.aa1.r.t particular:p.er.t.ih1.k.y.ax.l.er pass:p.ae1.s passage:p.ae1.s.ih.j past:p.ae1.s.t path:p.ae1.th patient:p.ey1.sh.ax.n.t
+paper:p.ey1.p.er park:p.aa1.r.k part:p.aa1.r.t particular:p.er.t.ih1.k.y.ax.l.er pass:p.ae1.s passage:p.ae1.s.ih.j past:p.ae1.s.t path:p.ae1.th patient:p.ey1.sh.ax.n.t
 pause:p.ao1.z paying:p.ey1.ih.ng peek:p.iy1.k pen:p.eh1.n pence:p.eh1.n.s pension:p.eh1.n.sh.ax.n people:p.iy1.p.ax.l person:p.er1.s.ax.n pest:p.eh1.s.t
 phone:f.ow1.n photo:f.ow1.t.ow photograph:f.ow1.t.ax.g.r.ae.f piano:p.iy.ae1.n.ow pick:p.ih1.k picture:p.ih1.k.ch.er pin:p.ih1.n pipe:p.ay1.p
 place:p.l.ey1.s plan:p.l.ae1.n plank:p.l.ae1.ng.k plaster:p.l.ae1.s.t.er plate:p.l.ey1.t play:p.l.ey1 please:p.l.iy1.z pleased:p.l.iy1.z.d
@@ -135,7 +135,7 @@ somebody'd:s.ah1.m.b.aa.d.iy.d someone:s.ah1.m.w.ah.n something:s.ah1.m.th.ih.ng
 south:s.aw1.th spare:s.p.eh1.r speak:s.p.iy1.k speed:s.p.iy1.d spill:s.p.ih1.l spin:s.p.ih1.n spite:s.p.ay1.t split:s.p.l.ih1.t spoke:s.p.ow1.k
 spot:s.p.aa1.t spout:s.p.aw1.t spring:s.p.r.ih1.ng stack:s.t.ae1.k stair:s.t.eh1.r stand:s.t.ae1.n.d start:s.t.aa1.r.t statement:s.t.ey1.t.m.ax.n.t
 static:s.t.ae1.t.ih.k station:s.t.ey1.sh.ax.n status:s.t.ae1.t.ax.s stay:s.t.ey1 steadied:s.t.eh1.d.iy.d step:s.t.eh1.p still:s.t.ih1.l
-stitches:s.t.ih1.ch.ih.z stood:s.t.uh1.d stop:s.t.aa1.p straight:s.t.r.ey1.t stranger:s.t.r.ey1.n.j.er street:s.t.r.iy1.t striking:s.t.r.ay1.k.ih.ng
+stitches:s.t.ih1.ch.ih.z stood:s.t.uh1.d stop:s.t.aa1.p straight:s.t.r.ey1.t stranger:s.t.r.ey1.n.j.er street:s.t.r.iy1.t stretch:s.t.r.eh1.ch striking:s.t.r.ay1.k.ih.ng
 strong:s.t.r.ao1.ng struck:s.t.r.ah1.k struggle:s.t.r.ah1.g.ax.l stuck:s.t.ah1.k study:s.t.ah1.d.iy stutter:s.t.ah1.t.er sun:s.ah1.n supper:s.ah1.p.er
 supply:s.ax.p.l.ay1 supposed:s.ax.p.ow1.z.d sure:sh.uh1.r surveyed:s.er.v.ey1.d swaying:s.w.ey1.ih.ng swear:s.w.eh1.r swing:s.w.ih1.ng switch:s.w.ih1.ch
 swore:s.w.ao1.r sworn:s.w.ao1.r.n swung:s.w.ah1.ng system:s.ih1.s.t.ax.m
@@ -156,8 +156,8 @@ unsettle:ah.n.s.eh1.t.ax.l unsure:ah.n.sh.uh1.r until:ax.n.t.ih1.l up:ah1.p upsi
 usual:y.uw1.zh.uw.ax.l usually:y.uw1.zh.uw.ax.l.iy usurp:y.uw.s.er1.p utility:y.uw.t.ih1.l.ih.t.iy
 vehicle:v.iy1.ax.k.ax.l verdict:v.er1.d.ih.k.t very:v.eh1.r.iy via:v.ay1.ax view:v.y.uw1 vigil:v.ih1.j.ih.l visibility:v.ih.z.ih.b.ih1.l.ih.t.iy
 visible:v.ih1.z.ih.b.ax.l visit:v.ih1.z.ih.t voice:v.oy1.s
-wait:w.ey1.t wake:w.ey1.k walk:w.ao1.k walkie:w.ao1.k.iy wall:w.ao1.l want:w.aa1.n.t wardrobe:w.ao1.r.d.r.ow.b warm:w.ao1.r.m warning:w.ao1.r.n.ih.ng
-was:w.ax.z wash:w.aa1.sh wasn't:w.ah1.z.ax.n.t watch:w.aa1.ch water:w.ao1.t.er waver:w.ey1.v.er way:w.ey1 we:w.iy we'd:w.iy.d we'll:w.iy.l we're:w.iy.r
+wait:w.ey1.t wake:w.ey1.k walk:w.ao1.k walkie:w.ao1.k.iy walkway:w.ao1.k.w.ey wall:w.ao1.l want:w.aa1.n.t wardrobe:w.ao1.r.d.r.ow.b warm:w.ao1.r.m warning:w.ao1.r.n.ih.ng
+was:w.ax.z wash:w.aa1.sh washroom:w.aa1.sh.r.uw.m wasn't:w.ah1.z.ax.n.t watch:w.aa1.ch water:w.ao1.t.er waver:w.ey1.v.er way:w.ey1 we:w.iy we'd:w.iy.d we'll:w.iy.l we're:w.iy.r
 we've:w.iy.v weak:w.iy1.k weather:w.eh1.dh.er welfare:w.eh1.l.f.eh.r holster:hh.ow1.l.s.t.er wedding:w.eh1.d.ih.ng week:w.iy1.k weighing:w.ey1.ih.ng well:w.eh1.l went:w.eh1.n.t were:w.er
 weren't:w.er1.n.t west:w.eh1.s.t wet:w.eh1.t what:w.ah1.t what's:w.ah1.t.s whatever:w.ah.t.eh1.v.er when:w.eh1.n whenever:w.eh.n.eh1.v.er where:w.eh1.r
 where's:w.eh1.r.z wherever:w.eh.r.eh1.v.er whether:w.eh1.dh.er which:w.ih.ch while:w.ay1.l whimper:w.ih1.m.p.er whisper:w.ih1.s.p.er who:hh.uw1
@@ -166,7 +166,7 @@ wind:w.ih1.n.d window:w.ih1.n.d.ow winter:w.ih1.n.t.er wire:w.ay1.er with:w.ih.d
 woman:w.uh1.m.ax.n won't:w.ow1.n.t wonder:w.ah1.n.d.er wood:w.uh1.d word:w.er1.d work:w.er1.k worry:w.er1.iy worse:w.er1.s would:w.uh.d
 wouldn't:w.uh1.d.ax.n.t wound:w.uw1.n.d wreck:r.eh1.k write:r.ay1.t writing:r.ay1.t.ih.ng written:r.ih1.t.ax.n wrong:r.ao1.ng wrote:r.ow1.t
 year:y.iy1.r yes:y.eh1.s yet:y.eh1.t you:y.uw you'd:y.uw.d you'll:y.uw.l you're:y.er you've:y.uw.v your:y.er yours:y.uh1.r.z
-engage:ih.n.g.ey1.j entry:eh1.n.t.r.iy prior:p.r.ay1.er received:r.ih.s.iy1.v.d sarge:s.aa1.r.j subject:s.ah1.b.j.eh.k.t supervisor:s.uw1.p.er.v.ay.z.er treat:t.r.iy1.t unknown:ah.n.n.ow1.n update:ah1.p.d.ey.t
+engage:ih.n.g.ey1.j entry:eh1.n.t.r.iy prior:p.r.ay1.er received:r.ih.s.iy1.v.d reception:r.ih.s.eh1.p.sh.ax.n sarge:s.aa1.r.j subject:s.ah1.b.j.eh.k.t supervisor:s.uw1.p.er.v.ay.z.er treat:t.r.iy1.t unknown:ah.n.n.ow1.n update:ah1.p.d.ey.t
 blue:b.l.uw1 carry:k.ae1.r.iy deliver:d.ih.l.ih1.v.er dennis:d.eh1.n.ih.s desk:d.eh1.s.k evil:iy1.v.ax.l hi:hh.ay1 rosa's:r.ow1.z.ax.z
 spirit:s.p.ih1.r.ih.t stapler:s.t.ey1.p.l.er yeah:y.ae1
 disturbance:d.ih.s.t.er1.b.ax.n.s elm:eh1.l.m female:f.iy1.m.ey.l garden:g.aa1.r.d.ax.n gnome:n.ow1.m goat:g.ow1.t male:m.ey1.l roof:r.uw1.f

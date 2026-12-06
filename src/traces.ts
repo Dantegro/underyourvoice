@@ -1,4 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
+import { isMotel } from "./site";
+import { CALENDAR_X, PLAN_X } from "./motelSpots";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit, type Vec } from "./kit";
@@ -122,7 +124,7 @@ function hangCalendar(s: Scene, year: number) {
   const k = s.kit(room);
   const month = pick(["JANUARY", "MARCH", "MAY", "JULY", "AUGUST", "OCTOBER", "DECEMBER"]);
   const last = Math.round(rand(6, 27));
-  k.place([2.4, 1.55, room.minZ], 0, () =>
+  k.place([isMotel ? CALENDAR_X : 2.4, 1.55, room.minZ], 0, () =>
     addSheet(s, room, k, 0.36, 0.46, (c) => {
       paper(c, "#aca48f");
       c.fillStyle = "#5a2a24";
@@ -158,15 +160,16 @@ function hangPlan(s: Scene, past: Past) {
   const { study } = rooms;
   const missing = Math.random() < LEFT_OUT ? past.place : past.other.place;
   const k = s.kit(study);
-  k.place([-4.2, 1.5, study.minZ], 0, () => {
+  k.place([isMotel ? PLAN_X : -4.2, 1.5, study.minZ], 0, () => {
     for (const x of [-0.3, 0.27]) k.box("wood", [x, -0.37, 0], [x + 0.03, 0.37, 0.02], DARK);
     // Between the uprights, not across them, so no two faces are drawn in the same place.
     for (const y of [-0.37, 0.34]) k.box("wood", [-0.27, y, 0], [0.27, y + 0.03, 0.02], DARK);
     addSheet(s, study, k, 0.54, 0.68, (c) => {
       paper(c, "#8f9088");
-      const scale = 28;
+      // The motel is longer: fitted across the sheet.
+      const scale = isMotel ? (SHEET.width - 50) / (6.4 - s.world.rooms.reduce((west, r) => Math.min(west, r.minX), 0) + 0.2) : 28;
       // Looking down, with the front door at the bottom.
-      const [left, bottom] = [SHEET.width / 2 + 1.45 * scale, 500];
+      const [left, bottom] = isMotel ? [SHEET.width - 25 - 6.4 * scale, 360] : [SHEET.width / 2 + 1.45 * scale, 500];
       c.strokeStyle = c.fillStyle = "#1f2a3a";
       c.textAlign = "center";
       for (const room of s.world.rooms) {
@@ -179,6 +182,14 @@ function hangPlan(s: Scene, past: Past) {
         room.name.split(" ").forEach((word, i, words) => c.fillText(word, x + w / 2, y + h / 2 + 5 + (i - (words.length - 1) / 2) * 16, w - 6));
       }
       c.lineWidth = 2;
+      if (isMotel) {
+        c.font = "bold 24px Georgia, serif";
+        c.fillText("PLAN OF THE MOTOR COURT", SHEET.width / 2, 562);
+        c.font = "italic 17px Georgia, serif";
+        c.fillText("as built, 1957. Units numbered from the office.", SHEET.width / 2, 590);
+        c.fillText("Call bells to be wired before the walls are closed.", SHEET.width / 2, 614, SHEET.width - 40);
+        return;
+      }
       const { passage } = rooms;
       for (let i = 0; i < 9; i++) c.strokeRect(left + passage.maxX * scale - 26, bottom - 9 * scale - i * 9 - 9, 26, 9);
       c.font = "italic 13px Georgia, serif";
@@ -282,7 +293,7 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
       suitcase(k, 0.04, 0.28, 0.02, 0.8, 0.24, "#33302a");
       suitcase(k, -0.06, 0.52, -0.02, 0.6, 0.2, "#5a4026");
     });
-    if (where.name === "living room") s.onFloor(where, 0.3, (k, p) => bottles(k, 6, [p.x, p.z], 0.2));
+    if (where.name === "living room" || isMotel) s.onFloor(where, 0.3, (k, p) => bottles(k, 6, [p.x, p.z], 0.2));
     else bottles(s.kit(where), 6, where.name === "bedroom" ? [-8.25, 9.08] : [-3.9, 12.75], 0.2);
     nightstand(s, where, (k) => k.flat("art", ART.typed, [-0.12, 0.004, 0.36], 0.14, 0.18, 0.3));
   },

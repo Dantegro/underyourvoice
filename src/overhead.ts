@@ -1,4 +1,5 @@
 import { Vector3 } from "./babylon";
+import { isMotel } from "./site";
 import type { Ghost } from "./ghost";
 import { vary } from "./vary";
 import type { World } from "./world";
@@ -65,7 +66,10 @@ export class Overhead {
     }
     if (this.hasNoted || distance > 4 || !this.world.canHear(this.at, 1.1, false)) return;
     this.hasNoted = true;
-    const text = vary("note attic", ["Somebody's walking in the attic. When I stop, they stop", "There's someone over my head. They keep up with me", "Steps in the ceiling, following mine"]);
+    // The motel has a flat roof, and whatever it is walks on that.
+    const text = isMotel
+      ? vary("note roof", ["Somebody's walking on the roof. When I stop, they stop", "There's someone over my head. They keep up with me", "Steps on the roof, following mine"])
+      : vary("note attic", ["Somebody's walking in the attic. When I stop, they stop", "There's someone over my head. They keep up with me", "Steps in the ceiling, following mine"]);
     const { until } = this;
     notebook.addOnceOver({ text, kind: "attic", room: player.room.name, weight: 1.6 }, { done: () => clock.time > until || this.stillFor > NOTICES, after: 0.8 });
     this.world.heart.frighten(0.2);

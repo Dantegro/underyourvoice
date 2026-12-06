@@ -6,6 +6,7 @@
 //   npm run smoke -- --headless        no window, though the graphics may then be the processor's
 //   npm run smoke -- --desktop         in the desktop app instead of the browser
 //   npm run smoke -- --jobs 1          one visit at a time (all four at once otherwise)
+//   npm run smoke -- --site motel      the motel instead of the house (notes/maps.md)
 // Each visit goes in, stands in every room for a few real frames, then lets the night run fast. It fails on any error in the
 // console, and on the checks below, each for something that once went wrong. Add one when a bug is worth not seeing again.
 import { launch } from "./launch.mjs";
@@ -23,6 +24,7 @@ const minutes = Number(arg("minutes", "4"));
 // Play's chance seeded (`?play=`) and printed, so what went wrong can be looked at again. Not the same run each time: the
 // frames drawn between differ. `--play n` for another.
 const playBase = Number(arg("play", "1"));
+const site = arg("site", "");
 /** How bright a room with its lamp on may look on screen, the average after the lens: below, black; above, burnt out. */
 const BRIGHTNESS = [0.04, 0.6];
 // Seen on 2026-12-05 across all four houses: 0.09 (the passage) to 0.33 (the utility room). `--shown` prints them.
@@ -52,7 +54,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
   await new Promise((ok) => setTimeout(ok, lane * 1500));
   for (let next = queue.shift(); next; next = queue.shift()) {
   const [i, visit] = next;
-  const query = `case=${firstCase + i}&haunting=${visit.haunting}&weather=${visit.weather}&rooms=${visit.rooms}&play=${playBase + i}`;
+  const query = `case=${firstCase + i}&haunting=${visit.haunting}&weather=${visit.weather}&rooms=${visit.rooms}&play=${playBase + i}${site ? `&site=${site}` : ""}`;
   const page = await runner.open({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

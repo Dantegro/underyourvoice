@@ -7,6 +7,7 @@ import { desktop } from "./desktop";
 import { forget, read, recall, write } from "./storage";
 import { HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings } from "./vary";
+import { isMotel } from "./site";
 import { together } from "./together";
 
 /** What's kept of their visits. Settings and keys stay. */
@@ -18,7 +19,7 @@ const KEPT = ["statement", "cases", "hinted", "hintedVisits", "taught", "micChec
 const KNOWN: [has: () => boolean, text: string][] = [
   [() => recall<string[]>("taught", []).length > 0, "It calls dispatch in my voice, and that goes down as me. Under my own lines there's my heart."],
   [() => recall<string[]>(HEARD_IMITATION, []).length > 0, "It's started putting a heart under its own. Never quite right."],
-  [() => recall<{ level: number }>("searchTaught", { level: 0 }).level > 0, "When the house goes quiet, it's looking. Light out, and keep still."],
+  [() => recall<{ level: number }>("searchTaught", { level: 0 }).level > 0, isMotel ? "When the place goes quiet, it's looking. Light out, and keep still." : "When the house goes quiet, it's looking. Light out, and keep still."],
   [() => recall<string[]>("dispatchWarnedOff", []).length > 0, "With my radio off, it answers for me."],
 ];
 /** The opening has been seen since the browser was opened. */
