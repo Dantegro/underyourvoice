@@ -626,6 +626,11 @@ export class Search {
     }
   }
 
+  /** Stood where it stopped, listening, not creeping to a place in the room. */
+  get isStopped() {
+    return this.until > this.world.clock.time && this.arrivesAt === null;
+  }
+
   private isStill(at: Vector3) {
     return this.ghost.search === this && this.until > 0 && this.arrivesAt === null && Vector3.DistanceSquared(at, this.ghost.head) < 0.01;
   }

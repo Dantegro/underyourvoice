@@ -478,6 +478,8 @@ export class Ghost {
   pressure = 0;
   quiet = false;
   manifested = false;
+  /** When it last did something that could be heard or seen. */
+  stirredAt = -Infinity;
   /** What it's waiting for the player to do, having told them to as dispatch. */
   lure: Lure | null = null;
   lures = 0;
@@ -899,6 +901,11 @@ export class Ghost {
     return this.path.length > 0;
   }
 
+  /** Keeping quite still to hear them: stopped in a search, lying in wait where they hide, or at its vigil. The radio's clean then. */
+  get isListening() {
+    return (this.search?.isStopped ?? false) || (this.waiting !== null && this.world.clock.time < this.waiting.until) || this.glimpse instanceof Vigil;
+  }
+
   /** Head height at its position. */
   get head() {
     return new Vector3(this.position.x, 1.6, this.position.z);
@@ -916,6 +923,8 @@ export class Ghost {
     }
     this.updateMood(dt);
     this.updateStoodAt();
+    // Out after them, or walking where it's heard, it's doing something too, not only when an action runs (`Walkie.interference`).
+    if (!this.isListening && (this.isShowing || this.isWalkingAloud)) this.stirredAt = clock.time;
     if (!this.settled) {
       this.rhythm.update();
       this.purpose.update(dt);
@@ -2668,6 +2677,8 @@ export class Ghost {
     const around = this.answers.before();
     const omen = action.run(this);
     this.answers.after(around);
+    // Once it has their voice, the radio breaks up with whatever it does that could be heard or seen (`Walkie.interference`).
+    if (omen?.heard || omen?.seen) this.stirredAt = this.world.clock.time;
     const { room } = this;
     // Things the player missed barely count toward how much they've been through.
     this.pressure += action.cost * MISSED;

@@ -83,7 +83,7 @@ await page.evaluate(() => {
   window.climax = { lines: [], events: [] };
   const started = performance.now();
   const now = () => ((performance.now() - started) / 1000).toFixed(1);
-  for (const name of ["beginRite", "riteStep", "stallRite", "denyRite", "cutRite", "dropRite", "dawn", "closing"]) {
+  for (const name of ["beginRite", "riteStep", "stallRite", "denyRite", "cutRite", "dropRite", "riteLine", "releaseRite", "dawn", "closing"]) {
     const was = score[name].bind(score);
     score[name] = (...a) => {
       window.climax.events.push(`${now()}s ${name}(${a.join(",")})${score.rite ? ` off ${score.rite.off.toFixed(2)}` : ""}`);

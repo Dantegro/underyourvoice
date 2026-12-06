@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import { ALL, CROOKED, type Figure } from "./figure";
+import { CROOKED, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import { PASSAGES, type Room } from "./house";
@@ -25,12 +25,22 @@ const LAMP_GAP = 0.55;
 /** Minutes past midnight that it's got to by then. */
 const MORNING = 5 * 60 + 41;
 
-/** It's heard what's being said, and stands there for it. */
+/**
+ * From the first line to the last it grows over them (2026-12-05): taller, broader, its head bowed further down at them and hung
+ * further over. Taller and stooping only reads as close at arm's length, where they have to look up at it.
+ */
+const LOOMS = { stature: [1, 1.17], girth: [1, 1.3], stoops: [0.08, 0.55], crooked: [1, 2.4] };
+
+/**
+ * It's heard what's being said, and stands there for it. It's the one they've seen all night (2026-12-05): shown whole and firm
+ * here, legs and all, it was a thin man standing in a lit room, and the last of it was the least like it.
+ */
 class Audience implements Glimpse {
   readonly kind = "audience";
   seenFor = 0;
   isGoing = false;
   private gone = 0;
+  private readonly side = Math.random() < 0.5 ? 1 : -1;
 
   constructor(
     private world: World,
@@ -39,9 +49,17 @@ class Audience implements Glimpse {
     at: Vector3,
   ) {
     figure.root.position.copyFrom(at);
-    figure.pose(0, CROOKED * (Math.random() < 0.5 ? 1 : -1));
-    figure.show({ tail: ALL, firm: 0.15 });
+    figure.show();
+    this.loom(0);
     this.turn();
+  }
+
+  /** How far it's grown over them, 0..1. */
+  private loom(t: number) {
+    const at = ([from, to]: number[]) => from + (to - from) * t;
+    this.figure.stature = at(LOOMS.stature);
+    this.figure.girth = at(LOOMS.girth);
+    this.figure.pose(0, this.side * CROOKED * at(LOOMS.crooked), 0, at(LOOMS.stoops));
   }
 
   get head() {
@@ -56,8 +74,10 @@ class Audience implements Glimpse {
     this.figure.face(this.world.player.position.subtract(this.position));
   }
 
-  stand(at: Vector3) {
+  /** `grown` is how far through what's read they are, 0..1. */
+  stand(at: Vector3, grown: number) {
     this.position.copyFrom(at);
+    this.loom(Math.min(1, grown));
     this.turn();
   }
 
@@ -267,6 +287,7 @@ export class Reading {
     this.isWaiting = false;
     const line = this.lines[this.at];
     if (this.at > 0) this.come(this.at);
+    audio.score.riteLine();
     this.say(
       line,
       () => {
@@ -291,7 +312,7 @@ export class Reading {
       if (!this.isOn) return;
       const at = this.near(NEARER[Math.min(step, NEARER.length - 1)]);
       this.last = at;
-      this.audience?.stand(at);
+      this.audience?.stand(at, step / Math.max(1, this.lines.length - 1));
       this.ghost.attend(this.audience, at);
       const head = new Vector3(at.x, 1.6, at.z);
       audio.breath(head, step % 2 === 0);
@@ -389,14 +410,15 @@ export class Reading {
     if (this.audience) this.audience.isGoing = true;
     audio.hold(false);
     audio.hush(GOES);
-    // Let go of slowly, alone in the quiet, a note short of the tune: the morning has the rest.
-    audio.score.dropRite(GOES + 1.5);
+    // All of it swells as it goes and is gone with it, a note short of the tune: the morning has the rest.
+    audio.score.releaseRite();
     hold.release();
     clock.after(GOES + 0.2, () => {
       this.audience = null;
       this.ghost.rest();
       heart.settle();
-      audio.score.dawn();
+      // Dispatch waits for the tune to come to rest before saying anything.
+      const rests = audio.score.dawn();
       const order = [past.place, ...shuffled(this.world.rooms.filter((r) => r !== past.place))];
       order.forEach((room, i) =>
         clock.after(1 + i * LAMP_GAP, () => {
@@ -417,7 +439,7 @@ export class Reading {
       const rest = ["It heard all of it. Then there was nobody there", "It shut its eyes, and it was gone. I can hear the birds"];
       const text = isAnother || isWithThem ? vary("note rest with another", rest) : vary("note rest", [...rest, "There's only one heart in this house"]);
       notebook.addOnceOver({ text, kind: "hold", room: past.place.name, weight: Infinity }, { after: 1.5 });
-      clock.after(6, () => {
+      clock.after(Math.max(6, rests + 3), () => {
         // They may be out already, with their log being read back.
         if (walkie.isSignedOff) return;
         walkie.giveBackKeys();

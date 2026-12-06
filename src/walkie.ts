@@ -126,6 +126,13 @@ const WRONG_BY = [-31, -22, -14, 13, 19, 27];
 
 /** Seconds the radio is keyed when it's the ghost calling, and how often dispatch answers out loud. */
 const KEYED_FOR = 1.6;
+/**
+ * What gives its dispatch away, that it can put right (2026-12-05): the key's click and the carrier's drop, a carrier keeping
+ * the static down, the channel busy and the light on. It was all of them every time, so once learned it was solved. Each time
+ * it's caught it puts one more right, which one by chance. The even voice and the time it gets wrong stay.
+ */
+type Tell = "click" | "carrier" | "channel";
+const TELLS: Tell[] = ["click", "carrier", "channel"];
 const COPY_CHANCE = 0.75;
 /** Seconds after that the player can say it wasn't them. */
 const DENY_WITHIN = 25;
@@ -155,6 +162,10 @@ const RACING_FORGIVEN = 60;
 const BURST_EVERY = 5.5;
 const BURST_FOR = 1.6;
 const BETWEEN_BURSTS = 0.6;
+/** Before it has their voice: how far off it leans in to a radio in use, at full strength from 2 m. */
+const LEANS_IN_FROM = 8;
+/** After: seconds the static of something it did takes to die away. */
+const STIRS_FOR = 2.5;
 /** How near the ghost has to be, and how well it has to know their heart, for dispatch to hear two. */
 const SECOND_HEART_WITHIN = 6;
 const SECOND_HEART_KNOWN = 0.2;
@@ -420,6 +431,10 @@ export class Walkie {
   private silentSince = 0;
   /** When it last spoke as dispatch, so that what dispatch really said after isn't denied. */
   private impostorAt = 0;
+  /** What it has put right of its dispatch, from being caught at it. */
+  private mended = new Set<Tell>();
+  /** Its dispatch, once it has the channel, shows it busy without being so: they can still talk over it. */
+  private seemsBusyUntil = 0;
   /** Dispatch gives the time first, so that the player can tell. The ghost tries to. */
   private givesTime = false;
   private readonly wrongBy = WRONG_BY[Math.floor(Math.random() * WRONG_BY.length)];
@@ -608,13 +623,39 @@ export class Walkie {
     this.receive({ line, softly: true, ended: check });
   }
 
-  /** How badly the ghost is jamming the signal: it has to be close, and it's worse when agitated. */
+  /**
+   * How badly the ghost is getting into the signal (2026-12-05). It was its being within 4 m, always, so the radio held out was
+   * a meter of how near it was. Now it's what it's doing with the radio: until it has their voice it leans in to a radio in
+   * use, from as far as it would hear one; once it has it, it doesn't need to, and the static comes with what it does, from
+   * anywhere, saying nothing of where. Keeping still to listen, it's clean, however near.
+   */
   get interference() {
+    return this.jamming(this.isInUse);
+  }
+
+  /** Something's going out or coming in, or about to. Holding it out isn't using it. */
+  private get isInUse() {
+    return this.isTalking || this.inCall || this.isBusy || this.isTaping || this.now < this.sendingUntil || this.now < this.receivingUntil || this.now < this.chatterUntil || this.now < this.companyUntil;
+  }
+
+  /** What something coming in gets: it puts the radio in use, though it isn't marked so until it's begun. */
+  private get incoming() {
+    return this.jamming(true);
+  }
+
+  private jamming(inUse: boolean) {
+    const { ghost } = this;
     // It's listening.
-    if (this.signedOff || this.world.reading.isOn || this.ghost.isAtRest) return 0;
-    if (this.ghost.manifested) return 1;
-    const near = Math.min(1, Math.max(0, (4 - this.ghost.playerDistance) / 3));
-    const jam = near * (0.5 + 0.5 * this.ghost.agitation);
+    if (this.signedOff || this.world.reading.isOn || ghost.isAtRest) return 0;
+    if (ghost.manifested) return 1;
+    if (ghost.isListening) return 0;
+    if (this.world.taken.has("voice")) {
+      const since = this.now - ghost.stirredAt;
+      return since < STIRS_FOR ? (1 - since / STIRS_FOR) * (0.5 + 0.5 * ghost.agitation) : 0;
+    }
+    if (!inUse) return 0;
+    const near = Math.min(1, Math.max(0, (LEANS_IN_FROM - ghost.playerDistance) / (LEANS_IN_FROM - 2)));
+    const jam = near * (0.5 + 0.5 * ghost.agitation);
     // In bursts: each a little off the last, so they can't be counted on.
     const t = this.now + 1.7 * Math.sin(this.now * 0.37);
     return (t % BURST_EVERY) < BURST_FOR ? jam : jam * BETWEEN_BURSTS;
@@ -880,7 +921,7 @@ export class Walkie {
       if (this.chatter) this.chatterUntil = this.now + this.chatter.seconds + 1;
     };
     if (unit < 0 || !call) return reply();
-    this.chatter = audio.chatter(call, unit, FAINT[unit], this.interference, this.interference >= CANT_HEAR);
+    this.chatter = audio.chatter(call, unit, FAINT[unit], this.incoming, this.incoming >= CANT_HEAR);
     this.chatterUntil = this.now + this.chatter.seconds + 3;
     // What's turned up loud on the radio gets heard.
     this.world.makeNoise(this.world.player.position, SPEAKER_NOISE * 0.6);
@@ -936,8 +977,8 @@ export class Walkie {
     }
     const { isOpen } = this.world.claim;
     const order = this.order && !this.orderDone && !isOpen ? `Dispatch wants:\n${this.order.line}\n\n` : "";
-    const heading = this.isBusy ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : this.choices.length > 0 ? "Call dispatch:" : "Nothing to ask for just now";
-    const list = this.isBusy ? "" : numbered(this.choices.map((c) => c.label));
+    const heading = this.isBusy || this.now < this.seemsBusyUntil ? "Channel busy" : isOpen ? "Dispatch thinks you're leaving" : this.isAway ? "Dispatch is away from the radio" : this.isAsked ? `Dispatch asked:\n"${this.question}"\n\nYour answer:` : this.choices.length > 0 ? "Call dispatch:" : "Nothing to ask for just now";
+    const list = this.isBusy || this.now < this.seemsBusyUntil ? "" : numbered(this.choices.map((c) => c.label));
     const signal = this.interference > CANT_SEND ? "no signal" : this.interference > CRACKLES ? "weak signal" : "good signal";
     const text = `${CALL_SIGN}, ${signal}\n\n${this.isAsked && !isOpen ? "" : order}${heading}\n${list}\n\n${controls.label("radio")}  Put away`;
     if (this.menu.textContent !== text) this.menu.textContent = text;
@@ -946,7 +987,7 @@ export class Walkie {
   /** Static while holding the radio out, so a bad signal can be heard as well as read. */
   private hiss() {
     if (this.isOff || this.interference <= CRACKLES || this.isBusy || this.now < this.nextHiss) return;
-    // 3 dB under the static of a call (both 2 dB down): it's only the ghost near the set, and it came every second.
+    // 3 dB under the static of a call (both 2 dB down): it's only the ghost at the set, and it came every second.
     this.world.audio.dispatchNoise(1.2, this.interference, false, 0.56);
     this.nextHiss = this.now + 1;
   }
@@ -1401,8 +1442,10 @@ export class Walkie {
     const line = this.dispatch.thatWasNotMe(since === clock.timeOfNight() ? null : since, this.givesTime, this.lastSpoke > this.impostorAt);
     const heard = () => {
       this.givesTime = true;
-      // It knows it's been found out.
+      // It knows it's been found out, and what gave it away.
       this.ghost.lure = null;
+      const left = TELLS.filter((tell) => !this.mended.has(tell));
+      if (left.length > 0) this.mended.add(left[Math.floor(Math.random() * left.length)]);
     };
     this.receive({ line, heard });
   }
@@ -1730,7 +1773,7 @@ export class Walkie {
   /** Something they could say wasn't them, if it's a moment to bring it up. */
   remark(line: string) {
     // Nor over something speaking in the house or as dispatch, which would carry on under it.
-    if (this.isOff || this.isBusy || this.now < this.impostorUntil || this.signedOff || this.isAway || this.world.claim.isOpen || this.interference > CRACKLES) return;
+    if (this.isOff || this.isBusy || this.now < this.impostorUntil || this.signedOff || this.isAway || this.world.claim.isOpen || this.incoming > CRACKLES) return;
     this.receive({ line: this.unprompted(line), heard: () => this.mayDeny() });
   }
 
@@ -1839,7 +1882,7 @@ export class Walkie {
 
   /** The player's words would get through. */
   get canSend() {
-    return this.interference < CANT_SEND;
+    return this.jamming(true) < CANT_SEND;
   }
 
   /** The player is out. From here dispatch only says what it's given. */
@@ -1945,11 +1988,11 @@ export class Walkie {
   /** Between their words, their end of it: never over anything, and never through so much static that it's only noise. */
   private updateLife() {
     if (this.now < this.nextLife || this.now >= this.companyUntil || this.speech || this.talk || this.listening || this.isBusy) return;
-    if (this.nextCompany - this.now < LIFE_ROOM || this.interference >= CANT_HEAR || this.now < this.impostorUntil) return;
+    if (this.nextCompany - this.now < LIFE_ROOM || this.incoming >= CANT_HEAR || this.now < this.impostorUntil) return;
     // Nobody hums to somebody frightened.
     const kinds = ["sip", "seat", "pen", "cup", ...(this.world.heart.isScared ? [] : ["hum" as const])] as const;
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
-    const seconds = this.world.audio.dispatchLife(kind, this.interference);
+    const seconds = this.world.audio.dispatchLife(kind, this.incoming);
     this.receivingUntil = Math.max(this.receivingUntil, this.now + seconds);
     this.nextLife = this.now + seconds + between(LIFE_EVERY);
   }
@@ -2066,7 +2109,7 @@ export class Walkie {
     this.chatter = null;
     this.lingering?.();
     this.lingering = null;
-    const interference = impostor || reply.isClear ? 0 : this.interference;
+    const interference = impostor || reply.isClear ? 0 : this.incoming;
     const lost = interference >= CANT_HEAR;
     // The ghost says everything at the one speed.
     const takes = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
@@ -2077,9 +2120,13 @@ export class Walkie {
     const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false) : null;
     const duration = Math.max(takes, spoken?.seconds ?? 0, placed?.seconds ?? 0);
     this.nextContact = this.now + contactDelay();
+    // As dispatch, what it has learned of the channel.
+    const as = (tell: Tell) => impostor && !inHouse && this.mended.has(tell);
     if (impostor) {
       this.impostorUntil = this.now + duration + 0.3;
       if (!inHouse) audio.lineBreath(0.6, true);
+      if (as("click")) audio.squelch(reply.softly ? SOFT_CLICK : 1);
+      if (as("channel")) this.receivingUntil = this.seemsBusyUntil = this.now + duration;
     } else {
       this.busyUntil = this.now + duration + 0.3;
       this.receivingUntil = this.now + duration;
@@ -2087,7 +2134,7 @@ export class Walkie {
       audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     // A real carrier keeps the static down. What the ghost puts on the air has none.
-    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference, !impostor, 0.79);
+    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference, !impostor || as("carrier"), 0.79);
     const cutStatic = () => {
       noise();
       spoken?.cut();
@@ -2115,6 +2162,7 @@ export class Walkie {
       this.speech = null;
       // Their carrier dropping. Only the radio's own: the house has no key to let go of.
       if (!impostor) inHouse ? audio.squelch() : audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
+      else if (as("click")) audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
       // The static's still going if the clock was hurried. The voice is let finish: made in a worker, it can start late,
       // and cut now it lost its last syllable.
       noise();
@@ -2166,7 +2214,7 @@ export class Walkie {
     const said = this.said(speech);
     this.speech = null;
     if (speech.reply.inHouse) this.finishSignOff();
-    this.receivingUntil = this.now;
+    this.receivingUntil = this.seemsBusyUntil = this.now;
     speech.cutStatic();
     this.show("", TAKEN_ABACK + 1);
     this.showSaid(speech, speech.lost ? said : `${said.replace(/[\s.,?!]+$/, "")}\u2014`);

@@ -68,8 +68,11 @@ const HELD = 1 / 10;
 const MURK = 0.4;
 /** How much of it shows, in metres up its body: nothing below the first, all of it above the second. */
 export type Tail = [number, number];
-/** Thins out from its hips, and nothing of it below the knee (2026-12-01: it was all there down to the ankle, legs and all). */
-export const FROM_GROUND: Tail = [0.1, 0.9];
+/**
+ * All there down to mid-thigh, thinning over the shins to nothing at the ankle (2026-12-05). From the hips, with nothing below the
+ * knee (2026-12-01), it was half a body; all there to the ankle before that, it was a man standing.
+ */
+export const FROM_GROUND: Tail = [0.04, 0.6];
 /** Head and shoulders, with nothing under them: the line of the shoulders is what makes it somebody. */
 export const HEAD_ONLY: Tail = [1.1, 1.36];
 export const ALL: Tail = [-2, -1];

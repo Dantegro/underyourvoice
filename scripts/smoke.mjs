@@ -300,6 +300,32 @@ function checks(visit) {
     return off < 0.05 ? null : `box ${off.toFixed(2)} m from where it lies`;
   });
 
+  // The radio isn't a meter of how near it is (2026-12-05, `Walkie.interference`): before it has their voice it breaks up only
+  // in use, and after, only with what it does, wherever it is. Takes their voice, so it comes after everything that minds.
+  check("radio no meter", () => {
+    const { ghost } = window;
+    const { taken, player, clock } = world;
+    if (ghost.isAtRest || ghost.manifested || ghost.isListening || world.reading.isOn) return null;
+    const was = ghost.position.clone();
+    ghost.position.x = player.position.x + 1;
+    ghost.position.z = player.position.z;
+    try {
+      const wrong = [];
+      if (!taken.has("voice")) {
+        if (walkie.jamming(false) > 0) wrong.push(`idle at 1 m, ${walkie.jamming(false).toFixed(2)}`);
+        if (walkie.jamming(true) === 0) wrong.push("in use at 1 m, clean");
+        taken.take("voice");
+      }
+      ghost.stirredAt = -Infinity;
+      if (walkie.jamming(true) > 0) wrong.push(`with their voice, in use at 1 m and doing nothing, ${walkie.jamming(true).toFixed(2)}`);
+      ghost.stirredAt = clock.time;
+      if (walkie.jamming(false) === 0) wrong.push("with their voice, clean just as it did something");
+      return wrong.length ? wrong.join("; ") : null;
+    } finally {
+      ghost.position.copyFrom(was);
+    }
+  });
+
   // A search comes to an end, however it goes: by why it's here, as them in their boots, and a spiteful one pretending it's over
   // and coming back (`search.ts`). Last, since it moves the visit on.
   check("search ends", () => {

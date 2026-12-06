@@ -1,5 +1,7 @@
 the door swinging or moving seems to not have a completely smooth animation, as right when the animation stops the door moving the angle teleports to svery sligthly diffenret one but i can tell, as in either the angle of the door at the start of the aniatmion should be the same as towards the end or if preferably the door is more dynamic (and a bit more (but not siginficantly) uneven so it looks more natural and real if u get me) then the door can sway at the start at any angle and then at then when it stops the door stops there and doens't teleport back in some other angle which i assume is perhaps the itinial angle the doorr was at before the swingin animation got triggered.
 
+and  then also for door slowly opening, it seems like it's not smooth, there isn't any decelleration, when the animation stops is when the door is going from slowly moving to absolutely still
+
 make it so that sometimes some objects in the room appear to be made out of real humans but then somehow that quickly changes back to normal when approached near them , perhaps only show them when they are in the corner of the users peripherals
 
 add more subtle scary details like this

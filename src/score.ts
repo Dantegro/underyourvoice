@@ -61,10 +61,21 @@ const RITES: Record<Act, { rises: number; bite: number; wet: number; pulse: numb
 };
 /** How much of the house's chord is left under the reading. */
 const RITE_ROOM = 0.3;
-/** How loud what's over the low note is, at first, by how much more with each line, and at most; and while it's waiting on them. */
-const SWELL = { from: 0.8, by: 0.14, most: 1.45, waiting: 0.15 };
+/**
+ * How loud what's over the low note is under dispatch's lines: at first, by how much more with each line, and at most; and while
+ * it's waiting on them. About 12 dB from first to last, so that it's heard climbing.
+ */
+const SWELL = { from: 0.5, by: 0.28, most: 2, waiting: 0.12 };
+/** In the quiet after each line it opens up this much more, and tucks back when the next line starts, so dispatch is always heard. */
+const BLOOM = 1.55;
+/** How much louder the low note gets with each line: the growing is kept low, away from where speech is. */
+const LOW_GROWS = 0.009;
 /** How far out of tune it is, in semitones, when it's started again after going wrong, and how much more after each time. */
 const SOUR = [0.3, 0.25];
+/** How much of the morning is left while dispatch speaks. */
+const MORNING_DUCKED = 0.4;
+/** It worked: seconds for all of it to swell to its height as it goes, how much louder it gets, and how quickly it's gone after. */
+const RELEASE = { peak: 3, by: 1.35, falls: 0.22 };
 /** After going wrong, the tune stops where it was cut off: oftener for this many seconds, and how frightened is too frightened. */
 const WOUND_FRESH = 150;
 const WOUND_FEAR = 0.6;
@@ -171,6 +182,9 @@ export class Score {
    * house, so that it can let go in the quiet after it's over.
    */
   readonly apart: GainNode;
+  /** Dawn's way out, into `apart`, with a hall of its own. */
+  private morning: GainNode;
+  private morningSpace: ConvolverNode;
   /** Semitones from A: the key the reading is in this visit, and the morning after it. */
   private key = pick([-3, -2, -1, 0, 1, 2]);
   private rite: Rite | null = null;
@@ -183,6 +197,10 @@ export class Score {
   ) {
     this.apart = new GainNode(ctx, { gain: LEVEL });
     this.output = new GainNode(ctx, { gain: LEVEL });
+    this.morning = new GainNode(ctx, { gain: 1 });
+    this.morning.connect(this.apart);
+    this.morningSpace = new ConvolverNode(ctx, { buffer: hallBuffer });
+    this.morningSpace.connect(this.morning);
     this.duck = new GainNode(ctx, { gain: 1 });
     this.duck.connect(this.output);
     this.space = new ConvolverNode(ctx, { buffer: hallBuffer });
@@ -205,13 +223,16 @@ export class Score {
     const { ctx } = this;
     const t = ctx.currentTime;
     aim(ctx, this.duck.gain, isListening ? DUCKED : 1, isListening ? 0.6 : 3);
-    aim(ctx, this.dread.gain, released ? 0 : 0.02 * fear * fear, fear > 0.5 ? 1.2 : 3);
+    // The morning only steps back a little: it's the one time the music is meant to be heard.
+    aim(ctx, this.morning.gain, isListening ? MORNING_DUCKED : 1, isListening ? 0.6 : 2.5);
+    aim(ctx, this.dread.gain, released ? 0 : 0.02 * fear * fear, released ? 0.5 : fear > 0.5 ? 1.2 : 3);
     // Once it's at rest the chord goes, slowly, and leaves the morning.
     // Under the reading it all but goes, so that what's being built over it can be heard.
     const loud = released ? 0 : (indoors ? 0.6 + 0.55 * hold : 0.4) * (this.rite ? RITE_ROOM : 1);
     for (let i = 0; i < this.voices.length; i++) {
       const { level, pressure } = this.voices[i];
-      aim(ctx, level.gain, (i === 0 ? 0.07 : 0.05) * loud, released ? 5 : 4);
+      // Released, gone quickly enough to leave the silence before the morning empty.
+      aim(ctx, level.gain, (i === 0 ? 0.07 : 0.05) * loud, released ? 1 : 4);
       aim(ctx, pressure.gain, 1 + PRESSES * fear, fear > 0.5 ? 1 : 3);
     }
     if (t >= this.nextChange || stage !== this.stage) this.change(stage);
@@ -298,9 +319,39 @@ export class Score {
       rite.notes.push(this.sustain(top * up(1), rite.off, t + 1.5, colour.rises, 0.02, { ...opts, bite: 2 }));
     }
     if (k === 2 && rite.act === "read") rite.notes.push(this.sustain(rite.root * up(19), rite.off, t + 2, colour.rises + 2, 0.017, { ...opts, airy: true, wet: 1 }));
+    // A fifth under it all from the second line, and the low note fuller each time: it grows from the bottom, under the voice.
+    if (k === 1) rite.notes.push(this.sustain(rite.root * up(-5), rite.off, t, colour.rises + 1, 0.03, { ...opts, pan: 0 }));
+    aim(this.ctx, rite.notes[0].level.gain, 0.045 + LOW_GROWS * (k + 1), 3);
     rite.grown = Math.min(SWELL.most, SWELL.from + SWELL.by * (k + 1));
-    if (!rite.isWaiting) for (const gain of rite.over.gains) aim(this.ctx, gain.gain, rite.grown, 2.5);
+    // It opens up in the quiet, until the next line.
+    if (!rite.isWaiting) for (const gain of rite.over.gains) aim(this.ctx, gain.gain, rite.grown * BLOOM, 1.2);
     rite.pulse?.depth.gain.setTargetAtTime(Math.min(0.038, 0.015 + 0.006 * (k + 1)), t, 2);
+  }
+
+  /** Dispatch is reading a line: what opened up in the quiet tucks back under the voice. */
+  riteLine() {
+    const rite = this.rite;
+    if (!rite || rite.isWaiting) return;
+    for (const gain of rite.over.gains) aim(this.ctx, gain.gain, rite.grown, 0.5);
+  }
+
+  /**
+   * It worked: all of it swells as it goes, louder than it's been, and is gone as it is, leaving nothing at all before the
+   * morning. Not one note more of the tune: the morning has the rest.
+   */
+  releaseRite() {
+    const rite = this.rite;
+    if (!rite) return;
+    const t = this.ctx.currentTime;
+    const top = t + RELEASE.peak;
+    this.rite = null;
+    for (const [param, to] of [...rite.over.gains.map((g) => [g.gain, SWELL.most * BLOOM] as const), [rite.base.gain, RELEASE.by] as const, [rite.hall.gain, RELEASE.by] as const]) {
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(param.value, t);
+      param.setTargetAtTime(to, t, RELEASE.peak / 3);
+      param.setTargetAtTime(0, top, param === rite.hall.gain ? RELEASE.falls * 1.6 : RELEASE.falls);
+    }
+    this.retire(rite, top + 3);
   }
 
   /** It's waiting on them to calm down: down to the low note, and nothing grows till it goes on. */
@@ -391,25 +442,39 @@ export class Score {
 
   /**
    * Once, when it's at rest: the only time anything in the music is settled. Low strings under the tune, slowly, and this once
-   * it comes to rest. As it does, the chord under it turns from minor to major, and then all of it goes.
+   * it comes to rest. As it does, the chord under it turns from minor to major, and then all of it goes. Returns seconds until
+   * it's come to rest.
    */
   dawn() {
-    const t = this.ctx.currentTime + 1.5;
-    const pace = NOTE * 1.6;
-    const tune = t + 7;
+    const { ctx } = this;
+    const now = ctx.currentTime;
+    const t = now + 0.8;
+    const pace = NOTE * 1.35;
+    const tune = t + 4;
     const rests = tune + MOTIF.length * pace;
     // In the key the reading was in.
     const root = 110 * up(this.key);
+    const into = { dry: this.morning, wet: this.morningSpace };
     // The note it was cut off at, when it went wrong, is the one that turns: louder, and slower to.
     const wounded = this.wound !== null;
     this.wound = null;
-    for (const [semitones, strength, airy] of [[-12, 0.026, false], [0, 0.03, false], [7, 0.024, false], [15, wounded ? 0.03 : 0.02, false], [24, 0.01, true]] as const) {
-      const from = t + rand(0, 1.5);
-      // Held until a little after the tune has come to rest, and let go of slowly.
-      const glide = this.string(root * up(semitones), from, 8, rests + 4 - from - 8, 20, strength, { airy, drifts: false, wet: 0.9 });
-      if (semitones === 15) glide(root * up(16), rests, wounded ? 6 : 3.5);
+    // The fullest the music ever is: wide, from a low fifth to harmonics high over it, and louder as it comes to rest.
+    const voices = [[-12, 0.06, false], [-5, 0.04, false], [0, 0.065, false], [7, 0.05, false], [15, wounded ? 0.075 : 0.06, false], [19, 0.035, false], [24, 0.028, true], [31, 0.016, true]] as const;
+    for (const [semitones, strength, airy] of voices) {
+      const from = t + rand(0, 1.2);
+      // Held until a while after the tune has come to rest, and let go of slowly.
+      const { level, glide, stop } = this.sustain(root * up(semitones), 0, from, 5, strength, { airy, wet: 0.95, into });
+      level.gain.setValueAtTime(strength, rests - 2.5);
+      level.gain.linearRampToValueAtTime(strength * 1.5, rests + 0.5);
+      level.gain.setValueAtTime(strength * 1.5, rests + 5);
+      level.gain.linearRampToValueAtTime(0, rests + 21);
+      stop(rests + 22);
+      if (semitones === 15) glide(root * up(16), rests, wounded ? 5 : 3);
     }
-    [...MOTIF, 0].forEach((semitones, i) => this.glass(220 * up(this.key + semitones), tune + i * pace * rand(0.98, 1.03), i === MOTIF.length ? 1.05 : 0.85));
+    [...MOTIF, 0].forEach((semitones, i) => this.glass(220 * up(this.key + semitones), tune + i * pace * rand(0.98, 1.03), i === MOTIF.length ? 2 : 1.4, into));
+    // As it comes to rest, the major chord rung out over it.
+    for (const [semitones, delay] of [[12, 0.25], [16, 0.6], [19, 0.95]]) this.glass(220 * up(this.key + semitones), rests + delay, 0.9, into);
+    return rests - now;
   }
 
   /**
