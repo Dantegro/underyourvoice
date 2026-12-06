@@ -27,8 +27,8 @@ const REACH = 2;
  */
 const NEAR_LEAST = 0.62;
 const NEAR_FULL = 1.3;
-const BEAM_SOFT = 3;
-const BEAM_NORM = 1.03;
+const BEAM_SOFT = 4;
+const BEAM_NORM = 0.985;
 {
   const { IncludesShadersStore: includes } = Effect;
   const LINEAR = "vec3 lightVectorW=normalize(direction);float attenuation=max(0.,1.0-length(direction)/range);float cosAngle";
@@ -86,8 +86,9 @@ const FLASHLIGHT_INTENSITY = 1.45;
  * the ghost whole. Now a room is lit across and the far end of a passage only just, where what's there is half made out.
  * Up to `BEAM_FULL` something in the beam is lit fully, and less from there out (`beamReaching`).
  */
-// 10 again since 2026-11-28 (9 for a while, after the picture got brighter): the player wanted it to carry a little further.
-const FLASHLIGHT_REACH = 10;
+// 10 since 2026-11-28 (9 for a while, after the picture got brighter). 12 since 2026-12-06, with `BEAM_SOFT` 4 (was 3): at
+// 7 m down a hall it gave 0.09 of its light at a metre, and the end showed nothing. Now about 0.2, the same at a metre.
+const FLASHLIGHT_REACH = 12;
 const BEAM_FULL = 3;
 /** Radians across the cone its pattern is drawn over. It was 1.5, which lit most of what's off to the sides outdoors. */
 const BEAM_ANGLE = 1.32;
@@ -807,6 +808,11 @@ export class Player {
       if (off < nearest) [best, nearest] = [s, off];
     }
     return best;
+  }
+
+  /** What's in front of them to use, if anything. */
+  get aimed() {
+    return this.aimedAt;
   }
 
   /** Something lying just beside where they look, in plain sight: a watch or a key is a small thing to have to hit dead on. */

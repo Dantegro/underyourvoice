@@ -113,7 +113,7 @@ export class Grip {
     const wool = material("grip-wool", WOOL, 0);
     cloth.bumpTexture = wool.bumpTexture = drawTexture(scene, "grip-weave", 128, 128, drawWeave);
     // Clammy.
-    this.skin = material("grip-skin", "#ffffff", 0.05);
+    this.skin = material("grip-skin", "#ffffff", 0.03);
 
     const { field, fingers } = handField();
     const arm = bone(ARM);

@@ -6,8 +6,15 @@ import { bendBody, bent, buildBody, buildJoint, buildLimb, UNEVEN, type Bend, ty
  * away rather than square off, and a body that narrows as it goes down and is lost before the knee. It had a person's build,
  * shoulders squared at 40 cm, a pinched neck and a round head on it, and in a lit room that was a man cut out of black card.
  * The line of the head and shoulders is kept: with less, it was a stain.
+ *
+ * Below the hem it's one column, not two legs (2026-12-06): two thin legs with daylight between them, side on, were a stalk on two
+ * pins, and what made it most a man. The column narrows a little toward the floor and is lost over the shins (`FROM_GROUND`).
  */
 const RINGS: Ring[] = [
+  [0.02, 0.112, 0.098, 0.004],
+  [0.12, 0.116, 0.1, 0.002],
+  [0.24, 0.122, 0.102, 0],
+  [0.37, 0.129, 0.104, 0],
   [0.5, 0.135, 0.105, 0],
   [0.6, 0.145, 0.112, 0],
   [0.74, 0.152, 0.116, 0],
@@ -275,7 +282,8 @@ export class ShadowForm {
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);
-      limb(hip, leg, side, [[0.08, 0.96, 0, 0.07], [0.085, 0.82, 0.002, 0.086], [0.09, 0.6, 0.008, 0.07], [0.093, 0.46, 0.004, 0.056], [0.098, 0.3, -0.01, 0.055], [0.102, 0.1, -0.006, 0.042], [0.104, 0.02, 0.01, 0.046]]);
+      // Inside the column, so that walking shows only as it shifting, not as legs (2026-12-06).
+      limb(hip, leg, side, [[0.06, 0.96, 0, 0.06], [0.058, 0.82, 0.002, 0.064], [0.056, 0.6, 0.006, 0.055], [0.054, 0.46, 0.004, 0.048], [0.052, 0.3, -0.004, 0.045], [0.05, 0.1, -0.002, 0.04], [0.05, 0.02, 0.006, 0.04]]);
     }
     this.meshes.push(this.body);
     this.mat.setFloat("goofy", 0);

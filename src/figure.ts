@@ -31,7 +31,8 @@ const FINEST = 2;
  * too little for how fast it goes, so that it glides a little, and its arms don't swing at all: what people say of them afterwards.
  */
 const STEP = 0.7;
-const SWINGS = 0.22;
+// Halved (2026-12-06), so its legs stay inside the column it is below the hem: a step shows as the column shifting.
+const SWINGS = 0.11;
 const FULL_STRIDE = 0.7;
 const MOVED = 6;
 /**
@@ -39,7 +40,8 @@ const MOVED = 6;
  * Walking it fills out a little, and going fast (a dash, a rush down the hall) it's broader and deeper still, its legs hardly
  * going and lost toward the floor: something gliding, with somebody's outline. How fast is fast, in metres a second.
  */
-const DEPTH = 1.22;
+// 1.32 since 2026-12-06: at 1.22, side on, it was still thinner than somebody standing there.
+const DEPTH = 1.32;
 /**
  * How much light its body gives back, in linear light, and the smoky edge it has where nothing lights it (2026-11-29). A dim grey
  * body (0.0025) made it visible in the dark but a grey man, not a shadow: it's near black again, and is seen against what's lit
@@ -69,10 +71,11 @@ const MURK = 0.4;
 /** How much of it shows, in metres up its body: nothing below the first, all of it above the second. */
 export type Tail = [number, number];
 /**
- * All there down to mid-thigh, thinning over the shins to nothing at the ankle (2026-12-05). From the hips, with nothing below the
- * knee (2026-12-01), it was half a body; all there to the ankle before that, it was a man standing.
+ * All there to the knee, thinning over the shins to nothing a hand above the floor (2026-12-06), as one column of smoke rather than
+ * legs (`RINGS` in `shadowForm.ts`). From the hips, with nothing below the knee (2026-12-01), it was half a body; to the ankle, two
+ * clear legs under it (2026-12-05), it was a man standing.
  */
-export const FROM_GROUND: Tail = [0.04, 0.6];
+export const FROM_GROUND: Tail = [0.15, 0.55];
 /** Head and shoulders, with nothing under them: the line of the shoulders is what makes it somebody. */
 export const HEAD_ONLY: Tail = [1.1, 1.36];
 export const ALL: Tail = [-2, -1];

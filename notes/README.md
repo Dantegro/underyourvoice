@@ -51,7 +51,7 @@ The user wants light, physics and detail closer to what eyes expect, not prettie
 
 1. **Flashlight bounce**: done 2026-12-04 (looks.md, Bounce). Not Babylon's reflective shadow maps: a source at the landing spot in the flashlight's own shader data, since no shader had room for another light. Unshadowed, so it reaches under tables.
 2. **Lamp bounce worked out at load**: done 2026-12-05 (looks.md, "A lit lamp's light goes round its room"). Replaced `LAMP_FILL`; `spill.ts`, light from next door, stays as it was.
-3. **Physically based materials**, still matt, in place of `StandardMaterial`. Worth little before 1 and 2.
-4. **Physics**: Havok in place of `body.ts`, for tumbling, stacking, hinges and things knocked over. Touches items, doors, openables and what's sent to guests.
-5. **More to use and handle**, in the house and outside. The stethoscope goes here (play.md, Things to try).
+3. **Physically based materials**, still matt: done 2026-12-06 (looks.md, "Surfaces send light back as real ones do"). Physical lighting inside `StandardMaterial` (`surface.ts`), not Babylon's PBR material.
+4. **Physics**: done 2026-12-06 (looks.md, Loose things): Havok works out what's loose, against the house's solids, floors, doors, drawers and sashes. Doors and drawers stay driven by the game, not hinges in Havok: what they do is chosen by the ghost and the player.
+5. **More to use and handle**: done 2026-12-06. The stethoscope (play.md, Things to try), and more lying about in the house and the yard (house.md, How things behave).
 6. **Real models and textures** in place of what's made in code, designed by the AI: the officer's hands, furniture, clutter, the house.

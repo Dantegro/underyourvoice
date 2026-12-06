@@ -465,6 +465,8 @@ export class Walkie {
   private tellsAt = 0;
   /** How far dispatch has let on that they no longer know who they're talking to. */
   private saidUnsure = 0;
+  /** Something to tell them at the next quiet moment, said again until it's heard. */
+  private toTell: string | null = null;
   private unsureAt = -Infinity;
   /** They said so last with the radio off, to nobody. */
   private isUnsureUnheard = false;
@@ -2025,10 +2027,19 @@ export class Walkie {
     return true;
   }
 
+  /** Dispatch tells them this at the next quiet moment, or no longer needs to. */
+  tellWhenQuiet(line: string | null) {
+    this.toTell = line;
+  }
+
   /** What they'd say without being asked, at a quiet moment: how it's ended, once it's been caught, and that they're no longer sure. */
   private updateTelling() {
     const { log, player } = this.world;
     if (player.enteredAt === null || this.signedOff || !this.isCalm || !this.canSend || this.isAsked || !this.world.isIndoors(player.position)) return;
+    if (this.toTell) {
+      const line = this.toTell;
+      return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${line}`), linger: 2, ...this.heardOut(() => this.toTell === line && (this.toTell = null)) });
+    }
     if (!this.hasToldEnd && log.known.length > 0) {
       if (this.now < this.tellsAt) return;
       if (this.tellsAt === 0) return void (this.tellsAt = this.now + TELLS_AFTER);

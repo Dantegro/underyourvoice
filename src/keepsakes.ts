@@ -187,58 +187,12 @@ export class Keepsakes {
   private somewhere(apart: Set<Room>) {
     const rooms = shuffled(this.world.rooms.filter((r) => !PASSAGES.includes(r.name) && !apart.has(r)));
     for (const room of rooms) {
-      const at = this.surfaceIn(room) ?? this.floorIn(room);
+      const at = surfaceIn(this.world, room) ?? floorIn(this.world, room);
       if (!at) continue;
       apart.add(room);
       return at;
     }
     return this.world.house.rooms["back hall"].randomPoint();
-  }
-
-  /** On top of a piece of furniture they can walk up to, with nothing on it there. */
-  private surfaceIn(room: Room) {
-    const { house, items } = this.world;
-    const kit = house.kits.get(room)!;
-    const tops = house.solids
-      .map((m) => m.getBoundingInfo().boundingBox)
-      .filter(({ minimumWorld: min, maximumWorld: max }) => max.y > SURFACE[0] && max.y < SURFACE[1] && min.x > room.minX - 0.1 && max.x < room.maxX + 0.1 && min.z > room.minZ - 0.1 && max.z < room.maxZ + 0.1)
-      .filter(({ minimumWorld: min, maximumWorld: max }) => max.x - min.x > 3 * EDGE && max.z - min.z > 3 * EDGE);
-    for (let i = 0; i < TRIES && tops.length > 0; i++) {
-      const { minimumWorld: min, maximumWorld: max } = tops[Math.floor(Math.random() * tops.length)];
-      const at = new Vector3(rand(min.x + EDGE, max.x - EDGE), max.y, rand(min.z + EDGE, max.z - EDGE));
-      const over = { min: [at.x - EDGE, at.y + 0.008, at.z - EDGE], max: [at.x + EDGE, at.y + OVER, at.z + EDGE] };
-      const overlaps = (min: ArrayLike<number>, max: ArrayLike<number>) => [0, 1, 2].every((n) => max[n] > over.min[n] && min[n] < over.max[n]);
-      // Things built apart from the room's kit, such as the radio, are only among the solids.
-      const isTaken =
-        kit.shapes.some((s) => overlaps(s.min, s.max)) ||
-        house.solids.some((m) => {
-          const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
-          return overlaps([min.x, min.y, min.z], [max.x, max.y, max.z]);
-        });
-      // Drawn as high as it's solid, under it and around it, or it hangs over a seat or sinks into a cushion. Boxes around what's
-      // drawn weren't enough: a sheet over a chair is one box as high as its back, and a pocket watch floated over the seat.
-      const isDrawn = AROUND.every(([dx, dz]) => {
-        const y = this.drawnTop(room, at.x + dx, at.y, at.z + dz);
-        return y > at.y - DRAWN_WITHIN[0] && y < at.y + DRAWN_WITHIN[1];
-      });
-      if (isTaken || !isDrawn || items.some((o) => Vector3.Distance(o.mesh.position, at) < 0.3)) continue;
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => room.isClear(new Vector3(at.x + x * REACHABLE, 0, at.z + z * REACHABLE), 0.3))) return at;
-    }
-    return null;
-  }
-
-  /** How high what the room's lamp lights is at a place, looked for from just over a height. */
-  private drawnTop(room: Room, x: number, y: number, z: number) {
-    const items = new Set<AbstractMesh>(this.world.items.map((i) => i.mesh));
-    const ray = new Ray(new Vector3(x, y + 0.05, z), new Vector3(0, -1, 0), 0.2);
-    const hit = firstMet(ray, room.light.includedOnlyMeshes, (m) => m.isVisible && m.isEnabled() && m.visibility > 0 && !items.has(m));
-    return hit ? ray.origin.y - hit.distance : -Infinity;
-  }
-
-  private floorIn(room: Room) {
-    const found: Vector3[] = [];
-    new Scene(this.world).onFloor(room, 0.3, (_, at) => found.push(at.clone()));
-    return found[0] ?? null;
   }
 
   /** How much likelier it is to go to a room for what's in it. */
@@ -321,3 +275,51 @@ export class Keepsakes {
     return null;
   }
 }
+
+/** On top of a piece of furniture they can walk up to, with nothing on it there. */
+export function surfaceIn(world: World, room: Room) {
+  const { house, items } = world;
+  const kit = house.kits.get(room)!;
+  const tops = house.solids
+    .map((m) => m.getBoundingInfo().boundingBox)
+    .filter(({ minimumWorld: min, maximumWorld: max }) => max.y > SURFACE[0] && max.y < SURFACE[1] && min.x > room.minX - 0.1 && max.x < room.maxX + 0.1 && min.z > room.minZ - 0.1 && max.z < room.maxZ + 0.1)
+    .filter(({ minimumWorld: min, maximumWorld: max }) => max.x - min.x > 3 * EDGE && max.z - min.z > 3 * EDGE);
+  for (let i = 0; i < TRIES && tops.length > 0; i++) {
+    const { minimumWorld: min, maximumWorld: max } = tops[Math.floor(Math.random() * tops.length)];
+    const at = new Vector3(rand(min.x + EDGE, max.x - EDGE), max.y, rand(min.z + EDGE, max.z - EDGE));
+    const over = { min: [at.x - EDGE, at.y + 0.008, at.z - EDGE], max: [at.x + EDGE, at.y + OVER, at.z + EDGE] };
+    const overlaps = (min: ArrayLike<number>, max: ArrayLike<number>) => [0, 1, 2].every((n) => max[n] > over.min[n] && min[n] < over.max[n]);
+    // Things built apart from the room's kit, such as the radio, are only among the solids.
+    const isTaken =
+      kit.shapes.some((s) => overlaps(s.min, s.max)) ||
+      house.solids.some((m) => {
+        const { minimumWorld: min, maximumWorld: max } = m.getBoundingInfo().boundingBox;
+        return overlaps([min.x, min.y, min.z], [max.x, max.y, max.z]);
+      });
+    // Drawn as high as it's solid, under it and around it, or it hangs over a seat or sinks into a cushion. Boxes around what's
+    // drawn weren't enough: a sheet over a chair is one box as high as its back, and a pocket watch floated over the seat.
+    const isDrawn = AROUND.every(([dx, dz]) => {
+      const y = drawnTop(world, room, at.x + dx, at.y, at.z + dz);
+      return y > at.y - DRAWN_WITHIN[0] && y < at.y + DRAWN_WITHIN[1];
+    });
+    if (isTaken || !isDrawn || items.some((o) => Vector3.Distance(o.mesh.position, at) < 0.3)) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => room.isClear(new Vector3(at.x + x * REACHABLE, 0, at.z + z * REACHABLE), 0.3))) return at;
+  }
+  return null;
+}
+
+/** How high what the room's lamp lights is at a place, looked for from just over a height. */
+function drawnTop(world: World, room: Room, x: number, y: number, z: number) {
+  const items = new Set<AbstractMesh>(world.items.map((i) => i.mesh));
+  const ray = new Ray(new Vector3(x, y + 0.05, z), new Vector3(0, -1, 0), 0.2);
+  const hit = firstMet(ray, room.light.includedOnlyMeshes, (m) => m.isVisible && m.isEnabled() && m.visibility > 0 && !items.has(m));
+  return hit ? ray.origin.y - hit.distance : -Infinity;
+}
+
+/** Somewhere on the floor of a room, clear of what's in it. */
+export function floorIn(world: World, room: Room) {
+  const found: Vector3[] = [];
+  new Scene(world).onFloor(room, 0.3, (_, at) => found.push(at.clone()));
+  return found[0] ?? null;
+}
+

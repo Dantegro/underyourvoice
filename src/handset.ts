@@ -229,14 +229,14 @@ const merged = (group: Mesh[]) => [...new Set(group.map((m) => m.material))].map
 
 /** The player sees the -z side. */
 function buildRadio(scene: Scene, sign: string) {
-  const body = painted(scene, "handset", "#ffffff", 0.16, 26);
+  const body = painted(scene, "handset", "#ffffff", 0.04, 26);
   body.diffuseTexture = drawTexture(scene, "handset-face", 320, 640, drawFace);
-  const plate = painted(scene, "handset-plate", "#0d0e10", 0.3, 60);
-  const rubber = painted(scene, "handset-rubber", "#0c0c0d", 0.1, 12);
-  const louver = painted(scene, "handset-louver", "#191a1c", 0.14, 24);
+  const plate = painted(scene, "handset-plate", "#0d0e10", 0.05, 60);
+  const rubber = painted(scene, "handset-rubber", "#0c0c0d", 0.03, 12);
+  const louver = painted(scene, "handset-louver", "#191a1c", 0.04, 24);
   const tick = painted(scene, "handset-tick", "#5d5f60");
-  const alarm = painted(scene, "handset-alarm", "#7a2c0c", 0.1, 20);
-  const led = painted(scene, "handset-led", "#000000", 0.2, 40);
+  const alarm = painted(scene, "handset-alarm", "#7a2c0c", 0.04, 20);
+  const led = painted(scene, "handset-led", "#000000", 0.05, 40);
   const screen = painted(scene, "handset-screen", "#000000");
 
   const parts: Mesh[] = [];
@@ -463,9 +463,9 @@ function fingerAlong([at, thick, tip, slopes]: (typeof FINGERS)[number]): Along[
 }
 
 function buildHand(scene: Scene) {
-  const leather = painted(scene, "glove", "#1b1815", 0.15, 15);
+  const leather = painted(scene, "glove", "#1b1815", 0.04, 15);
   leather.bumpTexture = drawTexture(scene, "glove-bump", 256, 256, drawLeather);
-  const fingered = painted(scene, "glove-finger", "#1b1815", 0.15, 15);
+  const fingered = painted(scene, "glove-finger", "#1b1815", 0.04, 15);
   fingered.bumpTexture = drawTexture(scene, "glove-finger-bump", 128, 256, drawFinger);
 
   const tubes = FINGERS.map(fingerAlong);
@@ -541,7 +541,7 @@ function buildArm(scene: Scene, pores: DynamicTexture) {
   const cuff = painted(scene, "glove-cuff", "#191613", 0.04, 14);
   cuff.bumpTexture = pores;
   const strap = painted(scene, "glove-strap", "#0f0c0a", 0.03, 18);
-  const snap = painted(scene, "glove-snap", "#2a2926", 0.25, 30);
+  const snap = painted(scene, "glove-snap", "#2a2926", 0.12, 30);
   const cloth = painted(scene, "sleeve", "#12151c", 0.02, 8);
   cloth.bumpTexture = drawTexture(scene, "sleeve-bump", 128, 128, drawWeave);
   const parts: Mesh[] = [];

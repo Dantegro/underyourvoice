@@ -15,7 +15,8 @@ export function shade(hex: string, by: number) {
 /** A flashlight's beam as it falls on a wall: a hot middle, a ring where the reflector doubles up, and spill with flaws in it. */
 export function drawBeam(c: Ctx, w: number, h: number) {
   // A wider soft spill and a gentler hot middle than it had (2026-11-28): pointed down a hall, the walls beside them were
-  // only at the very edge of it and went dark, and what the middle fell on glared.
+  // only at the very edge of it and went dark, and what the middle fell on glared. Wider again on 2026-12-06 (spill 0.43 to
+  // 0.5, middle 0.31 to 0.26, so the middle is as bright as it was).
   // Worked out pixel by pixel since 2026-12-04, every part dying away to nothing without a corner. Drawn as gradients they
   // came down to black in straight lines, and on a pale wall, with the eyes used to the dark, where each one stopped showed
   // as a drawn circle: the edge of the hot middle and of the spill. Each pixel is nudged by under a step of the picture's
@@ -31,8 +32,8 @@ export function drawBeam(c: Ctx, w: number, h: number) {
       const r = Math.hypot((x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h / 2) / (h / 2));
       // Falling all the way out, as much at the middle as the side as it was, with no flat top to it: a flat top with the
       // eyes used to the dark looked a disc, wherever it began to fall.
-      const spill = 0.43 * (1 - smooth(0.1, 1, r)) ** 1.2;
-      const middle = 0.31 * Math.exp(-((r / 0.15) ** 2));
+      const spill = 0.5 * (1 - smooth(0.1, 1, r)) ** 1.2;
+      const middle = 0.26 * Math.exp(-((r / 0.15) ** 2));
       // Where the reflector doubles up, faintly. A second ring near the edge drew a line round the beam.
       const rings = 0.05 * Math.exp(-(((r - 0.26) / 0.05) ** 2));
       const light = spill + middle + rings;

@@ -1,4 +1,5 @@
 import { Color3, Constants, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexData } from "./babylon";
+import { sharpness } from "./surface";
 import { drawTexture } from "./drawn";
 import { Kit, type Vec } from "./kit";
 import type { World } from "./world";
@@ -146,7 +147,8 @@ export class Car {
 
     this.glass = new StandardMaterial("car-glass", scene);
     this.glass.diffuseColor = Color3.FromHexString("#07090c");
-    this.glass.specularColor = new Color3(0.25, 0.25, 0.25);
+    this.glass.specularColor = new Color3(0.04, 0.04, 0.04);
+    this.glass.specularPower = sharpness(0.2);
     const windows = new Mesh("car-glass", scene);
     slopes([-1.06, 1.46, 0.78, 0.79], [-0.48, 0.98, 1.34, 0.62]).applyToMesh(windows);
     windows.material = this.glass;

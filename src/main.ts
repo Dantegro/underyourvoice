@@ -48,15 +48,19 @@ import { buildOpenables } from "./openables";
 import { buildOutside } from "./outside";
 import { rollPast } from "./past";
 import { Player } from "./player";
-import { buildProps } from "./props";
+import { buildProps, physicsOf } from "./props";
 import { Readback } from "./readback";
 import { Reading } from "./reading";
 import { Rehearsal } from "./rehearsal";
 import { prepareLandings } from "./bounce";
 import { bakeLampBounce } from "./lampBounce";
+import { giveSurfaces, surfacesOn } from "./surface";
+import { isPhysicsRunning, startPhysics, stepPhysics } from "./physics";
 import { Fog } from "./fog";
 import { StoppedClocks } from "./stopped";
 import { dropFlashlight, LeftInside } from "./leftInside";
+import { Stethoscope } from "./stethoscope";
+import { buildClutter } from "./clutter";
 import { record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
@@ -178,8 +182,9 @@ const caseFile = new CaseFile(world, document.getElementById("case")!, String(ca
 rollFromCase(7);
 world.keepsakes = new Keepsakes(world);
 world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);
-if (record().at(-1)?.ending === "taken") dropFlashlight(world, world.statement.leftIn);
-// That takes rolls only after a visit that ended taken, so the same house again starts over after it.
+rollFromCase(11);
+Stethoscope.build(world, ghost);
+buildClutter(world);
 rollFromCase(10);
 world.camera = new FlashCamera(world, figure);
 world.calling = new Calling(world, ghost, document.getElementById("ask")!);
@@ -188,6 +193,9 @@ const creaks = new Settling(world, ghost);
 const residual = new Residual(world, ghost);
 const sheets = buildSheets(world);
 if (hasChild) world.child = new Child(world, ghost, sheets);
+// Last of the items, and the rolls it takes only after a visit that ended taken are followed by starting again from the case
+// number. Playing together, items are known by their place in the list (`mirror.ts`), and only this one depends on the machine.
+if (record().at(-1)?.ending === "taken") dropFlashlight(world, world.statement.leftIn);
 rollFromCase(5);
 
 const outdoors = scene.meshes.length;
@@ -472,6 +480,7 @@ function simulate(dt: number) {
   air.update(dt);
   // Before the items, which expect whatever's hinged to be where it is this frame.
   for (const openable of world.openables) openable.update(dt);
+  stepPhysics(dt);
   for (const item of world.items) item.update(dt);
   for (const lamp of world.switches) lamp.update(dt);
   weather.update(dt);
@@ -961,6 +970,18 @@ const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail
 for (const item of world.items) item.prepare();
 prepareLandings(scene.meshes);
 bakeLampBounce(scene, world.rooms);
+giveSurfaces(scene);
+{
+  const { solids, moving } = physicsOf(world);
+  // Loading waits for it, so failing has to be said, or it's an endless load.
+  startPhysics(scene, solids, moving).catch((error: unknown) => {
+    console.error("Physics failed to load", error);
+    hasToldSlow = true;
+    document.getElementById("menu")?.classList.remove("quick");
+    const cue = document.getElementById("cue");
+    if (cue) cue.textContent = "Part of the game failed to load. Try reloading, or another browser.";
+  });
+}
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
 mirror.begin(glare);
@@ -1016,7 +1037,7 @@ function frame() {
     // Asking takes a while.
     if (!menu.isReady && began > nextCheck) {
       nextCheck = began + 150;
-      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && rehearsal.isReady) {
+      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && rehearsal.isReady && isPhysicsRunning()) {
         // Before anything can be seen past the opening.
         rehearsal.draw();
         menu.ready();
@@ -1215,6 +1236,10 @@ const perf = import.meta.env.DEV
         },
         set shadows(on: boolean) {
           scene.shadowsEnabled = on;
+        },
+        /** Off is Babylon's own lighting in place of `surface.ts`. */
+        set surfaces(on: boolean) {
+          surfacesOn(scene, on);
         },
         /** Another officer beside them with their flashlight on everything in view: what playing together costs at its worst. */
         set company(on: boolean) {

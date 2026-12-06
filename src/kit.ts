@@ -2,6 +2,7 @@ import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vec
 import { embossLightly, paintArt, paintTexture } from "./drawn";
 import type { Room } from "./house";
 import { RUG_SHEET } from "./rugs";
+import { MATT, sharpness } from "./surface";
 import { ART_GRID, MARK, MARK_GRID } from "./textures";
 
 export type Vec = [number, number, number];
@@ -105,11 +106,12 @@ const roundness = (diameter: number) => (diameter > 0.3 ? 30 : diameter > 0.12 ?
 
 /** Materials shared by every room. Shapes bring their own colours. */
 export function buildFinishes(scene: Scene): Finishes {
-  const make = (name: string, texture: Texture, shine = 0, relief = 0) => {
+  // `shine` is how much comes back straight on, `rough` how wide (`surface.ts`).
+  const make = (name: string, texture: Texture, shine = 0, relief = 0, rough = MATT) => {
     const m = new StandardMaterial(name, scene);
     m.diffuseTexture = texture;
     m.specularColor = new Color3(shine, shine, shine);
-    m.specularPower = 48;
+    m.specularPower = sharpness(rough);
     m.maxSimultaneousLights = 5; // doors are lit by the rooms on both sides
     if (relief) embossLightly(m, relief);
     return m;
@@ -127,17 +129,18 @@ export function buildFinishes(scene: Scene): Finishes {
   // Marks overlap. Writing depth, even where they're clear, would cut one out of another or make them flicker.
   mark.disableDepthWrite = true;
   return {
-    wood: make("wood", paintTexture(scene, "grain", 1024, 1024, ["grain"]), 0.025, 1.5),
+    wood: make("wood", paintTexture(scene, "grain", 1024, 1024, ["grain"]), 0.03, 1.5, 0.6),
     matte: make("matte", wear, 0, 0.9),
     cloth,
-    // Half the shine they had (0.35, 0.6): with the flashlight where the eye is, china and glass glared.
-    shiny: make("shiny", wear, 0.18),
+    // Glazed china and glass. Not sharper: with the flashlight where the eye is, they glared.
+    shiny: make("shiny", wear, 0.04, 0, 0.42),
     art: make("art", art),
-    mirror: make("mirror", art, 0.35),
+    // Old and dusty.
+    mirror: make("mirror", art, 0.2, 0, 0.6),
     mark,
     rug: make("rug", paintTexture(scene, "rugs", RUG_SHEET.width, RUG_SHEET.height, ["rugs"])),
     brick: make("brick", paintTexture(scene, "bricks", 512, 512, ["bricks"]), 0, 2.6),
-    shingle: make("shingle", paintTexture(scene, "shingles", 512, 512, ["shingles"]), 0.02, 2.4),
+    shingle: make("shingle", paintTexture(scene, "shingles", 512, 512, ["shingles"]), 0.02, 2.4, 0.8),
   };
 }
 

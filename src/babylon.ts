@@ -43,8 +43,14 @@ export { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPi
 export { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
 export type { Node } from "@babylonjs/core/node";
 export { Scene } from "@babylonjs/core/scene";
+export { HavokPlugin } from "@babylonjs/core/Physics/v2/Plugins/havokPlugin";
+export { PhysicsBody } from "@babylonjs/core/Physics/v2/physicsBody";
+export { PhysicsShapeBox, PhysicsShapeContainer, PhysicsShapeConvexHull, PhysicsShapeSphere, type PhysicsShape } from "@babylonjs/core/Physics/v2/physicsShape";
+export { PhysicsMotionType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin";
 
 import "@babylonjs/core/Collisions/collisionCoordinator";
+import "@babylonjs/core/Physics/joinedPhysicsEngineComponent";
+import "@babylonjs/core/Physics/v2/physicsEngineComponent";
 import "@babylonjs/core/Engines/Extensions/engine.dynamicTexture";
 import "@babylonjs/core/Engines/Extensions/engine.multiRender";
 import "@babylonjs/core/Engines/Extensions/engine.renderTarget";

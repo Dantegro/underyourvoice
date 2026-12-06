@@ -178,7 +178,7 @@ await settle();
 console.log(`\nIn the ${there}, each part off on its own:\n${HEAD}`);
 const all_on = await measure(2500);
 console.log(row("everything", all_on));
-for (const part of ["corners", "bloom", "grain", "bend", "shadows"]) {
+for (const part of ["corners", "bloom", "grain", "bend", "shadows", "surfaces"]) {
   await page.evaluate((p) => (window.perf[p] = false), part);
   await settle();
   const r = await measure(2500);

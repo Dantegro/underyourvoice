@@ -1,5 +1,6 @@
 import { LEADS } from "./door";
 import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3, type Ray } from "./babylon";
+import { sharpness } from "./surface";
 import type { Obstacle } from "./body";
 import { BARRIER, CLIMBABLE, type Room } from "./house";
 import type { Kit, OpenableSpec } from "./kit";
@@ -227,6 +228,7 @@ export class Openable implements Interactable {
     for (const item of carried) {
       item.mesh.position.addInPlaceFromFloats(by * sin, 0, by * cos);
       item.settled();
+      item.shutAway(this.shutsIn(item.mesh.position));
     }
   }
 
@@ -412,8 +414,8 @@ export class Tap implements Interactable {
     this.stream.receiveShadows = true;
     const water = new StandardMaterial("tap-water", scene);
     water.diffuseColor = Color3.FromHexString("#4a4436");
-    water.specularColor = new Color3(0.7, 0.7, 0.65);
-    water.specularPower = 90;
+    water.specularColor = new Color3(0.04, 0.04, 0.04);
+    water.specularPower = sharpness(0.15);
     water.alpha = 0.62;
     this.stream.material = water;
     this.stream.isVisible = false;

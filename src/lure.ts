@@ -30,6 +30,8 @@ const COME = (room: string) => [`Go and stand in the ${room}. I'll wait.`, `Chec
 /** Waiting for the player to do as "dispatch" told them. It really has to get to them, or be where it sent them. */
 export class Lure {
   readonly line: string;
+  /** In dispatch's voice, and not the other officer's. */
+  private readonly isDispatch: boolean;
   private readonly room: Room;
   private until: number;
   private readonly from: number;
@@ -46,6 +48,7 @@ export class Lure {
     private note?: string,
   ) {
     this.room = ghost.room;
+    this.isDispatch = line === undefined;
     this.line = line ?? vary(`lure ${ask}`, ask === "come" ? COME(this.room.name) : ASKS[ask]);
     // Once it's done talking, or nearly.
     this.from = world.clock.time + 3;
@@ -87,7 +90,7 @@ export class Lure {
     this.until = Math.max(this.until, clock.time + 2);
     const behind = this.behindPlayer();
     if (Math.hypot(ghost.position.x - behind.x, ghost.position.z - behind.z) < THERE) {
-      world.hold.add("obeyed");
+      this.fooled();
       ghost.breathe();
       return false;
     }
@@ -98,13 +101,19 @@ export class Lure {
     return true;
   }
 
+  /** They did as they were told, and it worked. */
+  private fooled() {
+    this.world.hold.add("obeyed");
+    if (this.isDispatch) this.world.onFooled.notifyObservers();
+  }
+
   /** It's where they'll come out. */
   private waitOutside() {
     const { player } = this.world;
     const { ghost } = this;
     if (!player.hiding) {
       if (ghost.playerDistance > WAITS_WITHIN) return false;
-      this.world.hold.add("obeyed");
+      this.fooled();
       // Nothing warned them of it.
       if (this.world.noAttacks || !ghost.catchInFront()) ghost.breathe();
       return false;
@@ -141,7 +150,7 @@ export class Lure {
     player.flicker.start(0.4, 1.8);
     clock.after(1.2, () => audio.breath(ghost.head, true));
     clock.after(2.5, () => audio.breath(ghost.head, false));
-    world.hold.add("obeyed");
+    this.fooled();
     ghost.lured(
       this.note ??
       (slammed

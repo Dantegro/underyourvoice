@@ -1,5 +1,6 @@
 import { LEADS } from "./door";
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Texture } from "./babylon";
+import { sharpness } from "./surface";
 import { paintTexture } from "./drawn";
 import type { WindowSpec } from "./house";
 import type { Interactable, World } from "./world";
@@ -87,8 +88,8 @@ export class HouseWindow implements Interactable {
     paint.specularColor = Color3.Black();
     const glass = new StandardMaterial("glass", scene);
     glass.diffuseColor = Color3.FromHexString("#101820");
-    glass.specularColor = new Color3(0.5, 0.5, 0.5);
-    glass.specularPower = 256;
+    glass.specularColor = new Color3(0.04, 0.04, 0.04);
+    glass.specularPower = sharpness(0.2);
     glass.alpha = 0.15;
     glass.backFaceCulling = false;
 

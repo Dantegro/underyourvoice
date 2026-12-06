@@ -56,7 +56,7 @@ function plane({ light }: Room, width: number, height: number, texture: Texture)
   const mat = new StandardMaterial("scrawl", scene);
   mat.diffuseTexture = texture;
   mat.useAlphaFromDiffuseTexture = true;
-  mat.specularColor = new Color3(0.12, 0.1, 0.1);
+  mat.specularColor = new Color3(0.04, 0.035, 0.035);
   mat.zOffset = -2;
   // As many as `allowEveryLight` gives it next frame, or the shader worked out at once below is the wrong one.
   mat.maxSimultaneousLights = MOST_LIGHTS;

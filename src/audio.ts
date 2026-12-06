@@ -104,7 +104,8 @@ const rand01 = (min: number, max: number) => min + Math.random() * (max - min);
 const WHISPERED = ["come here", "don't turn around", "I can hear your heart", "stay with me", "over here", "behind you", "you came back", "don't leave", "say it again", "let me in", "I know you're there", "put out the light", "who is that with you", "not yet", "I'm right here", "listen", "you said you would stay", "it isn't locked", "that isn't your voice", "so warm"];
 const MUMBLED = ["and in the early hours, rain, and after that nothing at all", "if you are listening, stay where you are and do not answer", "she was last seen going in, and she was last seen coming out", "and now the names again, and now the names again", "this is a message for the officer, this is a message", "it is the same time as it was"];
 /** How a place to hide shuts out the rest: what gets in, in hertz, and how much of it. */
-const COVERS = { wardrobe: [1250, 0.72], bed: [3400, 0.86], coats: [4800, 0.92] } as const;
+/** And an ear pressed to something, listening through a stethoscope. */
+const COVERS = { wardrobe: [1250, 0.72], bed: [3400, 0.86], coats: [4800, 0.92], ear: [320, 0.3] } as const;
 /** Semitones. */
 const STINGS = [[0, 1, 7, 8, 25, 26], [0, 1, 6, 13, 24, 25], [0, 6, 11, 12, 23, 29], [0, 1, 2, 8, 27, 28]];
 /** How many of each are kept. The same one is never played twice running. */

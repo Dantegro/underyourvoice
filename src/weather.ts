@@ -478,7 +478,7 @@ export class Weather {
 
     this.wet = new StandardMaterial("wet", scene);
     this.wet.diffuseColor = new Color3(0.5, 0.55, 0.6);
-    this.wet.specularColor = new Color3(0.1, 0.1, 0.1);
+    this.wet.specularColor = new Color3(0.04, 0.04, 0.04);
     this.wet.backFaceCulling = false;
     this.wet.useAlphaFromDiffuseTexture = true;
     this.onGlass = new RainOnGlass(this.wet);

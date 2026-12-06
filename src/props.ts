@@ -1,5 +1,6 @@
 import { BoundingBox, Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3 } from "./babylon";
 import { Body, type Make, type Obstacle } from "./body";
+import { isPhysicsRunning } from "./physics";
 import { Door, LEADS } from "./door";
 import { FENCE } from "./exterior";
 import { lightIn, type Room } from "./house";
@@ -232,8 +233,6 @@ export class FrontDoor extends Door {
 const WAITS_FOR_THEM = 8;
 const LETS_IN = 5;
 const DARK_WOOD = "#2a1d14";
-/** The floors, in a piece for each part of the house: one for each room would leave seams for things to trip on. And the rugs on them. */
-let floors: BoundingBox[] | undefined;
 /** The ground outside. */
 const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
 /** Anything that comes to rest above this is on the roof, or on top of a wardrobe where it can't be seen or reached. */
@@ -250,9 +249,8 @@ const SHAKES = 0.025;
 /** Faster than this, something that rolls can be heard rolling, and how far it turns between one sound of it and the next. */
 const ROLLS_FROM = 2.5;
 const ROLL_STEP = 1.7;
-/** How near things have to be to knock into each other, as a share of how far out they go, and how fast. */
-const TOUCHING = 0.8;
-const KNOCKS_FROM = 0.2;
+/** Knocked by something thrown this near, it was the thrower who knocked it. */
+const KNOCKED_BY = 1;
 /** A thrown thing that weighs this much or less goes as fast as anything can be thrown. */
 const THROWN_WELL = 0.4;
 /** The player's feet, from the middle, and the height below which things are in their way. */
@@ -287,57 +285,42 @@ const KINDS: Record<string, Kind> = {
   "pocket watch": kind("watch", 0.15, 0.25, 0.5, 3),
   latchkey: kind("key", 0.12, 0.25, 0.5, 3),
   "feeding cup": kind("china", 0.3, 0.2, 0.45, 1.6),
+  stethoscope: kind("key", 0.18, 0.12, 0.7, 4),
+  plate: kind("china", 0.4, 0.2, 0.45, 2, { breaks: "#d6cfbd" }),
+  jug: kind("china", 0.6, 0.22, 0.45, 1.6, { breaks: "#b8b2a2" }),
+  hairbrush: kind("wood", 0.15, 0.2, 0.6, 3),
+  scissors: kind("key", 0.12, 0.25, 0.4, 3),
+  "cotton reel": kind("wood", 0.05, 0.3, 0.55, 1),
+  hammer: kind("wood", 0.6, 0.15, 0.5, 3),
+  shoe: kind("cloth", 0.4, 0.1, 0.75, 4),
+  flowerpot: kind("china", 1.2, 0.12, 0.6, 3, { breaks: "#7e4630" }),
+  bucket: kind("tin", 0.8, 0.2, 0.45, 2),
+  "watering can": kind("tin", 0.6, 0.2, 0.45, 2),
+  stone: kind("china", 0.9, 0.15, 0.7, 4),
   flashlight: kind("tin", 0.6, 0.2, 0.45, 1.2),
 };
 
-/** Whatever's in the way near somewhere: walls, furniture, windows and doors, however they're turned, and other things lying still. */
-function obstaclesNear(world: World, at: Vector3, within: number, self?: Item) {
-  const near: Obstacle[] = [];
-  const add = ({ minimumWorld: min, maximumWorld: max }: Pick<BoundingBox, "minimumWorld" | "maximumWorld">) => {
-    if (at.x > min.x - within && at.x < max.x + within && at.y > min.y - within && at.y < max.y + within && at.z > min.z - within && at.z < max.z + within) near.push({ min, max });
-  };
-  for (const mesh of world.house.solids) if (mesh.name !== "floor") add(mesh.getBoundingInfo().boundingBox);
-  for (const window of world.windows) add(window.obstacle);
-  floors ??= [
-    ...Object.values(world.house.outline).map((r) => new BoundingBox(new Vector3(r.minX, -0.6, r.minZ), new Vector3(r.maxX, 0, r.maxZ))),
+/**
+ * What loose things land on and bump into (`physics.ts`): the house's solids, and the floors in a piece for each part of the
+ * house (one for each room would leave seams for things to trip on), the rugs on them and the ground outside. And what
+ * moves: doors however they're turned, the fronts and insides of drawers and cupboards, and sashes.
+ */
+export function physicsOf(world: World) {
+  const box = ({ minimumWorld: min, maximumWorld: max }: Pick<BoundingBox, "minimumWorld" | "maximumWorld">) => ({ min: min.clone(), max: max.clone() });
+  const solids = [
+    ...world.house.solids.filter((m) => m.name !== "floor").map((m) => box(m.getBoundingInfo().boundingBox)),
+    ...Object.values(world.house.outline).map((r) => ({ min: new Vector3(r.minX, -0.6, r.minZ), max: new Vector3(r.maxX, 0, r.maxZ) })),
     // Not solids of their own: those would also stop the player walking onto them.
-    ...RUGS.map((r) => new BoundingBox(new Vector3(r.minX, 0, r.minZ), new Vector3(r.maxX, RUG_TOP, r.maxZ))),
-    LAWN,
+    ...RUGS.map((r) => ({ min: new Vector3(r.minX, 0, r.minZ), max: new Vector3(r.maxX, RUG_TOP, r.maxZ) })),
+    box(LAWN),
   ];
-  for (const box of floors) add(box);
-  for (const door of [...world.doors, world.frontDoor]) if (Math.hypot(at.x - door.spec.x, at.z - door.spec.z) < 1 + within) near.push(door.obstacle);
+  const moving: (() => Obstacle | null)[] = [...world.doors, world.frontDoor].map((door) => () => door.obstacle);
   for (const openable of world.openables) {
-    const { obstacle } = openable;
-    if (obstacle && Math.hypot(at.x - obstacle.hinge.at.x, at.z - obstacle.hinge.at.z) < obstacle.max.x - obstacle.min.x + within) near.push(obstacle, ...openable.holds);
+    moving.push(() => openable.obstacle);
+    for (let i = 0; i < 3; i++) moving.push(() => openable.holds[i] ?? null);
   }
-  // Put down on something else that's lying there, it stands on it rather than in it.
-  for (const item of world.items) if (item !== self && item.isResting) add(item.mesh.getBoundingInfo().boundingBox);
-  return near;
-}
-
-/** Where a loose thing could get to in a moment, so that what's in its way is only looked for once. */
-const roams = (world: World, body: Body, dt: number) => body.reach + 0.05 + (body.velocity.length() + 9.8 * dt + fastestSwing(world)) * dt;
-
-/** How fast the quickest swinging door's edge is going, in metres a second: a slam can carry a loose thing a long way on a slow frame. */
-function fastestSwing(world: World) {
-  return world.swinging.reduce((most, { min, max, hinge }) => Math.max(most, Math.abs(hinge.turning) * Math.max(Math.abs(min.x), Math.abs(max.x), Math.abs(min.z), Math.abs(max.z))), 0);
-}
-
-/** A door is swinging into something this far around there. */
-function isSwept(world: World, p: Vector3, r: number, dt: number) {
-  return world.swinging.some(({ min, max, hinge }) => {
-    const [x, y, z] = [p.x - hinge.at.x, p.y - hinge.at.y, p.z - hinge.at.z];
-    // All of the way it has just come, which for a slam is a long one.
-    const came = hinge.turning * dt;
-    const looks = Math.max(1, Math.ceil(Math.abs(came) / 0.1));
-    for (let i = 0; i < looks; i++) {
-      const angle = hinge.angle - (came * i) / looks;
-      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-      const [across, along] = [x * cos - z * sin, x * sin + z * cos];
-      if (across > min.x - r && across < max.x + r && y > min.y - r && y < max.y + r && along > min.z - r && along < max.z + r) return true;
-    }
-    return false;
-  });
+  for (const window of world.windows) moving.push(() => box(window.obstacle));
+  return { solids, moving };
 }
 
 /** A piece of something that broke. Nothing can be done with it. */
@@ -354,23 +337,25 @@ class Shard {
   ) {
     mesh.position.copyFrom(at);
     mesh.rotationQuaternion = Quaternion.RotationYawPitchRoll(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-    this.body = new Body(mesh.position, mesh.rotationQuaternion, mesh, kind("glass", 0.02, 0.35, 0.4, 2));
+    this.body = new Body(mesh.position, mesh.rotationQuaternion, mesh, { ...kind("glass", 0.02, 0.35, 0.4, 2), isPiece: true });
     this.body.velocity.copyFrom(velocity);
     this.body.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).scaleInPlace(40);
+    this.body.wake();
   }
 
   update(dt: number) {
-    if (this.resting && isSwept(this.world, this.mesh.position, this.body.reach + 0.02, dt)) {
+    if (this.resting && this.body.wasNudged) {
       this.resting = false;
       this.body.wake();
     }
     if (this.resting) return;
-    const { body, mesh, world } = this;
-    this.resting = body.update(dt, obstaclesNear(world, mesh.position, roams(world, body, dt)));
+    const { body, mesh } = this;
+    this.resting = body.update(dt);
     this.relight();
     if (mesh.position.y < -2) {
       this.resting = true;
       mesh.setEnabled(false);
+      body.remove();
     }
   }
 
@@ -390,8 +375,7 @@ class Shard {
   putAt(at: Vector3) {
     this.mesh.position.copyFrom(at);
     Quaternion.RotationYawPitchRollToRef(Math.random() * 6, 0, 0, this.mesh.rotationQuaternion!);
-    this.body.velocity.setAll(0);
-    this.body.spin.setAll(0);
+    this.body.rest();
     this.resting = true;
     this.mesh.computeWorldMatrix(true);
     this.relight();
@@ -426,6 +410,8 @@ export class Item implements Interactable {
   private litIn: Room | null | undefined = undefined;
   private nextKnock = 0;
   private rolled = 0;
+  /** In a drawer that's been shut: out of Havok's way, or it would be pushed out through what it's shut in. */
+  private isShut = false;
   /** Where the hand was, and how fast it's going, while it's carried. */
   private hand: Vector3 | null = null;
   private readonly swung = new Vector3();
@@ -441,9 +427,9 @@ export class Item implements Interactable {
     mesh.rotationQuaternion = this.turned;
     this.body = new Body(mesh.position, this.turned, mesh, this.kind);
     mesh.position.copyFrom(position).y += this.body.hangs() + 0.004;
-    // Let down onto whatever is really there.
-    for (let i = 0; i < 90 && !this.body.update(1 / 60, obstaclesNear(world, mesh.position, this.body.reach + 0.2, this)); i++);
     this.settled();
+    // Made in play: let down onto whatever is really there. Made with the house, it's let down with everything else.
+    if (isPhysicsRunning()) this.wake(false);
     this.home = mesh.position.clone();
     this.updateLighting();
   }
@@ -485,6 +471,7 @@ export class Item implements Interactable {
   pickUp() {
     this.wakeAbove();
     this.held = true;
+    this.body.hold(true);
     this.mesh.isPickable = false;
     this.hand = null;
     this.swung.setAll(0);
@@ -557,6 +544,8 @@ export class Item implements Interactable {
 
   launch(velocity: Vector3, byPlayer: boolean) {
     if (this.resting && !this.held) this.wakeAbove();
+    if (this.held || this.isShut) this.body.hold(false);
+    this.isShut = false;
     this.held = false;
     this.resting = false;
     this.mesh.isPickable = true;
@@ -575,13 +564,15 @@ export class Item implements Interactable {
     if (this.broken) return;
     if (this.held) return this.updateLighting();
     this.underfoot();
-    if (this.resting && this.isSwept(dt)) this.wake(false);
+    // Shoved by the drawer it's going along with, it stays as it lies in it.
+    if (this.resting && this.body.wasNudged) {
+      if (this.isCarried) this.body.rest();
+      else this.wake(this.isNearThrown);
+    }
     if (this.resting) return;
-    const { body, mesh } = this;
-    this.resting = body.update(dt, obstaclesNear(this.world, mesh.position, roams(this.world, body, dt), this));
+    this.resting = this.body.update(dt);
     if (this.resting) this.settled();
     this.updateLighting();
-    this.knockInto();
     this.sound(dt);
     if (this.isLost) this.putBack();
   }
@@ -605,19 +596,24 @@ export class Item implements Interactable {
     }
   }
 
-  /** A door is swinging into it. */
-  private isSwept(dt: number) {
+  /** Shut away in a drawer, or let out again as it opens (`openables.ts`). */
+  shutAway(isIn: boolean) {
+    if (isIn === this.isShut || this.held || this.broken) return;
+    this.isShut = isIn;
+    this.body.hold(isIn);
+    this.resting = true;
+    this.body.rest();
+  }
+
+  /** In a drawer that's moving: it goes along with it (`openables.ts`). */
+  private get isCarried() {
     const { position: p } = this.mesh;
-    // In a drawer that's moving, it goes along with it.
-    if (this.world.openables.some((o) => o.isMoving && o.carries(p))) return false;
-    const r = this.body.reach + 0.02;
-    // A sash coming down onto it.
-    const isShutOn = this.world.windows.some((w) => {
-      if (!w.isMoving) return false;
-      const { minimumWorld: min, maximumWorld: max } = w.obstacle;
-      return p.x > min.x - r && p.x < max.x + r && p.y > min.y - r - 0.05 && p.y < max.y + r && p.z > min.z - r && p.z < max.z + r;
-    });
-    return isShutOn || isSwept(this.world, p, r, dt);
+    return this.world.openables.some((o) => o.isMoving && o.carries(p));
+  }
+
+  /** Something the player threw is still going, near it. */
+  private get isNearThrown() {
+    return this.world.items.some((other) => other !== this && other.thrownByPlayer && !other.resting && Vector3.DistanceSquared(other.mesh.position, this.mesh.position) < KNOCKED_BY ** 2);
   }
 
   /** Walked into. */
@@ -638,27 +634,6 @@ export class Item implements Interactable {
     this.velocity.addInPlaceFromFloats((x / away) * push, 0.12 * push, (z / away) * push);
     this.body.spin.addInPlaceFromFloats((z / away) * push * 3, 0, (-x / away) * push * 3);
     this.knock(push * 0.8);
-  }
-
-  /** Into other loose things, which go flying too. */
-  private knockInto() {
-    for (const other of this.world.items) {
-      if (other === this || other.held || other.broken) continue;
-      const distance = Vector3.Distance(other.mesh.position, this.mesh.position);
-      if (distance > (this.body.reach + other.body.reach) * TOUCHING || distance < 0.001) continue;
-      const apart = other.mesh.position.subtract(this.mesh.position).scaleInPlace(1 / distance);
-      const closing = Vector3.Dot(this.velocity.subtract(other.velocity), apart);
-      if (closing < KNOCKS_FROM) continue;
-      const [mine, theirs] = [this.kind.mass, other.kind.mass];
-      const push = (1.3 * closing * mine * theirs) / (mine + theirs);
-      this.velocity.subtractInPlace(apart.scale(push / mine));
-      other.wake(this.thrownByPlayer);
-      other.velocity.addInPlace(apart.scale(push / theirs));
-      // Hit above its middle, it's tipped over.
-      other.body.spin.addInPlaceFromFloats(apart.z * closing * 2.5, 0, -apart.x * closing * 2.5);
-      this.knock(closing);
-      other.knock(closing);
-    }
   }
 
   private sound(dt: number) {
@@ -692,6 +667,7 @@ export class Item implements Interactable {
   private shatter(color: string) {
     const { world, mesh, velocity } = this;
     this.broken = true;
+    this.body.remove();
     mesh.setEnabled(false);
     mesh.isPickable = false;
     world.audio.shatter(mesh.position);
@@ -733,8 +709,7 @@ export class Item implements Interactable {
   private putBack() {
     this.mesh.position.copyFrom(this.home);
     this.turned.copyFromFloats(0, 0, 0, 1);
-    this.velocity.setAll(0);
-    this.body.spin.setAll(0);
+    this.body.rest();
     this.resting = true;
     this.settled();
     this.updateLighting();

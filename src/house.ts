@@ -1,4 +1,5 @@
 import { Color3, Effect, FresnelParameters, Mesh, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh } from "./babylon";
+import { MATT, sharpness } from "./surface";
 import { Flicker, type Clock } from "./clock";
 import { emboss, paintTexture } from "./drawn";
 import { buildExterior, buildFence } from "./exterior";
@@ -260,8 +261,10 @@ export class Room {
     // Frosted: it's brightest straight through.
     this.bulb.emissiveFresnelParameters = new FresnelParameters({ leftColor: new Color3(0.62, 0.5, 0.36), rightColor: Color3.White(), power: 1.4, bias: 0.05 });
     this.brass = new StandardMaterial("lamp-rod", scene);
-    this.brass.diffuseColor = Color3.FromHexString("#57492e");
-    this.brass.specularColor = new Color3(0.2, 0.17, 0.1);
+    // A metal: its colour is in what it sends back, and little comes off it any other way.
+    this.brass.diffuseColor = Color3.FromHexString("#2b2416");
+    this.brass.specularColor = new Color3(0.42, 0.34, 0.19);
+    this.brass.specularPower = sharpness(0.55);
     this.hook = new TransformNode("lamp-hook", scene);
     this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
     const { glass, metal } = lampParts(scene, LAMPS[name] ?? "globe");
@@ -481,20 +484,20 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     m.specularColor = Color3.Black();
     return m;
   };
-  const textured = (name: string, recipe: Recipe, relief: number, shine = 0) => {
+  const textured = (name: string, recipe: Recipe, relief: number, shine = 0, rough = MATT) => {
     const m = material(name, "#ffffff");
     m.diffuseTexture = paintTexture(scene, name, 1024, 1024, recipe);
     emboss(m, relief);
     m.specularColor = new Color3(shine, shine, shine);
-    m.specularPower = 40;
+    m.specularPower = sharpness(rough);
     return m;
   };
   const floors: Record<FloorStyle, StandardMaterial> = {
-    // Less shine than they had (0.07, 0.09, 0.13, 0.16): the flashlight is where the eye is, so it showed in every board.
-    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.035),
-    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.045),
-    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.07),
-    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.08),
+    // Worn: the flashlight is where the eye is, so a sharper shine showed in every board. A lamp beyond them still shows along them.
+    planks: textured("planks", ["planks", "#6b543c"], 2.2, 0.035, 0.6),
+    "dark planks": textured("dark-planks", ["planks", "#533d2b"], 2.2, 0.04, 0.6),
+    lino: textured("lino", ["tiles", 6, "#8a8066", "#4b3a31"], 0.7, 0.04, 0.5),
+    tiles: textured("tiles", ["tiles", 14, "#7f8580", "#767c77"], 1.6, 0.05, 0.4),
     concrete: textured("concrete", ["concrete", "#5f5c56"], 1.6),
   };
   const ceilingMat = textured("ceiling", ["ceiling", "#8b877b"], 1.2);
