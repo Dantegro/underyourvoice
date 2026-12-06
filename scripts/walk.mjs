@@ -16,7 +16,11 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const game = await open({ port: Number(arg("port", 5173)), caseNumber: Number(arg("case", 12345)), query: arg("query", "rooms=12&weather=clear"), gpu: args.includes("--igpu") ? "low" : "high" });
 // The ghost gone, since what's checked is light changing as they walk: a lamp it dipped (or a silence's lamps sinking) read
 // as a jump in the full check of 2026-12-05.
-await game.run(() => window.ghost.rest());
+// And the house still: a lamp that stuttered by itself (settling.ts) or a door in a draught read as one in that of 2026-12-06.
+await game.run(() => {
+  window.ghost.rest();
+  window.creaks.isStill = true;
+});
 const torch = args.includes("--torch");
 const shots = arg("shots", null);
 

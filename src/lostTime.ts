@@ -39,6 +39,8 @@ export class LostTime {
   private minutes = 0;
   private height = 0;
   private hasSpoken = false;
+  /** Coming round is their coming back to a visit they left (`comeBack`), not its having had them: with their flashlight as it was. */
+  private back: { lightOn: boolean } | null = null;
   /** Times it has found them. Each is worse. */
   private times = 0;
   /** In the host's game while the ghost is after a guest: they go under in theirs (`pursuit.ts`). */
@@ -66,6 +68,31 @@ export class LostTime {
     if (this.state) return;
     this.state = "going";
     this.at = this.world.clock.time + GOES;
+  }
+
+  /** For a visit left in the middle (`kept.ts`): how many times it has found them. */
+  get found() {
+    return this.times;
+  }
+
+  /**
+   * Back in a visit that was left in the middle. They come round on the floor where they were, as they do when it has had
+   * them, with nothing gone but how they got there: no call in their name, no minutes missing, nothing said about it.
+   */
+  comeBack(at: Vector3, yaw: number, times: number, lightOn: boolean) {
+    const { clock, player } = this.world;
+    const { camera } = player;
+    this.times = times;
+    this.height = camera.position.y;
+    player.goUnder();
+    camera.checkCollisions = camera.applyGravity = false;
+    camera.position.set(at.x, ON_FLOOR, at.z);
+    camera.cameraDirection.setAll(0);
+    camera.rotation.set(LOOKING_UP, yaw, 0);
+    this.element.style.opacity = "1";
+    this.state = "waking";
+    this.back = { lightOn };
+    this.at = clock.time;
   }
 
   /** The visit is over. */
@@ -106,9 +133,10 @@ export class LostTime {
       camera.rotation.x = LOOKING_UP * (1 - smooth(Math.max(0, (t - 0.3) / 0.7)));
       this.element.style.opacity = String(1 - smooth(Math.min(1, t * 1.6)));
       if (t < 1) return;
-      this.standUp();
+      this.standUp(this.back?.lightOn);
       this.state = null;
-      this.remark();
+      if (this.back) this.back = null;
+      else this.remark();
     }
   }
 
@@ -190,14 +218,14 @@ export class LostTime {
     clock.after(WAKES * 0.6 + 1.5, () => this.sound("breath", [at, false]));
   }
 
-  private standUp() {
+  private standUp(lightOn = false) {
     const { player, heart } = this.world;
     const { camera } = player;
     camera.position.y = this.height;
     camera.rotation.x = 0;
     camera.checkCollisions = camera.applyGravity = true;
     heart.hushed = false;
-    player.comeAround();
+    player.comeAround(lightOn);
   }
 
   private remark() {

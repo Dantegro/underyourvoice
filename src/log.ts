@@ -72,6 +72,24 @@ export class Log {
     this.lines.sort((a, b) => a.time - b.time);
   }
 
+  /** For a visit left in the middle (`kept.ts`): what's become of each line, in the order they're on it. */
+  keep() {
+    this.sync();
+    // The heart it was played with by name: it's made of functions, which don't keep.
+    const lines = this.lines.map(({ struck, passed, heard, imitated, slips }) => ({ struck, passed, heard, imitated: imitated?.name ?? null, slips }));
+    return { lines, mistakes: this.mistakes, learned: this.learned, witnessed: [...this.witnessed], verdict: this.verdict };
+  }
+
+  /** After the notes and calls it's made of are back. `imitation`: the heart of that name (`tape.ts`). */
+  restore(kept: ReturnType<Log["keep"]>, imitation: (name: string) => Imitation | null) {
+    this.sync();
+    if (kept.lines.length === this.lines.length) this.lines.forEach((line, i) => Object.assign(line, { ...kept.lines[i], imitated: kept.lines[i].imitated === null ? null : imitation(kept.lines[i].imitated) }));
+    this.mistakes = kept.mistakes;
+    this.learned = kept.learned;
+    for (const piece of kept.witnessed) this.witnessed.add(piece);
+    this.verdict = kept.verdict;
+  }
+
   lineFor(call: Call) {
     this.sync();
     return this.filed.get(call)!;

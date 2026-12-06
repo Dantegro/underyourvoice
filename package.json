@@ -13,6 +13,7 @@
     "perf": "node scripts/perf.mjs",
     "smoke": "node scripts/smoke.mjs",
     "walk": "node scripts/walk.mjs",
+    "resume": "node scripts/resume.mjs",
     "rounds": "node scripts/rounds.mjs",
     "endings": "node scripts/endings.mjs",
     "sightings": "node scripts/sightings.mjs",

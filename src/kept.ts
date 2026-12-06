@@ -1,0 +1,176 @@
+import { Vector3 } from "./babylon";
+import { asked, caseNumber, KEPT_VERSION as VERSION, keptCase } from "./caseNumber";
+import { MINUTE } from "./clock";
+import type { Ghost } from "./ghost";
+import { Hiding } from "./hide";
+import type { RoomName } from "./house";
+import type { Entry } from "./notebook";
+import { forget, recall, remember } from "./storage";
+import { imitationNamed } from "./tape";
+import { together } from "./together";
+import type { World } from "./world";
+
+const STORED = "visit";
+/** Seconds of play between one keeping and the next. */
+const EVERY = 5;
+/** Seconds after they come round that it's looking for them again, if it was when they left. */
+const STILL_LOOKING = [14, 22];
+
+/**
+ * A visit left in the middle: the window shut, the game quit, the machine gone off. What had been established is kept, and
+ * going back in takes it up from there: the night's clock, where they were, how far the house has hold of them and what it
+ * has taken, everything on their log and what's become of each line, which lamps were on and which doors open, what they'd
+ * read and found. What was only going on at that moment isn't: where the ghost was and what it was in the middle of, what
+ * lay about loose, what dispatch was saying. They come round on the floor where they were (`LostTime.comeBack`), which the
+ * house already does to them, so nothing has to be explained. Leaving while it was looking for them is no way out: it's
+ * looking again within seconds of their coming round.
+ *
+ * Not kept once the visit's end has begun (the reading, somebody alive brought out, it leaving as them): quitting then files
+ * nothing, as quitting always did. Not playing together: the house is the host's and goes on without whoever left.
+ */
+export interface KeptVisit {
+  version: number;
+  case: number;
+  /** What the address asked for besides the case (the weather, how many rooms), which makes another house. */
+  asked: string;
+  clock: ReturnType<World["clock"]["keep"]>;
+  enteredAt: number;
+  at: [number, number, number];
+  yaw: number;
+  room: RoomName;
+  flashlightOn: boolean;
+  radioOff: boolean;
+  wasLooking: boolean;
+  hold: ReturnType<World["hold"]["keep"]>;
+  taken: ReturnType<World["taken"]["keep"]>;
+  testimony: ReturnType<World["testimony"]["keep"]>;
+  log: ReturnType<World["log"]["keep"]>;
+  claim: ReturnType<World["claim"]["keep"]>;
+  notes: Entry[];
+  found: number;
+  agitation: number;
+  longing: number;
+  /** A lamp it had killed isn't kept dead: what brings it back (`revive` in `ghostActions.ts`) goes with the visit. */
+  rooms: Partial<Record<RoomName, { lit: boolean }>>;
+  doors: boolean[];
+  finds: number[];
+  keepsakes: boolean[];
+}
+
+/** The visit they left, if it was in this house and this game can take it up. */
+export function keptVisit(): KeptVisit | null {
+  const kept = recall<Partial<KeptVisit>>(STORED, {});
+  return keptCase() === caseNumber && together.role === "solo" ? (kept as KeptVisit) : null;
+}
+
+export const forgetVisit = () => forget(STORED);
+
+/** For the title: that they're still on a call, and when and where they left it. */
+export function leftAs({ clock, room }: KeptVisit) {
+  const minutes = Math.floor(clock.began + clock.time / MINUTE) + clock.skips.reduce((sum, s) => sum + s.minutes, 0);
+  return ["Unit 12. Still on a call.", `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}. You were in the ${room}.`];
+}
+
+export class Keeping {
+  private next = EVERY;
+  /** Nothing more is kept: the visit is over, or its end has begun. */
+  private isOver = false;
+  /** What's kept is this visit's: it was taken up, or kept from it. Another visit's (a guest's own, left alone) isn't let go. */
+  private owns = false;
+
+  constructor(
+    private world: World,
+    private ghost: Ghost,
+  ) {}
+
+  update(dt: number) {
+    this.next -= dt;
+    if (this.next > 0) return;
+    this.next = EVERY;
+    this.keep();
+  }
+
+  /** The visit is over, or they've walked away from it. */
+  end() {
+    this.isOver = true;
+    if (this.owns) forgetVisit();
+  }
+
+  keep() {
+    const { world, ghost } = this;
+    const { claim, clock, child, leading, lost, player, reading, walkie } = world;
+    if (this.isOver || together.isTogether || player.enteredAt === null) return;
+    // Its end has begun, and that's not taken up again halfway.
+    if (reading.isOn || reading.isDone || child?.isOut || leading.isLeading || leading.hasFollowed || claim.state === "taken" || walkie.isSignedOff) return this.end();
+    // Gone under, they're wherever it put them, which isn't yet where they'll come round.
+    if (lost.isOn) return;
+    // Hidden, they're where they got in from: the hiding place is inside what's in the way.
+    const hiding = player.hiding instanceof Hiding ? player.hiding : null;
+    const { x, y, z } = hiding?.from ?? player.position;
+    const kept: KeptVisit = {
+      version: VERSION,
+      case: caseNumber,
+      asked: asked(),
+      clock: clock.keep(),
+      enteredAt: player.enteredAt,
+      at: [x, y, z],
+      yaw: hiding?.fromYaw ?? player.camera.rotation.y,
+      room: player.room.name,
+      flashlightOn: player.flashlightOn,
+      radioOff: walkie.isOff,
+      wasLooking: ghost.search !== null || ghost.rhythm.isHushed || claim.isOpen,
+      hold: world.hold.keep(),
+      taken: world.taken.keep(),
+      testimony: world.testimony.keep(),
+      log: world.log.keep(),
+      claim: claim.keep(),
+      notes: world.notebook.entries,
+      found: lost.found,
+      agitation: ghost.agitation,
+      longing: ghost.longing,
+      rooms: Object.fromEntries(world.rooms.map((r) => [r.name, { lit: r.lit }])),
+      doors: world.doors.map((d) => d.isOpen),
+      finds: world.finds.found.map((f) => world.finds.all.indexOf(f)),
+      keepsakes: world.keepsakes.all.map((k) => k.isFound),
+    };
+    remember(STORED, kept);
+    this.owns = true;
+  }
+
+  /** Takes the visit up where it was left, as they go in. */
+  restore(kept: KeptVisit) {
+    const { world, ghost } = this;
+    this.owns = true;
+    const { clock, player, walkie } = world;
+    // That visit's times, on this one's clock: all of it was before this began.
+    const earlier = kept.clock.time;
+    clock.resume(kept.clock);
+    walkie.skipIntro();
+    world.hold.restore(kept.hold);
+    world.taken.restore(kept.taken);
+    // A weight that's never skipped is no number once written down.
+    for (const note of kept.notes) world.notebook.entries.push({ ...note, time: note.time - earlier, weight: note.weight ?? Infinity });
+    world.testimony.restore(kept.testimony, earlier);
+    world.log.restore(kept.log, imitationNamed);
+    world.claim.restore(kept.claim);
+    ghost.agitation = kept.agitation;
+    ghost.longing = kept.longing;
+    for (const room of world.rooms) {
+      const was = kept.rooms[room.name];
+      if (!was) continue;
+      if (room.lit !== was.lit) room.setLit(was.lit);
+    }
+    world.doors.forEach((door, i) => kept.doors[i] !== undefined && door.standAs(kept.doors[i]));
+    for (const i of kept.finds) if (world.finds.all[i] && !world.finds.found.includes(world.finds.all[i])) world.finds.found.push(world.finds.all[i]);
+    world.keepsakes.all.forEach((k, i) => (k.isFound ||= kept.keepsakes[i] ?? false));
+    player.flashlightOn = kept.flashlightOn;
+    player.enteredAt = kept.enteredAt - earlier;
+    if (kept.radioOff) walkie.beOff();
+    const at = new Vector3(...kept.at);
+    // Left on the doorstep or in the yard, they're at the door again, with nothing to come round from.
+    if (!world.isIndoors(at)) return;
+    world.lost.comeBack(at, kept.yaw, kept.found, kept.flashlightOn);
+    ghost.goElsewhere(world.house.rooms[kept.room] ?? player.room);
+    if (kept.wasLooking) ghost.rhythm.stillLooking(STILL_LOOKING[0] + Math.random() * (STILL_LOOKING[1] - STILL_LOOKING[0]));
+  }
+}

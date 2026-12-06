@@ -22,6 +22,12 @@ export const TARGETS = [
   { name: "directed threads 30%+ of what builds, once it has noticed them", check: (r) => r.directed == null || r.stages[1] === undefined || r.length - r.stages[1] < 120 || r.directed >= 0.3, show: (r) => (r.directed == null ? "-" : `${Math.round(r.directed * 100)}%`) },
   // The first thing of its undone is done again (`Answers`, 2026-12-05): one sure cause and effect a visit.
   { name: "the first thing undone answered within 90 s", check: (r) => r.firstUndone == null || (r.firstUndoAnswer !== null && r.firstUndoAnswer - r.firstUndone <= 90) || r.length - r.firstUndone < 90, show: (r) => (r.firstUndone == null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s`) },
+  // Leaving as them (`claim.ts`), which only a visit after the first can come to (`pacing --visit 2`): the end of a visit, never
+  // its middle, and never the end for somebody who reads their log back and takes its calls off. Measured 2026-12-06: it signs
+  // off in 11 of 32 fifteen-minute second visits (the rusher's 5 of 8, the investigator's 3), at 10 to 14 min, is beaten in 10
+  // of 14 tries (the first heart mostly too fast, the second in time), and gets out in 3 of the 32.
+  { name: "it doesn't sign off as them before 7 min", check: (r) => !r.claim?.began.length || r.claim.began[0].t >= 420, show: (r) => `${(r.claim.began[0].t / 60).toFixed(1)} min` },
+  { name: "investigator: it doesn't get out as them", who: (b) => b === "investigator", check: (r) => (r.claim?.taken ?? null) === null, show: (r) => `${(r.claim.taken / 60).toFixed(1)} min` },
   { name: "cautious: found at most twice", who: (b) => b === "cautious", check: (r) => r.found <= 2, show: (r) => `${r.found}` },
 ];
 export const stageAt = (r, n) => (r.stages[n] === undefined ? "never" : `${(r.stages[n] / 60).toFixed(1)} min`);

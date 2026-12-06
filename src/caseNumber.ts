@@ -1,15 +1,40 @@
 import { hasChildOf, isDue } from "./occupants";
+import { forget, recall } from "./storage";
 
 const real = Math.random;
 const LOWEST = 10000;
 const HIGHEST = 99999;
 /** The part of it that says whether there's a child. */
 const OCCUPANTS = 8;
+/**
+ * For a visit left in the middle (`kept.ts`, here so that the case can be had before the rest loads): raised when what's kept,
+ * or the house a case number makes, changes. A visit kept by an older game is let go.
+ */
+export const KEPT_VERSION = 1;
+
+/** What the address asks for besides the case, which makes another house. */
+export const asked = () => {
+  const params = new URLSearchParams(location.search);
+  return ["weather", "rooms", "haunting"].map((name) => `${name}=${params.get(name) ?? ""}`).join("&");
+};
+
+/** The case of the visit left in the middle, if this game can take it up. */
+export function keptCase(): number | null {
+  const kept = recall<{ version?: number; case?: number; asked?: string }>("visit", {});
+  // Kept by an older game: the house may not be the same one any more.
+  if (kept.version !== undefined && kept.version !== KEPT_VERSION) forget("visit");
+  const { case: left } = kept;
+  const isCase = left !== undefined && Number.isInteger(left) && left >= LOWEST && left <= HIGHEST;
+  return kept.version === KEPT_VERSION && kept.asked === asked() && isCase ? left : null;
+}
 
 /** The number this visit's house, ghost and past are made up from: the same number makes the same ones. `?case=` asks for one. */
 export const caseNumber = (() => {
   const asked = Number(new URLSearchParams(location.search).get("case"));
   if (Number.isInteger(asked) && asked >= LOWEST && asked <= HIGHEST) return asked;
+  // A visit left in the middle (`kept.ts`) is taken up in its own house.
+  const left = keptCase();
+  if (left !== null) return left;
   const any = () => LOWEST + Math.floor(real() * (HIGHEST - LOWEST + 1));
   let number = any();
   while (!isDue(childIn(number))) number = any();

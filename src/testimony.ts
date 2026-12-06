@@ -136,6 +136,26 @@ export class Testimony {
     else this.stays.push({ room: player.room, from: clock.time, until: clock.time });
   }
 
+  /** For a visit left in the middle (`kept.ts`): rooms by name. */
+  keep() {
+    const calls = this.calls.map((c) => ({ ...c, room: c.room.name, forged: c.forged && { ...c.forged, room: c.forged.room.name } }));
+    return { calls, left: [...this.left], heartKnown: this.heartKnown, interrupted: this.interrupted, carried: [...this.carried] };
+  }
+
+  /** `earlier`: seconds to take off that visit's times to have them on this one's clock. */
+  restore(kept: ReturnType<Testimony["keep"]>, earlier: number) {
+    const { rooms } = this.world.house;
+    for (const c of kept.calls) {
+      const room = rooms[c.room];
+      const forgedIn = c.forged && rooms[c.forged.room];
+      if (room && (!c.forged || forgedIn)) this.calls.push({ ...c, time: c.time - earlier, room, forged: c.forged && { ...c.forged, room: forgedIn! } });
+    }
+    this.left = kept.left;
+    this.heartKnown = kept.heartKnown;
+    this.interrupted = kept.interrupted;
+    this.carried = kept.carried;
+  }
+
   /** None of them has been made yet, and it's how the player finds out that they are. */
   get isFirst() {
     return this.calls.length === 0 && this.world.lesson.isNeeded;

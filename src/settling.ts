@@ -40,6 +40,8 @@ export class Settling {
   private next = between(GAP);
   private nextLamp = between(LAMP_GAP);
   private nextDraught = between(DRAUGHT_GAP);
+  /** For a check that measures light (`scripts/walk.mjs`): a lamp stuttering by itself read as a jump there, 2026-12-06. */
+  isStill = false;
 
   constructor(
     private world: World,
@@ -48,7 +50,7 @@ export class Settling {
 
   update(dt: number) {
     const { player, reading } = this.world;
-    if (player.enteredAt === null || this.ghost.rhythm.isHushed || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
+    if (this.isStill || player.enteredAt === null || this.ghost.rhythm.isHushed || player.isOut || reading.isOn || !this.world.isIndoors(player.position)) return;
     // These pass for the ghost's own doing, so they stop once it's let go.
     if (reading.isDone) return this.settleOnly(dt);
     this.nextLamp -= dt;

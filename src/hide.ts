@@ -159,9 +159,10 @@ export class Hiding implements Hidden {
   breathedIn = false;
   private inward = true;
   private leavingFor: number | null = null;
-  private readonly from: Vector3;
+  /** Where they stood, and which way, before they got in: where they are for a visit left in the middle (`kept.ts`). */
+  readonly from: Vector3;
   private hasGotIn = false;
-  private readonly fromYaw: number;
+  readonly fromYaw: number;
   private readonly fromPitch: number;
   private readonly element = document.getElementById("hide")!;
   /** What was last written to its style, so it isn't written again every frame. */

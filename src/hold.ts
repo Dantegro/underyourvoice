@@ -120,6 +120,20 @@ export class Hold {
     this.isComplete = true;
   }
 
+  /** For a visit left in the middle (`kept.ts`). */
+  keep() {
+    return { level: this.level, stage: this.stage, isComplete: this.isComplete };
+  }
+
+  /** It has them as far as it had. The last stage takes hold again at its next chance, as it did the first time. */
+  restore(kept: ReturnType<Hold["keep"]>) {
+    this.level = kept.level;
+    this.stage = Math.min(2, kept.stage) as Stage;
+    this.isComplete = kept.isComplete;
+    // Had it taken hold, the lulls it waits for were waited for then.
+    this.lullsAtStage = this.ghost.rhythm.lullsEnded - (kept.stage === 3 ? LULLS_BEFORE[3] : 0);
+  }
+
   /** For testing: goes to a stage and stays there, as if just reached. From null it goes on from where it is. */
   keepAt(stage: Stage | null) {
     if (this.isReleased) return;

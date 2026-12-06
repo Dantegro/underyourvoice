@@ -54,7 +54,7 @@ function open() {
   // During a visit the page holds on to being closed, which Electron takes as no without asking. Closed some other way than
   // the game's Quit (Alt and F4), it's asked here, as the game's Quit would.
   window.webContents.on("will-prevent-unload", (event) => {
-    const options = { type: "question", buttons: ["Quit", "Stay"], defaultId: 1, cancelId: 1, title: "Under Your Voice", message: "Quit?", detail: "This visit ends here, and nothing from it is filed." };
+    const options = { type: "question", buttons: ["Quit", "Stay"], defaultId: 1, cancelId: 1, title: "Under Your Voice", message: "Quit?", detail: "The house keeps your place. You'll come round where you were." };
     if (isQuitting || dialog.showMessageBoxSync(window, options) === 0) event.preventDefault();
     isQuitting = false;
   });

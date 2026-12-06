@@ -1,10 +1,10 @@
 // Every check there is, at three depths, one after the other, with a summary at the end. Needs the dev server for all but tsc.
 //
 //   npm run check                quick, after any change: types, smoke (four visits at once), walking by real keys, the ten
-//                                endings, pacing --quick (each about two minutes)
+//                                endings, a visit left and taken up, pacing --quick (each about two minutes)
 //   npm run check -- full        before a commit: quick, plus playing together, the doorway walk, and every playstyle once
 //                                instead of pacing --quick
-//   npm run check -- release     before a release (~45 min, leave it running): full, plus the whole pacing matrix, the desktop app,
+//   npm run check -- release     before a release (~45 min, leave it running): full, plus the whole pacing matrix, second visits, the desktop app,
 //                                pacing for two officers, speed on both graphics cards, the walk on the integrated one, and the packaged app if it's built
 //
 //   --changed                    only the steps whose files changed since each last passed here (out/check/passed.json),
@@ -35,6 +35,7 @@ const LOOKS = ["lens", "shadows", "spill", "lampBounce", "lightFields", "bounce"
 const TOGETHER = ["together", "mirror", "pursuit", "channel", "guestRadio", "made", "officer", "uniform", "main", "world", "ghost", "ghostActions", "figure", "door", "walkie", "dispatch", "search", "hide", "player", "audio", "clock", "lostTime", "hold", "notebook", "server/relay.mjs"];
 const MOVING = ["player", "controls", "bumps", "door", "openables", "props", "hide", "house", "furnish", "furniture", "kit", "aims", "main", "world", "fittings", "attic", "window"];
 const ENDING = ["endings", "claim", "ghost", "ghostActions", "door", "hold", "readback", "reading", "log", "child", "leading", "taken", "walkie", "dispatch", "statement", "testimony", "caseFile", "lostTime", "main", "world", "menu", "storage", "score"];
+const KEPT = ["kept", "clock", "hold", "taken", "testimony", "log", "claim", "door", "lostTime", "rhythm", "caseNumber", "menu", "main", "notebook", "storage", "house", "finds", "keepsakes", "walkie", "player"];
 const src = (names) => (f) => names.some((n) => f === `src/${n}.ts` || f === n);
 const anySrc = (f) => f.startsWith("src/") || f.startsWith("server/");
 const play = (f) => f.startsWith("src/") && !NOT_PLAY.some((n) => f === `src/${n}.ts`);
@@ -45,11 +46,13 @@ const steps = [
   ["smoke", "node", ["scripts/smoke.mjs"], [anySrc, scripts("smoke.mjs")]],
   ["walking by real keys", "node", ["scripts/rounds.mjs"], [src(MOVING), scripts("rounds.mjs")]],
   ["endings", "node", ["scripts/endings.mjs"], [src(ENDING), scripts("endings.mjs")]],
+  ["a visit left and taken up", "node", ["scripts/resume.mjs"], [src(KEPT), scripts("resume.mjs")]],
   deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 1 && ["together", "node", ["scripts/together.mjs"], [src(TOGETHER), scripts("together.mjs")]],
   deep >= 1 && ["doorway walk", "node", ["scripts/walk.mjs"], [src(LOOKS), scripts("walk.mjs")]],
   deep === 1 && ["pacing (every playstyle once)", "node", ["scripts/pacing.mjs", "--matrix", "--seeds", "1"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 2 && ["pacing (matrix)", "node", ["scripts/pacing.mjs", "--matrix"], [play, scripts("pacing.mjs", "targets.mjs")]],
+  deep >= 2 && ["pacing (somebody who's been before)", "node", ["scripts/pacing.mjs", "--matrix", "--visit", "2", "--seeds", "2"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 2 && ["pacing together (real time)", "node", ["scripts/pacing-together.mjs"], [src(TOGETHER), play, scripts("pacing-together.mjs")]],
   deep >= 2 && ["smoke in the desktop app", "node", ["scripts/smoke.mjs", "--desktop", "--jobs", "1"], [anySrc, (f) => f.startsWith("desktop/"), scripts("smoke.mjs")]],
   deep >= 2 && ["speed", "node", ["scripts/perf.mjs"], [src(LOOKS), anySrc, scripts("perf.mjs")]],

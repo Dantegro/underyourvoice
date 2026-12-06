@@ -281,6 +281,12 @@ export class Door implements Interactable {
     }
   }
 
+  /** As a visit left in the middle had it (`kept.ts`), with nothing to hear: nobody's there yet. */
+  standAs(open: boolean) {
+    if (open !== this.isOpen) this.swing(open ? this.spec.shutAngle + OPEN_ANGLE * this.spec.turn : this.spec.shutAngle, SWING_SPEED);
+    this.isSilent = true;
+  }
+
   open() {
     this.swing(this.spec.shutAngle + OPEN_ANGLE * this.spec.turn, SWING_SPEED);
     this.world.audio.doorOpen(this.center);

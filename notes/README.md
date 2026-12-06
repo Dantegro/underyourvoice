@@ -41,9 +41,8 @@ It still has to be a game: something happens often enough, the player has things
 ## Bigger goals
 
 - Voices for dispatch and the officer
-- Danger: the hold, lost time and the ghost leaving as the player. How often they come off needs tuning by playing
-- Saving in the middle of a visit
-- A holster on the uniform and dispatch calling it a welfare check, in place of a gun (play.md, "No gun")
+- Danger: the hold, lost time and the ghost leaving as the player. Measured for a first visit 2026-12-05 and for somebody who's been before 2026-12-06 (escalation.md, log.md "Leaving as them"); the numbers are held by `scripts/targets.mjs`
+- Saving in the middle of a visit: done 2026-12-06 (play.md, "A visit left in the middle"). Not kept yet: what lay about loose, what the player was carrying, what dispatch had told of the 12 before
 
 ## Realism (agreed 2026-12-04)
 

@@ -385,6 +385,11 @@ export class Rhythm {
     return this.hush !== null;
   }
 
+  /** Back in a visit they left while it was looking for them (`kept.ts`): it still is, `after` seconds from now at the latest. */
+  stillLooking(after: number) {
+    this.searchAt = Math.min(this.searchAt, this.world.clock.time + after);
+  }
+
   /** They've slipped it: gone dark, hidden, shut a door on it. A search due soon comes of it now. */
   lostThem() {
     const now = this.world.clock.time;

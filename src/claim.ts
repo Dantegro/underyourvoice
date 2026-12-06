@@ -64,6 +64,15 @@ export class Claim {
     private ghost: Ghost,
   ) {}
 
+  /** For a visit left in the middle (`kept.ts`). */
+  keep() {
+    return { answered: this.answered, silent: this.silent, trust: this.trust };
+  }
+
+  restore(kept: ReturnType<Claim["keep"]>) {
+    Object.assign(this, kept);
+  }
+
   get standing() {
     return this.world.testimony.calls.length - this.world.log.caught.length;
   }

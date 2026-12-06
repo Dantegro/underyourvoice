@@ -62,6 +62,17 @@ export class Taken {
     private ghost: Ghost,
   ) {}
 
+  /** For a visit left in the middle (`kept.ts`). */
+  keep() {
+    return { amount: { ...this.amount }, order: [...this.order], found: this.found };
+  }
+
+  restore(kept: ReturnType<Taken["keep"]>) {
+    Object.assign(this.amount, kept.amount);
+    this.order.push(...kept.order);
+    this.found = kept.found;
+  }
+
   /** It can use it: it got it, or it has them altogether. */
   has(what: Taking) {
     return this.amount[what] >= 1 || this.world.hold.stage === 3;

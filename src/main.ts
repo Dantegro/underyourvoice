@@ -34,6 +34,7 @@ import { Hold, type Stage } from "./hold";
 import { Taken } from "./taken";
 import { buildAdditions, buildHouse, lampReaching } from "./house";
 import { Keepsakes } from "./keepsakes";
+import { forgetVisit, Keeping, keptVisit, leftAs } from "./kept";
 import { castBeamShadows, castLampShadows, castMoonShadows } from "./shadows";
 import { allowEveryLight, buildSpills } from "./spill";
 import { Leading } from "./leading";
@@ -180,6 +181,9 @@ const debug = isDev ? new DebugOverlay(world, ghost, document.getElementById("de
 // Only ever on the dev server: a build leaves all of it out.
 const devTools = import.meta.env.DEV ? new DevTools(world, ghost, figure) : null;
 const hints = new Hints(world, document.getElementById("hint")!);
+// A visit left in the middle, in this house, to be taken up again as they go in.
+const leftVisit = keptVisit();
+const keeping = new Keeping(world, ghost);
 const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
 rollFromCase(7);
 world.keepsakes = new Keepsakes(world);
@@ -536,6 +540,7 @@ function simulate(dt: number) {
   roomNames.update();
   mirror.update(dt);
   debug?.update();
+  if (readback === null) keeping.update(dt);
 }
 
 // The game runs only while it has the mouse: Escape or switching windows pauses everything, sound included.
@@ -567,8 +572,11 @@ const menu = new Menu({
   pulse: () => world.heart.pulse,
   timeOfNight: () => clock.timeOfNight(),
   onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
+  left: () => (leftVisit && !together.isTogether ? leftAs(leftVisit) : null),
   play: () => (noLock ? setPlaying(true) : void resume()),
   leave: () => {
+    // Walked away from, it isn't waiting for them.
+    keeping.end();
     if (together.isTogether) {
       together.leave();
       if (isGuest) return location.replace(location.pathname);
@@ -619,6 +627,8 @@ function goIn() {
   leftInside?.end();
   player.flashlightOn = true;
   player.flicker.start(0.3);
+  // Not playing together: the house is the host's, and a visit of their own waits for them alone.
+  if (leftVisit && !together.isTogether) keeping.restore(leftVisit);
   audio.button();
   document.getElementById("veil")!.classList.add("lift");
 }
@@ -675,6 +685,7 @@ world.frontDoor.onUse = () => {
 };
 /** They're out, or something is out in their place. */
 function closeVisit(taken: boolean) {
+  keeping.end();
   player.hiding?.stop();
   player.hiding = null;
   world.lost.stop();
@@ -786,7 +797,12 @@ function partnerGone(text: string) {
     hostButton.disabled = joinButton.disabled = true;
     say("Opening the visit...");
     together.host().then(
-      (got) => say(`Give them this code: ${got}. When they've joined, go in together.`),
+      (got) => {
+        say(`Give them this code: ${got}. When they've joined, go in together.`);
+        // A visit of their own left in the middle isn't this one, and stays kept (`kept.ts`).
+        document.getElementById("another")!.hidden = true;
+        go.textContent = "Go in";
+      },
       () => {
         hostButton.disabled = joinButton.disabled = false;
         say("The relay won't open a visit just now. Try again in a moment.");
@@ -873,6 +889,18 @@ window.addEventListener("keydown", (e) => {
   if (document.pointerLockElement) document.exitPointerLock();
   else setPlaying(false);
 });
+// Shut in the middle of a visit, it's kept as it stands (`kept.ts`).
+window.addEventListener("pagehide", () => hasGoneIn && !ended && !isGoing && keeping.keep());
+// With a visit left in the middle, the title offers another call in its place: that one is let go.
+{
+  const another = document.getElementById("another") as HTMLButtonElement;
+  another.hidden = leftVisit === null;
+  another.addEventListener("click", () => {
+    forgetVisit();
+    isGoing = true;
+    location.replace(location.pathname);
+  });
+}
 // Ctrl and W close the page, and one of them is how to walk.
 window.addEventListener("beforeunload", (e) => {
   if (!import.meta.env.DEV && !menu.isTitle && !ended && !isGoing) e.preventDefault();
@@ -1259,4 +1287,4 @@ const perf = import.meta.env.DEV
   : null;
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio });
+if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio, creaks, keeping });

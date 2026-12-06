@@ -628,9 +628,13 @@ export class Player {
     this.applyFlashlight();
   }
 
-  comeAround() {
+  /** `lightOn`: as their flashlight was, for a visit left in the middle (`kept.ts`); otherwise it stays off. */
+  comeAround(lightOn = false) {
     this.isOut = false;
     this.sprinting = controls.isHeld("run");
+    if (!lightOn) return;
+    this.flashlightOn = true;
+    this.applyFlashlight();
   }
 
   hide(spot: HideSpot) {

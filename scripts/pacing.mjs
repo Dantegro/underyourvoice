@@ -11,6 +11,8 @@
 //   npm run pacing -- --minutes 8 --haunting spiteful --case 777 --quiet
 //   npm run pacing -- --before                       with the pacing, threads and answers of 2026-11-29 switched off at runtime
 //   npm run pacing -- --quick --baseline             keep this run as what later runs of the same kind are held to
+//   npm run pacing -- --matrix --visit 2             as somebody who has been before (one visit on record, a call left standing):
+//                                                    only then can it call as dispatch, or sign off as them and leave
 //   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
 //
 // Play is seeded and nothing is drawn, so the same command gives the same runs until the game changes. Each kind of run (its
@@ -37,6 +39,10 @@ const before = args.includes("--before");
 const quiet = args.includes("--quiet") || matrix;
 const minutes = Number(arg("minutes", quick ? 8 : matrix ? 15 : 12));
 const firstCase = Number(arg("case", 12345));
+// Which visit of theirs it is. The first is a game of its own (`isFirstVisit`): nobody alive in the house, no calls as dispatch,
+// and it can't leave as them. From the second, what they kept is one visit that ended with a call left standing.
+const visitNumber = Number(arg("visit", 1));
+const keptBefore = visitNumber > 1 ? { cases: Array.from({ length: visitNumber - 1 }, (_, i) => ({ number: 12000 + i, ending: "signed", minutes: 12, calls: 3, caught: 2, found: 3, of: 6 })) } : null;
 const seeds = Number(arg("seeds", quick ? 1 : matrix ? 3 : 1));
 const hauntings = arg("haunting", null) ? [arg("haunting")] : ["grieving", "unaware", "unfinished", "spiteful"];
 const ALL_BOTS = ["cautious", "investigator", "rusher", "camper", "leaver"];
@@ -104,7 +110,7 @@ await Promise.all(
       results.push(r);
       const failed = TARGETS.filter((t) => (!t.who || t.who(bot)) && !t.check(r));
       for (const t of failed) warnings.push(`${bot} ${haunting} case ${caseNumber} play ${r.play}: ${t.name}${t.show ? ` (${t.show(r)})` : ""}`);
-      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}; claim peak ${r.claim.peak}, unsure ${r.claim.unsure.map((t) => (t / 60).toFixed(1)).join("/") || "-"}, signed off ${r.claim.began.map((b) => `${(b.t / 60).toFixed(1)} (level ${b.level}, ${b.standing} standing, lost ${b.lost})`).join(" ") || "-"}, contested ${r.claim.contested} (refused ${JSON.stringify(r.claim.refused)}), beaten ${r.claim.beaten.length}, taken ${r.claim.taken === null ? "-" : (r.claim.taken / 60).toFixed(1)}`);
       if (!matrix) for (const f of r.finds) console.log(`        found at ${((f.t - 0) / 60).toFixed(1)}: ${f.hidden ? "hidden" : "in the open"}, by ${f.by}, ${f.d} m${f.sameRoom ? "" : " (other room)"}, light ${f.light ? "on" : "off"}, lamp ${f.lamp ? "on" : "off"}, heart ${f.heart}, it goes by ${f.sense}${f.hidden ? `, breath ${f.breath}${f.holding ? " held" : ""}${f.lookingIn ? ", looking in" : ""}, known ${f.known}` : ""}${f.taken ? ", has their heart" : ""}`);
     }
   }),
@@ -126,6 +132,14 @@ if (results.length > 1) {
     const rs = results.filter((r) => r.bot === bot);
     const share = (f) => `${rs.filter(f).length}/${rs.length}`;
     console.log(`  ${bot.padEnd(12)} first search ${min(median(rs.filter((r) => r.firstSearch !== null).map((r) => r.firstSearch)))} (had one ${share((r) => r.searches > 0)}), stages ${[1, 2, 3].map((n) => min(median(rs.filter((r) => r.stages[n] !== undefined).map((r) => r.stages[n])))).join("/")} (last reached ${share((r) => r.stages[3] !== undefined)}, every call caught ${share((r) => r.complete)}), searches ${median(rs.map((r) => r.searches))}, found ${median(rs.map((r) => r.found))}, quiet ${median(rs.map((r) => r.longestQuiet)).toFixed(0)} s, sighting ${share((r) => r.sightings > 0)}, taken first ${min(median(rs.filter((r) => r.takings.length).map((r) => r.takings[0].at)))}, voice by talking ${share((r) => r.takings.some((t) => t.what === "voice" && t.route === "talked"))}, hold from ${Object.entries(rs.reduce((o, r) => { for (const [k, v] of Object.entries(r.hold ?? {})) o[k] = (o[k] ?? 0) + v / rs.length; return o; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(" ")}, by sense ${["light", "sound", "heart"].map((x) => `${x} ${rs.filter((r) => r.sense === x).length} found ${median(rs.filter((r) => r.sense === x).map((r) => r.found)) ?? "-"}`).join(", ")}`);
+  }
+  // Leaving as them, by playstyle: how many visits it tried in, when first, by which way, and how they came out.
+  console.log("\nleaving as them:");
+  for (const bot of bots) {
+    const rs = results.filter((r) => r.bot === bot);
+    const tried = rs.filter((r) => r.claim.began.length);
+    const firsts = tried.map((r) => r.claim.began[0]);
+    console.log(`  ${bot.padEnd(12)} lost time ${rs.map((r) => r.lost).join(" ")}; claim peak median ${median(rs.map((r) => r.claim.peak))}, doubted once ${rs.filter((r) => r.claim.unsure.length > 0).length}/${rs.length} twice ${rs.filter((r) => r.claim.unsure.length > 1).length}/${rs.length}; signed off in ${tried.length}/${rs.length} (first at ${min(median(firsts.map((b) => b.t)))} min; ${rs.flatMap((r) => r.claim.began).filter((b) => b.level < 1).length} of ${rs.flatMap((r) => r.claim.began).length} tries let off by lost time, not believed), beaten ${rs.reduce((n, r) => n + r.claim.beaten.length, 0)}, taken ${rs.filter((r) => r.claim.taken !== null).length}/${rs.length}`);
   }
   // How searches found them, by playstyle: hidden or not, and what gave them away most.
   for (const bot of bots) {
@@ -149,7 +163,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
   await loadSlot();
   let game;
   try {
-    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw"), query: `haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false });
+    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw"), query: `haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false, kept: keptBefore });
   } finally {
     loadDone();
   }
@@ -196,6 +210,28 @@ async function visit(bot, haunting, caseNumber, only = null) {
     };
     // When each thing they'd have noticed happened, and the rest of what's reported.
     Object.assign(log, { noticed: [], silences: 0, falseSilences: 0, searches: [], caused: 0, lost: 0, sightings: 0, takings: [], did: { radio: 0, hid: 0, picked: 0, threw: 0, answered: 0, checked: 0, logs: 0, caught: 0, missed: 0, obeyed: 0, calledOut: 0 }, finds: [] });
+    // Leaving as them: how far dispatch came to believe it, when they said so, when it signed off and how that went.
+    const { claim } = world;
+    log.claim = { peak: 0, unsure: [], began: [], beaten: [], taken: null, contested: 0 };
+    const beginClaim = claim.begin.bind(claim);
+    claim.begin = () => {
+      log.claim.began.push({ t: world.clock.time, level: +claim.level.toFixed(2), standing: claim.standing, lost: log.lost });
+      beginClaim();
+    };
+    const beat = claim.beat.bind(claim);
+    claim.beat = () => {
+      const done = beat();
+      if (done) log.claim.beaten.push(world.clock.time);
+      return done;
+    };
+    claim.onTaken = () => (log.claim.taken = world.clock.time);
+    // Why dispatch couldn't tell it was them, while it was leaving.
+    log.claim.refused = {};
+    const cantBeSure = world.walkie.dispatch.cantBeSure.bind(world.walkie.dispatch);
+    world.walkie.dispatch.cantBeSure = (why) => {
+      if (claim.isOpen) log.claim.refused[why] = (log.claim.refused[why] ?? 0) + 1;
+      return cantBeSure(why);
+    };
     const noteSight = g.noteSight.bind(g);
     g.noteSight = (text, kind, ...rest) => {
       if (kind !== "search") log.sightings++;
@@ -336,6 +372,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
       return true;
     };
     let nextUndo = 0;
+    let [claimSeen, contestAt] = [false, Infinity];
     window.goRound = (seconds) => {
       const dt = 0.05;
       for (let t = 0; t < seconds; t += dt) {
@@ -397,6 +434,32 @@ async function visit(bot, haunting, caseNumber, only = null) {
         // It going from room to room looking for them isn't a quiet stretch either: its note only comes afterwards.
         if (searching && now - (log.noticed[log.noticed.length - 1] ?? 0) > 5) log.noticed.push(now);
         const isDown = world.lost.isOn || player.isOut;
+        // It has gone home as them: that's the visit.
+        if (log.claim.taken !== null) return;
+        log.claim.peak = Math.max(log.claim.peak, claim.level);
+        if (world.walkie.saidUnsure > log.claim.unsure.length) log.claim.unsure.push(now);
+        // Hearing themselves sign off, most say so to dispatch (still and calm, as a heart check asks); some only stand there.
+        if (claim.isOpen && !claimSeen && !isDown) {
+          claimSeen = true;
+          if (Math.random() < Math.min(0.95, (style.catches ?? 0) + 0.4)) contestAt = now + between(style.react ?? [1, 3]) + 2;
+        }
+        if (!claim.isOpen) [claimSeen, contestAt] = [false, Infinity];
+        if (claim.isOpen && now >= contestAt && !isDown) {
+          const cw = world.walkie;
+          if (cw.isOff) cw.switchPower();
+          const at = cw.isBusy || cw.tape ? -1 : cw.available().findIndex((c) => /still inside/i.test(c.label));
+          if (at >= 0) {
+            if (!cw.isInHand) cw.toggle();
+            cw.choices = cw.available();
+            cw.choose(at);
+            if (cw.isInHand) cw.putAway();
+            log.claim.contested++;
+            contestAt = now + 12;
+            // Standing still for it.
+            legs = [];
+            stayUntil = Math.max(stayUntil, now + 12);
+          } else contestAt = now + 1;
+        }
         // The longest it thought they'd had nothing, and what it was at then: for when that and the notes disagree.
         const dry = now - g.rhythm.noticedAt(now);
         if (dry > (log.dry?.s ?? 0)) log.dry = { s: Math.round(dry), phase: g.rhythm.name, hidden: Boolean(player.hiding), quiet: Boolean(g.quiet), rest: g.isAtRest, search: Boolean(g.search), down: isDown };
@@ -517,7 +580,14 @@ async function visit(bot, haunting, caseNumber, only = null) {
         // Calling dispatch, as they would to ask for something: their log first, when there's something new on it.
         if (!isDown && now >= radioAt) {
           radioAt = now + between([style.radio * 0.6, style.radio * 1.4]);
-          if (!w.isBusy && !w.isSignedOff && !w.isOff && !w.tape) {
+          // Found the second time, it leaves their radio switched off (lostTime.ts): going to call, they find it so and switch
+          // it on, and call next time. Left off for the rest of the visit, as it was until 2026-12-06, the ghost answered for
+          // them all night and every such visit ended with it leaving as them, which was the bot's doing.
+          if (w.isOff && !w.isSignedOff && !player.hiding) {
+            w.switchPower();
+            log.did.switchedOn = (log.did.switchedOn ?? 0) + 1;
+            radioAt = now + between([4, 10]);
+          } else if (!w.isBusy && !w.isSignedOff && !w.isOff && !w.tape) {
             const choices = w.available();
             if (choices.length) {
               if (!w.isInHand) w.toggle();
@@ -592,6 +662,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     stages: Object.fromEntries(log.stages.map((s) => [s.stage, rel(s.t)])),
     found: log.found,
     lost: log.lost,
+    claim: { ...log.claim, peak: +log.claim.peak.toFixed(2), unsure: log.claim.unsure.map(rel), began: log.claim.began.map((b) => ({ ...b, t: rel(b.t) })), beaten: log.claim.beaten.map(rel), taken: log.claim.taken === null ? null : rel(log.claim.taken) },
     takings: log.takings.map((t) => ({ ...t, at: rel(t.at) })),
     sightings: log.sightings,
     did: log.did,
@@ -648,7 +719,7 @@ function report(log, rel, bot, haunting, length) {
 /** Held to the run kept for the same options. True if it's worse by more than chance between seeds would make it. */
 function compare() {
   if (args.includes("--fresh") || before) return false;
-  const kind = [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase].join("-");
+  const kind = [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(visitNumber > 1 ? [`v${visitNumber}`] : [])].join("-");
   const file = `out/pacing/kept-${kind}.json`;
   const key = (r) => `${r.bot} ${r.haunting} ${r.caseNumber}`;
   const summary = Object.fromEntries(results.map((r) => [key(r), { warns: TARGETS.filter((t) => (!t.who || t.who(r.bot)) && !t.check(r)).map((t) => t.name), first: r.firstNoticed, quiet: Math.round(r.longestQuiet), search: r.firstSearch && Math.round(r.firstSearch), found: r.found, stages: r.stages }]));

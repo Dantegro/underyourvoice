@@ -8,7 +8,7 @@ export const MINUTE = 30;
 export class Clock {
   time = 0;
   /** Minutes past midnight when the visit starts. */
-  private readonly began = 65 + Math.floor(Math.random() * 130);
+  private began = 65 + Math.floor(Math.random() * 130);
   /** Minutes the player knows nothing of, and when. */
   private skips: { at: number; minutes: number }[] = [];
   private pending: { at: number; run: () => void }[] = [];
@@ -26,12 +26,12 @@ export class Clock {
   /** Minutes past midnight, then or now. */
   minutesAt(time = this.time) {
     const skipped = this.skips.reduce((sum, s) => (s.at <= time ? sum + s.minutes : sum), 0);
-    return this.began + Math.floor(time / MINUTE) + skipped;
+    return Math.floor(this.began + time / MINUTE) + skipped;
   }
 
   /** Minutes past midnight as the night's gone, leaving out what this player lost. */
   nightAt(time = this.time) {
-    return this.began + Math.floor(time / MINUTE);
+    return Math.floor(this.began + time / MINUTE);
   }
 
   /** How long this many seconds is on the clocks, in minutes. */
@@ -48,6 +48,20 @@ export class Clock {
   skipTo(minutes: number) {
     const [hours, past] = this.timeOfNight().split(":").map(Number);
     this.skip(Math.max(0, minutes - hours * 60 - past));
+  }
+
+  /** For a visit left in the middle (`kept.ts`): what the night had come to. */
+  keep() {
+    return { began: this.began, time: this.time, skips: this.skips };
+  }
+
+  /**
+   * The night goes on from where that visit left it. This clock starts over at nothing, so whatever was put down then is
+   * before it began: take `kept.time` off a time of that visit's to have it on this one's.
+   */
+  resume(kept: ReturnType<Clock["keep"]>) {
+    this.began = kept.began + kept.time / MINUTE;
+    this.skips = kept.skips.map((s) => ({ at: s.at - kept.time, minutes: s.minutes }));
   }
 
   update(dt: number) {

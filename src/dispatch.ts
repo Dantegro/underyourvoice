@@ -727,6 +727,8 @@ const SELF_CHANCE = 0.45;
 const WEATHER_CHANCE = 0.2;
 /** Their name, the first time the player ever hears from them. */
 const MET = "dispatchMet";
+/** Visits at whose door dispatch says it's a welfare check. */
+const WELFARE_SAID = 3;
 /** They've been told what answering for them with the radio off does. */
 const WARNED_OFF = "dispatchWarnedOff";
 
@@ -861,8 +863,15 @@ export class Dispatch {
     return vary("mic heard", MIC_HEARD(bpm));
   }
 
-  /** What they're there for. */
+  /**
+   * What they're there for. On their first few visits it's also why there's a gun on their hip that's never drawn (play.md,
+   * "No gun"): said once at the door by the one who'd know, so nobody goes looking for the key that draws it.
+   */
   goal() {
+    return `${record().length < WELFARE_SAID ? "It's a welfare check. Leave it holstered. " : ""}${this.sentFor()}`;
+  }
+
+  private sentFor() {
     // Nobody alive to ask after, the first time, and nothing yet about the log: the mic check hints, and the lesson is the surprise.
     if (isFirstVisit && !this.world.child) return "Walk it through for me, and tell me what's in there. Keep me on the radio.";
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";

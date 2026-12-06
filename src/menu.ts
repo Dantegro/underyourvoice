@@ -44,6 +44,8 @@ interface Hooks {
   onThump(strength: number): void;
   play(): void;
   leave(): void;
+  /** A visit left in the middle that going in takes up again (`kept.ts`): what the title says of it. None once playing together. */
+  left(): string[] | null;
 }
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -137,7 +139,7 @@ export class Menu {
     this.root.classList.toggle("title", this.isTitle);
     this.open("");
     byId("heading").textContent = this.isTitle ? "" : `Paused, ${this.hooks.timeOfNight()}`;
-    this.go.textContent = this.isTitle ? "Go in" : "Go on";
+    this.go.textContent = this.isTitle ? this.goWord : "Go on";
     if (!this.isTitle) {
       this.thumps = [];
       this.beginHeart(0.3);
@@ -153,8 +155,15 @@ export class Menu {
     this.root.hidden = true;
   }
 
+  /** On the title. With a visit left in the middle (`kept.ts`), it's that visit they go back into. */
+  private get goWord() {
+    return this.hooks.left() ? "Go back in" : "Go in";
+  }
+
   private file() {
     const { standing, isClean } = this.hooks.statement;
+    const left = this.hooks.left();
+    if (left) return left;
     // A guest has 12's statement for the visit (`CARRIED`): it isn't theirs to have signed.
     if (together.role === "guest") return [`${unitOf(together.seat)}. Assisting Unit 12.`];
     if (standing.length === 0) return [isClean ? "Unit 12. Last statement signed and filed." : "Unit 12. No statement on file."];
@@ -385,7 +394,7 @@ export class Menu {
     this.below.classList.add("slip");
     setTimeout(() => {
       this.below.classList.remove("slip");
-      if (this.isTitle) this.go.textContent = "Go in";
+      if (this.isTitle) this.go.textContent = this.goWord;
     }, SLIPS.for * 1000);
   }
 }

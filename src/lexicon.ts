@@ -158,7 +158,7 @@ vehicle:v.iy1.ax.k.ax.l verdict:v.er1.d.ih.k.t very:v.eh1.r.iy via:v.ay1.ax view
 visible:v.ih1.z.ih.b.ax.l visit:v.ih1.z.ih.t voice:v.oy1.s
 wait:w.ey1.t wake:w.ey1.k walk:w.ao1.k walkie:w.ao1.k.iy wall:w.ao1.l want:w.aa1.n.t wardrobe:w.ao1.r.d.r.ow.b warm:w.ao1.r.m warning:w.ao1.r.n.ih.ng
 was:w.ax.z wash:w.aa1.sh wasn't:w.ah1.z.ax.n.t watch:w.aa1.ch water:w.ao1.t.er waver:w.ey1.v.er way:w.ey1 we:w.iy we'd:w.iy.d we'll:w.iy.l we're:w.iy.r
-we've:w.iy.v weak:w.iy1.k weather:w.eh1.dh.er wedding:w.eh1.d.ih.ng week:w.iy1.k weighing:w.ey1.ih.ng well:w.eh1.l went:w.eh1.n.t were:w.er
+we've:w.iy.v weak:w.iy1.k weather:w.eh1.dh.er welfare:w.eh1.l.f.eh.r holster:hh.ow1.l.s.t.er wedding:w.eh1.d.ih.ng week:w.iy1.k weighing:w.ey1.ih.ng well:w.eh1.l went:w.eh1.n.t were:w.er
 weren't:w.er1.n.t west:w.eh1.s.t wet:w.eh1.t what:w.ah1.t what's:w.ah1.t.s whatever:w.ah.t.eh1.v.er when:w.eh1.n whenever:w.eh.n.eh1.v.er where:w.eh1.r
 where's:w.eh1.r.z wherever:w.eh.r.eh1.v.er whether:w.eh1.dh.er which:w.ih.ch while:w.ay1.l whimper:w.ih1.m.p.er whisper:w.ih1.s.p.er who:hh.uw1
 who's:hh.uw1.z whoa:w.ow1 whoever:hh.uw.eh1.v.er whole:hh.ow1.l whose:hh.uw1.z why:w.ay1 wide:w.ay1.d widths:w.ih1.d.th.s wife:w.ay1.f will:w.ih.l

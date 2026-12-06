@@ -416,3 +416,6 @@ export class Tape {
 }
 
 export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`);
+
+/** One of them by its name, for a visit left in the middle (`kept.ts`). */
+export const imitationNamed = (name: string) => IMITATIONS.flat().find((i) => i.name === name) ?? null;

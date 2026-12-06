@@ -43,7 +43,7 @@
       #choices button::before { content: ""; position: absolute; left: 0; top: 50%; width: 0; height: 1px; background: #b4432f; transition: width 0.25s; }
       #choices button:is(:hover, :focus-visible) { color: var(--bone); padding-left: 34px; outline: none; }
       #choices button:is(:hover, :focus-visible)::before { width: 22px; }
-      #menu.title [data-open="leave"], #menu:not(.title) :is([data-open="record"], [data-open="credits"]) { display: none; }
+      #menu:not(.title) #another, #menu.title [data-open="leave"], #menu:not(.title) :is([data-open="record"], [data-open="credits"]) { display: none; }
       #file { margin: 34px 0 0; max-width: 46ch; min-height: 3.2em; font-size: 13px; color: var(--faint); }
       #file span { display: block; }
       #file span + span { margin-top: 4px; color: #b08a76; }
@@ -273,6 +273,7 @@
         <div id="below" aria-hidden="true"><span>Voice</span></div>
         <nav id="choices">
           <button id="go">Go in</button>
+          <button id="another" hidden>Take another call</button>
           <button id="together-open" data-open="together">Together</button>
           <button data-open="record">Record</button>
           <button data-open="settings">Settings</button>
@@ -381,7 +382,7 @@
       </section>
       <section id="panel-quit" class="panel" hidden>
         <h2>Quit</h2>
-        <p>This visit ends here, and nothing from it is filed.</p>
+        <p>The house keeps your place. You'll come round where you were.</p>
         <div class="row"><button class="back" data-open="">Stay</button><button id="quit-now">Quit</button></div>
       </section>
       <div id="gate"><p class="first">Wear headphones.</p><p class="first small">It has flashing lights and sudden sounds. Settings has gentler ones.</p><p id="cue">Loading</p></div>

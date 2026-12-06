@@ -35,7 +35,18 @@ Everything that was heard was the ghost, so there was nothing to doubt. Now ther
 Left out on purpose: money and replacing gear (a light lost for good would be annoying), any fight that can be won, and people who are easily seen. 
 
 - **No gun** (decided 2026-12-05). Even one that only makes things worse (a hand given up to draw it, a shot that might hit the child or another officer) was turned down: the fatal mistake under doubt is already the verdict, the hand and the log, made slowly and by trust; it would be the only tool that acts instead of finding out; players would fire it at everything, and the quiet goes; and a shot child would be heavier than all the rest of the game. The one version with something to it is officers shooting each other when it passes for one of them: look again only if playing together becomes the main way to play.
-- **Planned in its place**, so an unarmed officer isn't odd: a holster on the uniform (`uniform.ts`) that's never drawn, and one line from dispatch at the door making it a welfare check, nothing they'd draw for.
+- **In its place**, so an unarmed officer isn't odd (2026-12-06): the officer's belt has a holster that's never drawn (`officer.ts`, seen on the other officer and on the ghost standing as one), and on their first three visits dispatch says at the door, before what they're there for: "It's a welfare check. Leave it holstered." (`Dispatch.goal`). The case file calls it a welfare check too. Said by the one who'd know, once, so nobody looks for the key that draws it.
+
+### A visit left in the middle (2026-12-06)
+
+Shutting the window, quitting or the machine going off in the middle of a visit no longer loses it (`kept.ts`, kept every 5 s of play and as the page goes). The title then says "Unit 12. Still on a call." with the time and the room, and offers "Go back in" and "Take another call", which lets it go. "Leave the house" in the pause menu still walks away from it for good.
+
+- **What's taken up again is what the visit had established**: the night's clock, where they stood, how far the house has hold of them (the last stage takes hold again at its next chance), what it has taken, every note and call on the log and what's become of each line, what dispatch had come to believe, lamps, doors, what they'd read and which keepsakes they'd had in their hand, how many times it has found them.
+- **What isn't** is whatever was only going on at that moment: where the ghost was and what it was in the middle of, what lay about loose or was in their hand (back where the house had it), what dispatch was saying. A full copy of the game's state would be hundreds of things across forty parts, and one missed would be a visit that goes wrong where nobody can see why.
+- **They come round on the floor where they were** (`LostTime.comeBack`): looking up, then getting to their feet, as when it has had them, with nothing missing but how they got there. The house already does this to them, so nothing needs explaining, and it's the same unease.
+- **Leaving is no way out of being looked for**: gone while it was searching, in a silence, or signing off as them, it's looking for them again 14 to 22 s after they come round (`Rhythm.stillLooking`). Counting it as found was turned down: a window shut by accident mid-search would cost lost time.
+- **Not once the end has begun** (the reading, somebody alive out or being led, it gone as them): quitting then files nothing, as it always did. Not playing together: the house is the host's.
+- `KEPT_VERSION` in `caseNumber.ts` has to go up whenever what a case number builds changes, or what's kept does: an older game's visit is let go, not taken up in another house.
 
 ### Things to try
 

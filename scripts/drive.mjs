@@ -29,7 +29,7 @@ import { broken, guard } from "./invariants.mjs";
  * `calm` (the default) turns on the dev server's "No attacks", so the ghost doesn't take them in the middle of a check. It
  * still acts otherwise: doors, lamps, sounds. A check of how something looks may catch it.
  */
-export async function open({ port = 5173, query = "", caseNumber = 12345, play = null, frozen = false, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, solids = false, video = null } = {}) {
+export async function open({ port = 5173, query = "", caseNumber = 12345, play = null, frozen = false, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, solids = false, video = null, kept = null } = {}) {
   // `frozen`: nothing drawn from before going in, and play only goes on by `simulate`. With `play`, the same run each time.
   // `play`: the seed for play's chance (`?play=`), so a run can be had again. Print it with anything that fails.
   if (play !== null) query = `${query ? `${query}&` : ""}play=${play}`;
@@ -55,6 +55,15 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, play =
       changed();
     };
   });
+  // `kept`: what the browser has kept from earlier visits (storage.ts), by key, put there before the game reads it: a visit
+  // that isn't the first (`cases`) is another game, with somebody alive in the house and the ghost able to leave as them.
+  // Only on the first load: the game going again by itself (another call, leaving) would otherwise find it all put back.
+  if (kept)
+    await page.addInitScript((kept) => {
+      if (sessionStorage.getItem("drive.kept")) return;
+      sessionStorage.setItem("drive.kept", "1");
+      Object.entries(kept).forEach(([key, value]) => window.localStorage.setItem(`under-your-voice.${key}`, JSON.stringify(value)));
+    }, kept);
   await page.goto(`http://localhost:${port}/?case=${caseNumber}${query ? `&${query}` : ""}`);
   await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
   await page.mouse.click(width / 2, height / 2);
