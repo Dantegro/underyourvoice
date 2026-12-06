@@ -1,6 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Mesh } from "./babylon";
 import { isMotel } from "./site";
-import { BELLS_MIDDLE } from "./motelSpots";
+import { KEYS } from "./motelSpots";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit } from "./kit";
@@ -9,7 +9,7 @@ import type { World } from "./world";
 
 /** Where the board hangs, on the passage's wall: how high, and where its middle is. */
 const HEIGHT = 2.2;
-const MIDDLE = isMotel ? BELLS_MIDDLE : 8.12;
+const MIDDLE = 8.12;
 const APART = 0.125;
 /** How far one swings, how fast, and how many seconds it goes on. */
 const SWINGS = 0.55;
@@ -26,6 +26,9 @@ interface Bell {
   time: number;
 }
 
+/** The motel's: a key on each hook, and its fob. Units' are red, the rest green, and the one with no number black. */
+const FOB = { unit: "#6a2a24", other: "#2c4a3a", none: "#24221f" };
+
 /**
  * For calling servants: one bell for each room, on a board in the passage, and one more that isn't for any of them. Whatever
  * rings one is in that room, so someone quick enough to see which is still swinging knows where it was.
@@ -33,9 +36,88 @@ interface Bell {
 export class Bells {
   readonly meshes: Mesh[] = [];
   private readonly bells: Bell[];
+  /** The room the board's in, which has none of its own. */
+  readonly room: Room;
 
   constructor(private world: World) {
-    const { scene, house, rooms } = world;
+    this.room = isMotel ? world.house.rooms.hallway : world.house.rooms.passage;
+    this.bells = isMotel ? this.hangKeys() : this.hangBells();
+  }
+
+  /**
+   * At the motel the board is the keys behind the desk, one for each room and one with no number, in order. Whatever rings
+   * one sets the key for where it is swinging on its hook.
+   */
+  private hangKeys(): Bell[] {
+    const { scene, house, rooms } = this.world;
+    const reception = this.room;
+    const units = rooms.filter((r) => r.name.startsWith("room ")).sort((a, b) => a.name.localeCompare(b.name));
+    const named = [...units, ...rooms.filter((r) => r !== reception && !units.includes(r)), null];
+    const [mx, my, wall] = KEYS;
+    const x = (i: number) => mx + (i - (named.length - 1) / 2) * APART;
+    const length = named.length * APART;
+    const board = house.kits.get(reception)!;
+    // Local x runs the other way along the wall, facing into reception.
+    board.place([mx, my, wall], Math.PI, () => {
+      board.box("wood", [-length / 2 - 0.04, -0.22, 0], [length / 2 + 0.04, 0.16, 0.02], "#3a2a1c");
+      board.box("wood", [-length / 2 - 0.06, 0.16, 0], [length / 2 + 0.06, 0.19, 0.035], "#2a1d14");
+      named.forEach((_, i) => board.rod("shiny", [mx - x(i), 0, 0.02], [mx - x(i), 0.012, 0.055], 0.004, "#8a7a4a", 0.004, 6));
+    });
+    const plate = MeshBuilder.CreatePlane("key-names", { width: length, height: 0.07 }, scene);
+    const mat = new StandardMaterial("key-names", scene);
+    mat.diffuseTexture = drawTexture(scene, "key-names", 2048, 100, (c, w, h) => {
+      c.fillStyle = "#b0a68c";
+      c.fillRect(0, 0, w, h);
+      const each = w / named.length;
+      c.textAlign = "center";
+      named.forEach((room, i) => {
+        c.fillStyle = "#1e1a14";
+        const unit = room?.name.startsWith("room ");
+        c.font = unit ? "bold 64px Georgia, serif" : "bold 26px Georgia, serif";
+        if (room) c.fillText(unit ? room.name.slice(5) : room.name.toUpperCase(), (i + 0.5) * each, unit ? h / 2 + 22 : h / 2 + 9, each - 12);
+        // Its number scraped off, and only that one.
+        else for (let n = 0; n < 18; n++) c.fillRect(i * each + 20 + Math.random() * (each - 60), 22 + Math.random() * (h - 44), 14 + Math.random() * 30, 2);
+      });
+      for (let i = 0; i < 200; i++) {
+        c.fillStyle = `rgba(50,36,16,${Math.random() * 0.12})`;
+        c.fillRect(Math.random() * w, Math.random() * h, 4 + Math.random() * 60, 1 + Math.random() * 5);
+      }
+    });
+    mat.specularColor = Color3.Black();
+    plate.material = mat;
+    plate.receiveShadows = true;
+    plate.isPickable = false;
+    reception.light.includedOnlyMeshes.push(plate);
+    // Planes face -z, which is into reception here.
+    plate.position.set(mx, my + 0.09, wall - 0.0205);
+
+    return named.map((room, i) => {
+      const node = new TransformNode("bell", scene);
+      node.position.set(x(i), my + 0.006, wall - 0.05);
+      const kit = new Kit(scene, house.finishes);
+      // The ring, the key on it, and the fob.
+      let from: [number, number, number] = [0, 0, 0];
+      for (let n = 1; n <= 8; n++) {
+        const a = Math.PI / 2 + (n / 8) * Math.PI * 2;
+        const to: [number, number, number] = [Math.cos(a) * 0.012, -0.012 + Math.sin(a) * 0.012, 0];
+        kit.rod("shiny", from, to, 0.0018, "#7d7a72", 0.0018, 4);
+        from = to;
+      }
+      kit.box("shiny", [-0.004, -0.07, -0.0012], [0.004, -0.026, 0.0012], "#8a7a4a");
+      kit.box("shiny", [-0.009, -0.034, -0.0014], [0.009, -0.022, 0.0014], "#8a7a4a");
+      const fob = room ? (room.name.startsWith("room ") ? FOB.unit : FOB.other) : FOB.none;
+      kit.box("matte", [-0.016, -0.125, -0.004], [0.016, -0.03, 0.004], fob);
+      kit.box("matte", [-0.009, -0.14, -0.004], [0.009, -0.125, 0.004], fob);
+      for (const mesh of kit.build([reception])) {
+        mesh.parent = node;
+        this.meshes.push(mesh);
+      }
+      return { room, node, swing: 0, time: 0 };
+    });
+  }
+
+  private hangBells(): Bell[] {
+    const { scene, house, rooms } = this.world;
     const { passage } = house.rooms;
     const named = shuffled([...rooms.filter((r) => r !== passage), null]);
     const length = named.length * APART + 0.1;
@@ -77,7 +159,7 @@ export class Bells {
     plate.position.set(passage.minX + 0.0195, HEIGHT - 0.115, MIDDLE);
     plate.rotation.y = -Math.PI / 2;
 
-    this.bells = named.map((room, i) => {
+    return named.map((room, i) => {
       const node = new TransformNode("bell", scene);
       node.position.set(passage.minX + 0.075, HEIGHT + 0.1, MIDDLE - this.along(i, named.length));
       const kit = new Kit(scene, house.finishes);
@@ -112,7 +194,7 @@ export class Bells {
   }
 
   at(room: Room | null) {
-    return this.bellOf(room).node.position.add(new Vector3(0.05, -0.1, 0));
+    return this.bellOf(room).node.position.add(isMotel ? new Vector3(0, -0.08, -0.03) : new Vector3(0.05, -0.1, 0));
   }
 
   isSwinging(room: Room | null) {
@@ -123,7 +205,8 @@ export class Bells {
     const bell = this.bellOf(room);
     bell.swing = 1;
     bell.time = 0;
-    this.world.audio.servantBell(this.at(room));
+    if (isMotel) this.world.audio.hookKeys(this.at(room));
+    else this.world.audio.servantBell(this.at(room));
   }
 
   update(dt: number) {
@@ -132,7 +215,10 @@ export class Bells {
       bell.time += dt;
       bell.swing *= Math.exp(-dt / SETTLES);
       if (bell.swing < STILL) bell.swing = 0;
-      bell.node.rotation.x = SWINGS * bell.swing * Math.sin(bell.time * SWING_SPEED);
+      // Along the wall it hangs on: the bells' runs along z, the keys' along x.
+      const angle = SWINGS * bell.swing * Math.sin(bell.time * SWING_SPEED);
+      if (isMotel) bell.node.rotation.z = angle;
+      else bell.node.rotation.x = angle;
     }
   }
 }

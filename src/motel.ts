@@ -123,7 +123,7 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
       outer("z", -8.4, BACK_ROW.minZ - 0.1, 9.8, laundry);
       // Beyond the laundry, the corridor's north side is outside, with a window halfway along.
       if (west < -8.2) outer("x", CORRIDOR.maxZ, west - THICK, -8.3, corridor, { from: -9.4, to: -8.6 });
-      // No window at the corridor's end: the bell board's there (`bells.ts`).
+      // No window at the corridor's end.
       outer("z", west - THICK, CORRIDOR.minZ - 0.1, CORRIDOR.maxZ + THICK, corridor);
 
       units.forEach((u, i) => {

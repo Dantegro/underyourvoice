@@ -50,6 +50,8 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   paneRattle: { make: samples.paneRattle, volume: 0.32 },
   // A bell on a spring, and the telephone's, which is the same strikes: both were under a dropped book.
   servantBell: { make: samples.servantBell, volume: 0.95 },
+  // The motel's board: keys, quieter than a bell, but carrying.
+  hookKeys: { make: samples.hookKeys, volume: 0.7 },
   bulbDies: { make: samples.bulbDies, volume: 0.42 },
   key: { make: () => samples.key(Math.random() < 0.5), volume: 0.17 },
   squelchTail: { make: samples.squelchTail, volume: 0.22 },

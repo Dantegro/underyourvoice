@@ -49,15 +49,17 @@ One row, an L at most (an L is two rows, as rooms must be rectangles):
 
 ## Built so far (2026-12-06)
 
-Steps 1–4, dev only: `?site=motel` (`site.ts`). Built differently from the plan above, and why:
+All six steps. The case number picks the place, half and half (`site.ts`), so the same number is the same place when joined or taken up again; `?site=` asks in dev. `KEPT_VERSION` went to 2 with it. Built differently from the plan above, and why:
 
 - **Layout** (`motel.ts`): reception and office at the road end, units in a row going west, an inside corridor behind them, and a back row of lounge, washroom and laundry, with the kitchen behind the office. A corridor inside, rather than the walkway, is the way between units: the ghost keeps to rooms, and `roomAt` stays right. Units have no bathrooms of their own (one washroom), which keeps 9–12 rooms with five units at most. Connecting doors between units give the loop.
 - **Units' outside doors are boarded** (drawn only, `motelOutside.ts`), the front windows sometimes too. The motel is closed; the only way in is reception's door, as the house's front door.
 - **Plan, not Site**: `house.ts` asks a `Plan` (`housePlan` or `motelPlan`) for rooms, outline, walls and furnishing. The house's own code moved into `housePlan` unchanged and in the same order, so the same case builds the same house.
 - **Rooms by part**: `Rooms` keeps the house's part names as keys (the motel's reception is `rooms.hallway`, its office `rooms.study`), `room.name` is what's shown and said. Code that means a room by its name asks `world.roomNamed`.
 - **Where things are** is in `motelSpots.ts` (switches, items, taps, piano, rocker, hides, sheets), apart from `motelFurnish.ts` to keep imports from looping. The two must match.
-- **Bells** stay a board, on the corridor's west end wall; **the telephone** is on reception's counter (`telephone` in `furnish.ts`, shared). The key board and switchboard are later.
+- **The bells are the key board** behind reception's counter (`bells.ts`, `hangKeys`): a key on a hook for each room, units first by number, and one whose number is scraped off. Whatever rings has the key for its room swinging, with a jingle of its own (`hookKeys`). Its plate is the bells' names; the scraped one is the scratched-out bell.
+- **The switchboard** is on the wall behind the telephone (`telephone.ts`): a lamp for each room, and while it rings the one for where the ghost is calling from is lit. So a call says where it was, as a bell does, to whoever looks before it stops. Not noted: it has to be seen.
+- **The register** is the calendar (`traces.ts`, `signRegister`): open on the counter at the month one of the three households was gone, guests passing through signed in and out, the last never out, and nothing after. A find, read like the papers. It names none of the households, so it says the year and no more, as the calendar did.
+- **The past and the wants are the house's**, unchanged: the households had the motel as they had the house, the marks go on any room's walls and floor, and "left" locks reception's door as it did the front door. The pool, the smoke-stained unit and the chained one weren't built: the six wants work as they are, a pool is a big outdoor build for one past in six, and what happened has to be in a room to be found.
+- **Pacing** (`npm run pacing -- --quick --site motel`, kept in `out/pacing/`): within one WARN of the house. A little quicker to its first search and its last stage, from the smaller rooms and the corridor that keeps it near.
 - **No attic**: the overhead footsteps are on the roof. No swing, scarecrow or fence; the yard is the lot.
 - Carpet is its own floor finish, but sounds as lino underfoot.
-
-Still to do: steps 5–6 (register, key board, switchboard, the wants re-dressed), pacing on the motel, the case number choosing the place, and `KEPT_VERSION` when it does.

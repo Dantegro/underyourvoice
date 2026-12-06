@@ -87,8 +87,9 @@ const FLASHLIGHT_INTENSITY = 1.45;
  * Up to `BEAM_FULL` something in the beam is lit fully, and less from there out (`beamReaching`).
  */
 // 10 since 2026-11-28 (9 for a while, after the picture got brighter). 12 since 2026-12-06, with `BEAM_SOFT` 4 (was 3): at
-// 7 m down a hall it gave 0.09 of its light at a metre, and the end showed nothing. Now about 0.2, the same at a metre.
-const FLASHLIGHT_REACH = 12;
+// 7 m down a hall it gave 0.09 of its light at a metre, and the end showed nothing. Now about 0.2, the same at a metre. 11.5
+// later that day: the player wanted it to carry half a metre less.
+const FLASHLIGHT_REACH = 11.5;
 const BEAM_FULL = 3;
 /** Radians across the cone its pattern is drawn over. It was 1.5, which lit most of what's off to the sides outdoors. */
 const BEAM_ANGLE = 1.32;

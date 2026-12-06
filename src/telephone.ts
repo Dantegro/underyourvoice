@@ -1,4 +1,5 @@
-import { MeshBuilder, Vector3, type Mesh } from "./babylon";
+import { Color3, MeshBuilder, StandardMaterial, Vector3, type Mesh } from "./babylon";
+import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
@@ -17,6 +18,13 @@ const TRIES_FOR = 70;
 /** How often it says what's going to happen, rather than something of its own. */
 const FORETELLS = 0.65;
 const LOUD = 0.6;
+/**
+ * The motel's switchboard, on the wall behind the telephone: a lamp for each room, which lights for the room a call is from
+ * while it rings. The middle of its face, and how far apart its lamps are.
+ */
+const BOARD: [number, number, number] = [0.85, 1.17, 4.6];
+const LAMPS_APART = 0.06;
+const LAMPS_IN_ROW = 6;
 
 /** Things it could do, as they'd write them down. */
 const TO_COME: Partial<Record<ActionName, string[]>> = {
@@ -25,7 +33,7 @@ const TO_COME: Partial<Record<ActionName, string[]>> = {
   footsteps: ["Somebody's walking about. It isn't me.", "Footsteps. Not mine."],
   lights: ["The light's going.", "The lights are stuttering."],
   window: ["One of the windows is open.", "Heard a window go up."],
-  ring: ["A bell. For nobody.", "Somebody rang one of the bells."],
+  ring: isMotel ? ["One of the keys. For nobody.", "Somebody's at the keys."] : ["A bell. For nobody.", "Somebody rang one of the bells."],
   scratch: ["There's scratching in the wall."],
   flashlight: ["My flashlight's gone out.", "I've lost my light."],
 };
@@ -57,6 +65,9 @@ export class Telephone implements Interactable {
   private nextRing = 0;
   private stopRing = () => {};
   private promise: { action: ActionName; said: string; from: number; until: number } | null = null;
+  /** The switchboard's lamps, by room, and the one that's lit. */
+  private readonly lamps = new Map<Room, Mesh>();
+  private lit: Mesh | null = null;
 
   constructor(
     private world: World,
@@ -69,6 +80,71 @@ export class Telephone implements Interactable {
     // Never drawn, so nothing else works out where it is, and aiming skips what isn't near the ray.
     this.mesh.computeWorldMatrix(true);
     world.player.knowOf(this);
+    if (isMotel) this.switchboard();
+  }
+
+  /** In order as the keys are: the units by number, then the rest. */
+  private switchboard() {
+    const { scene, house, rooms } = this.world;
+    const reception = this.room;
+    const units = rooms.filter((r) => r.name.startsWith("room ")).sort((a, b) => a.name.localeCompare(b.name));
+    const named = [...units, ...rooms.filter((r) => r !== reception && !units.includes(r))];
+    const [mx, my, wall] = BOARD;
+    const [width, height] = [LAMPS_IN_ROW * LAMPS_APART + 0.06, Math.ceil(named.length / LAMPS_IN_ROW) * 0.11 + 0.04];
+    // Seen from reception, left to right and then down.
+    const place = (i: number) => [mx + ((i % LAMPS_IN_ROW) - (LAMPS_IN_ROW - 1) / 2) * LAMPS_APART, my + height / 2 - 0.05 - Math.floor(i / LAMPS_IN_ROW) * 0.11];
+    const k = house.kits.get(reception)!;
+    // Local x runs the other way along the wall.
+    k.place([mx, my, wall], Math.PI, () => {
+      k.box("shiny", [-width / 2 - 0.02, -height / 2 - 0.02, 0], [width / 2 + 0.02, height / 2 + 0.02, 0.035], "#3a3a36");
+      named.forEach((_, i) => {
+        const [x, y] = place(i);
+        k.box("shiny", [mx - x - 0.016, y - my - 0.016, 0.035], [mx - x + 0.016, y - my + 0.016, 0.038], "#2c2a26");
+        k.box("shiny", [mx - x - 0.009, y - my - 0.009, 0.034], [mx - x + 0.009, y - my + 0.009, 0.041], "#4a3218");
+      });
+    });
+    const face = MeshBuilder.CreatePlane("switchboard", { width, height }, scene);
+    const mat = new StandardMaterial("switchboard", scene);
+    mat.diffuseTexture = drawTexture(scene, "switchboard", 512, Math.round((512 * height) / width), (c, w, h) => {
+      c.fillStyle = "#56544c";
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = "#c9c0a4";
+      c.textAlign = "center";
+      named.forEach((room, i) => {
+        const [x, y] = place(i);
+        const unit = room.name.startsWith("room ");
+        c.font = unit ? "bold 24px Georgia, serif" : "bold 12px Georgia, serif";
+        c.fillText(unit ? room.name.slice(5) : room.name.toUpperCase(), ((x - mx + width / 2) / width) * w, ((my + height / 2 - y + 0.042) / height) * h, (LAMPS_APART / width) * w - 4);
+      });
+    });
+    mat.specularColor = Color3.Black();
+    face.material = mat;
+    face.receiveShadows = true;
+    face.isPickable = false;
+    reception.light.includedOnlyMeshes.push(face);
+    face.position.set(mx, my, wall - 0.036);
+    // Lit, a lamp is a disc of light over its glass, as bright whatever the room's lamp is doing.
+    const glow = new StandardMaterial("switchboard-lit", scene);
+    glow.disableLighting = true;
+    glow.emissiveColor = new Color3(1, 0.5, 0.12);
+    named.forEach((room, i) => {
+      const [x, y] = place(i);
+      const lamp = MeshBuilder.CreateDisc("switchboard-lamp", { radius: 0.013, tessellation: 12 }, scene);
+      lamp.material = glow;
+      lamp.isPickable = false;
+      lamp.position.set(x, y, wall - 0.0425);
+      lamp.setEnabled(false);
+      this.lamps.set(room, lamp);
+    });
+  }
+
+  /** The lamp for where it's calling from, while it rings. */
+  private light(room: Room | null) {
+    const lamp = room ? (this.lamps.get(room) ?? null) : null;
+    if (lamp === this.lit) return;
+    this.lit?.setEnabled(false);
+    lamp?.setEnabled(true);
+    this.lit = lamp;
   }
 
   get at() {
@@ -93,10 +169,14 @@ export class Telephone implements Interactable {
     if (walkie.isFree) walkie.overPhone("...", false);
   }
 
-  /** For as long as it's let ring, or `seconds`. */
-  ring(seconds = between(RINGS_FOR)) {
+  /**
+   * For as long as it's let ring, or `seconds`. `from`: the room it's calling from, lit on the switchboard. None when it isn't
+   * the ghost calling (a search's call), or the board would say where it's searching.
+   */
+  ring(seconds = between(RINGS_FOR), from: Room | null = null) {
     this.until = this.world.clock.time + seconds;
     this.nextRing = 0;
+    if (isMotel) this.light(from);
   }
 
   /** Picked up by somebody who isn't them. */
@@ -141,6 +221,7 @@ export class Telephone implements Interactable {
 
   update() {
     const { audio, clock } = this.world;
+    if (this.lit && !this.isRinging) this.light(null);
     if (this.isRinging && clock.time >= this.nextRing) {
       this.nextRing = clock.time + RING_GAP;
       this.stopRing = audio.telephone(AT);

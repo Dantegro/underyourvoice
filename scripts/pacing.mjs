@@ -13,6 +13,7 @@
 //   npm run pacing -- --quick --baseline             keep this run as what later runs of the same kind are held to
 //   npm run pacing -- --matrix --visit 2             as somebody who has been before (one visit on record, a call left standing):
 //                                                    only then can it call as dispatch, or sign off as them and leave
+//   npm run pacing -- --site motel                   the motel, held to its own kept runs
 //   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
 //
 // Play is seeded and nothing is drawn, so the same command gives the same runs until the game changes. Each kind of run (its
@@ -39,6 +40,8 @@ const before = args.includes("--before");
 const quiet = args.includes("--quiet") || matrix;
 const minutes = Number(arg("minutes", quick ? 8 : matrix ? 15 : 12));
 const firstCase = Number(arg("case", 12345));
+// `--site motel`: the motel (notes/maps.md), held to runs kept for it.
+const site = arg("site", "house");
 // Which visit of theirs it is. The first is a game of its own (`isFirstVisit`): nobody alive in the house, no calls as dispatch,
 // and it can't leave as them. From the second, what they kept is one visit that ended with a call left standing.
 const visitNumber = Number(arg("visit", 1));
@@ -163,7 +166,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
   await loadSlot();
   let game;
   try {
-    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw"), query: `haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false, kept: keptBefore });
+    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw"), query: `site=${site}&haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false, kept: keptBefore });
   } finally {
     loadDone();
   }
@@ -312,7 +315,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     let answering = false;
     let radioAt = world.clock.time + (style.radio ? between([20, style.radio]) : Infinity);
     let throwAt = world.clock.time + 40;
-    const camp = style.camps ? rooms.filter((r) => r.name !== "hallway" && world.hides.some((s) => s.room === r))[0] ?? room : null;
+    const camp = style.camps ? rooms.filter((r) => r !== world.house.rooms.hallway && world.hides.some((s) => s.room === r))[0] ?? room : null;
     // The way through doorways from one room to another.
     const path = (from, to) => {
       const came = new Map([[from, null]]);
@@ -719,7 +722,7 @@ function report(log, rel, bot, haunting, length) {
 /** Held to the run kept for the same options. True if it's worse by more than chance between seeds would make it. */
 function compare() {
   if (args.includes("--fresh") || before) return false;
-  const kind = [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(visitNumber > 1 ? [`v${visitNumber}`] : [])].join("-");
+  const kind = [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(site !== "house" ? [site] : []), ...(visitNumber > 1 ? [`v${visitNumber}`] : [])].join("-");
   const file = `out/pacing/kept-${kind}.json`;
   const key = (r) => `${r.bot} ${r.haunting} ${r.caseNumber}`;
   const summary = Object.fromEntries(results.map((r) => [key(r), { warns: TARGETS.filter((t) => (!t.who || t.who(r.bot)) && !t.check(r)).map((t) => t.name), first: r.firstNoticed, quiet: Math.round(r.longestQuiet), search: r.firstSearch && Math.round(r.firstSearch), found: r.found, stages: r.stages }]));

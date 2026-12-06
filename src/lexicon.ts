@@ -74,7 +74,7 @@ i:ay i'd:ay.d i'll:ay.l i'm:ay.m i've:ay.v if:ih.f imagining:ih.m.ae1.j.ih.n.ih.
 inch:ih1.n.ch inches:ih1.n.ch.ih.z indoors:ih.n.d.ao1.r.z input:ih1.n.p.uh.t inside:ih.n.s.ay1.d instead:ih.n.s.t.eh1.d
 instructed:ih.n.s.t.r.ah1.k.t.ih.d instructions:ih.n.s.t.r.ah1.k.sh.ax.n.z insurer:ih.n.sh.uh1.r.er into:ih.n.t.uw inventory:ih1.n.v.ax.n.t.ao.r.iy
 is:ih.z isn't:ih1.z.ax.n.t it:ih.t it'd:ih1.t.ax.d it'll:ih1.t.ax.l it's:ih.t.s its:ih.t.s itself:ih.t.s.eh1.l.f
-jesus:j.iy1.z.ax.s job:j.aa1.b joint:j.oy1.n.t jump:j.ah1.m.p just:j.ax.s.t
+jesus:j.iy1.z.ax.s job:j.aa1.b joint:j.oy1.n.t jingle:j.ih1.ng.g.ax.l jump:j.ah1.m.p just:j.ax.s.t
 keep:k.iy1.p kept:k.eh1.p.t kettle:k.eh1.t.ax.l key:k.iy1 kid:k.ih1.d kill:k.ih1.l kind:k.ay1.n.d kitchen:k.ih1.ch.ax.n knew:n.uw1 knock:n.aa1.k
 know:n.ow1 known:n.ow1.n knuckle:n.ah1.k.ax.l
 laid:l.ey1.d lamp:l.ae1.m.p land:l.ae1.n.d landing:l.ae1.n.d.ih.ng landlord:l.ae1.n.d.l.ao.r.d lane:l.ey1.n last:l.ae1.s.t latch:l.ae1.ch
@@ -121,7 +121,7 @@ road:r.ow1.d rocking:r.aa1.k.ih.ng roger:r.aa1.j.er roll:r.ow1.l roman:r.ow1.m.a
 rug:r.ah1.g rummage:r.ah1.m.ih.j run:r.ah1.n running:r.ah1.n.ih.ng rustling:r.ah1.s.l.ih.ng
 sad:s.ae1.d safe:s.ey1.f said:s.eh1.d sale:s.ey1.l same:s.ey1.m sat:s.ae1.t satisfied:s.ae1.t.ih.s.f.ay.d saw:s.ao1 say:s.ey1 says:s.eh1.z
 scare:s.k.eh1.r scarecrow:s.k.eh1.r.k.r.ow scared:s.k.eh1.r.d school:s.k.uw1.l scraping:s.k.r.ey1.p.ih.ng scratch:s.k.r.ae1.ch scrawl:s.k.r.ao1.l
-screaming:s.k.r.iy1.m.ih.ng script:s.k.r.ih1.p.t scrubbed:s.k.r.ah1.b.d scurry:s.k.er1.iy sealed:s.iy1.l.d seance:s.ey1.aa.n.s search:s.er1.ch
+screaming:s.k.r.iy1.m.ih.ng scrape:s.k.r.ey1.p script:s.k.r.ih1.p.t scrubbed:s.k.r.ah1.b.d scurry:s.k.er1.iy sealed:s.iy1.l.d seance:s.ey1.aa.n.s search:s.er1.ch
 second:s.eh1.k.ax.n.d see:s.iy1 seeing:s.iy1.ih.ng seen:s.iy1.n select:s.ax.l.eh1.k.t sell:s.eh1.l send:s.eh1.n.d sent:s.eh1.n.t servant:s.er1.v.ax.n.t
 service:s.er1.v.ih.s set:s.eh1.t setting:s.eh1.t.ih.ng settle:s.eh1.t.ax.l settled:s.eh1.t.ax.l.d settling:s.eh1.t.l.ih.ng seven:s.eh1.v.ax.n
 seventeen:s.eh.v.ax.n.t.iy1.n seventy:s.eh1.v.ax.n.t.iy sewing:s.ow1.ih.ng shadow:sh.ae1.d.ow shaking:sh.ey1.k.ih.ng shape:sh.ey1.p sharp:sh.aa1.r.p

@@ -1552,8 +1552,8 @@ export const ACTIONS: Action[] = [
     cost: 0.25,
     cooldown: 75,
     score: (g) => {
-      const { player, house, movers } = g.world;
-      if (g.room === house.rooms.passage || movers.bells.isSwinging(g.room) || !g.world.isIndoors(player.position)) return 0;
+      const { player, movers } = g.world;
+      if (g.room === movers.bells.room || movers.bells.isSwinging(g.room) || !g.world.isIndoors(player.position)) return 0;
       return g.playerInRoom ? 0.25 : 0.9 + 0.4 * g.agitation;
     },
     run: (g) => {
@@ -1561,13 +1561,21 @@ export const ACTIONS: Action[] = [
       // Now and then, once it has hold of them, the one that isn't for any room.
       const room = g.world.hold.stage > 1 && Math.random() < NO_ROOM_RINGS ? null : g.room;
       bells.ring(room);
-      const seen = room
-        ? note(g, "ring", "bell seen", [`The bell for the ${room.name} was ringing. By itself`, `Saw a bell swinging in the passage. The ${room.name} one`, `Somebody rang from the ${room.name}`])
-        : note(g, "ring", "bell nowhere", ["The bell with its name scratched out was ringing", "A bell rang that isn't for any room", "Somebody rang from a room that isn't there"]);
+      // At the motel it's the keys behind the desk. A unit is "room 3", the rest "the office".
+      const keyFor = (r: Room) => (r.name.startsWith("room ") ? r.name : `the ${r.name}`);
+      const seen = isMotel
+        ? room
+          ? note(g, "ring", "key seen", [`The key for ${keyFor(room)} was swinging on its hook. By itself`, `Saw a key swinging behind the desk. For ${keyFor(room)}`, `Somebody wanted the key to ${keyFor(room)}`])
+          : note(g, "ring", "key nowhere", ["The key with its number scraped off was swinging", "A key was swinging that isn't for any room", "Somebody wanted a room that isn't there"])
+        : room
+          ? note(g, "ring", "bell seen", [`The bell for the ${room.name} was ringing. By itself`, `Saw a bell swinging in the passage. The ${room.name} one`, `Somebody rang from the ${room.name}`])
+          : note(g, "ring", "bell nowhere", ["The bell with its name scratched out was ringing", "A bell rang that isn't for any room", "Somebody rang from a room that isn't there"]);
       return {
         at: bells.at(room),
         seen,
-        heard: note(g, "ring", "bell heard", isMotel ? ["A bell rang. Somewhere in the building", "Heard a small bell, like for a servant", "Somebody rang for someone"] : ["A bell rang. Somewhere in the house", "Heard a small bell, like for a servant", "Somebody rang for someone"], ["That bell again", "It rang again"]),
+        heard: isMotel
+          ? note(g, "ring", "key heard", ["Keys jingled. Somewhere in the building", "Heard keys on a hook, like somebody checking in", "Somebody wanted a room"], ["Those keys again", "The keys again"])
+          : note(g, "ring", "bell heard", ["A bell rang. Somewhere in the house", "Heard a small bell, like for a servant", "Somebody rang for someone"], ["That bell again", "It rang again"]),
         sound: 1.1,
         jolt: 0.25,
         sounding: () => bells.isSwinging(room),
@@ -2329,7 +2337,7 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { telephone } = g.world;
       phoned++;
-      telephone.ring();
+      telephone.ring(undefined, g.room);
       const heard = note(g, "phone", "phone", isMotel ? ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the front desk"] : ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
       return { at: telephone.at, heard, sound: 1.8, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
     },

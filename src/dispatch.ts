@@ -245,7 +245,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   window: "the windows",
   curtain: "the curtains",
   rock: "that chair",
-  ring: "the bells",
+  ring: isMotel ? "the keys" : "the bells",
   rummage: "cupboards and drawers",
   ransack: "everything being open",
   water: "water running",
@@ -474,7 +474,9 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
   attic: isMotel ? ["There's no way up on that roof from inside. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since it closed."] : ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since they built it."],
   rock: ["Don't sit in it.", "Is it still going? ...Don't put a hand on it to stop it.", "Leave it. Let it stop by itself."],
-  ring: ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."],
+  ring: isMotel
+    ? ["The keys? Nobody's handed one of those out since it closed.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."]
+    : ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."],
   rummage: ["Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
   ransack: ["Everything? ...And you heard nothing. Copy.", "Don't go putting it all back.", "How long were you out of there? ...Copy."],
   water: isMotel ? ["Water's been shut off out there for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."] : ["Water's been off at the street for years.", "Copy. Turn it off, if it'll turn.", "That can't be, officer. They capped it. ...Copy."],
@@ -628,7 +630,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   lintel: ["One caller asked us to check above the doors. Nobody knew what they meant.", "A kid out there said it was taller than the doors. They wouldn't say how they knew."],
   watch: isMotel ? ["A driver reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."] : ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
   rock: ["Caller said somebody sits up with them at night. They could hear the chair.", "They took a rocking chair out of there three times. It's on the inventory again."],
-  ring: isMotel ? ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the corridor. Somebody's written: go and see which."] : ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
+  ring: isMotel ? ["One caller took every key off the board. Next night they were all back on it, one of them swinging.", "It says there's a key board behind the desk. Somebody's written: go and see which."] : ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
   rummage: ["Nothing was ever taken from there. Just gone through.", "One caller kept finding the drawers open. Nailed them shut. Kept finding them open."],
   ransack: ["Last unit came back to a room and everything in it was open. Took them a while to write that down.", "There's a photo here. Every cupboard in the place. They'd only gone to answer the door."],
   water: ["Water company's been out twice about somebody using it. There's no supply.", "One of these says not to wash in there. Doesn't say what with."],
@@ -681,7 +683,7 @@ const SENSE_CLUES: Record<Sense, string[]> = {
 const HOUSE_CLUES = isMotel
   ? [
       "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
-      "Man who built it ran it alone and had bells put in every room. Then one more bell.",
+      "Man who built it ran it alone and had a key cut for every room. Then one more key.",
       "Power company reads that meter as occupied. All night, every night. It's one of the rooms.",
       "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
     ]
@@ -840,7 +842,7 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   gape: ["Is that a door? It's still going.", "What's that creaking? It hasn't stopped."],
   water: ["Is that water?", "Hold on. Have you got a tap on?"],
   play: ["Was that a piano?", "Wait. Is that you playing?"],
-  ring: ["Was that a bell?", "Hold on. Did something ring?", "What was that? A telephone? A bell?"],
+  ring: isMotel ? ["Were those keys?", "Hold on. What was that jingle?", "What was that? Keys?"] : ["Was that a bell?", "Hold on. Did something ring?", "What was that? A telephone? A bell?"],
   whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],
   beckon: ["What's that tapping?", "Hold on. Is that you, tapping?"],
   fall: ["What was that? Did you fall?", "Wait. Somebody went down. Was that you?"],

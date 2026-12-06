@@ -1,6 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
 import { isMotel } from "./site";
-import { CALENDAR_X, PLAN_X } from "./motelSpots";
+import { PLAN_X, REGISTER } from "./motelSpots";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit, type Vec } from "./kit";
@@ -31,7 +31,8 @@ export function leaveTraces(world: World, past: Past) {
     EVENTS[happening](s, place);
     LEFT_THERE[household](s, place);
   }
-  hangCalendar(s, past.stopped);
+  if (isMotel) signRegister(s, past.stopped);
+  else hangCalendar(s, past.stopped);
   hangPlan(s, past);
 
   // Never where either happened, so that they don't point to it.
@@ -124,7 +125,7 @@ function hangCalendar(s: Scene, year: number) {
   const k = s.kit(room);
   const month = pick(["JANUARY", "MARCH", "MAY", "JULY", "AUGUST", "OCTOBER", "DECEMBER"]);
   const last = Math.round(rand(6, 27));
-  k.place([isMotel ? CALENDAR_X : 2.4, 1.55, room.minZ], 0, () =>
+  k.place([2.4, 1.55, room.minZ], 0, () =>
     addSheet(s, room, k, 0.36, 0.46, (c) => {
       paper(c, "#aca48f");
       c.fillStyle = "#5a2a24";
@@ -149,6 +150,80 @@ function hangCalendar(s: Scene, year: number) {
       }
     }, 0.008),
   );
+}
+
+/** Passing through, in the register: none of them anybody. */
+const GUESTS = ["J. Moss", "Mr & Mrs Kowalski", "T. Reyes", "D. Haig", "A. Lund", "W. Farrow", "M. Ostrow", "R. & J. Pike", "C. Dunmore", "Mr & Mrs Vail", "H. Brandt", "S. Okafor"];
+const ordinal = (n: number) => `${n}${(Math.floor(n / 10) !== 1 && ["th", "st", "nd", "rd"][n % 10]) || "th"}`;
+const MONTHS = ["JANUARY", "MARCH", "MAY", "JULY", "AUGUST", "OCTOBER", "DECEMBER"];
+
+/**
+ * The motel's calendar: the register, open on the counter at the month it stopped, when one of the three households was gone.
+ * Guests passing through, signed in and out, and the last signed in and never out. Nothing after.
+ */
+function signRegister(s: Scene, year: number) {
+  const room = s.world.house.rooms.hallway;
+  const k = s.kit(room);
+  const month = pick(MONTHS);
+  // Only the units it has: two to five.
+  const units = s.world.rooms.filter((r) => r.name.startsWith("room ")).length;
+  const guests = shuffled(GUESTS).slice(0, 4 + Math.floor(rand(0, 3)));
+  let day = Math.round(rand(1, 4));
+  const rows = guests.map((name, i) => {
+    const unit = 1 + Math.floor(rand(0, units));
+    const row = { day, name, unit, out: i === guests.length - 1 ? null : day + Math.round(rand(1, 3)) };
+    day += Math.round(rand(1, 5));
+    return row;
+  });
+  const lines = ["THE LANE MOTEL", `${month} ${year}`, "", ...rows.map((r) => `${r.day}. ${r.name}, room ${r.unit}. ${r.out === null ? "" : `Out the ${r.out}.`}`.trim())];
+  const last = rows.at(-1)!;
+  const register: Paper = {
+    name: "register",
+    hand: "written",
+    lines,
+    gist: `The motel's register, open at ${month.toLowerCase().replace(/^./, (l) => l.toUpperCase())} ${year}. The last guest signed in on the ${ordinal(last.day)}, and never out. Nothing after it.`,
+    draw: (c) => {
+      paper(c, "#b4ac96");
+      c.fillStyle = "#2a2620";
+      c.textAlign = "center";
+      c.font = "bold 30px Georgia, serif";
+      c.fillText(`${month} ${year}`, SHEET.width / 2, 52);
+      // Ruled for the date, the name, the room and when they left.
+      c.fillStyle = "rgba(90,40,30,0.55)";
+      for (const x of [70, 360, 420]) c.fillRect(x, 70, 2, SHEET.height - 90);
+      c.fillStyle = "rgba(70,90,110,0.4)";
+      for (let y = 112; y < SHEET.height - 20; y += 46) c.fillRect(20, y, SHEET.width - 40, 2);
+      c.fillStyle = "#1d2230";
+      rows.forEach((r, i) => {
+        const y = 104 + i * 46;
+        c.font = "italic 26px 'Segoe Script', 'Brush Script MT', cursive";
+        c.textAlign = "center";
+        c.fillText(String(r.day), 45, y);
+        c.fillText(String(r.unit), 390, y);
+        if (r.out !== null) c.fillText(String(r.out), 466, y);
+        c.textAlign = "left";
+        c.fillText(r.name, 82, y + rand(-2, 2), 270);
+      });
+    },
+  };
+  // Open on the counter, the left page full and the right one this month, turned to whoever's in front of it.
+  const [x, y, z] = REGISTER;
+  k.box("cloth", [x - 0.3, y, z - 0.19], [x + 0.3, y + 0.014, z + 0.19], "#2c3a34");
+  k.box("matte", [x - 0.285, y + 0.014, z - 0.175], [x - 0.006, y + 0.024, z + 0.175], "#a39a80");
+  k.box("matte", [x + 0.006, y + 0.014, z - 0.175], [x + 0.285, y + 0.022, z + 0.175], "#a39a80");
+  k.flat("art", ART.typed, [x - 0.145, y + 0.0245, z], 0.24, 0.32, 0);
+  const mat = new StandardMaterial("register", s.world.scene);
+  const texture = drawTexture(s.world.scene, "register", SHEET.width, SHEET.height, (c) => drawPaper(c, register), false, true);
+  mat.diffuseTexture = texture;
+  mat.specularColor = Color3.Black();
+  const mesh = MeshBuilder.CreatePlane("register", { width: 0.27, height: 0.34 }, s.world.scene);
+  mesh.material = mat;
+  mesh.receiveShadows = true;
+  room.light.includedOnlyMeshes.push(mesh);
+  // Planes face -z: laid face up, its top away from the reader.
+  mesh.position.set(x + 0.145, y + 0.0235, z);
+  mesh.rotation.x = Math.PI / 2;
+  s.world.finds.add(mesh, register, room, texture);
 }
 
 /** How often the plan leaves out the room it happened in, rather than the other. */
@@ -187,7 +262,7 @@ function hangPlan(s: Scene, past: Past) {
         c.fillText("PLAN OF THE MOTOR COURT", SHEET.width / 2, 562);
         c.font = "italic 17px Georgia, serif";
         c.fillText("as built, 1957. Units numbered from the office.", SHEET.width / 2, 590);
-        c.fillText("Call bells to be wired before the walls are closed.", SHEET.width / 2, 614, SHEET.width - 40);
+        c.fillText("A key for every room, and one spare. Keys behind the desk.", SHEET.width / 2, 614, SHEET.width - 40);
         return;
       }
       const { passage } = rooms;

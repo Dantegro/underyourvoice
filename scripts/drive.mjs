@@ -33,6 +33,8 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, play =
   // `frozen`: nothing drawn from before going in, and play only goes on by `simulate`. With `play`, the same run each time.
   // `play`: the seed for play's chance (`?play=`), so a run can be had again. Print it with anything that fails.
   if (play !== null) query = `${query ? `${query}&` : ""}play=${play}`;
+  // The case number picks the place (`site.ts`): scripts are about the house unless they ask for the motel.
+  if (!/(^|&)site=/.test(query)) query = `${query ? `${query}&` : ""}site=house`;
   const args = ["--mute-audio"];
   if (gpu === "high") args.push("--force_high_performance_gpu");
   const browser = await chromium.launch({ headless, args });

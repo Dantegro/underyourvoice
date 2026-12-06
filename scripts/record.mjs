@@ -13,7 +13,7 @@ import { TARGETS } from "./targets.mjs";
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 const port = arg("port", "5173");
-const query = [arg("haunting", null) && `haunting=${arg("haunting")}`, arg("case", null) && `case=${arg("case")}`].filter(Boolean).join("&");
+const query = [arg("haunting", null) && `haunting=${arg("haunting")}`, arg("case", null) && `case=${arg("case")}`, `site=${arg("site", "house")}`].filter(Boolean).join("&");
 
 const browser = await chromium.launch({ headless: false, args: ["--force_high_performance_gpu", "--start-maximized"] });
 const page = await browser.newPage({ viewport: null });

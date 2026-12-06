@@ -119,7 +119,7 @@ async function visit(haunting, caseNumber) {
   const host = await officer();
   const guest = await officer();
   try {
-    await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&haunting=${haunting}`), guest.page.goto(base)]);
+    await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&haunting=${haunting}&site=${arg("site", "house")}`), guest.page.goto(base)]);
     await Promise.all([ready(host.page), ready(guest.page)]);
     for (const { page } of [host, guest]) {
       await page.mouse.click(320, 200);

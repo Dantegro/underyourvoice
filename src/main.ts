@@ -1,5 +1,5 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, site } from "./site";
 import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
@@ -814,7 +814,7 @@ function partnerGone(text: string) {
   together.on("peer", (m) => {
     const seat = Number(m.seat);
     together.guests.set(seat, { ready: false });
-    if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
+    if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, site, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
     warmForCompany();
     // Back in after their page loaded again mid-visit: `go` is the pause menu's "Go on" now, and nobody waits at the car.
     if (!menu.isTitle) return;
@@ -848,11 +848,12 @@ function partnerGone(text: string) {
     const asked = ([...words].reverse().find((w) => w.length === 5) ?? words.join("")).toUpperCase();
     if (asked.length !== 5) return say("The code is five letters and numbers.");
     hostButton.disabled = joinButton.disabled = true;
-    say(isMotel ? "Finding the motel..." : "Finding the house...");
+    say("Finding them...");
     together.join(asked).then(
       (welcome) => {
         isGoing = true;
-        location.replace(`${location.pathname}?case=${welcome.case}&join=${asked}`);
+        // The site too, for the dev server, where `?site=` can outweigh the case.
+        location.replace(`${location.pathname}?case=${welcome.case}&join=${asked}${import.meta.env.DEV ? `&site=${welcome.site}` : ""}`);
       },
       (error: Error) => {
         hostButton.disabled = joinButton.disabled = false;

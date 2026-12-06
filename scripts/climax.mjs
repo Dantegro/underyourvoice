@@ -36,7 +36,7 @@ await page.addInitScript(() => {
     changed();
   };
 });
-await page.goto(`http://localhost:${port}/?case=4242&haunting=${haunting}&weather=clear&rooms=10`);
+await page.goto(`http://localhost:${port}/?case=4242&haunting=${haunting}&weather=clear&rooms=10&site=house`);
 await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
 await page.mouse.click(640, 360);
 await page.waitForTimeout(2500);

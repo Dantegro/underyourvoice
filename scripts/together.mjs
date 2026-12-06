@@ -90,7 +90,7 @@ const status = (page) => page.evaluate(() => document.getElementById("together-s
 const host = await officer("host");
 const guest = await officer("guest");
 try {
-  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear`), guest.page.goto(base)]);
+  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${arg("site", "house")}`), guest.page.goto(base)]);
   await Promise.all([ready(host.page), ready(guest.page)]);
   for (const { page } of [host, guest]) {
     await page.mouse.click(450, 280);

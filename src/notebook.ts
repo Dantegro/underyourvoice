@@ -2,6 +2,7 @@ import type { Clock } from "./clock";
 import type { ActionName } from "./ghostActions";
 import type { RoomName } from "./house";
 import { Delivery } from "./nerves";
+import { isMotel } from "./site";
 import { vary } from "./vary";
 
 const SHOW_FOR = 3;
@@ -41,7 +42,7 @@ const TIRED: Partial<Record<EntryKind, string[]>> = {
   radio: ["The radio's on again. Nobody's listening to it but me"],
   throw: ["Something else got thrown. Not at me, this time", "More things on the floor"],
   sway: ["The lamp's swinging. It does that now"],
-  ring: ["The bell. I'm not coming"],
+  ring: isMotel ? ["The keys. I'm not checking in"] : ["The bell. I'm not coming"],
   phone: ["The telephone. I'm not getting it"],
   scratch: ["More scratching. It's got a lot to say"],
   rock: ["The chair's at it again"],

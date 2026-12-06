@@ -16,9 +16,10 @@ export const WALKWAY = 2.2;
 /** What's under that roof, from the last unit's west wall to reception's east one: minX, maxX, minZ, maxZ. */
 export const walkwayRoof = (west: number) => [west - 0.3, 2.7, -WALKWAY - 0.1, 0];
 
-/** The kitchen's calendar, on its south wall west of the door from the office (`traces.ts`), and the office's plan, over the safe. */
-export const CALENDAR_X = 3.5;
+/** The office's plan, over the safe (`traces.ts`). */
 export const PLAN_X = 3.3;
+/** The register, open on reception's counter (`traces.ts`): the middle of it, on the counter's top. */
+export const REGISTER: [number, number, number] = [1.6, 0.9, 3.93];
 
 /** Light switches, a hand in from the door, as in `buildProps`. */
 export const SWITCHES: { room: RoomName; x: number; z: number }[] = [
@@ -75,8 +76,8 @@ export const PIANO: [number, number, number] = [1.75, 0.69, 9.93];
 /** The rocking chair in the first unit, by its window, turned to the bed. */
 export const ROCKER = { at: [unitX(0) + 0.75, 0, 0.6] as [number, number, number], yaw: 0.6 };
 
-/** The bell board, on the corridor's west end wall: where its middle is along it. */
-export const BELLS_MIDDLE = 5.7;
+/** The key board, on the wall behind reception's counter (`bells.ts`): the middle of its hooks. */
+export const KEYS: [number, number, number] = [1.6, 1.72, 4.6];
 
 /** Under each unit's bed, head to the east wall (`bed` in `furniture.ts`, as the house's bedroom has it). */
 const underBeds = UNITS.map(({ name, minX }) => ({

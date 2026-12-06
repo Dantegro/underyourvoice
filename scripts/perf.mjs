@@ -20,7 +20,7 @@ const arg = (name, fallback) => {
 };
 const has = (name) => args.includes(`--${name}`);
 const port = arg("port", "5173");
-const url = `http://localhost:${port}/?case=${arg("case", "12345")}`;
+const url = `http://localhost:${port}/?case=${arg("case", "12345")}&site=${arg("site", "house")}`;
 const quality = arg("quality", "balanced");
 // Sharpness is worked out from the screen, which Playwright says is 1280x720 unless told. The user's is 2560x1440.
 const [screenWidth, screenHeight] = arg("screen", "2560x1440").split("x").map(Number);

@@ -113,11 +113,9 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     k.box("shiny", [0.56, 0.86, 3.56], [2.6, 0.9, 4.6], LAMINATE);
     k.box("wood", [0.6, 0, 3.6], [2.6, 0.08, 3.65], "#1c1612");
     k.place([1, 0, 4.2], -Math.PI / 2, () => telephone(k));
-    // The bell, the register, and the pen on its chain.
+    // The bell, and the pen on its chain. The register between them is the past's (`traces.ts`).
     k.lathe("shiny", [2.15, 0.9, 3.8], [[0, 0.09], [0.01, 0.09], [0.012, 0.075], [0.04, 0.07], [0.06, 0.05], [0.07, 0.01]], "#8a7a4a", 16);
-    k.box("cloth", [1.4, 0.9, 3.75], [1.85, 0.94, 4.1], "#2c3a34");
-    k.box("matte", [1.42, 0.94, 3.77], [1.83, 0.945, 4.08], "#a39a80");
-    k.rod("shiny", [1.9, 0.905, 3.85], [2.0, 0.905, 4.1], 0.012, "#1a1a1a");
+    k.rod("shiny", [1.96, 0.905, 3.9], [2.04, 0.905, 4.12], 0.012, "#1a1a1a");
     // Brochures for what's near, in a rack, and the rates.
     k.place([2.6, 0, 2.6], -Math.PI / 2, () => {
       k.box("wood", [-0.3, 1.0, 0], [0.3, 1.6, 0.1], shade(VENEER, 0.9));

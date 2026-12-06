@@ -787,6 +787,27 @@ export function servantBell() {
   return level(out);
 }
 
+/**
+ * A key on a ring knocked swinging on its hook: the key against the ring and the fob, quick and bright at first, then slower and
+ * softer as it settles, and the fob tapping the board.
+ */
+export function hookKeys() {
+  const by = blank(1.6);
+  const pitch = rand(2600, 3400);
+  let when = 0.005;
+  let force = 1;
+  for (let i = 0; i < 16 && when < 1.3; i++) {
+    blow(by, when + rand(0, 0.012), 0.0003, force * rand(0.5, 1));
+    if (Math.random() < 0.5) blow(by, when + rand(0.015, 0.03), 0.0003, force * rand(0.2, 0.5));
+    when += rand(0.05, 0.08) * (1 + i * 0.06);
+    force *= 0.8;
+  }
+  const out = ring(by, [1, 1.61, 2.37, 3.3, 4.4].map((ratio, i): Mode => [pitch * about(ratio, 0.03), 0.09 / (1 + 0.5 * i), 1 / (1 + 0.6 * i)]));
+  // The fob against the board, a dull tap on each of the first swings.
+  for (let i = 0; i < 3; i++) add(out, noise(0.02, 300, 1600, fadeOut(3)), 0.02 + i * rand(0.11, 0.15), 0.35 * 0.6 ** i);
+  return level(out);
+}
+
 /** A runner of a chair, or a rope, taking a weight. */
 export function rock() {
   const by = blank(0.5);
