@@ -45,6 +45,7 @@ It's a prototype built by one person. So far there are no asset files: geometry,
 - What's held in front of the camera (`handset.ts`, `grip.ts`) has its own light, strong enough to burn out anything pale. Give `lightToo` its meshes, and colours darker than they should look.
 - `ViewMotion` moves the camera only while a frame is drawn. Nothing may keep a camera position or rotation read during rendering.
 - What's aimed at in furniture has to reach out past its invisible solid, or the solid is hit first.
+- Models in `models/*.glb` are made by `npm run models` from `src/models`, not at load: after changing a model's code, run it (dev server up) or the game keeps the old one. `sofa` in `furniture.ts` must be called at the sizes `make.ts` makes them.
 - `easeOff` in `lens.ts` rewrites a line of Babylon's standard shader. If an update changes that line, it warns in the console.
 - `sight.ts` draws a mesh only when a room whose lamp lights it can be seen, so what's lit by a room has to be in it. What's lit by none is always drawn, unless it's in the yard's list. Call `lightIn` for anything that changes rooms.
 - `?weather=clear|fog|rain|storm` picks the weather in dev, `?rooms=9|10|11|12` how many rooms, and `?haunting=grieving|unaware|unfinished|spiteful` why it's still here. The four back rooms may not exist: `rooms["spare room"]` can be undefined.

@@ -240,9 +240,9 @@ export function chair(k: Kit, color: string, solid = true) {
     // In pieces, since solids are square to the house: the box around all of a turned one would take up the seat.
     for (let i = 0; i < 4; i++) k.solid("chair", [-0.21 + i * 0.105, 0.482, -0.21], [-0.105 + i * 0.105, 0.95, -0.17]);
   }
-  k.box("wood", [-0.21, 0.43, -0.21], [0.21, 0.465, 0.21], color);
+  k.box("wood", [-0.21, 0.43, -0.21], [0.21, 0.45, 0.21], color);
   k.box("wood", [-0.185, 0.395, -0.185], [0.185, 0.435, 0.185], shade(color, 0.8));
-  k.box("cloth", [-0.185, 0.45, -0.165], [0.185, 0.482, 0.19], "#3a2422");
+  k.model("seat pad", { cloth: "#3a2422" });
   for (const x of [-0.18, 0.18]) {
     turned(k, [x, 0, 0.18], 0.43, 0.048, shade(color, 0.88));
     k.box("wood", [x - 0.019, 0, -0.207], [x + 0.019, 0.5, -0.171], shade(color, 0.85));
@@ -264,7 +264,8 @@ export function chair(k: Kit, color: string, solid = true) {
   k.rod("wood", [-0.17, 0.86, -0.174], [0.17, 0.86, -0.174], 0.014, shade(color, 1.1), 0.014, 6);
 }
 
-export function sofa(k: Kit, name: string, width: number, depth: number, color: string, seats: number) {
+/** The stuffing is a model (`src/models/upholstery.ts`), made at the sizes these are called with: change both together. */
+export function sofa(k: Kit, name: "sofa" | "armchair", width: number, depth: number, color: string, seats: number) {
   const w = width / 2;
   const arm = 0.16;
   k.solid(name, [-w, 0, 0], [w, 0.42, depth]);
@@ -273,13 +274,8 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
   for (let i = 0; i < slices; i++) k.solid(name, [-w + (width * i) / slices, 0.42, 0], [-w + (width * (i + 1)) / slices, 0.8, 0.22]);
   // Up to the top of the roll along each arm, or what's put on one sinks into it.
   for (const x of [-w, w - arm]) k.solid(name, [x, 0.42, 0.22], [x + arm, 0.64, depth]);
-  // Inset from the arms and each other, so no two faces share a plane and flicker.
-  k.box("cloth", [-w + 0.02, 0.12, 0.02], [w - 0.02, 0.3, depth - 0.02], shade(color, 0.75));
-  k.box("cloth", [-w + 0.01, 0.11, 0], [w - 0.01, 0.8, 0.18], shade(color, 0.85));
-  k.rod("cloth", [-w, 0.76, 0.1], [w, 0.76, 0.1], 0.2, color);
+  k.model(name, { cloth: color });
   for (const x of [-w, w - arm]) {
-    k.box("cloth", [x, 0.1, 0.1], [x + arm, 0.56, depth], color);
-    k.rod("cloth", [x + arm / 2, 0.55, 0.1], [x + arm / 2, 0.55, depth + 0.004], arm + 0.03, color);
     k.lathe("wood", [x + arm / 2, 0, depth - 0.07], [[0, 0.035], [0.02, 0.05], [0.05, 0.085], [0.08, 0.06], [0.1, 0.07]], "#1d1510", 12);
     // Carved, where a hand would lie.
     k.rod("wood", [x + arm / 2, 0.55, depth + 0.002], [x + arm / 2, 0.55, depth + 0.016], arm - 0.02, "#2c1d14", arm - 0.05, 18);
@@ -294,20 +290,13 @@ export function sofa(k: Kit, name: string, width: number, depth: number, color: 
     k.ball("wood", [0, 0.012, 0.012], [0.09, 0.07, 0.04], "#3a281b");
     for (const side of [-1, 1]) for (const [x, y] of [[0.06, 0], [0.1, -0.012]]) k.ball("wood", [side * x, y, 0.01], [0.07, 0.034, 0.03], "#33231a");
   });
-  const seat = (width - 2 * arm) / seats;
-  for (let i = 0; i < seats; i++) {
-    const x = -w + arm + i * seat;
-    // Sagging only a little: what's left on it rests on the solid at 0.42.
-    k.box("cloth", [x + 0.008, 0.28, 0.19], [x + seat - 0.008, 0.42 - rand(0, 0.01), depth + 0.01], shade(color, 1.05));
-    k.box("cloth", [x + 0.01, 0.4, 0.14], [x + seat - 0.01, 0.76, 0.27], color);
-    // Buttoned.
-    for (const [u, y] of [[0.25, 0.66], [0.75, 0.66], [0.5, 0.56], [0.25, 0.47], [0.75, 0.47]]) k.ball("cloth", [x + seat * u, y, 0.268], [0.026, 0.026, 0.014], shade(color, 0.45));
-    k.rod("cloth", [x + 0.02, 0.418, depth + 0.004], [x + seat - 0.02, 0.418, depth + 0.004], 0.014, shade(color, 0.6), 0.014, 5);
-  }
 }
 
-/** Head against z = 0. */
-export function bed(k: Kit, width: number, length: number, height: number, blanket: string) {
+/**
+ * Head against z = 0. What's on it is a model (`src/models/bedding.ts`), made at the size this is called with: change both
+ * together.
+ */
+export function bed(k: Kit, width: number, length: number, height: number) {
   const w = width / 2;
   // Solid only down to a gap, so there's an underneath.
   k.solid("bed", [-w, 0.24, 0], [w, height, length]);
@@ -335,34 +324,9 @@ export function bed(k: Kit, width: number, length: number, height: number, blank
   k.box("wood", [-w, 1.08, 0], [w, 1.15, 0.065], "#4a3425");
   k.box("wood", [-w + 0.002, 0.3, length - 0.05], [w - 0.002, 0.68, length - 0.02], "#3d2a1e");
   for (const x of [-w + 0.003, w - 0.033]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.054], "#3d2a1e");
-  k.box("cloth", [-w + 0.03, 0.28, 0.06], [w - 0.03, height, length - 0.06], "#8f8873");
-  // Covers thrown back, showing the sheet and what's on it.
-  k.flat("mark", MARK.stain, [0.1, height + 0.004, length * 0.3], 0.7, 0.5);
-  const rows = Array.from({ length: 9 }, (_, r) =>
-    Array.from({ length: 13 }, (_, i): [number, number, number] => {
-      const across = i / 12;
-      const side = across < 0.1 || across > 0.9;
-      const z = length * 0.42 + (r / 8) * (length * 0.55);
-      return [-w - 0.02 + across * (width + 0.04), side ? 0.3 + rand(0, 0.04) : height + 0.02 + rand(0, 0.05) + (r === 0 ? 0.06 : 0), z + rand(-0.02, 0.02)];
-    }),
-  );
-  k.surface("cloth", rows.map((row) => row.reverse()), blanket);
-  // Pillows, plump in the middle and pinched at the corners. One still has the hollow of a head in it.
-  const dented = Math.random() < 0.5 ? -1 : 1;
-  for (const side of [-1, 1]) {
-    const [across, deep, plump] = [width * 0.4, 0.36, rand(0.11, 0.14)];
-    const pillow = Array.from({ length: 9 }, (_, r) =>
-      Array.from({ length: 11 }, (_, i): [number, number, number] => {
-        const [u, v] = [i / 10, r / 8];
-        const pinch = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-        const head = side === dented ? 0.055 * Math.exp(-((u - 0.5) ** 2 + (v - 0.55) ** 2) / 0.025) : 0;
-        // The corners stick out a little past the sides.
-        const ears = 1 + 0.06 * (1 - Math.sin(Math.PI * v));
-        return [(side * w) / 2 + (u - 0.5) * across * ears, height + 0.002 + Math.max(0.004, plump * pinch ** 0.55 - head), 0.1 + v * deep + 0.015 * Math.sin(u * 9 + side)];
-      }),
-    );
-    k.surface("cloth", pillow.map((row) => row.reverse()), "#9c9580");
-  }
+  k.flat("mark", MARK.stain, [0.1, height + 0.004, length * 0.27], 0.7, 0.5);
+  // Covers thrown back, showing the sheet and what's on it, and a pillow that still has the hollow of a head in it.
+  k.model("bedding", { cloth: "#ffffff" }, Math.random() < 0.5);
 }
 
 /** Sheet over an armchair. Nothing says what's under it. */

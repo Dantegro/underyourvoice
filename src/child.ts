@@ -110,7 +110,7 @@ interface Place {
 }
 
 /** A sheet over something, to put a hand to. */
-class Sheet implements Interactable {
+export class Sheet implements Interactable {
   constructor(
     private world: World,
     readonly mesh: AbstractMesh,

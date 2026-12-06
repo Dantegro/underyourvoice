@@ -1,5 +1,5 @@
 import { Vector3, type AbstractMesh, type Matrix, type Scene, type SubMesh } from "./babylon";
-import { lightChanges, type Room } from "./house";
+import { lightChanges, type Room, type WindowSpec } from "./house";
 import type { World } from "./world";
 
 /** Somewhere to be: a room, or null for outdoors. */
@@ -27,6 +27,8 @@ const BEHIND = 0.02;
 const MOST_DEEP = 8;
 /** Nearer than this, the room shows past the ends of a drawn curtain. */
 const PAST_CURTAINS = 8;
+/** Metres inside a window's wall within which the eye could still see its outside face. */
+const FACING = 0.25;
 /** Drawn after every room, so that what's in front of it hides it. */
 const LAST = 100;
 
@@ -44,6 +46,8 @@ export class Sight {
   private readonly held = new Map<Space, AbstractMesh[]>();
   private always: AbstractMesh[] = [];
   private spaces = new Map<AbstractMesh, Space[]>();
+  /** Each window's meshes, and the window: from outdoors they only show to an eye outside its wall. */
+  private windowOf = new Map<AbstractMesh, WindowSpec>();
   private readonly candidates = { data: [] as AbstractMesh[], length: 0 };
   private readonly rank = new Map<AbstractMesh, number>();
   private isStale = true;
@@ -125,8 +129,10 @@ export class Sight {
       for (const mesh of room.fittings) put(mesh, room);
     }
     for (const mesh of this.yard) put(mesh, null);
+    this.windowOf = new Map();
     for (const w of this.world.windows) {
       for (const mesh of w.root.getChildMeshes()) {
+        this.windowOf.set(mesh, w.spec);
         put(mesh, null);
         put(mesh, w.spec.room);
       }
@@ -155,6 +161,12 @@ export class Sight {
       order++;
       for (const mesh of this.held.get(space)!) {
         if (rank.has(mesh)) continue;
+        // Seen from outdoors, every window in the house was drawn, a fifth of the draws in some rooms. One whose wall the eye
+        // is inside of can only be seen from its own room, which adds it if that's in view.
+        if (space === null && !this.isLoading) {
+          const w = this.windowOf.get(mesh);
+          if (w && (eye.x - w.x) * w.inward.x + (eye.z - w.z) * w.inward.z > FACING) continue;
+        }
         rank.set(mesh, order);
         data[count++] = mesh;
       }

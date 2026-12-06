@@ -319,7 +319,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     east(2.3, () => {
       sofa(k, "sofa", 2.2, 0.9, "#4f4436", 3);
-      k.place([0.55, 0.46, 0.5], 0.4, () => k.ball("cloth", [0, 0.1, 0], [0.4, 0.34, 0.16], "#5a2f2a"), -0.5);
+      k.place([0.55, 0.56, 0.5], 0.4, () => k.model("cushion", { cloth: "#5a2f2a" }), -0.5);
       framed(k, landscape(), 0.1, 1.7, 0.8, 0.5, "art", GILT);
     });
     k.place([4.35, 0, 2.3], 0, () => {
@@ -854,7 +854,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     const { k, north, south, east, west } = inside(room);
     rug(k, "dark", [-8.6, 6.05], [-6.5, 8.75]);
     west(7.4, () => {
-      bed(k, 1.8, 2, 0.5, "#4a3a3c");
+      bed(k, 1.8, 2, 0.5);
     });
     west(8.65, () => chest(k, "nightstand", 0.5, 0.5, 0.55, DARK, 1, 2));
     k.place([-7.6, 0, 5.175], Math.PI / 2, () => {

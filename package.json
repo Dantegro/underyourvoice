@@ -23,6 +23,7 @@
     "record": "node scripts/record.mjs",
     "check": "node scripts/check.mjs",
     "packaged": "node scripts/packaged.mjs",
+    "models": "node scripts/models.mjs",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {

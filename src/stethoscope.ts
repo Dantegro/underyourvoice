@@ -1,6 +1,7 @@
 import { Vector3, type Mesh, type Quaternion } from "./babylon";
 import { Door } from "./door";
 import type { Ghost } from "./ghost";
+import { Sheet } from "./child";
 import { HideSpot } from "./hide";
 import { floorIn, surfaceIn } from "./keepsakes";
 import { drawCarried, Item } from "./props";
@@ -27,7 +28,7 @@ const AT: Record<HideSpot["kind"], string> = { wardrobe: "at the wardrobe", bed:
 
 type Heard = "nothing" | "own" | "child" | "ghost";
 interface Target {
-  of: Door | HideSpot;
+  of: Door | HideSpot | Sheet;
   at: Vector3;
   room: Room;
   where: string;
@@ -35,7 +36,7 @@ interface Target {
 
 /**
  * A doctor's stethoscope, for somebody else's heart (play.md, Things to try). Only in some cases, and only once the ghost has
- * fooled them as dispatch: until then it's in nobody's way, unseen. Pressed to a door or a hiding place, the house goes
+ * fooled them as dispatch: until then it's in nobody's way, unseen. Pressed to a door, a hiding place or a sheet, the house goes
  * muffled, and what's in there answers with a heart or doesn't: the child's, small and quick; their own, if they're frightened;
  * or, once the ghost knows theirs, one a little too even.
  */
@@ -176,6 +177,7 @@ export class Stethoscope extends Item {
       return { of: aimed, at: aimed.center, room, where: `at the door to the ${room.name}` };
     }
     if (aimed instanceof HideSpot && near(aimed.front)) return { of: aimed, at: aimed.eye, room: aimed.room, where: AT[aimed.kind] };
+    if (aimed instanceof Sheet && near(aimed.at)) return { of: aimed, at: aimed.at, room: aimed.room, where: "at the sheet" };
     return null;
   }
 

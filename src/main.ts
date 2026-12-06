@@ -60,6 +60,7 @@ import { Fog } from "./fog";
 import { StoppedClocks } from "./stopped";
 import { dropFlashlight, LeftInside } from "./leftInside";
 import { Stethoscope } from "./stethoscope";
+import { loadModels } from "./models";
 import { buildClutter } from "./clutter";
 import { record } from "./endings";
 import { Recorder } from "./recorder";
@@ -119,6 +120,7 @@ const audio = new GameAudio();
 // Whose voice is whose on the radio, playing together (`officerVoice`).
 audio.seat = together.seat;
 // The same case number makes the same house, with the same things in it, the same ghost and the same past.
+await loadModels();
 rollFromCase(1);
 const clock = new Clock();
 const house = buildHouse(scene, clock);

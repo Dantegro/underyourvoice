@@ -1,6 +1,7 @@
 import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Texture, Vector3, VertexBuffer, VertexData } from "./babylon";
 import { embossLightly, paintArt, paintTexture } from "./drawn";
 import type { Room } from "./house";
+import { modelParts, type ModelName } from "./models";
 import { RUG_SHEET } from "./rugs";
 import { MATT, sharpness } from "./surface";
 import { ART_GRID, MARK, MARK_GRID } from "./textures";
@@ -530,8 +531,22 @@ export class Kit {
     return meshes;
   }
 
-  /** `vary` is how much brightness differs from shape to shape. */
-  private add(finish: Finish, data: VertexData, at: Vec, color: string, vary = 0.08) {
+  /**
+   * A model made ahead of time (`models.ts`), at the origin, each finish of it in a colour. Its own colours shade that.
+   * `mirrored`, left for right.
+   */
+  model(name: ModelName, colors: Partial<Record<Finish, string>>, mirrored = false) {
+    for (const part of modelParts(name)) {
+      const finish = part.finish as Finish;
+      const flip = (values: number[]) => (mirrored ? values.map((v, i) => (i % 3 === 0 ? -v : v)) : [...values]);
+      const indices = mirrored ? part.indices.map((_, i, all) => all[i - (i % 3) + [0, 2, 1][i % 3]]) : [...part.indices];
+      const data = Object.assign(new VertexData(), { positions: flip(part.positions), normals: flip(part.normals), uvs: [...part.uvs], indices });
+      this.add(finish, data, [0, 0, 0], colors[finish] ?? "#ffffff", 0.08, part.colors);
+    }
+  }
+
+  /** `vary` is how much brightness differs from shape to shape. `shades`, four to a point, darken the colour point by point. */
+  private add(finish: Finish, data: VertexData, at: Vec, color: string, vary = 0.08, shades?: number[]) {
     data.transform(Matrix.Translation(...at).multiply(this.base));
     const batch = this.batches.get(finish) ?? { positions: [], normals: [], uvs: [], colors: [], indices: [] };
     this.batches.set(finish, batch);
@@ -551,7 +566,8 @@ export class Kit {
     for (const p of positions) batch.positions.push(p);
     for (const n of data.normals as number[]) batch.normals.push(n);
     for (const uv of data.uvs as number[]) batch.uvs.push(uv);
-    for (let i = 0; i < positions.length / 3; i++) batch.colors.push(tint.r, tint.g, tint.b, 1);
+    if (shades) for (let i = 0; i < positions.length / 3; i++) batch.colors.push(tint.r * shades[i * 4], tint.g * shades[i * 4 + 1], tint.b * shades[i * 4 + 2], 1);
+    else for (let i = 0; i < positions.length / 3; i++) batch.colors.push(tint.r, tint.g, tint.b, 1);
   }
 }
 
