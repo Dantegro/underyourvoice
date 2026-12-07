@@ -2,7 +2,7 @@ import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
 import { isMotel } from "./site";
 import { PLAN_X, REGISTER } from "./motelSpots";
 import { drawTexture } from "./drawn";
-import type { Room } from "./house";
+import { APART, type Room } from "./house";
 import { Kit, type Vec } from "./kit";
 import type { Happening, Household, Past } from "./past";
 import { keepIn, Scene, shards } from "./signs";
@@ -35,8 +35,8 @@ export function leaveTraces(world: World, past: Past) {
   else hangCalendar(s, past.stopped);
   hangPlan(s, past);
 
-  // Never where either happened, so that they don't point to it.
-  const elsewhere = shuffled(world.rooms.filter((r) => r !== past.place && r !== past.other.place));
+  // Never where either happened, so that they don't point to it, nor where nothing to find is put.
+  const elsewhere = shuffled(world.rooms.filter((r) => r !== past.place && r !== past.other.place && !APART.includes(r.name)));
   const hang = (paper: Paper) => elsewhere.some((room, i) => pinUp(s, room, paper) && elsewhere.splice(i, 1));
   for (const cutting of past.cuttings) {
     const { year, headline } = cutting;

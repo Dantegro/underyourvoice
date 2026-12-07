@@ -1,7 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
-import { vary } from "./vary";
+import { vary, The, the } from "./vary";
 import { isMotel } from "./site";
 import type { World } from "./world";
 
@@ -110,7 +110,7 @@ export class Settling {
         audio.click(room.light.position);
       });
     }
-    const text = vary("note light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`]);
+    const text = vary("note light flicker", [`${The(room.name)} light flickered`, `Lights stuttering in ${the(room.name)}`]);
     notebook.addOnceOver({ text, kind: "lights", room: room.name, weight: 1 }, { after: stutter + 0.3 });
   }
 

@@ -237,6 +237,11 @@ export interface Outline {
 
 /** Ways from one room to another, where nobody would stay. */
 export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage", "reception", "corridor"];
+/**
+ * Never where the visit's about: the room with no number (`endRoom.ts`) explains nothing, so nothing happened in it, it isn't
+ * the ghost's own and nothing to find is put in it.
+ */
+export const APART: RoomName[] = ["end room"];
 
 export class Room {
   lit = false;

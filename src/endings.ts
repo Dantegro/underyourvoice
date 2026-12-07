@@ -1,8 +1,8 @@
-import { seedOf } from "./caseNumber";
+import { BEATEN, seedOf } from "./caseNumber";
 import { established } from "./past";
-import { isMotel } from "./site";
+import { isMotel, site } from "./site";
 import { recall, remember } from "./storage";
-import { vary } from "./vary";
+import { vary, the } from "./vary";
 import type { World } from "./world";
 import type { Act } from "./reading";
 
@@ -53,6 +53,9 @@ export const isFirstVisit = record().length === 0;
 
 export function keep(visit: Kept) {
   remember(STORED, [...record(), visit].slice(-MOST));
+  // Laid to rest with nobody left behind (\`endingOf\` puts "left" first): the place can be asked for from now on.
+  const beaten = recall<string[]>(BEATEN, []);
+  if (visit.ending === "rest" && !beaten.includes(site)) remember(BEATEN, [...beaten, site]);
 }
 
 /** Somebody alive still is, now that the player's out. */
@@ -76,7 +79,7 @@ export function endingOf(world: World, wasTaken: boolean): Ending {
 }
 
 /** How old the child is: the same for the same case, like everything else about it. */
-const AGES = ["six", "seven", "eight", "nine"];
+const AGES = isMotel ? ["ten", "eleven", "twelve"] : ["six", "seven", "eight", "nine"];
 const ageOf = () => AGES[seedOf(AGED) % AGES.length];
 /** The part of the case number the age comes of. */
 const AGED = 31;
@@ -85,6 +88,13 @@ const AGED = 31;
 export function outcome(world: World, left: number) {
   const { child, clock, log, reading } = world;
   const age = ageOf();
+  if (isMotel && child) {
+    // Nobody's child lives at a motel: a runaway from up the road, sleeping in a unit.
+    const at = clock.timeOfNight(left);
+    if (child.isOut) return vary("outcome brought motel", [`A runaway of ${age} came out with you at ${at}. They'd been sleeping in the units for a week. They wouldn't say who else had.`, `You came out at ${at} with a kid of ${age}, missing from a home up the road. They wouldn't let go of your coat.`]);
+    if (log.verdict === "living") return vary("outcome sent motel", [`The second car found a runaway of ${age} ${child.where}. They asked to hear the officer's heart first.`, `A kid of ${age}, reported missing from up the road, was found ${child.where}. They wouldn't come out until the officer stood still and let them listen.`]);
+    return vary("outcome left motel", [`A runaway of ${age} was still in there, ${child.where}. Somebody had told them to wait for a voice, and one came.`, `There was a kid of ${age} ${child.where} the whole time, run off from a home up the road. They heard you leave.`]);
+  }
   if (child?.isOut) {
     const at = clock.timeOfNight(left);
     return vary("outcome brought", [`A child of ${age} came out with you at ${at}. They wouldn't let go of your coat.`, `You came out at ${at} with a child of ${age}. They'd been missing since supper. They wouldn't say who else was in there.`]);
@@ -99,7 +109,7 @@ export function outcome(world: World, left: number) {
 /** The last thing on the page. */
 export function lastWords(ending: Ending, { past, clock, log, reading, testimony, player }: World) {
   // It isn't for the report to say, if they never found out.
-  const place = reading.isDone || log.known.includes("where") ? `the ${past.place.name}` : "one of the rooms";
+  const place = reading.isDone || log.known.includes("where") ? `${the(past.place.name)}` : "one of the rooms";
   const tookOut = testimony.calls.length === 0 ? "You signed for nothing you didn't say." : "You took out what wasn't yours.";
   const who = established(past, "who");
   // One of several, as everything said is. The last of being taken is always said.
@@ -177,5 +187,5 @@ export function lastWords(ending: Ending, { past, clock, log, reading, testimony
     ],
   };
   const last = vary(`last words ${ending}`, words[ending]);
-  return ending === "taken" ? [last, `You're in the ${player.room.name}. Somebody will be sent.`] : [last];
+  return ending === "taken" ? [last, `You're in ${the(player.room.name)}. Somebody will be sent.`] : [last];
 }

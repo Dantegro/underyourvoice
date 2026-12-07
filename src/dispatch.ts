@@ -4,7 +4,7 @@ import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
 import { isFirstVisit, record, type Verdict } from "./endings";
-import type { Room } from "./house";
+import { APART, type Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
 import { isItsOwn, type Happening } from "./past";
 import type { Sense } from "./search";
@@ -13,7 +13,7 @@ import { recall, remember } from "./storage";
 import { sentence } from "./tape";
 import { happened, may } from "./gags";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, The, the } from "./vary";
 import type { World } from "./world";
 
 /** Something dispatch has asked for. Optional, and noticed without reporting back. */
@@ -24,12 +24,16 @@ export interface Order {
   report: string;
   /** Called every frame; true once it's been carried out. */
   check(dt: number): boolean;
+  /** Once they've said so. */
+  done?(): void;
 }
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 
 const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
+/** Seconds in a motel room, once asked, before it's been gone through. */
+const CLEAR_AFTER = 6;
 const FAINT = 9;
 /** How much nearer the ghost has to be than a heart for it to be all they hear. */
 const DROWNS_OUT = 2.5;
@@ -129,7 +133,7 @@ function standingLine({ standing }: Statement, house: World["house"], roll: () =
   const here = standing.filter((s) => Object.values(house.rooms).some((r) => r?.name === s.from));
   const options = here.length ? here : standing;
   const { at, from, text } = options[Math.floor(roll() * options.length)];
-  return { at, text, where: here.length ? `, from the ${from}` : "" };
+  return { at, text, where: here.length ? `, from ${the(from)}` : "" };
 }
 const STANDING_PART = 11;
 
@@ -250,6 +254,8 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   housekeeping: "whoever's knocking",
   disturb: "that card",
   unlock: "the end room",
+  renumber: "the numbers on the doors",
+  chain: "those chains",
   rummage: "cupboards and drawers",
   ransack: "everything being open",
   water: "water running",
@@ -583,6 +589,9 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   housekeeping: ["The last maid quit in 'seventy-four. Three guests after that said she'd knocked.", "A caller says if it says housekeeping, don't say come in."],
   disturb: ["One guest hung the card out and slept. In the morning it was on the inside. The door was still chained.", "It says the owner took the cards off every door. They were back on by the weekend."],
   outside: ["There's a statement from a salesman. He looked out through the door before he opened it. He left by the window.", "Somebody here says don't use the peepholes. It doesn't say why. It's underlined."],
+  renumber: ["A guest swore he'd gone into his own room. The key fit. It wasn't his room.", "The owner had the numbers screwed on twice. Somebody kept turning the screws back."],
+  chain: ["There's a note here: rooms chained from inside, nobody in them. The owner stopped renting the ones it liked.", "A caller says if a door's on the chain, don't reach in for it. Knock first. Wait."],
+  misread: ["Somebody here's written it twice: records don't call you back. You call them.", "One of ours had a name run in there once. Got two answers. Only one was from this desk."],
   unlock: ["The owner kept one room off the books. Kept it made up. Nobody's got a key for it on file.", "A guest asked who was in the end room. The owner gave him his money back."],
   fixate: isMotel ? ["A guest said one thing in there kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."] : ["A tenant said one thing in the house kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."],
   tread: ["One of ours tracked mud in on a wet night. Went back over their own prints and wouldn't say what they saw.", "A caller asks that you wipe your feet. Not for the floor's sake."],
@@ -696,7 +705,7 @@ const HOUSE_CLUES = isMotel
       "Power company reads that meter as occupied. All night, every night. It's one of the rooms.",
       "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
       "Trucker parked in the lot overnight. Says somebody knocked on his cab and asked if there was a vacancy.",
-      "Register's got a guest in the last room down the hall. That motel hasn't got a number for it.",
+      "Register's got a guest in the last room down the corridor. That motel hasn't got a number for it.",
       "County had the sign disconnected in 'seventy-five. There's a report every year since that it's lit.",
     ]
   : [
@@ -715,7 +724,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | Signature>;
+type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | "renumber" | "chain" | "misread" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -931,6 +940,11 @@ export class Dispatch {
     this.visited.set(room, (this.visited.get(room) ?? 0) + dt);
   }
 
+  /** Seconds they've spent in the room, all visit. */
+  timeIn(room: Room) {
+    return this.visited.get(room) ?? 0;
+  }
+
   get clueCount() {
     return this.clues.length;
   }
@@ -969,7 +983,9 @@ export class Dispatch {
    * "No gun"): said once at the door by the one who'd know, so nobody goes looking for the key that draws it.
    */
   goal() {
-    return `${record().length < WELFARE_SAID ? "It's a welfare check. Leave it holstered. " : ""}${this.sentFor()}`;
+    // The motel's shut and nobody lives there: there's nobody's welfare to check, only the premises.
+    const check = isMotel ? "It's a premises check. Go through it room by room and call each one clear, I'll keep the sheet. Leave it holstered. " : "It's a welfare check. Leave it holstered. ";
+    return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}`;
   }
 
   private sentFor() {
@@ -1207,13 +1223,13 @@ export class Dispatch {
 
   /** What the ghost tells dispatch, in the player's voice, while the radio's off. `room` is where they're hiding, if it says so. */
   answering(room: Room | null) {
-    if (room) return vary("answering where", [`I'm in the ${room.name}, dispatch. I'm fine.`, `The ${room.name}. I'm just keeping still.`, `No, I'm here. In the ${room.name}. Nobody else is.`]);
+    if (room) return vary("answering where", [`I'm in ${the(room.name)}, dispatch. I'm fine.`, `${The(room.name)}. I'm just keeping still.`, `No, I'm here. In ${the(room.name)}. Nobody else is.`]);
     return vary("answering", ["I'm here, dispatch. All quiet.", "Still looking around. Nothing yet.", "No, I'm fine. I turned it down, that's all.", "Don't come in. There's nobody here.", "Yes, it's me. Who else would it be?", "Say that again? ...No. Nothing here."]);
   }
 
   /** They watched it go to where it happened, and said so. */
   aboutAlone(place: string) {
-    return vary("about alone", [`The ${place}. That's a page of this file I never read you. I'm putting it down as where.`, `It went to the ${place}, by itself. Then that's where it happened. I've got that down.`]);
+    return vary("about alone", [`${The(place)}. That's a page of this file I never read you. I'm putting it down as where.`, `It went to ${the(place)}, by itself. Then that's where it happened. I've got that down.`]);
   }
 
   calledAway() {
@@ -1359,8 +1375,8 @@ export class Dispatch {
     const { name } = this.world.past.place;
     if (missing.length === 0) {
       return vary("log maybe all", [
-        `That may be all it's going to give us. You can come out, 12. Or take something of theirs to the ${name}, and call me from there.`,
-        `I don't know that there's more. If you want it to stop, something of theirs, in the ${name}, and ask me there. Or come home.`,
+        `That may be all it's going to give us. You can come out, 12. Or take something of theirs to ${the(name)}, and call me from there.`,
+        `I don't know that there's more. If you want it to stop, something of theirs, in ${the(name)}, and ask me there. Or come home.`,
       ]);
     }
     return vary("log nothing", ["That's all that's new.", "That's it. I'll keep it rolling.", "That's the lot, up to now."]);
@@ -1560,15 +1576,29 @@ export class Dispatch {
     const { player, rooms, doors, switches, windows, clock } = this.world;
     // Only what they do themselves counts, or their saying so would give away that the ghost did it.
     const asked = clock.time;
-    const elsewhere = rooms.filter((r) => r !== player.room);
+    // Not a room they can't get into: the one with no number, while it's locked.
+    const elsewhere = rooms.filter((r) => r !== player.room && !(APART.includes(r.name) && this.world.doors.some((d) => d.isLocked && d.spec.rooms.includes(r))));
 
     // Only the one that's given is worded, so the others' wordings aren't used up unsaid.
     const options: (Omit<Order, "line"> & { key: string; lines: string[] })[] = [];
     const least = elsewhere.sort((a, b) => (this.visited.get(a) ?? 0) - (this.visited.get(b) ?? 0))[0];
-    options.push({
+    // In the motel it's the next room on the sheet, and asked for far more often than anything else. What's been called clear,
+    // by them or not, isn't asked after again.
+    const { motelCase } = this.world;
+    const next = motelCase?.left.find((r) => r !== player.room);
+    if (motelCase && next) {
+      const order = {
+        lines: [`I still need ${the(next.name)}. Clear it and call it in.`, `What's your status on ${the(next.name)}?`, `${The(next.name)}'s next on my sheet. Go through it for me.`],
+        report: `${The(next.name)}, clear`,
+        check: this.spend(next, CLEAR_AFTER),
+        // Not if it's on the sheet already, called clear while they were at it.
+        done: () => motelCase.sheet.some((c) => c.room === next) || motelCase.clear(next),
+      };
+      for (let i = 0; i < 3; i++) options.push({ key: "order clear", ...order });
+    } else options.push({
       key: "order check",
-      lines: [`When you can, check the ${least.name}.`, `Have you been through the ${least.name} yet? Take a look.`, `Do me a walk-through of the ${least.name}.`],
-      report: `Checked the ${least.name}`,
+      lines: [`When you can, check ${the(least.name)}.`, `Have you been through ${the(least.name)} yet? Take a look.`, `Do me a walk-through of ${the(least.name)}.`],
+      report: `Checked ${the(least.name)}`,
       check: this.spend(least, 4),
     });
 
@@ -1577,8 +1607,8 @@ export class Dispatch {
       const room = pick(dark);
       options.push({
         key: "order light",
-        lines: [`See if you can get a light on in the ${room.name}.`, `I'd feel better with a light on in the ${room.name}.`],
-        report: `Light's on in the ${room.name}`,
+        lines: [`See if you can get a light on in ${the(room.name)}.`, `I'd feel better with a light on in ${the(room.name)}.`],
+        report: `Light's on in ${the(room.name)}`,
         check: () => room.lit && switches.some((s) => s.room === room && player.hasUsed(s, asked)),
       });
     }
@@ -1588,8 +1618,8 @@ export class Dispatch {
       const { name } = door.spec;
       options.push({
         key: "order door",
-        lines: [`Do me a favor and shut the ${name}.`, `Don't leave the ${name} open.`],
-        report: `Shut the ${name}`,
+        lines: [`Do me a favor and shut ${the(name)}.`, `Don't leave ${the(name)} open.`],
+        report: `Shut ${the(name)}`,
         check: () => !door.isOpen && !door.isMoving && player.hasUsed(door, asked),
       });
     }
@@ -1598,8 +1628,8 @@ export class Dispatch {
       const room = pick(ajar);
       options.push({
         key: "order window",
-        lines: [`Shut that ${room.name} window if you pass it.`, `Get the ${room.name} window closed, would you?`],
-        report: `Shut the ${room.name} window`,
+        lines: [`Shut that ${room.name} window if you pass it.`, `Get ${the(room.name)} window closed, would you?`],
+        report: `Shut ${the(room.name)} window`,
         check: () => {
           const here = windows.filter((w) => w.spec.room === room);
           return here.every((w) => !w.isOpen && !w.isMoving) && here.some((w) => player.hasUsed(w, asked));
@@ -1610,8 +1640,8 @@ export class Dispatch {
       const room = pick(elsewhere);
       options.push({
         key: "order wait",
-        lines: [`If you're up to it, wait in the ${room.name} for twenty seconds. Just listen.`, `Try something for me. Twenty seconds in the ${room.name}. Don't do anything.`],
-        report: `Waited in the ${room.name}`,
+        lines: [`If you're up to it, wait in ${the(room.name)} for twenty seconds. Just listen.`, `Try something for me. Twenty seconds in ${the(room.name)}. Don't do anything.`],
+        report: `Waited in ${the(room.name)}`,
         check: this.spend(room, 20),
       });
     }

@@ -18,7 +18,7 @@ import { isFirstVisit } from "./endings";
 import { happened, may } from "./gags";
 import type { Call } from "./testimony";
 import { isMotel } from "./site";
-import { vary } from "./vary";
+import { vary, The, the } from "./vary";
 import type { World } from "./world";
 
 export const CALL_SIGN = "Unit 12";
@@ -203,6 +203,8 @@ const FREE_CLUES = 2;
 
 /** Seconds dispatch is away from the radio, and how soon they're back if the player needs them. */
 const AWAY_FOR = [40, 75];
+/** Seconds dispatch is off the radio running a name through records, in the motel. */
+const RUN_FOR = [25, 40];
 const BACK_WITHIN = 7;
 /** How often a call of theirs is to say that they're going, not before this long in, and how many seconds apart. */
 const CALLED_AWAY_CHANCE = 0.3;
@@ -241,8 +243,11 @@ const UNSURE_ABOVE = [0.6, 0.95];
 /** Seconds between their saying so and saying so again, and from that until they'd believe anything. */
 const UNSURE_AGAIN = 80;
 const BELIEVES_AFTER = 100;
-const MAX_ORDERS = 2;
-const ORDER_CHANCE = 0.35;
+/** In the motel dispatch is working down a sheet, and asks after rooms far more. */
+const MAX_ORDERS = isMotel ? 6 : 2;
+const ORDER_CHANCE = isMotel ? 0.6 : 0.35;
+/** Seconds in a motel room before it can be called clear: they've had a look. */
+const CLEAR_AFTER = 6;
 /** Seconds before an order nobody carried out is let drop, so that another can be given. */
 const ORDER_LAPSE = 240;
 const ANSWER_WITHIN = 20;
@@ -1059,8 +1064,11 @@ export class Walkie {
   private updateAway() {
     if (!this.isAway) return;
     if (this.isOff) {
-      // Back, with nobody to tell.
-      if (this.now >= this.awayUntil) this.awayUntil = 0;
+      // Back, with nobody to tell. A name they were running can be asked for again.
+      if (this.now >= this.awayUntil) {
+        this.awayUntil = 0;
+        this.world.motelCase?.dropRunning();
+      }
       return;
     }
     if (this.isNeeded) this.awayUntil = Math.min(this.awayUntil, this.now + BACK_WITHIN);
@@ -1088,6 +1096,9 @@ export class Walkie {
       this.doubtUntil = this.now + DOUBT_WITHIN;
       this.wasImpostor = false;
     };
+    // Back from running a name, with it.
+    const running = this.world.motelCase?.running;
+    if (running) return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.world.motelCase!.answer(running)}`), heard, linger: 2 });
     this.receive({ line: this.unprompted(this.dispatch.back(isNeeded, hasMessage)), heard });
   }
 
@@ -1108,6 +1119,10 @@ export class Walkie {
     const isScared = heart.isScared || heart.nerves > 0.5;
     const canCompany = this.now >= this.companyReady;
     const choices = this.situational();
+    const clear = this.callClear();
+    if (clear && choices.length === 0) choices.push(clear);
+    const run = this.runName();
+    if (run && choices.length < MOST_CALLS - 1) choices.push(run);
     if (claim.level > UNSURE_ABOVE[0] && this.now > this.sureUntil) choices.push(this.prove());
     if (isScared && canCompany) choices.push(this.company());
     else if (this.now >= this.listenReady) choices.push(this.listenIn());
@@ -1117,6 +1132,50 @@ export class Walkie {
     else if (this.cluesTold < Math.min(this.cluesAllowed, this.dispatch.clueCount)) choices.push(this.checkFile());
     if (choices.length < MOST_CALLS) choices.push(...this.lookUp());
     return choices.length > 0 || !canCompany ? choices : [this.company()];
+  }
+
+  /** In the motel, a room they've been through, to have dispatch take it off the sheet. */
+  private callClear(): Choice | null {
+    const { world, dispatch } = this;
+    const { motelCase, player } = world;
+    // What's on the sheet is what the door they came in by says.
+    const room = world.saysOnDoor(player.room);
+    if (!motelCase || !world.isIndoors(player.position) || !motelCase.toClear.includes(room) || motelCase.cleared.some((c) => c.room === room) || dispatch.timeIn(player.room) < CLEAR_AFTER) return null;
+    return {
+      label: `call ${the(room.name)} clear`,
+      wantsProof: true,
+      say: () => this.speak("say clear", [`${The(room.name)}, clear.`, `${The(room.name)}'s clear, dispatch.`, `Done with ${the(room.name)}. Clear.`], [`${The(room.name)}. Clear. I think it's clear.`, `Clear. ${The(room.name)}'s clear. Mark it.`]),
+      send: () => {
+        const line = motelCase.copyClear(room);
+        motelCase.clear(room);
+        this.receive({ line });
+      },
+    };
+  }
+
+  /** In the motel, a name off a card they've read, for dispatch to look up. They go off the radio while they do. */
+  private runName(): Choice | null {
+    const { motelCase } = this.world;
+    const stay = motelCase && !motelCase.running ? motelCase.toRun[0] : undefined;
+    if (!motelCase || !stay) return null;
+    const { surname } = stay;
+    return {
+      label: `run the name ${surname}`,
+      wantsProof: true,
+      say: () => this.speak("ask run", [`Can you run a name for me? ${surname}. Off a registration card.`, `Run ${surname} for me. Stayed here in ${stay.year}.`, `I've got a name. ${surname}. What've you got on it?`], [`Run ${surname}. Please. Now.`, `${surname}. Who were they? Run it.`]),
+      send: () => {
+        const line = vary("run stand by", [`${surname}. Stand by, I'll have to pull it. Give me a minute.`, `Copy, ${surname}. Going to the records. Stay off the air till I'm back.`, `${surname}. Hold on, that's in the old files.`]);
+        this.receive({
+          line,
+          heard: () => {
+            motelCase.run(stay);
+            this.awayUntil = this.now + RUN_FOR[0] + Math.random() * (RUN_FOR[1] - RUN_FOR[0]);
+            this.awayReady = this.awayUntil + CALLED_AWAY_GAP;
+            this.hasMessage = false;
+          },
+        });
+      },
+    };
   }
 
   private listenIn(): Choice {
@@ -1330,9 +1389,9 @@ export class Walkie {
     if (!world.isIndoors(world.player.position) || this.now < this.roomReady || this.now - (this.askedAbout.get(room) ?? -Infinity) < ASK_AGAIN) return [];
     return [
       {
-        label: `look up the ${room.name}`,
+        label: `look up ${the(room.name)}`,
         wantsProof: true,
-        say: () => this.speak("ask room", [`I'm in the ${room.name}. Anything on it?`, `What about the ${room.name}?`, `Tell me about the ${room.name}.`], [`The ${room.name}. Is it safe?`, `I'm in the ${room.name}. Should I be?`, `The ${room.name}. Quick.`]),
+        say: () => this.speak("ask room", [`I'm in ${the(room.name)}. Anything on it?`, `What about ${the(room.name)}?`, `Tell me about ${the(room.name)}.`], [`${The(room.name)}. Is it safe?`, `I'm in ${the(room.name)}. Should I be?`, `${The(room.name)}. Quick.`]),
         send: () => {
           const { line, warning } = dispatch.aboutRoom(room);
           // Can be asked again at once if the answer is lost.
@@ -1454,12 +1513,12 @@ export class Walkie {
   }
 
   /** The ghost speaks as dispatch, starting with something it heard them say. */
-  impersonate(ask: string) {
+  impersonate(ask: string, echoes = true) {
     const { clock } = this.world;
     const sign = !this.givesTime && Math.random() < WRONG_SIGN_CHANCE ? vary("wrong sign", WRONG_SIGNS) : CALL_SIGN;
     const time = this.givesTime ? `${clock.timeOfNight(this.now + MINUTE * this.wrongBy)}. ` : "";
-    const echo = this.heardByGhost[Math.floor(Math.random() * this.heardByGhost.length)];
-    this.receive({ line: `${time}${sign}. ${echo} ${ask}`, impostor: true });
+    const echo = echoes ? this.heardByGhost[Math.floor(Math.random() * this.heardByGhost.length)] : undefined;
+    this.receive({ line: `${time}${sign}. ${echo ? `${echo} ` : ""}${ask}`, impostor: true });
     this.doubtUntil = this.now + DOUBT_WITHIN;
     this.wasImpostor = true;
     this.silentSince = this.lastSpoke;
@@ -1657,7 +1716,8 @@ export class Walkie {
   }
 
   /** The ghost calls dispatch as the player, who hears only their radio being keyed, and maybe the answer. Returns how long it's keyed. */
-  callIn(text: string) {
+  /** `copy`, dispatch always answers with it: a room it's called clear (`testimony.ts`). */
+  callIn(text: string, copy?: () => string) {
     if (this.isOff) {
       // Only dispatch, there, could have answered: away, there's nobody it said it to.
       if (!this.isAway) this.hasAnswered = true;
@@ -1668,8 +1728,8 @@ export class Walkie {
     this.world.clock.after(KEYED_FOR + 0.8, () => {
       if (this.signedOff) return;
       if (this.isAway) this.hasMessage = true;
-      if (this.isAway || Math.random() > COPY_CHANCE) return;
-      this.receive({ line: this.unprompted(this.dispatch.copy()), heard: () => this.mayDeny() });
+      if (this.isAway || (!copy && Math.random() > COPY_CHANCE)) return;
+      this.receive({ line: this.unprompted(copy?.() ?? this.dispatch.copy()), heard: () => this.mayDeny() });
     });
     return KEYED_FOR;
   }
@@ -2095,6 +2155,7 @@ export class Walkie {
     // Mentioned in passing when there's a quiet moment; the player doesn't have to do anything.
     if (!this.orderDone || !this.isCalm || !this.canSend) return;
     const say = `${this.order.report}, dispatch.`;
+    this.order.done?.();
     this.world.audio.keyDown();
     const talking = this.utter(say, true);
     this.order = null;

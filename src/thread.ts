@@ -3,7 +3,7 @@ import type { Ghost, Omen } from "./ghost";
 import { nearestWall, type ActionName } from "./ghostActions";
 import type { Link, Room } from "./house";
 import { itsRooms } from "./aims";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
 
 /**
@@ -337,7 +337,7 @@ export class Threads {
       ["behind", !watching ? 1 : 0],
       ["in", (!door || door.isWide) && hold.stage >= 2 ? 0.6 : 0],
     ]);
-    this.note(`coming outside the ${theirs.name}: ${way}`);
+    this.note(`coming outside ${the(theirs.name)}: ${way}`);
     if (way === "handle") {
       // It comes on through, and the door it meets is tried: held, or not.
       g.walkTo(theirs, true);
@@ -355,7 +355,7 @@ export class Threads {
         g.creepTo(theirs, stop, true);
         return {
           at: g.position,
-          heard: () => vary("note thread in", [`Footsteps came in through the ${link.rooms.find((r) => r !== theirs)!.name} doorway and stopped`, "Something walked into the room with me, and stopped", "Steps, into the room. Then nothing"]),
+          heard: () => vary("note thread in", [`Footsteps came in through ${the(link.rooms.find((r) => r !== theirs)!.name)} doorway and stopped`, "Something walked into the room with me, and stopped", "Steps, into the room. Then nothing"]),
           sound: 1.3,
           jolt: 0.25,
           sounding: () => g.isStepping,
@@ -508,7 +508,7 @@ export class Threads {
     const length = g.knock(at);
     return {
       at,
-      heard: () => vary("note thread knock", ["Knocking, next door", "Something knocked. Close", `Knocking, from the ${g.room.name}`]),
+      heard: () => vary("note thread knock", ["Knocking, next door", "Something knocked. Close", `Knocking, from ${the(g.room.name)}`]),
       sound: 1.1,
       jolt: 0.15,
       sounding: () => true,
@@ -522,7 +522,7 @@ export class Threads {
     const heard =
       way === "nearer"
         ? () => vary("note thread nearer", ["Footsteps, coming my way", "Somebody walking. Getting nearer", "Steps, a room away. Then nearer"])
-        : () => vary("note thread away", [`Footsteps, going off toward the ${room.name}`, "Somebody walking away from me", "Steps going away. Into the next room"]);
+        : () => vary("note thread away", [`Footsteps, going off toward ${the(room.name)}`, "Somebody walking away from me", "Steps going away. Into the next room"]);
     return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
   }
 

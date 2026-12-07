@@ -6,7 +6,7 @@ import type { Thing } from "./guise";
 import type { HideSpot } from "./hide";
 import type { Room, RoomName } from "./house";
 import { Runner, RUNS_AT } from "./runner";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 import type { Interactable, World } from "./world";
 
 /** Under a sheet. They're solid, and nothing else is done with them. */
@@ -378,7 +378,7 @@ export class Child {
     if (this.ghost.room === this.room || this.ghost.playerDistance < WHISPERS_CLEAR) return;
     this.hasWhispered = true;
     const { name } = past.place;
-    this.say("hidden too", ["Are you hiding too? Shh.", "I hide here too. It doesn't look here much."], [`It goes to the ${name} when it's quiet. It always goes there.`, `When it thinks nobody's here, it goes and stands in the ${name}.`]);
+    this.say("hidden too", ["Are you hiding too? Shh.", "I hide here too. It doesn't look here much."], [`It goes to ${the(name)} when it's quiet. It always goes there.`, `When it thinks nobody's here, it goes and stands in ${the(name)}.`]);
   }
 
   private feel(dt: number) {

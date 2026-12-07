@@ -6,7 +6,7 @@ import { remember } from "./storage";
 import { MAX_MISTAKES, type Log, type LogLine } from "./log";
 import { speakingTime } from "./nerves";
 import type { Call } from "./testimony";
-import { vary } from "./vary";
+import { vary, the } from "./vary";
 import type { Reply, Walkie } from "./walkie";
 import type { World } from "./world";
 
@@ -259,7 +259,7 @@ export class Tape {
     const words = sentence(line.text);
     const isCurrent = () => !this.stopped && turn === this.turn;
     this.walkie.say({
-      line: `${clock.timeOfNight(line.time)}, from the ${line.from}.`,
+      line: `${clock.timeOfNight(line.time)}, from ${the(line.from)}.`,
       ended: () => {
         if (!isCurrent()) return;
         playing.hiss = audio.openLine();

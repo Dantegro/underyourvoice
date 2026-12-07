@@ -6,7 +6,7 @@ import type { Room } from "./house";
 import type { Happening } from "./past";
 import { recall, remember } from "./storage";
 import { isMotel } from "./site";
-import { vary } from "./vary";
+import { vary, the } from "./vary";
 import type { World } from "./world";
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
@@ -201,7 +201,7 @@ export class Vigil implements Glimpse {
     world.audio.whisper(at, line);
     if (!world.canHear(at, 0.5, false)) return;
     const said = line.replace(/^\.+|\.+$/g, "");
-    const text = vary("note unguarded", [`It said something to itself in the ${this.room.name}: "${said}"`, `I heard it, by itself: "${said}"`, `It didn't know I was there. "${said}," it said`]);
+    const text = vary("note unguarded", [`It said something to itself in ${the(this.room.name)}: "${said}"`, `I heard it, by itself: "${said}"`, `It didn't know I was there. "${said}," it said`]);
     world.notebook.addOnceOver({ text, kind: "voice", room: this.room.name, weight: 2 }, { after: 1 });
   }
 

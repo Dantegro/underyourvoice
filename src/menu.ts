@@ -6,12 +6,13 @@ import type { Statement } from "./statement";
 import { desktop } from "./desktop";
 import { forget, read, recall, write } from "./storage";
 import { HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
-import { forgetWordings } from "./vary";
-import { isMotel } from "./site";
+import { forgetWordings, the } from "./vary";
+import { isMotel, site } from "./site";
+import { chosenPlace, CHOSEN, unlocked, BEATEN, type Site } from "./caseNumber";
 import { together } from "./together";
 
 /** What's kept of their visits. Settings and keys stay. */
-const KEPT = ["statement", "cases", "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
+const KEPT = ["statement", "cases", BEATEN, CHOSEN, "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
 /**
  * What they've found out for themselves and will need again, in their own words: the Record says it so that forgetting
  * plainly takes it too. Only what they were told or caught, never what's still to find (play.md, "What you know").
@@ -22,6 +23,8 @@ const KNOWN: [has: () => boolean, text: string][] = [
   [() => recall<{ level: number }>("searchTaught", { level: 0 }).level > 0, isMotel ? "When the place goes quiet, it's looking. Light out, and keep still." : "When the house goes quiet, it's looking. Light out, and keep still."],
   [() => recall<string[]>("dispatchWarnedOff", []).length > 0, "With my radio off, it answers for me."],
 ];
+/** What each place is called where it's asked for. */
+const PLACE_NAMES: Record<Site, string> = { house: "The house", motel: "The motel" };
 /** The opening has been seen since the browser was opened. */
 const OPENED = "opened";
 /** How well the ghost does the player's heart in the title, for each line left standing. */
@@ -79,6 +82,11 @@ export class Menu {
 
     this.listKeys();
     this.listRecord();
+    this.listPlaces();
+    if (isMotel) {
+      for (const word of this.root.querySelectorAll(".leave-word")) word.textContent = "Leave the motel";
+      byId("quit-keeps").textContent = "The motel keeps your place. You'll come round where you were.";
+    }
     this.forgetting(byId("forget") as HTMLButtonElement);
     byId("reset-keys").addEventListener("click", () => {
       controls.reset();
@@ -170,7 +178,7 @@ export class Menu {
     if (standing.length === 0) return [isClean ? "Unit 12. Last statement signed and filed." : "Unit 12. No statement on file."];
     // A line of it, as signed. Never how many aren't theirs, or that any isn't: they'd have to remember saying it.
     const { at, from, text } = standing[Math.floor(Math.random() * standing.length)];
-    return ["Unit 12. From your last statement, signed:", `${at}, from the ${from}. "${sentence(text)}"`];
+    return ["Unit 12. From your last statement, signed:", `${at}, from ${the(from)}. "${sentence(text)}"`];
   }
 
   /** One of the panels, or none. */
@@ -216,6 +224,41 @@ export class Menu {
         const dt = document.createElement("dt");
         dt.append(key);
         return [dt, Object.assign(document.createElement("dd"), { textContent: controls.name(control) })];
+      }),
+    );
+  }
+
+  /**
+   * Once a place has been laid to rest, it can be asked for (`chosenPlace`). Not for a visit left in the middle, which goes back
+   * where it was, nor a guest, who goes where the host is.
+   */
+  private listPlaces() {
+    const open = byId("place-open");
+    const places = unlocked();
+    open.hidden = places.length === 0 || this.hooks.left() !== null || together.role === "guest";
+    if (open.hidden) return;
+    const chosen = chosenPlace();
+    open.textContent = `Where: ${chosen ? PLACE_NAMES[chosen].toLowerCase() : "as the call comes"}`;
+    const choices: [Site | null, string][] = [[null, "As the call comes"], ...places.map((p): [Site, string] => [p, PLACE_NAMES[p]])];
+    byId("places").replaceChildren(
+      ...choices.map(([place, text]) => {
+        const button = Object.assign(document.createElement("button"), { textContent: text });
+        button.classList.toggle("chosen", place === chosen);
+        button.addEventListener("click", () => {
+          if (place) write(CHOSEN, place);
+          else forget(CHOSEN);
+          // This visit is already built: only another place needs another one.
+          if (!place || place === site) {
+            this.listPlaces();
+            this.open("");
+            return;
+          }
+          const params = new URLSearchParams(location.search);
+          params.delete("case");
+          params.delete("site");
+          location.replace(`${location.pathname}${params.size ? `?${params}` : ""}`);
+        });
+        return button;
       }),
     );
   }

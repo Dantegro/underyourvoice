@@ -5,10 +5,10 @@ import { Sheet } from "./child";
 import { HideSpot } from "./hide";
 import { floorIn, surfaceIn } from "./keepsakes";
 import { drawCarried, Item } from "./props";
-import type { Room } from "./house";
+import { APART, type Room } from "./house";
 import { together } from "./together";
 import { isMotel } from "./site";
-import { vary } from "./vary";
+import { vary, the } from "./vary";
 import type { World } from "./world";
 
 /** In how many cases there's one in the house at all. */
@@ -48,7 +48,7 @@ export class Stethoscope extends Item {
   /** Made with the house, in the cases that have one. */
   static build(world: World, ghost: Ghost) {
     if (Math.random() >= FOUND_IN) return null;
-    const rooms = world.rooms.filter((r) => r !== world.house.rooms.hallway);
+    const rooms = world.rooms.filter((r) => r !== world.house.rooms.hallway && !APART.includes(r.name));
     const room = rooms[Math.floor(Math.random() * rooms.length)];
     const at = surfaceIn(world, room) ?? floorIn(world, room);
     if (!at) return null;
@@ -98,8 +98,8 @@ export class Stethoscope extends Item {
       this.moveTo(at, Math.random() * Math.PI * 2);
       world.walkie.tellWhenQuiet(
         vary("stethoscope", [
-          `The last call-out to this ${isMotel ? "motel" : "house"} was a doctor's. She says she left her stethoscope in the ${room.name}. Don't take my word for what's in there tonight. Listen for yourself.`,
-          `I've had the family doctor on. There's a stethoscope of hers in the ${room.name}. If you can't trust what you hear on here, use that.`,
+          `The last call-out to this ${isMotel ? "motel" : "house"} was a doctor's. She says she left her stethoscope in ${the(room.name)}. Don't take my word for what's in there tonight. Listen for yourself.`,
+          `I've had the family doctor on. There's a stethoscope of hers in ${the(room.name)}. If you can't trust what you hear on here, use that.`,
         ]),
       );
       return;
@@ -176,7 +176,7 @@ export class Stethoscope extends Item {
     const near = (at: Vector3) => Math.hypot(at.x - player.position.x, at.z - player.position.z) < PRESSED_WITHIN;
     if (aimed instanceof Door && aimed.gap < 0.5 && near(aimed.center)) {
       const room = aimed.rooms.find((r) => r !== player.room) ?? aimed.rooms[1];
-      return { of: aimed, at: aimed.center, room, where: `at the door to the ${room.name}` };
+      return { of: aimed, at: aimed.center, room, where: `at the door to ${the(room.name)}` };
     }
     if (aimed instanceof HideSpot && near(aimed.front)) return { of: aimed, at: aimed.eye, room: aimed.room, where: AT[aimed.kind] };
     if (aimed instanceof Sheet && near(aimed.at)) return { of: aimed, at: aimed.at, room: aimed.room, where: "at the sheet" };

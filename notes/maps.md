@@ -35,7 +35,7 @@ One row, an L at most (an L is two rows, as rooms must be rectangles):
 7. **The bells become the key board**: the ghost takes the key of the room it's in, or puts it back, and the hook still swings. The scratched-out bell is a hook with no number.
 8. **The telephone becomes the switchboard**: a unit's light comes on at reception, and answered it's their voice, as now.
 9. **Speech**: every new word dispatch or the officer says goes in `lexicon.ts` (motel, unit, reception, register, vacancy, the numbers as room names).
-10. **Choosing**: the case number picks the place (a digit of it), `?site=motel` in dev; the menu doesn't ask, as nothing else about a case is asked. Raise `KEPT_VERSION`.
+10. **Choosing**: the case number picks the place (a digit of it), `?site=motel` in dev. The title doesn't ask until a place is beaten (see "Choosing a place" below). Raise `KEPT_VERSION`.
 11. **Checks**: `smoke`, `walk`, `pacing` and `sightings` take `--site`; pacing gets its own baseline in `out/pacing/` for the motel.
 
 ## Order
@@ -82,3 +82,18 @@ Each map gets a room, things to use, things the ghost does and sightings that no
 - **Dispatch**: a clue pair for each of the five actions (`HABIT_CLUES`), and three building lines: the trucker asked if there was a vacancy, the register's guest in a room with no number, the sign the county disconnected.
 
 None of the lights are lights: screens, the sign, the car and what it throws are glowing surfaces, since there's no light block to spare. Together, what's switched on reaches a guest as each node's enabled state and place (`mirror.ts`), and their own game makes the hiss, hum and buzz from that (`MotelLife.show`); the peephole is each officer's own, but the figure outside is only put there for the one the ghost is after in the host's game.
+
+## The motel's own case (2026-12-07)
+
+At the house dispatch logs and plays back; at the motel it's a premises check, and dispatch is there to ask. The officer reports. What's different is the paperwork (`motelCase.ts`):
+
+- **Clearing rooms.** Every unit, the office, the lounge and the end room once it's open are on dispatch's sheet. After six seconds in one, the radio offers `call <room> clear`; dispatch copies and reads back what's left. Dispatch's orders there are mostly the next room on the sheet ("What's your status on Room 4?"), up to six a visit. The ghost calls rooms clear too, in their voice (half its calls, `testimony.ts`, `Call.clears`): where somebody's hiding, where it happened, or where it is. Dispatch always answers those, taking the room off the sheet, and never asks after it again. Striking the call from the log puts it back. The case file shows the sheet as dispatch has it, so a room they never called is there to be found.
+- **Guests, not households.** The three stays (`Past.stays`) are registration cards face up on the office desk: name, party, unit, dates, and how they left. Read, they're on the file and on the radio as `run the name <surname>`.
+- **Running a name.** Dispatch goes off the radio to the records for 25–40 seconds and comes back with what's on file. While they're away the ghost may answer first, in dispatch's voice, with the wrong record (`misread`): a clean name for the one with something on it, a killing for the one that paid and left. The real answer follows. Only the real one goes on the file.
+- **It checks you in.** From stage 2, reading the register again shows a last line in another hand: Unit 12, the officer's call sign, checked in and never out.
+- **Swapped numbers** (`renumber`, from stage 2): every unit's corridor face has a brass number, and the units are paired off for the case. It swaps a pair's plates while neither is in view, so the door that says 4 opens on Room 6. Kept, and sent to a guest as which plate is enabled.
+- **Door chains** (`chain`): every unit's door has a chain on its inside face. On, the door opens a hand's width (`Door.chained`) and `Slip the chain` takes it off, from either side. The ghost puts it on behind them, in the unit they're in with their back to the door, or on a unit along the corridor that's still on the sheet. It walks through a chained door without opening it. Kept.
+
+## Choosing a place (2026-12-07)
+
+A place is beaten when a visit there ends `rest`: laid to rest, and nobody alive left behind (`endingOf` puts `left` before it, so `rest` already means that). It's kept under `beaten` (`endings.ts`), apart from the record, which only keeps the last 40. Once any place is beaten, the title shows "Where": as the call comes, or a beaten place. Asking for another place than the one loaded reloads the page, and the case number is rolled again until it's in that place (`caseNumber.ts`). Not shown with a visit left in the middle or to a guest. The dev server has every place open. Forgetting the record locks them again.

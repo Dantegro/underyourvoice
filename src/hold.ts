@@ -205,7 +205,7 @@ export class Hold {
       });
     }
     player.flicker.start(0.5, HUSH - 0.5);
-    const shut = doors.filter((d) => !d.isOpen && !d.isMoving);
+    const shut = doors.filter((d) => !d.isOpen && !d.isMoving && !d.isLocked);
     shut.forEach((door, i) => clock.after(HUSH + 2 + i * DOOR_GAP, () => this.isReleased || door.isOpen || door.isMoving || door.ease()));
     const text = vary("note hold", isMotel ? ["It all went out. Then there was a heart, in the walls", "The building has a heartbeat. I think it's mine", "Everything stopped, and then the building began to beat"] : ["It all went out. Then there was a heart, in the walls", "The house has a heartbeat. I think it's mine", "Everything stopped, and then the house began to beat"]);
     notebook.addOnceOver({ text, kind: "hold", room: player.room.name, weight: Infinity }, { after: HUSH + 2.5 });

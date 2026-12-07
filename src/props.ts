@@ -843,7 +843,12 @@ export function buildProps(world: World) {
   const addSwitch = (room: Room | undefined, x: number, z: number) => {
     if (room) world.switches.push(new LightSwitch(world, room, new Vector3(x, 1.2, z)));
   };
-  if (isMotel) for (const { room, x, z } of motel.SWITCHES) addSwitch(world.roomNamed(room), x, z);
+  if (isMotel) {
+    for (const { room, x, z } of motel.SWITCHES) addSwitch(world.roomNamed(room), x, z);
+    // The room with no number's, inside its door, which is wherever the units end.
+    const end = rooms["end room"];
+    if (end) addSwitch(end, end.maxX - 0.02, motel.END_SWITCH_Z);
+  }
   else addSwitch(rooms.hallway, -0.98, 1.1);
   if (!isMotel) {
     addSwitch(rooms["back hall"], -1.5, 5.22);

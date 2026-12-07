@@ -1,5 +1,5 @@
 import { hasChildOf, isDue } from "./occupants";
-import { forget, recall } from "./storage";
+import { forget, read, recall } from "./storage";
 
 const real = Math.random;
 const LOWEST = 10000;
@@ -10,7 +10,7 @@ const OCCUPANTS = 8;
  * For a visit left in the middle (`kept.ts`, here so that the case can be had before the rest loads): raised when what's kept,
  * or the house a case number makes, changes. A visit kept by an older game is let go.
  */
-export const KEPT_VERSION = 4;
+export const KEPT_VERSION = 5;
 
 /** What the address asks for besides the case, which makes another house. */
 export const asked = () => {
@@ -30,6 +30,29 @@ export function keptCase(): number | null {
   return kept.version === KEPT_VERSION && kept.asked === asked() && isCase ? left : null;
 }
 
+/** The two places a case can be in (`site.ts`, notes/maps.md). */
+export type Site = "house" | "motel";
+export const SITES: Site[] = ["house", "motel"];
+/** The part of the case number that picks the place, and how many are the motel. */
+const PLACE = 5113;
+const MOTELS = 0.5;
+
+export const placeOf = (number: number): Site => (rollOf(seedOf(PLACE, number))() < MOTELS ? "motel" : "house");
+
+/** Places where it's been laid to rest with nobody left behind (`endings.ts`). */
+export const BEATEN = "beaten";
+/** The place asked for on the title (`menu.ts`), if any. */
+export const CHOSEN = "place";
+
+/** Which places can be asked for: the ones beaten, and every one on the dev server. */
+export const unlocked = (): Site[] => (import.meta.env.DEV ? SITES : SITES.filter((s) => recall<string[]>(BEATEN, []).includes(s)));
+
+/** The place asked for, if it may still be. */
+export function chosenPlace(): Site | null {
+  const chosen = read(CHOSEN) as Site | null;
+  return chosen && unlocked().includes(chosen) ? chosen : null;
+}
+
 /** The number this visit's house, ghost and past are made up from: the same number makes the same ones. `?case=` asks for one. */
 export const caseNumber = (() => {
   const asked = Number(new URLSearchParams(location.search).get("case"));
@@ -38,8 +61,9 @@ export const caseNumber = (() => {
   const left = keptCase();
   if (left !== null) return left;
   const any = () => LOWEST + Math.floor(real() * (HIGHEST - LOWEST + 1));
+  const place = chosenPlace();
   let number = any();
-  while (!isDue(childIn(number))) number = any();
+  while (!isDue(childIn(number)) || (place && placeOf(number) !== place)) number = any();
   return number;
 })();
 

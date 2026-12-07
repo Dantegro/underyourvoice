@@ -5,7 +5,7 @@ import { recall, remember } from "./storage";
 import { PIECES, type Piece } from "./testimony";
 import { WONDER } from "./vigil";
 import { isMotel } from "./site";
-import { vary } from "./vary";
+import { the, The, vary } from "./vary";
 import type { World } from "./world";
 
 const ASKED: Record<Piece, string> = { who: "Who it was", what: "What happened", where: "Where" };
@@ -59,8 +59,8 @@ export class CaseFile {
     if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
     if (walkie.hasToldEnd) return "Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back. Did it, and won't own it: have it charged.";
     if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
-    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a welfare check. A driver reports noise, and nobody answering. Find out what's in there." : "The Lane house, a welfare check. Neighbors report noise, and nobody answering. Find out what's in there.";
-    return isMotel ? "The Lane Motel, a welfare check. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it." : "The Lane house, a welfare check. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
+    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. A driver reports noise, and nobody answering. Clear it room by room, and call each one in." : "The Lane house, a welfare check. Neighbors report noise, and nobody answering. Find out what's in there.";
+    return isMotel ? "The Lane Motel, a premises check. Clear it room by room and call each one in. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it." : "The Lane house, a welfare check. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
   }
 
   private render() {
@@ -99,6 +99,17 @@ export class CaseFile {
       answer.className = "known";
       row.append(name, answer);
     }
+    // The motel's sheet as dispatch keeps it: whatever was called clear on their call sign, and what's left.
+    const { motelCase } = this.world;
+    if (motelCase && motelCase.sheet.length > 0) {
+      add("h3", "Called clear");
+      for (const { room, time } of motelCase.sheet) add("p", `${clock.timeOfNight(time)}. ${The(room.name)}.`, "told");
+      const { left } = motelCase;
+      add("p", left.length > 0 ? `Still on the sheet: ${left.map((r, i) => (i === 0 ? The : the)(r.name)).join(", ")}.` : "Nothing left on the sheet.");
+    }
+    const answered = motelCase?.runs.filter((r) => r.answer !== null) ?? [];
+    if (answered.length > 0) add("h3", "Names run");
+    for (const { answer } of answered) add("p", answer!, "told");
     if (finds.found.length > 0) add("h3", isMotel ? "Read in the motel" : "Read in the house");
     for (const { paper, added } of finds.found) add("p", `${paper.gist}${added ? " There's more on it now." : ""}`, "found");
     const kept = keepsakes.all.filter((k) => k.isFound);

@@ -51,3 +51,8 @@ export function vary<T>(key: string, options: T[]) {
   keepSoon();
   return options[index];
 }
+
+/** A unit in the motel goes by its number ("room 3"), and isn't "the room 3": anywhere else, "the" before its name. */
+export const the = (name: string) => (/^room \d+$/.test(name) ? name : `the ${name}`);
+/** The same at the start of a sentence. */
+export const The = (name: string) => (/^room \d+$/.test(name) ? `R${name.slice(1)}` : `The ${name}`);

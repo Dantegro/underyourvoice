@@ -75,14 +75,20 @@ export const PIANO: [number, number, number] = [1.75, 0.69, 9.93];
 
 /** The rocking chair in the first unit, in the corner by its window, turned to the bed: clear of the way round the bed. */
 export const ROCKER = { at: [unitX(0) + 0.4, 0, 0.4] as [number, number, number], yaw: 0.9 };
-/** The office desk, against the east wall under the window, so its chair is out of the way to the kitchen. */
+/** The office desk, against the east wall under the window, so its chair is out of the way to the kitchen: along the wall, and how far its middle is out from it. */
 export const OFFICE_DESK = 2.2;
+export const OFFICE_DESK_OUT = 0.37;
+/** Along each unit's east wall: the middle of its bed, and of the nightstand on the side toward the door through. */
+export const BED_AT = 1.65;
+export const NIGHTSTAND_AT = 2.79;
 
 /** The key board, on the wall behind reception's counter (`bells.ts`): the middle of its hooks. */
 export const KEYS: [number, number, number] = [1.6, 1.72, 4.6];
 
 /** In the room with no number: where along its west wall the bed's head is, and along its east wall the television. */
 export const END_BED = 4.75;
+/** Its light switch, on its east wall a hand south of its door (`END_DOOR` in `motel.ts`). */
+export const END_SWITCH_Z = 4.72;
 export const END_TV = 2.2;
 
 /** Under each unit's bed, head to the east wall (`bed` in `furniture.ts`, as the house's bedroom has it). */
@@ -90,12 +96,12 @@ const underBeds = UNITS.map(({ name, minX }) => ({
   kind: "bed" as const,
   room: name,
   solid: "bed",
-  eye: [minX + UNIT - 1.68, 0.15, 1.8] as [number, number, number],
+  eye: [minX + UNIT - 1.68, 0.15, BED_AT] as [number, number, number],
   heading: -Math.PI / 2,
   turn: 0.95,
   up: 0.1,
   down: 0.12,
-  front: [minX + UNIT - 2.55, 1.8] as [number, number],
+  front: [minX + UNIT - 2.55, BED_AT] as [number, number],
   shows: 0.1,
   where: "under the bed",
 }));
@@ -121,7 +127,7 @@ export const HIDES = [
   // In the shower in the washroom's corner, behind its curtain.
   { kind: "curtain" as const, room: "washroom" as RoomName, solid: "shower-curtain", eye: [-4.1, 1.55, 9.2] as [number, number, number], heading: Math.PI, turn: 0.6, up: 0.3, down: 0.35, front: [-4.1, 8.0] as [number, number], shows: 0.2, where: "behind the shower curtain" },
   // Under the office desk, against the wall.
-  { kind: "bed" as const, room: "office" as RoomName, solid: "desk", eye: [5.95, 0.15, OFFICE_DESK] as [number, number, number], heading: -Math.PI / 2, turn: 0.9, up: 0.1, down: 0.12, front: [4.7, OFFICE_DESK - 0.4] as [number, number], shows: 0.12, where: "under the desk" },
+  { kind: "bed" as const, room: "office" as RoomName, solid: "desk", eye: [6.2 - OFFICE_DESK_OUT, 0.15, OFFICE_DESK] as [number, number, number], heading: -Math.PI / 2, turn: 0.9, up: 0.1, down: 0.12, front: [4.7, OFFICE_DESK - 0.4] as [number, number], shows: 0.12, where: "under the desk" },
 ];
 
 /** The covered armchair in the office, by the shelves and clear of the way to the kitchen door. */

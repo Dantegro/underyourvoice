@@ -16,7 +16,7 @@ import { Crossing, CROSSING_NEAREST, isLookedAt, openingsInto, Peek, planCrossin
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, isUnlit, Seeming, type Guises } from "./guise";
 import type { HideSpot } from "./hide";
-import { lampReaching, PASSAGES, type Link, type Room } from "./house";
+import { lampReaching, APART, PASSAGES, type Link, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
 import type { Officer } from "./officer";
@@ -39,7 +39,7 @@ import { Fixation } from "./fixation";
 import { Answers } from "./answers";
 import type { HouseWindow } from "./window";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, The, the } from "./vary";
 import { Vigil } from "./vigil";
 import { WANTS } from "./wants";
 import type { World } from "./world";
@@ -651,7 +651,7 @@ export class Ghost {
     private figure: Figure,
     readonly haunting: Haunting = rollHaunting(),
   ) {
-    const choices = world.rooms.filter((r) => !PASSAGES.includes(r.name));
+    const choices = world.rooms.filter((r) => !PASSAGES.includes(r.name) && !APART.includes(r.name));
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
     this.shade = new Shade(world);
@@ -809,15 +809,15 @@ export class Ghost {
     const from = cast.room!.name;
     const text = cast.isShape
       ? vary("note cast", [
-          `A shadow went across the light from the ${from}. Somebody's`,
-          `Somebody walked in front of the ${from} light. Their shadow came out the door`,
-          `Something's shadow, on the floor by the ${from} door`,
-          `There was a shadow in the light from the ${from}, like somebody standing just inside`,
+          `A shadow went across the light from ${the(from)}. Somebody's`,
+          `Somebody walked in front of ${the(from)} light. Their shadow came out the door`,
+          `Something's shadow, on the floor by ${the(from)} door`,
+          `There was a shadow in the light from ${the(from)}, like somebody standing just inside`,
         ])
       : vary("note cast dim", [
-          `The light from the ${from} went dark for a second, as if somebody went past the lamp`,
-          `Something passed in front of the ${from} light`,
-          `The light coming out of the ${from} flickered. Not the bulb`,
+          `The light from ${the(from)} went dark for a second, as if somebody went past the lamp`,
+          `Something passed in front of ${the(from)} light`,
+          `The light coming out of ${the(from)} flickered. Not the bulb`,
         ]);
     this.noteSight(text, "shadow", 1.5, cast.isShape ? 0.35 : 0.2, () => !cast.isShowing, false, from);
   }
@@ -834,10 +834,10 @@ export class Ghost {
     this.trailNoted = true;
     const room = trail.roomName ?? this.room.name;
     const text = vary("note trail", [
-      `There was a shadow on the floor in front of me in the ${room}. From behind me`,
+      `There was a shadow on the floor in front of me in ${the(room)}. From behind me`,
       "Somebody's shadow came past my feet. Nobody was behind me",
       "A shadow on the floor, going the way I was. I'd thought it was mine",
-      `In the ${room}, a shadow kept up with me. It stopped after I did`,
+      `In ${the(room)}, a shadow kept up with me. It stopped after I did`,
     ]);
     this.noteSight(text, "shadow", 2, 0.45, undefined, false, room);
   }
@@ -1118,7 +1118,7 @@ export class Ghost {
   /** The doors it's going through. */
   openDoors() {
     for (const door of this.world.doors) {
-      if (!door.isWide && !door.isMoving && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) < 0.9) door.fling(0.1 + 0.4 * this.agitation * Math.random());
+      if (!door.isWide && !door.isMoving && !door.isLocked && !door.chained && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) < 0.9) door.fling(0.1 + 0.4 * this.agitation * Math.random());
     }
   }
 
@@ -2072,10 +2072,10 @@ export class Ghost {
     if (ranPast) {
       // Going past at a run, nobody's sure what they saw, and doesn't go back to look.
       const text = vary("note ran past", [
-        `Something was in the ${name}. I didn't stop`,
-        `Ran past the ${name}. Somebody was in there`,
-        `There was someone in the ${name}, I think. I was running`,
-        `Saw somebody in the ${name} as I went by. I didn't look back`,
+        `Something was in ${the(name)}. I didn't stop`,
+        `Ran past ${the(name)}. Somebody was in there`,
+        `There was someone in ${the(name)}, I think. I was running`,
+        `Saw somebody in ${the(name)} as I went by. I didn't look back`,
       ]);
       return this.noteSight(text, "glimpse", 2, 0.45);
     }
@@ -2083,7 +2083,7 @@ export class Ghost {
       const { place } = this.world.past;
       if (glimpse.wasFollowed) {
         const isHere = place === this.world.player.room;
-        const text = glimpse.wasDisturbed ? vary("note vigil disturbed", [`It stood in the ${place.name} with its head down. Then it looked around`, `It went to the ${place.name} by itself, and stood there, until it heard me`]) : isHere ? vary("note vigil here", [`It came into the ${place.name} and stood there, by itself. It didn't know I was watching`, `It thought it was alone in the ${place.name}. It hung its head`]) : vary("note vigil", [`It went to the ${place.name} by itself, and stood there. It didn't know I was watching`, `Watched it go into the ${place.name}. It hung its head`, `It thought it was alone. It went and stood in the ${place.name}`]);
+        const text = glimpse.wasDisturbed ? vary("note vigil disturbed", [`It stood in ${the(place.name)} with its head down. Then it looked around`, `It went to ${the(place.name)} by itself, and stood there, until it heard me`]) : isHere ? vary("note vigil here", [`It came into ${the(place.name)} and stood there, by itself. It didn't know I was watching`, `It thought it was alone in ${the(place.name)}. It hung its head`]) : vary("note vigil", [`It went to ${the(place.name)} by itself, and stood there. It didn't know I was watching`, `Watched it go into ${the(place.name)}. It hung its head`, `It thought it was alone. It went and stood in ${the(place.name)}`]);
         this.noteSight(text, "alone", 3, 0.3);
       } else {
         const text = vary("note vigil past", glimpse.wasDisturbed ? ["It went right by me, and stopped, and looked around", "It walked past with its head down. Then it heard me"] : ["It went right by me. It thought it was alone", "It walked past, with its head down. It didn't know I was there", "Watched it go by. It wasn't looking for anyone"]);
@@ -2097,7 +2097,7 @@ export class Ghost {
         "I went to hide, and it looked back at me",
       ]) : vary("note caught", [
         "It found me. It was right there, with its arms out",
-        `It found me in the ${name}. I could have touched it`,
+        `It found me in ${the(name)}. I could have touched it`,
         "It was looking for me. It's stopped looking",
         ...(player.flashlightOn || glimpse.room.lit ? ["The light came back, and it was in front of me"] : []),
       ]);
@@ -2106,17 +2106,17 @@ export class Ghost {
       this.pressure += 0.5;
     } else if (glimpse instanceof Hang) {
       const text = glimpse.way === "drop"
-        ? vary("note hang drop", [`Something fell into the ${name} doorway, head first, and stopped`, "It came down out of the top of the door, right in front of me. It hung there", `Somebody dropped into the ${name} doorway upside down. Their arms hung lower`])
-        : vary("note hang", [`Something was hanging in the ${name} doorway, the wrong way up. Swinging`, `Somebody hung by their legs in the ${name} doorway. Their hands nearly reached the floor`, `There were arms hanging down in the ${name} doorway, and a head between them`]);
+        ? vary("note hang drop", [`Something fell into ${the(name)} doorway, head first, and stopped`, "It came down out of the top of the door, right in front of me. It hung there", `Somebody dropped into ${the(name)} doorway upside down. Their arms hung lower`])
+        : vary("note hang", [`Something was hanging in ${the(name)} doorway, the wrong way up. Swinging`, `Somebody hung by their legs in ${the(name)} doorway. Their hands nearly reached the floor`, `There were arms hanging down in ${the(name)} doorway, and a head between them`]);
       this.noteSight(text, "glimpse", 3, glimpse.way === "drop" ? 0.2 : 0.6);
     } else if (glimpse instanceof Emerge) {
       const { kind, way } = glimpse.plan;
-      const upsideDown = ["A head at the window. It was the wrong way up", `Something hung down outside the ${name} window, and looked in`, "Saw something at the top of the window. Upside down"];
-      const atWindow = [`Something looked in at the ${name} window`, `There was something at the edge of the ${name} window`, `A head, at the side of the ${name} window. Then it wasn't`];
-      const behind = [`Something was behind the furniture in the ${name}`, `Something put its head out in the ${name}, and took it back`, `There was something crouched in the ${name}`];
+      const upsideDown = ["A head at the window. It was the wrong way up", `Something hung down outside ${the(name)} window, and looked in`, "Saw something at the top of the window. Upside down"];
+      const atWindow = [`Something looked in at ${the(name)} window`, `There was something at the edge of ${the(name)} window`, `A head, at the side of ${the(name)} window. Then it wasn't`];
+      const behind = [`Something was behind the furniture in ${the(name)}`, `Something put its head out in ${the(name)}, and took it back`, `There was something crouched in ${the(name)}`];
       const atDoorway = way === "above"
-        ? [`Something hung down from the top of the ${name} doorway. Upside down`, `A head at the top of the ${name} door. The wrong way up`, "Something was looking down from over the door. Then it wasn't"]
-        : [`Something looked round the ${name} doorway, right up at the top`, `There was a head at the top of the ${name} door frame. Too high up`, "A face round the door frame, up by the top. Higher than anybody"];
+        ? [`Something hung down from the top of ${the(name)} doorway. Upside down`, `A head at the top of ${the(name)} door. The wrong way up`, "Something was looking down from over the door. Then it wasn't"]
+        : [`Something looked round ${the(name)} doorway, right up at the top`, `There was a head at the top of ${the(name)} door frame. Too high up`, "A face round the door frame, up by the top. Higher than anybody"];
       const what = kind === "lintel" ? (way === "above" ? "lintel above" : "lintel") : way === "above" ? "upside down" : kind;
       this.noteSight(vary(`note ${what}`, kind === "lintel" ? atDoorway : way === "above" ? upsideDown : kind === "pane" ? atWindow : behind), "glimpse", 2, 0.4);
     } else if (glimpse instanceof Guise) {
@@ -2133,22 +2133,22 @@ export class Ghost {
       const { way, dark } = glimpse.plan;
       const options = {
         here: dark
-          ? [`Somebody was standing in the corner of the ${name}, in the dark. In here with me`, `I turned round. There was somebody against the wall in the ${name}`, `Eyes, in the corner of the ${name}. The room I was in`]
-          : [`Somebody was standing in the corner of the ${name}. In the room with me`, `I turned round and somebody was in the ${name} with me. Then they weren't`, `There was someone behind me in the ${name}, by the wall`],
+          ? [`Somebody was standing in the corner of ${the(name)}, in the dark. In here with me`, `I turned round. There was somebody against the wall in ${the(name)}`, `Eyes, in the corner of ${the(name)}. The room I was in`]
+          : [`Somebody was standing in the corner of ${the(name)}. In the room with me`, `I turned round and somebody was in ${the(name)} with me. Then they weren't`, `There was someone behind me in ${the(name)}, by the wall`],
         door: dark
-          ? [`Opened the ${name} door. Somebody was standing in there in the dark`, `It was in the ${name} before I opened the door. In the corner`, `Somebody was waiting in the ${name}, behind the door`]
-          : [`Opened the ${name} door and somebody was standing in the corner`, `The ${name} light was on. Somebody was in there, by the wall`, `Somebody was in the ${name} with the door shut. Just standing`],
-        entry: [`Somebody was standing in the dark in the ${name}, in the corner`, `Went into the ${name}. There was somebody against the wall`, `It was in the ${name} already, in the dark. Waiting`],
-        ahead: [`Somebody was standing in the dark in the ${name}`, `There was somebody in the corner of the ${name}, in the dark`, `It was in the ${name} before I got there`],
+          ? [`Opened ${the(name)} door. Somebody was standing in there in the dark`, `It was in ${the(name)} before I opened the door. In the corner`, `Somebody was waiting in ${the(name)}, behind the door`]
+          : [`Opened ${the(name)} door and somebody was standing in the corner`, `${The(name)} light was on. Somebody was in there, by the wall`, `Somebody was in ${the(name)} with the door shut. Just standing`],
+        entry: [`Somebody was standing in the dark in ${the(name)}, in the corner`, `Went into ${the(name)}. There was somebody against the wall`, `It was in ${the(name)} already, in the dark. Waiting`],
+        ahead: [`Somebody was standing in the dark in ${the(name)}`, `There was somebody in the corner of ${the(name)}, in the dark`, `It was in ${the(name)} before I got there`],
       };
       this.noteSight(vary(`note waits ${way}${dark ? "" : " lit"}`, options[way]), "figure", 3, 0.8);
     } else if (glimpse instanceof Uniform) {
       const { sign } = glimpse.plan;
       const text = glimpse.vanished
-        ? vary("note uniform vanished", [`${sign} was in the ${name} doorway. I put my light on them and there was nobody there`, `Somebody in a cap in the ${name} doorway. I thought it was ${sign}. Then there was nobody`])
+        ? vary("note uniform vanished", [`${sign} was in ${the(name)} doorway. I put my light on them and there was nobody there`, `Somebody in a cap in ${the(name)} doorway. I thought it was ${sign}. Then there was nobody`])
         : glimpse.steppedBack
-          ? vary("note uniform stepped back", [`${sign} was standing in the ${name} doorway, no light on. Didn't say anything. Just stepped back out of sight`, `Somebody in uniform in the ${name} doorway with their light off. They didn't answer. They walked off`])
-          : vary("note uniform", [`Somebody in uniform was standing in the ${name} doorway in the dark. I thought it was ${sign}`, `${sign} was in the ${name} doorway with no light, looking at me`]);
+          ? vary("note uniform stepped back", [`${sign} was standing in ${the(name)} doorway, no light on. Didn't say anything. Just stepped back out of sight`, `Somebody in uniform in ${the(name)} doorway with their light off. They didn't answer. They walked off`])
+          : vary("note uniform", [`Somebody in uniform was standing in ${the(name)} doorway in the dark. I thought it was ${sign}`, `${sign} was in ${the(name)} doorway with no light, looking at me`]);
       this.noteSight(text, "glimpse", 3, glimpse.vanished ? 0.6 : 0.35);
     } else if (glimpse instanceof Outside) {
       const unit = glimpse.at.unit.name;
@@ -2157,76 +2157,76 @@ export class Ghost {
       this.pressure += 0.4;
     } else if (glimpse.kind === "loom") {
       const text = vary("note loom", [
-        `Someone was standing in the ${name}, in the dark`,
-        `There was somebody in the ${name} with the lights off. Then there wasn't`,
-        `Eyes, in the dark, in the ${name}`,
-        `It was standing in the dark in the ${name}. Looking at me`,
+        `Someone was standing in ${the(name)}, in the dark`,
+        `There was somebody in ${the(name)} with the lights off. Then there wasn't`,
+        `Eyes, in the dark, in ${the(name)}`,
+        `It was standing in the dark in ${the(name)}. Looking at me`,
       ]);
       this.noteSight(text, "figure", 3, 0.8);
     } else if (glimpse instanceof Afar && glimpse.turned && glimpse.down) {
       const text = vary("note afar lifted", [
-        `Someone was standing in the ${name} with their head down. Then they lifted it`,
-        `Somebody in the ${name}, head hung. It came up, and they were looking at me`,
-        `There was someone facing me in the ${name}, head down. They looked up`,
+        `Someone was standing in ${the(name)} with their head down. Then they lifted it`,
+        `Somebody in ${the(name)}, head hung. It came up, and they were looking at me`,
+        `There was someone facing me in ${the(name)}, head down. They looked up`,
       ]);
       this.noteSight(text, "figure", 3, 0.75);
     } else if (glimpse instanceof Afar && glimpse.unaware && glimpse.down) {
       const text = vary("note afar hung", [
-        `Someone was standing in the ${name} with their head down`,
-        `Somebody in the ${name}, facing me, head down. Like they were asleep on their feet`,
-        `Thought I saw someone in the ${name}, standing with their head hung`,
+        `Someone was standing in ${the(name)} with their head down`,
+        `Somebody in ${the(name)}, facing me, head down. Like they were asleep on their feet`,
+        `Thought I saw someone in ${the(name)}, standing with their head hung`,
       ]);
       this.noteSight(text, "figure", 3, 0.5);
     } else if (glimpse instanceof Afar && glimpse.turned) {
       const text = vary("note afar turned", [
-        `Somebody in the ${name}. Their head came round to me, and then they weren't there`,
-        `There was someone in the ${name}, turned away. Then they looked at me`,
-        `Someone was standing in the ${name}. They turned their head. Just their head`,
+        `Somebody in ${the(name)}. Their head came round to me, and then they weren't there`,
+        `There was someone in ${the(name)}, turned away. Then they looked at me`,
+        `Someone was standing in ${the(name)}. They turned their head. Just their head`,
       ]);
       this.noteSight(text, "figure", 3, 0.7);
     } else if (glimpse instanceof Afar && glimpse.unaware) {
       const text = vary("note afar unaware", [
-        `Somebody was standing in the ${name} with their back to me`,
-        `Someone in the ${name}, just standing there. Not looking at anything`,
-        `There was somebody in the ${name}. They didn't know I was there`,
+        `Somebody was standing in ${the(name)} with their back to me`,
+        `Someone in ${the(name)}, just standing there. Not looking at anything`,
+        `There was somebody in ${the(name)}. They didn't know I was there`,
       ]);
       this.noteSight(text, "figure", 3, 0.45);
     } else if (glimpse.kind === "afar") {
       const text = vary("note afar", [
-        `Someone was standing in the ${name}, a long way off. Then there wasn't anyone`,
-        `There was somebody in the ${name}. Just standing there`,
-        `Thought I saw someone in the ${name}, out of the corner of my eye`,
-        `Somebody was watching me from the ${name}. Then they weren't there`,
+        `Someone was standing in ${the(name)}, a long way off. Then there wasn't anyone`,
+        `There was somebody in ${the(name)}. Just standing there`,
+        `Thought I saw someone in ${the(name)}, out of the corner of my eye`,
+        `Somebody was watching me from ${the(name)}. Then they weren't there`,
       ]);
       this.noteSight(text, "figure", 3, 0.5);
     } else if (glimpse instanceof Gap) {
       const door = glimpse.door.spec.name;
       const text = glimpse.plan.isClose
         ? vary("note gap close", [
-            `In the gap of the ${door}, close. Somebody's shoulder`,
-            `Something was right behind the ${door}, looking through the gap`,
-            `Somebody was standing behind the ${door}. Right behind it`,
+            `In the gap of ${the(door)}, close. Somebody's shoulder`,
+            `Something was right behind ${the(door)}, looking through the gap`,
+            `Somebody was standing behind ${the(door)}. Right behind it`,
           ])
         : vary("note gap", [
-            `Something behind the ${door}? Couldn't tell`,
-            `The ${door} was open a crack. I think somebody was standing in there`,
-            `Kept looking at the gap in the ${door}. It was darker in one place`,
-            `There was something in the gap of the ${door}. Or there wasn't`,
+            `Something behind ${the(door)}? Couldn't tell`,
+            `${The(door)} was open a crack. I think somebody was standing in there`,
+            `Kept looking at the gap in ${the(door)}. It was darker in one place`,
+            `There was something in the gap of ${the(door)}. Or there wasn't`,
           ]);
       this.noteSight(text, glimpse.plan.isClose ? "figure" : "glimpse", 2, glimpse.plan.isClose ? 0.6 : 0.25);
     } else if (glimpse instanceof InTheirPlace) {
       const text =
         glimpse.plan.heading === null
-          ? vary("note usurp door", [`Somebody was standing in the ${name} doorway when I came back`, `I came back, and someone was in the doorway. Waiting`, `There was someone in the ${name} doorway. Right where I'd come through`])
-          : vary("note usurp spot", ["Somebody was standing where I'd been standing", "Someone was in my spot. Facing the way I'd faced", `I came back to the ${name}, and somebody was standing where I'd been`]);
+          ? vary("note usurp door", [`Somebody was standing in ${the(name)} doorway when I came back`, `I came back, and someone was in the doorway. Waiting`, `There was someone in ${the(name)} doorway. Right where I'd come through`])
+          : vary("note usurp spot", ["Somebody was standing where I'd been standing", "Someone was in my spot. Facing the way I'd faced", `I came back to ${the(name)}, and somebody was standing where I'd been`]);
       this.noteSight(text, "figure", 3, 0.85);
     } else if (glimpse.kind === "end") {
       this.noteSight(noteEnd(name), "figure", 3, 0.8);
     } else if (glimpse instanceof Behind) {
       const text = vary("note behind", [
-        `Pulled the ${name} curtain. Someone was standing right there`,
+        `Pulled ${the(name)} curtain. Someone was standing right there`,
         "There was somebody behind the curtain. On the other side of the window",
-        `Someone was outside the ${name} window, up against it. Waiting for me to look`,
+        `Someone was outside ${the(name)} window, up against it. Waiting for me to look`,
         "It was standing behind the curtain. It was looking at me already",
       ]);
       // It frightened them as they saw it.
@@ -2234,59 +2234,59 @@ export class Ghost {
       this.pressure += 0.5;
     } else if (glimpse instanceof Pass) {
       const text = vary("note pass", [
-        `Someone walked past the ${name} window. Right outside`,
-        `Somebody walked by the ${name} window as I got to it`,
+        `Someone walked past ${the(name)} window. Right outside`,
+        `Somebody walked by ${the(name)} window as I got to it`,
         "Something went past the open window, close enough to touch",
-        `Somebody crossed outside the ${name} window. No footsteps`,
+        `Somebody crossed outside ${the(name)} window. No footsteps`,
       ]);
       this.noteSight(text, "figure", 3, 0.7, undefined, true);
     } else if (glimpse instanceof Routine) {
       const { window } = glimpse.plan.place;
-      const where = window ? `the window in the ${name}` : `the wall in the ${name}`;
+      const where = window ? `the window in ${the(name)}` : `the wall in ${the(name)}`;
       this.routinesSeen++;
       const text = glimpse.turned
         ? vary("note routine turned", [
             `It was at ${where} again. This time it turned around`,
             "It knows I'm here. It turned and looked at me",
-            `Same as before, in the ${name}. Except it stopped, and its head came round`,
+            `Same as before, in ${the(name)}. Except it stopped, and its head came round`,
             "It looked over its shoulder at me. Then the rest of it turned",
           ])
         : this.routinesSeen > 1
-          ? vary("note routine again", [`It was at ${where} again. Same as before`, `It did the same thing in the ${name}. Walked to ${where} and stood there`, "Same place, same as last time. Its back to me"])
+          ? vary("note routine again", [`It was at ${where} again. Same as before`, `It did the same thing in ${the(name)}. Walked to ${where} and stood there`, "Same place, same as last time. Its back to me"])
           : window
-            ? vary("note routine window", [`Someone walked across the ${name} and stood at the window, looking out`, `Somebody was standing at the ${name} window. Their back to me`, `Someone in the ${name}, looking out of the window. They didn't know I was there`])
-            : vary("note routine wall", [`Someone walked across the ${name} and stood facing the wall`, `Somebody was standing in the ${name} with their face to the wall`, `Someone in the ${name}, facing the wall. They didn't know I was there`]);
+            ? vary("note routine window", [`Someone walked across ${the(name)} and stood at the window, looking out`, `Somebody was standing at ${the(name)} window. Their back to me`, `Someone in ${the(name)}, looking out of the window. They didn't know I was there`])
+            : vary("note routine wall", [`Someone walked across ${the(name)} and stood facing the wall`, `Somebody was standing in ${the(name)} with their face to the wall`, `Someone in ${the(name)}, facing the wall. They didn't know I was there`]);
       this.noteSight(text, "figure", 3, glimpse.turned ? 0.9 : 0.4, undefined, !glimpse.turned);
     } else if (glimpse.kind === "flashed") {
-      this.noteSight(vary("note flashed", ["The camera went off, and somebody was standing next to it", `The flash lit up the ${name}. There was somebody in it`, "Something took a picture. I saw what, for as long as the flash lasted"]), "figure", 3, 0.8);
+      this.noteSight(vary("note flashed", ["The camera went off, and somebody was standing next to it", `The flash lit up ${the(name)}. There was somebody in it`, "Something took a picture. I saw what, for as long as the flash lasted"]), "figure", 3, 0.8);
     } else if (glimpse instanceof Peek && glimpse.hasReturned) {
       const text = vary("note peek again", [
         "It pulled back when I looked. Then it looked again",
-        `Something looked out of the ${name}, and when I looked away it was back`,
+        `Something looked out of ${the(name)}, and when I looked away it was back`,
         "It came back to look at me",
       ]);
       this.noteSight(text, "glimpse", 2.5, 0.55);
     } else if (glimpse.kind === "peek") {
       const text = vary("note peek", [
         "Something was watching me around the corner",
-        `Someone leaned out of the ${name}. Then they didn't`,
-        `Eyes, at the edge of the ${name}`,
+        `Someone leaned out of ${the(name)}. Then they didn't`,
+        `Eyes, at the edge of ${the(name)}`,
         "It pulled back when I looked",
       ]);
       this.noteSight(text, "glimpse", 2, 0.4);
     } else if (glimpse.kind === "dash") {
       const text = vary("note dash", [
-        `Something went across the ${name}. Fast`,
+        `Something went across ${the(name)}. Fast`,
         "Something ran past the doorway. I only saw it go",
-        `Out of the corner of my eye, something crossed the ${name}. Low, and quick`,
+        `Out of the corner of my eye, something crossed ${the(name)}. Low, and quick`,
         "Thought something ran past. There was nothing there when I looked",
       ]);
       this.noteSight(text, "glimpse", 1.5, 0.4, undefined, true);
     } else {
       const text = vary("note cross", [
-        `Someone walked through the ${name}`,
-        `Something crossed the ${name}`,
-        `Saw someone walk past, in the ${name}. Didn't make a sound`,
+        `Someone walked through ${the(name)}`,
+        `Something crossed ${the(name)}`,
+        `Saw someone walk past, in ${the(name)}. Didn't make a sound`,
       ]);
       this.noteSight(text, "figure", 3, 0.6, undefined, true);
     }
@@ -2314,15 +2314,15 @@ export class Ghost {
       this.shadeNoted = true;
       const text = shade.isStill
         ? vary("note shadow still", [
-            `There was a shadow in the corner of the ${shade.room!.name}. Like someone standing there`,
+            `There was a shadow in the corner of ${the(shade.room!.name)}. Like someone standing there`,
             "A shadow in the corner, the shape of somebody. I looked, and it wasn't",
-            `Something's shadow, standing in the corner of the ${shade.room!.name}`,
+            `Something's shadow, standing in the corner of ${the(shade.room!.name)}`,
             "I think there was a shadow in the corner. I think",
           ])
         : vary("note shadow", [
             "Saw a shadow with nothing to cast it",
             "A shadow went along the wall. Not mine",
-            `Something's shadow, in the ${shade.room!.name}`,
+            `Something's shadow, in ${the(shade.room!.name)}`,
             "There was a shadow on the wall. It walked",
           ]);
       this.seenThere = shade.center.clone();
@@ -2798,7 +2798,7 @@ export class Ghost {
       if (this.seenFor === 0) {
         if (!this.backTurned) audio.sting();
         const room = this.room.name;
-        const where = watching ? `outside the ${room} window` : `in the ${room}`;
+        const where = watching ? `outside ${the(room)} window` : `in ${the(room)}`;
         const text = vary("note figure", [
           `Saw a figure ${where}`,
           `Someone was standing ${where}`,
@@ -3018,9 +3018,9 @@ function weighted<T>(options: T[], weights: number[]): T | null {
 /** Somebody at the end of a passage, while the light failed. */
 function noteEnd(name: string) {
   return vary("note end", [
-    `My light went, and there was somebody at the far end of the ${name}`,
-    `Someone was standing down in the ${name}. Only while my flashlight was going`,
-    `Saw someone at the end of the ${name}, in the flicker. The light came back and they weren't there`,
-    `Something at the far end of the ${name}, facing me. Then my light steadied`,
+    `My light went, and there was somebody at the far end of ${the(name)}`,
+    `Someone was standing down in ${the(name)}. Only while my flashlight was going`,
+    `Saw someone at the end of ${the(name)}, in the flicker. The light came back and they weren't there`,
+    `Something at the far end of ${the(name)}, facing me. Then my light steadied`,
   ]);
 }

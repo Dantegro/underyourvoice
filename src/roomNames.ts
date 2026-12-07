@@ -22,8 +22,9 @@ export class RoomNames {
     if (room === house.rooms.hallway && this.seen.size === 0) return;
     this.seen.add(room);
     this.shown = room;
-    // The room with no number is only "Room", where every other is Room and its number.
-    this.element.textContent = room === house.rooms["end room"] ? "Room" : room.name[0].toUpperCase() + room.name.slice(1);
+    // The room with no number is only "Room", where every other is Room and its number: the one on its door.
+    const says = this.world.saysOnDoor(room);
+    this.element.textContent = room === house.rooms["end room"] ? "Room" : says.name[0].toUpperCase() + says.name.slice(1);
     // Snap to hidden first so a label shown over the previous one still fades in.
     this.element.style.transition = "none";
     this.element.classList.remove("show");

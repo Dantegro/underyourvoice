@@ -3,6 +3,7 @@ import type { RoomName } from "./house";
 import { floorIn, surfaceIn } from "./keepsakes";
 import type { Finish, Kit } from "./kit";
 import { drawCarried, Item } from "./props";
+import { NIGHTSTAND_AT } from "./motelSpots";
 import { isMotel } from "./site";
 import type { World } from "./world";
 
@@ -184,7 +185,7 @@ const MOTEL: { name: string; finish: Finish; draw: (k: Kit, f: Finish) => void; 
     finish: "shiny",
     draw: lamp,
     // On each unit's nightstand, and the one in the room with no number.
-    at: (w) => [...w.rooms.filter((r) => r.name.startsWith("room ")).map((r): [number, number, number] => [r.maxX - 0.22, 0.55, 3.1]), ...end(w, (minX) => [minX + 0.22, 0.55, 3.45])],
+    at: (w) => [...w.rooms.filter((r) => r.name.startsWith("room ")).map((r): [number, number, number] => [r.maxX - 0.22, 0.55, NIGHTSTAND_AT]), ...end(w, (minX) => [minX + 0.22, 0.55, 3.45])],
   },
 ];
 /**
@@ -233,6 +234,13 @@ export function buildClutter(world: World) {
       break;
     }
   }
+}
+
+/**
+ * The motel's own, where they always are: laid before anything is put down anywhere it fits (keepsakes, the stethoscope, the
+ * rest of the clutter), which would otherwise take a nightstand's top first and have the lamp set down on it.
+ */
+export function layMotel(world: World) {
   if (!isMotel) return;
   for (const thing of MOTEL) {
     for (const at of thing.at(world)) {

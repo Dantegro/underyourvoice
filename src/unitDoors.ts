@@ -7,7 +7,8 @@ import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
 import { Kit } from "./kit";
 import type { Peeping } from "./player";
-import { vary } from "./vary";
+import { together } from "./together";
+import { shuffled, vary } from "./vary";
 import type { Interactable, World } from "./world";
 
 /** The peephole: how high in the door (from its middle), and how far behind the door their eye is. */
@@ -25,6 +26,35 @@ const LEFT_ALONE = 0.5;
 const RESENTED = -0.3;
 
 type Face = "quiet" | "maid";
+
+/** The number plate on the corridor face, above the peephole, and its size. */
+const PLATE = { y: 0.74, width: 0.085, height: 0.11 };
+/** The chain on the unit's face: the height it's at, and where it's anchored along the door. */
+const CHAIN = { y: 0.3, from: 0.24, to: 0.56 };
+
+/** A brass number on dark wood, for each unit. */
+function plateOf(world: World, number: string) {
+  const { scene } = world;
+  const mat = new StandardMaterial(`plate-${number}`, scene);
+  mat.diffuseTexture = drawTexture(scene, `plate-${number}`, 96, 128, (c, w, h) => {
+    c.fillStyle = "#2a1c12";
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#5a4524";
+    c.lineWidth = 4;
+    c.strokeRect(5, 5, w - 10, h - 10);
+    c.fillStyle = "#8f7440";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = "bold 84px Georgia, serif";
+    c.fillText(number, w / 2, h / 2 + 4);
+    for (let i = 0; i < 30; i++) {
+      c.fillStyle = `rgba(10,8,5,${Math.random() * 0.3})`;
+      c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 12, 1 + Math.random() * 2);
+    }
+  });
+  mat.specularColor = Color3.Black();
+  return mat;
+}
 
 /** The card's two faces: what it asks of whoever's in the corridor. */
 function faces(world: World): Record<Face, StandardMaterial> {
@@ -81,11 +111,19 @@ export class UnitDoor {
   private face: Face = "quiet";
   /** Who last moved the card: whether what it says is their doing. */
   private theirs = false;
+  /** The number on the corridor face: its own, and the one it may be swapped for, its partner's (`renumber`). */
+  private readonly ownPlate: AbstractMesh;
+  private readonly otherPlate: AbstractMesh;
+  partner: UnitDoor | null = null;
+  /** The chain, on and hooked to the frame, or off and hanging. */
+  private readonly chainOn: TransformNode;
+  private readonly chainOff: TransformNode;
 
   constructor(
     private world: World,
     readonly door: Door,
     materials: Record<Face, StandardMaterial>,
+    plates: (name: string) => StandardMaterial,
   ) {
     const { scene, house } = world;
     const [a, b] = door.rooms;
@@ -158,8 +196,84 @@ export class UnitDoor {
         world.notebook.addOnceOver({ text, kind: "disturb", room: this.unit.name, weight: 1, isPlain: true }, { after: 0.4 });
       },
     });
+    // Its number, and its partner's ready on top of it for when they're swapped.
+    const plate = (name: string) => {
+      const mesh = MeshBuilder.CreatePlane("plate", { width: PLATE.width, height: PLATE.height }, scene);
+      mesh.material = plates(name);
+      mesh.parent = door.mesh;
+      const side = -this.inside;
+      mesh.position.set(side * 0.0405, PLATE.y, 0);
+      mesh.rotation.y = (-side * Math.PI) / 2;
+      mesh.isPickable = false;
+      for (const room of lit) room.light.includedOnlyMeshes.push(mesh);
+      return mesh;
+    };
+    this.ownPlate = plate(this.number);
+    this.otherPlate = plate(this.number);
+    this.otherPlate.setEnabled(false);
+
+    // The chain and its slide, on the unit's face: across to the frame when it's on, hanging from the slide when it's off.
+    const face = this.inside * 0.042;
+    const slide = new Kit(scene, house.finishes);
+    slide.box("shiny", [face - 0.004, CHAIN.y - 0.012, CHAIN.from - 0.07], [face + 0.004, CHAIN.y + 0.012, CHAIN.from + 0.02], "#5c4d2c");
+    for (const mesh of slide.build(lit)) mesh.parent = door.mesh;
+    const links = (points: [number, number, number][]) => {
+      const node = new TransformNode("chain", scene);
+      node.parent = door.mesh;
+      const k = new Kit(scene, house.finishes);
+      for (let i = 1; i < points.length; i++) k.rod("shiny", points[i - 1], points[i], 0.006, "#6a5730", 0.006, 6);
+      for (const mesh of k.build(lit)) mesh.parent = node;
+      return node;
+    };
+    this.chainOn = links([[face + 0.006 * this.inside, CHAIN.y, CHAIN.from], [face + 0.01 * this.inside, CHAIN.y - 0.01, (CHAIN.from + CHAIN.to) / 2], [face + 0.006 * this.inside, CHAIN.y, CHAIN.to]]);
+    this.chainOff = links([[face + 0.006 * this.inside, CHAIN.y, CHAIN.from], [face + 0.008 * this.inside, CHAIN.y - 0.09, CHAIN.from + 0.01], [face + 0.008 * this.inside, CHAIN.y - 0.17, CHAIN.from + 0.03]]);
+    this.chainOn.setEnabled(false);
+
     this.leaf = [door.mesh, ...door.mesh.getChildMeshes()];
     this.place();
+  }
+
+  /** The unit's number, as on its plate. */
+  get number() {
+    return this.unit.name.slice(5);
+  }
+
+  /** Its plate shows its partner's number, and the partner's shows its own. */
+  get isRenumbered() {
+    return this.otherPlate.isEnabled(false);
+  }
+
+  /** Swapped with its partner's, or put back. */
+  renumber(swapped: boolean) {
+    for (const u of [this, this.partner]) {
+      if (!u || u.isRenumbered === swapped) continue;
+      u.ownPlate.setEnabled(!swapped);
+      u.otherPlate.setEnabled(swapped);
+    }
+  }
+
+  /** Where the plate is, in the world. */
+  get plateAt() {
+    return this.ownPlate.getAbsolutePosition().clone();
+  }
+
+  /** Matches the plates to a partner's: each shows the other's number when they're swapped. */
+  pairWith(other: UnitDoor, plates: (name: string) => StandardMaterial) {
+    this.partner = other;
+    other.partner = this;
+    this.otherPlate.material = plates(other.number);
+    other.otherPlate.material = plates(this.number);
+  }
+
+  get isChained() {
+    return this.door.chained;
+  }
+
+  /** On, or off, with the sound of it. */
+  chain(on: boolean) {
+    if (this.door.chained === on) return;
+    this.door.chained = on;
+    this.world.audio.hookKeys(this.door.center);
   }
 
   /** Shut, and they're on its room's side of it. */
@@ -221,6 +335,13 @@ export class UnitDoor {
     // Never drawn, so nothing else works out where they are as the door swings: aiming would find them where they were.
     this.hole.computeWorldMatrix(true);
     this.grab.computeWorldMatrix(true);
+    // The chain's state is the door's, whoever changed it. A guest's game is sent the chain's, and its door follows that.
+    if (together.role === "guest") this.door.chained = this.chainOn.isEnabled(false);
+    const on = this.door.chained;
+    if (this.chainOn.isEnabled(false) !== on) {
+      this.chainOn.setEnabled(on);
+      this.chainOff.setEnabled(!on);
+    }
     const asked = this.out && this.face === "quiet" && this.theirs;
     this.door.asks = asked ? (this.world.hold.stage < 2 ? LEFT_ALONE : RESENTED) : 0;
   }
@@ -253,8 +374,8 @@ function rim() {
 export class Peep implements Peeping {
   private age = 0;
   private leavingFor: number | null = null;
-  private readonly from: Vector3;
-  private readonly fromYaw: number;
+  readonly from: Vector3;
+  readonly fromYaw: number;
   private readonly fromPitch: number;
   private readonly fromSees: number;
   private readonly heading: number;
@@ -411,5 +532,11 @@ export class Outside implements Glimpse {
 /** The motel's unit doors, after the player's made: each has things to aim at. */
 export function buildUnitDoors(world: World) {
   const materials = faces(world);
-  return world.doors.filter((d) => /^room \d door$/.test(d.spec.name)).map((door) => new UnitDoor(world, door, materials));
+  const made = new Map<string, StandardMaterial>();
+  const plates = (name: string) => made.get(name) ?? made.set(name, plateOf(world, name)).get(name)!;
+  const doors = world.doors.filter((d) => /^room \d+ door$/.test(d.spec.name)).map((door) => new UnitDoor(world, door, materials, plates));
+  // Paired off for the night, whichever two the case makes neighbours, so that a pair's plates can be swapped (`renumber`).
+  const order = shuffled(doors);
+  for (let i = 0; i + 1 < order.length; i += 2) order[i].pairWith(order[i + 1], plates);
+  return doors;
 }

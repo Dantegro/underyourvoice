@@ -23,6 +23,7 @@ import type { Log } from "./log";
 import type { LostTime } from "./lostTime";
 import type { Movers } from "./movers";
 import type { MotelLife } from "./motelLife";
+import type { MotelCase } from "./motelCase";
 import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
 import type { Openable, Piano, Tap } from "./openables";
@@ -119,6 +120,8 @@ export class World {
   /** The motel's unit doors, with what's on them (`unitDoors.ts`), and what goes on there by itself (`motelLife.ts`). */
   unitDoors: UnitDoor[] = [];
   motel: MotelLife | null = null;
+  /** The rooms called clear and the names run (`motelCase.ts`). Only in the motel. */
+  motelCase: MotelCase | null = null;
   openables: Openable[] = [];
   taps: Tap[] = [];
   piano!: Piano;
@@ -232,6 +235,12 @@ export class World {
   /** The room called this, if this place has one: in the motel a room's name isn't its part (`Rooms`). */
   roomNamed(name: RoomName) {
     return this.rooms.find((r) => r.name === name);
+  }
+
+  /** The room a motel unit's door says it is: its partner's, while their plates are swapped (`UnitDoor.renumber`). */
+  saysOnDoor(room: Room) {
+    const unit = this.unitDoors.find((u) => u.unit === room);
+    return unit?.isRenumbered && unit.partner ? unit.partner.unit : room;
   }
 
   roomAt(p: Vector3) {

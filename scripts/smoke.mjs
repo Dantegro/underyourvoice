@@ -240,11 +240,14 @@ function checks(visit) {
     for (const item of world.items) {
       if (!item.isResting) continue;
       const { minimumWorld: min, maximumWorld: max } = item.mesh.getBoundingInfo().boundingBox;
-      // Its middle and its corners, pulled in a little: one of them has to be over something.
+      // Its middle and its corners, pulled in a little: one of them has to be over something. Down from its top, measured to
+      // its bottom: a box round something tall lying tilted on its side reaches under the floor, and a ray from there met the
+      // ground under the house.
+      const tall = max.y - min.y;
       const gaps = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].map(([u, v]) => {
-        const from = new V(min.x + (max.x - min.x) * u, min.y + 0.03, min.z + (max.z - min.z) * v);
-        const hit = scene.pickWithRay(new Ray(from, new V(0, -1, 0), 2), (m) => m.isVisible && m.isEnabled() && !itemMeshes.has(m) && m.visibility > 0);
-        return hit?.hit ? hit.distance - 0.03 : Infinity;
+        const from = new V(min.x + (max.x - min.x) * u, max.y, min.z + (max.z - min.z) * v);
+        const hit = scene.pickWithRay(new Ray(from, new V(0, -1, 0), 2 + tall), (m) => m.isVisible && m.isEnabled() && !itemMeshes.has(m) && m.visibility > 0);
+        return hit?.hit ? hit.distance - tall : Infinity;
       });
       const gap = Math.min(...gaps);
       if (gap > 0.04) floating.push(`${item.mesh.name} ${gap === Infinity ? "over nothing" : `${(gap * 100).toFixed(0)} cm up`} at ${min.x.toFixed(1)}, ${min.y.toFixed(2)}, ${min.z.toFixed(1)}`);

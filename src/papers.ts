@@ -4,7 +4,7 @@ import { OF, VICTIMS } from "./past";
 import { isMotel } from "./site";
 import type { Standing } from "./statement";
 import { sentence } from "./tape";
-import { shuffled } from "./vary";
+import { shuffled, The, the } from "./vary";
 
 export type Hand = "written" | "typed" | "printed" | "photograph" | "notebook";
 
@@ -99,7 +99,7 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
     { name: "note", hand: "written", lines: ["Day 9. Stopped knocking.", "", "Day 10. Started again,", "lower down.", "", "Day 30. We must have", "counted wrong."], gist: "Somebody kept count of the days somebody else knocked." },
   ],
   vanished: (year) => [
-    { name: "notice", hand: "printed", lines: ["MISSING FROM HOME", String(year), "", "Last seen going into", "a room.", "", "The family were in", "the next one."], gist: `Somebody went missing indoors, in ${year}.` },
+    { name: "notice", hand: "printed", lines: isMotel ? ["MISSING", String(year), "", "Last seen going into", "a room.", "", "The guests next door", "heard the door shut."] : ["MISSING FROM HOME", String(year), "", "Last seen going into", "a room.", "", "The family were in", "the next one."], gist: `Somebody went missing indoors, in ${year}.` },
     { name: "note", hand: "written", lines: ["We still hear the chair.", "We still set the place.", "", "If nobody looks straight", "at it, the food goes."], gist: "They went on setting a place for somebody they couldn't see." },
   ],
   killed: (year) => [
@@ -116,8 +116,8 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
 const NOTICE = ({ household, happening, year, place }: Event): Paper => ({
   name: "notice",
   hand: "printed",
-  lines: [isMotel ? "THE LANE MOTEL" : "THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`Last let to ${OF[household]}.`, 24), "", ...wrap(`The ${place.name} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, at home, in the ${place.name}.`, 24), "", "No flowers.", "No callers."])],
-  gist: happening === "left" ? `Last let to ${OF[household]}. The ${place.name} wasn't to be shown, ${year}.` : `${cap(VICTIMS[household])}, in the ${place.name}, ${year}.`,
+  lines: [isMotel ? "THE LANE MOTEL" : "THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}.`, 24), "", ...wrap(`${The(place.name)} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, ${isMotel ? "a guest," : "at home,"} in ${the(place.name)}.`, 24), "", "No flowers.", "No callers."])],
+  gist: happening === "left" ? `${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}. ${The(place.name)} wasn't to be shown, ${year}.` : `${cap(VICTIMS[household])}, in ${the(place.name)}, ${year}.`,
 });
 
 /** Nothing happened to these. */
@@ -166,7 +166,7 @@ function lastSaid(lines: string[]) {
 const YOURS = ({ text, from, at }: Standing): Paper => ({
   name: "notebook page",
   hand: "notebook",
-  lines: [`${at}. The ${from}.`, "", ...wrap(sentence(text), 24), "", "This is my writing.", "I don't remember it."],
+  lines: [`${at}. ${The(from)}.`, "", ...wrap(sentence(text), 24), "", "This is my writing.", "I don't remember it."],
   gist: `A page in my own handwriting. "${sentence(text)}"`,
 });
 

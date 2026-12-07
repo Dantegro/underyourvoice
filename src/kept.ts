@@ -3,6 +3,7 @@ import { asked, caseNumber, KEPT_VERSION as VERSION, keptCase } from "./caseNumb
 import { MINUTE } from "./clock";
 import { EndDoor } from "./endRoom";
 import type { UnitDoor } from "./unitDoors";
+import type { MotelCase } from "./motelCase";
 import type { Ghost } from "./ghost";
 import { Hiding } from "./hide";
 import type { RoomName } from "./house";
@@ -11,6 +12,7 @@ import { forget, recall, remember } from "./storage";
 import { imitationNamed } from "./tape";
 import { together } from "./together";
 import type { World } from "./world";
+import { the } from "./vary";
 
 const STORED = "visit";
 /** Seconds of play between one keeping and the next. */
@@ -56,9 +58,11 @@ export interface KeptVisit {
   rooms: Partial<Record<RoomName, { lit: boolean }>>;
   doors: boolean[];
   /** The motel's key with no number: off the board, and the door at the end unlocked with it (`endRoom.ts`). */
-  endKey?: { taken: boolean; unlocked: boolean };
+  endKey?: { taken: boolean; unlocked: boolean; keyIn?: boolean };
   /** The card on each unit's door (`unitDoors.ts`), and whether the end room's set, left on, was switched off. */
-  cards?: { out: boolean; face: UnitDoor["showing"]; theirs: boolean }[];
+  cards?: { out: boolean; face: UnitDoor["showing"]; theirs: boolean; chained?: boolean; renumbered?: boolean }[];
+  /** The motel's sheet of rooms called clear, and the names run (`motelCase.ts`). */
+  motelCase?: ReturnType<MotelCase["keep"]>;
   endSetOff?: boolean;
   finds: number[];
   keepsakes: boolean[];
@@ -75,7 +79,7 @@ export const forgetVisit = () => forget(STORED);
 /** For the title: that they're still on a call, and when and where they left it. */
 export function leftAs({ clock, room }: KeptVisit) {
   const minutes = Math.floor(clock.began + clock.time / MINUTE) + clock.skips.reduce((sum, s) => sum + s.minutes, 0);
-  return ["Unit 12. Still on a call.", `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}. You were in the ${room}.`];
+  return ["Unit 12. Still on a call.", `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}. You were in ${the(room)}.`];
 }
 
 export class Keeping {
@@ -112,7 +116,8 @@ export class Keeping {
     // Gone under, they're wherever it put them, which isn't yet where they'll come round.
     if (lost.isOn) return;
     // Hidden, they're where they got in from: the hiding place is inside what's in the way.
-    const hiding = player.hiding instanceof Hiding ? player.hiding : null;
+    // At a peephole, where they stood before putting their eye to it: the camera's in the door.
+    const hiding = player.hiding instanceof Hiding ? player.hiding : player.peeping;
     const { x, y, z } = hiding?.from ?? player.position;
     const kept: KeptVisit = {
       version: VERSION,
@@ -137,8 +142,9 @@ export class Keeping {
       longing: ghost.longing,
       rooms: Object.fromEntries(world.rooms.map((r) => [r.name, { lit: r.lit }])),
       doors: world.doors.map((d) => d.isOpen),
-      endKey: { taken: world.movers.bells.hasKey, unlocked: world.doors.some((d) => d instanceof EndDoor && !d.isLocked) },
-      cards: world.unitDoors.map((u) => ({ out: u.isOut, face: u.showing, theirs: u.isTheirs })),
+      endKey: { taken: world.movers.bells.hasKey, unlocked: world.doors.some((d) => d instanceof EndDoor && !d.isLocked), keyIn: world.doors.some((d) => d instanceof EndDoor && d.hasKeyIn) },
+      cards: world.unitDoors.map((u) => ({ out: u.isOut, face: u.showing, theirs: u.isTheirs, chained: u.isChained, renumbered: u.isRenumbered })),
+      motelCase: world.motelCase?.keep(),
       endSetOff: world.motel?.sets.some((s) => s.isLeftOn && !s.isOn) ?? false,
       finds: world.finds.found.map((f) => world.finds.all.indexOf(f)),
       keepsakes: world.keepsakes.all.map((k) => k.isFound),
@@ -171,8 +177,16 @@ export class Keeping {
       if (room.lit !== was.lit) room.setLit(was.lit);
     }
     if (kept.endKey?.taken) world.movers.bells.takeKey();
-    if (kept.endKey?.unlocked) for (const door of world.doors) if (door instanceof EndDoor) door.unlock();
-    kept.cards?.forEach((c, i) => world.unitDoors[i]?.hang(c.out, c.face, c.theirs));
+    if (kept.endKey?.unlocked) for (const door of world.doors) if (door instanceof EndDoor) door.unlock(kept.endKey.keyIn ?? kept.endKey.taken);
+    kept.cards?.forEach((c, i) => {
+      const unit = world.unitDoors[i];
+      if (!unit) return;
+      unit.hang(c.out, c.face, c.theirs);
+      // Before the doors are stood as they were, so a chained one stands on its chain.
+      unit.door.chained = c.chained ?? false;
+      if (c.renumbered) unit.renumber(true);
+    });
+    if (kept.motelCase) world.motelCase?.restore(kept.motelCase, earlier);
     if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();
     world.doors.forEach((door, i) => kept.doors[i] !== undefined && door.standAs(kept.doors[i]));
     for (const i of kept.finds) if (world.finds.all[i] && !world.finds.found.includes(world.finds.all[i])) world.finds.found.push(world.finds.all[i]);

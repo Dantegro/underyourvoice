@@ -1,6 +1,6 @@
 import { firstMet } from "./acoustics";
 import { Ray, Vector3, type AbstractMesh, type Mesh } from "./babylon";
-import { PASSAGES, type Room } from "./house";
+import { APART, PASSAGES, type Room } from "./house";
 import type { Finish, Kit } from "./kit";
 import type { Household, Past } from "./past";
 import { drawCarried, Item } from "./props";
@@ -186,7 +186,7 @@ export class Keepsakes {
   }
 
   private somewhere(apart: Set<Room>) {
-    const rooms = shuffled(this.world.rooms.filter((r) => !PASSAGES.includes(r.name) && !apart.has(r)));
+    const rooms = shuffled(this.world.rooms.filter((r) => !PASSAGES.includes(r.name) && !APART.includes(r.name) && !apart.has(r)));
     for (const room of rooms) {
       const at = surfaceIn(this.world, room) ?? floorIn(this.world, room);
       if (!at) continue;

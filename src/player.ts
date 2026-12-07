@@ -176,6 +176,9 @@ const STEP_EASE = 9;
  */
 export interface Peeping {
   readonly prompt: string;
+  /** Where they stood, and which way they faced, before they put their eye to it. */
+  readonly from: Vector3;
+  readonly fromYaw: number;
   leave(): void;
   /** False once they've stepped back. */
   update(dt: number): boolean;

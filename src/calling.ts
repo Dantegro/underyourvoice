@@ -4,7 +4,7 @@ import { answers } from "./child";
 import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import { nearestWall, type ActionName } from "./ghostActions";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
 
 /** How loud it is, out loud, and how well an answer carries. */
@@ -214,7 +214,7 @@ export class Calling {
     if (isLiving) this.world.makeNoise(at, 0.12);
     if (!this.world.canHear(at, ANSWERED, false)) return;
     walkie.smallVoice(line, at, isLiving);
-    this.keep(`In the ${player.room.name}, a voice: "${line}"`);
+    this.keep(`In ${the(player.room.name)}, a voice: "${line}"`);
     if (!isLiving) this.world.hold.add("noticed");
     if (clock.time < this.notedAt + NOTED_AGAIN) return;
     this.notedAt = clock.time;

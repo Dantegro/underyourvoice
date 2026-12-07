@@ -67,7 +67,7 @@ import { StoppedClocks } from "./stopped";
 import { dropFlashlight, LeftInside } from "./leftInside";
 import { Stethoscope } from "./stethoscope";
 import { loadModels } from "./models";
-import { buildClutter } from "./clutter";
+import { buildClutter, layMotel } from "./clutter";
 import { record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
@@ -84,6 +84,7 @@ import { read, write } from "./storage";
 import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
+import { fileCards, MotelCase } from "./motelCase";
 import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
@@ -170,6 +171,10 @@ const overhead = new Overhead(world, ghost);
 rollFromCase(3);
 world.finds = new Finds(world, ghost, document.getElementById("read")!);
 leaveTraces(world, world.past);
+if (isMotel) {
+  world.motelCase = new MotelCase(world);
+  fileCards(world);
+}
 rollFromCase(4);
 // The motel's roof is flat, with no attic in it.
 if (!isMotel) buildAtticPane(scene);
@@ -193,6 +198,7 @@ const hints = new Hints(world, document.getElementById("hint")!);
 const leftVisit = keptVisit();
 const keeping = new Keeping(world, ghost);
 const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
+layMotel(world);
 rollFromCase(7);
 world.keepsakes = new Keepsakes(world);
 world.recorder = new Recorder(world, ghost, document.getElementById("reel")!);

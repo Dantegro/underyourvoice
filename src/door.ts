@@ -46,6 +46,8 @@ const CRACKED = [0.045, 0.085];
 const CRACK_SPEED = 0.11;
 const GAPES = [0.6, 0.86];
 const GAPE_SPEED = 0.2;
+/** How far a motel unit's door opens on its chain, as a share of all the way: a hand's width. */
+const CHAIN_GIVES = 0.07;
 /** Radians it's eased toward shut by somebody on the other side, and how much it's left open at least. */
 const SETTLES = 0.05;
 const SETTLES_TO = 0.025;
@@ -214,6 +216,19 @@ export class Door implements Interactable {
     return this.isOpen && this.openness < WIDE;
   }
 
+  /** On its chain (a motel unit's, `unitDoors.ts`): it opens a hand's width and no more, till the chain's slipped from either side. */
+  chained = false;
+
+  /** Open as far as the chain lets it. */
+  private get onChain() {
+    return this.chained && this.isOpen && !this.isMoving;
+  }
+
+  /** Locked, so that nothing but its own way of opening it does: only the room with no number's door is (`endRoom.ts`). */
+  get isLocked() {
+    return false;
+  }
+
   /** It's being held shut, and only rattles. */
   get isHeld() {
     return this.world.clock.time < this.heldUntil;
@@ -234,6 +249,7 @@ export class Door implements Interactable {
   }
 
   label(): string {
+    if (this.onChain) return "Slip the chain";
     return (this.isOpen && !this.isHalfOpen) || (this.isMoving && this.canSlam) ? "Close" : "Open";
   }
 
@@ -270,7 +286,12 @@ export class Door implements Interactable {
     const hard = this.canSlam;
     // Still swinging shut, it was never closed: opening it again isn't opening a shut door.
     const wasShut = !this.isOpen && !this.isMoving;
-    if (this.isHeld) {
+    if (this.onChain) {
+      // A hand through the gap from the corridor, or from inside: either way it comes off.
+      this.chained = false;
+      this.world.audio.hookKeys(this.center);
+      this.world.makeNoise(this.center, 0.2);
+    } else if (this.isHeld) {
       this.world.audio.rattle(this.center);
       this.world.makeNoise(this.center, 0.3);
       this.world.onRattled.notifyObservers(this);
@@ -494,8 +515,10 @@ export class Door implements Interactable {
         break;
       }
       open = next;
-      if (open > OPEN_ANGLE) {
-        open = OPEN_ANGLE;
+      // The chain stops it a hand's width open.
+      const most = this.chained ? OPEN_ANGLE * CHAIN_GIVES : OPEN_ANGLE;
+      if (open > most) {
+        open = most;
         hit();
       } else if (open < 0) {
         open = 0;
@@ -587,6 +610,12 @@ export class Door implements Interactable {
   private swing(target: number, speed: number) {
     // Opened by whoever was holding it.
     if (target !== this.spec.shutAngle) this.heldUntil = 0;
+    const { shutAngle, turn } = this.spec;
+    if (this.chained && (target - shutAngle) * turn > OPEN_ANGLE * CHAIN_GIVES) {
+      target = shutAngle + OPEN_ANGLE * CHAIN_GIVES * turn;
+      // It catches.
+      this.world.clock.after(0.25, () => this.chained && this.world.audio.rattle(this.center));
+    }
     this.target = target;
     this.speed = speed;
     this.swungFrom = this.hinge.rotation.y;

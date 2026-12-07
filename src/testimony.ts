@@ -4,7 +4,7 @@ import type { Room } from "./house";
 import type { Happening, Household } from "./past";
 import type { Standing } from "./statement";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, The, the } from "./vary";
 import type { World } from "./world";
 
 /** What the ghost has to say: who it was, what happened and where. */
@@ -23,6 +23,8 @@ export interface Call {
   piece: Piece;
   /** Where it was when it called. */
   room: Room;
+  /** In the motel: the room it called clear, which dispatch takes off the sheet unless the call's struck (`motelCase.ts`). */
+  clears?: Room;
 }
 
 /** Notes have to have been up this long before it repeats one. */
@@ -60,7 +62,7 @@ const WHAT: Record<Happening, string[]> = {
   left: ["Supper's still warm", "Counted the beds. One too many slept in"],
 };
 
-const WHERE = (place: string) => [`Stood in the ${place} for a while. It's quiet in there`, `Back in the ${place}. I keep ending up in the ${place}`, `Sat down in the ${place}. Just for a minute`];
+const WHERE = (place: string) => [`Stood in ${the(place)} for a while. It's quiet in there`, `Back in ${the(place)}. I keep ending up in ${the(place)}`, `Sat down in ${the(place)}. Just for a minute`];
 
 /** Could be anyone's, except that they aren't the player's. */
 const ODD: Record<Ghost["haunting"]["name"], string[]> = {
@@ -70,6 +72,10 @@ const ODD: Record<Ghost["haunting"]["name"], string[]> = {
   unfinished: ["Don't send anyone else", "It wants something. I'm going to find it", "Checked every room. It isn't where it should be", "I let myself in. I can let myself out"],
   spiteful: ["It wasn't me", "I was here that night", "Put my name on it, then", "Nobody saw anything"],
 };
+
+/** In the motel, calling a room clear that they never cleared. Never the words of their own call (`walkie.ts`, "call it clear"). */
+const CLEARS = (room: string) => [`${The(room)}'s empty. Nobody in there`, `Nothing in ${the(room)}. You can take it off`, `Been through ${the(room)}. There's nobody`];
+const CLEAR_CHANCE = 0.5;
 
 /** Added while the player listens to the rest of it. */
 const LISTENING = ["I can hear you listening to this", "I'm right here. Keep listening", "Don't take that one out", "Is that what I sound like?", "Turn it up. I can't hear myself"];
@@ -100,12 +106,12 @@ const IT_WAS: Record<Happening, string[]> = {
 };
 
 const IT_STARTED: Record<Happening, (place: string) => string> = {
-  fire: (place) => `It started in the ${place}. It stayed in the ${place}.`,
-  drowned: (place) => `The ${place}. Feel how dry it is in the ${place}.`,
-  "shut away": (place) => `The ${place}. The bolts were on the outside.`,
-  vanished: (place) => `I went into the ${place}. I'm still in the ${place}.`,
-  killed: (place) => `It was in the ${place}. They scrubbed the ${place}.`,
-  left: (place) => `I was in the ${place} before any of them.`,
+  fire: (place) => `It started in ${the(place)}. It stayed in ${the(place)}.`,
+  drowned: (place) => `${The(place)}. Feel how dry it is in ${the(place)}.`,
+  "shut away": (place) => `${The(place)}. The bolts were on the outside.`,
+  vanished: (place) => `I went into ${the(place)}. I'm still in ${the(place)}.`,
+  killed: (place) => `It was in ${the(place)}. They scrubbed ${the(place)}.`,
+  left: (place) => `I was in ${the(place)} before any of them.`,
 };
 
 /**
@@ -139,7 +145,7 @@ export class Testimony {
 
   /** For a visit left in the middle (`kept.ts`): rooms by name. */
   keep() {
-    const calls = this.calls.map((c) => ({ ...c, room: c.room.name, forged: c.forged && { ...c.forged, room: c.forged.room.name } }));
+    const calls = this.calls.map((c) => ({ ...c, room: c.room.name, forged: c.forged && { ...c.forged, room: c.forged.room.name }, clears: c.clears?.name }));
     return { calls, left: [...this.left], heartKnown: this.heartKnown, interrupted: this.interrupted, carried: [...this.carried] };
   }
 
@@ -149,7 +155,8 @@ export class Testimony {
     for (const c of kept.calls) {
       const room = world.roomNamed(c.room);
       const forgedIn = c.forged && world.roomNamed(c.forged.room);
-      if (room && (!c.forged || forgedIn)) this.calls.push({ ...c, time: c.time - earlier, room, forged: c.forged && { ...c.forged, room: forgedIn! } });
+      const clears = c.clears ? world.roomNamed(c.clears) : undefined;
+      if (room && (!c.forged || forgedIn)) this.calls.push({ ...c, time: c.time - earlier, room, forged: c.forged && { ...c.forged, room: forgedIn! }, clears: clears ?? undefined });
     }
     this.left = kept.left;
     this.heartKnown = kept.heartKnown;
@@ -170,12 +177,25 @@ export class Testimony {
   call(ghost: Ghost, how: "over the radio" | "out loud" | "while listening" = "over the radio") {
     const whileListening = how === "while listening";
     const piece = this.left.pop()!;
-    const text = whileListening ? vary("log listening", LISTENING) : this.passingFor(piece, ghost);
-    const forged = how === "over the radio" ? this.forge(ghost) : null;
-    const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room };
+    const clears = how === "over the radio" ? this.toClear(ghost) : null;
+    const text = whileListening ? vary("log listening", LISTENING) : clears ? vary("log clear", CLEARS(clears.name)) : this.passingFor(piece, ghost);
+    const forged = how === "over the radio" && !clears ? this.forge(ghost) : null;
+    const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room, ...(clears && { clears }) };
     this.calls.push(call);
     this.interrupted ||= whileListening;
     return call;
+  }
+
+  /**
+   * In the motel, a room it calls clear for them, so dispatch stops asking after it: where somebody's hiding, where it happened,
+   * or where it is. Only one still on the sheet.
+   */
+  private toClear(ghost: Ghost) {
+    const { motelCase, child, past } = this.world;
+    if (!motelCase || Math.random() > CLEAR_CHANCE) return null;
+    const { left } = motelCase;
+    const hiding = child && !child.isOut ? child.room : null;
+    return [hiding, past.place, ghost.room].find((r) => r && left.includes(r)) ?? null;
   }
 
   /** What the log says. A forged line is from somewhere the player wasn't, or else it isn't used. */

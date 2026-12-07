@@ -5,7 +5,7 @@ import type { Glimpse } from "./glimpse";
 import { PASSAGES, type Room } from "./house";
 import { CULPRITS } from "./past";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
 
 /** Seconds between one line and the next, and that they can be out of the room before it's broken off. */
@@ -197,7 +197,7 @@ export class Reading {
         "That's the whole of it, and it's been read, and somebody stood there and heard. You can stop.",
       ],
       truth: [
-        `This is for whoever's still in the ${this.place.name}. Listen to me.`,
+        `This is for whoever's still in ${the(this.place.name)}. Listen to me.`,
         ...said.slice(1),
         isMotel
           ? past.year >= Math.max(past.other.year, past.third.year)
@@ -208,20 +208,20 @@ export class Reading {
         "That's the truth of it, and somebody stood in there and said it to you. You can go.",
       ],
       return: [
-        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, the ${this.place.name}.`,
+        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}.`,
         ...said.slice(1),
         "What was theirs is back where it was left. Nobody's going to move it again.",
         "Whatever it was waiting on has been seen to, and somebody stood there and saw it done. You can stop.",
       ],
       charge: [
-        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, the ${this.place.name}, ${past.year}.`,
+        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}, ${past.year}.`,
         ...said.slice(1),
         `It was ${CULPRITS[past.household]} that did it. That's the name that goes on it. Not ours. Not the officer's.`,
         "It's on file now, in its own name, and it stays there. Nobody else is signing for it.",
         "That's the charge, read out in there with you standing in it. It's yours. You're done.",
       ],
     };
-    this.lines = this.isWrong ? [`This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, the ${this.place.name}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
+    this.lines = this.isWrong ? [`This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
     this.at = 0;
     this.leftFor = 0;
     this.ghost.hand?.letGo();

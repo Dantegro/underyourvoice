@@ -6,7 +6,7 @@ import type { Player } from "./player";
 import { speakingTime } from "./nerves";
 import type { Pursuit } from "./pursuit";
 import { together, type Message } from "./together";
-import { vary } from "./vary";
+import { vary, the } from "./vary";
 import type { Choice, Reply, Walkie } from "./walkie";
 import { isMotel } from "./site";
 import type { World } from "./world";
@@ -50,16 +50,16 @@ const COMPANY = (s: string) => ["Slow breath. In, and out.", "You're doing fine.
 const COMPANY_END = (s: string) => [`${s}, I have to clear the line. Call if you need me.`, `That's better. I'm here if you need me, ${s}.`];
 const ASK_AFTER = (s: string) => [`${s}. Status?`, `${s}, you still with us?`, `${s}, I haven't heard from you. Check in.`];
 const UNANSWERED = (s: string) => [`${s}? ...${s}, come in.`, `${s}, answer me. ...12, can you get eyes on ${s}?`];
-const DENIED_BY_GUEST = (s: string, room: string) => [`Copy, ${s}. ...Then who called? 12, disregard. Stay out of the ${room}.`, `${s} says that wasn't them. 12, don't go anywhere it tells you. Stay where you are.`, `...That was your voice, ${s}. I heard it. 12, stay put.`];
-const DENIED_BY_HOST = (s: string, room: string) => [`${s}, disregard that. 12 never called. Don't go in the ${room}.`, `That wasn't 12, ${s}. Stay where you are.`, `12 says that wasn't them. ${s}... stay out of the ${room}.`];
+const DENIED_BY_GUEST = (s: string, room: string) => [`Copy, ${s}. ...Then who called? 12, disregard. Stay out of ${the(room)}.`, `${s} says that wasn't them. 12, don't go anywhere it tells you. Stay where you are.`, `...That was your voice, ${s}. I heard it. 12, stay put.`];
+const DENIED_BY_HOST = (s: string, room: string) => [`${s}, disregard that. 12 never called. Don't go in ${the(room)}.`, `That wasn't 12, ${s}. Stay where you are.`, `12 says that wasn't them. ${s}... stay out of ${the(room)}.`];
 const DENY_HOST = ["Dispatch, that wasn't me. I never called.", "That wasn't 12. Tell them not to go.", "I didn't say that. Whoever that was, it wasn't me."];
 const DENY_HOST_SCARED = ["That wasn't me! Tell them!", "I never called! Don't let them go in there!", "It's using my voice. That wasn't me."];
 /** In the voice of the one it isn't after, to the one it is, for where it is. */
 const AS_OTHER = (to: string, as: string, room: string) => [
-  `${to}, it's ${as}. I'm in the ${room}. Come here.`,
-  `${to}. ${as}. Get to the ${room}. Now.`,
-  `${to}... I need you in the ${room}. Come quick. Don't call it in.`,
-  `${as} to ${to}. Found something in the ${room}. You need to see this.`,
+  `${to}, it's ${as}. I'm in ${the(room)}. Come here.`,
+  `${to}. ${as}. Get to ${the(room)}. Now.`,
+  `${to}... I need you in ${the(room)}. Come quick. Don't call it in.`,
+  `${as} to ${to}. Found something in ${the(room)}. You need to see this.`,
 ];
 
 const between = ([from, to]: number[]) => from + Math.random() * (to - from);
@@ -262,7 +262,7 @@ export class Channel {
     const takes = speakingTime(line);
     // On everyone's sets, even one that's off: it isn't sent from anywhere.
     if (!this.walkie.air({ line, speaker: unitOf(as), impostor: true, voice: () => world.audio.officerVoice(line, takes, as, true) })) return false;
-    const note = vary("note as other", [`${signOf(as)} called me to the ${room}. It wasn't ${signOf(as)}`, `It was ${signOf(as)}'s voice. Something was waiting in the ${room}`]);
+    const note = vary("note as other", [`${signOf(as)} called me to ${the(room)}. It wasn't ${signOf(as)}`, `It was ${signOf(as)}'s voice. Something was waiting in ${the(room)}`]);
     const lure = new Lure(world, ghost, "come", line, note);
     ghost.lure = lure;
     this.fakes++;

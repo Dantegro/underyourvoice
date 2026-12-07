@@ -8,6 +8,7 @@ import type { Curtain, HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 import { isItsOwn } from "./past";
 import type { Player } from "./player";
+import { the } from "./vary";
 
 /** Somewhere the player stood a while, and which way they faced. */
 export interface Spot {
@@ -437,16 +438,16 @@ export class Habits {
     const hidden = this.world.hides.filter((h) => h.known > 0).map((h) => `${h.place.where} (${h.known})`);
     return [
       doors ?? `doors ${this.shut} shut, ${this.left} left`,
-      lamps.length > 0 && `lights the ${lamps.join(", ")}`,
-      this.haunt && `keeps to the ${this.haunt.name}`,
+      lamps.length > 0 && `lights ${lamps.map(the).join(", ")}`,
+      this.haunt && `keeps to ${the(this.haunt.name)}`,
       this.drawsCurtains && "draws curtains",
       this.shutsWindows && "shuts windows",
       this.throwsThings && "throws things",
-      this.camp && `camps in the ${this.camp.room.name}`,
+      this.camp && `camps in ${the(this.camp.room.name)}`,
       this.runs && "runs",
       this.investigates && "goes to see",
       hidden.length > 0 && `hides ${hidden.join(", ")}`,
-      stood.length > 0 && `stands in the ${[...new Set(stood)].join(", ")}`,
+      stood.length > 0 && `stands in ${[...new Set(stood)].map(the).join(", ")}`,
     ]
       .filter(Boolean)
       .join("; ");

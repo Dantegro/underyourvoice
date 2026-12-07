@@ -16,7 +16,7 @@ import { scrawl } from "./scrawl";
 import { Scene } from "./signs";
 import { MARK } from "./textures";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, The, the } from "./vary";
 import { doorsAround, isByFrontDoor, isFaced } from "./wants";
 import type { HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
@@ -25,9 +25,10 @@ import { floorAt } from "./rugs";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 import { EndDoor } from "./endRoom";
+import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | "renumber" | "chain" | "misread" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -127,7 +128,31 @@ const AT_THEIR_DOOR = 9;
 function shutIn(g: Ghost) {
   const { player, unitDoors } = g.world;
   if (!g.world.isIndoors(player.position)) return undefined;
+  // From the corridor, where the door is: not through the next unit's open door. Not while they've an eye to the hole, either.
+  if (g.room !== g.world.house.rooms.passage || player.peeping) return undefined;
   return unitDoors.find((u) => u.unit === player.room && g.room !== u.unit && !u.door.isOpen && !u.door.isMoving && Math.hypot(u.door.center.x - g.position.x, u.door.center.z - g.position.z) < AT_THEIR_DOOR);
+}
+
+/** They'd see it: facing it, with nothing in the way. */
+const sees = (g: Ghost, at: Vector3) => g.world.player.isFacing(at, 0.3) && g.world.player.hasLineOfSight(at);
+
+/** Two units' doors whose plates can be swapped without them watching. */
+function toRenumber(g: Ghost) {
+  const { unitDoors, player } = g.world;
+  if (!g.world.isIndoors(player.position) || player.peeping) return undefined;
+  return unitDoors.find((u) => u.partner && !u.isRenumbered && !sees(g, u.plateAt) && !sees(g, u.partner.plateAt));
+}
+
+/** The unit they're in, its door shut behind them and their back to it; or else one they've yet to go through, along the corridor. */
+function toChain(g: Ghost) {
+  const { unitDoors, player, motelCase } = g.world;
+  if (!g.world.isIndoors(player.position) || player.peeping || player.hiding) return undefined;
+  const shut = (u: (typeof unitDoors)[number]) => !u.isChained && !u.door.isOpen && !u.door.isMoving;
+  const near = (u: (typeof unitDoors)[number]) => Math.hypot(u.door.center.x - g.position.x, u.door.center.z - g.position.z) < AT_THEIR_DOOR;
+  const behind = unitDoors.find((u) => u.unit === player.room && shut(u) && near(u) && !player.isFacing(u.door.center, 0.2));
+  if (behind) return { unit: behind, behind: true };
+  const ahead = unitDoors.find((u) => u.unit !== player.room && shut(u) && near(u) && (motelCase?.left.includes(u.unit) ?? false));
+  return ahead && { unit: ahead, behind: false };
 }
 
 /** The nearest spot on the room's walls, at knocking height. */
@@ -156,7 +181,7 @@ function stuck(g: Ghost, door: Door): Omen {
   });
   return {
     at: door.center,
-    seen: note(g, "stuck", "door stuck seen", [`Something slammed the ${name}. It didn't shut. It tried again. It still didn't`, `The ${name} slammed and came straight back open. Twice`, `Something tried to slam the ${name}. The door sticks`]),
+    seen: note(g, "stuck", "door stuck seen", [`Something slammed ${the(name)}. It didn't shut. It tried again. It still didn't`, `${The(name)} slammed and came straight back open. Twice`, `Something tried to slam ${the(name)}. The door sticks`]),
     heard: note(g, "stuck", "door stuck heard", ["A door slammed. Then it slammed again. It didn't sound like it shut", "Something's trying to slam a door. It won't go", "Two slams. Same door. Neither took"]),
     sight: 1.2,
     sound: 1.6,
@@ -481,7 +506,7 @@ function easeOpen(g: Ghost, door: Door): Omen {
   g.easedDoor = door;
   return {
     at: door.center,
-    seen: note(g, "creep", "creep seen", [`The ${name} was opening, very slowly`, `Watched the ${name} ease open. Just a crack`]),
+    seen: note(g, "creep", "creep seen", [`${The(name)} was opening, very slowly`, `Watched ${the(name)} ease open. Just a crack`]),
     heard: note(g, "creep", "creep heard", ["Hinges, very slow", "Heard a door easing open", "A long creak, somewhere"], ["That slow creak again"]),
     sound: 0.9,
     ending: { done: () => !door.isMoving, after: 0.2 },
@@ -1001,7 +1026,7 @@ export const ACTIONS: Action[] = [
         g.meant(door);
         return {
           at,
-          seen: note(g, "door", "door open seen", [`Saw the ${name} open by itself`, `The ${name} opened. Nobody there`, `Watched the ${name} swing open`]),
+          seen: note(g, "door", "door open seen", [`Saw ${the(name)} open by itself`, `${The(name)} opened. Nobody there`, `Watched ${the(name)} swing open`]),
           heard: note(g, "door", "door open heard", ["Heard a door creak open", "A door opened somewhere"], ["Another door opening", "Hinges again"]),
           sound: 1.2,
           jolt: 0.1 + 0.25 * strength,
@@ -1012,7 +1037,7 @@ export const ACTIONS: Action[] = [
         door.shove(firm ? between(0.75, 0.95) : between(0.05, 0.4));
         return {
           at,
-          seen: note(g, "door", "door close seen", [`Saw the ${name} close by itself`, `The ${name} shut on its own`, `Watched the ${name} swing shut`]),
+          seen: note(g, "door", "door close seen", [`Saw ${the(name)} close by itself`, `${The(name)} shut on its own`, `Watched ${the(name)} swing shut`]),
           heard: note(g, "door", "door close heard", ["Heard a door creak shut", "A door closed somewhere"], ["Another door closing", "A door again. Closing this time"]),
           sound: 1.2,
           jolt: 0.15,
@@ -1030,7 +1055,7 @@ export const ACTIONS: Action[] = [
       if (door.rooms.includes(g.world.player.room) && Math.random() < g.haunting.aggression) door.holdShut(between(3, 7));
       return {
         at,
-        seen: note(g, "door", "door slam seen", [`Saw the ${name} slam`, `Watched the ${name} slam`, `Something slammed the ${name}`]),
+        seen: note(g, "door", "door slam seen", [`Saw ${the(name)} slam`, `Watched ${the(name)} slam`, `Something slammed ${the(name)}`]),
         heard: note(g, "door", "door slam heard", ["Heard a door slam", "A door slammed", "Something slammed, hard"], ["Another door slammed"]),
         sight: 1.4,
         sound: 1.8,
@@ -1054,7 +1079,7 @@ export const ACTIONS: Action[] = [
         room.setLit(true);
         room.flicker.start(0.6);
         world.audio.click(room.light.position);
-        return { at, seen: note(g, "lights", "light on", [`The ${room.name} light came on by itself`, `Light came on in the ${room.name}. Wasn't me`, `Something switched the ${room.name} light on`]), sight: 2, jolt: 0.1, ending: { after: 0.8 } };
+        return { at, seen: note(g, "lights", "light on", [`${The(room.name)} light came on by itself`, `Light came on in ${the(room.name)}. Wasn't me`, `Something switched ${the(room.name)} light on`]), sight: 2, jolt: 0.1, ending: { after: 0.8 } };
       }
       room.flicker.start(1.5);
       const since = world.clock.time;
@@ -1065,7 +1090,7 @@ export const ACTIONS: Action[] = [
           world.audio.click(room.light.position);
         });
       }
-      return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, jolt: 0.1, ending: { after: 1.8 } };
+      return { at, seen: note(g, "lights", "light flicker", [`${The(room.name)} light flickered`, `Lights stuttering in ${the(room.name)}`], [`${The(room.name)} light's going again`]), sight: 1.7, jolt: 0.1, ending: { after: 1.8 } };
     },
   },
   {
@@ -1138,8 +1163,10 @@ export const ACTIONS: Action[] = [
         return null;
       }
       const { isOff } = walkie;
-      const { text } = testimony.call(g, isOff ? "out loud" : "over the radio");
-      const duration = walkie.callIn(text);
+      const { text, clears } = testimony.call(g, isOff ? "out loud" : "over the radio");
+      const { motelCase } = g.world;
+      // Dispatch reads back what's left on the sheet without it.
+      const duration = walkie.callIn(text, clears && motelCase ? () => motelCase.copyClear(clears) : undefined);
       // It's said in the house instead, and nothing of theirs was keyed.
       if (isOff) return null;
       const heard = note(
@@ -1298,7 +1325,7 @@ export const ACTIONS: Action[] = [
         const { name } = item.mesh;
         return {
           at: item.mesh.position,
-          seen: note(g, "throw", "flop", [`Something threw the ${name} at me. It didn't get far`, `The ${name} came at me. It landed about a foot from where it started`, `Something tried to throw the ${name} at me`]),
+          seen: note(g, "throw", "flop", [`Something threw ${the(name)} at me. It didn't get far`, `${The(name)} came at me. It landed about a foot from where it started`, `Something tried to throw ${the(name)} at me`]),
           sound: 0.5,
           jolt: 0.1,
           ending: { done: () => item.isDone, after: 0.6 },
@@ -1310,9 +1337,9 @@ export const ACTIONS: Action[] = [
       return {
         at: item.mesh.position,
         seen: note(g, "throw", "throw seen", [
-          `Saw the ${item.mesh.name} fly across the ${g.room.name}`,
-          `The ${item.mesh.name} threw itself across the ${g.room.name}`,
-          `Something threw the ${item.mesh.name}`,
+          `Saw ${the(item.mesh.name)} fly across ${the(g.room.name)}`,
+          `${The(item.mesh.name)} threw itself across ${the(g.room.name)}`,
+          `Something threw ${the(item.mesh.name)}`,
         ]),
         heard: note(g, "throw", "throw heard", ["Heard something fall", "Something hit the floor", "Something got knocked over"], ["Something else fell", "Another crash"]),
         // Harder throws land louder.
@@ -1365,7 +1392,7 @@ export const ACTIONS: Action[] = [
         window.openedByGhost = true;
         return {
           at,
-          seen: note(g, "window", "window open seen", [`Saw the ${name} open by itself`, `The ${name} slid open. Nobody there`]),
+          seen: note(g, "window", "window open seen", [`Saw ${the(name)} open by itself`, `${The(name)} slid open. Nobody there`]),
           heard: note(g, "window", "window open heard", ["Heard a window slide open", "A window opened somewhere"], ["Another window opening"]),
           sound: 1.4,
           jolt: 0.2,
@@ -1376,7 +1403,7 @@ export const ACTIONS: Action[] = [
         window.close();
         return {
           at,
-          seen: note(g, "window", "window close seen", [`Saw the ${name} close by itself`, `The ${name} slid shut on its own`]),
+          seen: note(g, "window", "window close seen", [`Saw ${the(name)} close by itself`, `${The(name)} slid shut on its own`]),
           heard: note(g, "window", "window close heard", ["Heard a window slide shut", "A window closed somewhere"], ["A window again. Closing"]),
           sound: 1.4,
           jolt: 0.2,
@@ -1386,7 +1413,7 @@ export const ACTIONS: Action[] = [
       window.slam();
       return {
         at,
-        seen: note(g, "window", "window slam seen", [`Saw the ${name} slam shut`, `Something slammed the ${name}`]),
+        seen: note(g, "window", "window slam seen", [`Saw ${the(name)} slam shut`, `Something slammed ${the(name)}`]),
         heard: note(g, "window", "window slam heard", ["Heard a window slam", "Glass rattled. A window slammed"]),
         sight: 1.3,
         sound: 1.8,
@@ -1416,9 +1443,9 @@ export const ACTIONS: Action[] = [
       return {
         at: curtain.center,
         seen: note(g, "curtain", `curtain ${verb}`, [
-          `Saw the ${window.spec.room.name} curtain ${verb} by itself`,
-          `The ${window.spec.room.name} curtain moved. ${verb === "open" ? "Opened" : "Closed"}`,
-          `Something pulled the ${window.spec.room.name} curtain ${verb === "open" ? "open" : "shut"}`,
+          `Saw ${the(window.spec.room.name)} curtain ${verb} by itself`,
+          `${The(window.spec.room.name)} curtain moved. ${verb === "open" ? "Opened" : "Closed"}`,
+          `Something pulled ${the(window.spec.room.name)} curtain ${verb === "open" ? "open" : "shut"}`,
         ]),
         heard: note(g, "curtain", "curtain heard", ["Heard cloth dragging on a rail", "A curtain moved somewhere"], ["A curtain again"]),
         thin: true,
@@ -1447,7 +1474,7 @@ export const ACTIONS: Action[] = [
       g.world.audio.rustle(it.at);
       const seen = it.coat
         ? note(g, "brush", "coat brushed", ["One of the coats swung on its hook. Like somebody had brushed past", "The coats moved. Nobody near them", "A coat swayed by itself. Then hung still"], ["The coats again"])
-        : note(g, "brush", "curtain brushed", [`The ${it.name} stirred, like somebody had walked past it`, `Something brushed the ${it.name}. Window's shut`, `The ${it.name} moved. Just a little`], ["A curtain moving again"]);
+        : note(g, "brush", "curtain brushed", [`${The(it.name)} stirred, like somebody had walked past it`, `Something brushed ${the(it.name)}. Window's shut`, `${The(it.name)} moved. Just a little`], ["A curtain moving again"]);
       return { at: it.at, seen, thin: true, jolt: 0.05, ending: { after: 1.2 } };
     },
   },
@@ -1576,13 +1603,13 @@ export const ACTIONS: Action[] = [
       const room = bells.canRing(null) && ((g.world.hold.stage > 1 && Math.random() < NO_ROOM_RINGS) || g.room === g.world.house.rooms["end room"]) ? null : g.room;
       bells.ring(room);
       // At the motel it's the keys behind the desk. A unit is "room 3", the rest "the office".
-      const keyFor = (r: Room) => (r.name.startsWith("room ") ? r.name : `the ${r.name}`);
+      const keyFor = (r: Room) => (r.name.startsWith("room ") ? r.name : `${the(r.name)}`);
       const seen = isMotel
         ? room
           ? note(g, "ring", "key seen", [`The key for ${keyFor(room)} was swinging on its hook. By itself`, `Saw a key swinging behind the desk. For ${keyFor(room)}`, `Somebody wanted the key to ${keyFor(room)}`])
           : note(g, "ring", "key nowhere", ["The key with its number scraped off was swinging", "A key was swinging that isn't for any room", "Somebody wanted a room that isn't there"])
         : room
-          ? note(g, "ring", "bell seen", [`The bell for the ${room.name} was ringing. By itself`, `Saw a bell swinging in the passage. The ${room.name} one`, `Somebody rang from the ${room.name}`])
+          ? note(g, "ring", "bell seen", [`The bell for ${the(room.name)} was ringing. By itself`, `Saw a bell swinging in the passage. ${The(room.name)} one`, `Somebody rang from ${the(room.name)}`])
           : note(g, "ring", "bell nowhere", ["The bell with its name scratched out was ringing", "A bell rang that isn't for any room", "Somebody rang from a room that isn't there"]);
       return {
         at: bells.at(room),
@@ -1617,7 +1644,7 @@ export const ACTIONS: Action[] = [
       if (again && Math.random() < 0.4) g.world.clock.after(between(0.9, 1.8), () => again.toggle());
       return {
         at: it.center,
-        seen: note(g, "rummage", `rummage ${verb}`, [`Saw ${a} ${it.name} ${verb} by itself`, `In the ${g.room.name}, ${a} ${it.name} ${came}. Nobody there`, `Watched ${a} ${it.name} ${verb} on its own`]),
+        seen: note(g, "rummage", `rummage ${verb}`, [`Saw ${a} ${it.name} ${verb} by itself`, `In ${the(g.room.name)}, ${a} ${it.name} ${came}. Nobody there`, `Watched ${a} ${it.name} ${verb} on its own`]),
         heard: note(g, "rummage", "rummage heard", ["Heard something being opened. A drawer, maybe", "Somebody was going through things", "Wood on wood, like a drawer"], ["It was going through things again", "Another drawer"]),
         sound: 0.8,
         jolt: 0.1,
@@ -1642,7 +1669,7 @@ export const ACTIONS: Action[] = [
       const { name } = g.room;
       return {
         at: shut[0].center,
-        seen: note(g, "ransack", "ransack", [`Everything in the ${name} was open. Every door, every drawer`, `Somebody had opened everything in the ${name}. I never heard it`, `The ${name}. All of it open, all at once`], [`Now everything in the ${name}`]),
+        seen: note(g, "ransack", "ransack", [`Everything in ${the(name)} was open. Every door, every drawer`, `Somebody had opened everything in ${the(name)}. I never heard it`, `${The(name)}. All of it open, all at once`], [`Now everything in ${the(name)}`]),
         sight: 1.4,
         jolt: 0.3,
         lasts: () => shut.filter((it) => it.isOpen).length > shut.length / 2 && clock.time - since < REMEMBERED,
@@ -1666,7 +1693,7 @@ export const ACTIONS: Action[] = [
       const isOn = () => tap.isRunning && clock.time - since < REMEMBERED;
       return {
         at: tap.at,
-        seen: note(g, "water", "water seen", [`A tap was running in the ${g.room.name}`, `Water running in the ${g.room.name}, and nobody there`, `The ${g.room.name} tap was on. Nobody at it`]),
+        seen: note(g, "water", "water seen", [`A tap was running in ${the(g.room.name)}`, `Water running in ${the(g.room.name)}, and nobody there`, `${The(g.room.name)} tap was on. Nobody at it`]),
         heard: note(g, "water", "water heard", ["Heard water running", "A tap was on, somewhere", "Pipes, and then water"], ["Water running again", "Another tap"]),
         sound: 0.9,
         sounding: () => tap.isRunning,
@@ -1740,7 +1767,7 @@ export const ACTIONS: Action[] = [
       ball.launch(velocity, false);
       const since = clock.time;
       const words = from
-        ? [`The ball came rolling out of the ${g.room.name}. I'd left it in the ${lies.name}`, `The ball rolled out of the ${g.room.name} to me. It wasn't in there`]
+        ? [`The ball came rolling out of ${the(g.room.name)}. I'd left it in ${the(lies.name)}`, `The ball rolled out of ${the(g.room.name)} to me. It wasn't in there`]
         : ["The ball came rolling back to me", "I threw the ball. It came back, slowly", "Something rolled the ball back"];
       return {
         at: ball.mesh.position,
@@ -1779,7 +1806,7 @@ export const ACTIONS: Action[] = [
         });
         g.setBait(plan.camp, room);
         const at = lampSeenAt(g, room);
-        return { at, seen: note(g, "lights", "light flicker", [`The ${room.name} light flickered`, `Lights stuttering in the ${room.name}`], [`The ${room.name} light's going again`]), sight: 1.7, jolt: 0.15, ending: { after: 1.6 } };
+        return { at, seen: note(g, "lights", "light flicker", [`${The(room.name)} light flickered`, `Lights stuttering in ${the(room.name)}`], [`${The(room.name)} light's going again`]), sight: 1.7, jolt: 0.15, ending: { after: 1.6 } };
       }
       g.setBait(plan.camp, null);
       if (plan.way === "light") {
@@ -1924,8 +1951,8 @@ export const ACTIONS: Action[] = [
       door.crack();
       g.easedDoor = door;
       const seen = isTheirs
-        ? note(g, "crack", "crack found", [`I shut the ${name}. It's open a crack`, `The ${name} isn't quite shut. I shut it`, `There's a gap at the ${name}. There wasn't`])
-        : note(g, "crack", "crack seen", [`The ${name} came open a crack`, `The ${name} moved. Only just`, `The latch went on the ${name}. There's a gap now`]);
+        ? note(g, "crack", "crack found", [`I shut ${the(name)}. It's open a crack`, `${The(name)} isn't quite shut. I shut it`, `There's a gap at ${the(name)}. There wasn't`])
+        : note(g, "crack", "crack seen", [`${The(name)} came open a crack`, `${The(name)} moved. Only just`, `The latch went on ${the(name)}. There's a gap now`]);
       return {
         at: door.center,
         seen,
@@ -1954,7 +1981,7 @@ export const ACTIONS: Action[] = [
       door.gape();
       return {
         at: door.center,
-        seen: note(g, "gape", "gape seen", [`The ${door.spec.name} swung open, slowly, the whole way round`, `Watched the ${door.spec.name} open wide. It took its time`, `The ${door.spec.name} was opening, and it didn't stop`]),
+        seen: note(g, "gape", "gape seen", [`${The(door.spec.name)} swung open, slowly, the whole way round`, `Watched ${the(door.spec.name)} open wide. It took its time`, `${The(door.spec.name)} was opening, and it didn't stop`]),
         heard: note(g, "gape", "gape heard", ["A door opening, for a long time", "Hinges, slow, and they went on and on", "Heard a door go wide open, slowly"], ["That long creak again"]),
         sight: 1.2,
         sound: 0.95,
@@ -2009,7 +2036,7 @@ export const ACTIONS: Action[] = [
       room.sway(0.45 + 0.35 * g.agitation);
       return {
         at: room.light.position,
-        seen: note(g, "sway", "lamp swaying", [`The ${room.name} lamp was swinging`, `Saw the ${room.name} lamp start to swing by itself`, `Something had set the ${room.name} lamp swinging`], ["A lamp swinging again"]),
+        seen: note(g, "sway", "lamp swaying", [`${The(room.name)} lamp was swinging`, `Saw ${the(room.name)} lamp start to swing by itself`, `Something had set ${the(room.name)} lamp swinging`], ["A lamp swinging again"]),
         sight: 1.4,
         jolt: 0.1,
         ending: { after: 1.5 },
@@ -2120,8 +2147,8 @@ export const ACTIONS: Action[] = [
         room.setLit(!wasLit);
         audio.click(room.light.position);
         const seen = wasLit
-          ? note(g, "contrary", "contrary off", [`I left the ${room.name} light on. It's off`, `The ${room.name}'s dark. I put that light on`, `Somebody's put the ${room.name} light out after me`], ["Another light I left on, off"])
-          : note(g, "contrary", "contrary on", [`I turned the ${room.name} light off. It's on`, `The ${room.name} light's on again. I switched it off`, `Somebody's put the ${room.name} light back on`], ["Another light I put out, on again"]);
+          ? note(g, "contrary", "contrary off", [`I left ${the(room.name)} light on. It's off`, `${The(room.name)}'s dark. I put that light on`, `Somebody's put ${the(room.name)} light out after me`], ["Another light I left on, off"])
+          : note(g, "contrary", "contrary on", [`I turned ${the(room.name)} light off. It's on`, `${The(room.name)} light's on again. I switched it off`, `Somebody's put ${the(room.name)} light back on`], ["Another light I put out, on again"]);
         return { at: viewInto(g, room), seen, sight: 1.3, lasts: () => room.lit !== wasLit && !g.world.hasSwitched(room, since) && clock.time - since < REMEMBERED, ending: { after: 0.4 } };
       }
       const door = plan.door!;
@@ -2130,8 +2157,8 @@ export const ACTIONS: Action[] = [
       door.swapSilently();
       const { name } = door.spec;
       const seen = wasOpen
-        ? note(g, "contrary", "contrary shut", [`I left the ${name} open. It's shut`, `Somebody shut the ${name} behind me`], ["Another door I left open, shut"])
-        : note(g, "contrary", "contrary open", [`I shut the ${name}. It's open`, `The ${name}'s open again. I shut it`], ["Another door I shut, open"]);
+        ? note(g, "contrary", "contrary shut", [`I left ${the(name)} open. It's shut`, `Somebody shut ${the(name)} behind me`], ["Another door I left open, shut"])
+        : note(g, "contrary", "contrary open", [`I shut ${the(name)}. It's open`, `${The(name)}'s open again. I shut it`], ["Another door I shut, open"]);
       return { at: door.center, seen, sight: 1.2, lasts: () => door.isOpen !== wasOpen && !player.hasUsed(door, since) && clock.time - since < REMEMBERED, ending: { after: 0.4 } };
     },
   },
@@ -2226,13 +2253,13 @@ export const ACTIONS: Action[] = [
       }
       const { name } = room;
       if (way === "steps" && g.stepIn(door, room)) {
-        const heard = note(g, "footsteps", "steps in", [`Something came in through the ${door.spec.name}. I heard it stop`, `Steps, into the ${name}. Nobody`, `Footsteps came in the door and stopped. I was the only one in the ${name}`], ["It came in again. Footsteps, then nothing"]);
+        const heard = note(g, "footsteps", "steps in", [`Something came in through ${the(door.spec.name)}. I heard it stop`, `Steps, into ${the(name)}. Nobody`, `Footsteps came in the door and stopped. I was the only one in ${the(name)}`], ["It came in again. Footsteps, then nothing"]);
         return { at: g.position, heard, sound: 1.2, jolt: 0.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
       }
       if (way === "lamp") {
         g.lingerFor(between(6, 12));
         room.flicker.start(between(0.25, 0.5));
-        const seen = note(g, "lights", "light passed", [`The ${name} light dipped, the way it does when somebody walks past it`, `Something went between me and the lamp. The light dipped`, `The light in the ${name} wavered, once`]);
+        const seen = note(g, "lights", "light passed", [`${The(name)} light dipped, the way it does when somebody walks past it`, `Something went between me and the lamp. The light dipped`, `The light in ${the(name)} wavered, once`]);
         return { at: lampSeenAt(g, room), seen, sight: 1.7, jolt: 0.15, ending: { after: 0.6 } };
       }
       if (way === "away") {
@@ -2240,7 +2267,7 @@ export const ACTIONS: Action[] = [
         if (elsewhere.length) {
           g.walkTo(elsewhere[Math.floor(Math.random() * elsewhere.length)], true);
           g.stepsLeft = Math.round(between(3, 5));
-          const heard = note(g, "footsteps", "steps away", ["Footsteps, going away from the door", `Steps, past the ${door.spec.name} and away`, "Something walked off. Away from me"]);
+          const heard = note(g, "footsteps", "steps away", ["Footsteps, going away from the door", `Steps, past ${the(door.spec.name)} and away`, "Something walked off. Away from me"]);
           return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
         }
       }
@@ -2266,8 +2293,8 @@ export const ACTIONS: Action[] = [
       const wasOpen = door.isOpen;
       door.swapSilently();
       const seen = wasOpen
-        ? note(g, "undo", "undo shut", [`I left the ${name} open. It's shut`, `Somebody shut the ${name} after me`, `The ${name} was open when I left it`], ["Another door I know I left open"])
-        : note(g, "undo", "undo open", [`I shut the ${name}. It's open`, `I know I shut the ${name}`, `The ${name} was shut when I left it`], ["Another door I know I shut", `I shut the ${name}. I always shut them`]);
+        ? note(g, "undo", "undo shut", [`I left ${the(name)} open. It's shut`, `Somebody shut ${the(name)} after me`, `${The(name)} was open when I left it`], ["Another door I know I left open"])
+        : note(g, "undo", "undo open", [`I shut ${the(name)}. It's open`, `I know I shut ${the(name)}`, `${The(name)} was shut when I left it`], ["Another door I know I shut", `I shut ${the(name)}. I always shut them`]);
       return {
         at: door.center,
         seen,
@@ -2294,7 +2321,7 @@ export const ACTIONS: Action[] = [
       room.dead = true;
       const isTried = () => player.hasUsed(lamp, since);
       revive(g, room, isTried);
-      const heard = note(g, "deaden", "dead lamp", [`The ${room.name} light won't come on`, `Tried the ${room.name} light. Nothing`, `The ${room.name} switch does nothing. It worked before`], [`Now the ${room.name} light won't come on either`]);
+      const heard = note(g, "deaden", "dead lamp", [`${The(room.name)} light won't come on`, `Tried ${the(room.name)} light. Nothing`, `${The(room.name)} switch does nothing. It worked before`], [`Now ${the(room.name)} light won't come on either`]);
       return { at: lamp.mesh.position, heard, sound: 1.8, sounding: isTried, lasts: () => room.dead, ending: { after: 0.6 } };
     },
   },
@@ -2400,8 +2427,8 @@ export const ACTIONS: Action[] = [
       const since = clock.time;
       const isSame = room === left;
       const seen = isSame
-        ? note(g, "tend", "tend moved", [`I didn't leave the ${name} there`, `The ${name}'s been moved. I put it down myself`, `The ${name} isn't where I put it`], [`It's moved the ${name} again`])
-        : note(g, "tend", "tend carried", [`I left the ${name} in the ${left.name}. It's in here`, `The ${name} is in the ${room.name}. I put it in the ${left.name}`, `Something carried the ${name} to the ${room.name}`]);
+        ? note(g, "tend", "tend moved", [`I didn't leave ${the(name)} there`, `${The(name)}'s been moved. I put it down myself`, `${The(name)} isn't where I put it`], [`It's moved ${the(name)} again`])
+        : note(g, "tend", "tend carried", [`I left ${the(name)} in ${the(left.name)}. It's in here`, `${The(name)} is in ${the(room.name)}. I put it in ${the(left.name)}`, `Something carried ${the(name)} to ${the(room.name)}`]);
       // Put down, it takes a moment to settle.
       return { at: thing.mesh.position, seen, sight: isSame ? 0.7 : 1, jolt: 0.15, lasts: () => (thing.isResting || clock.time - since < 2) && thing.leftIn === null && clock.time - since < 2 * REMEMBERED, ending: { after: 0.6 } };
     },
@@ -2469,7 +2496,7 @@ export const ACTIONS: Action[] = [
       const { clock, player } = g.world;
       const since = clock.time;
       curtain.toggleSilently();
-      const seen = note(g, "bare", "bare", [`I drew the ${name} curtain. It's open`, `Somebody opened the ${name} curtain after me`, `The ${name} curtain was drawn when I left it`], ["Another curtain I know I drew", `I drew the ${name} curtain. I always draw them`]);
+      const seen = note(g, "bare", "bare", [`I drew ${the(name)} curtain. It's open`, `Somebody opened ${the(name)} curtain after me`, `${The(name)} curtain was drawn when I left it`], ["Another curtain I know I drew", `I drew ${the(name)} curtain. I always draw them`]);
       return {
         at: curtain.center,
         seen,
@@ -2527,7 +2554,7 @@ export const ACTIONS: Action[] = [
       const { name } = item.mesh;
       const since = clock.time;
       // It starts out of sight, but may come flying into it.
-      const seen = isReturned ? note(g, "mimic", "mimic returned", [`The ${name} I threw came flying back`, `I threw the ${name}. Something threw it back`], ["It threw that back, too"]) : undefined;
+      const seen = isReturned ? note(g, "mimic", "mimic returned", [`${The(name)} I threw came flying back`, `I threw ${the(name)}. Something threw it back`], ["It threw that back, too"]) : undefined;
       const heard = note(g, "mimic", "mimic heard", ["I threw something. Then something else did", "Something landed, just after mine had", "I threw something. There was a second thud, right after"], ["I threw something, and it did it again", "It threw something after me again"]);
       return { at: item.mesh.position, seen, heard, sound: MIMIC_SOUND, jolt: 0.3, sounding: () => clock.time - since > LANDS_BY || item.isDone, ending: { done: () => item.isDone, after: 0.3 } };
     },
@@ -2553,7 +2580,7 @@ export const ACTIONS: Action[] = [
       });
       return {
         at,
-        seen: note(g, "flare", "flare", [`The ${room.name} lamp glared, and went out`, `The ${room.name} light got brighter and brighter. Then it went`, `Too much light in the ${room.name}, then none`], [`The ${room.name} lamp flared up as well`]),
+        seen: note(g, "flare", "flare", [`${The(room.name)} lamp glared, and went out`, `${The(room.name)} light got brighter and brighter. Then it went`, `Too much light in ${the(room.name)}, then none`], [`${The(room.name)} lamp flared up as well`]),
         sight: 2,
         jolt: 0.2,
         ending: { after: FLARES_FOR + 0.4 },
@@ -2609,7 +2636,7 @@ export const ACTIONS: Action[] = [
           door.holdShut(between(8, 13));
           audio.bolt(door.center);
         }
-        const text = note(g, "shut in", "shut in", [`The ${room.name} shut itself up, with me in it`, `Something closed the ${room.name} and bolted it`, `I was shut in the ${room.name}`], [`Shut in again. The ${room.name}`]);
+        const text = note(g, "shut in", "shut in", [`${The(room.name)} shut itself up, with me in it`, `Something closed ${the(room.name)} and bolted it`, `I was shut in ${the(room.name)}`], [`Shut in again. ${The(room.name)}`]);
         g.noteSight(text(), "shut in", 2, 0.5, undefined, false, room.name);
       };
       clock.after(1, () => bolt(8));
@@ -3208,7 +3235,7 @@ export const ACTIONS: Action[] = [
         clock.after(between(0.08, 0.3), () => far.shove(0.85));
         return {
           at: plan.near,
-          heard: () => vary("note both doors", [`Two doors shut at once. The ${a} and the ${b}`, `A door went in the ${a}, and the same moment one in the ${b}`, isMotel ? `Doors shut at both ends of the building. Together` : `Doors shut at both ends of the house. Together`]),
+          heard: () => vary("note both doors", [`Two doors shut at once. ${The(a)} and ${the(b)}`, `A door went in ${the(a)}, and the same moment one in ${the(b)}`, isMotel ? `Doors shut at both ends of the building. Together` : `Doors shut at both ends of the house. Together`]),
           sound: 1.8,
           jolt: 0.45,
           ending: { after: 1.2 },
@@ -3218,7 +3245,7 @@ export const ACTIONS: Action[] = [
       clock.after(between(0.03, 0.12), () => g.knock(plan.far));
       return {
         at: plan.near,
-        heard: () => vary("note both knocks", [`Knocking from the ${a} and the ${b} at once`, `The same knock, in the ${a} and in the ${b}. At the same time`, isMotel ? "It knocked at both ends of the building at once" : "It knocked at both ends of the house at once"]),
+        heard: () => vary("note both knocks", [`Knocking from ${the(a)} and ${the(b)} at once`, `The same knock, in ${the(a)} and in ${the(b)}. At the same time`, isMotel ? "It knocked at both ends of the building at once" : "It knocked at both ends of the house at once"]),
         sound: 1.2,
         jolt: 0.45,
         sounding: () => true,
@@ -3241,12 +3268,10 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const set = g.world.motel?.setIn(g.room);
       if (!set) return null;
-      const { clock } = g.world;
-      set.turn(true);
       // It goes off again by itself, unless somebody switches it off first.
-      clock.after(between(40, 90), () => set.turn(false));
+      set.comeOn(between(40, 90));
       const { name } = set.room;
-      const where = name.startsWith("room ") ? name : `the ${name}`;
+      const where = name.startsWith("room ") ? name : `${the(name)}`;
       return {
         at: set.at,
         seen: note(g, "static", "static seen", [`The television in ${where} came on. Snow. There's no power in this building`, `The set in ${where} is on. Nothing on it but snow`, `Something switched on the television in ${where}`], ["Another television's come on", `The set in ${where} is on again`]),
@@ -3350,6 +3375,75 @@ export const ACTIONS: Action[] = [
         lasts: () => door.isOpen,
         ending: { done: () => !door.isMoving, after: 0.5 },
       };
+    },
+  },
+  {
+    // Two units' number plates, swapped while nobody's looking: the door that says 4 opens on Room 6. What's on the sheet is
+    // what the doors say, so they can call a room clear that they were never in.
+    name: "renumber",
+    byStage: { 0: 0, 1: 0, 2: 1, 3: 1.2 },
+    cost: 0.2,
+    cooldown: 300,
+    score: (g) => (toRenumber(g) ? 0.6 : 0),
+    run: (g) => {
+      const unit = toRenumber(g);
+      const other = unit?.partner;
+      if (!unit || !other) return null;
+      unit.renumber(true);
+      const room = The(unit.unit.name);
+      return {
+        at: unit.plateAt,
+        seen: note(g, "renumber", "renumber", [`The door to ${room} says ${other.number}. The numbers have been swapped`, `That door says ${other.number}. It's ${room} behind it`, `Somebody's changed the numbers round. ${room}'s door says ${other.number}`], ["Another door with the wrong number on it"]),
+        sight: 0.4,
+        facing: 0.95,
+        steady: 0.5,
+        lasts: () => unit.isRenumbered,
+        ending: { after: 0.3 },
+      };
+    },
+  },
+  {
+    // A unit's door chain put on from inside: behind them, in the room they're in, or along the corridor, in one they've yet to
+    // go through. It opens a hand's width, and somebody has to slip it.
+    name: "chain",
+    byStage: NOTICING,
+    cost: 0.25,
+    cooldown: 220,
+    score: (g) => {
+      const plan = toChain(g);
+      return plan ? (plan.behind ? 1 : 0.5) : 0;
+    },
+    run: (g) => {
+      const plan = toChain(g);
+      if (!plan) return null;
+      const { unit, behind } = plan;
+      unit.chain(true);
+      const room = the(unit.unit.name);
+      const heard = behind
+        ? note(g, "chain", "chain behind", ["A chain slid on behind me. The door's on the chain. From in here", "Somebody put the chain on the door. I'm the only one in here", `The chain's on, in ${room}. I didn't put it on`], ["The chain's on again"])
+        : note(g, "chain", "chain ahead", ["Heard a chain go on. One of the rooms along the corridor", "A door chain, somewhere along the corridor. Somebody's shut themselves in", `Somebody put the chain on, in ${room}`], ["Another chain"]);
+      return { at: unit.door.center, heard, sound: behind ? 0.7 : 0.6, jolt: behind ? 0.45 : 0.2, sounding: () => true, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // While dispatch is away running a name, the answer comes back early, in their voice: the wrong one. Then dispatch comes back.
+    name: "misread",
+    byStage: NOTICING,
+    needs: "voice",
+    cost: 0.2,
+    cooldown: 60,
+    score: (g) => {
+      const { walkie, motelCase, player } = g.world;
+      const running = motelCase?.running;
+      if (!running || running.misread || !walkie.isAway || walkie.isOff || !walkie.canCallIn || g.lure || !g.world.isIndoors(player.position)) return 0;
+      return 2 * (0.5 + g.agitation);
+    },
+    run: (g) => {
+      const running = g.world.motelCase?.running;
+      if (!running) return null;
+      running.misread = true;
+      g.world.walkie.impersonate(falseAnswer(running.stay), false);
+      return null;
     },
   },
 ];

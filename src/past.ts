@@ -1,7 +1,7 @@
 import type { Ghost } from "./ghost";
-import { PASSAGES, type Room } from "./house";
+import { APART, PASSAGES, type Room } from "./house";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const between = (min: number, max: number) => Math.round(min + Math.random() * (max - min));
@@ -45,6 +45,8 @@ export interface Past extends Event {
   stopped: number;
   /** For the report. */
   truth: string;
+  /** The motel's three stays, in the order they came. None in the house. */
+  stays: Stay[];
 }
 
 interface Home {
@@ -57,12 +59,52 @@ interface Home {
   listed: string;
 }
 
-const HOMES: Record<Household, Home> = {
-  family: { people: "a couple and their child", victim: "the child", culprit: "the father", listed: "a family with one kid" },
-  elderly: { people: "an old couple", victim: "the old man", culprit: "his wife", listed: "an old couple" },
-  lodger: isMotel ? { people: "an owner and one long-stay guest", victim: "the guest", culprit: "the owner", listed: "an owner and a long-stay guest" } : { people: "a landlord and one lodger", victim: "the lodger", culprit: "the landlord", listed: "a landlord and a lodger" },
-  nurse: { people: "a patient and a live-in nurse", victim: "the patient", culprit: "the nurse", listed: "somebody sick, and a live-in nurse" },
+/** In the motel they weren't households but guests, each a stay in the register (`Stay`): who signed in, and as what. */
+const HOMES: Record<Household, Home> = isMotel
+  ? {
+      family: { people: "a family passing through, with one kid", victim: "the child", culprit: "the father", listed: "a family of three, passing through" },
+      elderly: { people: "an old couple who came back every summer", victim: "the old man", culprit: "his wife", listed: "an old couple, every summer" },
+      lodger: { people: "the owner and one long-stay guest", victim: "the guest", culprit: "the owner", listed: "a guest by the week" },
+      nurse: { people: "a sick man on his way to a clinic, and his nurse", victim: "the patient", culprit: "the nurse", listed: "a sick man and his nurse" },
+    }
+  : {
+      family: { people: "a couple and their child", victim: "the child", culprit: "the father", listed: "a family with one kid" },
+      elderly: { people: "an old couple", victim: "the old man", culprit: "his wife", listed: "an old couple" },
+      lodger: { people: "a landlord and one lodger", victim: "the lodger", culprit: "the landlord", listed: "a landlord and a lodger" },
+      nurse: { people: "a patient and a live-in nurse", victim: "the patient", culprit: "the nurse", listed: "somebody sick, and a live-in nurse" },
+    };
+
+/**
+ * A stay at the motel, as its registration card has it (`traces.ts`) and as dispatch finds it when the name is run
+ * (`motelCase.ts`): one for each of the three, whether or not anything happened to them. Which unit they had isn't where it
+ * happened, more often than not.
+ */
+export interface Stay {
+  household: Household;
+  /** As they signed. */
+  name: string;
+  /** The surname, as it's read out to dispatch. */
+  surname: string;
+  /** The unit they were given, by name ("room 3"). */
+  unit: string;
+  year: number;
+  month: string;
+  day: number;
+  nights: number;
+  /** What happened to them, if anything. */
+  happening: Happening | null;
+}
+const SURNAMES = ["Harlan", "Pruitt", "Ostrander", "Keough", "Vance", "Lindqvist", "Mercer", "Dobbs", "Tolliver", "Ashby", "Quarles", "Renner", "Szabo", "Whitlock"];
+const STAY_MONTHS = ["January", "March", "April", "June", "July", "August", "September", "November"];
+/** How they signed, by who they were. */
+const SIGNED: Record<Household, (surname: string) => string> = {
+  family: (s) => `${pick(["R.", "D.", "J."])} ${s} & family`,
+  elderly: (s) => `Mr & Mrs ${pick(["A.", "W.", "E."])} ${s}`,
+  lodger: (s) => `${pick(["T.", "L.", "C."])} ${s}`,
+  nurse: (s) => `${pick(["H.", "G.", "F."])} ${s}, with nurse`,
 };
+/** How often a stay's unit is where it happened, when that was a unit. */
+const IN_THEIR_UNIT = 0.55;
 
 /**
  * Whose things these were: the ball the child's, the piano the old couple's. It answers only with its own household's, so what
@@ -89,32 +131,32 @@ const ACCOUNTS: Record<Happening, Account> = {
   fire: {
     suits: { unaware: 2, grieving: 1.2, spiteful: 0.8 },
     filed: ["a fire that put itself out", "somebody burned, and nothing else was"],
-    truth: (v, place) => `${cap(v)} died in a fire in the ${place}.`,
+    truth: (v, place) => `${cap(v)} died in a fire in ${the(place)}.`,
   },
   drowned: {
     suits: { grieving: 2, unaware: 1.5, spiteful: 1 },
     filed: ["a drowning, with the water off", "somebody drowned, in a dry room"],
-    truth: (v, place) => `${cap(v)} drowned in the ${place}. There was no water in it.`,
+    truth: (v, place) => `${cap(v)} drowned in ${the(place)}. There was no water in it.`,
   },
   "shut away": {
     suits: { unfinished: 2, grieving: 1.3, spiteful: 2.5 },
     filed: ["somebody kept locked in, a long time", "bolts, on the outside of a door"],
-    truth: (v, place) => `${cap(v)} was shut in the ${place}, and left there.`,
+    truth: (v, place) => `${cap(v)} was shut in ${the(place)}, and left there.`,
   },
   vanished: {
     suits: { unfinished: 2, unaware: 1.3, spiteful: 0.8 },
     filed: isMotel ? ["a missing person who never left the building", "somebody gone, with every door locked from inside"] : ["a missing person who never left the house", "somebody gone, with every door locked from inside"],
-    truth: (v, place) => `${cap(v)} went into the ${place} and was never seen again.`,
+    truth: (v, place) => `${cap(v)} went into ${the(place)} and was never seen again.`,
   },
   killed: {
     suits: { grieving: 2.5, unfinished: 1.3, spiteful: 2.5 },
     filed: ["a killing, nobody charged", "a fall, that somebody's crossed out"],
-    truth: (v, place) => `${cap(v)} was killed in the ${place}.`,
+    truth: (v, place) => `${cap(v)} was killed in ${the(place)}.`,
   },
   left: {
     suits: { unaware: 1.5, unfinished: 1.2, spiteful: 0 },
     filed: ["a household that walked out overnight", "supper left on the table, and everybody gone"],
-    truth: (_, place) => `Something in the ${place} drove them out in one night.`,
+    truth: (_, place) => `Something in ${the(place)} drove them out in one night.`,
   },
 };
 
@@ -144,14 +186,14 @@ const PAGES: { fits: Happening[]; lines: string[] }[] = [
   { fits: ["shut away", "left", "vanished"], lines: isMotel ? ["Put the plate down.", "Do not look up.", "Come back down the corridor.", "", "Count us."] : ["Put the plate down.", "Do not look up.", "Come back down the hall.", "", "Count us."] },
   { fits: ["vanished", "left", "fire"], lines: isMotel ? ["I can still hear", "somebody moving about.", "", "He says it is the building.", "He does not look up."] : ["I can still hear", "somebody moving about.", "", "He says it is the house.", "He does not look up."] },
   { fits: ["killed", "drowned", "shut away"], lines: ["He is always sorry after.", "", "I have hidden the key", "where even I", "will not think of it."] },
-  { fits: ANY, lines: ["The doctor would not stay.", "The priest would not stay.", "The man for the bells", "would not be paid.", "", "We cannot sell it."] },
+  { fits: ANY, lines: isMotel ? ["The doctor would not stay.", "The priest would not stay.", "The man for the switchboard", "would not be paid.", "", "We cannot sell it."] : ["The doctor would not stay.", "The priest would not stay.", "The man for the bells", "would not be paid.", "", "We cannot sell it."] },
 ];
 
 /** About the house itself, whoever had it. */
 const HOUSE_PAGES = isMotel
   ? [
       ["I have counted the rooms", "from outside, and then", "from in here.", "", "It is not the same."],
-      ["There is nobody to ring it.", "The wire goes up", "and through the ceiling", "and there is only", "the roof over us."],
+      ["Nobody is in that room.", "Its light comes on", "at the switchboard", "every night at two.", "", "I have stopped answering."],
       ["We boarded the doors", "to the walkway shut.", "That night we heard it", "being boarded again,", "", "from outside."],
       ["Every one of us has slept", "in every room by now.", "", "It likes us better", "in some than in others."],
     ]
@@ -178,11 +220,12 @@ export function rollPast(ghost: Ghost): Past {
   // A favorite with nothing close by but passages has only itself.
   const place = Math.random() < SAME_PLACE || close.length === 0 ? favorite : pick(close);
   const elsewhere = close.filter((r) => r !== place);
-  const otherPlace = place !== favorite && Math.random() < OTHER_THERE ? favorite : pick(elsewhere.length > 0 ? elsewhere : world.rooms.filter((r) => r !== place && !PASSAGES.includes(r.name)));
+  const otherPlace = place !== favorite && Math.random() < OTHER_THERE ? favorite : pick(elsewhere.length > 0 ? elsewhere : world.rooms.filter((r) => r !== place && !PASSAGES.includes(r.name) && !APART.includes(r.name)));
   const other: Event = { ...theirs, happening: pick(ANY.filter((h) => h !== happening)), place: otherPlace };
 
   const account = ACCOUNTS[happening];
   const events = shuffled([{ ...mine, happening }, other]);
+  const stays = isMotel ? rollStays(world.rooms, homes, [{ ...mine, happening, place }, other]) : [];
   return {
     ...mine,
     happening,
@@ -194,6 +237,7 @@ export function rollPast(ghost: Ghost): Past {
     cuttings: distinct(events, HEADLINES, (h) => h.text, "headline").map((headline, i) => ({ year: events[i].year, headline })),
     pages: [...distinct(events, PAGES, (p) => p.lines, "page"), vary("page house", HOUSE_PAGES)],
     stopped: pick(homes).year,
+    stays,
     truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened in the ${isMotel ? "motel" : "house"} in ${other.year} happened to somebody else, and it's over.`,
   };
 }
@@ -233,8 +277,25 @@ const whose = ({ happening }: Past) => (happening === "left" ? OF : VICTIMS);
 
 /** As it's put in their case file. */
 export function established(past: Past, piece: "who" | "what" | "where") {
-  return { who: whose(past)[past.household], what: SAID[past.happening], where: `the ${past.place.name}` }[piece];
+  return { who: whose(past)[past.household], what: SAID[past.happening], where: `${the(past.place.name)}` }[piece];
 }
+
+/** Each of the three as they signed in, given a unit: the one it happened in now and then, if that was one. */
+function rollStays(rooms: Room[], homes: { household: Household; year: number }[], events: Event[]): Stay[] {
+  const units = rooms.filter((r) => /^room \d+$/.test(r.name));
+  const surnames = shuffled(SURNAMES);
+  return homes.map(({ household, year }, i) => {
+    const event = events.find((e) => e.household === household);
+    const isUnit = event && units.includes(event.place);
+    const unit = isUnit && Math.random() < IN_THEIR_UNIT ? event.place : pick(units);
+    const surname = surnames[i];
+    return { household, name: SIGNED[household](surname), surname, unit: unit.name, year, month: pick(STAY_MONTHS), day: between(1, 26), nights: between(1, household === "lodger" ? 30 : 6), happening: event?.happening ?? null };
+  });
+}
+
+/** Who they were, as dispatch has them on file. */
+export const listedAs = (household: Household) => HOMES[household].listed;
+export const saidAs = (happening: Happening) => SAID[happening];
 
 /** Other rooms next to its favorite, or across a hall from it. */
 function closeTo(ghost: Ghost) {
@@ -242,7 +303,7 @@ function closeTo(ghost: Ghost) {
   const beside = (room: Room) => house.links.filter((l) => l.rooms.includes(room)).map((l) => (l.rooms[0] === room ? l.rooms[1] : l.rooms[0]));
   const near = beside(ghost.favorite);
   const across = near.filter((r) => PASSAGES.includes(r.name)).flatMap(beside);
-  return [...new Set([...near, ...across])].filter((r) => r !== ghost.favorite && !PASSAGES.includes(r.name));
+  return [...new Set([...near, ...across])].filter((r) => r !== ghost.favorite && !PASSAGES.includes(r.name) && !APART.includes(r.name));
 }
 
 const cap = (text: string) => text[0].toUpperCase() + text.slice(1);

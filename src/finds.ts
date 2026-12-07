@@ -2,9 +2,11 @@ import { Color3, MeshBuilder, StandardMaterial, Vector3, type DynamicTexture, ty
 import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
+import { isMotel } from "./site";
+import { CALL_SIGN } from "./walkie";
 import { ADDED, drawPaper, SHEET, writePapers, type Paper } from "./papers";
 import { Scene } from "./signs";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 import type { Interactable, World } from "./world";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -35,7 +37,7 @@ export class Find implements Interactable {
 
   label() {
     if (this.finds.isReading) return "Put it back";
-    return `${this.paper.hand === "photograph" ? "Look at" : "Read"} the ${this.paper.name}`;
+    return `${this.paper.hand === "photograph" ? "Look at" : "Read"} ${the(this.paper.name)}`;
   }
 
   interact() {
@@ -160,10 +162,12 @@ export class Finds {
 
   /** There may be more on it than there was. */
   private reread(find: Find) {
-    const { hold, heart } = this.world;
-    if (find.added || find.paper.hand === "photograph" || hold.stage < 2 || this.changes >= MOST_ADDED || Math.random() > ADDS) return;
+    const { hold, heart, clock } = this.world;
+    // In the motel, once it's got hold of them, it has signed them in: the last line of the register is theirs.
+    const checksIn = isMotel && find.paper.name === "register";
+    if (find.added || find.paper.hand === "photograph" || hold.stage < 2 || this.changes >= MOST_ADDED || (!checksIn && Math.random() > ADDS)) return;
     this.changes++;
-    find.added = vary("added", ADDED);
+    find.added = checksIn ? vary("checked in", [`${CALL_SIGN}. In ${clock.timeOfNight()}. Staying on.`, `${CALL_SIGN}. No room written. Never out.`, `${CALL_SIGN}. One night. Then another.`]) : vary("added", ADDED);
     heart.frighten(0.25);
     hold.add("noticed");
   }

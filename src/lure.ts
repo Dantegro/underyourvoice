@@ -1,7 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
-import { vary } from "./vary";
+import { vary, the } from "./vary";
 import type { World } from "./world";
 
 /** What it can talk the player into, in dispatch's voice: putting out their light, standing still, coming to it, or out. */
@@ -25,7 +25,7 @@ const ASKS: Record<Exclude<Ask, "come">, string[]> = {
   out: ["All clear. You can come out.", "It's gone. Come on out, 12.", "I've got eyes on it, it's outside. You can come out now."],
   still: ["Stay right where you are. Don't turn around.", "Hold still for me. Very still.", "Don't move. I'm nearly there."],
 };
-const COME = (room: string) => [`Go and stand in the ${room}. I'll wait.`, `Check the ${room} again. Go right in.`, `There's somebody in the ${room} for you.`];
+const COME = (room: string) => [`Go and stand in ${the(room)}. I'll wait.`, `Check ${the(room)} again. Go right in.`, `There's somebody in ${the(room)} for you.`];
 
 /** Waiting for the player to do as "dispatch" told them. It really has to get to them, or be where it sent them. */
 export class Lure {
@@ -155,7 +155,7 @@ export class Lure {
       this.note ??
       (slammed
         ? vary("note shut in", ["The door shut behind me", "I went in, and the door slammed", "Dispatch sent me in there. Something shut the door"])
-        : vary("note waiting", [`Something was waiting in the ${room.name}`, `I wasn't alone in the ${room.name}. I was sent there`])),
+        : vary("note waiting", [`Something was waiting in ${the(room.name)}`, `I wasn't alone in ${the(room.name)}. I was sent there`])),
     );
   }
 }

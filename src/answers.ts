@@ -6,7 +6,7 @@ import type { Done } from "./habits";
 import type { Link, Room } from "./house";
 import type { Item } from "./props";
 import { floorAt } from "./rugs";
-import { vary } from "./vary";
+import { vary, The, the } from "./vary";
 import type { HouseWindow } from "./window";
 import type { Interactable, World } from "./world";
 
@@ -423,8 +423,8 @@ export class Answers {
           this.remember({ kind: "door", door }, door, door.isOpen, clock.time);
           return {
             at: door.center.clone(),
-            seen: () => vary("note answer elsewhere", [`I'd shut the ${name} door. The ${otherName} one opened instead`, `Shut one door and the ${otherName} door went instead`]),
-            heard: () => vary("note answer elsewhere heard", [`Shut the ${name} door, and another one went somewhere`, "As soon as I'd shut it, another door went"]),
+            seen: () => vary("note answer elsewhere", [`I'd shut ${the(name)} door. ${The(otherName)} one opened instead`, `Shut one door and ${the(otherName)} door went instead`]),
+            heard: () => vary("note answer elsewhere heard", [`Shut ${the(name)} door, and another one went somewhere`, "As soon as I'd shut it, another door went"]),
             sound: 1.1,
             jolt: 0.25,
             ending: { after: 1.5 },
@@ -439,7 +439,7 @@ export class Answers {
           this.remember(thing, door, true, clock.time - 0.1);
           return {
             at: door.center.clone(),
-            heard: () => vary("note undone knock", [`Knocking on the ${name} door, from the other side. I'd just shut it`, `Something knocked on the ${name} door. The one I'd shut`, `Knocking, on the other side of the ${name} door`]),
+            heard: () => vary("note undone knock", [`Knocking on ${the(name)} door, from the other side. I'd just shut it`, `Something knocked on ${the(name)} door. The one I'd shut`, `Knocking, on the other side of ${the(name)} door`]),
             sound: 1.1,
             jolt: 0.3,
             ending: { after: 2 },
@@ -460,12 +460,12 @@ export class Answers {
         at: door.center.clone(),
         seen: () =>
           opened
-            ? vary(again ? "note answer reopened again" : "note answer reopened", again ? [`Shut it again. The ${name} door opened again`, `The ${name} door won't stay shut`, `Again. I shut the ${name} door and it came open`] : [`I shut the ${name} door. It came open again`, `The ${name} door opened again. I'd just shut it`, `Shut the ${name} door, and it eased open again`])
-            : vary(again ? "note answer reshut again" : "note answer reshut", again ? [`The ${name} door shut again. Again`, `I opened it again. It shut again`, `The ${name} door won't stay open`] : [`I'd opened the ${name} door. It shut again`, `The ${name} door shut itself again`, `Opened the ${name} door, and it swung shut`]),
+            ? vary(again ? "note answer reopened again" : "note answer reopened", again ? [`Shut it again. ${The(name)} door opened again`, `${The(name)} door won't stay shut`, `Again. I shut ${the(name)} door and it came open`] : [`I shut ${the(name)} door. It came open again`, `${The(name)} door opened again. I'd just shut it`, `Shut ${the(name)} door, and it eased open again`])
+            : vary(again ? "note answer reshut again" : "note answer reshut", again ? [`${The(name)} door shut again. Again`, `I opened it again. It shut again`, `${The(name)} door won't stay open`] : [`I'd opened ${the(name)} door. It shut again`, `${The(name)} door shut itself again`, `Opened ${the(name)} door, and it swung shut`]),
         heard: () =>
           opened
-            ? vary("note answer reopened heard", [`Heard the ${name} door come open again. I'd shut it`, "The door I'd shut opened again. I heard it", `Something opened the ${name} door again`])
-            : vary("note answer reshut heard", [`Heard the ${name} door shut again`, "The door I'd opened shut again", `Something shut the ${name} door again`]),
+            ? vary("note answer reopened heard", [`Heard ${the(name)} door come open again. I'd shut it`, "The door I'd shut opened again. I heard it", `Something opened ${the(name)} door again`])
+            : vary("note answer reshut heard", [`Heard ${the(name)} door shut again`, "The door I'd opened shut again", `Something shut ${the(name)} door again`]),
         sight: 1.5,
         sound: opened && round === 1 ? 0.8 : 1.2,
         jolt: 0.15 + 0.1 * round,
@@ -499,8 +499,8 @@ export class Answers {
         at,
         seen: () =>
           lit
-            ? vary("note answer relit", [`The ${room.name} light came back on. I'd switched it off`, `Switched the ${room.name} light off. It came on again`])
-            : vary(again ? "note answer unlit again" : "note answer unlit", again ? [`The ${room.name} light went again. As soon as I'd put it on`, `It put the ${room.name} light out again`, `Again. The ${room.name} light won't stay on`] : [`Put the ${room.name} light back on. It went out again`, `The ${room.name} light went off again. I'd just switched it on`]),
+            ? vary("note answer relit", [`${The(room.name)} light came back on. I'd switched it off`, `Switched ${the(room.name)} light off. It came on again`])
+            : vary(again ? "note answer unlit again" : "note answer unlit", again ? [`${The(room.name)} light went again. As soon as I'd put it on`, `It put ${the(room.name)} light out again`, `Again. ${The(room.name)} light won't stay on`] : [`Put ${the(room.name)} light back on. It went out again`, `${The(room.name)} light went off again. I'd just switched it on`]),
         sight: 2,
         jolt: 0.15 + 0.1 * round,
         ending: { after: 2.5 },
@@ -512,8 +512,8 @@ export class Answers {
     const name = this.world.roomAt(window.center).name;
     return {
       at: window.center.clone(),
-      seen: () => vary("note answer window", [`The ${name} window opened again. I'd shut it`, `I shut the ${name} window. It's open again`]),
-      heard: () => vary("note answer window heard", [`Heard a window open. The ${name} one I'd shut?`, `A window slid open again, in the ${name}`]),
+      seen: () => vary("note answer window", [`${The(name)} window opened again. I'd shut it`, `I shut ${the(name)} window. It's open again`]),
+      heard: () => vary("note answer window heard", [`Heard a window open. ${The(name)} one I'd shut?`, `A window slid open again, in ${the(name)}`]),
       sound: 1,
       jolt: 0.2,
       lasts: () => window.isOpen,
@@ -544,7 +544,7 @@ export class Answers {
       player.flicker.start(0.6, 0.15);
       return {
         at: player.position.clone(),
-        heard: () => vary("note flinch spite", [`My light dipped. I had it on the corner of the ${name}`, "My flashlight went, right where I was pointing it", `The flashlight stuttered, pointed into the ${name}`]),
+        heard: () => vary("note flinch spite", [`My light dipped. I had it on the corner of ${the(name)}`, "My flashlight went, right where I was pointing it", `The flashlight stuttered, pointed into ${the(name)}`]),
         sound: 3,
         jolt: 0.25,
         ending: { after: 1 },
@@ -552,11 +552,11 @@ export class Answers {
     }
     if (g.haunting.name === "unfinished") {
       audio.timber(at);
-      return { at, heard: () => vary("note flinch creak", ["A board creaked, right where my light was", `Something creaked where I was shining my light, in the ${name}`]), sound: 0.9, jolt: 0.2, ending: { after: 1 } };
+      return { at, heard: () => vary("note flinch creak", ["A board creaked, right where my light was", `Something creaked where I was shining my light, in ${the(name)}`]), sound: 0.9, jolt: 0.2, ending: { after: 1 } };
     }
     audio.ghostStep(at);
     this.world.clock.after(0.25, () => g.walkTo(g.pickDestination(), false));
-    return { at, heard: () => vary("note flinch step", ["A step, right where my light was", `Something moved where I was shining my light, in the ${name}`, "I had my light on the spot and something stepped back"]), sound: 0.9, jolt: 0.25, ending: { after: 1 } };
+    return { at, heard: () => vary("note flinch step", ["A step, right where my light was", `Something moved where I was shining my light, in ${the(name)}`, "I had my light on the spot and something stepped back"]), sound: 0.9, jolt: 0.25, ending: { after: 1 } };
   }
 
   // Staring into the dark
@@ -627,7 +627,7 @@ export class Answers {
     for (let i = 0; i < count; i++) clock.after(0.35 + i * 0.45, () => left--);
     return {
       at: g.position.clone(),
-      heard: () => vary("note answer steps", [`Footsteps in the ${room.name}. They stopped when I stopped`, `Somebody walking next door, when I walked. Then not`, `Steps in the ${room.name}, a beat after mine`]),
+      heard: () => vary("note answer steps", [`Footsteps in ${the(room.name)}. They stopped when I stopped`, `Somebody walking next door, when I walked. Then not`, `Steps in ${the(room.name)}, a beat after mine`]),
       sound: 1.1,
       jolt: 0.3,
       sounding,
@@ -688,7 +688,7 @@ export class Answers {
       clock.after(wait, () => !door.isOpen && door.tryHandle(1.2));
       return {
         at,
-        heard: () => vary("note held tried", [`I let go of the ${name}. Something tried the handle from the other side`, `The handle of the ${name} turned after I'd let go of it`, `Something on the other side of the ${name} tried it too`]),
+        heard: () => vary("note held tried", [`I let go of ${the(name)}. Something tried the handle from the other side`, `The handle of ${the(name)} turned after I'd let go of it`, `Something on the other side of ${the(name)} tried it too`]),
         sound: 1,
         jolt: 0.35,
         ending: { after: wait + 1 },
@@ -701,7 +701,7 @@ export class Answers {
       for (let i = 0; i < n; i++) clock.after(0.9 + i * 1.1, () => audio.knock(knockAt));
       return {
         at,
-        heard: () => vary("note held knocked", [`Slow knocks on the ${name}. As many as I'd tried it`, `I tried the ${name}. Something knocked back, as many times`, `Knocking on the ${name}, slowly, from the other side`]),
+        heard: () => vary("note held knocked", [`Slow knocks on ${the(name)}. As many as I'd tried it`, `I tried ${the(name)}. Something knocked back, as many times`, `Knocking on ${the(name)}, slowly, from the other side`]),
         sound: 1.1,
         jolt: 0.3,
         ending: { after: 1 + n * 1.1 },
@@ -711,7 +711,7 @@ export class Answers {
     door.crack();
     return {
       at,
-      heard: () => vary("note held gave", [`I walked away from the ${name}. It came open behind me`, `As soon as I gave up on the ${name}, it opened`, `The ${name} wouldn't open. Then it did, behind me`]),
+      heard: () => vary("note held gave", [`I walked away from ${the(name)}. It came open behind me`, `As soon as I gave up on ${the(name)}, it opened`, `${The(name)} wouldn't open. Then it did, behind me`]),
       sound: 1,
       jolt: 0.3,
       ending: { after: 1.5 },
@@ -797,7 +797,7 @@ export class Answers {
       how === "noted"
         ? () => vary("note said noted", ["It said one of my notes back to me. Word for word", "My own words, from the next room. What I'd written down", "It's read what I wrote. It said it, as me"])
         : claim
-          ? () => vary("note said claim", [`My voice said I'd left the ${claim.what} ${claim.state}. I hadn't`, `I heard myself say I'd left the ${claim.what} ${claim.state}. I never touched it`])
+          ? () => vary("note said claim", [`My voice said I'd left ${the(claim.what)} ${claim.state}. I hadn't`, `I heard myself say I'd left ${the(claim.what)} ${claim.state}. I never touched it`])
           : () => vary("note said did", ["It said what I'd just done. In my voice", "My voice, next door, telling what I'd just done", "Something said what I did. It sounded like me"]);
     return { at, heard, sound: 1.3, jolt: 0.25, sounding: () => true, ending: { after: 3 } };
   }
@@ -808,20 +808,20 @@ export class Answers {
     const [line, more]: [string, string[]] =
       d.what === "door"
         ? d.on
-          ? [`I opened the ${n}.`, ["I wanted to see.", "There's nothing in there."]]
-          : [`I shut the ${n}.`, ["I always shut them.", "Nobody's coming through that."]]
+          ? [`I opened ${the(n)}.`, ["I wanted to see.", "There's nothing in there."]]
+          : [`I shut ${the(n)}.`, ["I always shut them.", "Nobody's coming through that."]]
         : d.what === "lamp"
           ? d.on
-            ? [`I put the ${n} light on.`, ["I don't like the dark.", "Now I can see."]]
-            : [`I put the ${n} light out.`, ["Now nobody can see me.", "It's better in the dark."]]
+            ? [`I put ${the(n)} light on.`, ["I don't like the dark.", "Now I can see."]]
+            : [`I put ${the(n)} light out.`, ["Now nobody can see me.", "It's better in the dark."]]
           : d.what === "window"
             ? d.on
-              ? [`I opened the ${n} window.`, ["I needed the air."]]
-              : [`I shut the ${n} window.`, ["Nothing's getting in."]]
+              ? [`I opened ${the(n)} window.`, ["I needed the air."]]
+              : [`I shut ${the(n)} window.`, ["Nothing's getting in."]]
             : d.what === "curtain"
-              ? [d.on ? `I opened the ${n} curtain.` : `I drew the ${n} curtain.`, ["Nobody's looking in.", "I thought I saw someone."]]
+              ? [d.on ? `I opened ${the(n)} curtain.` : `I drew ${the(n)} curtain.`, ["Nobody's looking in.", "I thought I saw someone."]]
               : d.what === "threw"
-                ? [`I threw the ${n}.`, ["Then I listened.", "To see what would happen."]]
+                ? [`I threw ${the(n)}.`, ["Then I listened.", "To see what would happen."]]
                 : [`I hid ${HID_IN[n] ?? "in here"}.`, ["I held my breath.", "Nobody found me."]];
     return Math.random() < 0.55 ? `${line} ${pick(more)}` : line;
   }
@@ -857,18 +857,18 @@ export class Answers {
     const isOutOfSight = (room: Room) => !room.lit && world.player.room !== room && !world.player.canSee(room.light.position);
     for (const room of rooms) {
       if (!isOutOfSight(room)) continue;
-      options.push({ line: `I left the ${room.name} light on.`, what: `${room.name} light`, state: "on", make: () => isOutOfSight(room) && room.setLit(true) });
+      options.push({ line: `I left ${the(room.name)} light on.`, what: `${room.name} light`, state: "on", make: () => isOutOfSight(room) && room.setLit(true) });
     }
     for (const door of doors) {
       const isOut = () => !door.isOpen && !door.isHeld && !door.isMoving && !door.rooms.includes(world.player.room) && !world.player.canSee(door.center);
-      if (isOut()) options.push({ line: `I left the ${door.spec.name} open.`, what: door.spec.name, state: "open", make: () => isOut() && door.swapSilently() });
+      if (isOut()) options.push({ line: `I left ${the(door.spec.name)} open.`, what: door.spec.name, state: "open", make: () => isOut() && door.swapSilently() });
     }
     for (const window of windows) {
       const name = window.spec.room.name;
       const isOut = () => !window.isOpen && !window.isMoving && window.spec.room !== world.player.room && !world.player.canSee(window.center);
       if (isOut())
         options.push({
-          line: `I left the ${name} window open.`,
+          line: `I left ${the(name)} window open.`,
           what: `${name} window`,
           state: "open",
           make: () => {
@@ -915,7 +915,7 @@ export class Answers {
     const { name } = item.mesh;
     return {
       at,
-      seen: () => vary("note swept", [`The ${name} I broke. Somebody's swept the pieces into a little heap`, `The pieces of the ${name} are in a heap. I left them all over the floor`, `Somebody's tidied up the ${name} I broke`]),
+      seen: () => vary("note swept", [`${The(name)} I broke. Somebody's swept the pieces into a little heap`, `The pieces of ${the(name)} are in a heap. I left them all over the floor`, `Somebody's tidied up ${the(name)} I broke`]),
       sight: 0.6,
       lasts: () => clock.time - since < FOUND_FOR,
       ending: { after: 0.5 },
@@ -987,7 +987,7 @@ export class Answers {
       seen: () =>
         isDoll
           ? vary("note studied doll", ["The doll's turned to where I stood looking at it", "The doll is facing the spot where I stood and looked at it"])
-          : vary("note studied", [`The ${name} is on the floor, right where I stood looking at it`, `I stood here looking at the ${name}. Now it's here, on the floor`]),
+          : vary("note studied", [`${The(name)} is on the floor, right where I stood looking at it`, `I stood here looking at ${the(name)}. Now it's here, on the floor`]),
       sight: 0.8,
       // Put down, it takes a moment to settle.
       lasts: () => (item.isResting || clock.time - since < SETTLING) && Vector3.Distance(item.mesh.position, at) < 0.3 && clock.time - since < FOUND_FOR,

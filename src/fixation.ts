@@ -4,7 +4,7 @@ import type { Stage } from "./hold";
 import type { Room } from "./house";
 import { itsRooms } from "./aims";
 import { Item } from "./props";
-import { vary } from "./vary";
+import { vary, The, the } from "./vary";
 import type { World } from "./world";
 
 /**
@@ -186,7 +186,7 @@ export class Fixation {
       const placed = item.mesh.position.clone();
       return this.done({
         at: placed,
-        seen: () => vary("note fixation theirs", [`The ${name} is on the floor where I was standing`, `Somebody put the ${name} where I stood. Facing the way I was`, `There's a ${name} on the floor, right where I'd been standing`]),
+        seen: () => vary("note fixation theirs", [`${The(name)} is on the floor where I was standing`, `Somebody put ${the(name)} where I stood. Facing the way I was`, `There's a ${name} on the floor, right where I'd been standing`]),
         sight: 0.8,
         lasts: () => item.isResting && Vector3.Distance(item.mesh.position, placed) < 0.3,
         ending: { after: 0.5 },
@@ -198,7 +198,7 @@ export class Fixation {
     const turned = item.mesh.position.clone();
     return this.done({
       at: turned,
-      seen: () => vary("note fixation facing", [`The ${name} is turned to the door now`, `The ${name} again. It's facing the door`, `The ${name}'s been turned toward the doorway`]),
+      seen: () => vary("note fixation facing", [`${The(name)} is turned to the door now`, `${The(name)} again. It's facing the door`, `${The(name)}'s been turned toward the doorway`]),
       sight: 0.8,
       lasts: () => item.isResting && Vector3.Distance(item.mesh.position, turned) < 0.3,
       ending: { after: 0.5 },

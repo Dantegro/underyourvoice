@@ -10,7 +10,7 @@ import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 import { floorAt } from "./rugs";
 import { isMotel } from "./site";
-import { shuffled, vary } from "./vary";
+import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
 
 /** What it goes by most, when it's looking for them. Only dispatch's file says which. */
@@ -199,7 +199,7 @@ const BACK_ROOMS = 2;
  */
 const SAYS_ROOM = 0.5;
 const ROOMS_SAID = 3;
-const ROOM_LINES = (room: string) => [`Checking the ${room}.`, `${cap(room)}. Nothing.`, `${cap(room)}, clear.`, "Clear.", `In the ${room} now.`];
+const ROOM_LINES = (room: string) => [`Checking ${the(room)}.`, `${cap(room)}. Nothing.`, `${cap(room)}, clear.`, "Clear.", `In ${the(room)} now.`];
 const ALL_CLEAR = ["Nothing here.", "All clear. Coming out.", "Nobody here. Clear.", "That's clear."];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** With their heart, how much more it makes of it pounding. */

@@ -3,6 +3,7 @@ import { caseNumber } from "./caseNumber";
 import { controls } from "./controls";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
+import { the } from "./vary";
 
 /**
  * Tuning overlay, toggled with G: the ghost's state, and markers visible through walls for it (green) and the child (yellow), if they're in the house.
@@ -99,7 +100,7 @@ export class DebugOverlay {
     this.ghostMarker.position.set(g.position.x, 1.2, g.position.z);
     const h = g.haunting;
     const likes = Object.entries(h.likes).map(([name, n]) => `${name} x${n}`).join(", ") || "nothing in particular";
-    const event = (e: { household: string; happening: string; place: { name: string }; year: number }) => `${e.year}  ${e.household}, ${e.happening}, in the ${e.place.name}`;
+    const event = (e: { household: string; happening: string; place: { name: string }; year: number }) => `${e.year}  ${e.household}, ${e.happening}, in ${the(e.place.name)}`;
     const papers = world.finds.all.map((f) => `  ${world.finds.found.includes(f) ? "x" : " "} ${f.paper.name.padEnd(16)} ${f.room.name.padEnd(12)} ${f.paper.gist}`);
     this.details.textContent = [
       `CASE ${caseNumber}    ${world.weather.kind}    ${world.rooms.length} rooms`,

@@ -33,6 +33,7 @@ function roof(k: Kit, outline: Outline, west: number) {
   k.box("matte", [from - 0.1, EAVE, -WALKWAY - 0.1], [to, EAVE + 0.1, -THICK], "#4c4943");
   k.box("wood", [from - 0.12, EAVE - 0.18, -WALKWAY - 0.12], [to, EAVE + 0.14, -WALKWAY - 0.1], TRIM);
   for (let x = from + 0.1; x < to; x += 3.6) {
+    k.solid("post", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14]);
     k.box("shiny", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14], "#3a3c3d");
     // Rust running down from the top.
     k.box("matte", [x - 0.042, EAVE - rand(0.4, 1.2), -WALKWAY + 0.058], [x + 0.042, EAVE - 0.05, -WALKWAY + 0.142], "#4a3424");
@@ -41,11 +42,14 @@ function roof(k: Kit, outline: Outline, west: number) {
 
 /** Where the sign's VACANCY is, on the face toward the road and the one toward the motel: what lights (`motelLife.ts`). */
 export const VACANCY: { front: Vector3; back: Vector3 }[] = [];
+/** Units whose window is boarded over outside: no car's lights come in at it (`motelLife.ts`). */
+export const BOARDED = new Set<Room>();
 
 /** A sign on a pole by the road: the name gone from it, VACANCY under it, which is all that ever lit. */
 function sign(k: Kit, x: number, z: number) {
   k.place([x, GROUND, z], 0.25, () => {
     VACANCY.push({ front: k.toWorld([0, 3.95, -0.166]), back: k.toWorld([0, 3.95, 0.156]) });
+    k.solid("pole", [-0.11, 0, -0.11], [0.11, 6.2, 0.11]);
     k.rod("shiny", [0, 0, 0], [0, 6.2, 0], 0.22, "#3c3a36");
     k.box("shiny", [-1.6, 4.6, -0.2], [1.6, 6.4, 0.2], "#5a4a2a");
     k.box("matte", [-1.5, 4.7, -0.21], [1.5, 6.3, -0.2], "#2c2620");
@@ -80,6 +84,7 @@ export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, wi
   // Boarded windows on some of the units, from the outside.
   for (const w of windows) {
     if (!units.includes(w.room) || Math.random() < 0.6) continue;
+    BOARDED.add(w.room);
     k.box("wood", [w.x - w.width / 2 - 0.08, w.sill - 0.05, -THICK - 0.05], [w.x + w.width / 2 + 0.08, w.top + 0.05, -THICK - 0.02], shade(PLYWOOD, rand(0.85, 1.05)));
   }
   // The lot: tarmac in front, gone to cracks, with the lines of the bays still on it.

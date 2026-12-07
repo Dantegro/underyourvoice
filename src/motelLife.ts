@@ -4,8 +4,8 @@ import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { UNIT_DEEP } from "./motel";
 import { SCREENS, type Screen } from "./motelFurnish";
-import { VACANCY } from "./motelOutside";
-import { vary } from "./vary";
+import { BOARDED, VACANCY } from "./motelOutside";
+import { the, vary } from "./vary";
 import type { World } from "./world";
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
@@ -28,7 +28,8 @@ const ICE_COVERS = 0.6;
 const ICE_ASKED = 0.9;
 
 /** The road past the lot: where a car's heard from, how far it's seen along it, and how long it takes to go by. */
-const ROAD = { z: -13.5, from: -34, to: 30, y: 0.45 };
+// On the road (z -12.8 to -9, `yard.ts`), in the lane nearer the lot: not out past it through the telephone poles.
+const ROAD = { z: -10.4, from: -34, to: 30, y: 0.45 };
 const PASSES = 7.5;
 /** Seconds between one car and the next, and before the first, from when they went in. */
 const CARS = [150, 330];
@@ -53,6 +54,8 @@ export class Television {
   /** Left on, in the room with no number. Switched off, it's on again when they come back. */
   readonly isLeftOn: boolean;
   private backAt: number | null = null;
+  /** Turned on by something, it goes off again by itself then. */
+  private offAt: number | null = null;
   /** How to stop the hiss of it, while it's on. */
   private stop: (() => void) | null = null;
 
@@ -75,6 +78,7 @@ export class Television {
     this.glow.position.set(at.x + out.x * GLOW_OUT, 0.02, at.z + out.z * GLOW_OUT);
     this.glow.material = light;
     this.glow.isPickable = false;
+    clipTo(this.glow, room);
     this.turn(this.isLeftOn);
     world.player.knowOf({
       mesh: this.screen,
@@ -93,6 +97,7 @@ export class Television {
 
   /** By hand, or as a visit left in the middle had it (`kept.ts`): the one left on comes back on later. */
   switchOff() {
+    this.offAt = null;
     this.turn(false);
     if (this.isLeftOn) this.backAt = this.world.clock.time + between(BACK_ON);
   }
@@ -104,9 +109,20 @@ export class Television {
     if (on) this.world.audio.click(this.at);
   }
 
+  /** Something turns it on, for so many seconds. The one left on stays on: it's how it was found. */
+  comeOn(seconds: number) {
+    this.turn(true);
+    this.backAt = null;
+    this.offAt = this.isLeftOn ? null : this.world.clock.time + seconds;
+  }
+
   /** In the game that runs the house. */
   update() {
     const { world } = this;
+    if (this.offAt !== null && world.clock.time >= this.offAt) {
+      this.offAt = null;
+      this.turn(false);
+    }
     if (this.backAt === null || world.clock.time < this.backAt || world.player.room === this.room || world.reading.isOn || world.reading.isDone) return;
     this.backAt = null;
     this.turn(true);
@@ -121,6 +137,39 @@ export class Television {
       this.stop = null;
     }
   }
+}
+
+/**
+ * Only on the floor of its own room: a set near a wall lit the floor through it (the lounge's, the corridor's). The corners are
+ * pulled in, and what of the picture is on them with them, so the light stays where it would have been.
+ */
+function clipTo(mesh: Mesh, room: Room) {
+  const position = mesh.getVerticesData("position");
+  const uv = mesh.getVerticesData("uv");
+  if (!position || !uv) return;
+  const { x: cx, z: cz } = mesh.position;
+  const count = position.length / 3;
+  // How the picture runs along each way, from any two corners that differ that way.
+  const slope = (axis: 0 | 2, along: 0 | 1) => {
+    for (let i = 1; i < count; i++) {
+      const d = position[i * 3 + axis] - position[axis];
+      if (Math.abs(d) > 1e-6) return (uv[i * 2 + along] - uv[along]) / d;
+    }
+    return 0;
+  };
+  const [su, sv] = [slope(0, 0), slope(2, 1)];
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  for (let i = 0; i < count; i++) {
+    const [x, z] = [position[i * 3], position[i * 3 + 2]];
+    const [nx, nz] = [clamp(x, room.minX - cx, room.maxX - cx), clamp(z, room.minZ - cz, room.maxZ - cz)];
+    uv[i * 2] += (nx - x) * su;
+    uv[i * 2 + 1] += (nz - z) * sv;
+    position[i * 3] = nx;
+    position[i * 3 + 2] = nz;
+  }
+  mesh.setVerticesData("position", position);
+  mesh.setVerticesData("uv", uv);
+  mesh.refreshBoundingInfo();
 }
 
 /**
@@ -295,7 +344,7 @@ export class MotelLife {
     const end = world.house.rooms["end room"];
     for (const room of world.rooms) {
       const isUnit = room.name.startsWith("room ");
-      if (!isUnit && room !== end) continue;
+      if ((!isUnit && room !== end) || BOARDED.has(room)) continue;
       const mesh = MeshBuilder.CreatePlane("car-thrown", { width: PATCH.width, height: PATCH.height }, scene);
       mesh.material = this.plain;
       mesh.isPickable = false;
@@ -407,13 +456,13 @@ export class MotelLife {
     pass.noted = true;
     const { name } = seen.room;
     if (pass.stands === seen.mesh) {
-      const text = vary("note stood in lights", [`Headlights came across the wall in ${name}. Somebody's shadow was in them. Standing at the window`, `A car went by. Its lights put a shadow on the wall, of somebody outside the window of ${name}`, `Somebody was standing between the window and the road. I only saw the shadow`]);
+      const text = vary("note stood in lights", [`Headlights came across the wall in ${the(name)}. Somebody's shadow was in them. Standing at the window`, `A car went by. Its lights put a shadow on the wall, of somebody outside the window of ${the(name)}`, `Somebody was standing between the window and the road. I only saw the shadow`]);
       world.notebook.addOnceOver({ text, kind: "shadow", room: name, weight: 3 }, { after: 0.6 });
       world.heart.frighten(0.35);
       world.hold.add("noticed");
     } else if (!this.hasNotedCar) {
       this.hasNotedCar = true;
-      const text = vary("note car", ["Headlights across the wall. A car on the road, not stopping", "A car went by out on the road. First thing out there all night", "Lights went across the room. Somebody driving past"]);
+      const text = vary("note car", ["Headlights across the wall. A car on the road, not stopping", "A car went by out on the road. It didn't slow down", "Lights went across the room. Somebody driving past"]);
       world.notebook.addOnceOver({ text, kind: "settle", room: name, weight: 0.6, isPlain: true }, { after: 0.6 });
     }
   }
