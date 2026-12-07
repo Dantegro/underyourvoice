@@ -8,6 +8,7 @@ import { Gap, planGap, type GapPlan } from "./gap";
 import { FarEnd, isFailing, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { backdrop, lightAt, standsOut } from "./backdrop";
+import { OnScreen } from "./onScreen";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
@@ -302,6 +303,8 @@ const AT_WINDOW = 0.22;
 /** Seconds of a steady look before the lights near it start to fail, and of darkness as it goes. */
 const STEADY_LOOK = 0.16;
 const GONE_DARK = 0.45;
+/** Seconds after the lights it put out come back that what was read while they were out may still be coming back. */
+const GUTTER_READ = 0.1;
 /** How often it looks for the chance to half show itself, and how likely it is to take one. */
 const CHANCE_EVERY = 0.5;
 /** Running, a doorway goes by in a third of a second, so it looks oftener. Each look is as likely to be taken. */
@@ -530,6 +533,11 @@ export class Ghost {
   private wasShowing = false;
   private seenFor = 0;
   private glimpsedFor = 0;
+  /** How plain it is in the picture on screen. */
+  readonly onScreen: OnScreen;
+  /** Until when the lights it put out while looked at are still out (`gutter`), and whether it was plain before they went. */
+  private gutteredUntil = -Infinity;
+  private wasPlain = false;
   /** When it was last in each room. */
   readonly lastIn = new Map<Room, number>();
   private temptations = new Map<Room, { action: ActionName; until: number }>();
@@ -656,6 +664,7 @@ export class Ghost {
     this.position.copyFrom(this.favorite.randomPoint());
     this.shade = new Shade(world);
     this.cast = new Cast(world);
+    this.onScreen = new OnScreen(world);
     this.trail = new Trail(world);
     this.trail.onNearer = (at) => world.audio.ghostStep(at);
     this.threads = new Threads(world, this);
@@ -2042,7 +2051,7 @@ export class Ghost {
     const { head } = glimpse;
     // Through a peephole the shut door still blocks line of sight: there, being at the hole is seeing it.
     const inView = glimpse instanceof Outside ? glimpse.isWatched : this.world.player.canSee(head);
-    const looking = isLookedAt(this.world, head, NEEDS_LIGHT.has(glimpse.kind), inView);
+    const looking = isLookedAt(this.world, head, false, inView) && (!NEEDS_LIGHT.has(glimpse.kind) || this.onScreen.shows(head, "figure", glimpse));
     this.ranPast ||= looking && this.world.heart.isRunning;
     // Behind a curtain nobody pulled, it wasn't there to be ignored.
     if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !(glimpse instanceof Hang && glimpse.isWaiting)) this.inViewFor += dt;
@@ -2758,9 +2767,7 @@ export class Ghost {
     const { player } = world;
     const facing = Math.max(atLeast, 1 - (1 - SURE_FACING) * Math.min(MAX_LEEWAY, Math.max(1, sight)));
     if (Vector3.Distance(player.position, at) > SURE_WITHIN * sight || !player.isFacing(at, facing)) return false;
-    // Outside there's the moon, if it's out, or lightning.
-    const lit = world.isIndoors(at) ? world.roomAt(at).lit : world.weather.kind === "clear" || world.weather.flash > 0.3;
-    return (lit || player.isLighting(at)) && player.canSee(at);
+    return player.canSee(at) && this.onScreen.shows(at, "thing");
   }
 
   /** The player may turn and catch something, or come within earshot, before it's over. */
@@ -2789,7 +2796,7 @@ export class Ghost {
     // Outside, the sky behind is enough to make it out.
     const visible = watching
       ? watching.curtain.isOpen && player.canSee(watching.outside)
-      : player.canSee(this.head) && (this.room.lit || player.isLighting(this.head));
+      : player.canSee(this.head) && this.isPlain();
     const target = watching?.outside ?? this.head;
     if (visible && !player.isFacing(target, SURE_FACING) && this.seenFor === 0) {
       this.glimpsedFor += dt;
@@ -2829,11 +2836,22 @@ export class Ghost {
     if (this.seenFor > patience || this.shownFor > (this.backTurned ? BACK_AT_MOST : SHOWS_AT_MOST) || this.glimpsedFor > GLIMPSE || this.manifestAge > 12 || distance < (watching ? TOO_NEAR_WINDOW : TOO_NEAR)) this.vanish();
   }
 
+  /**
+   * Whether it's plain in the picture. While the lights it put out itself are failing, and for the frames read then, it stays as
+   * it was before they went, or looking at it would put off its own ending.
+   */
+  private isPlain() {
+    if (this.world.clock.time < this.gutteredUntil) return this.wasPlain;
+    return (this.wasPlain = this.onScreen.shows(this.head, "figure", this, this.room));
+  }
+
   /** The lights near it fail while it's looked at, so it's only ever seen in pieces. */
   private gutter() {
     const now = this.world.clock.time;
     if (now < this.nextGutter) return;
     this.nextGutter = now + 0.3;
+    // What's read during it comes back a few frames late.
+    this.gutteredUntil = now + 0.28 + GUTTER_READ;
     this.world.player.flicker.start(0.28);
     if (!this.watching && this.room.lit) this.room.flicker.start(0.28);
   }

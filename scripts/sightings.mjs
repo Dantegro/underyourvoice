@@ -84,8 +84,9 @@ for (const name of names.length ? names : SIGHTINGS) {
     await page.evaluate(() => window.sightingStage.end());
     const peak = frames.reduce((a, f) => Math.max(a, f.seen ?? 0), 0);
     const showing = frames.filter((f) => f.box).length;
+    const plain = frames.reduce((a, f) => Math.max(a, f.plain ?? 0), 0);
     await sheet(`${out}/${label}.png`, `${name}  ${staged.detail}`, frames);
-    console.log(`ok    ${name.padEnd(14)} peak seen ${peak.toFixed(3)}, there in ${showing}/${frames.length} frames  ${staged.detail}`);
+    console.log(`ok    ${name.padEnd(14)} peak seen ${peak.toFixed(3)}, plain ${plain.toFixed(3)}, there in ${showing}/${frames.length} frames  ${staged.detail}`);
     summary.push({ name, ok: true, detail: staged.detail, peak: +peak.toFixed(4), frames: frames.map(({ jpeg, ...f }) => f) });
   }
 }
@@ -138,7 +139,7 @@ async function sheet(path, title, frames) {
         c.fillRect(x, y, w, 18);
         c.fillStyle = "#fff";
         c.font = "12px monospace";
-        c.fillText(`${f.t.toFixed(1)}s  seen ${f.seen == null ? "-" : f.seen.toFixed(3)}  frame ${f.frame.toFixed(3)}${f.looking ? "  looking" : ""}`, x + 4, y + 13);
+        c.fillText(`${f.t.toFixed(1)}s  seen ${f.seen == null ? "-" : f.seen.toFixed(3)}  plain ${f.plain == null ? "-" : f.plain.toFixed(3)}  frame ${f.frame.toFixed(3)}${f.looking ? "  looking" : ""}`, x + 4, y + 13);
       }
       return canvas.toDataURL("image/png").split(",")[1];
     },
@@ -429,7 +430,11 @@ async function stage({ name, stage, lit, torch, seed }) {
         seen = n ? +(sum / n).toFixed(4) : null;
       }
       const glimpse = g.glimpse;
-      return { box: b, seen, area: b ? +((b[2] - b[0]) * (b[3] - b[1])).toFixed(4) : 0, frame: +frame.toFixed(4), looking: !!glimpse && player.isFacing(glimpse.head, 0.95), showing: !!glimpse || g.manifested || g.shade.isShowing || g.cast.isShowing || g.trail.isShowing };
+      // What the game itself reads off the screen there (onScreen.ts), against which it decides whether it was seen.
+      const head = glimpse?.head ?? (g.manifested ? g.head : null);
+      const read = head ? g.onScreen.plainness(head, "figure", glimpse ?? g) : null;
+      const plain = typeof read === "number" ? read : null;
+      return { box: b, seen, plain: plain == null ? null : +plain.toFixed(4), area: b ? +((b[2] - b[0]) * (b[3] - b[1])).toFixed(4) : 0, frame: +frame.toFixed(4), looking: !!glimpse && player.isFacing(glimpse.head, 0.95), showing: !!glimpse || g.manifested || g.shade.isShowing || g.cast.isShowing || g.trail.isShowing };
     },
     end: () => {
       if (aim) scene.onBeforeAnimationsObservable.remove(aim);

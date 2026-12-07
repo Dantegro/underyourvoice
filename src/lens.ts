@@ -191,6 +191,35 @@ export class Lens {
     return new Vector2(across * kept((across * aspect) / diagonal), up * kept(up / diagonal));
   }
 
+  /**
+   * Where a point of the flat picture is shown once it's bent, both -1..1 from the middle across and up, and how much larger it
+   * shows there: the inverse of `through` in the shader.
+   */
+  shownAt(x: number, y: number) {
+    const { bend } = LOOKS[this.look];
+    if (!this.post || bend === 0) return { x, y, scale: 1 };
+    const aspect = this.camera.getEngine().getAspectRatio(this.camera);
+    const diagonal = Math.hypot(aspect, 1);
+    const corner = this.corner(aspect);
+    const flat = (r: number) => r + bend * (Math.tan(r * corner) / Math.tan(corner) - r);
+    const from = Math.hypot(x * aspect, y) / diagonal;
+    // Past the corner it's off the screen whichever way.
+    if (from >= 1) return { x, y, scale: 1 };
+    if (from < 1e-4) {
+      const scale = 1 / (1 - bend + (bend * corner) / Math.tan(corner));
+      return { x: x * scale, y: y * scale, scale };
+    }
+    // Bending only pushes outward, so it's shown between where it was and the corner.
+    let [lo, hi] = [from, 1];
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (flat(mid) < from) lo = mid;
+      else hi = mid;
+    }
+    const scale = (lo + hi) / 2 / from;
+    return { x: x * scale, y: y * scale, scale };
+  }
+
   private corner(aspect: number) {
     return Math.atan(Math.tan(this.camera.fov / 2) * Math.hypot(aspect, 1));
   }

@@ -429,6 +429,7 @@ function updateGrade(dt: number) {
 
 const view = new Lens(player.camera);
 player.visible = handset.visible = grip.visible = view.visible;
+ghost.onScreen.bend = (x, y) => view.shownAt(x, y);
 // Before the bent lens, grain is blown up in the middle and split into colours by the fringe, so then it goes on after it.
 const placeGrain = (isBent: boolean) => {
   lens.grainEnabled = hasGrain && !isBent;
