@@ -4,10 +4,14 @@ import { basin, telephone, toilet } from "./furnish";
 import { piano } from "./fittings";
 import { bed, books, carcass, chair, chest, coat, coveredChair, coveredTall, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
 import type { Kit } from "./kit";
+import { rollOf, seedOf } from "./caseNumber";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
-import { BASINS, BED_AT, END_BED, END_TV, LOUNGE_TV, NIGHTSTAND_AT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, ROCKER } from "./motelSpots";
+import { BASINS, BED_AT, END_BED, END_TV, LOUNGE_TV, NIGHTSTAND_AT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_UP, ROCKER } from "./motelSpots";
+
+/** The part of the case number that says how the room with no number has been left. */
+const END_LEFT = 43;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const deal = <T>(options: T[]) => {
@@ -41,6 +45,20 @@ function inside(room: Room, kits: Map<Room, Kit>) {
     /** Local +x is north. */
     east: (z: number, draw: () => void) => k.place([room.maxX, 0, z], -Math.PI / 2, draw),
   };
+}
+
+/**
+ * A unit's telephone, on the wall over the nightstand with its back at z = 0 (`roomPhones.ts`, at `PHONE_UP`): the handset
+ * on its hook down the side, no dial, since every call went through the desk.
+ */
+function wallPhone(k: Kit) {
+  const [cream, dark] = ["#b3a888", "#1b1a1c"];
+  k.box("shiny", [-0.08, PHONE_UP - 0.14, 0], [0.08, PHONE_UP + 0.14, 0.05], cream);
+  k.box("matte", [-0.045, PHONE_UP - 0.02, 0.05], [0.045, PHONE_UP + 0.06, 0.053], "#d8d2bc");
+  k.box("shiny", [-0.06, PHONE_UP + 0.085, 0.05], [0.06, PHONE_UP + 0.11, 0.075], dark);
+  k.box("shiny", [-0.125, PHONE_UP - 0.13, 0.015], [-0.085, PHONE_UP + 0.13, 0.07], dark);
+  k.rod("shiny", [-0.105, PHONE_UP - 0.13, 0.04], [-0.02, PHONE_UP - 0.36, 0.025], 0.01, dark, 0.01, 6);
+  k.rod("shiny", [-0.02, PHONE_UP - 0.36, 0.025], [0.02, PHONE_UP - 0.14, 0.02], 0.01, dark, 0.01, 6);
 }
 
 /** Where a television's screen is, and which way it faces: what comes on (`motelLife.ts`). */
@@ -318,6 +336,7 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     east(BED_AT, () => bed(k, 1.8, 2, 0.5));
     // Its lamp is loose (`clutter.ts`). Narrow, and clear of the casing of the door through to the next unit (z 3.1 to 4.0).
     east(NIGHTSTAND_AT, () => chest(k, "nightstand", 0.42, 0.45, 0.55, VENEER, 1, 1));
+    east(NIGHTSTAND_AT, () => wallPhone(k));
     west(1.6, () => {
       chest(k, "dresser", 1.2, 0.52, 0.75, VENEER, 2, 3);
       k.place([0, 0.75, 0.01], 0, () => television(k, room));
@@ -353,17 +372,35 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
 function furnishEnd(room: Room, kits: Map<Room, Kit>, portrait: number) {
   const { k, east, west, south, north } = inside(room, kits);
   const QUILT = "#4b5048";
+  // How it's been left is the case's, by a roll of its own so the rest of the motel is built as it was (2026-12-07): the same
+  // room every visit was furniture by the fifth. Somebody lying under the quilt; the quilt thrown back and the case open, as
+  // if they'd just got up; or the bed stripped and the case gone, and the television on all the same.
+  const left = rollOf(seedOf(END_LEFT))();
+  const state = left < 0.4 ? "in bed" : left < 0.7 ? "up" : "gone";
   west(END_BED, () => {
     bed(k, 1.8, 2, 0.5);
-    // Made, the quilt up over the pillows, and what's under it lying on its back on the side by the wall.
-    k.box("cloth", [-0.88, 0.5, 0.1], [0.88, 0.67, 1.96], QUILT);
-    k.box("cloth", [-0.9, 0.3, 1.94], [0.9, 0.66, 1.98], shade(QUILT, 0.85));
-    for (const x of [-0.9, 0.88]) k.box("cloth", [x, 0.3, 0.1], [x + 0.02, 0.66, 1.96], shade(QUILT, 0.85));
-    k.ball("cloth", [0.42, 0.68, 0.3], [0.24, 0.2, 0.26], QUILT);
-    k.ball("cloth", [0.42, 0.65, 0.72], [0.56, 0.3, 0.66], QUILT);
-    k.ball("cloth", [0.42, 0.64, 1.15], [0.44, 0.24, 1.3], QUILT);
-    k.ball("cloth", [0.42, 0.66, 1.76], [0.26, 0.26, 0.18], QUILT);
-    k.solid("bed", [0.16, 0.67, 0.18], [0.68, 0.8, 1.84]);
+    if (state === "in bed") {
+      // Made, the quilt up over the pillows, and what's under it lying on its back on the side by the wall.
+      k.box("cloth", [-0.88, 0.5, 0.1], [0.88, 0.67, 1.96], QUILT);
+      k.box("cloth", [-0.9, 0.3, 1.94], [0.9, 0.66, 1.98], shade(QUILT, 0.85));
+      for (const x of [-0.9, 0.88]) k.box("cloth", [x, 0.3, 0.1], [x + 0.02, 0.66, 1.96], shade(QUILT, 0.85));
+      k.ball("cloth", [0.42, 0.68, 0.3], [0.24, 0.2, 0.26], QUILT);
+      k.ball("cloth", [0.42, 0.65, 0.72], [0.56, 0.3, 0.66], QUILT);
+      k.ball("cloth", [0.42, 0.64, 1.15], [0.44, 0.24, 1.3], QUILT);
+      k.ball("cloth", [0.42, 0.66, 1.76], [0.26, 0.26, 0.18], QUILT);
+      k.solid("bed", [0.16, 0.67, 0.18], [0.68, 0.8, 1.84]);
+    } else if (state === "up") {
+      // Thrown back off the side by the wall, in a heap down the other, and the pillow still dented.
+      k.box("cloth", [-0.88, 0.5, 0.1], [-0.05, 0.67, 1.96], QUILT);
+      k.ball("cloth", [-0.2, 0.7, 1.0], [0.42, 0.22, 1.7], shade(QUILT, 0.9));
+      k.box("cloth", [-0.9, 0.3, 0.1], [-0.88, 0.66, 1.96], shade(QUILT, 0.85));
+      k.box("cloth", [-0.05, 0.5, 0.1], [0.88, 0.53, 1.96], "#b9b3a2");
+      k.ball("cloth", [0.42, 0.56, 0.3], [0.5, 0.1, 0.34], "#c4bfae");
+    } else {
+      // Down to the ticking, and the bedding folded square at its foot.
+      k.box("cloth", [-0.88, 0.5, 0.1], [0.88, 0.52, 1.96], "#8f8872");
+      k.box("cloth", [-0.4, 0.52, 1.5], [0.4, 0.64, 1.9], QUILT);
+    }
     framed(k, portrait, 0, 1.75, 0.46, 0.6);
   });
   // On it a lamp, a glass, and an ashtray with what was smoked in it: loose (`clutter.ts`).
@@ -382,12 +419,21 @@ function furnishEnd(room: Room, kits: Map<Room, Kit>, portrait: number) {
       k.rod("wood", [x, 0, 0.55], [x, 0.5, 0.1], 0.016, "#3a2a1c");
     }
     for (const z of [0.1, 0.55]) k.rod("wood", [-0.38, 0.5, z], [0.38, 0.5, z], 0.016, "#3a2a1c");
-    k.box("wood", [-0.4, 0.5, 0.1], [0.4, 0.74, 0.56], "#4a3220");
-    for (const x of [-0.22, 0.22]) k.box("cloth", [x - 0.02, 0.498, 0.095], [x + 0.02, 0.744, 0.565], "#2a1d14");
-    k.box("shiny", [-0.06, 0.6, 0.56], [0.06, 0.64, 0.575], "#7a6a45");
+    if (state === "in bed") {
+      k.box("wood", [-0.4, 0.5, 0.1], [0.4, 0.74, 0.56], "#4a3220");
+      for (const x of [-0.22, 0.22]) k.box("cloth", [x - 0.02, 0.498, 0.095], [x + 0.02, 0.744, 0.565], "#2a1d14");
+      k.box("shiny", [-0.06, 0.6, 0.56], [0.06, 0.64, 0.575], "#7a6a45");
+    } else if (state === "up") {
+      // Open, its lid back against the wall, and what was in it folded and not yet taken out.
+      k.box("wood", [-0.4, 0.5, 0.1], [0.4, 0.62, 0.56], "#4a3220");
+      k.box("wood", [-0.4, 0.62, 0.06], [0.4, 1.08, 0.1], "#4a3220");
+      k.box("cloth", [-0.37, 0.6, 0.13], [0.37, 0.64, 0.53], "#6b6658");
+      k.box("cloth", [-0.3, 0.64, 0.18], [0.05, 0.67, 0.5], "#3c4350");
+    }
+    // Gone, there's only the rack.
   });
   south(room.minX + 1.8, () => radiator(k, 0.7));
-  north(room.minX + 1.0, () => coat(k, 0, 1.9, 1.05, "#23201c"));
+  if (state !== "gone") north(room.minX + 1.0, () => coat(k, 0, 1.9, 1.05, "#23201c"));
   // Where the number was, on the corridor side of its door, is only the paler wood and the screw holes: drawn in `endRoom.ts`.
 }
 

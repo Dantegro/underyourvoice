@@ -5,6 +5,7 @@ import type { Room } from "./house";
 import { UNIT_DEEP } from "./motel";
 import { SCREENS, type Screen } from "./motelFurnish";
 import { BOARDED, VACANCY } from "./motelOutside";
+import { HIGHWAY } from "./motelSpots";
 import { the, vary } from "./vary";
 import type { World } from "./world";
 
@@ -28,8 +29,8 @@ const ICE_COVERS = 0.6;
 const ICE_ASKED = 0.9;
 
 /** The road past the lot: where a car's heard from, how far it's seen along it, and how long it takes to go by. */
-// On the road (z -12.8 to -9, `yard.ts`), in the lane nearer the lot: not out past it through the telephone poles.
-const ROAD = { z: -10.4, from: -34, to: 30, y: 0.45 };
+// In the far lane of the highway (`motelOutside.ts`), going east, on the right: clear of the police car on the near shoulder.
+const ROAD = { z: HIGHWAY.lane, from: -34, to: 30, y: 0.45 };
 const PASSES = 7.5;
 /** Seconds between one car and the next, and before the first, from when they went in. */
 const CARS = [150, 330];

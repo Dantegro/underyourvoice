@@ -130,6 +130,7 @@ export class Sheet implements Interactable {
   interact() {
     this.world.audio.swish(this.at);
     this.world.makeNoise(this.at, 0.08);
+    this.world.motelCase?.look(this, false);
     this.isTaken();
   }
 }

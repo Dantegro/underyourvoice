@@ -91,6 +91,8 @@ const THROATS = {
   unit3: { size: 1.08, pitch: 92, voiced: 0.7, uneven: 0.4, rough: 0.2, fillers: 0.25 },
   child: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0.85 },
   asChild: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0 },
+  /** The ghost as somebody grown, answering to a name: as even as the child it does. */
+  asGrown: { size: 1.02, pitch: 132, voiced: 0.35, uneven: 0 },
 } satisfies Record<string, Throat>;
 /**
  * The ghost in the player's voice: close, with some of their unevenness, but never all of it, and something always
@@ -129,7 +131,7 @@ const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
 const SHARED = [
   ...TAPED.filter((name) => !["startWater", "startDraft", "startDrone", "radioHiss"].includes(name)),
-  ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice"] as const),
+  ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice", "callerVoice"] as const),
 ] satisfies readonly (keyof GameAudio)[];
 /** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
 const REPLAYED = 3;
@@ -692,8 +694,8 @@ export class GameAudio {
   }
 
   /** Somebody small saying something, hardly out loud. The same voice whoever it is: only somebody alive says it unevenly. */
-  smallVoice(at: Vector3, duration: number, line: string, isLiving: boolean) {
-    return this.sayAt(at, line, isLiving ? THROATS.child : THROATS.asChild, 1.2, duration);
+  smallVoice(at: Vector3, duration: number, line: string, isLiving: boolean, isGrown = false) {
+    return this.sayAt(at, line, isGrown ? THROATS.asGrown : isLiving ? THROATS.child : THROATS.asChild, 1.2, duration);
   }
 
   /** Said at a place, and can be stopped there. `tone` is what it goes through on the way, first to last. */
@@ -1182,6 +1184,11 @@ export class GameAudio {
   /** A line on a tape in the player's voice: theirs, how unevenly they said it, or with `slips` the ghost's copy of it. */
   tapeVoice(line: string, duration: number, uneven: number, slips?: Slips): Spoken {
     return this.sayUntilCut(line, slips ? { ...mimicked(this.copied), slips } : { ...this.copied, uneven }, 0.8, duration);
+  }
+
+  /** Whoever rang dispatch, on dispatch's tape: an old neighbour, or somebody at a payphone. Nothing like the officer. */
+  callerVoice(line: string, duration: number, isOld: boolean): Spoken {
+    return this.sayUntilCut(line, isOld ? { ...THROATS.unit1, size: 1.1, pitch: 196, fillers: 0.6, uneven: 0.6 } : { ...THROATS.unit2, pitch: 118, fillers: 0.5 }, 0.8, duration);
   }
 
   /** The ghost's speech over the walkie-talkie: anything, if it isn't to be made out, or `line` in the player's voice, with `slips` if it's to give itself away as it did before. */

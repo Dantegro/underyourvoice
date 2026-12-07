@@ -136,11 +136,16 @@ function shutIn(g: Ghost) {
 /** They'd see it: facing it, with nothing in the way. */
 const sees = (g: Ghost, at: Vector3) => g.world.player.isFacing(at, 0.3) && g.world.player.hasLineOfSight(at);
 
-/** Two units' doors whose plates can be swapped without them watching. */
+/**
+ * Two units' doors whose plates it can swap, or put back, without them watching: from the corridor, near enough to both. A pair
+ * that's swapped is put back first, so whatever was cleared by the wrong number stays wrong on the sheet.
+ */
 function toRenumber(g: Ghost) {
-  const { unitDoors, player } = g.world;
-  if (!g.world.isIndoors(player.position) || player.peeping) return undefined;
-  return unitDoors.find((u) => u.partner && !u.isRenumbered && !sees(g, u.plateAt) && !sees(g, u.partner.plateAt));
+  const { unitDoors, player, house } = g.world;
+  if (!g.world.isIndoors(player.position) || player.peeping || g.room !== house.rooms.passage) return undefined;
+  const near = (at: Vector3) => Math.hypot(at.x - g.position.x, at.z - g.position.z) < AT_THEIR_DOOR;
+  const can = (u: (typeof unitDoors)[number]) => u.partner !== null && [u.plateAt, u.partner.plateAt].every((at) => near(at) && !sees(g, at));
+  return unitDoors.find((u) => u.isRenumbered && can(u)) ?? unitDoors.find((u) => !u.isRenumbered && can(u));
 }
 
 /** The unit they're in, its door shut behind them and their back to it; or else one they've yet to go through, along the corridor. */
@@ -1163,10 +1168,11 @@ export const ACTIONS: Action[] = [
         return null;
       }
       const { isOff } = walkie;
-      const { text, clears } = testimony.call(g, isOff ? "out loud" : "over the radio");
-      const { motelCase } = g.world;
-      // Dispatch reads back what's left on the sheet without it.
-      const duration = walkie.callIn(text, clears && motelCase ? () => motelCase.copyClear(clears) : undefined);
+      const { text, clears, finds } = testimony.call(g, isOff ? "out loud" : "over the radio");
+      const { motelCase, welfare } = g.world;
+      // Dispatch reads back what's left on the sheet without it, or closes the welfare check.
+      const copy = clears && motelCase ? () => motelCase.copyClear(clears) : finds && welfare ? () => welfare.copyFound() : undefined;
+      const duration = walkie.callIn(text, copy);
       // It's said in the house instead, and nothing of theirs was keyed.
       if (isOff) return null;
       const heard = note(
@@ -2376,8 +2382,15 @@ export const ACTIONS: Action[] = [
       return g.room === telephone.room ? 0 : 0.8 + 0.5 * g.agitation;
     },
     run: (g) => {
-      const { telephone } = g.world;
+      const { telephone, roomPhones, player } = g.world;
       phoned++;
+      // In a unit of the motel it's the telephone by their bed, from the room it's in (`roomPhones.ts`).
+      const theirs = roomPhones.find((p) => p.room === player.room && p.room !== g.room);
+      if (theirs) {
+        theirs.ring(g.room);
+        const rang = note(g, "phone", "room phone", ["The telephone by the bed rang", `The telephone in ${the(theirs.room.name)} is ringing. Nobody has this number`, "The room telephone. There's nobody on the switchboard"], ["The room telephone again", "It's ringing my room again"]);
+        return { at: theirs.at, heard: rang, sound: 1.8, jolt: 0.3, sounding: () => theirs.isRinging, ending: { done: () => !theirs.isRinging, after: 0.6 } };
+      }
       telephone.ring(undefined, g.room);
       const heard = note(g, "phone", "phone", isMotel ? ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the front desk"] : ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
       return { at: telephone.at, heard, sound: 1.8, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
@@ -3379,7 +3392,8 @@ export const ACTIONS: Action[] = [
   },
   {
     // Two units' number plates, swapped while nobody's looking: the door that says 4 opens on Room 6. What's on the sheet is
-    // what the doors say, so they can call a room clear that they were never in.
+    // what the doors say, so they can call a room clear that they were never in. Put back later, as quietly, so the sheet stays
+    // wrong. What's noted is only what's seen: a number they could swear was another.
     name: "renumber",
     byStage: { 0: 0, 1: 0, 2: 1, 3: 1.2 },
     cost: 0.2,
@@ -3389,15 +3403,17 @@ export const ACTIONS: Action[] = [
       const unit = toRenumber(g);
       const other = unit?.partner;
       if (!unit || !other) return null;
-      unit.renumber(true);
-      const room = The(unit.unit.name);
+      const swapping = !unit.isRenumbered;
+      unit.renumber(swapping);
+      const was = swapping ? unit.number : other.number;
+      const says = swapping ? other.number : unit.number;
       return {
         at: unit.plateAt,
-        seen: note(g, "renumber", "renumber", [`The door to ${room} says ${other.number}. The numbers have been swapped`, `That door says ${other.number}. It's ${room} behind it`, `Somebody's changed the numbers round. ${room}'s door says ${other.number}`], ["Another door with the wrong number on it"]),
+        seen: note(g, "renumber", "renumber", [`That door says ${says}. I could swear it said ${was}`, `The number on that door. Wasn't it ${was}?`, `${says}, on that door. I had it as ${was}`], ["Another door with the wrong number. Or I had it wrong"]),
         sight: 0.4,
         facing: 0.95,
         steady: 0.5,
-        lasts: () => unit.isRenumbered,
+        lasts: () => unit.isRenumbered === swapping,
         ending: { after: 0.3 },
       };
     },
@@ -3441,8 +3457,8 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const running = g.world.motelCase?.running;
       if (!running) return null;
-      running.misread = true;
-      g.world.walkie.impersonate(falseAnswer(running.stay), false);
+      running.misread = falseAnswer(running.stay);
+      g.world.walkie.impersonate(running.misread, false);
       return null;
     },
   },

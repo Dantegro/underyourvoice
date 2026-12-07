@@ -55,3 +55,13 @@ The user wants light, physics and detail closer to what eyes expect, not prettie
 4. **Physics**: done 2026-12-06 (looks.md, Loose things): Havok works out what's loose, against the house's solids, floors, doors, drawers and sashes. Doors and drawers stay driven by the game, not hinges in Havok: what they do is chosen by the ghost and the player.
 5. **More to use and handle**: done 2026-12-06. The stethoscope (play.md, Things to try), and more lying about in the house and the yard (house.md, How things behave).
 6. **Real models and textures** in place of what's made in code, designed by the AI: furniture, clutter, the house. Started 2026-12-06 (looks.md, "Models made ahead"): made by our own code ahead of time into .glb, the sofa and armchair first. The officer's hands were already sculpted with leather, so they wait. Simplified before saving since the same day; the bedding, chair pads and the sofa cushion followed. Next: the wooden pieces, where a model gains less (they're boxes in life too): carving, the wardrobe's mouldings, the chairs' backs.
+
+## Look and sound, to come back to (asked 2026-12-07)
+
+The user's wishes, none started. The design changes to the house's and the motel's cases came first.
+
+- **Sounds stay made by code.** No recordings: the user wants it that way. But go through them (`sounds.ts`, `samples.ts`) and rework what sounds thin or the same each time: steps, doors, knocks, the motel's machines. More variation per sound before more sounds.
+- **Music**: the user likes what's there, and thinks it could get dull, while allowing they've heard it for hours a day and a player has an hour or two every few days. So keep its character and add to it: more variations of what plays, and new pieces, so that two visits don't sound alike (sound.md).
+- **Voices**: dispatch, the officer and the ghost's copy are built from phonemes (`speech.ts`). The game is about voice, so this is the first of the four to matter: dispatch has to sound like a tired person on a night shift for the false one to hurt. Still made by code.
+- **The ghost itself**: what's stared at and what gets shown to others (sightings.md, looks.md).
+- **Furniture and surfaces**: carries on from Realism 6 above.

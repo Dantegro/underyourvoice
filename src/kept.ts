@@ -4,6 +4,7 @@ import { MINUTE } from "./clock";
 import { EndDoor } from "./endRoom";
 import type { UnitDoor } from "./unitDoors";
 import type { MotelCase } from "./motelCase";
+import type { Welfare } from "./welfare";
 import type { Ghost } from "./ghost";
 import { Hiding } from "./hide";
 import type { RoomName } from "./house";
@@ -63,6 +64,8 @@ export interface KeptVisit {
   cards?: { out: boolean; face: UnitDoor["showing"]; theirs: boolean; chained?: boolean; renumbered?: boolean }[];
   /** The motel's sheet of rooms called clear, and the names run (`motelCase.ts`). */
   motelCase?: ReturnType<MotelCase["keep"]>;
+  /** The house's welfare check: what they've asked and said (`welfare.ts`). */
+  welfare?: ReturnType<Welfare["keep"]>;
   endSetOff?: boolean;
   finds: number[];
   keepsakes: boolean[];
@@ -145,6 +148,7 @@ export class Keeping {
       endKey: { taken: world.movers.bells.hasKey, unlocked: world.doors.some((d) => d instanceof EndDoor && !d.isLocked), keyIn: world.doors.some((d) => d instanceof EndDoor && d.hasKeyIn) },
       cards: world.unitDoors.map((u) => ({ out: u.isOut, face: u.showing, theirs: u.isTheirs, chained: u.isChained, renumbered: u.isRenumbered })),
       motelCase: world.motelCase?.keep(),
+      welfare: world.welfare?.keep(),
       endSetOff: world.motel?.sets.some((s) => s.isLeftOn && !s.isOn) ?? false,
       finds: world.finds.found.map((f) => world.finds.all.indexOf(f)),
       keepsakes: world.keepsakes.all.map((k) => k.isFound),
@@ -187,6 +191,7 @@ export class Keeping {
       if (c.renumbered) unit.renumber(true);
     });
     if (kept.motelCase) world.motelCase?.restore(kept.motelCase, earlier);
+    if (kept.welfare) world.welfare?.restore(kept.welfare);
     if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();
     world.doors.forEach((door, i) => kept.doors[i] !== undefined && door.standAs(kept.doors[i]));
     for (const i of kept.finds) if (world.finds.all[i] && !world.finds.found.includes(world.finds.all[i])) world.finds.found.push(world.finds.all[i]);

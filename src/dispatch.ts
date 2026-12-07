@@ -984,8 +984,9 @@ export class Dispatch {
    */
   goal() {
     // The motel's shut and nobody lives there: there's nobody's welfare to check, only the premises.
-    const check = isMotel ? "It's a premises check. Go through it room by room and call each one clear, I'll keep the sheet. Leave it holstered. " : "It's a welfare check. Leave it holstered. ";
-    return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}`;
+    const check = isMotel ? "It's a premises check. Go through it room by room and call each one clear, I'll keep the sheet. Look where somebody could be: under the beds, under the sheets. Leave it holstered. " : "It's a welfare check. Leave it holstered. ";
+    const welfare = this.world.welfare ? ` ${this.world.welfare.intro()}` : "";
+    return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}${welfare}`;
   }
 
   private sentFor() {
@@ -1590,7 +1591,7 @@ export class Dispatch {
       const order = {
         lines: [`I still need ${the(next.name)}. Clear it and call it in.`, `What's your status on ${the(next.name)}?`, `${The(next.name)}'s next on my sheet. Go through it for me.`],
         report: `${The(next.name)}, clear`,
-        check: this.spend(next, CLEAR_AFTER),
+        check: ((spent) => (dt: number) => spent(dt) && motelCase.unlooked(next).length === 0)(this.spend(next, CLEAR_AFTER)),
         // Not if it's on the sheet already, called clear while they were at it.
         done: () => motelCase.sheet.some((c) => c.room === next) || motelCase.clear(next),
       };

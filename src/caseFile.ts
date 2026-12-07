@@ -78,6 +78,7 @@ export class CaseFile {
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
     add("p", this.goal(), "goal");
+    for (const line of this.world.welfare?.onFile() ?? []) add("p", line, "told");
     // In their own hand, once ever, after it went somewhere by itself and they didn't see where. No answer to it.
     const wonder = recall<string[]>(WONDER, [])[0];
     if (wonder === "due" || this.wondered) {
@@ -107,9 +108,10 @@ export class CaseFile {
       const { left } = motelCase;
       add("p", left.length > 0 ? `Still on the sheet: ${left.map((r, i) => (i === 0 ? The : the)(r.name)).join(", ")}.` : "Nothing left on the sheet.");
     }
-    const answered = motelCase?.runs.filter((r) => r.answer !== null) ?? [];
-    if (answered.length > 0) add("h3", "Names run");
-    for (const { answer } of answered) add("p", answer!, "told");
+    // Both answers, as they were heard: which was dispatch is for them to say.
+    const heard = motelCase?.runs.flatMap((r) => [r.misread, r.answer].filter((a): a is string => !!a)) ?? [];
+    if (heard.length > 0) add("h3", "Names run");
+    for (const answer of heard) add("p", answer, "told");
     if (finds.found.length > 0) add("h3", isMotel ? "Read in the motel" : "Read in the house");
     for (const { paper, added } of finds.found) add("p", `${paper.gist}${added ? " There's more on it now." : ""}`, "found");
     const kept = keepsakes.all.filter((k) => k.isFound);

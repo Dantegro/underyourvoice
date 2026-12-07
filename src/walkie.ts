@@ -14,6 +14,8 @@ import type { LogLine } from "./log";
 import type { Act } from "./reading";
 import type { Entry } from "./notebook";
 import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation } from "./tape";
+import { slipsFor } from "./speech";
+import { ASK_CALLER_AFTER, NO_SIGN_AFTER, NO_SIGN_STIRS } from "./welfare";
 import { isFirstVisit } from "./endings";
 import { happened, may } from "./gags";
 import type { Call } from "./testimony";
@@ -283,6 +285,8 @@ export interface Reply {
   /** Somebody small, from there, and whether they're alive. */
   from?: Vector3;
   isLiving?: boolean;
+  /** Not somebody small: the ghost answering to a grown-up's name. */
+  isGrown?: boolean;
   /** The car's right outside, so nothing breaks it up. */
   isClear?: boolean;
   /** Comes on with hardly a click. */
@@ -1123,6 +1127,8 @@ export class Walkie {
     if (clear && choices.length === 0) choices.push(clear);
     const run = this.runName();
     if (run && choices.length < MOST_CALLS - 1) choices.push(run);
+    const welfare = this.askCaller() ?? this.noSign();
+    if (welfare && choices.length < MOST_CALLS - 1) choices.push(welfare);
     if (claim.level > UNSURE_ABOVE[0] && this.now > this.sureUntil) choices.push(this.prove());
     if (isScared && canCompany) choices.push(this.company());
     else if (this.now >= this.listenReady) choices.push(this.listenIn());
@@ -1146,6 +1152,9 @@ export class Walkie {
       wantsProof: true,
       say: () => this.speak("say clear", [`${The(room.name)}, clear.`, `${The(room.name)}'s clear, dispatch.`, `Done with ${the(room.name)}. Clear.`], [`${The(room.name)}. Clear. I think it's clear.`, `Clear. ${The(room.name)}'s clear. Mark it.`]),
       send: () => {
+        // The room they're in, whatever its door says: it's theirs to have looked through.
+        const [unlooked] = motelCase.unlooked(player.room);
+        if (unlooked) return this.receive({ line: motelCase.askLooked(room, unlooked) });
         const line = motelCase.copyClear(room);
         motelCase.clear(room);
         this.receive({ line });
@@ -1174,6 +1183,53 @@ export class Walkie {
             this.hasMessage = false;
           },
         });
+      },
+    };
+  }
+
+  /** In the house, the call that sent them, played back: once, a while in. */
+  private askCaller(): Choice | null {
+    const { welfare, player, audio } = this.world;
+    if (!welfare || welfare.askedCaller || this.world.clock.time - (player.enteredAt ?? Infinity) < ASK_CALLER_AFTER) return null;
+    return {
+      label: "ask who called it in",
+      wantsProof: true,
+      say: () => this.speak("ask caller", ["Who called this in, dispatch?", "Can you play me the call that sent me here?", "Who was it rang about this place?"], ["Who called this in? Who sent me here?", "Play me the call. Who rang?"]),
+      send: () => {
+        welfare.askedCaller = true;
+        const words = sentence(welfare.callerWords(CALL_SIGN));
+        // From the house, their own voice, or near it: the copy the log's fakes are, with its slips. Otherwise whoever rang.
+        const slips = slipsFor(0.5);
+        const fromHouse = welfare.origin === "house";
+        this.receive({
+          line: vary("caller play", ["Hang on. I'll play it you.", "Give me a second. Here it is, as it came in."]),
+          ended: () =>
+            this.receive({
+              line: `"${words}"`,
+              speaker: "On the tape",
+              softly: true,
+              voice: () => (fromHouse ? audio.tapeVoice(words, speakingTime(words), 0, slips) : audio.callerVoice(words, speakingTime(words), welfare.origin === "neighbour")),
+              ended: () => this.receive({ line: welfare.traced(), linger: 2 }),
+            }),
+        });
+      },
+    };
+  }
+
+  /** In the house, once they've been about it: nobody by that name. Not once it's closed on a call of theirs. */
+  private noSign(): Choice | null {
+    const { welfare, rooms } = this.world;
+    if (!welfare || welfare.saidNoSign || welfare.foundCall || rooms.filter((r) => this.dispatch.timeIn(r) > 0).length < NO_SIGN_AFTER) return null;
+    const { name, surname } = welfare.subject;
+    return {
+      label: `report no sign of ${surname}`,
+      wantsProof: true,
+      say: () => this.speak("say no sign", [`No sign of ${name}. Nobody's lived here in years.`, `There's nobody here called ${surname}, dispatch. Not for a long time.`], [`${surname}'s not here. Nobody's here. Nobody alive.`]),
+      send: () => {
+        welfare.saidNoSign = true;
+        // Said of one of its own, in its hearing: it's been told it isn't there.
+        if (welfare.isItsOwn) this.ghost.rhythm.provoke(NO_SIGN_STIRS);
+        this.receive({ line: welfare.noSign() });
       },
     };
   }
@@ -1827,9 +1883,9 @@ export class Walkie {
   }
 
   /** Out of the telephone, in the player's own voice, or nothing but the line, or (`stranger`) somebody who's got the wrong number. */
-  overPhone(line: string, isVoice: boolean, stranger = false) {
-    const { audio, telephone } = this.world;
-    const voice = stranger ? () => audio.strangerVoice(telephone.at, speakingTime(line), line) : isVoice ? () => audio.phoneVoice(telephone.at, speakingTime(line), line) : undefined;
+  overPhone(line: string, isVoice: boolean, stranger = false, at = this.world.telephone.at) {
+    const { audio } = this.world;
+    const voice = stranger ? () => audio.strangerVoice(at, speakingTime(line), line) : isVoice ? () => audio.phoneVoice(at, speakingTime(line), line) : undefined;
     this.receive({ line, speaker: stranger ? "Somebody, on the telephone" : isVoice ? "Your voice, on the telephone" : "The telephone", impostor: true, inHouse: true, linger: 1.5, voice });
   }
 
@@ -2012,8 +2068,8 @@ export class Walkie {
   }
 
   /** Somebody small, from where they are. Only somebody alive gets it out unevenly. */
-  smallVoice(line: string, from: Vector3, isLiving: boolean) {
-    this.receive({ line, speaker: "A small voice", impostor: true, inHouse: true, from, isLiving, linger: 1.2 });
+  smallVoice(line: string, from: Vector3, isLiving: boolean, isGrown = false) {
+    this.receive({ line, speaker: isGrown ? "A voice" : "A small voice", impostor: true, inHouse: true, from, isLiving, isGrown, linger: 1.2 });
   }
 
   /**
@@ -2190,7 +2246,7 @@ export class Walkie {
     const isDispatch = !inHouse && !reply.speaker && !lost;
     const spoken = lost ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease, interference) : null));
     // Said in the house, where it is, and broken off with the rest of it.
-    const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false) : null;
+    const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false, reply.isGrown) : null;
     const duration = Math.max(takes, spoken?.seconds ?? 0, placed?.seconds ?? 0);
     this.nextContact = this.now + contactDelay();
     // As dispatch, what it has learned of the channel.

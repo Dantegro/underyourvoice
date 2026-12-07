@@ -96,7 +96,7 @@ export class HideSpot implements Interactable {
   }
 
   label() {
-    return `Hide ${this.place.where}`;
+    return `Hide ${this.place.where}${this.world.motelCase?.hintFor(this) ?? ""}`;
   }
 
   interact() {

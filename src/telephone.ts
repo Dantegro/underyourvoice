@@ -213,7 +213,9 @@ export class Telephone implements Interactable {
     }
     const options = (Object.keys(TO_COME) as ActionName[]).filter((a) => a !== "flashlight" || this.world.player.flashlightOn);
     const action = options[Math.floor(Math.random() * options.length)];
-    if (Math.random() > FORETELLS) return walkie.overPhone(vary("phone own", ITS_OWN), true);
+    const { welfare } = this.world;
+    const asking = welfare ? [`Is ${welfare.subject.name} there? ...I'll hold.`, `I rang about ${welfare.subject.name}. Did somebody come?`] : [];
+    if (Math.random() > FORETELLS) return walkie.overPhone(vary(welfare ? "phone own welfare" : "phone own", [...ITS_OWN, ...asking]), true);
     const ahead = between(AHEAD) * 60;
     const said = clock.timeOfNight(clock.time + ahead);
     this.promise = { action, said, from: clock.time + ahead, until: clock.time + ahead + TRIES_FOR };

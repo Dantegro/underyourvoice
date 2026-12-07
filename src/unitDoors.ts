@@ -458,6 +458,15 @@ const STANDS = 0.85;
 const NEAR = 0.3;
 /** Seconds it waits there with nobody at the hole. */
 const WAITS = 9;
+/**
+ * What it's doing out there, picked each time (2026-12-07): leaning in to the hole every time was known by the third look.
+ * Now that's three in ten. Otherwise it only stands and is gone when they look away; or has its back to the door and is
+ * facing it the moment after; or is at the next door along, listening at that one, until it turns to theirs.
+ */
+type Manner = "leans" | "stays" | "away" | "along";
+const MANNERS: [Manner, number][] = [["leans", 0.3], ["stays", 0.2], ["away", 0.25], ["along", 0.25]];
+/** Seconds it's facing them, once it's turned, before the corridor's empty. */
+const FACES_FOR = 0.7;
 
 /**
  * Seen only through a unit's peephole: somebody standing in the corridor, right outside that door, facing it. A moment after
@@ -473,6 +482,8 @@ export class Outside implements Glimpse {
   private readonly arrives = ARRIVES[0] + Math.random() * (ARRIVES[1] - ARRIVES[0]);
   private readonly lookedAt = LOOKED_AT[0] + Math.random() * (LOOKED_AT[1] - LOOKED_AT[0]);
   private readonly feet: Vector3;
+  private readonly manner: Manner;
+  private facing = 0;
 
   constructor(
     private world: World,
@@ -480,9 +491,20 @@ export class Outside implements Glimpse {
     readonly at: UnitDoor,
   ) {
     this.room = at.corridor;
-    this.feet = at.standsAt(STANDS);
+    let roll = Math.random();
+    const manner = (MANNERS.find(([, share]) => (roll -= share) < 0) ?? MANNERS[0])[0];
+    // The nearest other unit's door, if it's along the same wall and near enough to be seen from the hole: within the
+    // narrower, upright half of what it shows, so it's in frame however wide the window is.
+    const here = at.standsAt(0);
+    const eye = at.eye;
+    eye.y = 0;
+    const inView = (u: UnitDoor) => Vector3.Dot(u.standsAt(STANDS).subtract(eye).normalize(), at.outward) > Math.cos(SEES / 2);
+    const next = world.unitDoors.filter((u) => u !== at && Vector3.Dot(u.outward, at.outward) > 0.9 && inView(u)).sort((a, b) => Vector3.Distance(a.standsAt(0), here) - Vector3.Distance(b.standsAt(0), here))[0];
+    this.manner = manner === "along" && !next ? "stays" : manner;
+    const stands = this.manner === "along" ? next : at;
+    this.feet = stands.standsAt(STANDS);
     figure.root.position.copyFrom(this.feet);
-    figure.face(at.outward.scale(-1));
+    figure.face(stands.outward.scale(this.manner === "away" ? 1 : -1));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.6 + Math.random()));
     figure.stature = 1 + Math.random() * 0.1;
     figure.show({ firm: 0.75 });
@@ -512,7 +534,11 @@ export class Outside implements Glimpse {
     if (watched && this.there === 1) this.seenFor += dt;
     // The door opened, or they've stepped back from it: nobody's there when they look again.
     if (at.door.isOpen || (!watched && this.seenFor > 0) || this.age > this.arrives + WAITS) return this.end();
-    if (this.seenFor > this.lookedAt) {
+    if (this.seenFor > this.lookedAt && (this.manner === "away" || this.manner === "along")) {
+      // No turning to watch: it's the other way, and then it's this way.
+      if (this.facing === 0) figure.face(at.standsAt(0).subtract(this.feet).normalize());
+      if ((this.facing += dt) > FACES_FOR) return this.end();
+    } else if (this.seenFor > this.lookedAt && this.manner === "leans") {
       this.leaning += dt / LEANS;
       if (this.leaning >= 1) return this.end();
       const eased = this.leaning * this.leaning;

@@ -511,6 +511,13 @@ async function visit(bot, haunting, caseNumber, only = null) {
               if (to.pick && !player.holding && to.pick.isResting) player.take(to.pick), log.did.picked++;
               if (!legs.length) {
                 stayUntil = now + between(style.stay);
+                // In the motel a room is clear once it's been looked through (`MotelCase.unlooked`): most do, as they'd be asked,
+                // a moment after stopping in it; the careless skip some.
+                const { motelCase } = world;
+                const here = player.room;
+                if (motelCase) world.clock.after(between([1.5, 4]), () => {
+                  for (const spot of motelCase.unlooked(here)) if (player.room === here && !player.hiding && Math.random() > (style.slips ?? 0)) motelCase.look(spot);
+                });
                 if (hurrying && (g.rhythm.isHushed || g.search)) hide();
                 hurrying = false;
               }

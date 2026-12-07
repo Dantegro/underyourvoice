@@ -6,6 +6,7 @@ import type { Outline, WindowSpec } from "./house";
 import type { Kit, Vec } from "./kit";
 import { shade } from "./textures";
 import { shuffled } from "./vary";
+import { HIGHWAY } from "./motelSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -19,13 +20,13 @@ const BARE = [
   [-1.7, 1.7, -2.3, 0],
   [-0.75, 0.75, -10, -2],
   [-30, 30, -13, -9.1],
-  // The motel's lot and walkway.
-  ...(isMotel ? [[-24, 12, -9.1, 0]] : []),
+  // The motel's lot and walkway, and the highway past it with its shoulders.
+  ...(isMotel ? [[-24, 12, -9.1, 0], [-90, 80, HIGHWAY.far - 1, -9.1]] : []),
 ];
-/** The road past the gate, where the car is (`car.ts`). */
-const ROAD = { z: -10.9, halfWidth: 1.9 };
+/** The road past the gate, where the car is (`car.ts`). At the motel, the highway and the gravel in front of the lot. */
+const ROAD = isMotel ? { z: (HIGHWAY.far - 0.8 - 9) / 2, halfWidth: (-9 - (HIGHWAY.far - 0.8)) / 2 } : { z: -10.9, halfWidth: 1.9 };
 /** Telephone poles along the far side of the road. */
-const POLES = { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
+const POLES = isMotel ? { z: HIGHWAY.far - 1.6, xs: [-61, -31, -1, 29, 59] } : { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
 const byPole = (x: number, z: number) => Math.abs(z - POLES.z) < 2 && POLES.xs.some((p) => Math.abs(x - p) < 2);
 /** Where the title looks at the house from, among the trees. */
 export const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
@@ -149,15 +150,30 @@ export function buildYard(k: Kit, { graves, well }: YardLayout) {
   });
 }
 
+const POLE_TOP = 6.6;
+/** A wire hung between two points, sagging in the middle. */
+export function line(k: Kit, from: Vec, to: Vec, sag: number) {
+  const at = (t: number): Vec => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - sag * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t];
+  for (let i = 0; i < 14; i++) k.rod("matte", at(i / 14), at((i + 1) / 14), 0.014, "#0c0c0c", 0.014, 3);
+}
+
 /** Telephone poles along the far side of the road, and the line from the nearest one to the house. */
 function wires(k: Kit) {
+  telephonePoles(k);
   const Z = POLES.z;
-  const TOP = 6.6;
-  /** Hung between two points, sagging in the middle. */
-  const line = (from: Vec, to: Vec, sag: number) => {
-    const at = (t: number): Vec => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - sag * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t];
-    for (let i = 0; i < 14; i++) k.rod("matte", at(i / 14), at((i + 1) / 14), 0.014, "#0c0c0c", 0.014, 3);
-  };
+  const TOP = POLE_TOP;
+  // Across the road and the yard to the corner of the living room, where it goes in under the eaves.
+  const house: Vec = [6.35, 2.72, -0.3];
+  line(k, [7.5, GROUND + TOP + 0.15, Z], house, 1.1);
+  k.box("shiny", [house[0] - 0.04, house[1] - 0.06, -0.24], [house[0] + 0.04, house[1] + 0.04, -0.2], "#202020");
+  k.rod("matte", [house[0], house[1] - 0.04, -0.27], [house[0], 0.9, -0.24], 0.016, "#0c0c0c", 0.016, 3);
+  k.box("shiny", [house[0] - 0.07, 0.75, -0.3], [house[0] + 0.07, 0.95, -0.2], "#242524");
+}
+
+/** The poles along the far side of the road, with the wires between them, out into the trees both ways. */
+export function telephonePoles(k: Kit) {
+  const Z = POLES.z;
+  const TOP = POLE_TOP;
   const poles = POLES.xs;
   for (const x of poles) {
     k.solid("pole", [x - 0.14, GROUND, Z - 0.14], [x + 0.14, TOP, Z + 0.14]);
@@ -172,14 +188,8 @@ function wires(k: Kit) {
   // Past the last ones, into the trees.
   const ends = [-70, ...poles, 70];
   for (const side of [-0.75, 0.75]) {
-    for (let i = 0; i < ends.length - 1; i++) line([ends[i], GROUND + TOP + 0.2, Z + side], [ends[i + 1], GROUND + TOP + 0.2, Z + side], rand(0.8, 1));
+    for (let i = 0; i < ends.length - 1; i++) line(k, [ends[i], GROUND + TOP + 0.2, Z + side], [ends[i + 1], GROUND + TOP + 0.2, Z + side], rand(0.8, 1));
   }
-  // Across the road and the yard to the corner of the living room, where it goes in under the eaves.
-  const house: Vec = [6.35, 2.72, -0.3];
-  line([7.5, GROUND + TOP + 0.15, Z], house, 1.1);
-  k.box("shiny", [house[0] - 0.04, house[1] - 0.06, -0.24], [house[0] + 0.04, house[1] + 0.04, -0.2], "#202020");
-  k.rod("matte", [house[0], house[1] - 0.04, -0.27], [house[0], 0.9, -0.24], 0.016, "#0c0c0c", 0.016, 3);
-  k.box("shiny", [house[0] - 0.07, 0.75, -0.3], [house[0] + 0.07, 0.95, -0.2], "#242524");
 }
 
 /** Leaves blown against the fence and the porch steps, and stumps and a fallen fir where the wood begins. */
@@ -410,7 +420,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     const [x, z] = [center.x + Math.sin(angle) * (distance + 9), center.z + Math.cos(angle) * (distance + 5)];
     const isDead = Math.random() < 0.08;
     const size = isDead ? rand(1, 1.5) : rand(1, 2);
-    if (Math.abs(z - ROAD.z) < (isDead ? ROAD.halfWidth + 0.6 : 0.9 + 1.6 * size)) continue;
+    if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
     if (Math.hypot(x - FAR_HOUSE.x, z - FAR_HOUSE.z) < 6 || byPole(x, z)) continue;
     plant(pick(isDead ? dead : far), x, z, size);
   }

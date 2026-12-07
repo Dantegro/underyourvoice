@@ -172,6 +172,7 @@ spirit:s.p.ih1.r.ih.t stapler:s.t.ey1.p.l.er yeah:y.ae1
 disturbance:d.ih.s.t.er1.b.ax.n.s elm:eh1.l.m female:f.iy1.m.ey.l garden:g.aa1.r.d.ax.n gnome:n.ow1.m goat:g.ow1.t male:m.ey1.l roof:r.uw1.f
 roughly:r.ah1.f.l.iy store:s.t.ao1.r
 chain:ch.ey1.n files:f.ay1.l.z premises:p.r.eh1.m.ih.s.ih.z records:r.eh1.k.er.d.z registration:r.eh.j.ih.s.t.r.ey1.sh.ax.n
+ruth:r.uw1.th ellen:eh1.l.ax.n walter:w.ao1.l.t.er arthur:aa1.r.th.er tom:t.aa1.m leonard:l.eh1.n.er.d edith:iy1.d.ih.th irene:ay.r.iy1.n boy:b.oy1 funny:f.ah1.n.iy worried:w.er1.iy.d forget:f.er.g.eh1.t mrs:m.ih1.s.ih.z rung:r.ah1.ng payphone:p.ey1.f.ow.n vacant:v.ey1.k.ax.n.t cash:k.ae1.sh issued:ih1.sh.uw.d summer:s.ah1.m.er
 ashby:ae1.sh.b.iy dobbs:d.aa1.b.z harlan:hh.aa1.r.l.ax.n keough:k.iy1.ow lindqvist:l.ih1.n.d.k.w.ih.s.t mercer:m.er1.s.er ostrander:aa1.s.t.r.ae.n.d.er
 pruitt:p.r.uw1.ih.t quarles:k.w.ao1.r.l.z renner:r.eh1.n.er szabo:s.aa1.b.ow tolliver:t.aa1.l.ih.v.er vance:v.ae1.n.s whitlock:w.ih1.t.l.aa.k
 `;

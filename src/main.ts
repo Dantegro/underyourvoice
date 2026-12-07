@@ -68,7 +68,7 @@ import { dropFlashlight, LeftInside } from "./leftInside";
 import { Stethoscope } from "./stethoscope";
 import { loadModels } from "./models";
 import { buildClutter, layMotel } from "./clutter";
-import { record } from "./endings";
+import { isFirstVisit, record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
 import { Overhead } from "./overhead";
@@ -85,6 +85,8 @@ import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { fileCards, MotelCase } from "./motelCase";
+import { Welfare } from "./welfare";
+import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
@@ -166,6 +168,7 @@ world.lost = new LostTime(world, ghost, document.getElementById("under")!);
 world.reading = new Reading(world, ghost, figure);
 const stoppedClocks = new StoppedClocks(world, stoppedAt(), house.solids.filter((m) => m.name === "clock").map((m) => m.position.clone()));
 world.telephone = new Telephone(world, ghost);
+if (isMotel) world.roomPhones = buildRoomPhones(world, ghost);
 rollFromCase(9);
 const overhead = new Overhead(world, ghost);
 rollFromCase(3);
@@ -174,7 +177,7 @@ leaveTraces(world, world.past);
 if (isMotel) {
   world.motelCase = new MotelCase(world);
   fileCards(world);
-}
+} else if (!isFirstVisit) world.welfare = new Welfare(world);
 rollFromCase(4);
 // The motel's roof is flat, with no attic in it.
 if (!isMotel) buildAtticPane(scene);
@@ -211,7 +214,7 @@ world.calling = new Calling(world, ghost, document.getElementById("ask")!);
 world.leading = new Leading(world, ghost);
 const creaks = new Settling(world, ghost);
 const residual = new Residual(world, ghost);
-const sheets = buildSheets(world);
+const sheets = (world.sheets = buildSheets(world));
 if (hasChild) world.child = new Child(world, ghost, sheets);
 // Last of the items, and the rolls it takes only after a visit that ended taken are followed by starting again from the case
 // number. Playing together, items are known by their place in the list (`mirror.ts`), and only this one depends on the machine.
@@ -510,6 +513,8 @@ function simulate(dt: number) {
   movers.update(dt);
   for (const door of world.unitDoors) door.update();
   world.motel?.update(dt);
+  world.motelCase?.update(dt);
+  for (const phone of world.roomPhones) phone.update();
   world.motel?.show();
   // A guest is sent where the coats are, like anything else that moves.
   world.guises.update(dt);

@@ -25,6 +25,8 @@ export interface Call {
   room: Room;
   /** In the motel: the room it called clear, which dispatch takes off the sheet unless the call's struck (`motelCase.ts`). */
   clears?: Room;
+  /** In the house: that they've found who the welfare check is on, up in the attic (`welfare.ts`). */
+  finds?: boolean;
 }
 
 /** Notes have to have been up this long before it repeats one. */
@@ -76,6 +78,8 @@ const ODD: Record<Ghost["haunting"]["name"], string[]> = {
 /** In the motel, calling a room clear that they never cleared. Never the words of their own call (`walkie.ts`, "call it clear"). */
 const CLEARS = (room: string) => [`${The(room)}'s empty. Nobody in there`, `Nothing in ${the(room)}. You can take it off`, `Been through ${the(room)}. There's nobody`];
 const CLEAR_CHANCE = 0.5;
+/** In the house, how often a call has them found the one they were sent for. */
+const FIND_CHANCE = 0.35;
 
 /** Added while the player listens to the rest of it. */
 const LISTENING = ["I can hear you listening to this", "I'm right here. Keep listening", "Don't take that one out", "Is that what I sound like?", "Turn it up. I can't hear myself"];
@@ -178,9 +182,11 @@ export class Testimony {
     const whileListening = how === "while listening";
     const piece = this.left.pop()!;
     const clears = how === "over the radio" ? this.toClear(ghost) : null;
-    const text = whileListening ? vary("log listening", LISTENING) : clears ? vary("log clear", CLEARS(clears.name)) : this.passingFor(piece, ghost);
-    const forged = how === "over the radio" && !clears ? this.forge(ghost) : null;
-    const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room, ...(clears && { clears }) };
+    const { welfare } = this.world;
+    const finds = how === "over the radio" && !clears && welfare !== null && !welfare.foundCall && Math.random() < FIND_CHANCE;
+    const text = whileListening ? vary("log listening", LISTENING) : clears ? vary("log clear", CLEARS(clears.name)) : finds ? welfare!.found() : this.passingFor(piece, ghost);
+    const forged = how === "over the radio" && !clears && !finds ? this.forge(ghost) : null;
+    const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room, ...(clears && { clears }), ...(finds && { finds }) };
     this.calls.push(call);
     this.interrupted ||= whileListening;
     return call;

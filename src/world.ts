@@ -3,7 +3,7 @@ import { Acoustics } from "./acoustics";
 import type { GameAudio, Space } from "./audio";
 import type { Calling } from "./calling";
 import type { Car } from "./car";
-import type { Child } from "./child";
+import type { Child, Sheet } from "./child";
 import type { Claim } from "./claim";
 import type { Clock } from "./clock";
 import type { Door } from "./door";
@@ -24,6 +24,7 @@ import type { LostTime } from "./lostTime";
 import type { Movers } from "./movers";
 import type { MotelLife } from "./motelLife";
 import type { MotelCase } from "./motelCase";
+import type { Welfare } from "./welfare";
 import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
 import type { Openable, Piano, Tap } from "./openables";
@@ -37,6 +38,7 @@ import type { Recorder } from "./recorder";
 import type { Seep } from "./seep";
 import type { Statement } from "./statement";
 import type { Telephone } from "./telephone";
+import type { RoomPhone } from "./roomPhones";
 import type { Testimony } from "./testimony";
 import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
@@ -117,11 +119,15 @@ export class World {
   switches: LightSwitch[] = [];
   items: Item[] = [];
   hides: HideSpot[] = [];
+  /** The covers somebody could be under (`child.ts`). */
+  sheets: Sheet[] = [];
   /** The motel's unit doors, with what's on them (`unitDoors.ts`), and what goes on there by itself (`motelLife.ts`). */
   unitDoors: UnitDoor[] = [];
   motel: MotelLife | null = null;
   /** The rooms called clear and the names run (`motelCase.ts`). Only in the motel. */
   motelCase: MotelCase | null = null;
+  /** Who the welfare check is on (`welfare.ts`). Only in the house, and not on a first visit. */
+  welfare: Welfare | null = null;
   openables: Openable[] = [];
   taps: Tap[] = [];
   piano!: Piano;
@@ -133,6 +139,8 @@ export class World {
   lost!: LostTime;
   reading!: Reading;
   telephone!: Telephone;
+  /** The telephones in the motel's units (`roomPhones.ts`). None in the house. */
+  roomPhones: RoomPhone[] = [];
   keepsakes!: Keepsakes;
   recorder!: Recorder;
   camera!: FlashCamera;

@@ -35,7 +35,7 @@ const STIRS = 0.035;
 const NOTED_AGAIN = 45;
 const KEPT = 6;
 
-type Call = "answer" | "come" | "stay";
+type Call = "answer" | "come" | "stay" | "name";
 
 /** What an officer would call out in a dark house. The first words are what's shown. */
 const CALLS: { call: Call; words: string[] }[] = [
@@ -93,21 +93,29 @@ export class Calling {
     this.element.hidden = true;
   }
 
+  /** And in the house, the name of who they were sent to check on (`welfare.ts`). */
+  private get calls() {
+    const { welfare } = this.world;
+    if (!welfare) return CALLS;
+    const { surname, name } = welfare.subject;
+    return [...CALLS, { call: "name" as const, words: [`${surname}? Police. Are you all right?`, `${name}? It's the police. Can you hear me?`, `${surname}? Somebody asked us to look in on you.`] }];
+  }
+
   private render() {
     const { clock } = this.world;
     // Not over whoever's talking.
     const isReady = !this.isWaiting && clock.time >= this.ready && this.world.walkie.isFree;
-    const lines = CALLS.map(({ words }, i) => `${isReady ? i + 1 : "-"}  "${words[0]}"`).join("\n");
+    const lines = this.calls.map(({ words }, i) => `${isReady ? i + 1 : "-"}  "${words[0]}"`).join("\n");
     const text = `Call out\n\n${lines}${isReady ? "" : "\n\nListening"}\n\n${controls.label("speak")}  Say nothing`;
     if (this.element.textContent !== text) this.element.textContent = text;
   }
 
   private choose(index: number) {
-    const chosen = CALLS[index];
+    const chosen = this.calls[index];
     const { clock, player, walkie } = this.world;
     if (!chosen || this.isWaiting || clock.time < this.ready || !this.canCall || !walkie.isFree) return;
     this.close();
-    const words = vary(`call ${chosen.call}`, chosen.words);
+    const words = chosen.call === "name" ? chosen.words[Math.floor(Math.random() * chosen.words.length)] : vary(`call ${chosen.call}`, chosen.words);
     if (!this.said.includes(words)) this.said.push(words);
     const talking = walkie.sayAloud(words);
     this.world.makeNoise(player.position, SPOKEN);
@@ -126,7 +134,8 @@ export class Calling {
     if (player.isOut || walkie.isSignedOff || reading.isOn || !this.world.isIndoors(player.position)) return;
     // Whatever has hold of them is nearer than anybody.
     if (ghost.hand) return call === "stay" ? ghost.hand.sendAway() : undefined;
-    if (child?.isListening) return child[call]();
+    // A child hiding isn't who they're asking for, and answers as themselves.
+    if (child?.isListening) return child[call === "name" ? "answer" : call]();
     if (this.isHeardByGhost) this.ghostReplies(call);
   }
 
@@ -151,6 +160,12 @@ export class Calling {
       return;
     }
     if (Math.random() > ANSWERS[name]) return;
+    if (call === "name") {
+      // To its own name, as it answers with its own things; a spiteful one to anybody's.
+      const isItsName = this.world.welfare?.isItsOwn || name === "spiteful";
+      if (isItsName && this.canPretend) return this.voice(vary("answers to name", ["Yes?", "Who is it?", "I'm here. I've been here.", "Don't come up."]), this.grownMouth, false, WAITS, true);
+      return isItsName ? this.knock() : undefined;
+    }
     if (call === "answer") {
       if (this.canPretend && Math.random() < PRETENDS[name]) {
         this.hasPretended = true;
@@ -175,6 +190,11 @@ export class Calling {
   private get canPretend() {
     const { child, hold, player } = this.world;
     return hold.stage > 0 && !child?.isFollowing && !player.canSee(this.mouth);
+  }
+
+  /** As high as a grown-up's would be, answering to their name. */
+  private get grownMouth() {
+    return new Vector3(this.ghost.position.x, 1.55, this.ghost.position.z);
   }
 
   /** As high as a child's would be. */
@@ -206,19 +226,21 @@ export class Calling {
     notebook.addOnceOver({ text, kind: "answer", room: ghost.room.name, weight: 1.6 }, { after: length + 0.8 });
   }
 
-  /** Somebody small, from somewhere in the house. Not over anybody else. */
-  voice(line: string, at: Vector3, isLiving: boolean, waits = WAITS) {
+  /** Somebody small (or grown, answering to a name), from somewhere in the house. Not over anybody else. */
+  voice(line: string, at: Vector3, isLiving: boolean, waits = WAITS, isGrown = false) {
     const { clock, notebook, player, walkie } = this.world;
     if (player.isOut || walkie.isSignedOff) return;
-    if (!walkie.isFree) return void (waits > 0 && clock.after(0.5, () => this.voice(line, at, isLiving, waits - 0.5)));
+    if (!walkie.isFree) return void (waits > 0 && clock.after(0.5, () => this.voice(line, at, isLiving, waits - 0.5, isGrown)));
     if (isLiving) this.world.makeNoise(at, 0.12);
     if (!this.world.canHear(at, ANSWERED, false)) return;
-    walkie.smallVoice(line, at, isLiving);
+    walkie.smallVoice(line, at, isLiving, isGrown);
     this.keep(`In ${the(player.room.name)}, a voice: "${line}"`);
     if (!isLiving) this.world.hold.add("noticed");
     if (clock.time < this.notedAt + NOTED_AGAIN) return;
     this.notedAt = clock.time;
-    const text = vary("note answered", ["Somebody answered me. They sounded small", "I called out, and somebody answered", "There was a voice. A child's, I'd say"]);
+    const text = isGrown
+      ? vary("note answered grown", ["I called the name, and somebody answered", "Somebody answered to the name", "A voice answered to the name. Not a child's"])
+      : vary("note answered", ["Somebody answered me. They sounded small", "I called out, and somebody answered", "There was a voice. A child's, I'd say"]);
     notebook.addOnceOver({ text, kind: "answer", room: player.room.name, weight: 2 }, { after: 2.2 });
   }
 

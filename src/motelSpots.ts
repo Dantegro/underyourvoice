@@ -13,6 +13,11 @@ export const UNITS: { name: RoomName; minX: number }[] = (["room 1", "room 2", "
 
 /** How far the roof comes out over the walkway in front of the units and reception. */
 export const WALKWAY = 2.2;
+/**
+ * The highway past the lot (`motelOutside.ts`): its near and far edges and the line down the middle, the lane the passing cars
+ * keep to (`motelLife.ts`), and where the police car pulls up on the gravel in front of the chain (`car.ts`).
+ */
+export const HIGHWAY = { near: -11, far: -17, middle: -14, lane: -15.5, parked: -10 };
 /** What's under that roof, from the last unit's west wall to reception's east one: minX, maxX, minZ, maxZ. */
 export const walkwayRoof = (west: number) => [west - 0.3, 2.7, -WALKWAY - 0.1, 0];
 
@@ -81,6 +86,8 @@ export const OFFICE_DESK_OUT = 0.37;
 /** Along each unit's east wall: the middle of its bed, and of the nightstand on the side toward the door through. */
 export const BED_AT = 1.65;
 export const NIGHTSTAND_AT = 2.79;
+/** How far up the wall over it the unit's telephone is (`roomPhones.ts`, and drawn in `motelFurnish.ts`). */
+export const PHONE_UP = 1.28;
 
 /** The key board, on the wall behind reception's counter (`bells.ts`): the middle of its hooks. */
 export const KEYS: [number, number, number] = [1.6, 1.72, 4.6];

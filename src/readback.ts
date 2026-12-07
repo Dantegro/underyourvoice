@@ -199,6 +199,10 @@ export class Readback {
 
     const came = this.taken ? null : outcome(this.world, left);
     if (came) add(page, "p", came);
+    const missed = this.taken ? null : this.world.motelCase?.missed();
+    if (missed) add(page, "p", missed);
+    const checked = this.taken ? null : this.world.welfare?.report();
+    if (checked) add(page, "p", checked);
     // The whole of it only for laying it to rest.
     if (this.world.reading.isDone) add(page, "p", past.truth);
     for (const text of lastWords(ending, this.world)) add(page, "p", text).className = "last";

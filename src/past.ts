@@ -114,7 +114,9 @@ const OWNS = { ball: "family", piano: "elderly" } as const satisfies Record<stri
 export const isItsOwn = (past: Past, thing: keyof typeof OWNS) => past.household === OWNS[thing];
 
 /** All of them, for when it was never one of them. */
-export const OF: Record<Household, string> = { family: "the family with a child", elderly: "the old couple", lodger: isMotel ? "the owner and the guest" : "the landlord and the lodger", nurse: "the patient and the nurse" };
+export const OF: Record<Household, string> = isMotel
+  ? { family: "the family passing through", elderly: "the old couple who came every summer", lodger: "the owner and the guest", nurse: "the sick man and his nurse" }
+  : { family: "the family with a child", elderly: "the old couple", lodger: "the landlord and the lodger", nurse: "the patient and the nurse" };
 
 export const VICTIMS = Object.fromEntries(Object.entries(HOMES).map(([h, { victim }]) => [h, victim])) as Record<Household, string>;
 export const CULPRITS = Object.fromEntries(Object.entries(HOMES).map(([h, { culprit }]) => [h, culprit])) as Record<Household, string>;
