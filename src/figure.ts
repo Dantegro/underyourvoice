@@ -1,8 +1,8 @@
-import { Color3, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
+import { Color3, Matrix, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
 import { bowedForward, bowedHeight, CRANE_REACH, CROWN, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
-import { HANDS, ShadowForm } from "./shadowForm";
+import { ShadowForm } from "./shadowForm";
 
 export { CROWN, HEAD_FORWARD, HEAD_HEIGHT } from "./bend";
 /** Its head is never quite straight. */
@@ -81,8 +81,6 @@ export const HEAD_ONLY: Tail = [1.1, 1.36];
 export const ALL: Tail = [-2, -1];
 /** Head, shoulders and chest: what hangs down into a doorway (`hang.ts`). */
 export const CHEST_UP: Tail = [0.98, 1.3];
-/** How far past its crown its hands are when its arms hang that way, in metres. */
-export const HANDS_BELOW = HANDS * TALLER - CROWN;
 
 const roll = ([min, max]: number[]) => min + Math.random() * (max - min);
 
@@ -113,6 +111,7 @@ export class Figure {
   private readonly last = new Vector3();
   private readonly ahead = new Vector3();
   private readonly toHead = new Vector3();
+  private readonly turned = new Matrix();
   /** Up its body, as it leans. */
   private readonly upright = new Vector3();
   private walked = 0;
@@ -261,8 +260,8 @@ export class Figure {
     this.askance = (Math.random() < 0.5 ? 1 : -1) * roll(ASKANCE);
     this.hangs = roll(HANGS);
     this.pose();
+    this.tip(0);
     this.reach(0, 0);
-    this.form.dangle();
     this.stature = 1;
     // It comes back standing still, and its build with it.
     this.stride = this.walked = this.nextStep = this.glide = 0;
@@ -314,9 +313,9 @@ export class Figure {
     this.applyArms();
   }
 
-  /** Its arms hang past its head, for when it's the wrong way up, each this far off straight. Until it hides. */
-  dangle(left: number, right: number) {
-    this.form.dangle(left, right);
+  /** Tipped stiffly forward from its feet, in radians, as nobody leans: for its face to come down to someone low. Until it hides. */
+  tip(pitch: number) {
+    if (this.root.rotation.x !== pitch) this.root.rotation.x = pitch;
   }
 
   private applyArms() {
@@ -353,10 +352,9 @@ export class Figure {
     const { build } = this.form;
     const height = bowedHeight(build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow) * this.root.scaling.y;
     const forward = bowedForward(build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow);
-    const right = Math.cos(r.z) * x - Math.sin(r.z) * height;
-    const up = Math.sin(r.z) * x + Math.cos(r.z) * height;
-    const p = this.root.position;
-    return ref.set(p.x + Math.cos(r.y) * right + Math.sin(r.y) * forward, p.y + up, p.z - Math.sin(r.y) * right + Math.cos(r.y) * forward);
+    // Leaned, tipped and turned as its root is.
+    Matrix.RotationYawPitchRollToRef(r.y, r.x, r.z, this.turned);
+    return Vector3.TransformCoordinatesFromFloatsToRef(x, height, forward, this.turned, ref).addInPlace(this.root.position);
   }
 
   /** It comes apart when it's looked straight at, and gathers again when it isn't. */

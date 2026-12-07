@@ -20,7 +20,7 @@ import { Made, type Making } from "./made";
 /** Times a second the house is sent, and where each officer is. */
 const SENDS = 15;
 /** What the figure is told, which a guest's figure is told the same (its walk and how it comes apart when looked at are worked out where it's seen). */
-const FIGURE_CALLS = ["show", "hide", "fade", "reach", "dangle", "face", "pose"] as const;
+const FIGURE_CALLS = ["show", "hide", "fade", "reach", "tip", "face", "pose"] as const;
 const FIGURE_SETTERS = ["bulk", "redEyes", "eyesOpen", "lit", "stature", "girth"] as const;
 /**
  * Sightings both officers see (notes/multiplayer.md, The first demo has three shared): crossing far down a hall, passing a

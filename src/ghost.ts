@@ -16,7 +16,6 @@ import { Hang, planHang, type HangPlan } from "./hang";
 import { Crossing, CROSSING_NEAREST, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse, type Opening } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, isUnlit, Seeming, type Guises } from "./guise";
-import type { HideSpot } from "./hide";
 import { lampReaching, APART, PASSAGES, type Link, type Room } from "./house";
 import type { Ending } from "./notebook";
 import { Loom, planLoom, type LoomPlan } from "./loom";
@@ -24,6 +23,8 @@ import type { Officer } from "./officer";
 import { planUniform, Uniform, type UniformPlan } from "./uniform";
 import { planAhead, planBehindDoor, planEntry, planHere, Waiting, type WaitingPlan, type WaitingWay } from "./waiting";
 import { Outside, Peep, type UnitDoor } from "./unitDoors";
+import { Beyond } from "./beyond";
+import { HideSpot } from "./hide";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
 import type { Lure } from "./lure";
@@ -569,6 +570,7 @@ export class Ghost {
   private loomPlan: LoomPlan | null = null;
   private uniformPlan: UniformPlan | null = null;
   private outsidePlan: UnitDoor | null = null;
+  private beyondPlan: { bed: HideSpot; feet: Vector3 } | null = null;
   /** Another officer's shape, for it to stand in a doorway as them (`uniform.ts`). Made by `mirror.ts`. */
   decoy: Officer | null = null;
   private presentPlan: WaitingPlan | null = null;
@@ -1638,6 +1640,22 @@ export class Ghost {
     this.startGlimpse(new Outside(this.world, this.figure, door));
   }
 
+  /** Across a motel bed from somebody down on the floor looking under it, for when they get up (`beyond.ts`), from near enough. */
+  planBeyond() {
+    const { motelCase, player } = this.world;
+    const bed = player.aimed;
+    if (!motelCase || !player.isCrouched || player.hiding || !(bed instanceof HideSpot) || bed.kind !== "bed" || bed.room !== player.room) return (this.beyondPlan = null);
+    const feet = Beyond.feetFor(this.world, bed);
+    return (this.beyondPlan = feet && Vector3.Distance(feet, this.position) < OUTSIDE_REACH ? { bed, feet } : null);
+  }
+
+  standBeyond() {
+    const plan = this.beyondPlan;
+    if (!plan) return;
+    this.position.set(plan.feet.x, 0, plan.feet.z);
+    this.startGlimpse(new Beyond(this.world, this.figure, plan.bed, plan.feet));
+  }
+
   planFarEnd() {
     return (this.farEndPlan = this.reachable(planFarEnd(this.world, this.position, { haunt: this.seenAt, nearer: this.walkedAt }), (p) => p.peek?.feet ?? p.at));
   }
@@ -1782,15 +1800,18 @@ export class Ghost {
     this.agitation = Math.max(0, this.agitation - 0.3);
     this.world.hold.add("found");
     const at = new Vector3(spot.eye.x, 0, spot.eye.z);
+    let along: Vector3 | undefined;
     if (spot.kind === "bed") {
-      // At the edge they've come to, or the mattress would hide it.
-      const { minimumWorld: min, maximumWorld: max } = spot.mesh.getBoundingInfo().boundingBox;
+      // Lying under it, its head at the edge they've come to, or the mattress would hide it, and its body along that edge, so
+      // its face is turned out to them.
+      const { minimumWorld: min, maximumWorld: max, centerWorld: middle } = spot.mesh.getBoundingInfo().boundingBox;
       const { position } = this.world.player;
       at.x = Math.min(max.x - BED_EDGE, Math.max(min.x + BED_EDGE, position.x));
-      at.y = spot.eye.y - HEAD_HEIGHT;
       at.z = Math.min(max.z - BED_EDGE, Math.max(min.z + BED_EDGE, position.z));
+      const isEnd = Math.min(at.x - min.x, max.x - at.x) < Math.min(at.z - min.z, max.z - at.z);
+      along = isEnd ? new Vector3(0, 0, middle.z < at.z ? -1 : 1) : new Vector3(middle.x < at.x ? -1 : 1, 0, 0);
     }
-    this.startGlimpse(new Caught(this.world, this.figure, at, 1, true));
+    this.startGlimpse(new Caught(this.world, this.figure, at, 1, true, along));
     this.position.set(spot.front.x, 0, spot.front.z);
     return true;
   }
@@ -2054,8 +2075,9 @@ export class Ghost {
     const looking = isLookedAt(this.world, head, false, inView) && (!NEEDS_LIGHT.has(glimpse.kind) || this.onScreen.shows(head, "figure", glimpse));
     this.ranPast ||= looking && this.world.heart.isRunning;
     // Behind a curtain nobody pulled, it wasn't there to be ignored.
-    if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !(glimpse instanceof Hang && glimpse.isWaiting)) this.inViewFor += dt;
-    if (looking && this.joltFor !== glimpse && !(glimpse instanceof Hang && glimpse.isWaiting)) {
+    const waiting = (glimpse instanceof Hang || glimpse instanceof Beyond) && glimpse.isWaiting;
+    if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !waiting) this.inViewFor += dt;
+    if (looking && this.joltFor !== glimpse && !waiting) {
       this.joltFor = glimpse;
       // Swinging in a doorway is looked at for longer than anything, so it nearly always has it.
       const chance = glimpse instanceof Hang ? 0.8 : (JOLTS[glimpse.kind] ?? 0);
@@ -2164,6 +2186,10 @@ export class Ghost {
       const text = vary("note outside", [`Looked out through the peephole in ${unit}. Somebody was standing right outside the door`, `There was somebody in the corridor, up against the door of ${unit}. Then its face was all I could see`, `Put my eye to the peephole in ${unit}. It was already looking in`]);
       this.noteSight(text, "figure", Infinity, 0.6);
       this.pressure += 0.4;
+    } else if (glimpse instanceof Beyond) {
+      const text = vary("note beyond", [`Nothing under the bed in ${the(name)}. I stood up and somebody was on the other side of it`, `Got up from looking under the bed. Somebody was standing right up against the far side`, `Looked under the bed. Nobody. Stood up. Somebody, across it from me. Then nobody`]);
+      this.noteSight(text, "figure", Infinity, 0.5);
+      this.pressure += 0.3;
     } else if (glimpse.kind === "loom") {
       const text = vary("note loom", [
         `Someone was standing in ${the(name)}, in the dark`,
@@ -2736,7 +2762,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "beyond" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

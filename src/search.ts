@@ -1,6 +1,6 @@
 import type { Player } from "./player";
 import { Vector3 } from "./babylon";
-import { ALL, CROOKED, HEAD_HEIGHT, HEAD_ONLY, type Figure } from "./figure";
+import { ALL, CHEST_UP, CROOKED, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Ghost, Haunting } from "./ghost";
 import type { Taking } from "./taken";
 import type { Glimpse } from "./glimpse";
@@ -218,7 +218,6 @@ const HEARD_COMING = 0.3;
 /** How far in front of them its face is, or failing that. How long it's there is in `TAKES_FOR`. */
 const IN_FRONT = [0.95, 0.65];
 const NEARER = 0.22;
-const REACHES = 1.3;
 const GONE_DARK = 0.6;
 const FIRM = 0.62;
 /**
@@ -1072,71 +1071,117 @@ export class Search {
   }
 }
 
-/** Where its feet would be, for its face to be right in front of theirs. On the floor, if that's where theirs is, and some way into it if they're crouching. */
+/**
+ * Where it is, right in front of their face: on the floor, below where its head will be. Low (crouched, or under something), its
+ * face is brought down to theirs by how it holds itself (`Caught`), never by sinking it into the floor, which it was until 2026-12-07.
+ */
 export function inFrontOf({ player }: World) {
   const ahead = new Vector3(player.forward.x, 0, player.forward.z).normalize();
-  const isLow = player.position.y < 1;
+  const isLow = player.position.y < LOW_BELOW;
   for (const distance of IN_FRONT) {
     const head = player.position.add(ahead.scale(distance + 0.15));
     if (!player.hasLineOfSight(head) || (!isLow && !player.hasLineOfSight(head.add(new Vector3(0, -0.5, 0))))) continue;
-    return new Vector3(player.position.x, isLow ? player.position.y - HEAD_HEIGHT : -player.lowered, player.position.z).addInPlace(ahead.scale(distance));
+    return new Vector3(player.position.x, 0, player.position.z).addInPlace(ahead.scale(distance));
   }
   return null;
 }
 
 /**
- * Right in front of them as the light stutters. How it is when it has them (2026-12-01): one way every time read as a canned animation after the first. Never the same twice
- * running. Reaching out and coming on; already there and quite still, head over, its eyes opening as the light goes; low and
- * bent, rising into their face; or with its back to them, its head coming round.
+ * Right in front of them as the light stutters. How it is when it has them (2026-12-01): one way every time read as a canned
+ * animation after the first. Never the same twice running. Coming on, its head lowering to theirs; already there and quite
+ * still, head over, its eyes opening as the light goes; low and bent, rising into their face; or with its back to them, its head
+ * coming round. To someone crouched, it tips stiffly forward from where it stands until its face is level with theirs, or rises
+ * from low. To someone under something, it lies on the floor along the gap with its face turned to them (2026-12-07).
+ *
+ * It keeps in front of them (2026-12-07): placed once, it was left where they ran from, coming at nothing. Its arms stay at its
+ * sides: held out, two thin ones off a dark mass, it was something from a zoo.
  */
-type Takes = "reaches" | "still" | "rises" | "turns";
-const TAKES: Takes[] = ["reaches", "still", "rises", "turns"];
+type Takes = "comes" | "still" | "rises" | "turns" | "leans" | "lies";
+const STANDING: Takes[] = ["comes", "still", "rises", "turns"];
+const CROUCHING: Takes[] = ["leans", "rises"];
 /** Seconds each is there before the light goes. What's slow has to be seen happening, and still be over before it's believed. */
-const TAKES_FOR: Record<Takes, number> = { reaches: 0.6, still: 0.95, rises: 0.85, turns: 0.9 };
+const TAKES_FOR: Record<Takes, number> = { comes: 0.6, still: 0.95, rises: 0.85, turns: 0.9, leans: 0.8, lies: 0.95 };
 let tookLast: Takes | null = null;
+/** Eyes lower than these, in metres, are crouched, and under something. */
+const LOW_BELOW = 1.3;
+const LIES_BELOW = 0.6;
 /** How low it starts, rising, as a share of its height, and how far it's bowed. */
 const CROUCHED = 0.7;
 const BOWED = 0.7;
+/** Coming on: how much nearer it gets, how far its head lowers to theirs, how much broader it is. */
+const COMES_NEARER = 0.3;
+const COMES_BOWS = 0.3;
+const COMES_BROAD = 1.12;
+/** Tipping: how far in front of their eyes its face ends, and the share of its time it takes to get there, falling. */
+const LEANS_TO = 0.7;
+const LEANS_IN = 0.6;
+/** Lying: how high its middle is off the floor, how narrow it is to fit under a bed, and how far its face starts turned away. */
+const LIES_AT = 0.15;
+const LIES_GIRTH = 0.85;
+const LIES_TURNED = 0.9;
+/** How fast it comes round as they turn, per second. Fast enough to be there; slow enough to be seen coming round. */
+const KEEPS_UP = 9;
 
 export class Caught implements Glimpse {
   readonly kind = "caught";
   readonly room: Room;
   seenFor = 0;
   private age = 0;
-  private readonly toward: Vector3;
+  private toward: Vector3;
   private readonly takes: Takes;
   private readonly crooked: number;
   private readonly lasts: number;
+  /** Where it is from them, as a heading, and how far, while it keeps in front of them. */
+  private bearing: number;
+  private off: number;
+  private readonly follows: boolean;
+  /** Tipping, how far it goes. */
+  private pitch = 0;
+  /** Lying, how it's tipped over, and which side its face starts turned to. */
+  private lean = 0;
+  private side = 1;
   /** What its body and edge gave back before it came for them. */
   private readonly was: { presence: number; rim: number };
 
   constructor(
     private world: World,
     private figure: Figure,
-    private at: Vector3,
+    /** Its feet; lying, under its head. */
+    at: Vector3,
     /** Of its sting. */
     volume: number,
     /** It was there already, and they went to it. */
     readonly wasWaiting = false,
+    /** Lying, which way its body goes from its head. */
+    along?: Vector3,
   ) {
     const { audio, heart, hold, player } = world;
     this.room = player.room;
+    const eye = player.position.y;
     this.toward = new Vector3(player.position.x - at.x, 0, player.position.z - at.z).normalize();
-    const ways = TAKES.filter((t) => t !== tookLast);
-    this.takes = tookLast = ways[Math.floor(Math.random() * ways.length)];
+    this.bearing = Math.atan2(at.x - player.position.x, at.z - player.position.z);
+    this.off = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+    const lies = along !== undefined || eye < LIES_BELOW;
+    const choices: Takes[] = lies ? ["lies"] : eye < LOW_BELOW ? CROUCHING : STANDING;
+    const ways = choices.filter((t) => t !== tookLast);
+    const from = ways.length > 0 ? ways : choices;
+    let takes = from[Math.floor(Math.random() * from.length)];
+    if (takes === "leans" && !this.leanFrom(eye)) takes = "rises";
+    this.takes = tookLast = takes;
+    this.follows = !wasWaiting && takes !== "lies";
     this.crooked = (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random());
-    this.lasts = TAKES_FOR[this.takes];
-    figure.root.position.copyFrom(at);
-    if (this.takes === "still") figure.root.position.addInPlace(this.toward.scale(NEARER));
-    figure.face(this.takes === "turns" ? this.toward.scale(-1) : this.toward);
-    figure.stature = this.takes === "rises" ? CROUCHED : 1 + 0.06 * Math.random();
-    if (this.takes === "still") figure.pose(0, 1.6 * this.crooked, 0, 0.15);
-    else if (this.takes === "rises") figure.pose(0, 0, 0, BOWED);
-    else figure.pose(0, this.crooked, 0, 0);
-    if (this.takes === "reaches") figure.reach(REACHES, REACHES * (0.75 + 0.25 * Math.random()));
-    else figure.reach(this.takes === "rises" ? 0.5 : 0, this.takes === "rises" ? 0.4 : 0);
-    figure.show({ tail: at.y < -1 ? HEAD_ONLY : ALL, firm: FIRM, eyes: true });
-    if (this.takes === "still") figure.eyesOpen = 0;
+    this.lasts = TAKES_FOR[takes];
+    if (takes === "still") this.off = Math.max(0.4, this.off - NEARER);
+    figure.reach(0, 0);
+    figure.stature = takes === "rises" ? CROUCHED : takes === "lies" || takes === "leans" ? 1 : 1 + 0.06 * Math.random();
+    if (takes === "lies") this.lie(at, along);
+    else this.place();
+    if (takes === "comes") figure.girth = COMES_BROAD;
+    if (takes === "still") figure.pose(0, 1.6 * this.crooked, 0, 0.15);
+    else if (takes === "rises") figure.pose(0, 0, 0, BOWED);
+    else if (takes !== "lies") figure.pose(0, takes === "leans" ? 0.4 * this.crooked : this.crooked, 0, 0);
+    figure.show({ tail: takes === "lies" ? CHEST_UP : ALL, firm: FIRM, eyes: true, murk: takes === "comes" });
+    if (takes === "still" || takes === "lies") figure.eyesOpen = 0;
     // Right in front of them in a stuttering light, it can't be only the dark, or it's a sting and two red points.
     this.was = { presence: figure.presence, rim: figure.rim };
     figure.presence = TAKES_PRESENCE;
@@ -1152,6 +1197,74 @@ export class Caught implements Glimpse {
     return this.figure.head;
   }
 
+  /**
+   * Tipping until its face is level with theirs, it has to stand back as far as it will tip, with room to: how far it tips, and
+   * how far off it stands. False if there's no room.
+   */
+  private leanFrom(eye: number) {
+    const { player } = this.world;
+    // Its head is ahead of its feet as well as over them, so it's that point tipped down to their eyes.
+    const length = Math.hypot(HEAD_HEIGHT, HEAD_FORWARD);
+    const ahead = Math.atan2(HEAD_FORWARD, HEAD_HEIGHT);
+    const pitch = Math.acos(Math.min(1, Math.max(0.2, eye / length))) - ahead;
+    const off = LEANS_TO + Math.sin(pitch + ahead) * length;
+    const x = player.position.x + Math.sin(this.bearing) * off;
+    const z = player.position.z + Math.cos(this.bearing) * off;
+    if (!player.hasLineOfSight(new Vector3(x, HEAD_HEIGHT, z)) || !player.hasLineOfSight(new Vector3(x, 0.9, z))) return false;
+    this.pitch = pitch;
+    this.off = off;
+    return true;
+  }
+
+  /** On its side on the floor, its head at `head`, its body going off along the gap and its face turned to them. */
+  private lie(head: Vector3, along?: Vector3) {
+    const { figure } = this;
+    const { player } = this.world;
+    if (!along) {
+      // Across their view, whichever way there's floor for it.
+      const across = new Vector3(-this.toward.z, 0, this.toward.x);
+      along = this.room.isClear(head.add(across.scale(0.9)), 0.2) ? across : across.scale(-1);
+    }
+    // Square across its body, toward them.
+    let facing = new Vector3(-along.z, 0, along.x);
+    if (facing.x * (player.position.x - head.x) + facing.z * (player.position.z - head.z) < 0) facing = facing.scale(-1);
+    this.toward = facing;
+    figure.face(facing);
+    figure.girth = LIES_GIRTH;
+    // Tipped right over, its head goes to whichever side it's tipped toward: the side that puts its body along `along`.
+    const yaw = Math.atan2(facing.x, facing.z);
+    const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    this.lean = (right.x * along.x + right.z * along.z > 0 ? -1 : 1) * (Math.PI / 2);
+    this.side = Math.random() < 0.5 ? 1 : -1;
+    figure.pose(this.lean, 0, LIES_TURNED * this.side, 0);
+    figure.root.position.set(head.x + along.x * HEAD_HEIGHT - facing.x * HEAD_FORWARD, LIES_AT, head.z + along.z * HEAD_HEIGHT - facing.z * HEAD_FORWARD);
+  }
+
+  /** In front of them by its bearing, turned to them, or away. */
+  private place(off = this.off) {
+    const { player } = this.world;
+    const x = player.position.x + Math.sin(this.bearing) * off;
+    const z = player.position.z + Math.cos(this.bearing) * off;
+    this.figure.root.position.set(x, 0, z);
+    this.toward.set(player.position.x - x, 0, player.position.z - z).normalize();
+    this.figure.face(this.takes === "turns" ? this.toward.scale(-1) : this.toward);
+  }
+
+  /** Round to where they're looking, as they turn and run, as long as it can be seen there. */
+  private follow(dt: number) {
+    const { player } = this.world;
+    const look = Math.atan2(player.forward.x, player.forward.z);
+    const by = Math.atan2(Math.sin(look - this.bearing), Math.cos(look - this.bearing));
+    const bearing = this.bearing + by * (1 - Math.exp(-dt * KEEPS_UP));
+    const off = this.takes === "comes" ? this.off - COMES_NEARER * Math.min(1, this.age / this.lasts) : this.off;
+    const x = player.position.x + Math.sin(bearing) * off;
+    const z = player.position.z + Math.cos(bearing) * off;
+    // Not through a wall: held where it last could be, until it can be again.
+    if (!player.hasLineOfSight(new Vector3(x, Math.min(player.position.y, HEAD_HEIGHT), z))) return;
+    this.bearing = bearing;
+    this.place(off);
+  }
+
   update(dt: number) {
     const { figure } = this;
     this.age += dt;
@@ -1159,11 +1272,20 @@ export class Caught implements Glimpse {
     figure.redEyes = true;
     const t = Math.min(1, this.age / this.lasts);
     const eased = t * t * (3 - 2 * t);
-    if (this.takes === "reaches") figure.root.position.copyFrom(this.at).addInPlace(this.toward.scale(NEARER * t));
+    if (this.follows) this.follow(dt);
+    if (this.takes === "comes") figure.pose(0, this.crooked, 0, COMES_BOWS * eased);
     else if (this.takes === "still") figure.eyesOpen = eased;
     else if (this.takes === "rises") {
       figure.stature = CROUCHED + (1.04 - CROUCHED) * eased;
       figure.pose(0, this.crooked * eased, 0, BOWED * (1 - eased));
+    } else if (this.takes === "leans") {
+      // Stiff, as something falls: slow off the upright and quicker as it goes, and then still.
+      const fell = Math.min(1, this.age / (this.lasts * LEANS_IN));
+      figure.tip(this.pitch * fell * fell);
+    } else if (this.takes === "lies") {
+      // Its face comes round to them, and its eyes open on them.
+      figure.pose(this.lean, 0, LIES_TURNED * this.side * (1 - eased), 0);
+      figure.eyesOpen = eased;
     } else {
       // Only its head comes round, as far as a neck goes, and then a little further.
       figure.pose(0, this.crooked * 0.5, Math.PI * 0.9 * eased, 0);

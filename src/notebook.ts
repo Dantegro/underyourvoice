@@ -18,7 +18,10 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "corner" | "dash" | "lintel" | "hang" | "uniform" | "outside"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle" | "residual" | "stuck" | "sigh" | "listened" | "key";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "corner" | "dash" | "lintel" | "hang" | "uniform" | "outside" | "beyond"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle" | "residual" | "stuck" | "sigh" | "listened" | "key" | "searched";
+
+/** A note of how a room is, not of anything that happened: nothing that counts what's been noticed counts it. */
+export const isActivity = (e: { kind: EntryKind }) => e.kind !== "searched";
 
 /** Nobody needs telling that they saw it. */
 const PLAIN = new Set<EntryKind>(["figure", "glimpse", "shadow", "search", "lure", "exit", "hold", "shut in"]);
@@ -96,6 +99,11 @@ export class Notebook {
   /** It isn't the first time something like this was noticed. */
   hasSeen(kind: EntryKind) {
     return this.entries.some((e) => e.kind === kind);
+  }
+
+  /** What's been noticed of anything going on: every note but how a room is. */
+  get noticed() {
+    return this.entries.filter(isActivity);
   }
 
   /** Something noticed is still going on. */

@@ -1,5 +1,6 @@
 import { controls } from "./controls";
 import { isFirstVisit } from "./endings";
+import { STATE_SAID } from "./motelCase";
 import { established } from "./past";
 import { recall, remember } from "./storage";
 import { PIECES, type Piece } from "./testimony";
@@ -57,10 +58,10 @@ export class CaseFile {
     const { child, leading, log, reading, walkie } = this.world;
     if (leading.isLeading) return "Somebody has hold of your coat. Walk them to the front door.";
     if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
-    if (walkie.hasToldEnd) return "Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back. Did it, and won't own it: have it charged.";
+    if (walkie.hasToldEnd) return "Find out who they were and what was done to them. Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back. Did it, and won't own it: have it charged.";
     if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
-    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. A driver reports noise, and nobody answering. Clear it room by room, and call each one in." : "The Lane house, a welfare check. Neighbors report noise, and nobody answering. Find out what's in there.";
-    return isMotel ? "The Lane Motel, a premises check. Clear it room by room and call each one in. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it." : "The Lane house, a welfare check. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
+    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. A driver reports noise, and nobody answering. Go through it room by room, and report what's in each." : "The Lane house, a welfare check. Neighbors report noise, and nobody answering. Find out what's in there.";
+    return isMotel ? "The Lane Motel, a premises check. Go through it room by room and report what's in each: shut up, broken into, somebody sleeping there, or kept for a guest. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it." : "The Lane house, a welfare check. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
   }
 
   private render() {
@@ -103,8 +104,8 @@ export class CaseFile {
     // The motel's sheet as dispatch keeps it: whatever was called clear on their call sign, and what's left.
     const { motelCase } = this.world;
     if (motelCase && motelCase.sheet.length > 0) {
-      add("h3", "Called clear");
-      for (const { room, time } of motelCase.sheet) add("p", `${clock.timeOfNight(time)}. ${The(room.name)}.`, "told");
+      add("h3", "On the sheet");
+      for (const { room, time, as } of motelCase.sheet) add("p", `${clock.timeOfNight(time)}. ${The(room.name)}, ${STATE_SAID[as]}.`, "told");
       const { left } = motelCase;
       add("p", left.length > 0 ? `Still on the sheet: ${left.map((r, i) => (i === 0 ? The : the)(r.name)).join(", ")}.` : "Nothing left on the sheet.");
     }

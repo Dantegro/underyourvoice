@@ -3,7 +3,7 @@ import { CROOKED, type Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import { PASSAGES, type Room } from "./house";
-import { CULPRITS } from "./past";
+import { CULPRITS, type Household } from "./past";
 import { isMotel } from "./site";
 import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
@@ -11,8 +11,11 @@ import type { World } from "./world";
 /** Seconds between one line and the next, and that they can be out of the room before it's broken off. */
 const GAP = 1.7;
 const STEPS_OUT = 2.2;
-/** Seconds before it can be tried again, and from going wrong until it comes looking. */
+/** Seconds before it can be tried again, and from going wrong until it comes looking. Longer each time it's gone wrong. */
 const AGAIN = 60;
+const AGAIN_MORE = 30;
+/** How much each wrong try after the first tightens its hold on them, as a mistake does. */
+const WRONG_HOLDS = 1.5;
 const COMES_IN = 7;
 /** How near it stands, from one line to the next, and how much each frightens them. */
 const NEARER = [5, 3.1, 2.1, 1.35, 0.95];
@@ -103,6 +106,20 @@ class Audience implements Glimpse {
 const BROKEN_OFF = ["You've moved. It's no good without somebody standing there. Ask me again when you can.", "Where are you? I've stopped. It has to be in that room, and it has to be all of it."];
 
 /**
+ * What dispatch hasn't got to read out (2026-12-07): it was the right room, thing and act, guessed at until one took, and the
+ * past was never needed. Now it's read from what they've found: who it was, from something of theirs that names them or a call
+ * of its own that said; what was done to them, from what was written about it, what's heard again in there or a call. Missing
+ * either, nothing starts and nothing's lost. It says which is missing, never what the answer is.
+ */
+const NOT_FOUND = {
+  both: ["I can't read anything out for them. I don't know who they were, and I don't know what was done to them. Find out, and ask me again.", "For who? And for what? I've got nothing to read, 12. Find out who they were and what happened to them."],
+  who: ["I've got what happened. I haven't got who it happened to. I won't read it out over nobody. Find out who they were.", "Whose is it? I can't put this on file without knowing who they were. Find me that, then ask."],
+  what: ["I know who they were. I don't know what was done to them, and I'm not reading out a blank. Find out what happened.", "Who, I've got. What happened to them, I haven't. Find it written down somewhere, or hear it, and ask me again."],
+};
+/** After the first wrong try, dispatch stops guessing at why. */
+const WRONG_AGAIN = ["It didn't take. Get out of there, 12. Now.", "Nothing. Again. Move, 12. It's coming, and it's angrier."];
+
+/**
  * What letting it go takes, by why it's still here. Grieving, what happened has to be read out and heard. Unaware, it has to be
  * told it's dead, which it takes badly. Unfinished, its thing has to be put back where it was, and that said. Spiteful, it's the one
  * who did it, and has to be charged: its name read into the record against what it did, so that nobody else signs for it.
@@ -132,6 +149,19 @@ export class Reading {
   /** It's the wrong room, somebody else's thing, or not what it needs. */
   private wrong: "place" | "thing" | "act" | null = null;
   private act: Act = "read";
+  /** Times it's started and gone wrong this visit. */
+  private wrongs = 0;
+  /** For a visit left in the middle (`kept.ts`): how often it's gone wrong, and when it can be tried again. */
+  keep() {
+    return { wrongs: this.wrongs, ready: this.ready };
+  }
+
+  /** `earlier`: the kept visit's clock time, which this one's starts after. */
+  restore(kept: ReturnType<Reading["keep"]>, earlier: number) {
+    this.wrongs = kept.wrongs;
+    this.ready = kept.ready - earlier;
+  }
+
   /** What was done for it, once it has worked. */
   get doneAs() {
     return this.act;
@@ -152,8 +182,29 @@ export class Reading {
   /** They've been told how, and they have something of somebody's with them. */
   get isOffered() {
     const { claim, clock, walkie } = this.world;
-    if (this.isDone || this.isOn || !walkie.hasToldEnd || clock.time < this.ready || this.ghost.isShowing || claim.isOpen || this.world.lost.isOn) return false;
-    return this.couldBeHere;
+    if (this.isDone || this.isOn || clock.time < this.ready || this.ghost.isShowing || claim.isOpen || this.world.lost.isOn || !this.couldBeHere) return false;
+    // In the motel nobody tells them it can be done (notes/maps.md): it's there to ask for once they've found out who and what.
+    if (isMotel) return this.missing(this.world.player.room) === null;
+    return walkie.hasToldEnd;
+  }
+
+  /** Whose it would be read for, there: theirs whose thing is in the room, its own if both are. */
+  private whose(room: Room): Household {
+    const { keepsakes, past } = this.world;
+    return keepsakes.own.isAt(room) ? past.household : past.other.household;
+  }
+
+  /** What they haven't found out about whoever it'd be read for there, if anything (`NOT_FOUND`). */
+  private missing(room: Room): keyof typeof NOT_FOUND | null {
+    const { finds, log, notebook, past } = this.world;
+    const household = this.whose(room);
+    const event = household === past.household ? past : past.other;
+    const isIts = event === past;
+    const read = finds.found.map((f) => f.paper.of ?? {});
+    const who = read.some((o) => o.household === household) || (isIts && log.known.includes("who"));
+    const heard = isIts && notebook.entries.some((e) => e.kind === "residual");
+    const what = read.some((o) => o.happening === event.happening) || (isIts && (log.known.includes("what") || heard));
+    return who && what ? null : !who && !what ? "both" : !who ? "who" : "what";
   }
 
   private get isWrong() {
@@ -179,6 +230,8 @@ export class Reading {
   begin(room: Room, act: Act) {
     const { keepsakes, past, player, walkie } = this.world;
     if (player.room !== room || !this.couldBeHere || !this.acts.includes(act)) return walkie.say({ line: vary("reading broken", BROKEN_OFF) });
+    const missing = this.missing(room);
+    if (missing) return walkie.say({ line: vary(`reading not found ${missing}`, NOT_FOUND[missing]) });
     this.place = room;
     this.act = act;
     // Judged before it's let go of: held, it's in the room they're in, and dropped it may still be falling, or in a wall.
@@ -355,7 +408,8 @@ export class Reading {
     const { heart, player, walkie } = this.world;
     // Hiding from it is as good as leaving.
     this.leftFor = player.room === this.place && !player.hiding && this.world.isIndoors(player.position) ? 0 : this.leftFor + dt;
-    if (this.leftFor > STEPS_OUT || player.isOut || walkie.isSignedOff) return this.breakOff();
+    // Switched off, by them or for them, it's lost what it was saying and would wait for it forever.
+    if (this.leftFor > STEPS_OUT || player.isOut || walkie.isSignedOff || walkie.isOff) return this.breakOff();
     if (this.isWaiting && !heart.isScared && !walkie.isBusy) this.next();
   }
 
@@ -380,6 +434,11 @@ export class Reading {
     clock.after(0.4, () => audio.whisper(at.add(new Vector3(0, 1.6, 0))));
     this.ghost.agitation = 1;
     clock.after(COMES_IN, () => this.ghost.rhythm.demandSearch());
+    // Guessing till it takes was the way to win without knowing anything (2026-12-07): the second time, it costs, and there's no hint.
+    if (++this.wrongs > 1) {
+      this.world.hold.add("mistaken", WRONG_HOLDS);
+      return this.breakOff(vary("reading wrong again", WRONG_AGAIN));
+    }
     // What went wrong is guessed at, so that the next try is less of a guess, but as dispatch's hunch and not a ruling (2026-11-30).
     const said = {
       thing: () => vary("reading not theirs", ["It didn't take. I don't think that was ever theirs. Get out of there, 12. It's coming.", "Nothing. Maybe that's somebody else's. Get out of that room, 12."]),
@@ -394,7 +453,7 @@ export class Reading {
     const { audio, clock, walkie } = this.world;
     this.at = -1;
     this.isWaiting = false;
-    this.ready = clock.time + AGAIN;
+    this.ready = clock.time + AGAIN + AGAIN_MORE * Math.max(0, this.wrongs - 1);
     this.ghost.attend(null, this.last);
     this.audience?.stop();
     this.audience = null;

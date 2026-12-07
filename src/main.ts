@@ -84,7 +84,7 @@ import { read, write } from "./storage";
 import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
-import { fileCards, MotelCase } from "./motelCase";
+import { dressRooms, fileCards, MotelCase } from "./motelCase";
 import { Welfare } from "./welfare";
 import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
@@ -177,6 +177,7 @@ leaveTraces(world, world.past);
 if (isMotel) {
   world.motelCase = new MotelCase(world);
   fileCards(world);
+  dressRooms(world);
 } else if (!isFirstVisit) world.welfare = new Welfare(world);
 rollFromCase(4);
 // The motel's roof is flat, with no attic in it.

@@ -4,7 +4,7 @@ import type { Room } from "./house";
 import { OFFICE_DESK, OFFICE_DESK_OUT } from "./motelSpots";
 import { drawPaper, SHEET, type Paper } from "./papers";
 import { listedAs, type Household, type Past, type Stay } from "./past";
-import { rollOf, seedOf } from "./caseNumber";
+import { hasChild, rollOf, seedOf } from "./caseNumber";
 import { Sheet } from "./child";
 import { controls } from "./controls";
 import { HideSpot } from "./hide";
@@ -24,12 +24,37 @@ const DESK_TOP = 0.763;
 const CARDS_AT = [OFFICE_DESK - 0.17, OFFICE_DESK + 0.02, OFFICE_DESK + 0.2];
 const CARD = { width: 0.13, height: 0.165 };
 
+/**
+ * What a room on the sheet is, as it's found (2026-12-07): clear was yes or no, and nothing in a room said anything. Shut up,
+ * as most are; broken into, from outside, by somebody living; somebody sleeping in it, which is the runaway, and warm; or kept
+ * as a guest left it, which is its own, and cold. Warm is living, cold is it.
+ */
+export type RoomState = "shut" | "broken" | "staying" | "kept";
+/** Which units are which: a part of the case number. */
+const STATES = 53;
+/** As the report puts it. */
+export const STATE_SAID: Record<RoomState, string> = { shut: "shut up", broken: "broken into", staying: "somebody sleeping there", kept: "kept as a guest left it" };
+/** In their notes, the first time they look into anything in it: what's plain to anybody who looks. */
+const SIGNS: Record<RoomState, string[]> = {
+  shut: ["Bare ticking under the cover. Dust, and cold. Nobody's slept here in years", "Dust on everything, the pillow too. Nobody's been in"],
+  broken: ["Somebody's been through it. A drawer out on the floor, the window catch bent", "Forced. Drawers out, things all over. Nobody here now"],
+  staying: ["A blanket on the floor, and wrappers. It's still warm", "Somebody's been sleeping in here. The bedding's still warm"],
+  kept: ["Everything left out ready for somebody. Cold as a cellar, colder than the rest", "Made up for a guest. It's freezing in here, and only in here"],
+};
+/** Most times dispatch sends them back to a room they've done, and how long between. */
+const MOST_REOPENED = 2;
+const REOPENS_APART = 240;
+
 /** A room called clear on the radio, by them or by what passes for them (a call, `testimony.ts`). */
 export interface Cleared {
   room: Room;
   time: number;
   /** Where the child was hiding in it when it was called, if they were: what the report holds against them. */
   missed?: string | null;
+  /** What it went down as. What the ghost calls in is always shut up. */
+  as: RoomState;
+  /** What it really was when it was said: somebody hiding in it makes it somebody's. */
+  was: RoomState;
 }
 
 /** A name dispatch has run, and what came back. */
@@ -59,6 +84,7 @@ function cardFor(stay: Stay): Paper {
   const out = stay.happening === null ? "Paid. Checked out" : stay.happening === "left" ? "Gone overnight. Unpaid" : "";
   const gotOut = stay.happening === null ? "Paid, and checked out." : stay.happening === "left" ? "Gone in the night, the bill unpaid." : "Never checked out.";
   const paper: Paper = {
+    of: { household: stay.household },
     name: "registration card",
     hand: "typed",
     lines: ["LANE MOTEL", "REGISTRATION", "", `Name:  ${stay.name}`, `Party: ${PARTY[stay.household]}`, `Room:  ${number}`, `In:    ${stay.month} ${stay.day}, ${stay.year}`, `Nights: ${stay.nights}`, `Out:   ${out}`],
@@ -88,6 +114,66 @@ export function fileCards(world: World) {
     mesh.computeWorldMatrix(true);
     finds.add(mesh, paper, office, texture);
   });
+}
+
+/**
+ * What each unit shows of what it is (`RoomState`), drawn into its kit before the kits are built: a drawer out on the floor,
+ * papers and glass under the window; a blanket, a pillow, a bottle and wrappers, and a bag; a case packed by the wall, and that
+ * stay's newspaper folded on the bed, to be read. Shut rooms are as they're furnished. The end room is its own (`motelFurnish.ts`).
+ */
+export function dressRooms(world: World) {
+  const { motelCase, house, past, finds } = world;
+  if (!motelCase) return;
+  const end = house.rooms["end room"];
+  for (const [room, state] of motelCase.states) {
+    if (room === end || !/^room \d+$/.test(room.name)) continue;
+    const k = house.kits.get(room)!;
+    const x0 = room.minX;
+    if (state === "broken") {
+      k.place([x0 + 1.0, 0, 2.75], 0.5, () => {
+        k.box("wood", [-0.28, 0, -0.2], [0.28, 0.13, 0.2], "#4e3c2a");
+        k.box("matte", [-0.24, 0.01, -0.16], [0.24, 0.115, 0.16], "#2a221a");
+      });
+      [[1.5, 3.2, 0.4], [1.9, 3.45, -0.7], [1.3, 3.55, 1.2]].forEach(([x, z, yaw]) => k.place([x0 + x, 0, z], yaw, () => k.box("matte", [-0.1, 0.002, -0.14], [0.1, 0.005, 0.14], "#cfc6ad")));
+      for (let i = 0; i < 6; i++) k.place([x0 + 2.2 + Math.random() * 0.5, 0, 0.25 + Math.random() * 0.35], Math.random() * 3, () => k.box("shiny", [-0.03, 0, -0.02], [0.03, 0.004, 0.02], "#a9b8b6"));
+    } else if (state === "staying") {
+      k.place([x0 + 0.95, 0, 2.75], 0.3, () => {
+        k.box("cloth", [-0.45, 0, -0.3], [0.45, 0.07, 0.3], "#5b2f2a");
+        k.box("cloth", [-0.4, 0.07, -0.14], [-0.05, 0.16, 0.14], "#b8b0a0");
+      });
+      k.cylinder("shiny", [x0 + 1.3, 0, 3.35], 0.22, 0.07, "#5f7f76");
+      [[1.5, 3.45, "#b03a2e"], [1.62, 3.3, "#d4a017"], [1.2, 2.25, "#3d6fa8"]].forEach(([x, z, color]) => k.place([x0 + (x as number), 0, z as number], Math.random() * 3, () => k.box("matte", [-0.05, 0.001, -0.035], [0.05, 0.006, 0.035], color as string)));
+      k.place([x0 + 0.8, 0, 0.85], 0.2, () => k.box("cloth", [-0.15, 0, -0.1], [0.15, 0.34, 0.1], "#2e3b55"));
+    } else if (state === "kept") {
+      k.place([x0 + 1.0, 0, 2.8], 0.2, () => {
+        k.box("matte", [-0.32, 0, -0.11], [0.32, 0.46, 0.11], "#5a3b25");
+        k.box("shiny", [-0.08, 0.46, -0.02], [0.08, 0.5, 0.02], "#2b2118");
+      });
+      const stay = past.stays.find((s) => s.household === past.household);
+      if (stay) {
+        const paper: Paper = {
+          of: { household: stay.household },
+          name: "newspaper",
+          hand: "printed",
+          lines: ["THE COUNTY HERALD", `${stay.month} ${stay.day}, ${stay.year}`, "", ...(past.cuttings.find((c) => c.year === stay.year)?.headline.match(/.{1,22}(\s|$)/g) ?? ["MOTEL TRADE SLOW"]), "", "Folded open at the", "weather. Nobody has", "turned the page."],
+          gist: `A newspaper left on the bed in ${the(room.name)}, ${stay.month} ${stay.day}, ${stay.year}. Nobody has turned the page.`,
+        };
+        const { scene } = world;
+        const mat = new StandardMaterial("card", scene);
+        const texture = drawTexture(scene, "card", SHEET.width, SHEET.height, (c) => drawPaper(c, paper), false, true);
+        mat.diffuseTexture = texture;
+        mat.specularColor = Color3.Black();
+        const mesh = MeshBuilder.CreatePlane("card", { width: 0.24, height: 0.3 }, scene);
+        mesh.material = mat;
+        mesh.receiveShadows = true;
+        room.light.includedOnlyMeshes.push(mesh);
+        mesh.position.set(room.maxX - 1.25, 0.56, 1.95);
+        mesh.rotation.set(Math.PI / 2, 0.3, 0);
+        mesh.computeWorldMatrix(true);
+        finds.add(mesh, paper, room, texture);
+      }
+    }
+  }
 }
 
 /** Which of the two with something on file has only half of it: its folder's out (a part of the case number). */
@@ -134,8 +220,40 @@ export class MotelCase {
   /** Where somebody could be that they've looked. */
   private readonly looked = new Set<Spot>();
   private looking: { spot: HideSpot; time: number } | null = null;
+  /** What each room really is (`RoomState`). */
+  readonly states = new Map<Room, RoomState>();
+  /** The unit a runaway's been sleeping in, if there's one in the motel: they start the night there. */
+  readonly camp: Room | null = null;
+  /** Rooms they've looked into anything in since they were last sent back to them, and when each was. */
+  private readonly searched = new Set<Room>();
+  private readonly reopened = new Map<Room, number>();
 
-  constructor(private world: World) {}
+  constructor(private world: World) {
+    // A roll of its own, so the rest of the case is built as it was.
+    const roll = rollOf(seedOf(STATES));
+    const one = <T>(of: T[]) => of[Math.floor(roll() * of.length)];
+    const { house, past } = world;
+    const units = world.rooms.filter((r) => /^room \d+$/.test(r.name));
+    for (const room of world.rooms) this.states.set(room, "shut");
+    const end = house.rooms["end room"];
+    if (end) this.states.set(end, "kept");
+    // The unit on the card of whoever it still is: which card is the ghost's is what a kept room says.
+    const theirs = past.stays.find((s) => s.household === past.household);
+    const kept = (theirs && units.find((u) => u.name === theirs.unit)) ?? null;
+    if (kept) this.states.set(kept, "kept");
+    const free = units.filter((u) => u !== kept);
+    if (hasChild && free.length > 0) this.camp = one(free);
+    if (this.camp) this.states.set(this.camp, "staying");
+    const rest = free.filter((u) => u !== this.camp);
+    for (let i = 0; i < (units.length > 5 ? 2 : 1) && rest.length > 0; i++) this.states.set(rest.splice(Math.floor(roll() * rest.length), 1)[0], "broken");
+  }
+
+  /** What it is now: a room somebody alive is hiding in is somebody's, whatever it was. */
+  private truth(room: Room): RoomState {
+    const { child } = this.world;
+    if (child && !child.isOut && !child.isFollowing && child.room === room) return "staying";
+    return this.states.get(room) ?? "shut";
+  }
 
   private get spots(): Spot[] {
     return [...this.world.hides, ...this.world.sheets];
@@ -151,6 +269,15 @@ export class MotelCase {
     if (this.looked.has(spot)) return;
     this.looked.add(spot);
     if (finds) spot.isTaken();
+    this.noteRoom(spot.room);
+  }
+
+  /** The first look into anything in a room shows what kind of room it is: noted, as anything plain to see is. */
+  private noteRoom(room: Room) {
+    if (this.searched.has(room) || !this.toClear.includes(room)) return;
+    this.searched.add(room);
+    const state = this.states.get(room) ?? "shut";
+    this.world.notebook.addOnceOver({ text: vary(`note room ${state}`, SIGNS[state]), kind: "searched", room: room.name, weight: Infinity }, { after: 0.6 });
   }
 
   /** What the prompt adds to somewhere to hide that's still to be looked under, standing over it. */
@@ -178,15 +305,29 @@ export class MotelCase {
   /** For a visit left in the middle (`kept.ts`): rooms by name. */
   keep() {
     const { spots } = this;
-    return { looked: [...this.looked].map((s) => spots.indexOf(s)), cleared: this.cleared.map(({ room, time, missed }) => ({ room: room.name, time, missed })), runs: this.runs.filter((r) => r.answer !== null || r.misread).map(({ stay, answer, misread }) => ({ surname: stay.surname, answer, misread })) };
+    return {
+      looked: [...this.looked].map((s) => spots.indexOf(s)),
+      searched: [...this.searched].map((r) => r.name),
+      reopened: [...this.reopened].map(([room, time]) => ({ room: room.name, time })),
+      cleared: this.cleared.map(({ room, time, missed, as, was }) => ({ room: room.name, time, missed, as, was })),
+      runs: this.runs.filter((r) => r.answer !== null || r.misread).map(({ stay, answer, misread }) => ({ surname: stay.surname, answer, misread })),
+    };
   }
 
   restore(kept: ReturnType<MotelCase["keep"]>, earlier: number) {
     const { world, spots } = this;
     for (const i of kept.looked ?? []) if (spots[i]) this.looked.add(spots[i]);
-    for (const { room, time, missed } of kept.cleared) {
+    for (const name of kept.searched ?? []) {
+      const room = world.roomNamed(name);
+      if (room) this.searched.add(room);
+    }
+    for (const { room, time } of kept.reopened ?? []) {
       const found = world.roomNamed(room);
-      if (found) this.cleared.push({ room: found, time: time - earlier, missed });
+      if (found) this.reopened.set(found, time - earlier);
+    }
+    for (const { room, time, missed, as, was } of kept.cleared) {
+      const found = world.roomNamed(room);
+      if (found) this.cleared.push({ room: found, time: time - earlier, missed, as: as ?? "shut", was: was ?? "shut" });
     }
     for (const { surname, answer, misread } of kept.runs) {
       const stay = world.past.stays.find((s) => s.surname === surname);
@@ -201,12 +342,15 @@ export class MotelCase {
     return world.rooms.filter((r) => r !== world.house.rooms.hallway && r !== world.house.rooms.passage && !world.doors.some((d) => d.isLocked && d.spec.rooms.includes(r)));
   }
 
-  /** On the sheet as far as dispatch knows: theirs, and what was called in for them and not taken back. */
+  /**
+   * On the sheet as far as dispatch knows: theirs, and what was called in for them and not taken back, which is always shut up.
+   * What was put down for a room before they were sent back to it is off it.
+   */
   get sheet(): Cleared[] {
     const { log } = this.world;
     log.sync();
-    const calls = log.lines.filter((l) => l.call?.clears && !l.struck).map((l) => ({ room: l.call!.clears!, time: l.time }));
-    return [...this.cleared, ...calls].sort((a, b) => a.time - b.time);
+    const calls = log.lines.filter((l) => l.call?.clears && !l.struck).map((l): Cleared => ({ room: l.call!.clears!, time: l.time, as: "shut", was: this.states.get(l.call!.clears!) ?? "shut" }));
+    return [...this.cleared, ...calls].filter((c) => c.time >= (this.reopened.get(c.room) ?? -Infinity)).sort((a, b) => a.time - b.time);
   }
 
   /** Still to be cleared, as dispatch has it. */
@@ -215,33 +359,90 @@ export class MotelCase {
     return this.toClear.filter((r) => !sheet.some((c) => c.room === r));
   }
 
-  /** They've called this room. */
-  clear(room: Room) {
-    const { child } = this.world;
-    const missed = child && !child.isOut && !child.isFollowing && child.room === room ? child.where : null;
-    this.cleared.push({ room, time: this.world.clock.time, missed });
+  /** They've reported this one themselves since they were last sent back to it. */
+  hasReported(room: Room) {
+    return this.cleared.some((c) => c.room === room && c.time >= (this.reopened.get(room) ?? -Infinity));
   }
 
-  /** What dispatch says to a room being called clear, by them or not: copied, and what's left on the sheet. */
-  copyClear(room: Room) {
+  /** They've reported this room as this. `room` is what the door said; what it was is the room they were in. */
+  report(room: Room, as: RoomState) {
+    const { child, player } = this.world;
+    const was = this.truth(player.room);
+    const missed = as !== "staying" && child && !child.isOut && !child.isFollowing && child.room === player.room ? child.where : null;
+    this.cleared.push({ room, time: this.world.clock.time, missed, as, was });
+  }
+
+  /** What dispatch says to a room being reported, by them or not: copied, and what's left on the sheet. They know nothing to hold it against. */
+  copyReport(room: Room, as: RoomState) {
     const left = this.left.filter((r) => r !== room);
-    const said = vary("copy clear", [`Copy. ${The(room.name)}, clear.`, `${The(room.name)}, clear. Got it.`, `Copy that, ${the(room.name)}.`]);
-    if (left.length === 0) return `${said} That's every room on my sheet.`;
+    const name = room.name;
+    const said = {
+      shut: () => vary("copy clear", [`Copy. ${The(name)}, shut up.`, `${The(name)}, nobody. Got it.`, `Copy that, ${the(name)}.`]),
+      broken: () => vary("copy broken", [`Forced entry, ${the(name)}. Copy. Watch yourself.`, `Broken into. Copy. Whoever it was, they could still be about.`]),
+      staying: () => vary("copy staying", [`Warm? Then they're close, 12. They'll have heard you. Find them.`, `Somebody's living in ${the(name)}. Copy. They won't have gone far.`]),
+      kept: () => vary("copy kept", [`Made up for who? Nobody's stayed there since it closed. ...I'll put it down how you said.`, `Kept for somebody. Copy. ...Whose room was ${the(name)}? Check the cards.`]),
+    }[as]();
+    if (left.length === 0) return `${said} That's every room on my sheet. Lock it up on your way out, and I'll read it back to you at the car.`;
     if (left.length <= 3) return `${said} That leaves ${list(left.map((r) => the(r.name)))}.`;
     return `${said} ${left.length} to go.`;
   }
 
+  /** What dispatch says to a room called clear in their voice. */
+  copyClear(room: Room) {
+    return this.copyReport(room, "shut");
+  }
+
   /**
-   * For the report: a room they called clear with somebody alive in it, or one they were never in, as the door had it. Theirs
-   * only: what was called for them is the log's.
+   * A room on the sheet where something alive or not has been seen since (2026-12-07): a car going by saw a light. Only where
+   * one of them really is, and not where they are.
+   */
+  toReopen(ghostIn: Room) {
+    const { child, clock, hold, player } = this.world;
+    if (this.reopened.size >= MOST_REOPENED || hold.stage < 1) return null;
+    if ([...this.reopened.values()].some((t) => clock.time - t < REOPENS_APART)) return null;
+    const there = [child && !child.isOut && !child.isFollowing ? child.room : null, ghostIn].filter((r): r is Room => r !== null && r !== player.room);
+    return this.sheet.find((c) => there.includes(c.room) && c.as !== "staying") ?? null;
+  }
+
+  /** Dispatch has sent them back: it's off the sheet, and has to be looked through again. */
+  reopen(room: Room) {
+    this.reopened.set(room, this.world.clock.time);
+    this.searched.delete(room);
+    for (const spot of this.spots) if (spot.room === room) this.looked.delete(spot);
+  }
+
+  /** What dispatch says to send them back. */
+  backTo({ room, as }: Cleared) {
+    const name = room.name;
+    return vary("order back", [
+      `A car going by says there's a light moving in ${the(name)}. I've got that down as ${STATE_SAID[as]}. Go back through it.`,
+      `Somebody in the lot says there's a face at the window of ${the(name)}. That's one you've done. Do it again.`,
+    ]);
+  }
+
+  /**
+   * For the report: a room they called clear with somebody alive in it, or one they were never in, as the door had it, and how
+   * much of the sheet they signed was so.
    */
   missed() {
     const { clock, walkie } = this.world;
+    const lines: string[] = [];
+    // Their own reports still on the sheet: one they were sent back over and put right isn't held against them.
+    const { sheet } = this;
+    const own = sheet.filter((c) => this.cleared.includes(c));
     // As it was when they called it: the child may have gone in there since.
-    const wrong = this.cleared.find((c) => c.missed);
-    if (wrong) return `You called ${the(wrong.room.name)} clear at ${clock.timeOfNight(wrong.time)}. They were in there, ${wrong.missed}.`;
-    const never = this.cleared.find((c) => walkie.dispatch.timeIn(c.room) === 0);
-    return never ? `You called ${the(never.room.name)} clear at ${clock.timeOfNight(never.time)}. You were never in it. The door you'd gone through said it was.` : null;
+    const wrong = own.find((c) => c.missed);
+    if (wrong) lines.push(`You reported ${the(wrong.room.name)} at ${clock.timeOfNight(wrong.time)}. They were in there, ${wrong.missed}.`);
+    const never = own.find((c) => walkie.dispatch.timeIn(c.room) === 0);
+    if (!wrong && never) lines.push(`You reported ${the(never.room.name)} at ${clock.timeOfNight(never.time)}. You were never in it. The door you'd gone through said it was.`);
+    if (sheet.length > 0) {
+      const off = sheet.filter((c) => c.as !== c.was);
+      const right = sheet.length - off.length;
+      lines.push(off.length === 0 ? `Every room on the sheet you signed was as you said.` : `Of ${sheet.length} rooms on the sheet you signed, ${right === 0 ? "none" : right} ${right === 1 ? "was" : "were"} as it says.`);
+      const first = off.find((c) => c !== wrong && c !== never);
+      if (first) lines.push(`${The(first.room.name)} went down as ${STATE_SAID[first.as]}. It was ${STATE_SAID[first.was]}.`);
+    }
+    return lines.length > 0 ? lines.join(" ") : null;
   }
 
   /** Names on cards they've read, not yet run. */

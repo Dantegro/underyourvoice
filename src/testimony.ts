@@ -236,7 +236,7 @@ export class Testimony {
       ghost.missed = null;
       return { text: missed.note(), room: missed.room };
     }
-    const old = notebook.entries.filter((e) => clock.time - e.time > ECHO_AFTER && e.kind !== "figure" && e.kind !== "exit" && e.kind !== "call" && e.kind !== "hold");
+    const old = notebook.noticed.filter((e) => clock.time - e.time > ECHO_AFTER && e.kind !== "figure" && e.kind !== "exit" && e.kind !== "call" && e.kind !== "hold");
     if (old.length < ECHO_FROM || Math.random() > ECHO_CHANCE) return null;
     return { text: old[Math.floor(Math.random() * old.length)].text, room: ghost.room };
   }

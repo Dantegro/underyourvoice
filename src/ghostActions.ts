@@ -28,7 +28,7 @@ import { EndDoor } from "./endRoom";
 import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | "renumber" | "chain" | "misread" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -2402,10 +2402,10 @@ export const ACTIONS: Action[] = [
     byStage: { 0: 0, 1: 0, 2: 1, 3: 1.6 },
     cost: 0.2,
     cooldown: 110,
-    score: (g) => (scrawls < MAX_SCRAWLS && !g.playerInRoom && g.world.notebook.entries.length > 2 ? 0.9 : 0),
+    score: (g) => (scrawls < MAX_SCRAWLS && !g.playerInRoom && g.world.notebook.noticed.length > 2 ? 0.9 : 0),
     run: (g) => {
       const { notebook, clock, testimony } = g.world;
-      const said = [...notebook.entries.slice(-8), ...testimony.calls.slice(-1)];
+      const said = [...notebook.noticed.slice(-8), ...testimony.calls.slice(-1)];
       const which = said[Math.floor(Math.random() * said.length)];
       const { text } = which;
       // It may be one of its own calls, which they'd never heard the words of.
@@ -3361,6 +3361,24 @@ export const ACTIONS: Action[] = [
     score: (g) => (g.planOutside() ? 0.9 : 0),
     run: (g) => {
       g.standOutside(); // noted if and when they've seen it there
+      return null;
+    },
+  },
+  {
+    // Down on the floor looking under a motel bed: nothing under it, and getting up, somebody across the bed (`beyond.ts`). Not
+    // before it's noticed them, so the first beds are only beds.
+    name: "beyond",
+    likelier: 1.3,
+    byStage: { 0: 0, 1: 0.6, 2: 1.2, 3: 1.4 },
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    startles: true,
+    cost: 0.35,
+    cooldown: 120,
+    score: (g) => (g.planBeyond() ? 0.9 : 0),
+    run: (g) => {
+      g.standBeyond(); // noted if and when they've seen it there
       return null;
     },
   },

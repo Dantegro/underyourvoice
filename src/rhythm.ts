@@ -456,7 +456,7 @@ export class Rhythm {
       if (isOutside) return fresh;
       // Nothing, until they've had enough to wonder about.
       const shows = SHADOWS.has(name) ? SHADOW_SHOWS : SHOWS;
-      if (hold.stage === 0) return notebook.entries.length < ENOUGH_NOTED ? 0 : EARLY * fresh * shows[this.phase];
+      if (hold.stage === 0) return notebook.noticed.length < ENOUGH_NOTED ? 0 : EARLY * fresh * shows[this.phase];
       return fresh * (this.phase === "lull" && hold.stage >= 2 ? Math.max(SHOWS_IN_LULL, shows.lull) : shows[this.phase]);
     }
     const worn = 1 / (1 + 0.15 * times);

@@ -2,6 +2,9 @@ the door swinging or moving seems to not have a completely smooth animation, as 
 
 and  then also for door slowly opening, it seems like it's not smooth, there isn't any decelleration, when the animation stops is when the door is going from slowly moving to absolutely still
 
+
+new ghost interactions: a pair of feet running from 5-10 meters away from u until it's 1 meters away then stops, and nothign happens after that
+
 make it so that sometimes some objects in the room appear to be made out of real humans but then somehow that quickly changes back to normal when approached near them , perhaps only show them when they are in the corner of the users peripherals
 
 add more subtle scary details like this

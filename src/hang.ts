@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import { CHEST_UP, CROWN, HANDS_BELOW, HEAD_FORWARD, type Figure } from "./figure";
+import { CHEST_UP, CROWN, HEAD_FORWARD, type Figure } from "./figure";
 import { farOff, FAR_CAUGHT, type Glimpse, type Opening } from "./glimpse";
 import { DOOR_HEIGHT, type Room } from "./house";
 import type { World } from "./world";
@@ -8,16 +8,17 @@ const between = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
  * Hanging by its legs from over a doorway, on the far side of the wall above it: head, shoulders and chest upside down in the
- * opening, and its arms hanging past its head with the hands lowest (2026-12-01). The one sighting that's nobody's account and
- * all a film's, kept because the wall over a door is the one place in a house nobody checks. What keeps it from being a gag:
- * it's the same dim shape as ever, nothing of it reaches or grabs, and it's gone upward before it can be studied.
+ * opening (2026-12-01). The one sighting that's nobody's account and all a film's, kept because the wall over a door is the one
+ * place in a house nobody checks. What keeps it from being a gag: it's the same dim shape as ever, nothing of it reaches or grabs,
+ * and it's gone upward before it can be studied. Its arms hung past its head until 2026-12-07, two thin ones under a thick body,
+ * swinging like a pendulum: a monkey in a doorframe. Now they stay against its sides, and it turns slowly as a hanged thing does.
  */
 
 /** How far its crown comes below the top of the doorway: its face is then about where theirs is, the wrong way up. */
 const HANGS = 0.62;
 /** How far into its own room it hangs, so the wall over the door hides all of it until it comes down. */
 const HANG_IN = 0.32;
-/** How far the lowest of it, its hands, is kept above the top of the doorway while it waits. */
+/** How far the lowest of it, its crown, is kept above the top of the doorway while it waits. */
 const KEPT_ABOVE = 0.22;
 const NEAREST = 2.8;
 /** Gone, if they come this near. */
@@ -29,13 +30,15 @@ const HANGS_FOR = [4, 6.5];
 const LOOKED_AT = [0.55, 0.9];
 const DRAWN_UP = 0.22;
 /**
- * It swings from where its legs are hooked, about 1.9 m over its head, so a full swing takes what a pendulum that long does.
- * Ten degrees either side as it comes down, settling to under three: more was a trapeze.
+ * It turns where it hangs, as anything on a rope does, past facing them and back, slower each time (2026-12-07): it comes down
+ * turned partly away, so the face comes round to them by itself. Radians it starts off, seconds a turn there and back, and the
+ * seconds it takes to lose most of it. Never quite still: a little of it goes on. Swinging to and fro instead was a trapeze, or a
+ * monkey.
  */
-const PERIOD = 2.7;
-const SWINGS = 0.17;
-const SETTLES_TO = 0.045;
-const SETTLES_IN = 4;
+const TURNED_AWAY = [0.9, 1.5];
+const TURN_PERIOD = [5.5, 7];
+const SETTLES_IN = 5;
+const STILL_TURNS = 0.06;
 
 /** Dropping: seconds it waits for them to come on, how near they have to be, the fall, the hang and the snatch back. */
 const WAITS = 7;
@@ -95,8 +98,11 @@ export class Hang implements Glimpse {
   private readonly still = between(DEAD_STILL[0], DEAD_STILL[1]);
   private readonly dropsWithin = between(DROPS_WITHIN[0], DROPS_WITHIN[1]);
   private readonly atOnce = between(AT_ONCE[0], AT_ONCE[1]);
-  private readonly phaseAt = Math.random() * Math.PI * 2;
+  private readonly turnedAway = (Math.random() < 0.5 ? 1 : -1) * between(TURNED_AWAY[0], TURNED_AWAY[1]);
+  private readonly turnPeriod = between(TURN_PERIOD[0], TURN_PERIOD[1]);
   private readonly crane = between(-0.3, 0.3);
+  /** Facing them square, as a heading. */
+  private readonly yaw: number;
 
   constructor(
     private world: World,
@@ -108,15 +114,17 @@ export class Hang implements Glimpse {
   ) {
     this.room = plan.room;
     this.shown = DOOR_HEIGHT - HANGS + CROWN;
-    this.hidden = DOOR_HEIGHT + KEPT_ABOVE + CROWN + HANDS_BELOW;
+    this.hidden = DOOR_HEIGHT + KEPT_ABOVE + CROWN;
     this.lookedAt = between(LOOKED_AT[0], LOOKED_AT[1]) * (1 + FAR_CAUGHT * farOff(world, plan.out));
+    this.yaw = Math.atan2(plan.facing.x, plan.facing.z);
     if (way === "drop") this.phase = "waiting";
     figure.face(plan.facing);
     figure.root.position.set(plan.at.x, this.hidden, plan.at.z);
     // Falling, it's more solid: there's a quarter of a second to see it in.
     figure.show({ tail: CHEST_UP, firm: way === "drop" ? 0.35 : 0 });
-    figure.dangle(0, 0);
-    this.pose(0);
+    // The wrong way up. Falling, it looks right at them.
+    if (way === "drop") figure.pose(Math.PI, 0, 0, 0.12);
+    else figure.pose(Math.PI, this.crane);
   }
 
   /** Where it will be, while it waits: that's where to look. */
@@ -126,12 +134,6 @@ export class Hang implements Glimpse {
 
   get isWaiting() {
     return this.phase === "waiting";
-  }
-
-  /** The wrong way up, and `swing` radians off hanging straight. Falling, it looks right at them. */
-  private pose(swing: number) {
-    if (this.way === "drop") this.figure.pose(Math.PI + swing, 0, 0, 0.12);
-    else this.figure.pose(Math.PI + swing, this.crane);
   }
 
   update(dt: number, looking: boolean) {
@@ -147,16 +149,15 @@ export class Hang implements Glimpse {
       if (this.since > FALLS + this.still || distance < TOO_NEAR) this.leave();
       return true;
     }
-    // It doesn't come any lower while it's being looked at, but it goes on swinging: that's what's wrong with it.
+    // It doesn't come any lower while it's being looked at, but it goes on turning: that's what's wrong with it.
     if (!looking) this.out = Math.min(1, this.out + dt / this.lowers);
     const eased = this.out * this.out * (3 - 2 * this.out);
-    const { position } = this.figure.root;
+    const { position, rotation } = this.figure.root;
     const y = this.hidden + (this.shown - this.hidden) * eased;
     if (position.y !== y) position.y = y;
-    const swing = (at: number) => (SETTLES_TO + (SWINGS - SETTLES_TO) * Math.exp(-at / SETTLES_IN)) * Math.sin((at / PERIOD) * Math.PI * 2 + this.phaseAt) * eased;
-    this.pose(swing(this.age));
-    // Its arms follow a little late, and not together.
-    this.figure.dangle(0.6 * swing(this.age - 0.3), 0.75 * swing(this.age - 0.42));
+    const left = Math.max(STILL_TURNS, Math.exp(-this.age / SETTLES_IN));
+    const yaw = this.yaw + this.turnedAway * left * Math.cos((this.age / this.turnPeriod) * Math.PI * 2);
+    if (rotation.y !== yaw) rotation.y = yaw;
     if (this.seenFor > this.lookedAt || this.age > this.lowers + this.hangs || distance < TOO_NEAR) this.leave();
     return true;
   }
@@ -195,8 +196,6 @@ export class Hang implements Glimpse {
       return;
     }
     position.y = y;
-    const arms = 0.22 * spring * Math.sin(13 * after);
-    this.figure.dangle(arms, -0.7 * arms);
   }
 
   private leave() {

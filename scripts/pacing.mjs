@@ -14,6 +14,8 @@
 //   npm run pacing -- --matrix --visit 2             as somebody who has been before (one visit on record, a call left standing):
 //                                                    only then can it call as dispatch, or sign off as them and leave
 //   npm run pacing -- --site motel                   the motel, held to its own kept runs
+//   npm run pacing -- --failed                      only what warned, failed or didn't finish last time, as it was run
+//   npm run pacing -- --finish new --bots investigator --seeds 3   played to the reading (`experienced` with --visit 3)
 //   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
 //
 // Play is seeded and nothing is drawn, so the same command gives the same runs until the game changes. Each kind of run (its
@@ -31,14 +33,20 @@ import { BOTS, TARGETS } from "./targets.mjs";
 /** The threads that go somewhere, as against going about its business. */
 const DIRECTED = ["coming", "leading", "testing", "keeping"];
 
-const args = process.argv.slice(2);
+// `--failed`: only the visits that warned, failed or never finished last time, with that run's options and seeds.
+const replay = process.argv.includes("--failed") ? (existsSync("out/pacing/failed.json") ? JSON.parse(readFileSync("out/pacing/failed.json", "utf8")) : { args: [], visits: [] }) : null;
+const args = replay ? replay.args : process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 // `--quick`: the three that differ most, every haunting once, 8 minutes, all at once. About a minute: for while working.
 const quick = args.includes("--quick");
 const matrix = args.includes("--matrix") || quick;
 const before = args.includes("--before");
 const quiet = args.includes("--quiet") || matrix;
-const minutes = Number(arg("minutes", quick ? 8 : matrix ? 15 : 12));
+// `--finish new|experienced`: they work the case to its end, the reading, as somebody new to the game or somebody who has played
+// it would (`FINISHING`), and the visit stops when it's done: how long a whole visit takes. Kept runs aren't held to or made.
+const finishing = arg("finish", null);
+if (finishing && !["new", "experienced"].includes(finishing)) throw new Error("--finish new or --finish experienced");
+const minutes = Number(arg("minutes", finishing ? 60 : quick ? 8 : matrix ? 15 : 12));
 const firstCase = Number(arg("case", 12345));
 // `--site motel`: the motel (notes/maps.md), held to runs kept for it.
 const site = arg("site", "house");
@@ -60,7 +68,8 @@ const warnings = [];
 const results = [];
 // Several visits at once, each its own browser (`--jobs`, 8 for the matrix): one at a time the matrix took 45 minutes, and a mistake
 // found at the end cost all of it again. A one-minute visit first, so anything broken shows in seconds, not after the lot.
-const jobs = Number(arg("jobs", matrix ? 6 : 1));
+// Six whenever there's more than one visit: a dozen one at a time took six times as long for nothing (2026-12-07).
+const jobs = Number(arg("jobs", 6));
 // Visible, on the graphics card: headless, eight loading at once never got as far as the door. One loads at a time (`loading`),
 // since that's the graphics card's work; the visits themselves are only script, and run side by side.
 const headless = args.includes("--headless");
@@ -77,7 +86,11 @@ const loadDone = () => {
   loadingNow--;
   waiting.shift()?.();
 };
-if (matrix) {
+if (replay && !replay.visits.length) {
+  console.log("Nothing failed last time.");
+  process.exit(0);
+}
+if (matrix && !replay) {
   const trial = await visit(bots[0], hauntings[0], firstCase, 60);
   if (trial.errors.length) {
     console.log(`Stopped: the game logged errors in a one-minute visit.\n  ${trial.errors.slice(0, 5).join("\n  ")}`);
@@ -86,7 +99,7 @@ if (matrix) {
 }
 // A different case for each haunting and seed (the same for every playstyle, so those compare): 12345 to 12347 all made a ghost
 // that goes by light, so nothing measured before 2026-12-05 had one that goes by sound or the heart.
-const queue = bots.flatMap((bot) => hauntings.flatMap((haunting, h) => Array.from({ length: seeds }, (_, seed) => ({ bot, haunting, caseNumber: firstCase + seed * 3 + h * 37 }))));
+const queue = replay ? [...replay.visits] : bots.flatMap((bot) => hauntings.flatMap((haunting, h) => Array.from({ length: seeds }, (_, seed) => ({ bot, haunting, caseNumber: firstCase + seed * 3 + h * 37 }))));
 await Promise.all(
   Array.from({ length: Math.min(jobs, queue.length) }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
@@ -105,7 +118,16 @@ const errored = results.filter((r) => r.errors.length);
 for (const r of errored) console.log(`FAIL  ${r.bot} ${r.haunting} case ${r.caseNumber} play ${r.play}:\n  ${[...new Set(r.errors)].slice(0, 5).join("\n  ")}`);
 // Kept for `record.mjs` to set a person's visit beside.
 mkdirSync("out/pacing", { recursive: true });
-writeFileSync("out/pacing/last.json", JSON.stringify({ at: new Date().toISOString(), results }, null, 1));
+const saved = JSON.stringify({ at: new Date().toISOString(), args, results }, null, 1);
+writeFileSync("out/pacing/last.json", saved);
+// And under its own options, since two runs at once both write last.json.
+writeFileSync(`out/pacing/last-${kind()}.json`, saved);
+// For `--failed`: what to run again after a fix.
+// Played to the end, the targets are for 12 minutes of it: only what didn't finish.
+const again = results.filter((r) => r.errors.length || (finishing ? r.finish?.done === null : TARGETS.some((t) => (!t.who || t.who(r.bot)) && !t.check(r))));
+writeFileSync("out/pacing/failed.json", JSON.stringify({ args, visits: again.map(({ bot, haunting, caseNumber }) => ({ bot, haunting, caseNumber })) }));
+if (again.length) console.log(`
+${again.length} warned, failed or didn't finish: npm run pacing -- --failed runs those again`);
 const regressed = compare();
 process.exitCode = errored.length || regressed ? 1 : 0;
 if (results.length > 1) {
@@ -117,6 +139,15 @@ if (results.length > 1) {
     const rs = results.filter((r) => r.bot === bot);
     const share = (f) => `${rs.filter(f).length}/${rs.length}`;
     console.log(`  ${bot.padEnd(12)} first search ${min(median(rs.filter((r) => r.firstSearch !== null).map((r) => r.firstSearch)))} (had one ${share((r) => r.searches > 0)}), stages ${[1, 2, 3].map((n) => min(median(rs.filter((r) => r.stages[n] !== undefined).map((r) => r.stages[n])))).join("/")} (last reached ${share((r) => r.stages[3] !== undefined)}, every call caught ${share((r) => r.complete)}), searches ${median(rs.map((r) => r.searches))}, found ${median(rs.map((r) => r.found))}, quiet ${median(rs.map((r) => r.longestQuiet)).toFixed(0)} s, sighting ${share((r) => r.sightings > 0)}, taken first ${min(median(rs.filter((r) => r.takings.length).map((r) => r.takings[0].at)))}, voice by talking ${share((r) => r.takings.some((t) => t.what === "voice" && t.route === "talked"))}, hold from ${Object.entries(rs.reduce((o, r) => { for (const [k, v] of Object.entries(r.hold ?? {})) o[k] = (o[k] ?? 0) + v / rs.length; return o; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(" ")}, by sense ${["light", "sound", "heart"].map((x) => `${x} ${rs.filter((r) => r.sense === x).length} found ${median(rs.filter((r) => r.sense === x).map((r) => r.found)) ?? "-"}`).join(", ")}`);
+  }
+  if (finishing) {
+    // How long a whole visit takes, from going in to it let go: when dispatch said how, the first try, how many, and done.
+    console.log(`\nworked to the end (${finishing}, minutes):`);
+    for (const bot of bots) {
+      const rs = results.filter((r) => r.bot === bot && r.finish);
+      const done = rs.filter((r) => r.finish.done !== null);
+      console.log(`  ${bot.padEnd(12)} outside first ${min(median(rs.map((r) => r.finish.outside)))}, done in ${done.length}/${rs.length}: ${done.map((r) => min(r.finish.done)).sort((a, b) => a - b).join(" ")}, median ${min(median(done.map((r) => r.finish.done)))}; told how ${min(median(rs.filter((r) => r.finish.told !== null).map((r) => r.finish.told)))}, first try ${min(median(rs.filter((r) => r.finish.tries.length).map((r) => r.finish.tries[0].t)))}, tries ${median(rs.map((r) => r.finish.tries.length))}, wrong by ${["place", "thing", "act"].map((w) => `${w} ${rs.reduce((n, r) => n + r.finish.tries.filter((t) => t.wrong === w).length, 0)}`).join(", ")}`);
+    }
   }
   // Leaving as them, by playstyle: how many visits it tried in, when first, by which way, and how they came out.
   console.log("\nleaving as them:");
@@ -162,7 +193,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     loadDone();
   }
   const { page } = game;
-  await page.evaluate(({ style, before }) => {
+  await page.evaluate(({ style, before, finish }) => {
     const { world, ghost: g } = window;
     const log = (window.pacing = { entered: world.player.enteredAt ?? world.clock.time, acts: [], threads: [], stages: [], notes: [], undone: 0 });
     if (before) {
@@ -278,6 +309,8 @@ async function visit(bot, haunting, caseNumber, only = null) {
       log.notes.push(world.clock.time);
       log.noticed.push(world.clock.time);
       lastNote = { time: world.clock.time, room: entry?.room };
+      // What happened, heard again in the room it happened in: where, as far as anybody can be told.
+      if (entry?.kind === "residual" && log.finish) log.finish.heard = true;
       // Only on top of what the game's own heart takes from it, and only for what's seen happening, not what's come across.
       if (style.fear && FRIGHTENING.has(entry?.kind)) world.heart.frighten(style.fear * (0.6 + 0.4 * Math.random()));
       return add(entry, ...a);
@@ -324,6 +357,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
       return out;
     };
     const plan = () => {
+      if (finishing()) return;
       let to;
       if (camp && room !== camp) to = camp;
       else if (style.follows && lastNote && world.clock.time - lastNote.time < 15) to = rooms.find((r) => r.name === lastNote.room);
@@ -367,6 +401,73 @@ async function visit(bot, haunting, caseNumber, only = null) {
     };
     let nextUndo = 0;
     let [claimSeen, contestAt] = [false, Infinity];
+
+    // Working it out (`--finish`): once dispatch has said how, a while thinking it over, then a guess at the room, whose thing and
+    // what it needs. What they've been told settles it (the room, by hearing it there or having it on the log); the rest is a guess,
+    // right as often as somebody new or somebody who has played gets it right. When it goes wrong dispatch says which part it
+    // thinks it was, and only that is guessed again.
+    const FINISHING = {
+      new: { think: [150, 330], again: [60, 150], search: [120, 300], act: 0.45, thing: 0.5, place: 0.3 },
+      experienced: { think: [45, 150], again: [30, 90], search: [60, 150], act: 0.75, thing: 0.75, place: 0.5 },
+    };
+    const skill = finish ? FINISHING[finish] : null;
+    const fin = finish ? (log.finish = { told: null, tries: [], done: null, heard: Boolean(log.finish?.heard), readyAt: Infinity, searched: new Set() }) : null;
+    const RIGHT = { grieving: "read", unaware: "truth", unfinished: "return", spiteful: "charge" }[g.haunting.name];
+    const ruledOut = { place: new Set(), thing: new Set(), act: new Set() };
+    let guess = null;
+    let waitingSince = null;
+    const guessPlace = () => {
+      const { past } = world;
+      if (fin.heard || world.log.known.includes("where") || Math.random() < skill.place) return past.place;
+      const others = rooms.filter((r) => r !== past.place && r !== world.house.rooms.hallway && !ruledOut.place.has(r));
+      return others.length ? others[Math.floor(Math.random() * others.length)] : past.place;
+    };
+    const guessThing = () => {
+      const { keepsakes } = world;
+      const other = keepsakes.all.find((k) => k !== keepsakes.own);
+      if (ruledOut.thing.has(other) || !other) return keepsakes.own;
+      if (ruledOut.thing.has(keepsakes.own)) return other;
+      return Math.random() < skill.thing ? keepsakes.own : other;
+    };
+    const guessAct = () => {
+      const left = ["read", "truth", "return", "charge"].filter((a) => !ruledOut.act.has(a));
+      if (left.includes(RIGHT) && Math.random() < skill.act) return RIGHT;
+      const wrong = left.filter((a) => a !== RIGHT);
+      return wrong.length ? wrong[Math.floor(Math.random() * wrong.length)] : RIGHT;
+    };
+    // Where they're making for while working it out: their guess at its thing, then the room.
+    const finishing = () => {
+      if (!fin || !guess || world.clock.time < fin.readyAt || world.reading.isOn || world.reading.isDone) return false;
+      const k = guess.thing;
+      // Not come across yet: the bot knows where it is, a player has to look for it first.
+      if (!k.isFound && !fin.searched.has(k)) {
+        fin.searched.add(k);
+        fin.readyAt = world.clock.time + between(skill.search);
+        return false;
+      }
+      if (player.holding !== k) {
+        if (!k.isResting || !k.room) return false;
+        if (player.holding) player.letGoOf();
+        legs = path(player.room, k.room);
+        legs.push({ x: k.mesh.position.x, z: k.mesh.position.z, pick: k });
+        room = k.room;
+        return true;
+      }
+      if (player.room === guess.place) return false;
+      legs = path(player.room, guess.place);
+      room = guess.place;
+      return true;
+    };
+    if (fin) {
+      const w = world.walkie;
+      const was = w.receiveNow.bind(w);
+      fin.over = [];
+      w.receiveNow = (reply, cue) => {
+        if (world.reading.isOn) fin.over.push(`${Math.round(world.clock.time)} ${reply.speaker ?? "dispatch"}: ${reply.line.slice(0, 50)}`);
+        if (fin.over.length > 12) fin.over.shift();
+        return was(reply, cue);
+      };
+    }
     window.goRound = (seconds) => {
       const dt = 0.05;
       for (let t = 0; t < seconds; t += dt) {
@@ -428,6 +529,60 @@ async function visit(bot, haunting, caseNumber, only = null) {
         // It going from room to room looking for them isn't a quiet stretch either: its note only comes afterwards.
         if (searching && now - (log.noticed[log.noticed.length - 1] ?? 0) > 5) log.noticed.push(now);
         const isDown = world.lost.isOn || player.isOut;
+        // The reading: standing in it, still, lamp or not, whatever comes. Nothing else of theirs goes on.
+        if (fin && world.reading.isDone) {
+          fin.done = now;
+          return;
+        }
+        if (fin && world.reading.isOn) {
+          if (fin.stuck) Object.assign(fin.stuck, { on: Math.round(now), scared: world.heart.isScared, rate: Math.round(world.heart.rate ?? -1), busy: world.walkie.isBusy, waiting: world.reading.isWaiting, at: world.reading.at, lines: world.reading.lines.length, act: guess.act, inRoom: player.room.name, signedOff: world.walkie.isSignedOff });
+          legs = [];
+          reactAt = Infinity;
+          window.simulate(dt);
+          continue;
+        }
+        // The motel never tells them (notes/maps.md): there it's on once they've found out who and what for it.
+        const toldEnd = world.motel ? world.reading.missing(world.past.place) === null : world.walkie.hasToldEnd;
+        if (fin && fin.told === null && toldEnd) {
+          fin.told = now;
+          fin.readyAt = now + between(skill.think);
+          guess = { place: guessPlace(), thing: guessThing(), act: guessAct() };
+        }
+        // Heard it there since guessing: that settles the room.
+        if (fin && guess && (fin.heard || world.log.known.includes("where"))) guess.place = world.past.place;
+        if (fin && guess) {
+          const k = guess.thing;
+          fin.stuck = { holding: player.holding === k, room: player.room.name, place: guess.place.name, kRoom: k.room?.name ?? null, resting: k.isResting, found: k.isFound, offered: world.reading.isOffered, claim: claim.isOpen, lost: world.lost.isOn, hiding: Boolean(player.hiding), out: player.isOut, legs: legs.length, ready: Math.round(fin.readyAt - now) };
+        }
+        // There, with it, and it on offer: ask for it.
+        if (fin && guess && now >= fin.readyAt && !isDown && !player.hiding && player.holding === guess.thing && player.room === guess.place) {
+          legs = [];
+          stayUntil = Math.max(stayUntil, now + 1);
+          // Asked for from the radio's menu, which needs it on.
+          if (world.walkie.isOff) world.walkie.switchPower();
+          if (world.reading.isOffered && !world.walkie.isOff && !world.walkie.isBusy) {
+            waitingSince = null;
+            world.reading.begin(guess.place, guess.act);
+            const wrong = world.reading.wrong;
+            // Not started: dispatch hasn't been given who it was and what was done to them (`Reading.missing`). Back to looking.
+            const missing = world.reading.isOn ? null : world.reading.missing(guess.place);
+            fin.tries.push({ t: now, wrong: missing ? `missing ${missing}` : wrong, place: guess.place.name, thing: guess.thing === world.keepsakes.own ? "own" : "other", act: guess.act });
+            if (missing) fin.readyAt = now + between(skill.again);
+            else if (wrong) {
+              ruledOut[wrong].add(wrong === "place" ? guess.place : wrong === "thing" ? guess.thing : guess.act);
+              if (wrong === "place") guess.place = guessPlace();
+              else if (wrong === "thing") guess.thing = guessThing();
+              else guess.act = guessAct();
+              fin.readyAt = now + between(skill.again);
+            }
+          } else if (waitingSince === null) waitingSince = now;
+          else if (now - waitingSince > 30 && guess.place !== world.past.place) {
+            // Never offered here (a passage): not the room.
+            ruledOut.place.add(guess.place);
+            guess.place = guessPlace();
+            waitingSince = null;
+          }
+        }
         // It has gone home as them: that's the visit.
         if (log.claim.taken !== null) return;
         log.claim.peak = Math.max(log.claim.peak, claim.level);
@@ -509,6 +664,13 @@ async function visit(bot, haunting, caseNumber, only = null) {
                 if (motelCase) world.clock.after(between([1.5, 4]), () => {
                   for (const spot of motelCase.unlooked(here)) if (player.room === here && !player.hiding && Math.random() > (style.slips ?? 0)) motelCase.look(spot);
                 });
+                // Whatever's left lying about there, read as they'd read it, most of the time: the reading needs who and what (`Reading.missing`).
+                world.clock.after(between([2, 5]), () => {
+                  for (const find of world.finds.all) if (find.room === here && player.room === here && !player.hiding && !world.finds.found.includes(find) && Math.random() > (style.slips ?? 0) * 2) {
+                    world.finds.read(find);
+                    world.finds.putDown();
+                  }
+                });
                 if (hurrying && (g.rhythm.isHushed || g.search)) hide();
                 hurrying = false;
               }
@@ -539,8 +701,9 @@ async function visit(bot, haunting, caseNumber, only = null) {
               if (!choices.length) return;
               if (!w.isInHand) w.toggle();
               w.choices = choices;
-              // Mostly what they noticed, sometimes "nothing".
-              w.choose(Math.random() < 0.8 ? 0 : choices.length - 1);
+              // Mostly what they noticed, sometimes "nothing". Asked what's in a motel room, what they saw there, unless careless.
+              const seen = w.reporting ? ["shut", "broken", "staying", "kept"].indexOf(world.motelCase.states.get(player.room)) : -1;
+              w.choose(seen >= 0 && Math.random() > (style.slips ?? 0) ? seen : Math.random() < 0.8 ? 0 : choices.length - 1);
               log.did.answered++;
             });
           }
@@ -629,11 +792,12 @@ async function visit(bot, haunting, caseNumber, only = null) {
         window.simulate(dt);
       }
     };
-  }, { style, before });
+  }, { style, before, finish: finishing });
   // Nothing drawn while it runs (`--draw` to keep it): a pacing visit is script, and six windows drawing the house fought over the
   // graphics card for nothing. Simulated in two-minute pieces, which is all the page is asked for.
   for (let done = 0; done < length; done += 120) {
     await page.evaluate((s) => window.goRound(s), Math.min(120, length - done));
+    if (finishing && (await page.evaluate(() => window.pacing.finish?.done !== null && window.pacing.finish?.done !== undefined))) break;
   }
   await game.problems();
   const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level, found: window.world.taken.found, ended: window.world.clock.time, sense: window.ghost.sense, complete: window.world.hold.isComplete, fixation: { steps: window.ghost.fixation.step, item: window.ghost.fixation.item?.mesh.name ?? null } }));
@@ -687,6 +851,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     })(),
     undoAnswers: log.undoAnswers.length,
     fixation: log.fixation,
+    finish: log.finish ? { stuck: log.finish.done === null ? { ...log.finish.stuck, over: log.finish.over } : undefined, outside: log.entered, told: log.finish.told === null ? null : rel(log.finish.told), done: log.finish.done === null ? null : rel(log.finish.done), heard: log.finish.heard, tries: log.finish.tries.map((t) => ({ ...t, t: rel(t.t) })) } : null,
   };
   if (!quiet) report(log, rel, bot, haunting, length);
   if (game.errors.length) console.log(`  console: ${game.errors.slice(0, 3).join("\n")}`);
@@ -717,11 +882,15 @@ function report(log, rel, bot, haunting, length) {
   console.log(`  last acts      ${own.slice(-12).map((a) => a.name).join(", ")}`);
 }
 
+/** What kind of run this is, by its options. */
+function kind() {
+  return [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(site !== "house" ? [site] : []), ...(visitNumber > 1 ? [`v${visitNumber}`] : []), ...(finishing ? [`f${finishing}`] : [])].join("-");
+}
+
 /** Held to the run kept for the same options. True if it's worse by more than chance between seeds would make it. */
 function compare() {
-  if (args.includes("--fresh") || before) return false;
-  const kind = [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(site !== "house" ? [site] : []), ...(visitNumber > 1 ? [`v${visitNumber}`] : [])].join("-");
-  const file = `out/pacing/kept-${kind}.json`;
+  if (args.includes("--fresh") || before || finishing || replay) return false;
+  const file = `out/pacing/kept-${kind()}.json`;
   const key = (r) => `${r.bot} ${r.haunting} ${r.caseNumber}`;
   const summary = Object.fromEntries(results.map((r) => [key(r), { warns: TARGETS.filter((t) => (!t.who || t.who(r.bot)) && !t.check(r)).map((t) => t.name), first: r.firstNoticed, quiet: Math.round(r.longestQuiet), search: r.firstSearch && Math.round(r.firstSearch), found: r.found, stages: r.stages }]));
   if (args.includes("--baseline") || !existsSync(file)) {

@@ -33,7 +33,7 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const valued = new Set(["stage", "look", "secs", "case", "query", "out", "repeat", "port", "fps", "set", "seed"]);
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && valued.has(args[i - 1].slice(2))));
 
-export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught"];
+export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught", "caught:low", "caught:under"];
 
 const out = arg("out", "out/sightings");
 const secs = Number(arg("secs", 4));
@@ -176,6 +176,19 @@ async function stage({ name, stage, lit, torch, seed }) {
     g.lastShown = -Infinity;
     g.readyAt.clear();
   };
+  // Stood up and out again after caught:low or caught:under.
+  if (player.hiding) {
+    player.hiding.stop();
+    player.hiding = null;
+  }
+  if (player.isCrouched) {
+    player.isCrouched = false;
+    for (let i = 0; i < 30; i++) window.simulate(0.05);
+  }
+  // The house's bedroom's, or in the motel any unit's.
+  const beds = world.hides.filter((h) => h.kind === "bed");
+  const underBed = beds.find((h) => h.room.name === "bedroom") ?? beds[0];
+  if (kind === "caught" && variant === "under" && !underBed) throw new Error("caught:under needs a bed to hide under, and there's none here");
   still();
   world.hold.keepAt(stage);
   world.noAttacks = kind !== "caught";
@@ -269,7 +282,23 @@ async function stage({ name, stage, lit, torch, seed }) {
     trail: { plan: () => g.trail.canStart(), show: () => g.trailNow() },
     seeming: { plan: () => world.guises.seeming(), show: (thing) => (g.glimpse = new Seeming(world, figure, thing)) },
     // Shown in finding out whether there's room in front of them for it.
-    caught: { plan: () => { world.visibility = Math.max(1, world.visibility); return g.catchInFront(); }, shows: true, again: () => g.catchInFront() },
+    caught: {
+      // caught:low, crouched; caught:under, hidden under the bedroom's bed (its face comes down to theirs, never through the floor).
+      player: variant === "under" ? () => ({ at: underBed.front, yaw: underBed.place.heading + Math.PI }) : undefined,
+      before: () => {
+        if (variant === "low") {
+          player.isCrouched = true;
+          for (let i = 0; i < 30; i++) window.simulate(0.05);
+          cam.position.y = 1.6 - player.lowered;
+        } else if (variant === "under") {
+          player.hide(underBed);
+          for (let i = 0; i < 30; i++) window.simulate(0.05);
+        }
+      },
+      plan: () => { world.visibility = Math.max(1, world.visibility); return g.catchInFront(); },
+      shows: true,
+      again: () => g.catchInFront(),
+    },
   };
   const way = ways[kind];
   if (!way) return { ok: false, why: `no such sighting: ${kind}` };

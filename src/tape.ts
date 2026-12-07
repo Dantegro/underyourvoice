@@ -89,8 +89,11 @@ export function imitationOf(known: number, better = 0) {
  * How much its copy of their voice gives away, 0..1, kept with the line so it's said the same way if it's played again.
  * Mostly slight. Now and then plain, and plain more often where the rest blends in: its heart near enough to theirs, or
  * their own words, which only the place gives away. Never a rule: a well hidden line can still come out nearly perfect.
+ * The exception is the first it ever makes: plain, so that a new player hears the voice is off where the heart is missing,
+ * and knows to listen for it later, when the heart is only theirs to check once a go.
  */
-function tellOf({ call, imitated }: LogLine) {
+function tellOf({ call, imitated }: LogLine, world: World) {
+  if (isFirstVisit && call && world.testimony.calls[0] === call) return 0.8 + 0.2 * Math.random();
   const step = imitated ? IMITATIONS.findIndex((kinds) => kinds.includes(imitated)) / (IMITATIONS.length - 1) : -1;
   const blends = (call?.forged ? 0.4 : 0) + (step >= 0 ? 0.25 + 0.35 * step : 0);
   const plain = Math.random() < 0.2 + 0.5 * blends ? 0.25 + 0.3 * Math.random() : 0;
@@ -275,7 +278,7 @@ export class Tape {
             speaker: "On the tape",
             softly: true,
             voice: () => {
-              const spoken = line.pulse ? audio.tapeVoice(words, speakingTime(words), calm + (scared - calm) * line.pulse.strength) : audio.tapeVoice(words, speakingTime(words), 0, (line.slips ??= slipsFor(tellOf(line))));
+              const spoken = line.pulse ? audio.tapeVoice(words, speakingTime(words), calm + (scared - calm) * line.pulse.strength) : audio.tapeVoice(words, speakingTime(words), 0, (line.slips ??= slipsFor(tellOf(line, this.world))));
               this.cutVoice = spoken.cut;
               return spoken;
             },
@@ -368,7 +371,7 @@ export class Tape {
     this.walkie.showPanel(null);
     this.say(agree, () => {
       this.answer(call);
-      const { seconds } = this.world.audio.lineVoice(1.6, call.words, (line.slips ??= slipsFor(tellOf(line))));
+      const { seconds } = this.world.audio.lineVoice(1.6, call.words, (line.slips ??= slipsFor(tellOf(line, this.world))));
       this.after(seconds + 0.2, () => this.say(`"${call.words}"`, () => this.say(why, next), 1.6, { speaker: "Your voice, on the tape" }));
     });
   }

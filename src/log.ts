@@ -54,13 +54,14 @@ export class Log {
   sync() {
     const { notebook, testimony } = this.world;
     // Asked for every frame the radio's menu is up, so it only sorts when something's new.
-    if (this.filed.size === notebook.entries.length + testimony.calls.length) return;
+    const notes = notebook.noticed;
+    if (this.filed.size === notes.length + testimony.calls.length) return;
     const fresh = { struck: false, passed: false, heard: false, imitated: null };
     const file = (source: Entry | Call, line: LogLine) => {
       this.filed.set(source, line);
       this.lines.push(line);
     };
-    for (const entry of notebook.entries) {
+    for (const entry of notes) {
       if (this.filed.has(entry)) continue;
       const { time, text, from, pulse, kind, weight } = entry;
       file(entry, { time, text, from, pulse, kind, weight, ...fresh });
@@ -75,15 +76,21 @@ export class Log {
   /** For a visit left in the middle (`kept.ts`): what's become of each line, in the order they're on it. */
   keep() {
     this.sync();
-    // The heart it was played with by name: it's made of functions, which don't keep.
-    const lines = this.lines.map(({ struck, passed, heard, imitated, slips }) => ({ struck, passed, heard, imitated: imitated?.name ?? null, slips }));
+    // The heart it was played with by name: it's made of functions, which don't keep. What it says and where from as well: a forged
+    // call is rewritten as it's played (`asLogged`), and filed again from the call it went back to what the call itself said.
+    const lines = this.lines.map(({ text, from, struck, passed, heard, imitated, slips }) => ({ text, from, struck, passed, heard, imitated: imitated?.name ?? null, slips }));
     return { lines, mistakes: this.mistakes, learned: this.learned, witnessed: [...this.witnessed], verdict: this.verdict };
   }
 
   /** After the notes and calls it's made of are back. `imitation`: the heart of that name (`tape.ts`). */
   restore(kept: ReturnType<Log["keep"]>, imitation: (name: string) => Imitation | null) {
     this.sync();
-    if (kept.lines.length === this.lines.length) this.lines.forEach((line, i) => Object.assign(line, { ...kept.lines[i], imitated: kept.lines[i].imitated === null ? null : imitation(kept.lines[i].imitated) }));
+    // Visits kept before text and place were have neither.
+    if (kept.lines.length === this.lines.length)
+      this.lines.forEach((line, i) => {
+        const { text = line.text, from = line.from, imitated, ...rest } = kept.lines[i];
+        Object.assign(line, { ...rest, text, from, imitated: imitated === null ? null : imitation(imitated) });
+      });
     this.mistakes = kept.mistakes;
     this.learned = kept.learned;
     for (const piece of kept.witnessed) this.witnessed.add(piece);

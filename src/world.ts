@@ -182,7 +182,7 @@ export class World {
   /** Whoever's the player just now: their number on the radio. Only the host's (12) has a set the ghost can use (`pursuit.ts`). */
   sign = "12";
   /** When whoever's the player last noted anything: their own notebook, or what `pursuit.ts` sent a guest. */
-  lastNoted: () => number | null = () => this.notebook.entries.at(-1)?.time ?? null;
+  lastNoted: () => number | null = () => this.notebook.noticed.at(-1)?.time ?? null;
   /** The officers in the house besides whoever's the player just now, and their numbers on the radio (`pursuit.ts`). */
   others: () => { player: Player; sign: string }[] = () => [];
   /** Every officer in the visit, the host first, indoors or out (`pursuit.ts`). */

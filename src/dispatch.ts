@@ -26,14 +26,16 @@ export interface Order {
   check(dt: number): boolean;
   /** Once they've said so. */
   done?(): void;
+  /** Once it's been heard. */
+  given?(): void;
+  /** Done is enough: they've told dispatch already, some other way. */
+  quiet?: boolean;
 }
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 
 const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
-/** Seconds in a motel room, once asked, before it's been gone through. */
-const CLEAR_AFTER = 6;
 const FAINT = 9;
 /** How much nearer the ghost has to be than a heart for it to be all they hear. */
 const DROWNS_OUT = 2.5;
@@ -588,6 +590,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   static: ["A guest complained the set in his room came on in the night. The owner said it wasn't plugged in.", "Somebody's written: the televisions. All of them, the last week it was open."],
   housekeeping: ["The last maid quit in 'seventy-four. Three guests after that said she'd knocked.", "A caller says if it says housekeeping, don't say come in."],
   disturb: ["One guest hung the card out and slept. In the morning it was on the inside. The door was still chained.", "It says the owner took the cards off every door. They were back on by the weekend."],
+  beyond: ["A guest said she got down to look for an earring under the bed. When she stood up somebody was on the other side of it. She was alone.", "Somebody here says: if you look under the beds, don't look for long."],
   outside: ["There's a statement from a salesman. He looked out through the door before he opened it. He left by the window.", "Somebody here says don't use the peepholes. It doesn't say why. It's underlined."],
   renumber: ["A guest swore he'd gone into his own room. The key fit. It wasn't his room.", "The owner had the numbers screwed on twice. Somebody kept turning the screws back."],
   chain: ["There's a note here: rooms chained from inside, nobody in them. The owner stopped renting the ones it liked.", "A caller says if a door's on the chain, don't reach in for it. Knock first. Wait."],
@@ -724,7 +727,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | "renumber" | "chain" | "misread" | Signature>;
+type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -780,6 +783,13 @@ const PAPERWORK = [
   "...Does it want to press charges? ...I'll leave that blank.",
 ];
 const PAPERWORK_CHANCE = 0.5;
+/** In the motel there's nothing on file to hold it up against, so dispatch asks instead. */
+const DESCRIBED_MOTEL = [
+  "Which room were you in? ...Copy. I've got nothing on that place to put next to it.",
+  "Say it again, slower. ...All right. It's down. I can't tell you who that is. Nobody can.",
+  "Copy. Was it staying, or passing through? ...Never mind. Write down the room.",
+  "I've got no guests on file for tonight, 12. Whatever that was, it didn't sign in.",
+];
 const DESCRIBED_PLAIN = ["Copy. I've written down what you told me.", "All right. I'm putting it in the file, word for word.", "I've got that. I don't know what to tell you about it.", "Copy. I won't pretend I know what that was."];
 
 const LOCKED_IN = [
@@ -908,19 +918,24 @@ export class Dispatch {
     const likes = (Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][]).filter(([name]) => (name !== "reply" || isItsOwn(world.past, "piano")) && (name !== "roll" || isItsOwn(world.past, "ball")));
     // What it likes more than most do, and likelier what it likes best.
     const habit = pick(likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)));
-    this.clues = [
-      vary("clue area", AREA_CLUES(this.areaOf(favorite))),
-      vary(`clue ${haunting.name}`, HAUNTING_CLUES[haunting.name]),
-      vary(`clue ${habit}`, HABIT_CLUES[habit]),
-      vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
-      vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
-      vary("clue house", HOUSE_CLUES),
-    ];
-    this.clues = shuffled(this.clues);
-    // Who lived there comes up first, and what happened somewhere after.
-    const { lived, happened } = world.past;
-    this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
-    this.clues.unshift(lived);
+    // The motel has nobody's account on file (2026-12-07): it was shut, and the county only ever had the building. Who stayed
+    // there is the cards and the names run, and what it is, whatever they report. Only what the county knows of the place,
+    // and nothing else worded, so no wording is used up unsaid.
+    if (isMotel) this.clues = shuffled(HOUSE_CLUES).slice(0, 3);
+    else {
+      this.clues = shuffled([
+        vary("clue area", AREA_CLUES(this.areaOf(favorite))),
+        vary(`clue ${haunting.name}`, HAUNTING_CLUES[haunting.name]),
+        vary(`clue ${habit}`, HABIT_CLUES[habit]),
+        vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
+        vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
+        vary("clue house", HOUSE_CLUES),
+      ]);
+      // Who lived there comes up first, and what happened somewhere after.
+      const { lived, happened } = world.past;
+      this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
+      this.clues.unshift(lived);
+    }
 
     const { statement } = world;
     const wasYou = statement.standing.length > 0;
@@ -1080,8 +1095,8 @@ export class Dispatch {
   /** How it can be ended, once there's something to end. */
   canEnd() {
     return vary("can end", [
-      "Listen. There's a way to stop it. Something of theirs, in the room it happened in, and you call me from there. What I do depends on what's keeping it. That's in your case file.",
-      "This can end. Take one of their things to where it happened, and ask me there. Work out why it's still here first. Your case file has what each one needs.",
+      "Listen. There's a way to stop it. Something of theirs, in the room it happened in, and you call me from there. I can only read out what you've found: who they were, and what was done to them. What I do depends on what's keeping it. That's in your case file.",
+      "This can end. Take one of their things to where it happened, and ask me there. I'll need who they were and what happened to them, found, not guessed. And work out why it's still here. Your case file has what each one needs.",
     ]);
   }
 
@@ -1369,6 +1384,12 @@ export class Dispatch {
     ]);
   }
 
+  /** There's something on their log to hear. Paperwork until they have cause, as reading it is. */
+  offerLog() {
+    if (!this.isOntoIt) return vary("offer log routine", ["12, I've got a few things of yours on the log. Say when, and I'll read them back.", "Couple of yours to go over, 12. When you've got a minute, have me play your log."]);
+    return vary("offer log", ["12. There's more on your log. I want you to hear it, somewhere you can stand still.", "Your log's got longer, 12. Have me play it when you're clear of anything."]);
+  }
+
   /** Where it leaves them. Never what's known and what isn't: that's for them to put together, and they may have it wrong. */
   afterLog() {
     const { missing } = this.world.log;
@@ -1506,7 +1527,7 @@ export class Dispatch {
 
   aboutFigure(entry: Entry) {
     this.lastTold = this.world.clock.time;
-    const line = Math.random() < DESCRIBED_CHANCE ? vary("described", DESCRIBED[this.ghost.haunting.name]) : vary("described plain", DESCRIBED_PLAIN);
+    const line = isMotel ? vary("described motel", DESCRIBED_MOTEL) : Math.random() < DESCRIBED_CHANCE ? vary("described", DESCRIBED[this.ghost.haunting.name]) : vary("described plain", DESCRIBED_PLAIN);
     if (this.reports.includes(entry)) return line;
     const times = this.timesTold("figure");
     if (times > 0 && Math.random() < PAPERWORK_CHANCE && may("paperwork")) {
@@ -1586,14 +1607,25 @@ export class Dispatch {
     // In the motel it's the next room on the sheet, and asked for far more often than anything else. What's been called clear,
     // by them or not, isn't asked after again.
     const { motelCase } = this.world;
+    // Sent back to one they've done, where somebody's been seen since: half the times there's one.
+    const back = motelCase?.toReopen(this.ghost.room);
+    if (motelCase && back && Math.random() < 0.5) {
+      return {
+        line: motelCase.backTo(back),
+        report: `${The(back.room.name)}`,
+        given: () => motelCase.reopen(back.room),
+        check: () => motelCase.hasReported(back.room),
+        quiet: true,
+      };
+    }
     const next = motelCase?.left.find((r) => r !== player.room);
     if (motelCase && next) {
+      // Done once it's been reported: what they found in it is theirs to say (`Walkie.callClear`).
       const order = {
-        lines: [`I still need ${the(next.name)}. Clear it and call it in.`, `What's your status on ${the(next.name)}?`, `${The(next.name)}'s next on my sheet. Go through it for me.`],
-        report: `${The(next.name)}, clear`,
-        check: ((spent) => (dt: number) => spent(dt) && motelCase.unlooked(next).length === 0)(this.spend(next, CLEAR_AFTER)),
-        // Not if it's on the sheet already, called clear while they were at it.
-        done: () => motelCase.sheet.some((c) => c.room === next) || motelCase.clear(next),
+        lines: [`I still need ${the(next.name)}. Go through it and tell me what's in there.`, `What's your status on ${the(next.name)}?`, `${The(next.name)}'s next on my sheet. Go through it for me.`],
+        report: `${The(next.name)}`,
+        check: () => motelCase.sheet.some((c) => c.room === next),
+        quiet: true,
       };
       for (let i = 0; i < 3; i++) options.push({ key: "order clear", ...order });
     } else options.push({

@@ -842,7 +842,7 @@ export class Answers {
   /** One of their own notes, from a while ago, as they'd say it: one about themselves if there is one. */
   private oldNote() {
     const { notebook, clock } = this.world;
-    const old = notebook.entries.filter((e) => !e.isPlain && !e.nerves && !PLAIN_NOTES.has(e.kind) && clock.time - e.time > NOTE_OLD);
+    const old = notebook.noticed.filter((e) => !e.isPlain && !e.nerves && !PLAIN_NOTES.has(e.kind) && clock.time - e.time > NOTE_OLD);
     const mine = old.filter((e) => /^I /.test(e.text));
     const text = pick(mine.length ? mine : old)?.text;
     return text ? (/[.?!]$/.test(text) ? text : `${text}.`) : null;

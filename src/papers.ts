@@ -22,6 +22,8 @@ export interface Paper {
   draw?: (c: CanvasRenderingContext2D) => void;
   /** Its stains and wobbles, picked when it's first drawn so that it's the same paper each time. */
   seed?: number;
+  /** Whose it was, or what it's about: what reading it has found out, for the reading at the end (`reading.ts`). */
+  of?: { household?: Household; happening?: Happening };
 }
 
 /** Who lived there, for somebody to put together. */
@@ -185,13 +187,17 @@ export const ADDED = [
 export function writePapers(past: Past, third: { household: Household; year: number }, standing: readonly Standing[]): Paper[] {
   const events: Event[] = [past, past.other];
   const one = (of: Paper[]) => shuffled(of)[0];
-  const ofEvents = events.flatMap((e) => [one(WHO[e.household](e.year)), one(WHAT[e.happening](e.year)), NOTICE(e)]);
+  const ofEvents = events.flatMap((e) => [
+    { ...one(WHO[e.household](e.year)), of: { household: e.household } },
+    { ...one(WHAT[e.happening](e.year)), of: { happening: e.happening } },
+    { ...NOTICE(e), of: { household: e.household } },
+  ]);
   const [pictured] = shuffled(events);
   const pages = shuffled(NOTEBOOK).slice(0, 2);
   const left: Paper[] = [
     ...ofEvents,
-    NOTHING(third.household, third.year),
-    PHOTOGRAPH(pictured.household, pictured.year),
+    { ...NOTHING(third.household, third.year), of: { household: third.household } },
+    { ...PHOTOGRAPH(pictured.household, pictured.year), of: { household: pictured.household } },
     ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lastSaid(lines)}"` })),
   ];
   // Theirs come last and take no rolls, so that what's kept in the browser doesn't move the rest about.

@@ -38,8 +38,6 @@ const RINGS: Ring[] = [
 ];
 const SHADOW: Build = { rings: RINGS, neck: [1.5, 1.6], neckForward: 0.045, shoulder: [0.19, 1.41, 0.03] };
 const HIP = [0.082, 0.88];
-/** How high its hands are when its arms hang past its head, in the model: 0.46 m beyond its crown. */
-export const HANDS = 2.27;
 
 /** How often there's anything of a face, how much of one, and how often its eyes catch the light when there's light to see by. */
 const FACES = 0.44;
@@ -169,7 +167,8 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     float rough = speck * 0.16 + block * 0.08 + churn * 0.22;
     // Its outline is smoke rather than an edge (2026-12-01): dense in the middle, thinning over the outer part of it, and broken by
     // wisps that drift up it, so in a lit room it's a darker patch in somebody's shape and not a figure cut out of black.
-    float wisp = noise(vPosition * vec3(6.0, 2.2, 6.0) - vec3(0.0, held * 0.06, 0.0)) - 0.5;
+    // Puffs, not strands (2026-12-07): stretched nearly three times up its height, they hung down its head and hem like long hair.
+    float wisp = noise(vPosition * vec3(5.0, 3.6, 5.0) - vec3(0.0, held * 0.06, 0.0)) - 0.5;
     float edge = smoothstep(0.03 * (1.0 - firm), mix(0.62 + 0.06 * gaze, 0.16, firm), facing + (rough * (1.0 + 0.8 * drift + 0.6 * glide) + wisp * 0.3) * (1.0 - 0.6 * firm));
     vec2 lost = tail + vec2(0.35, 0.3) * glide * step(0.0, tail.x);
     float low = smoothstep(lost.x, lost.y, vHeight + (churn + 0.5 * speck) * 0.4 * (lost.y - lost.x));
@@ -226,10 +225,6 @@ export class ShadowForm {
   readonly meshes: Mesh[] = [];
   readonly arms: TransformNode[] = [];
   readonly legs: TransformNode[] = [];
-  /** Its arms as they hang past its head when it's the wrong way up (`dangle`), each on a joint at its shoulder. */
-  private readonly hung: TransformNode[] = [];
-  private readonly hungArms: Mesh[] = [];
-  private readonly ownArms: Mesh[] = [];
   /** Its eyes are to be seen, whatever the light. */
   hasEyes = false;
   private readonly body: Mesh;
@@ -269,16 +264,6 @@ export class ShadowForm {
       // Thin and run into its sides, gone toward where hands would be (2026-12-01): arms of their own, a hand's width round, were
       // much of what made it a man.
       limb(joint, arm, side, [[0.13, 1.4, 0.034, 0.042], [0.165, 1.36, 0.03, 0.048], [0.18, 1.277, 0.024, 0.044], [0.182, 1.135, 0.02, 0.038], [0.18, 0.975, 0.04, 0.032], [0.178, 0.842, 0.07, 0.026], [0.175, 0.762, 0.082, 0.02], [0.172, 0.68, 0.086, 0.01], [0.17, 0.64, 0.086, 0.003]]);
-      this.ownArms.push(this.meshes[this.meshes.length - 1]);
-      // The same arms hanging the other way, for when it hangs by its legs: past its head, a little forward, ending in the
-      // smear of a hand. One hangs straight and the other is bent and shorter, as arms let go of do.
-      const hung = buildJoint(scene, joint, this.node);
-      this.hung.push(hung);
-      const [bent, short] = side > 0 ? [0.035, 0.07] : [0, 0];
-      limb(joint, hung, side, [[0.14, 1.39, 0.034, 0.04], [0.18, 1.46, 0.04, 0.046], [0.2 + bent, 1.62, 0.05, 0.042], [0.205 + 1.5 * bent, 1.8, 0.07, 0.036], [0.19 + bent, 1.98 - short / 2, 0.085, 0.03], [0.175, 2.1 - short, 0.09, 0.023], [0.168, 2.16 - short, 0.09, 0.03], [0.162, 2.22 - short, 0.088, 0.027], [0.158, HANDS - short, 0.085, 0.008]]);
-      const hungArm = this.meshes[this.meshes.length - 1];
-      hungArm.setEnabled(false);
-      this.hungArms.push(hungArm);
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);
@@ -289,16 +274,6 @@ export class ShadowForm {
     this.mat.setFloat("goofy", 0);
     this.mat.setFloat("lumpy", 1);
     this.roll();
-  }
-
-  /** Its arms hang past its head, each this far off straight, in radians. Told nothing, they're at its sides again. */
-  dangle(left?: number, right?: number) {
-    const on = left !== undefined;
-    for (const arm of this.hungArms) if (arm.isEnabled(false) !== on) arm.setEnabled(on);
-    for (const arm of this.ownArms) if (arm.isEnabled(false) === on) arm.setEnabled(!on);
-    [left ?? 0, right ?? 0].forEach((angle, i) => {
-      if (this.hung[i].rotation.z !== angle) this.hung[i].rotation.z = angle;
-    });
   }
 
   bend(bend: Bend) {

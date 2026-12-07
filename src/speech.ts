@@ -26,6 +26,11 @@ export interface Throat {
   slow?: number;
   /** 0..1, how often they stop on an "uh" where there's a comma, if they're uneven at all. */
   fillers?: number;
+  /**
+   * 0..1, how worn out they are: the voice sinks and goes to creak at the ends, the last words drag, there's a smack of dry lips
+   * before they start and a sigh after. Hours into a night shift. Only for somebody alive (`uneven` above 0).
+   */
+  tired?: number;
   /** For a copy of somebody's voice: what comes out wrong, and how much, 0..1. */
   slips?: Slips;
 }
@@ -69,10 +74,12 @@ const PHONES: Record<string, Phone> = {
   eh: vowel(530, 1840, 2480, 105), er: vowel(490, 1350, 1690, 125), ih: vowel(390, 1990, 2550, 85), iy: vowel(280, 2250, 2950, 120), uh: vowel(440, 1020, 2240, 90), uw: vowel(310, 900, 2240, 125),
   l: hum(360, 1250, 2700, 62, 0.7), r: hum(320, 1120, 1450, 62, 0.7), w: hum(300, 650, 2150, 58, 0.7), y: hum(270, 2150, 3000, 52, 0.7),
   m: hum(260, 1050, 2200, 72), n: hum(260, 1600, 2500, 66), ng: hum(260, 1950, 2600, 76),
-  s: hiss(5000, 1900, 0.34, 92), z: hiss(4800, 1900, 0.2, 70, 0.35), sh: hiss(2900, 1500, 0.34, 100), zh: hiss(2800, 1500, 0.2, 75, 0.35),
+  // An s is as strong as anything in a voice, but up where nothing else is: at the vowels' loudness it was a hiss with words round it.
+  s: hiss(5000, 1900, 0.19, 92), z: hiss(4800, 1900, 0.12, 70, 0.35), sh: hiss(2900, 1500, 0.22, 100), zh: hiss(2800, 1500, 0.13, 75, 0.35),
   f: hiss(4200, 4200, 0.12, 84), v: hiss(3800, 4200, 0.07, 56, 0.45), th: hiss(4600, 4200, 0.1, 80), dh: hiss(4000, 4200, 0.05, 44, 0.5),
   hh: { f: [500, 1450, 2450], voice: 0, breath: 0.75, hiss: 0, at: 3000, wide: 2000, ms: 60 },
 };
+const DARK_L = hum(450, 850, 2600, 80, 0.75);
 /** Stopped, and let go: where the burst of it rings, how hard, whether there's voice behind it, and where the mouth is meanwhile. */
 const STOPS: Record<string, [number, number, number, boolean, number]> = {
   p: [1000, 1400, 0.2, false, 950], b: [900, 1200, 0.16, true, 950], t: [3900, 2200, 0.3, false, 1750], d: [3500, 2000, 0.2, true, 1750], k: [2000, 1200, 0.3, false, 2050], g: [1800, 1100, 0.2, true, 2050],
@@ -178,6 +185,7 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 /** Seconds to a step of the mouth's, and how many steps it takes to get somewhere. */
 const STEP = 0.005;
 const MOVES = 3.6;
+const GLIDE = 8;
 const OPENS = 1.8;
 /** The share of each beat of the voice that it's open for, and how much there is of what's made at the teeth. */
 const OPEN = 0.6;
@@ -225,8 +233,11 @@ function wordsOf(line: string): Word[] {
   });
 }
 
+/** Whether anything about it is a copy's. */
+const slipped = (slips: Slips) => Object.values(slips).some((v) => v);
+
 /** What the mouth does, one thing after another. */
-function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment[] {
+function plan(line: string, { uneven, fillers = 0, tired: worn = 0, slips = {} }: Throat): Moment[] {
   const out: Moment[] = [];
   const words = wordsOf(line).filter((w) => w.sounds.length || w.ends);
   const { tune = 0, ends: endSlip = 0, pace: paceSlip = 0, pitch: pitchSlip = 0, vowels = 0, breath = 0 } = slips;
@@ -242,7 +253,20 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
   const lively = Math.min(1, uneven * 2);
   // How much of a tune there is. Anyone alive has most of one, however calm: scaled by evenness alone, calm dispatch spanned
   // under four semitones, where people talking span seven to ten. Only what's even (the ghost as itself) is flat.
-  const tuneful = uneven > 0 ? Math.min(1.2, 0.6 + 0.8 * uneven) : 0;
+  // What's even (the ghost as itself, or as somebody) doesn't drone: it recites. The same lift on every word that carries
+  // anything, every phrase begun at the same height and none of them sinking, like words learnt by heart from somebody who meant
+  // them. A monotone sounded like a machine; this sounds like a person who isn't there.
+  const recited = uneven === 0;
+  const tuneful = recited ? 0.55 : Math.min(1.2, 0.6 + 0.8 * uneven) * (1 - 0.2 * worn);
+  // Nothing even is worn out: tiredness is the living's.
+  const tired = uneven > 0 ? worn : 0;
+  // Dry lips coming apart before the first word: the smallest sound there is, and the most human. A copy never has it.
+  if (uneven > 0.2 && !slipped(slips) && Math.random() < 0.2 + 0.45 * tired) {
+    push(REST, rand(0.02, 0.06), 1);
+    push({ ...REST, f: [400, 1300, 2400], hiss: 0.12, at: 1700, wide: 1600, breath: 0.02 }, 0.006, 1, 0.5);
+    push(REST, rand(0.05, 0.12), 1);
+    if (Math.random() < 0.4) push({ ...REST, f: [400, 1300, 2400], hiss: 0.07, at: 2200, wide: 1800 }, 0.005, 1, 0.4);
+  }
   // Somebody alive takes a breath before they start. A copy may forget to.
   if (uneven > 0.2 && !breathesAfter && Math.random() >= breath) {
     // Faint: any louder and it's heard as a word.
@@ -262,7 +286,7 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
     if (Math.random() < tune) for (let i = a; i <= b && nuclear < 0; i++) if (words[i].isFull) nuclear = i;
     for (let i = b; i >= a && nuclear < 0; i--) if (words[i].isFull) nuclear = i;
     // Each phrase pitched a little afresh, and falling further than it did.
-    const top = 1.08 - 0.04 * phraseInSentence + rand(-0.04, 0.04) * tuneful;
+    const top = recited ? 1.06 : 1.08 - 0.04 * phraseInSentence - 0.03 * tired + rand(-0.04, 0.04) * tuneful;
     const bottom = top - 0.18;
     for (let i = a; i <= b; i++) {
       const word = words[i];
@@ -274,19 +298,23 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
       const base = top + (bottom - top) * through - (isAfter ? 0.05 : 0);
       // The last word that carries anything carries the most; the others now and then. A copy leans on little words too.
       const misplaced = !word.isFull && Math.random() < 0.4 * tune ? 0.09 : 0;
-      const accent = !word.isFull ? misplaced : isNuclear ? (isAsking ? 0.04 : 0.3 * rand(0.85, 1.15)) : Math.random() < 0.72 ? 0.16 * rand(0.7, 1.25) * (Math.random() < 0.2 ? 1.35 : 1) : 0;
+      const accent = recited
+        ? word.isFull ? (isNuclear && !isAsking ? 0.22 : 0.14) : 0
+        : !word.isFull ? misplaced : isNuclear ? (isAsking ? 0.04 : 0.3 * rand(0.85, 1.15)) : Math.random() < 0.72 ? 0.16 * rand(0.7, 1.25) * (Math.random() < 0.2 ? 1.35 : 1) : 0;
       // A copy keeps too steady a pace, and stops where nobody would, before a word that matters.
       if (i > a && word.isFull && Math.random() < 0.3 * paceSlip) push({ ...(out[out.length - 1] ?? REST), voice: 0, breath: 0.01, hiss: 0 }, rand(0.14, 0.26), 1, 0.5);
-      const pace = (1 + rand(-0.2, 0.3) * uneven * (1 - paceSlip)) * (word.isFull ? 1 : 0.74 + 0.2 * paceSlip);
+      const pace = (1 + rand(-0.2, 0.3) * uneven * (1 - paceSlip)) * (word.isFull ? 1 : 0.74 + 0.2 * paceSlip) * (1 + 0.07 * tired);
       const stressAt = sounds.findIndex((s) => s.isStressed);
       const lastVowel = sounds.reduce((found, s, j) => (VOWELS.has(s.name) ? j : found), -1);
       const isFinal = i === b;
       // The little words are lighter, not lost: much quieter and they and the ends of words drop out on a radio.
       const loudness = word.isFull ? 0.95 : 0.86;
       // A man's voice often settles into a creak on the last syllable of a sentence.
-      const creaks = isFinal && ends === "." && Math.random() < 0.3 * lively;
+      // Worn out, the voice goes down into it at the end of nearly everything, and further.
+      const creaks = isFinal && ends === "." && Math.random() < 0.3 * lively + 0.45 * tired;
+      const creakHow = 0.5 + 0.25 * tired;
       sounds.forEach(({ name, isStressed, isTail }, j) => {
-        creak = creaks && j >= Math.max(0, lastVowel - 1) ? 0.5 : 0;
+        creak = creaks && j >= Math.max(0, lastVowel - 1) ? creakHow : 0;
         let p = base;
         if (accent && j === stressAt) p += accent;
         else if (accent && stressAt >= 0 && j > stressAt) p += accent * (isNuclear ? -0.2 : 0.4);
@@ -312,17 +340,21 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
         } else if ((j > 0 && !VOWELS.has(sounds[j - 1].name)) || (next && !VOWELS.has(next))) lasts *= 0.86;
         // Every word is let go of a little slowly, and a phrase slows into its stop.
         if (j === sounds.length - 1) lasts *= 1.12;
-        if (isFinal && j >= lastVowel) lasts *= 1.3;
+        if (isFinal && j >= lastVowel) lasts *= 1.3 + 0.25 * tired;
         if (isFinal && ends !== "," && !isAsking && j > stressAt && isNuclear) loud *= 0.95;
         // A copy ends its words its own way, the same way all through: drawn out, or bitten off.
         if (isWordEnd && endSlip) lasts *= bites ? 1 - 0.45 * endSlip : 1 + 1.1 * endSlip;
         const stop = STOPS[name];
         if (!stop) {
           let phone = PHONES[name];
+          // An l after a vowel and not before one is dark, the back of the tongue raised: "twelve", "call", "hold".
+          if (name === "l" && j > 0 && VOWELS.has(sounds[j - 1].name) && !(next && VOWELS.has(next))) phone = DARK_L;
           // What isn't leant on goes slack, towards the middle of the mouth.
           if (isVowel && !isStressed && !isTail) phone = { ...phone, f: [0, 1, 2].map((k) => phone.f[k] + (SCHWA[k] - phone.f[k]) * 0.28) as [number, number, number] };
           // And where it is leant on, a copy's mouth is a little too open and too far back: not quite their vowels.
           if (isVowel && isStressed && vowels) phone = { ...phone, f: [phone.f[0] * (1 + 0.13 * vowels), phone.f[1] * (1 - 0.1 * vowels), phone.f[2]] };
+          // Nobody says a vowel the same way twice; what's even says each one exactly as it did before.
+          if (isVowel && lively) phone = { ...phone, f: phone.f.map((f) => f * (1 + rand(-0.035, 0.035) * lively)) as [number, number, number] };
           const nasal = name in HUMMED ? 1 : isVowel && next && next in HUMMED ? 0.35 : 0;
           return push(phone, (phone.ms / 1000) * lasts, bends, loud, nasal, name in HUMMED ? 1 : 0, HUMMED[name] ?? 1000);
         }
@@ -337,6 +369,9 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
         push({ ...toward, voice: isVoiced ? 0.12 : 0, breath: 0, hiss: 0 }, 0.048 * lasts, bends, loud);
         // Bitten off, a stop at the end of a word is shut and never let go.
         if (isWordEnd && bites && Math.random() < endSlip) return;
+        // As anybody American says "that's not it": a t before another word's consonant is held in the throat and never let go.
+        const onward = words[i + 1]?.sounds[0]?.name;
+        if (name === "t" && isWordEnd && !isFinal && onward && !VOWELS.has(onward) && Math.random() < 0.7 * lively) return;
         push({ ...toward, voice: 0, breath: 0.12, hiss: strength, at, wide }, 0.013, bends, loud);
         // A breathed stop puffs longest before a vowel that's leant on.
         const puff = sounds[j + 1]?.isStressed ? 0.05 : next && VOWELS.has(next) ? 0.03 : 0.024;
@@ -346,6 +381,11 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
         // Let go of, with the breath behind it, rather than cut off.
         const last = out[out.length - 1];
         if (last) push({ ...last, voice: 0, breath: 0.07, hiss: 0 }, 0.08, last.pitch * 0.97, last.loud * 0.7);
+        // Tired, they let the rest of the breath go after it, not quite a sigh.
+        if (!breathesAfter && tired && Math.random() < 0.55 * tired) {
+          push(REST, rand(0.04, 0.12), 1);
+          push({ ...REST, f: [480, 1250, 2400], breath: 0.12 }, rand(0.3, 0.45), 1, 0.7);
+        }
         // A copy may draw its breath after, as if it had only just remembered how.
         if (breathesAfter) {
           push(REST, 0.12, 1);
@@ -358,14 +398,18 @@ function plan(line: string, { uneven, fillers = 0, slips = {} }: Throat): Moment
       const gap = pause * (1 + rand(-0.3, 0.6) * uneven);
       const last = out[out.length - 1] ?? { ...REST, seconds: 0, pitch: 1, loud: 1, nasal: 0, murmur: 0, zero: 1000 };
       if (word.ends === "," && Math.random() < fillers * lively) {
-        // Uh.
+        // Uh, or um: low and level, held while they find the word.
+        const held = (1 + (bottom - 1) * lively) * 0.97;
         push(REST, gap * 0.4, 1);
-        push({ ...PHONES.ah, f: [560, 1400, 2450] }, rand(0.18, 0.3), (1 + (bottom - 1) * lively) * 0.97, 0.7);
+        if (Math.random() < 0.4) {
+          push({ ...PHONES.ah, f: [560, 1400, 2450] }, rand(0.12, 0.2), held, 0.7, 0.35);
+          push(PHONES.m, rand(0.14, 0.24), held * 0.98, 0.6, 1, 1, HUMMED.m);
+        } else push({ ...PHONES.ah, f: [560, 1400, 2450] }, rand(0.18, 0.3) * (1 + 0.3 * tired), held, 0.7);
         push(REST, gap * 0.6, 1);
         continue;
       }
-      // Somebody alive stops to breathe.
-      if (uneven > 0.5 && pause > 0.25) {
+      // Somebody alive stops to breathe: the frightened at every stop, the worn out at most.
+      if (pause > 0.25 && (uneven > 0.5 || Math.random() < 0.8 * tired)) {
         push(REST, gap * 0.35, 1);
         push({ ...REST, f: [620, 1650, 2700], breath: 0.34 }, 0.2, 1);
       }
@@ -400,6 +444,34 @@ class Resonator {
     const y = this.a * x + this.b * this.y1 + this.c * this.y2;
     this.y2 = this.y1;
     this.y1 = y;
+    return y;
+  }
+}
+
+/** Lets through what's above a frequency: what the teeth make has nothing of the throat's low end in it. */
+class Above {
+  private a0 = 1;
+  private a1 = 0;
+  private a2 = 0;
+  private b1 = 0;
+  private b2 = 0;
+  private x1 = 0;
+  private x2 = 0;
+  private y1 = 0;
+  private y2 = 0;
+
+  tune(frequency: number) {
+    const w = (2 * Math.PI * Math.min(frequency, SPOKEN_RATE * 0.45)) / SPOKEN_RATE;
+    const alpha = Math.sin(w) / (2 * 0.7071);
+    const cos = Math.cos(w);
+    const norm = 1 + alpha;
+    [this.a0, this.a1, this.a2] = [(1 + cos) / 2 / norm, -(1 + cos) / norm, (1 + cos) / 2 / norm];
+    [this.b1, this.b2] = [(-2 * cos) / norm, (1 - alpha) / norm];
+  }
+
+  next(x: number) {
+    const y = this.a0 * x + this.a1 * this.x1 + this.a2 * this.x2 - this.b1 * this.y1 - this.b2 * this.y2;
+    [this.x2, this.x1, this.y2, this.y1] = [this.x1, x, this.y1, y];
     return y;
   }
 }
@@ -468,7 +540,12 @@ export function utter(line: string, throat: Throat, seconds?: number): Utterance
     track.zero[i] = now.zero;
     track.creak[i] = now.creak;
   }
-  for (const name of ["f1", "f2", "f3", "pitch", "zero", "creak"] as const) smooth(track[name], MOVES);
+  // The tongue and lips glide from one place to the next, taking about 40 ms: a mouth that jumped between them in 10 sounded
+  // like a machine putting sounds side by side. Short sounds never quite get there, as in anybody's quick speech.
+  for (const name of ["f1", "f2", "f3"] as const) smooth(track[name], GLIDE);
+  // The voice's pitch changes more slowly still.
+  smooth(track.pitch, GLIDE * 1.4);
+  for (const name of ["zero", "creak"] as const) smooth(track[name], MOVES);
   // The voice comes and goes a little more slowly than the hiss, or every vowel stops dead.
   for (const name of ["voice", "breath", "loud", "nasal", "murmur"] as const) smooth(track[name], OPENS * 1.5);
   smooth(track.hiss, OPENS);
@@ -481,6 +558,8 @@ export function speak({ throat, steps, track }: Utterance): Sample {
   const { size, voiced, uneven, rough = 0 } = throat;
   const mouth = [0, 1, 2, 3, 4].map(() => new Resonator());
   const teeth = [new Resonator(), new Resonator()];
+  // A resonator passes all that's under it: the hiss went down to nothing, a rumble under every s and t.
+  const edge = new Above();
   // The nose: a low ring, and a hole that cancels it while the way to the nose is shut.
   const nose = new Resonator();
   const noseShut = new Hole();
@@ -492,7 +571,7 @@ export function speak({ throat, steps, track }: Utterance): Sample {
   // A whisper's first formant is higher.
   const open = 1 + 0.2 * (1 - voiced);
   let [phase, catches, tilt, lastTilt, lastHiss, soft, dull, beat] = [0, 0, 0, 0, 0, 0, 0, 1];
-  let flutter = 0;
+  let [flutter, wander] = [0, 0];
   const breathy = 1 - voiced;
   // How much each beat of the voice differs from the last in strength.
   const shimmer = 0.03 + 0.12 * uneven;
@@ -509,14 +588,17 @@ export function speak({ throat, steps, track }: Utterance): Sample {
     mouth[2].tune(track.f3[i] * size, 140 + 90 * breathy);
     teeth[0].tune(track.at[i] * Math.sqrt(size), track.wide[i]);
     teeth[1].tune(track.at[i] * 1.25 * Math.sqrt(size), track.wide[i] * 1.3);
+    edge.tune(track.at[i] * 0.55 * Math.sqrt(size));
     noseShut.tune((270 + 330 * nasal) * size, 100);
     shutMouth.tune(track.zero[i] * size, 220);
     flutter += (rand(-1, 1) - flutter) * 0.25;
+    // And a slower wander under it, a second or so across, as a voice held on a note never quite holds it.
+    wander += (rand(-1, 1) - wander) * 0.012;
     if (Math.random() < 0.03 * rough) catches = rand(0.4, 1);
     catches *= 0.9;
     // A creak is low, slow and ragged, beat by beat, and pressed shut.
     const creak = track.creak[i];
-    const f0 = throat.pitch * track.pitch[i] * (1 + 0.035 * uneven * flutter - 0.35 * catches * rough) * (1 - 0.3 * creak);
+    const f0 = throat.pitch * track.pitch[i] * (1 + 0.035 * uneven * flutter + 0.1 * Math.min(1, uneven * 2) * wander - 0.35 * catches * rough) * (1 - 0.3 * creak);
     const voice = track.voice[i] * voiced * (1 - 0.5 * catches * rough) * loud;
     const air = (track.breath[i] + track.voice[i] * (0.14 + 0.86 * breathy)) * (0.6 + 0.4 * loud) * (1 - 0.5 * creak);
     // Said softly, the folds stay open longer and the voice is duller; leant on, it's brighter.
@@ -542,7 +624,7 @@ export function speak({ throat, steps, track }: Utterance): Sample {
       for (const part of mouth) y = part.next(y);
       const hummed = hum.next(shutMouth.next(y));
       if (murmur > 0.01) y += murmur * 0.85 * (hummed - y);
-      const hissed = teeth[1].next(teeth[0].next(rand(-1, 1) * track.hiss[i]));
+      const hissed = edge.next(teeth[1].next(teeth[0].next(rand(-1, 1) * track.hiss[i])));
       const sharp = hissed - lastHiss;
       lastHiss = hissed;
       soft += (y + HISSES * sharp - soft) * 0.8;

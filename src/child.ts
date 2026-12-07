@@ -217,6 +217,9 @@ export class Child {
     }
     this.runner = new Runner(world);
     this.place = shuffled(this.places)[0];
+    // In the motel they start the night where they've been sleeping (`MotelCase.camp`), if there's somewhere to be in it.
+    const camp = world.motelCase?.camp;
+    this.place = this.places.find((p) => camp && p.room === camp && p.spot) ?? this.place;
     this.position.copyFrom(this.place.at);
     world.onNoise.add(({ at, loudness }) => this.hear(at, loudness));
   }

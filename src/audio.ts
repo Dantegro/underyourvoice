@@ -74,8 +74,11 @@ const THROATS = {
   under: { size: 0.94, pitch: 80, voiced: 0, uneven: 0.3, slow: 1.7 },
   /** The player's, on a tape: three and a half semitones under dispatch, breathier and rougher, so the two are never mixed up. A shorter or longer mouth told them apart more but was harder to make out. */
   officer: { size: 1, pitch: 100, voiced: 0.66, uneven: 0.5, rough: 0.18, fillers: 0.12 },
-  /** At the desk all night: higher and clearer, more voice than breath, an "uh" now and then. */
-  dispatch: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.4, rough: 0.1, fillers: 0.3 },
+  /**
+   * At the desk all night: higher and clearer, more voice than breath, an "uh" now and then, and worn out: dry lips before they
+   * key up, the ends of lines sinking into a creak, the breath let go after. What the ghost does of them is never tired.
+   */
+  dispatch: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.4, rough: 0.1, fillers: 0.3, tired: 0.6 },
   /** Over the air. */
   line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
   radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
@@ -85,10 +88,10 @@ const THROATS = {
    */
   partner: { size: 1.05, pitch: 91, voiced: 0.7, uneven: 0.45, rough: 0.26, fillers: 0.18 },
   /** The other cars on the channel, each with a voice of its own. */
-  unit0: { size: 1.04, pitch: 98, voiced: 0.75, uneven: 0.45, rough: 0.25, fillers: 0.3 },
-  unit1: { size: 0.95, pitch: 126, voiced: 0.7, uneven: 0.5, rough: 0.1, fillers: 0.2 },
-  unit2: { size: 1.0, pitch: 108, voiced: 0.8, uneven: 0.35, rough: 0.3, fillers: 0.35 },
-  unit3: { size: 1.08, pitch: 92, voiced: 0.7, uneven: 0.4, rough: 0.2, fillers: 0.25 },
+  unit0: { size: 1.04, pitch: 98, voiced: 0.75, uneven: 0.45, rough: 0.25, fillers: 0.3, tired: 0.4 },
+  unit1: { size: 0.95, pitch: 126, voiced: 0.7, uneven: 0.5, rough: 0.1, fillers: 0.2, tired: 0.15 },
+  unit2: { size: 1.0, pitch: 108, voiced: 0.8, uneven: 0.35, rough: 0.3, fillers: 0.35, tired: 0.3 },
+  unit3: { size: 1.08, pitch: 92, voiced: 0.7, uneven: 0.4, rough: 0.2, fillers: 0.25, tired: 0.5 },
   child: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0.85 },
   asChild: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0 },
   /** The ghost as somebody grown, answering to a name: as even as the child it does. */
