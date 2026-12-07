@@ -165,8 +165,21 @@ interface Look {
   part: number;
 }
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
+/** How much of a step's noise carpet leaves for anything listening. */
+const ON_CARPET = 0.75;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
+
+/**
+ * Their eye put to something that stays where it is, such as the peephole in a motel door (`unitDoors.ts`): they can't walk,
+ * and using it again steps back.
+ */
+export interface Peeping {
+  readonly prompt: string;
+  leave(): void;
+  /** False once they've stepped back. */
+  update(dt: number): boolean;
+}
 
 export class Player {
   readonly camera: UniversalCamera;
@@ -184,6 +197,8 @@ export class Player {
   isOut = false;
   /** Where they're hidden, if they are. */
   hiding: Hidden | null = null;
+  /** Their eye's to something (`Peeping`), and they stand where they are until they step back. */
+  peeping: Peeping | null = null;
   private held: Item | null = null;
   /** What they're holding is what using anything would be about: there's nothing else there, or only something to pick up. */
   private putsDown = false;
@@ -533,6 +548,9 @@ export class Player {
         this.hiding = null;
         this.sprinting = controls.isHeld("run") && !this.isCrouched;
       }
+    } else if (this.peeping) {
+      this.camera.speed = 0;
+      if (!this.peeping.update(dt)) this.peeping = null;
     } else {
       this.followGround(dt);
       this.crouch(dt);
@@ -567,7 +585,7 @@ export class Player {
     const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
     const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
     const isEasable = !this.putsDown && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
-    const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
+    const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : this.peeping ? this.peeping.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
     if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
     if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
 
@@ -581,13 +599,14 @@ export class Player {
       this.held.carry(target, yaw, dt);
     }
 
-    if (this.hiding || this.isOut) this.lastStep.copyFrom(this.camera.position);
+    if (this.hiding || this.peeping || this.isOut) this.lastStep.copyFrom(this.camera.position);
     // Along the floor: crouching or standing up isn't a step, and counted, it gave one away to the ghost.
     const { x: sx, z: sz } = this.lastStep;
     if (Math.hypot(this.camera.position.x - sx, this.camera.position.z - sz) > this.gait.stride) {
       this.lastStep.copyFrom(this.camera.position);
       audio.footstep(this.gait.strength, this.isCrouched);
-      this.world.makeNoise(this.position, this.gait.noise);
+      // Carpet takes some of it: the motel's units and its corridor are where to go quietly.
+      this.world.makeNoise(this.position, this.gait.noise * (audio.floorAt(this.position) === "carpet" ? ON_CARPET : 1));
     }
   }
 
@@ -692,6 +711,7 @@ export class Player {
 
   private use() {
     if (this.hiding) this.hiding.leave();
+    else if (this.peeping) this.peeping.leave();
     else if (this.putsDown) this.putDown();
     else if (this.aimedAt) {
       this.aimedAt.interact();
@@ -785,7 +805,7 @@ export class Player {
     const hand = heart?.tremor(1) ?? { x: 0, y: 0 };
     const t = this.handTime;
     // Swung with the walk, once each way for two steps, a step behind the head, which the view's own dip already moves it with.
-    const speed = this.hiding || this.isOut ? 0 : Math.min(3, this.pace.length());
+    const speed = this.hiding || this.peeping || this.isOut ? 0 : Math.min(3, this.pace.length());
     this.handPace += (speed - this.handPace) * (1 - Math.exp(-dt * 6));
     this.handStep += ((speed * dt) / this.gait.stride) * Math.PI;
     const { step, amount: walking } = this.walk;

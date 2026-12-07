@@ -1,4 +1,5 @@
 import { Vector3 } from "./babylon";
+import { DECOR } from "./clutter";
 import type { Ghost, Omen } from "./ghost";
 import { farOff } from "./glimpse";
 import type { Stage } from "./hold";
@@ -23,9 +24,10 @@ import { makeSmallSound, SMALL_SOUND } from "./child";
 import { floorAt } from "./rugs";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
+import { EndDoor } from "./endRoom";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -116,6 +118,16 @@ export function nearestDoor(g: Ghost) {
     .map((door) => ({ door, distance: Math.hypot(door.center.x - g.position.x, door.center.z - g.position.z) }))
     .filter(({ door, distance }) => distance < (door === own ? ITS_DOOR_REACH : 3.5))
     .sort((a, b) => a.distance - (a.door === own ? ITS_DOOR_NEARER : 0) - (b.distance - (b.door === own ? ITS_DOOR_NEARER : 0)))[0]?.door;
+}
+
+/** How near it has to be to a unit's door to do anything at it from the corridor. */
+const AT_THEIR_DOOR = 9;
+
+/** The motel unit they're in with its door shut, and it somewhere outside that, near enough to come to the door. */
+function shutIn(g: Ghost) {
+  const { player, unitDoors } = g.world;
+  if (!g.world.isIndoors(player.position)) return undefined;
+  return unitDoors.find((u) => u.unit === player.room && g.room !== u.unit && !u.door.isOpen && !u.door.isMoving && Math.hypot(u.door.center.x - g.position.x, u.door.center.z - g.position.z) < AT_THEIR_DOOR);
 }
 
 /** The nearest spot on the room's walls, at knocking height. */
@@ -477,7 +489,7 @@ function easeOpen(g: Ghost, door: Door): Omen {
 }
 
 const itemsHere = (g: Ghost) =>
-  g.world.items.filter((i) => i.isResting && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room && !g.world.openables.some((o) => o.shutsIn(i.mesh.position)));
+  g.world.items.filter((i) => i.isResting && !DECOR.has(i) && g.world.isIndoors(i.mesh.position) && g.world.roomAt(i.mesh.position) === g.room && !g.world.openables.some((o) => o.shutsIn(i.mesh.position)));
 
 /** One of those, its own thing seldom and the other's for preference. */
 function thrownHere(g: Ghost) {
@@ -1553,13 +1565,15 @@ export const ACTIONS: Action[] = [
     cooldown: 75,
     score: (g) => {
       const { player, movers } = g.world;
-      if (g.room === movers.bells.room || movers.bells.isSwinging(g.room) || !g.world.isIndoors(player.position)) return 0;
+      if (g.room === movers.bells.room || !movers.bells.canRing(g.room) || movers.bells.isSwinging(g.room) || !g.world.isIndoors(player.position)) return 0;
       return g.playerInRoom ? 0.25 : 0.9 + 0.4 * g.agitation;
     },
     run: (g) => {
       const { bells } = g.world.movers;
       // Now and then, once it has hold of them, the one that isn't for any room.
-      const room = g.world.hold.stage > 1 && Math.random() < NO_ROOM_RINGS ? null : g.room;
+      // The motel's room with no number has the key with none.
+      // Not once it's in their pocket: the end room's own key then goes unrung (`score`).
+      const room = bells.canRing(null) && ((g.world.hold.stage > 1 && Math.random() < NO_ROOM_RINGS) || g.room === g.world.house.rooms["end room"]) ? null : g.room;
       bells.ring(room);
       // At the motel it's the keys behind the desk. A unit is "room 3", the rest "the office".
       const keyFor = (r: Room) => (r.name.startsWith("room ") ? r.name : `the ${r.name}`);
@@ -3209,6 +3223,132 @@ export const ACTIONS: Action[] = [
         jolt: 0.45,
         sounding: () => true,
         ending: { after: length + 0.6 },
+      };
+    },
+  },
+  // What only the motel has (notes/maps.md): none of these can come up in the house.
+  {
+    // The television in the room it's in comes on, with no power to it: snow, and the hiss of it through the wall.
+    name: "static",
+    byStage: NOTICING,
+    cost: 0.25,
+    cooldown: 150,
+    score: (g) => {
+      const set = g.world.motel?.setIn(g.room);
+      if (!set || set.isOn || !g.world.isIndoors(g.world.player.position)) return 0;
+      return g.playerInRoom ? 0.6 : 0.9;
+    },
+    run: (g) => {
+      const set = g.world.motel?.setIn(g.room);
+      if (!set) return null;
+      const { clock } = g.world;
+      set.turn(true);
+      // It goes off again by itself, unless somebody switches it off first.
+      clock.after(between(40, 90), () => set.turn(false));
+      const { name } = set.room;
+      const where = name.startsWith("room ") ? name : `the ${name}`;
+      return {
+        at: set.at,
+        seen: note(g, "static", "static seen", [`The television in ${where} came on. Snow. There's no power in this building`, `The set in ${where} is on. Nothing on it but snow`, `Something switched on the television in ${where}`], ["Another television's come on", `The set in ${where} is on again`]),
+        heard: note(g, "static", "static heard", ["A television's on somewhere. Just the hiss of it", "Heard a set come on in one of the rooms. No picture, by the sound", "Static, through the wall"], ["That television again"]),
+        sound: 0.9,
+        jolt: 0.25,
+        sounding: () => set.isOn,
+        ending: { done: () => !set.isOn, after: 30 },
+      };
+    },
+  },
+  {
+    // At the door of the unit they're shut in, from the corridor. With the card out asking for the maid, it comes in.
+    name: "housekeeping",
+    byStage: NOTICING,
+    cost: 0.3,
+    cooldown: 200,
+    score: (g) => {
+      const unit = shutIn(g);
+      return unit ? (unit.isOut && unit.showing === "maid" ? 2 : 1) : 0;
+    },
+    run: (g) => {
+      const unit = shutIn(g);
+      if (!unit) return null;
+      const { audio, clock } = g.world;
+      const { door } = unit;
+      const at = door.center;
+      for (let i = 0; i < 3; i++) clock.after(i * 0.38, () => audio.knock(at));
+      clock.after(1.9, () => audio.mutter(at, speakingTime("housekeeping"), "housekeeping"));
+      const comesIn = unit.isOut && unit.showing === "maid";
+      if (comesIn) clock.after(4.4, () => !door.isOpen && !door.isHeld && door.gape());
+      const { name } = unit.unit;
+      const heard = comesIn
+        ? note(g, "housekeeping", "housekeeping in", [`A knock at ${name}. Somebody said housekeeping. Then the door opened`, "It knocked, and said housekeeping, and came in. The card asked it to", `Housekeeping, it said, outside ${name}. The door's opening`])
+        : note(g, "housekeeping", "housekeeping", [`Somebody knocked on the door of ${name} and said housekeeping`, "A knock at my door. A voice said housekeeping. This place has been shut for years", `Housekeeping, it said. Outside ${name}`], ["Housekeeping again", "It knocked again. The same word"]);
+      return { at, heard, sound: 1.3, jolt: 0.3, sounding: () => true, ending: { after: comesIn ? 6 : 3.4 } };
+    },
+  },
+  {
+    // The card on the handle of the unit they're in: hung out in the corridor by somebody else, or theirs turned over to ask for the maid.
+    name: "disturb",
+    byStage: NOTICING,
+    cost: 0.1,
+    cooldown: 260,
+    score: (g) => {
+      const unit = shutIn(g);
+      return unit && (!unit.isOut || (unit.isTheirs && unit.showing === "quiet")) ? 0.8 : 0;
+    },
+    run: (g) => {
+      const unit = shutIn(g);
+      if (!unit) return null;
+      const { clock } = g.world;
+      const wasTheirs = unit.isOut;
+      unit.hang(true, wasTheirs ? "maid" : "quiet", false);
+      const since = clock.time;
+      const { name } = unit.unit;
+      const seen = wasTheirs
+        ? note(g, "disturb", "card turned", [`The card on ${name} has been turned over. Maid, please make up this room`, "I hung that card to say do not disturb. It says something else now", `Somebody turned the card over on the door of ${name}`])
+        : note(g, "disturb", "card hung", [`There's a do-not-disturb card on the outside of ${name}. I was in there. I didn't hang it`, "Somebody hung the card on my door while I was inside", `The card on ${name} was on the inside handle when I went in. It's outside now`]);
+      return { at: unit.cardAt, seen, sight: 0.5, facing: 0.96, steady: 0.5, lasts: () => unit.isOut && !unit.isTheirs && clock.time - since < 2 * REMEMBERED, ending: { after: 0.4 } };
+    },
+  },
+  {
+    // Their eye to a unit's peephole: after a moment of empty corridor, it's standing right outside that door.
+    name: "outside",
+    likelier: 1.4,
+    byStage: { 0: 0, 1: 0.7, 2: 1.3, 3: 1.5 },
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    startles: true,
+    cost: 0.35,
+    cooldown: 150,
+    score: (g) => (g.planOutside() ? 0.9 : 0),
+    run: (g) => {
+      g.standOutside(); // noted if and when they've seen it there
+      return null;
+    },
+  },
+  {
+    // The door at the end of the corridor, to the room with no number, which they've no key for or haven't used it: it opens.
+    name: "unlock",
+    byStage: { 0: 0, 1: 0, 2: 1, 3: 1.4 },
+    cost: 0.3,
+    cooldown: 100000,
+    score: (g) => {
+      const door = g.world.doors.find((d) => d instanceof EndDoor && d.isLocked);
+      return door && g.world.isIndoors(g.world.player.position) && !g.playerInRoom ? 0.7 : 0;
+    },
+    run: (g) => {
+      const door = g.world.doors.find((d) => d instanceof EndDoor && d.isLocked);
+      if (!door) return null;
+      door.gape();
+      return {
+        at: door.center,
+        seen: note(g, "unlock", "unlock seen", ["The door with no number is opening. By itself. It was locked", "The end door opened. Nobody used a key", "The last door on the corridor is open now. Somebody's let me in"]),
+        heard: note(g, "unlock", "unlock heard", ["A door opened, down the end of the corridor. Slowly", "Heard a door come open at the far end. The locked one's down there"]),
+        sound: 1,
+        jolt: 0.3,
+        sounding: () => door.isMoving,
+        lasts: () => door.isOpen,
+        ending: { done: () => !door.isMoving, after: 0.5 },
       };
     },
   },

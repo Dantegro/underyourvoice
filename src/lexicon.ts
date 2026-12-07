@@ -68,7 +68,7 @@ haven't:hh.ae1.v.ax.n.t having:hh.ae1.v.ih.ng he:hh.iy he'd:hh.iy.d he's:hh.iy.z
 heartbeat:hh.aa1.r.t.b.iy.t heat:hh.iy1.t heavy:hh.eh1.v.iy height:hh.ay1.t held:hh.eh1.l.d hello:hh.ax.l.ow1 help:hh.eh1.l.p her:hh.er here:hh.iy1.r
 here's:hh.iy1.r.z hid:hh.ih1.d hidden:hh.ih1.d.ax.n hide:hh.ay1.d hiding:hh.ay1.d.ih.ng high:hh.ay1 highway:hh.ay1.w.ey him:hh.ih.m
 himself:hh.ih.m.s.eh1.l.f hinges:hh.ih1.n.j.ih.z his:hh.ih.z history:hh.ih1.s.t.er.iy hit:hh.ih1.t hold:hh.ow1.l.d hollow:hh.aa1.l.ow home:hh.ow1.m
-hook:hh.uh1.k hope:hh.ow1.p hospital:hh.aa1.s.p.ih.t.ax.l hot:hh.aa1.t hour:aw1.er house:hh.aw1.s household:hh.aw1.s.hh.ow.l.d how:hh.aw1
+hook:hh.uh1.k hope:hh.ow1.p hospital:hh.aa1.s.p.ih.t.ax.l hot:hh.aa1.t hour:aw1.er house:hh.aw1.s household:hh.aw1.s.hh.ow.l.d housekeeping:hh.aw1.s.k.iy.p.ih.ng how:hh.aw1
 how's:hh.aw1.z hung:hh.ah1.ng hurry:hh.er1.iy hurt:hh.er1.t husband:hh.ah1.z.b.ax.n.d
 i:ay i'd:ay.d i'll:ay.l i'm:ay.m i've:ay.v if:ih.f imagining:ih.m.ae1.j.ih.n.ih.ng imitation:ih.m.ih.t.ey1.sh.ax.n impact:ih1.m.p.ae.k.t in:ih.n
 inch:ih1.n.ch inches:ih1.n.ch.ih.z indoors:ih.n.d.ao1.r.z input:ih1.n.p.uh.t inside:ih.n.s.ay1.d instead:ih.n.s.t.eh1.d

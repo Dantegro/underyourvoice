@@ -100,7 +100,7 @@ export class Sight {
       const door = doors.find((d) => d.spec === link);
       // Rooms that meet side by side in x are joined across x.
       const across = a.maxX < b.minX ? new Vector3(1, 0, 0) : b.maxX < a.minX ? new Vector3(-1, 0, 0) : new Vector3(0, 0, a.maxZ < b.minZ ? 1 : -1);
-      add(a, b, link.point, across, link.width, 0, 2.1, () => door !== undefined && !door.isOpen && !door.isMoving);
+      add(a, b, link.point, across, link.width, 0, 2.1, () => door !== undefined && !door.isOpen && !door.isMoving && !door.isSeenThrough);
     }
     add(null, house.rooms.hallway, frontDoor.spec.point, new Vector3(0, 0, 1), frontDoor.spec.width, 0, 2.1, () => !frontDoor.isOpen && !frontDoor.isMoving);
     for (const w of windows) {

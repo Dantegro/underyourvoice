@@ -1,12 +1,13 @@
+import type { Vector3 } from "./babylon";
 import type { Room, Rooms } from "./house";
 import { basin, telephone, toilet } from "./furnish";
 import { piano } from "./fittings";
-import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
+import { bed, books, carcass, chair, chest, coat, coveredChair, coveredTall, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
 import type { Kit } from "./kit";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
-import { BASINS, LOUNGE_TV, OFFICE_SHEET, ROCKER } from "./motelSpots";
+import { BASINS, END_BED, END_TV, LOUNGE_TV, OFFICE_DESK, OFFICE_SHEET, ROCKER } from "./motelSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const deal = <T>(options: T[]) => {
@@ -42,8 +43,19 @@ function inside(room: Room, kits: Map<Room, Kit>) {
   };
 }
 
+/** Where a television's screen is, and which way it faces: what comes on (`motelLife.ts`). */
+export interface Screen {
+  room: Room;
+  at: Vector3;
+  out: Vector3;
+}
+export const SCREENS: Screen[] = [];
+
 /** A box television on legs, its back at z = 0, the screen dead. */
-function television(k: Kit) {
+function television(k: Kit, room: Room) {
+  // Just proud of its glass, and of the box round the set, so it's what's aimed at.
+  const at = k.toWorld([-0.05, 0.71, 0.516]);
+  SCREENS.push({ room, at, out: k.toWorld([-0.05, 0.71, 1.516]).subtract(at) });
   k.solid("television", [-0.32, 0, 0], [0.32, 0.98, 0.5]);
   for (const x of [-0.26, 0.26]) for (const z of [0.08, 0.42]) k.rod("shiny", [x, 0, z], [x * 0.9, 0.42, z], 0.022, "#1c1b1a");
   k.box("wood", [-0.32, 0.42, 0.02], [0.32, 0.98, 0.5], VENEER);
@@ -84,7 +96,7 @@ function machine(k: Kit, isDryer: boolean) {
 }
 
 /** Fills every room of the motel. Anything solid keeps clear of the doors' swing, the switches and the windows. */
-export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) {
+export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], end: Room) {
   const landscape = deal(ART.landscapes);
   const print = deal(ART.prints);
   const portrait = deal(ART.portraits);
@@ -113,8 +125,7 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     k.box("shiny", [0.56, 0.86, 3.56], [2.6, 0.9, 4.6], LAMINATE);
     k.box("wood", [0.6, 0, 3.6], [2.6, 0.08, 3.65], "#1c1612");
     k.place([1, 0, 4.2], -Math.PI / 2, () => telephone(k));
-    // The bell, and the pen on its chain. The register between them is the past's (`traces.ts`).
-    k.lathe("shiny", [2.15, 0.9, 3.8], [[0, 0.09], [0.01, 0.09], [0.012, 0.075], [0.04, 0.07], [0.06, 0.05], [0.07, 0.01]], "#8a7a4a", 16);
+    // The pen on its chain; the bell is loose (`clutter.ts`). The register between them is the past's (`traces.ts`).
     k.rod("shiny", [1.96, 0.905, 3.9], [2.04, 0.905, 4.12], 0.012, "#1a1a1a");
     // Brochures for what's near, in a rack, and the rates.
     k.place([2.6, 0, 2.6], -Math.PI / 2, () => {
@@ -137,7 +148,7 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     const room = rooms.study;
     const { k, east, west, south } = inside(room, kits);
     rug(k, "worn", [3.4, 2.2], [5.4, 4.1]);
-    east(3.7, () => {
+    east(OFFICE_DESK, () => {
       table(k, "desk", 1.4, 0.7, 0.76, VENEER);
       k.place([0.4, 0.76, 0.3], 0.2, () => k.box("matte", [-0.15, 0, -0.1], [0.15, 0.06, 0.1], "#2c2a26"));
       for (let i = 0; i < 4; i++) k.flat("art", ART.papers[i % 2], [-0.4 + rand(-0.1, 0.1), 0.762 + i * 0.002, 0.3 + rand(-0.1, 0.1)], 0.21, 0.29, rand(-0.4, 0.4));
@@ -167,10 +178,9 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     west(8.6, () => sofa(k, "sofa", 2.2, 0.9, "#4f4436", 3));
     north(1.75, () => piano(k, "#241811"));
     k.place([1.1, 0, 8.6], 0, () => table(k, "table", 0.9, 0.5, 0.42, VENEER));
-    k.place(LOUNGE_TV, -Math.PI / 2, () => television(k));
+    k.place(LOUNGE_TV, -Math.PI / 2, () => television(k, room));
     east(10.0, () => framed(k, landscape(), 0, 1.6, 0.6, 0.45));
     west(7.2, () => framed(k, portrait(), 0, 1.6, 0.36, 0.46));
-    clutter(k, 0.75, 1.45, 0.42, 8.6, 0.2, 0.5);
     k.flat("mark", MARK.drag, [0.6, 0.004, 7.4], 1.8, 1, -0.2);
     overhead(room, MARK.stain, 0.6, 8.8, 1.6);
     web(room, "minX", "maxZ");
@@ -197,8 +207,6 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
       k.box("matte", [-0.3, 0.9, 0.14], [0.3, 0.907, 0.48], "#191a18");
       k.rod("shiny", [0, 0.9, 0.125], [0, 1.15, 0.125], 0.03, METAL);
       k.rod("shiny", [0, 1.15, 0.125], [0, 1.12, 0.305], 0.025, METAL);
-      for (let i = 0; i < 4; i++) k.cylinder("shiny", [0.7 + rand(-0.02, 0.02), 0.9 + i * 0.014, 0.3], 0.012, 0.22, WHITE);
-      clutter(k, -1.8, -0.6, 0.9, 0.3, 0.3, 0.6);
     });
     // The fridge, humming once.
     north(3.4, () => {
@@ -226,12 +234,20 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
       k.box("shiny", [0, 0, 0], [1.0, 0.08, 1.0], WHITE);
       k.box("matte", [0.42, 0.081, 0.42], [0.58, 0.083, 0.58], "#0f0c0a");
       k.rod("shiny", [0.5, 1.95, 0.95], [0.5, 1.8, 0.85], 0.06, METAL);
+      // A rail round the two open sides, both drawn: from the room there's no seeing who's in it.
       k.rod("shiny", [0, 2, 0], [1.0, 2, 0], 0.02, METAL);
+      k.rod("shiny", [1.0, 2, 0], [1.0, 2, 1.0], 0.02, METAL);
       k.solid("shower-curtain", [0.15, 0.1, -0.03], [1.0, 1.98, 0.03]);
       k.pleats(0.15, 1.0, 1.98, 0.2, "#8a8676", 0.03);
+      k.place([1.0, 0, 0], -Math.PI / 2, () => {
+        k.solid("shower-curtain", [0.03, 0.1, -0.03], [1.0, 1.98, 0.03]);
+        k.pleats(0.03, 1.0, 1.98, 0.2, shade("#8a8676", 0.94), 0.03);
+      });
       k.picture("mark", MARK.mold, [0.5, 1.4, 0.995], 0.9, 1.1);
     });
     north(-1.8, () => toilet(k));
+    // The stall's side, between the toilet and the shower.
+    k.solid("stall", [-2.42, 0, 8.4], [-2.34, 2.0, 9.6]);
     k.box("wood", [-2.4, 0, 8.4], [-2.36, 2.0, 9.6], "#5a5f56");
     for (const x of BASINS) {
       south(x, () => {
@@ -251,8 +267,8 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     east(8.6, () => shelves(k, "linen", 1.5, 0.45, 2.1, "#5e5a50", 5, (y) => {
       for (let i = 0; i < 4; i++) k.box("cloth", [-0.68 + i * 0.34, y, 0.05], [-0.38 + i * 0.34, y + rand(0.12, 0.25), 0.4], shade("#a49f90", rand(0.85, 1.05)));
     }));
-    // The cart, with a sheet off it.
-    k.place([-6.5, 0, 8.3], 0.25, () => {
+    // The cart, with a sheet off it, pushed back under the window out of the way.
+    k.place([-6.6, 0, 9.18], 0.08, () => {
       k.solid("cart", [-0.45, 0, -0.3], [0.45, 0.95, 0.3]);
       for (const y of [0.15, 0.9]) k.box("shiny", [-0.45, y - 0.02, -0.3], [0.45, y, 0.3], METAL);
       for (const x of [-0.43, 0.43]) for (const z of [-0.28, 0.28]) k.rod("shiny", [x, 0.05, z], [x, 0.95, z], 0.02, METAL);
@@ -297,13 +313,11 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     const { k, east, west, south } = inside(room, kits);
     const x0 = room.minX;
     east(1.8, () => bed(k, 1.8, 2, 0.5));
-    east(3.05, () => {
-      chest(k, "nightstand", 0.45, 0.45, 0.55, VENEER, 1, 1);
-      k.lathe("shiny", [0.05, 0.55, 0.22], [[0, 0.12], [0.03, 0.1], [0.25, 0.06], [0.28, 0.3], [0.5, 0.26]], "#6a5a40", 14);
-    });
+    // Its lamp is loose (`clutter.ts`).
+    east(3.05, () => chest(k, "nightstand", 0.45, 0.45, 0.55, VENEER, 1, 1));
     west(1.6, () => {
       chest(k, "dresser", 1.2, 0.45, 0.75, VENEER, 2, 3);
-      k.place([0, 0.75, 0.02], 0, () => television(k));
+      k.place([0, 0.75, 0.02], 0, () => television(k, room));
     });
     // The first unit's is the rocking chair, drawn in `movers.ts`: only what it stands on here.
     if (i === 0) {
@@ -311,7 +325,7 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
         k.solid("chair", [-0.21, 0, -0.21], [0.21, 0.5, 0.21]);
         k.solid("chair", [-0.21, 0.5, -0.21], [0.21, 0.95, -0.17]);
       });
-    } else k.place([x0 + 0.75, 0, 0.6], 0.6, () => chair(k, "#4a3a2a"));
+    } else k.place([x0 + 0.4, 0, 0.4], 0.9, () => chair(k, "#4a3a2a"));
     // A sheet over what's in the corner of two of them (`SHEETS` in `motelSpots.ts`).
     if (i === 1 || i === 3) k.place([room.maxX - 0.3, 0, 0.35], 0, () => coveredTall(k, 1.8, SHEET));
     south(x0 + 2.45, () => radiator(k, 0.7));
@@ -324,6 +338,53 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[]) 
     overhead(room, i % 2 ? MARK.stain : MARK.mold, x0 + 1.7, 2.3, 1.3);
     web(room, "minX", i % 2 ? "maxZ" : "minZ");
   });
+  furnishEnd(end, kits, portrait());
+}
+
+/**
+ * The room at the end of the corridor, with no number on its door (`endRoom.ts`). Nobody has let it go: no dust, no webs, the
+ * bed made and somebody's length under the quilt, a chair pulled up to the television, which is on (`television.ts`), and a
+ * case packed and never taken. Bigger than a unit: it's as deep as a unit and the corridor together.
+ */
+function furnishEnd(room: Room, kits: Map<Room, Kit>, portrait: number) {
+  const { k, east, west, south, north } = inside(room, kits);
+  const QUILT = "#4b5048";
+  west(END_BED, () => {
+    bed(k, 1.8, 2, 0.5);
+    // Made, the quilt up over the pillows, and what's under it lying on its back on the side by the wall.
+    k.box("cloth", [-0.88, 0.5, 0.1], [0.88, 0.67, 1.96], QUILT);
+    k.box("cloth", [-0.9, 0.3, 1.94], [0.9, 0.66, 1.98], shade(QUILT, 0.85));
+    for (const x of [-0.9, 0.88]) k.box("cloth", [x, 0.3, 0.1], [x + 0.02, 0.66, 1.96], shade(QUILT, 0.85));
+    k.ball("cloth", [0.42, 0.68, 0.3], [0.24, 0.2, 0.26], QUILT);
+    k.ball("cloth", [0.42, 0.65, 0.72], [0.56, 0.3, 0.66], QUILT);
+    k.ball("cloth", [0.42, 0.64, 1.15], [0.44, 0.24, 1.3], QUILT);
+    k.ball("cloth", [0.42, 0.66, 1.76], [0.26, 0.26, 0.18], QUILT);
+    k.solid("bed", [0.16, 0.67, 0.18], [0.68, 0.8, 1.84]);
+    framed(k, portrait, 0, 1.75, 0.46, 0.6);
+  });
+  // On it a lamp, a glass, and an ashtray with what was smoked in it: loose (`clutter.ts`).
+  west(END_BED - 1.25, () => chest(k, "nightstand", 0.45, 0.45, 0.55, VENEER, 1, 1));
+  // The television on the dresser, against the wall the door's in, and the chair that was pulled up to it.
+  east(END_TV, () => {
+    chest(k, "dresser", 1.2, 0.45, 0.75, VENEER, 2, 3);
+    k.place([0, 0.75, 0.02], 0, () => television(k, room));
+  });
+  k.place([room.maxX - 2.15, 0, END_TV], Math.PI / 2, () => sofa(k, "armchair", 0.75, 0.7, "#4d3b33", 1));
+  // The case, shut and strapped, on its rack by the window.
+  south(room.maxX - 0.85, () => {
+    k.solid("case", [-0.42, 0, 0.05], [0.42, 0.74, 0.6]);
+    for (const x of [-0.36, 0.36]) {
+      k.rod("wood", [x, 0, 0.1], [x, 0.5, 0.55], 0.016, "#3a2a1c");
+      k.rod("wood", [x, 0, 0.55], [x, 0.5, 0.1], 0.016, "#3a2a1c");
+    }
+    for (const z of [0.1, 0.55]) k.rod("wood", [-0.38, 0.5, z], [0.38, 0.5, z], 0.016, "#3a2a1c");
+    k.box("wood", [-0.4, 0.5, 0.1], [0.4, 0.74, 0.56], "#4a3220");
+    for (const x of [-0.22, 0.22]) k.box("cloth", [x - 0.02, 0.498, 0.095], [x + 0.02, 0.744, 0.565], "#2a1d14");
+    k.box("shiny", [-0.06, 0.6, 0.56], [0.06, 0.64, 0.575], "#7a6a45");
+  });
+  south(room.minX + 1.8, () => radiator(k, 0.7));
+  north(room.minX + 1.0, () => coat(k, 0, 1.9, 1.05, "#23201c"));
+  // Where the number was, on the corridor side of its door, is only the paler wood and the screw holes: drawn in `endRoom.ts`.
 }
 
 /** Where a unit's sealed door starts along its front, from its west wall (`UNIT_DOOR` in `motel.ts`). */

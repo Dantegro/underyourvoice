@@ -172,7 +172,7 @@ export class FrontDoor extends Door {
 
   override label() {
     if (this.isOpen || this.left) return "";
-    if (this.playerIsIndoors) return "Leave the house";
+    if (this.playerIsIndoors) return isMotel ? "Leave the motel" : "Leave the house";
     return this.unlocked ? "Open" : "Open (wait for dispatch)";
   }
 
@@ -297,6 +297,15 @@ const KINDS: Record<string, Kind> = {
   shoe: kind("cloth", 0.4, 0.1, 0.75, 4),
   flowerpot: kind("china", 1.2, 0.12, 0.6, 3, { breaks: "#7e4630" }),
   bucket: kind("tin", 0.8, 0.2, 0.45, 2),
+  // What's left out in the motel (`clutter.ts`).
+  "desk bell": kind("bell", 0.4, 0.3, 0.4, 1.2),
+  "tea caddy": kind("tin", 0.3, 0.3, 0.4, 1),
+  plates: kind("china", 1.2, 0.15, 0.5, 2, { breaks: "#a8a597" }),
+  cup: kind("china", 0.25, 0.25, 0.4, 1.2, { breaks: "#b9b3a2" }),
+  glass: kind("glass", 0.25, 0.28, 0.35, 0.8, { breaks: "#8f9a98" }),
+  ashtray: kind("glass", 0.45, 0.2, 0.5, 1.5, { breaks: "#3a3836" }),
+  tray: kind("tin", 0.9, 0.2, 0.45, 2.5),
+  "bedside lamp": kind("china", 1.1, 0.12, 0.5, 2),
   "watering can": kind("tin", 0.6, 0.2, 0.45, 2),
   stone: kind("china", 0.9, 0.15, 0.7, 4),
   flashlight: kind("tin", 0.6, 0.2, 0.45, 1.2),

@@ -45,6 +45,10 @@ import { Log } from "./log";
 import { LostTime } from "./lostTime";
 import { Menu } from "./menu";
 import { Movers } from "./movers";
+import { END_DOOR_NAME } from "./motel";
+import { EndDoor } from "./endRoom";
+import { MotelLife } from "./motelLife";
+import { buildUnitDoors } from "./unitDoors";
 import { Notebook } from "./notebook";
 import { buildOpenables } from "./openables";
 import { buildOutside } from "./outside";
@@ -129,7 +133,7 @@ const house = buildHouse(scene, clock);
 fogFollowsOutline(house.outline);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
-world.doors = house.doors.map((spec) => new Door(world, spec));
+world.doors = house.doors.map((spec) => (spec.name === END_DOOR_NAME ? new EndDoor(world, spec) : new Door(world, spec)));
 world.windows = house.windows.map((spec) => new HouseWindow(world, spec));
 world.fog = new Fog(world, world.windows);
 buildOpenables(world);
@@ -139,6 +143,7 @@ buildHides(world);
 for (const mesh of [...world.doors.map((d) => d.mesh), world.frontDoor.mesh, ...world.openables.map((o) => o.barrier)]) bumps.toggling.add(mesh);
 const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
+if (isMotel) world.unitDoors = buildUnitDoors(world);
 world.heart = new Heart(world);
 notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
 notebook.nerves = () => world.heart.nerves;
@@ -171,6 +176,7 @@ if (!isMotel) buildAtticPane(scene);
 leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
+if (isMotel) world.motel = new MotelLife(world, ghost);
 world.finds.leave();
 // That takes more rolls the more earlier visits left standing.
 rollFromCase(6);
@@ -451,6 +457,8 @@ function simulateGuest(dt: number) {
   for (const openable of world.openables) openable.update(dt);
   for (const item of world.items) item.lead(dt);
   for (const lamp of world.switches) lamp.update(dt);
+  for (const door of world.unitDoors) door.update();
+  world.motel?.show();
   // A lamp's filament warms and cools with the frames: without this every lamp was on and none gave any light.
   for (const room of world.rooms) room.updateGlow(dt);
   weather.update(dt);
@@ -494,6 +502,9 @@ function simulate(dt: number) {
   weather.update(dt);
   world.tracks.update();
   movers.update(dt);
+  for (const door of world.unitDoors) door.update();
+  world.motel?.update(dt);
+  world.motel?.show();
   // A guest is sent where the coats are, like anything else that moves.
   world.guises.update(dt);
   // Together, the ghost is after one officer at a time, and for it they're the player.

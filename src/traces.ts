@@ -170,18 +170,20 @@ function signRegister(s: Scene, year: number) {
   const guests = shuffled(GUESTS).slice(0, 4 + Math.floor(rand(0, 3)));
   let day = Math.round(rand(1, 4));
   const rows = guests.map((name, i) => {
-    const unit = 1 + Math.floor(rand(0, units));
+    const rolled = 1 + Math.floor(rand(0, units));
+    // The last of them was put in the room that has no number, so none was written.
+    const unit = i === guests.length - 1 ? null : rolled;
     const row = { day, name, unit, out: i === guests.length - 1 ? null : day + Math.round(rand(1, 3)) };
     day += Math.round(rand(1, 5));
     return row;
   });
-  const lines = ["THE LANE MOTEL", `${month} ${year}`, "", ...rows.map((r) => `${r.day}. ${r.name}, room ${r.unit}. ${r.out === null ? "" : `Out the ${r.out}.`}`.trim())];
+  const lines = ["THE LANE MOTEL", `${month} ${year}`, "", ...rows.map((r) => `${r.day}. ${r.name}, ${r.unit === null ? "no room written" : `room ${r.unit}`}. ${r.out === null ? "" : `Out the ${r.out}.`}`.trim())];
   const last = rows.at(-1)!;
   const register: Paper = {
     name: "register",
     hand: "written",
     lines,
-    gist: `The motel's register, open at ${month.toLowerCase().replace(/^./, (l) => l.toUpperCase())} ${year}. The last guest signed in on the ${ordinal(last.day)}, and never out. Nothing after it.`,
+    gist: `The motel's register, open at ${month.toLowerCase().replace(/^./, (l) => l.toUpperCase())} ${year}. The last guest signed in on the ${ordinal(last.day)}, and never out. No room number is written for them. Nothing after it.`,
     draw: (c) => {
       paper(c, "#b4ac96");
       c.fillStyle = "#2a2620";
@@ -199,7 +201,7 @@ function signRegister(s: Scene, year: number) {
         c.font = "italic 26px 'Segoe Script', 'Brush Script MT', cursive";
         c.textAlign = "center";
         c.fillText(String(r.day), 45, y);
-        c.fillText(String(r.unit), 390, y);
+        c.fillText(r.unit === null ? "—" : String(r.unit), 390, y);
         if (r.out !== null) c.fillText(String(r.out), 466, y);
         c.textAlign = "left";
         c.fillText(r.name, 82, y + rand(-2, 2), 270);

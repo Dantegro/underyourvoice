@@ -22,6 +22,7 @@ import { Loom, planLoom, type LoomPlan } from "./loom";
 import type { Officer } from "./officer";
 import { planUniform, Uniform, type UniformPlan } from "./uniform";
 import { planAhead, planBehindDoor, planEntry, planHere, Waiting, type WaitingPlan, type WaitingWay } from "./waiting";
+import { Outside, Peep, type UnitDoor } from "./unitDoors";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
 import type { Lure } from "./lure";
@@ -280,6 +281,9 @@ const STIRS = 2;
 /** Seconds into it before it can be seen from outside, and how much a clear look frightens the player there. */
 const OUTSIDE_FROM = 10;
 const OUTSIDE_FRIGHT = 0.2;
+/** How near it has to be already to be outside a door they're looking out through (`Outside`): it walks there, it doesn't jump. */
+const OUTSIDE_REACH = 9;
+const OUTSIDE_STANDS = 0.85;
 /** How often its eyes are red from the yard, over calls earlier visits left standing. Inside, only as it takes them. */
 const RED_OUTSIDE = 0.5;
 /** Cosine of where they're already looking right at it. */
@@ -390,7 +394,7 @@ const SEEN_MORE = 1.1;
  * never as it comes, so it warns of nothing and is never heard for something missed. None where the quiet is the point: a
  * gap, the dark's far end, something in a thing's place. Their nerves get it as often as the ghost does, so it proves nothing.
  */
-const JOLTS: Partial<Record<Glimpse["kind"], number>> = { dash: 0.5, waits: 0.5, spot: 0.5, lintel: 0.45, pane: 0.4, end: 0.35, peek: 0.3, lurk: 0.3, pass: 0.3, cross: 0.25, afar: 0.25 };
+const JOLTS: Partial<Record<Glimpse["kind"], number>> = { dash: 0.5, waits: 0.5, outside: 0.7, spot: 0.5, lintel: 0.45, pane: 0.4, end: 0.35, peek: 0.3, lurk: 0.3, pass: 0.3, cross: 0.25, afar: 0.25 };
 const AGAINST: Partial<Record<ActionName, true>> = { hang: true, peek: true, cross: true, dash: true, lintel: true, pane: true, lurk: true, afar: true, appear: true, routine: true, usurp: true };
 /** Where several places would do, how much what's behind each counts toward choosing it. */
 const BACKLIT = 4;
@@ -556,6 +560,7 @@ export class Ghost {
   private guisePlan: ReturnType<Guises["plan"]> = null;
   private loomPlan: LoomPlan | null = null;
   private uniformPlan: UniformPlan | null = null;
+  private outsidePlan: UnitDoor | null = null;
   /** Another officer's shape, for it to stand in a doorway as them (`uniform.ts`). Made by `mirror.ts`. */
   decoy: Officer | null = null;
   private presentPlan: WaitingPlan | null = null;
@@ -1609,6 +1614,21 @@ export class Ghost {
     this.startGlimpse(new Gap(this.world, this.figure, this.gapPlan));
   }
 
+  /** Right outside a motel unit's door, for whoever has their eye to its peephole (`unitDoors.ts`). */
+  planOutside() {
+    const { peeping } = this.world.player;
+    if (!(peeping instanceof Peep) || !peeping.isIn || this.room === peeping.at.unit) return (this.outsidePlan = null);
+    return (this.outsidePlan = Vector3.Distance(peeping.at.standsAt(OUTSIDE_STANDS), this.position) < OUTSIDE_REACH ? peeping.at : null);
+  }
+
+  standOutside() {
+    const door = this.outsidePlan;
+    if (!door) return;
+    const at = door.standsAt(OUTSIDE_STANDS);
+    this.position.set(at.x, 0, at.z);
+    this.startGlimpse(new Outside(this.world, this.figure, door));
+  }
+
   planFarEnd() {
     return (this.farEndPlan = this.reachable(planFarEnd(this.world, this.position, { haunt: this.seenAt, nearer: this.walkedAt }), (p) => p.peek?.feet ?? p.at));
   }
@@ -2020,7 +2040,8 @@ export class Ghost {
   /** No sting. It's only written down if the player got a clear look. */
   private updateGlimpse(glimpse: Glimpse, dt: number) {
     const { head } = glimpse;
-    const inView = this.world.player.canSee(head);
+    // Through a peephole the shut door still blocks line of sight: there, being at the hole is seeing it.
+    const inView = glimpse instanceof Outside ? glimpse.isWatched : this.world.player.canSee(head);
     const looking = isLookedAt(this.world, head, NEEDS_LIGHT.has(glimpse.kind), inView);
     this.ranPast ||= looking && this.world.heart.isRunning;
     // Behind a curtain nobody pulled, it wasn't there to be ignored.
@@ -2129,6 +2150,11 @@ export class Ghost {
           ? vary("note uniform stepped back", [`${sign} was standing in the ${name} doorway, no light on. Didn't say anything. Just stepped back out of sight`, `Somebody in uniform in the ${name} doorway with their light off. They didn't answer. They walked off`])
           : vary("note uniform", [`Somebody in uniform was standing in the ${name} doorway in the dark. I thought it was ${sign}`, `${sign} was in the ${name} doorway with no light, looking at me`]);
       this.noteSight(text, "glimpse", 3, glimpse.vanished ? 0.6 : 0.35);
+    } else if (glimpse instanceof Outside) {
+      const unit = glimpse.at.unit.name;
+      const text = vary("note outside", [`Looked out through the peephole in ${unit}. Somebody was standing right outside the door`, `There was somebody in the corridor, up against the door of ${unit}. Then its face was all I could see`, `Put my eye to the peephole in ${unit}. It was already looking in`]);
+      this.noteSight(text, "figure", Infinity, 0.6);
+      this.pressure += 0.4;
     } else if (glimpse.kind === "loom") {
       const text = vary("note loom", [
         `Someone was standing in the ${name}, in the dark`,
@@ -2701,7 +2727,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;
@@ -2867,7 +2893,7 @@ export class Ghost {
     const now = world.clock.time;
     const shutOnIt = !door.isOpen && world.player.hasUsed(door, now - SHUT_ON_IT.within);
     const [least, most] = USES_DOOR_RANGE;
-    const uses = USES_DOOR - 0.35 * this.haunting.aggression - 0.3 * this.agitation + (shutOnIt ? SHUT_ON_IT.likelier : 0);
+    const uses = USES_DOOR - 0.35 * this.haunting.aggression - 0.3 * this.agitation + (shutOnIt ? SHUT_ON_IT.likelier : 0) - door.asks;
     if (Math.random() > Math.min(most, Math.max(least, uses))) return false;
     // Already ajar, there's no handle to try.
     if (door.isOpen) this.atDoor = { door, phase: "open", until: now + between(DOOR_CRACKED), struggleEnds: 0, slow: shutOnIt };

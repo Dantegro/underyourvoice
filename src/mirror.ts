@@ -275,7 +275,7 @@ export class Mirror {
         };
         return;
       }
-      if (SHARED_USE.some((kind) => thing instanceof kind)) {
+      if (thing.shared || SHARED_USE.some((kind) => thing instanceof kind)) {
         thing.interact = () => together.send({ t: "use", i: index });
         return;
       }
@@ -427,7 +427,7 @@ export class Mirror {
       // Sent on the next frame, not the next turn: what a guest has just used is what they're watching.
       this.nextSend = 0;
       if (thing instanceof FrontDoor) return this.guestsNoise(seat, () => thing.letIn());
-      if (thing && SHARED_USE.some((kind) => thing instanceof kind)) this.guestsNoise(seat, () => thing.interact());
+      if (thing && (thing.shared || SHARED_USE.some((kind) => thing instanceof kind))) this.guestsNoise(seat, () => thing.interact());
     }
   }
 

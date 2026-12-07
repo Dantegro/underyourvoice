@@ -4,8 +4,8 @@ import { KEYS } from "./motelSpots";
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit } from "./kit";
-import { shuffled } from "./vary";
-import type { World } from "./world";
+import { shuffled, vary } from "./vary";
+import type { Interactable, World } from "./world";
 
 /** Where the board hangs, on the passage's wall: how high, and where its middle is. */
 const HEIGHT = 2.2;
@@ -28,6 +28,8 @@ interface Bell {
 
 /** The motel's: a key on each hook, and its fob. Units' are red, the rest green, and the one with no number black. */
 const FOB = { unit: "#6a2a24", other: "#2c4a3a", none: "#24221f" };
+/** How much it stirs it that the key with no number is off its hook (`Hold.add`'s amount). */
+const KEY_STIRS = 1;
 
 /**
  * For calling servants: one bell for each room, on a board in the passage, and one more that isn't for any of them. Whatever
@@ -38,6 +40,8 @@ export class Bells {
   private readonly bells: Bell[];
   /** The room the board's in, which has none of its own. */
   readonly room: Room;
+  /** The motel's key with no number is off its hook and in their pocket (`endRoom.ts`). */
+  private taken = false;
 
   constructor(private world: World) {
     this.room = isMotel ? world.house.rooms.hallway : world.house.rooms.passage;
@@ -52,7 +56,8 @@ export class Bells {
     const { scene, house, rooms } = this.world;
     const reception = this.room;
     const units = rooms.filter((r) => r.name.startsWith("room ")).sort((a, b) => a.name.localeCompare(b.name));
-    const named = [...units, ...rooms.filter((r) => r !== reception && !units.includes(r)), null];
+    // The room at the end has no name on the board: the key with no number is its.
+    const named = [...units, ...rooms.filter((r) => r !== reception && r !== house.rooms["end room"] && !units.includes(r)), null];
     const [mx, my, wall] = KEYS;
     const x = (i: number) => mx + (i - (named.length - 1) / 2) * APART;
     const length = named.length * APART;
@@ -112,8 +117,52 @@ export class Bells {
         mesh.parent = node;
         this.meshes.push(mesh);
       }
+      if (!room) this.offer(node);
       return { room, node, swing: 0, time: 0 };
     });
+  }
+
+  /** The key with no number can be taken off its hook. Aimed at by a box round it, since the key's too thin to. */
+  private offer(node: TransformNode) {
+    const { world } = this;
+    // Out over the counter as far as its front, which keeps them a metre off the board.
+    const mesh = MeshBuilder.CreateBox("key-taken", { width: 0.12, height: 0.24, depth: 0.7 }, world.scene);
+    mesh.position.copyFrom(node.position).addInPlaceFromFloats(0, -0.07, -0.33);
+    mesh.visibility = 0;
+    // Never drawn, so nothing else works out where it is.
+    mesh.computeWorldMatrix(true);
+    const key: Interactable = {
+      mesh,
+      shared: true,
+      label: () => (this.taken ? "" : "Take the key with no number"),
+      interact: () => {
+        if (this.taken) return;
+        this.takeKey();
+        world.audio.hookKeys(mesh.position);
+        world.makeNoise(mesh.position, 0.25);
+        world.hold.add("noticed", KEY_STIRS);
+        const text = vary("note key taken", ["Took the key with no number off the board. It's cold", "The scraped key is in my pocket. Every other room has its number", "I've taken the one key with no number on it"]);
+        world.notebook.addOnceOver({ text, kind: "key", room: this.room.name, weight: Infinity, isPlain: true }, { after: 0.4 });
+      },
+    };
+    world.player.knowOf(key);
+    this.pick = mesh;
+  }
+  private pick: Mesh | null = null;
+
+  /** In their pocket, off the board. */
+  get hasKey() {
+    // A guest's game is only sent that the hook's empty.
+    return this.taken || this.pick?.isEnabled(false) === false;
+  }
+
+  /** Off its hook, by their hand or as a visit left in the middle had it (`kept.ts`). */
+  takeKey() {
+    this.taken = true;
+    const bell = this.bellOf(null);
+    bell.swing = 0;
+    bell.node.setEnabled(false);
+    this.pick?.setEnabled(false);
   }
 
   private hangBells(): Bell[] {
@@ -190,7 +239,12 @@ export class Bells {
 
   /** The one for a room, or the one that's for none of them. */
   private bellOf(room: Room | null) {
-    return this.bells.find((b) => b.room === room)!;
+    return this.bells.find((b) => b.room === room) ?? this.bells.find((b) => !b.room)!;
+  }
+
+  /** Not the motel's key that's gone from its hook. */
+  canRing(room: Room | null) {
+    return !this.taken || this.bellOf(room).room !== null;
   }
 
   at(room: Room | null) {

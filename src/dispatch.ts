@@ -246,6 +246,10 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   curtain: "the curtains",
   rock: "that chair",
   ring: isMotel ? "the keys" : "the bells",
+  static: "the televisions",
+  housekeeping: "whoever's knocking",
+  disturb: "that card",
+  unlock: "the end room",
   rummage: "cupboards and drawers",
   ransack: "everything being open",
   water: "water running",
@@ -575,6 +579,11 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
+  static: ["A guest complained the set in his room came on in the night. The owner said it wasn't plugged in.", "Somebody's written: the televisions. All of them, the last week it was open."],
+  housekeeping: ["The last maid quit in 'seventy-four. Three guests after that said she'd knocked.", "A caller says if it says housekeeping, don't say come in."],
+  disturb: ["One guest hung the card out and slept. In the morning it was on the inside. The door was still chained.", "It says the owner took the cards off every door. They were back on by the weekend."],
+  outside: ["There's a statement from a salesman. He looked out through the door before he opened it. He left by the window.", "Somebody here says don't use the peepholes. It doesn't say why. It's underlined."],
+  unlock: ["The owner kept one room off the books. Kept it made up. Nobody's got a key for it on file.", "A guest asked who was in the end room. The owner gave him his money back."],
   fixate: isMotel ? ["A guest said one thing in there kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."] : ["A tenant said one thing in the house kept turning up where she'd been sitting. Always the same thing.", "Somebody's underlined a line in a statement: it was nearer every time."],
   tread: ["One of ours tracked mud in on a wet night. Went back over their own prints and wouldn't say what they saw.", "A caller asks that you wipe your feet. Not for the floor's sake."],
   tend: ["A caller kept putting a thing away in a drawer. Every morning it was out, in the same room.", "It says here it knows its own things. It doesn't say how anyone found out."],
@@ -686,6 +695,9 @@ const HOUSE_CLUES = isMotel
       "Man who built it ran it alone and had a key cut for every room. Then one more key.",
       "Power company reads that meter as occupied. All night, every night. It's one of the rooms.",
       "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
+      "Trucker parked in the lot overnight. Says somebody knocked on his cab and asked if there was a vacancy.",
+      "Register's got a guest in the last room down the hall. That motel hasn't got a number for it.",
+      "County had the sign disconnected in 'seventy-five. There's a report every year since that it's lit.",
     ]
   : [
   "There's an attic on the drawings, with a stair up to it. It says here the hatch was nailed. Both sides.",
@@ -703,7 +715,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | Signature>;
+type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "unlock" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {

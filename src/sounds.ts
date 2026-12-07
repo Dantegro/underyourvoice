@@ -2,7 +2,7 @@ import * as samples from "./samples";
 import type { Floor, Material } from "./samples";
 import { breathe, sniffle, sob, SPOKEN_RATE } from "./speech";
 
-const FLOORS: Floor[] = ["planks", "lino", "tiles", "concrete", "porch", "grass"];
+const FLOORS: Floor[] = ["planks", "lino", "tiles", "concrete", "porch", "grass", "carpet"];
 const MATERIALS: Material[] = ["tin", "brass", "bell", "watch", "key", "camera", "recorder", "china", "glass", "paper", "rubber", "cloth", "wood", "box", "frame"];
 /** Some of a piano's keys, in semitones from middle C. The rest are played by way of these. */
 export const PIANO_KEYS = ["-22", "-12", "-2", "8", "18"];
@@ -65,13 +65,13 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   knob: { make: samples.knob, volume: 0.27 },
   // Small things are quieter. What they land on is on its own, and was a share of these.
   ...each("impact", MATERIALS, samples.impact, (m) => ({ tin: 0.8, brass: 0.85, bell: 0.6, watch: 0.5, key: 0.5, camera: 0.62, recorder: 0.66, china: 0.85, glass: 0.82, paper: 0.6, rubber: 0.53, cloth: 0.38, wood: 0.45, box: 0.45, frame: 0.45 })[m]),
-  ...each("landing", FLOORS, samples.landing, (f) => ({ planks: 0.3, lino: 0.26, tiles: 0.3, concrete: 0.24, porch: 0.32, grass: 0.2 })[f]),
-  ...each("boot", FLOORS, samples.bootStep, (f) => ({ planks: 0.28, lino: 0.29, tiles: 0.44, concrete: 0.29, porch: 0.28, grass: 0.245 })[f]),
+  ...each("landing", FLOORS, samples.landing, (f) => ({ planks: 0.3, lino: 0.26, tiles: 0.3, concrete: 0.24, porch: 0.32, grass: 0.2, carpet: 0.2 })[f]),
+  ...each("boot", FLOORS, samples.bootStep, (f) => ({ planks: 0.28, lino: 0.29, tiles: 0.44, concrete: 0.29, porch: 0.28, grass: 0.245, carpet: 0.2 })[f]),
   // A little under the same boots standing up, going as softly, as each is heard. Nearer that in the house.
-  ...each("creep", FLOORS, samples.creepStep, (f) => ({ planks: 0.48, lino: 0.46, tiles: 1.15, concrete: 0.54, porch: 0.42, grass: 0.26 })[f]),
+  ...each("creep", FLOORS, samples.creepStep, (f) => ({ planks: 0.48, lino: 0.46, tiles: 1.15, concrete: 0.54, porch: 0.42, grass: 0.26, carpet: 0.3 })[f]),
   // The ghost's, softer than a child's bare feet, where they used to be the same.
-  ...each("unseen", FLOORS, samples.unseenStep, (f) => ({ planks: 0.31, lino: 0.31, tiles: 0.27, concrete: 0.3, porch: 0.36, grass: 0.42 })[f]),
-  ...each("bare", FLOORS, samples.bareStep, (f) => ({ planks: 0.89, lino: 0.93, tiles: 0.96, concrete: 0.91, porch: 1.05, grass: 1.17 })[f]),
+  ...each("unseen", FLOORS, samples.unseenStep, (f) => ({ planks: 0.31, lino: 0.31, tiles: 0.27, concrete: 0.3, porch: 0.36, grass: 0.42, carpet: 0.25 })[f]),
+  ...each("bare", FLOORS, samples.bareStep, (f) => ({ planks: 0.89, lino: 0.93, tiles: 0.96, concrete: 0.91, porch: 1.05, grass: 1.17, carpet: 0.7 })[f]),
   nails: { make: samples.nails, volume: 0.46 },
   sheet: { make: samples.sheet, volume: 0.2 },
   strings: { make: samples.strings, volume: 0.9 },

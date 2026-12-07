@@ -107,7 +107,8 @@ export class HideSpot implements Interactable {
 /** Before the player, who needs to be able to aim at them. */
 export function buildHides(world: World) {
   const { scene, house } = world;
-  for (const place of isMotel ? motel.HIDES : PLACES) {
+  const end = house.rooms["end room"];
+  for (const place of isMotel ? [...motel.HIDES, ...(end ? [motel.endHide(end.minX)] : [])] : PLACES) {
     const { solid, eye } = place;
     const room = world.roomNamed(place.room);
     if (!room) continue;

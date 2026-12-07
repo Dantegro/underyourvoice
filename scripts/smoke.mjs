@@ -33,9 +33,10 @@ const VISITS = [
   { haunting: "unaware", weather: "fog", rooms: 10 },
   { haunting: "unfinished", weather: "rain", rooms: 11 },
   { haunting: "spiteful", weather: "storm", rooms: 12 },
-].map((visit) => ({ ...visit, site: site ?? "house" }));
+// The motel has its room with no number as well: ten to thirteen.
+].map((visit) => ({ ...visit, rooms: visit.rooms + (site === "motel" ? 1 : 0), site: site ?? "house" }));
 // Half the cases are the motel (`site.ts`): two of its own, the fewest and most rooms, unless one place was asked for.
-if (!site) VISITS.push({ haunting: "unaware", weather: "fog", rooms: 9, site: "motel" }, { haunting: "spiteful", weather: "storm", rooms: 12, site: "motel" });
+if (!site) VISITS.push({ haunting: "unaware", weather: "fog", rooms: 10, site: "motel" }, { haunting: "spiteful", weather: "storm", rooms: 13, site: "motel" });
 
 try {
   await fetch(`http://localhost:${port}/`);
@@ -207,6 +208,22 @@ function checks(visit) {
   };
 
   check("rooms", () => (world.rooms.length === visit.rooms ? null : `${world.rooms.length} rooms, asked for ${visit.rooms}`));
+  // The motel's own: the room with no number locked, its set left on, a peephole and a card on every unit's door.
+  check("motel", () => {
+    if (!world.motel) return null;
+    const end = world.house.rooms["end room"];
+    const units = world.rooms.filter((r) => r.name.startsWith("room ")).length;
+    if (!end || !world.doors.some((d) => d.isLocked)) return "the end room isn't there, or isn't locked";
+    if (!world.motel.setIn(end)?.isOn) return "the end room's television isn't on";
+    if (world.motel.sets.length !== units + 2) return `${world.motel.sets.length} televisions for ${units} units, the lounge and the end room`;
+    return world.unitDoors.length === units ? null : `${world.unitDoors.length} unit doors for ${units} units`;
+  });
+
+  // Everything loose can be picked up: the clutter once only got knocked about, never taken.
+  check("items can be taken", () => {
+    const not = world.items.filter((i) => !world.player.byMesh.has(i.mesh)).map((i) => i.mesh.name);
+    return not.length ? `${not.join(", ")} can't be aimed at` : null;
+  });
 
   // Playing alone, the other officers are made but never shown: one once stood in the front door all visit.
   check("no other officer", () => {

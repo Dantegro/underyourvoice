@@ -114,7 +114,8 @@ export class Telephone implements Interactable {
         const [x, y] = place(i);
         const unit = room.name.startsWith("room ");
         c.font = unit ? "bold 24px Georgia, serif" : "bold 12px Georgia, serif";
-        c.fillText(unit ? room.name.slice(5) : room.name.toUpperCase(), ((x - mx + width / 2) / width) * w, ((my + height / 2 - y + 0.042) / height) * h, (LAMPS_APART / width) * w - 4);
+        // The room at the end has a line, and nothing written under its lamp.
+        if (room !== house.rooms["end room"]) c.fillText(unit ? room.name.slice(5) : room.name.toUpperCase(), ((x - mx + width / 2) / width) * w, ((my + height / 2 - y + 0.042) / height) * h, (LAMPS_APART / width) * w - 4);
       });
     });
     mat.specularColor = Color3.Black();

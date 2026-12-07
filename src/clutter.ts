@@ -3,6 +3,7 @@ import type { RoomName } from "./house";
 import { floorIn, surfaceIn } from "./keepsakes";
 import type { Finish, Kit } from "./kit";
 import { drawCarried, Item } from "./props";
+import { isMotel } from "./site";
 import type { World } from "./world";
 
 interface Thing {
@@ -97,7 +98,10 @@ const OUTDOORS: Omit<Thing, "rooms">[] = [
   {
     name: "bucket",
     finish: "shiny",
-    draw: (k, f) => k.lathe(f, [0, -0.12, 0], [[0, 0.21], [0.24, 0.27], [0.25, 0.28]], "#6d716f", 16),
+    draw: (k, f) => {
+      k.lathe(f, [0, -0.12, 0], [[0, 0.21], [0.24, 0.27], [0.25, 0.28]], "#6d716f", 16);
+      k.cylinder(f, [0, -0.12, 0], 0.006, 0.21, "#5d615f");
+    },
   },
   {
     name: "watering can",
@@ -115,9 +119,95 @@ const OUTDOORS: Omit<Thing, "rooms">[] = [
   },
 ];
 
+/** Each a thing of its own, as the motel left it: knocked over, picked up, thrown. Drawn standing on y = 0. */
+const lamp = (k: Kit, f: Finish) => k.lathe(f, [0, 0, 0], [[0, 0.12], [0.03, 0.1], [0.25, 0.06], [0.28, 0.3], [0.5, 0.26]], "#6a5a40", 14);
+const ashtray = (k: Kit, f: Finish) => {
+  k.cylinder(f, [0, 0, 0], 0.02, 0.06, "#3a3836");
+  for (let i = 0; i < 4; i++) k.place([0, 0.022, 0], i * 1.3, () => k.rod("matte", [0, 0, 0], [0.045, 0.006, 0], 0.005, "#a39a86"));
+};
+const cup = (k: Kit, f: Finish) => {
+  k.lathe(f, [0, 0, 0], [[0, 0.05], [0.008, 0.06], [0.07, 0.078]], "#b9b3a2", 14);
+  k.cylinder(f, [0, 0, 0], 0.004, 0.05, "#b9b3a2");
+  k.box(f, [0.038, 0.02, -0.006], [0.055, 0.055, 0.006], "#b9b3a2");
+};
+const MOTEL: { name: string; finish: Finish; draw: (k: Kit, f: Finish) => void; at: (world: World) => [number, number, number][] }[] = [
+  {
+    name: "desk bell",
+    finish: "shiny",
+    draw: (k, f) => {
+      k.lathe(f, [0, 0, 0], [[0, 0.09], [0.01, 0.09], [0.012, 0.075], [0.04, 0.07], [0.06, 0.05], [0.07, 0.01]], "#8a7a4a", 16);
+      k.cylinder(f, [0, 0, 0], 0.004, 0.09, "#5a4e30");
+    },
+    at: () => [[2.15, 0.9, 3.8]],
+  },
+  {
+    name: "tea caddy",
+    finish: "shiny",
+    draw: (k, f) => {
+      k.cylinder(f, [0, 0, 0], 0.13, 0.09, "#6f2e26");
+      k.cylinder(f, [0, 0.13, 0], 0.015, 0.094, "#5a4a2e");
+    },
+    at: () => [[5.92, 0.9, 7.86]],
+  },
+  {
+    name: "plates",
+    finish: "shiny",
+    draw: (k, f) => {
+      for (let i = 0; i < 4; i++) k.cylinder(f, [0, i * 0.014, 0], 0.012, 0.22, "#a8a597");
+    },
+    at: () => [[5.9, 0.9, 9.1]],
+  },
+  { name: "ashtray", finish: "shiny", draw: ashtray, at: (w) => [[0.85, 0.42, 8.52], ...end(w, (minX) => [minX + 0.1, 0.55, 3.67])] },
+  { name: "cup", finish: "shiny", draw: cup, at: () => [[1.32, 0.42, 8.68]] },
+  {
+    name: "glass",
+    finish: "shiny",
+    draw: (k, f) => {
+      k.cylinder(f, [0, 0, 0], 0.1, 0.032, "#8f9a98", 0.036);
+      k.cylinder(f, [0, 0, 0], 0.006, 0.034, "#7d8886");
+    },
+    at: (w) => end(w, (minX) => [minX + 0.32, 0.55, 3.66]),
+  },
+  {
+    name: "tray",
+    finish: "shiny",
+    draw: (k, f) => {
+      k.box(f, [-0.2, 0, -0.14], [0.2, 0.012, 0.14], "#5d5f5c");
+      k.lathe(f, [-0.04, 0.012, 0], [[0, 0.1], [0.012, 0.1], [0.05, 0.09], [0.085, 0.045], [0.095, 0.012]], "#73756f", 14);
+      k.cylinder(f, [0.13, 0.012, 0.06], 0.07, 0.03, "#8a877c", 0.035);
+    },
+    // By the door at the end, which has no plate: a tray somebody went on leaving, the dish still under its cover.
+    at: (w) => end(w, () => [w.house.rooms.passage.minX + 0.26, 0, 6.28]),
+  },
+  {
+    name: "bedside lamp",
+    finish: "shiny",
+    draw: lamp,
+    // On each unit's nightstand, and the one in the room with no number.
+    at: (w) => [...w.rooms.filter((r) => r.name.startsWith("room ")).map((r): [number, number, number] => [r.maxX - 0.22, 0.55, 3.1]), ...end(w, (minX) => [minX + 0.22, 0.55, 3.45])],
+  },
+];
+/**
+ * The motel's: for the player, and for what's thrown to knock over. The ghost doesn't pick them for its own throws and moves:
+ * a lamp in every unit had it throwing wherever it went, and following what it was after less.
+ */
+export const DECOR = new WeakSet<Item>();
+
+/** Somewhere in the room with no number, if there is one. */
+function end(world: World, at: (minX: number) => [number, number, number]): [number, number, number][] {
+  const room = world.house.rooms["end room"];
+  return room ? [at(room.minX)] : [];
+}
+
 /** Metres out from the house that what's outside lies, nearest and furthest, and how far from anything solid. */
 const OUT_FROM = [1.2, 6];
 const CLEAR_BY = 0.4;
+
+/** One of them, to be picked up as well as knocked about. */
+function lay(world: World, item: Item) {
+  world.items.push(item);
+  world.player.knowOf(item);
+}
 
 /** Lays it all about the house and the yard, from the case number. */
 export function buildClutter(world: World) {
@@ -125,7 +215,7 @@ export function buildClutter(world: World) {
   for (const thing of INDOORS) {
     const room = thing.rooms.map((r) => house.rooms[r as keyof typeof house.rooms]).find(Boolean) ?? world.rooms[Math.floor(Math.random() * world.rooms.length)];
     const at = surfaceIn(world, room) ?? floorIn(world, room);
-    if (at) world.items.push(new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), at));
+    if (at) lay(world, new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), at));
   }
   const boxes = house.solids.map((m) => m.getBoundingInfo().boundingBox);
   const outline = Object.values(house.outline);
@@ -139,8 +229,16 @@ export function buildClutter(world: World) {
       const inHouse = outline.some((r) => x > r.minX - 1 && x < r.maxX + 1 && z > r.minZ - 1 && z < r.maxZ + 1);
       const inSomething = boxes.some(({ minimumWorld: min, maximumWorld: max }) => x > min.x - CLEAR_BY && x < max.x + CLEAR_BY && z > min.z - CLEAR_BY && z < max.z + CLEAR_BY);
       if (inHouse || inSomething) continue;
-      world.items.push(new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), new Vector3(x, -0.15, z)));
+      lay(world, new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), new Vector3(x, -0.15, z)));
       break;
+    }
+  }
+  if (!isMotel) return;
+  for (const thing of MOTEL) {
+    for (const at of thing.at(world)) {
+      const item = new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), new Vector3(...at));
+      DECOR.add(item);
+      lay(world, item);
     }
   }
 }

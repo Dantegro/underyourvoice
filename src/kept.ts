@@ -1,6 +1,8 @@
 import { Vector3 } from "./babylon";
 import { asked, caseNumber, KEPT_VERSION as VERSION, keptCase } from "./caseNumber";
 import { MINUTE } from "./clock";
+import { EndDoor } from "./endRoom";
+import type { UnitDoor } from "./unitDoors";
 import type { Ghost } from "./ghost";
 import { Hiding } from "./hide";
 import type { RoomName } from "./house";
@@ -53,6 +55,11 @@ export interface KeptVisit {
   /** A lamp it had killed isn't kept dead: what brings it back (`revive` in `ghostActions.ts`) goes with the visit. */
   rooms: Partial<Record<RoomName, { lit: boolean }>>;
   doors: boolean[];
+  /** The motel's key with no number: off the board, and the door at the end unlocked with it (`endRoom.ts`). */
+  endKey?: { taken: boolean; unlocked: boolean };
+  /** The card on each unit's door (`unitDoors.ts`), and whether the end room's set, left on, was switched off. */
+  cards?: { out: boolean; face: UnitDoor["showing"]; theirs: boolean }[];
+  endSetOff?: boolean;
   finds: number[];
   keepsakes: boolean[];
 }
@@ -130,6 +137,9 @@ export class Keeping {
       longing: ghost.longing,
       rooms: Object.fromEntries(world.rooms.map((r) => [r.name, { lit: r.lit }])),
       doors: world.doors.map((d) => d.isOpen),
+      endKey: { taken: world.movers.bells.hasKey, unlocked: world.doors.some((d) => d instanceof EndDoor && !d.isLocked) },
+      cards: world.unitDoors.map((u) => ({ out: u.isOut, face: u.showing, theirs: u.isTheirs })),
+      endSetOff: world.motel?.sets.some((s) => s.isLeftOn && !s.isOn) ?? false,
       finds: world.finds.found.map((f) => world.finds.all.indexOf(f)),
       keepsakes: world.keepsakes.all.map((k) => k.isFound),
     };
@@ -160,6 +170,10 @@ export class Keeping {
       if (!was) continue;
       if (room.lit !== was.lit) room.setLit(was.lit);
     }
+    if (kept.endKey?.taken) world.movers.bells.takeKey();
+    if (kept.endKey?.unlocked) for (const door of world.doors) if (door instanceof EndDoor) door.unlock();
+    kept.cards?.forEach((c, i) => world.unitDoors[i]?.hang(c.out, c.face, c.theirs));
+    if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();
     world.doors.forEach((door, i) => kept.doors[i] !== undefined && door.standAs(kept.doors[i]));
     for (const i of kept.finds) if (world.finds.all[i] && !world.finds.found.includes(world.finds.all[i])) world.finds.found.push(world.finds.all[i]);
     world.keepsakes.all.forEach((k, i) => (k.isFound ||= kept.keepsakes[i] ?? false));

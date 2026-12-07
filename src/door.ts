@@ -103,6 +103,10 @@ export class Door implements Interactable {
   private bracedUntil = 0;
   /** It's swollen in its frame, and won't slam (`gags.ts`). Whoever slams it. */
   sticks = false;
+  /** What a card on its handle asks of the ghost (`unitDoors.ts`): more than 0, to leave the handle alone; less, and it won't. */
+  asks = 0;
+  /** Somebody's eye is at its peephole, so what's beyond it is seen though it's shut (`sight.ts`). */
+  isSeenThrough = false;
 
   constructor(
     protected world: World,

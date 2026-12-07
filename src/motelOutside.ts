@@ -1,3 +1,4 @@
+import type { Vector3 } from "./babylon";
 import type { DoorSpec, Outline, Room, Shell, WindowSpec } from "./house";
 import type { Kit } from "./kit";
 import { MARK, shade } from "./textures";
@@ -38,9 +39,13 @@ function roof(k: Kit, outline: Outline, west: number) {
   }
 }
 
+/** Where the sign's VACANCY is, on the face toward the road and the one toward the motel: what lights (`motelLife.ts`). */
+export const VACANCY: { front: Vector3; back: Vector3 }[] = [];
+
 /** A sign on a pole by the road: the name gone from it, VACANCY under it, which is all that ever lit. */
 function sign(k: Kit, x: number, z: number) {
   k.place([x, GROUND, z], 0.25, () => {
+    VACANCY.push({ front: k.toWorld([0, 3.95, -0.166]), back: k.toWorld([0, 3.95, 0.156]) });
     k.rod("shiny", [0, 0, 0], [0, 6.2, 0], 0.22, "#3c3a36");
     k.box("shiny", [-1.6, 4.6, -0.2], [1.6, 6.4, 0.2], "#5a4a2a");
     k.box("matte", [-1.5, 4.7, -0.21], [1.5, 6.3, -0.2], "#2c2620");

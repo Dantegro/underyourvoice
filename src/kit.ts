@@ -503,6 +503,15 @@ export class Kit {
         indices.push(under, under + 1, at, under + 1, at + 1, at);
       }
     });
+    // Open at an end, as a shade, a bucket or a vase is: its inside too, or it's seen through from above, as if half drawn.
+    if (profile[0][1] > 0.001 || profile[profile.length - 1][1] > 0.001) {
+      const count = positions.length / 3;
+      positions.push(...positions);
+      normals.push(...normals.map((n) => -n));
+      uvs.push(...uvs);
+      const outer = indices.length;
+      for (let i = 0; i < outer; i += 3) indices.push(indices[i] + count, indices[i + 2] + count, indices[i + 1] + count);
+    }
     Object.assign(data, { positions, normals, uvs, indices });
     this.add(finish, data, bottom, color);
   }

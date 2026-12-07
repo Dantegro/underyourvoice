@@ -36,7 +36,7 @@ Two officers, one house: see [multiplayer.md](multiplayer.md). In dev the relay 
 
 The moon's shadows leave out what's in rooms it can't get into, those without windows (the hallway counts, for the front door), except walls and ceilings, so it can't get anywhere it couldn't. Something moving in there no longer has the whole house drawn again.
 
-`npm run smoke` (`scripts/smoke.mjs`) goes into four houses, one for each haunting, weather and number of rooms, and two motels (`--site` for four of one place), stands in every room, runs a few simulated minutes and fails on console errors or its checks. Kept small on purpose: the ghost is random and the design moves, so it checks that things run and that fixed bugs stay fixed, not how play goes (2026-11-27).
+`npm run smoke` (`scripts/smoke.mjs`) goes into four houses, one for each haunting, weather and number of rooms, and two motels, of 10 and 13 rooms (`--site` for four of one place; the motel has one room more than asked for, the one with no number), stands in every room, runs a few simulated minutes and fails on console errors or its checks. Kept small on purpose: the ghost is random and the design moves, so it checks that things run and that fixed bugs stay fixed, not how play goes (2026-11-27).
 
 ### Testing by playing (2026-11-29)
 

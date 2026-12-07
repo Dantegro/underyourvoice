@@ -114,7 +114,7 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -128,7 +128,7 @@ const PERSONAL = ["sting", "jolt", "heartbeat", "hush", "gasp", "strain", "ownBr
 const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
 const SHARED = [
-  ...TAPED.filter((name) => !["startWater", "startDraft", "radioHiss"].includes(name)),
+  ...TAPED.filter((name) => !["startWater", "startDraft", "startDrone", "radioHiss"].includes(name)),
   ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice"] as const),
 ] satisfies readonly (keyof GameAudio)[];
 /** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
@@ -1408,6 +1408,85 @@ export class GameAudio {
     };
     if (this.speaker) stop(REPLAYED);
     return () => stop();
+  }
+
+  /**
+   * Something at the motel that goes on till it's stopped: a television's static, the ice machine's compressor, the sign's
+   * tubes. Returns how to stop it.
+   */
+  startDrone(at: Vector3, kind: "static" | "hum" | "buzz") {
+    const { ctx } = this;
+    const { input, voice } = this.voiceAt(at, Infinity);
+    const level = new GainNode(ctx, { gain: 0 });
+    level.connect(input);
+    const noise = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
+    const mains = new OscillatorNode(ctx, { type: "sawtooth", frequency: kind === "buzz" ? 120 : 60 });
+    const through = (from: AudioNode, type: BiquadFilterType, frequency: number, gain: number, Q = 0.7) =>
+      from.connect(new BiquadFilterNode(ctx, { type, frequency, Q })).connect(new GainNode(ctx, { gain })).connect(level);
+    if (kind === "static") {
+      through(noise, "highpass", 1800, 0.5);
+      through(mains, "lowpass", 300, 0.06);
+    } else if (kind === "hum") {
+      through(noise, "lowpass", 260, 0.5);
+      through(mains, "lowpass", 190, 0.5);
+    } else {
+      through(noise, "bandpass", 4200, 0.05, 1.5);
+      through(mains, "bandpass", 1900, 0.2, 0.6);
+      through(mains, "lowpass", 400, 0.2);
+    }
+    level.gain.setTargetAtTime({ static: 0.2, hum: 0.26, buzz: 0.3 }[kind], ctx.currentTime, 0.08);
+    noise.start(0, Math.random());
+    mains.start();
+    const stop = (after = 0) => {
+      const t = ctx.currentTime + after;
+      level.gain.setTargetAtTime(0, t, 0.05);
+      noise.stop(t + 0.5);
+      mains.stop(t + 0.5);
+      voice.expires = t + 1;
+    };
+    if (this.speaker) stop(REPLAYED);
+    return () => stop();
+  }
+
+  /** A car on the road past the motel, coming and going over this many seconds. */
+  carPass(at: Vector3, seconds: number) {
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    const { input } = this.voiceAt(at, seconds + 1);
+    const tyres = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
+    const road = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 300, Q: 0.6 });
+    road.frequency.setTargetAtTime(900, t, seconds * 0.25);
+    road.frequency.setTargetAtTime(240, t + seconds * 0.5, seconds * 0.2);
+    const engine = new OscillatorNode(ctx, { type: "sawtooth", frequency: 92 });
+    engine.frequency.setTargetAtTime(78, t + seconds * 0.5, seconds * 0.15);
+    const level = new GainNode(ctx, { gain: 0 });
+    level.gain.setTargetAtTime(0.5, t, seconds * 0.22);
+    level.gain.setTargetAtTime(0, t + seconds * 0.5, seconds * 0.16);
+    tyres.connect(road).connect(level).connect(input);
+    engine.connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 210 })).connect(new GainNode(ctx, { gain: 0.35 })).connect(level);
+    tyres.start(0, Math.random());
+    engine.start();
+    tyres.stop(t + seconds + 0.5);
+    engine.stop(t + seconds + 0.5);
+  }
+
+  /** Ice let go into the machine's bin: a handful of cubes, one after another. */
+  iceDrop(at: Vector3) {
+    const { ctx } = this;
+    const input = this.at(at);
+    let t = ctx.currentTime;
+    const cubes = 7 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < cubes; i++) {
+      t += 0.02 + Math.random() * 0.11;
+      const cube = new AudioBufferSourceNode(ctx, { buffer: this.noise, playbackRate: 0.7 + Math.random() * 0.8 });
+      const level = new GainNode(ctx, { gain: 0 });
+      level.gain.setValueAtTime(0.25 + Math.random() * 0.3, t);
+      level.gain.setTargetAtTime(0, t, 0.012 + Math.random() * 0.02);
+      cube.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: 1400 + Math.random() * 2600, Q: 2.5 })).connect(level).connect(input);
+      cube.start(t, Math.random());
+      cube.stop(t + 0.25);
+    }
+    this.onLoud(at, 0.7, 1);
   }
 
   /** A car starting, and idling there. It can be followed as it drives off. Not taped: it's parked too far out for a recorder. */

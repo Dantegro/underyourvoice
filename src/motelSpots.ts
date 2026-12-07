@@ -43,18 +43,18 @@ export const RADIO: [number, number, number] = [2.25, 0.92, 4.4];
 export const ITEMS: Record<string, [number, number, number]> = {
   can: [1.25, 0.9, 4.3],
   bottle: [5.9, 0.9, 9.7],
-  book: [5.9, 0.76, 3.25],
+  book: [5.9, 0.76, 1.75],
   ball: [1.5, 0, 8.0],
   mug: [4.8, 0.74, 7.05],
   jar: [5.95, 0.9, 6.9],
   "music box": [unitX(0) + 0.25, 0.75, 2.05],
-  "photo frame": [5.95, 0.76, 4.15],
+  "photo frame": [5.95, 0.76, 2.65],
   "paint tin": [-5.6, 0, 9.2],
   "thimble tin": [unitX(4) + 0.25, 0.75, 1.1],
   goblet: [unitX(2) + 0.25, 0.75, 1.1],
   bell: [unitX(3) + 0.25, 0.75, 1.1],
   candlestick: [-7.9, 0.92, 7.4],
-  doll: [unitX(0) + 0.75, 0.5, 0.6],
+  doll: [unitX(0) + 0.4, 0.5, 0.4],
   kettle: [5.95, 0.9, 7.5],
 };
 
@@ -73,11 +73,17 @@ export const LOUNGE_TV: [number, number, number] = [2.55, 0, 7.25];
 /** The piano against the lounge's north wall. */
 export const PIANO: [number, number, number] = [1.75, 0.69, 9.93];
 
-/** The rocking chair in the first unit, by its window, turned to the bed. */
-export const ROCKER = { at: [unitX(0) + 0.75, 0, 0.6] as [number, number, number], yaw: 0.6 };
+/** The rocking chair in the first unit, in the corner by its window, turned to the bed: clear of the way round the bed. */
+export const ROCKER = { at: [unitX(0) + 0.4, 0, 0.4] as [number, number, number], yaw: 0.9 };
+/** The office desk, against the east wall under the window, so its chair is out of the way to the kitchen. */
+export const OFFICE_DESK = 2.2;
 
 /** The key board, on the wall behind reception's counter (`bells.ts`): the middle of its hooks. */
 export const KEYS: [number, number, number] = [1.6, 1.72, 4.6];
+
+/** In the room with no number: where along its west wall the bed's head is, and along its east wall the television. */
+export const END_BED = 4.75;
+export const END_TV = 2.2;
 
 /** Under each unit's bed, head to the east wall (`bed` in `furniture.ts`, as the house's bedroom has it). */
 const underBeds = UNITS.map(({ name, minX }) => ({
@@ -94,13 +100,28 @@ const underBeds = UNITS.map(({ name, minX }) => ({
   where: "under the bed",
 }));
 
+/** Under the bed in the room with no number, which is wherever the units end: under whoever's in it. */
+export const endHide = (minX: number) => ({
+  kind: "bed" as const,
+  room: "end room" as RoomName,
+  solid: "bed",
+  eye: [minX + 1.68, 0.15, END_BED] as [number, number, number],
+  heading: Math.PI / 2,
+  turn: 0.95,
+  up: 0.1,
+  down: 0.12,
+  front: [minX + 2.55, END_BED] as [number, number],
+  shows: 0.1,
+  where: "under the bed",
+});
+
 /** As `PLACES` in `hide.ts`. */
 export const HIDES = [
   ...underBeds,
   // In the shower in the washroom's corner, behind its curtain.
   { kind: "curtain" as const, room: "washroom" as RoomName, solid: "shower-curtain", eye: [-4.1, 1.55, 9.2] as [number, number, number], heading: Math.PI, turn: 0.6, up: 0.3, down: 0.35, front: [-4.1, 8.0] as [number, number], shows: 0.2, where: "behind the shower curtain" },
   // Under the office desk, against the wall.
-  { kind: "bed" as const, room: "office" as RoomName, solid: "desk", eye: [5.95, 0.15, 3.7] as [number, number, number], heading: -Math.PI / 2, turn: 0.9, up: 0.1, down: 0.12, front: [4.7, 3.3] as [number, number], shows: 0.12, where: "under the desk" },
+  { kind: "bed" as const, room: "office" as RoomName, solid: "desk", eye: [5.95, 0.15, OFFICE_DESK] as [number, number, number], heading: -Math.PI / 2, turn: 0.9, up: 0.1, down: 0.12, front: [4.7, OFFICE_DESK - 0.4] as [number, number], shows: 0.12, where: "under the desk" },
 ];
 
 /** The covered armchair in the office, by the shelves and clear of the way to the kitchen door. */

@@ -64,6 +64,7 @@ export class Stethoscope extends Item {
     });
     const found = new Stethoscope(world, mesh, at, ghost);
     world.items.push(found);
+    world.player.knowOf(found);
     return found;
   }
 

@@ -22,6 +22,8 @@ import type { Lesson } from "./lesson";
 import type { Log } from "./log";
 import type { LostTime } from "./lostTime";
 import type { Movers } from "./movers";
+import type { MotelLife } from "./motelLife";
+import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
 import type { Openable, Piano, Tap } from "./openables";
 import type { Past } from "./past";
@@ -87,6 +89,7 @@ const SPACES: Record<RoomName, Space> = {
   "room 3": "soft",
   "room 4": "soft",
   "room 5": "soft",
+  "end room": "soft",
 };
 
 /** Something the player can use with E. */
@@ -94,6 +97,8 @@ export interface Interactable {
   readonly mesh: AbstractMesh;
   label(): string;
   interact(): void;
+  /** Playing together, a guest using it has the host's game use it (`mirror.ts`), as a door is. */
+  readonly shared?: boolean;
 }
 
 /** Everything the player and the ghost share. */
@@ -111,6 +116,9 @@ export class World {
   switches: LightSwitch[] = [];
   items: Item[] = [];
   hides: HideSpot[] = [];
+  /** The motel's unit doors, with what's on them (`unitDoors.ts`), and what goes on there by itself (`motelLife.ts`). */
+  unitDoors: UnitDoor[] = [];
+  motel: MotelLife | null = null;
   openables: Openable[] = [];
   taps: Tap[] = [];
   piano!: Piano;
@@ -241,8 +249,7 @@ export class World {
   private floorAt(p: Vector3): Floor {
     if (!this.isIndoors(p)) return isMotel ? this.lotAt(p) : Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
     const { floor } = DECOR[this.roomAt(p).name];
-    // Carpet has no steps of its own yet: lino's are the quietest.
-    return floor === "dark planks" ? "planks" : floor === "carpet" ? "lino" : floor;
+    return floor === "dark planks" ? "planks" : floor;
   }
 
   isIndoors(p: Vector3) {

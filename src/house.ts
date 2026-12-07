@@ -135,7 +135,9 @@ export type RoomName =
   | "room 2"
   | "room 3"
   | "room 4"
-  | "room 5";
+  | "room 5"
+  // The one past the last number, at the end of the corridor, locked (`endRoom.ts`).
+  | "end room";
 
 /** Rooms along the back, which not every house has. */
 export type Extra = "utility room" | "dining room" | "spare room" | "sewing room";
@@ -144,7 +146,7 @@ export type Extra = "utility room" | "dining room" | "spare room" | "sewing room
  * reception, the study its office, the bedroom and the four extras its units. Whatever goes by a room's name asks `room.name`.
  */
 export type Part = "hallway" | "back hall" | "passage" | "study" | "living room" | "kitchen" | "bathroom" | "bedroom";
-export type Rooms = Record<Part, Room> & Partial<Record<Extra, Room>>;
+export type Rooms = Record<Part, Room> & Partial<Record<Extra | "end room", Room>>;
 
 /** Which of them it has, besides the eight it always does. Mostly one or two. A dining room has to have the utility room beside it. */
 const LAYOUTS: { odds: number; extras: Extra[] }[] = [
@@ -483,6 +485,7 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
   "room 3": { walls: "floral", color: "#7f6d63", trim: "#4f4536", floor: "carpet" },
   "room 4": { walls: "floral", color: "#6c6f74", trim: "#4f4536", floor: "carpet" },
   "room 5": { walls: "floral", color: "#7a7560", trim: "#4f4536", floor: "carpet" },
+  "end room": { walls: "damask", color: "#58614f", trim: "#3a3127", floor: "carpet" },
 };
 
 /**

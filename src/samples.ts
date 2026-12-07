@@ -3,7 +3,7 @@
  * little different. All of them are equally loud, so that how loud each one is in the game is only decided where it's played.
  */
 
-export type Floor = "planks" | "lino" | "tiles" | "concrete" | "porch" | "grass";
+export type Floor = "planks" | "lino" | "tiles" | "concrete" | "porch" | "grass" | "carpet";
 /** What something sounds like when it's dropped: what it's made of, and for a few things what's in them or on them. */
 export type Material = "tin" | "brass" | "bell" | "watch" | "key" | "camera" | "recorder" | "china" | "glass" | "paper" | "rubber" | "cloth" | "wood" | "box" | "frame";
 type Sample = Float32Array<ArrayBuffer>;
@@ -642,6 +642,8 @@ const FLOORS: Record<Floor, { modes: () => Mode[]; contact: number; scuff: [numb
   concrete: { modes: () => panel(rand(140, 185), 0.04), contact: 0.0018, scuff: [700, 4200, 0.5], creaks: 0 },
   porch: { modes: () => panel(rand(72, 104), 0.2), contact: 0.0036, scuff: [300, 1900, 0.35], creaks: 0.3 },
   grass: { modes: () => [[rand(60, 80), 0.06, 1]], contact: 0.012, scuff: [1300, 6000, 1], creaks: 0 },
+  // The motel's: a thud with the pile over it, a brush of the boot, and now and then the board under.
+  carpet: { modes: () => panel(rand(84, 112), 0.035), contact: 0.009, scuff: [600, 2800, 0.7], creaks: 0.06 },
 };
 
 function boardCreak(out: Sample, from: number, gain: number) {

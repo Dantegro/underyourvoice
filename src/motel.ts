@@ -18,7 +18,12 @@ const MORE: [Extra, RoomName][] = [
   ["spare room", "room 4"],
   ["sewing room", "room 5"],
 ];
-/** How many units past the first, and how likely. Nine to twelve rooms, as the house. */
+/** The room with no number, past the last unit: how wide, and its door at the end of the corridor (`endRoom.ts`). */
+export const END_WIDE = 3.6;
+// Clear of the vending machine against the corridor's north wall, so it's seen from the far end.
+export const END_DOOR = { from: 4.95, to: 5.9 };
+export const END_DOOR_NAME = "end room door";
+/** How many units past the first, and how likely. With the room at the end, ten to thirteen rooms. */
 const UNITS_MORE = [
   { odds: 30, more: 1 },
   { odds: 34, more: 2 },
@@ -26,10 +31,11 @@ const UNITS_MORE = [
   { odds: 15, more: 4 },
 ];
 
-/** Dev only: ?rooms=9 to 12, as for the house. */
+/** Dev only: ?rooms=10 to 13 (9 is taken as 10, so the house's four ask for four motels too). */
 function rollUnits() {
   const wanted = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("rooms")) : 0;
-  const asked = UNITS_MORE.find((u) => u.more + 8 === wanted);
+  // Ten to thirteen with the room at the end; nine, which the house can have, is its fewest.
+  const asked = wanted ? UNITS_MORE.find((u) => u.more + 9 === Math.max(10, wanted)) : undefined;
   if (asked) return asked.more;
   let left = Math.random() * UNITS_MORE.reduce((sum, u) => sum + u.odds, 0);
   return (UNITS_MORE.find((u) => (left -= u.odds) <= 0) ?? UNITS_MORE[0]).more;
@@ -40,7 +46,8 @@ export const UNIT_DOOR = { from: 0.35, to: 1.3 };
 export const UNIT_WINDOW = { from: 1.85, to: 3.05 };
 
 /**
- * The closed motel (notes/maps.md). Seen from above, +z up and +x right; units go on west, two to five of them. "d" is a door,
+ * The closed motel (notes/maps.md). Seen from above, +z up and +x right; units go on west, two to five of them, and past the
+ * last, across the end of the corridor, the room with no number (`end`, not drawn here). "d" is a door,
  * "=" a unit's door to the walkway, sealed with board:
  *
  *            +--------+--------+-----------------+--------+
@@ -71,6 +78,8 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
   const units = [unit("room 1", 0), ...MORE.slice(0, more).map(([, name], i) => unit(name, i + 1))];
   const west = units.at(-1)!.minX;
   const corridor = room("corridor", west, 2.6, CORRIDOR.minZ, CORRIDOR.maxZ);
+  // As deep as the units and the corridor together: the corridor ends at its door.
+  const end = room("end room", west - THICK - END_WIDE, west - THICK, 0, CORRIDOR.maxZ);
   const rooms: Rooms = {
     hallway: reception,
     study: office,
@@ -81,9 +90,10 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
     bathroom: washroom,
     bedroom: units[0],
     ...Object.fromEntries(MORE.slice(0, more).map(([part], i) => [part, units[i + 1]])),
+    "end room": end,
   };
   const outline: Outline = {
-    main: { minX: west - THICK, maxX: 6.4, minZ: -THICK, maxZ: CORRIDOR.maxZ + THICK },
+    main: { minX: end.minX - THICK, maxX: 6.4, minZ: -THICK, maxZ: CORRIDOR.maxZ + THICK },
     rear: { minX: -8.4, maxX: 6.4, minZ: CORRIDOR.maxZ, maxZ: BACK_ROW.maxZ + THICK },
     wing: { minX: 2.6, maxX: 6.4, minZ: UNIT_DEEP, maxZ: BACK_ROW.maxZ + THICK },
   };
@@ -122,21 +132,23 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
       outer("x", 9.6, -8.4, -4.7, laundry, { from: -7.2, to: -6 });
       outer("z", -8.4, BACK_ROW.minZ - 0.1, 9.8, laundry);
       // Beyond the laundry, the corridor's north side is outside, with a window halfway along.
-      if (west < -8.2) outer("x", CORRIDOR.maxZ, west - THICK, -8.3, corridor, { from: -9.4, to: -8.6 });
-      // No window at the corridor's end.
-      outer("z", west - THICK, CORRIDOR.minZ - 0.1, CORRIDOR.maxZ + THICK, corridor);
+      if (west < -8.2) outer("x", CORRIDOR.maxZ, west - 0.1, -8.3, corridor, { from: -9.4, to: -8.6 });
+      // The corridor ends at a door with no number on it, and the room behind it is the building's west end.
+      divider("z", west - THICK, CORRIDOR.minZ - 0.1, CORRIDOR.maxZ + 0.1, [end, corridor], { from: END_DOOR.from, to: END_DOOR.to, door: { name: END_DOOR_NAME, turn: into("z", false) } });
+      divider("z", west - THICK, -0.1, UNIT_DEEP + 0.1, [end, units.at(-1)!]);
+      outer("x", CORRIDOR.maxZ, end.minX - THICK, west - 0.1, end);
+      outer("z", end.minX - THICK, -THICK, CORRIDOR.maxZ + THICK, end, { from: 2.4, to: 3.5 });
+      outer("x", -THICK, end.minX - THICK, end.maxX + 0.1, end, { from: end.minX + 1.2, to: end.minX + 2.4 });
 
       units.forEach((u, i) => {
         const n = u.name.slice(5);
         // Its door from the corridor, at its east end, and the door through to the next unit west near the back.
         divider("x", UNIT_DEEP, u.minX - 0.1, u.maxX + 0.1, [u, corridor], { from: u.maxX - 1.3, to: u.maxX - 0.35, door: { name: `room ${n} door`, turn: into("x", false) } });
         const next = units[i + 1];
-        if (next) {
-          divider("z", u.minX - THICK, -0.1, UNIT_DEEP + 0.1, [next, u], { from: 3.1, to: 4.0, door: { name: `door between room ${n} and room ${next.name.slice(5)}`, turn: into("z", true) } });
-        } else outer("z", u.minX - THICK, -THICK, UNIT_DEEP + 0.1, u, { from: 3.0, to: 4.0 });
+        if (next) divider("z", u.minX - THICK, -0.1, UNIT_DEEP + 0.1, [next, u], { from: 3.1, to: 4.0, door: { name: `door between room ${n} and room ${next.name.slice(5)}`, turn: into("z", true) } });
         // Its front: the sealed door, which is only drawn on (`motelFurnish.ts`, `motelOutside.ts`), and the window.
         const x = u.minX;
-        wall("x", -THICK, x - (i === units.length - 1 ? THICK : 0.1), x + UNIT_DOOR.to, [u]);
+        wall("x", -THICK, x - 0.1, x + UNIT_DOOR.to, [u]);
         outer("x", -THICK, x + UNIT_DOOR.to, x + UNIT + 0.1, u, { from: x + UNIT_WINDOW.from, to: x + UNIT_WINDOW.to });
       });
       // Between the first unit and reception.
@@ -147,7 +159,7 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
       return frontDoor;
     },
     dress(shell, fence, windows, frontDoor) {
-      furnishMotel(rooms, shell.kits, units);
+      furnishMotel(rooms, shell.kits, units, end);
       buildMotelOutside(shell, fence, outline, windows, frontDoor, units);
     },
   };
