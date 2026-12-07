@@ -31,3 +31,20 @@ export const TARGETS = [
   { name: "cautious: found at most twice", who: (b) => b === "cautious", check: (r) => r.found <= 2, show: (r) => `${r.found}` },
 ];
 export const stageAt = (r, n) => (r.stages[n] === undefined ? "never" : `${(r.stages[n] / 60).toFixed(1)} min`);
+
+/**
+ * How each of `pacing.mjs`'s bots plays, set beside what a person did by `record.mjs`. speed m/s; stay [min, max] s in a room; light: always on, off when standing, or off and the room's lamp on;
+ * radio seconds between calls to dispatch (0 never); onSilence: hide, dark (light off, stand still) or nothing; fear: how much of
+ * a fright what they notice is; carries its things; throws things about; follows what it hears; camps in one room; leaves early.
+ * As a person would: `react` seconds before doing anything about a silence, and `slips` how often they don't (miss it, forget the
+ * light); `obeys` how often they go where dispatch's voice sends them, true or not; `callsOut` seconds between calling out loud.
+ */
+export const BOTS = {
+  wander: { speed: 1.4, stay: [4, 18], light: "on", radio: 0, onSilence: null, fear: 0, undoes: true },
+  still: { speed: 1.4, stay: [20, 60], light: "on", radio: 0, onSilence: null, fear: 0, undoes: true },
+  cautious: { react: [1, 3], slips: 0.1, obeys: 0.6, callsOut: 0,  catches: 0.5, speed: 0.9, stay: [8, 22], light: "standing", radio: 150, onSilence: "hide", fear: 0.3, undoes: true },
+  investigator: { react: [0.8, 2.5], slips: 0.2, obeys: 0.4, callsOut: 150,  catches: 0.85, speed: 1.4, stay: [4, 14], light: "on", radio: 60, onSilence: "away", fear: 0.15, carries: true, follows: true, undoes: true },
+  rusher: { react: [2, 5], slips: 0.5, obeys: 0.7, callsOut: 120,  catches: 0.25, speed: 3.2, stay: [1, 5], light: "on", radio: 90, onSilence: null, fear: 0.1, throws: true, running: true },
+  camper: { react: [1, 3], slips: 0.15, obeys: 0.2, callsOut: 0,  catches: 0.5, speed: 1.4, stay: [90, 150], light: "lamp", radio: 70, onSilence: "hide", fear: 0.25, camps: true },
+  leaver: { react: [1.5, 4], slips: 0.4, obeys: 0.5, callsOut: 200,  catches: 0.4, speed: 1.4, stay: [4, 14], light: "on", radio: 90, onSilence: "dark", fear: 0.2, leaves: [4, 6] },
+};

@@ -1,4 +1,6 @@
 import { Color3, Effect, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
+import { isMotel } from "./site";
+import { isOverPool, poolFloor } from "./motelSpots";
 import { controls } from "./controls";
 import { firstMet, met } from "./acoustics";
 import { bounceOf, landingOn, PLAIN_SURFACE, surfaceColor, type Bounce } from "./bounce";
@@ -618,7 +620,9 @@ export class Player {
     const { camera } = this;
     const down = new Ray(camera.position.clone(), Vector3.Down(), 3);
     if (this.grounds.length === 0) this.grounds = this.world.scene.meshes.filter((m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
-    const height = this.grounds.reduce((highest, m) => Math.max(highest, groundAt(down, m)), -Infinity);
+    const { x, z } = camera.position;
+    // In the motel's drained pool there's no ground: the floor, the steps and the slope to the deep end.
+    const height = isMotel && isOverPool(x, z) ? poolFloor(x, z) : this.grounds.reduce((highest, m) => Math.max(highest, groundAt(down, m)), -Infinity);
     if (height === -Infinity) return;
     const before = this.standing ?? 0;
     this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));

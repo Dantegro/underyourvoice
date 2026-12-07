@@ -1,4 +1,5 @@
-import { Color3, DirectionalLight, MeshBuilder, Scene, StandardMaterial, Vector3 } from "./babylon";
+import { Color3, DirectionalLight, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, VertexData } from "./babylon";
+import { isOverPool, POOL } from "./motelSpots";
 import { isMotel } from "./site";
 import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
@@ -11,6 +12,64 @@ const CENTER = new Vector3(isMotel ? -5 : -1.5, 0, 7);
 const YARD_X = isMotel ? 20 : 17;
 const YARD_Z = 16;
 
+/** Darker toward the treeline, by where a point of the ground is from its middle. */
+function tone(x: number, z: number) {
+  const out = Math.hypot(x / TREELINE.x, z / TREELINE.z);
+  const t = Math.min(1, Math.max(0, (out - 0.6) / 0.35));
+  return 1 - 0.8 * t * t * (3 - 2 * t);
+}
+
+/** The ground's size and how many squares across it is. */
+const GROUND_SIZE = 160;
+const SQUARES = 40;
+/** How fine the ground is drawn again round the pool. */
+const FINE = 0.5;
+
+/**
+ * The motel's pool is a hole in the ground: the squares of it the pool's in are taken out, and drawn again finer round it with
+ * the hole left open, textured and shaded as the rest so no seam shows. Returns that patch.
+ */
+function openPool(scene: Scene, ground: Mesh, shadeOf: (x: number, z: number) => number) {
+  const cell = GROUND_SIZE / SQUARES;
+  const [left, back] = [CENTER.x - GROUND_SIZE / 2, CENTER.z - GROUND_SIZE / 2];
+  // The squares the hole touches, in world metres.
+  const from = [Math.floor((POOL.minX - left) / cell) * cell + left, Math.floor((POOL.minZ - back) / cell) * cell + back];
+  const to = [Math.ceil((POOL.maxX - left) / cell) * cell + left, Math.ceil((POOL.maxZ - back) / cell) * cell + back];
+  const isTaken = (x: number, z: number) => x > from[0] && x < to[0] && z > from[1] && z < to[1];
+  const at = ground.getVerticesData("position")!;
+  const kept: number[] = [];
+  const indices = ground.getIndices()!;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]];
+    const x = (at[a * 3] + at[b * 3] + at[c * 3]) / 3 + CENTER.x;
+    const z = (at[a * 3 + 2] + at[b * 3 + 2] + at[c * 3 + 2]) / 3 + CENTER.z;
+    if (!isTaken(x, z)) kept.push(a, b, c);
+  }
+  ground.setIndices(kept);
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const tris: number[] = [];
+  for (let x = from[0]; x < to[0] - 0.001; x += FINE) {
+    for (let z = from[1]; z < to[1] - 0.001; z += FINE) {
+      if (isOverPool(x + FINE / 2, z + FINE / 2)) continue;
+      const first = positions.length / 3;
+      for (const [px, pz] of [[x, z], [x + FINE, z], [x + FINE, z + FINE], [x, z + FINE]]) {
+        positions.push(px, -0.15, pz);
+        normals.push(0, 1, 0);
+        uvs.push((px - left) / GROUND_SIZE, (pz - back) / GROUND_SIZE);
+        const shade = shadeOf(px - CENTER.x, pz - CENTER.z);
+        colors.push(shade, shade, shade, 1);
+      }
+      tris.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    }
+  }
+  const patch = new Mesh("ground", scene);
+  Object.assign(new VertexData(), { positions, normals, uvs, colors, indices: tris }).applyToMesh(patch);
+  return patch;
+}
+
 /** The yard and night sky. Returns the moonlight. */
 export function buildOutside(scene: Scene, outline: Outline) {
   const material = (name: string, color: string) => {
@@ -21,27 +80,28 @@ export function buildOutside(scene: Scene, outline: Outline) {
   };
 
   // Out past the treeline, so no edge shows under it from upstairs.
-  const ground = MeshBuilder.CreateGround("ground", { width: 160, height: 160, subdivisions: 40 }, scene);
+  const ground = MeshBuilder.CreateGround("ground", { width: GROUND_SIZE, height: GROUND_SIZE, subdivisions: SQUARES }, scene);
   ground.position.set(CENTER.x, -0.15, CENTER.z);
   // Darker toward the treeline, as under trees, so a gap between them shows dark ground and not a lit field.
   const positions = ground.getVerticesData("position")!;
   const shades: number[] = [];
   for (let i = 0; i < positions.length; i += 3) {
-    const out = Math.hypot(positions[i] / TREELINE.x, positions[i + 2] / TREELINE.z);
-    const t = Math.min(1, Math.max(0, (out - 0.6) / 0.35));
-    const tone = 1 - 0.8 * t * t * (3 - 2 * t);
-    shades.push(tone, tone, tone, 1);
+    const shade = tone(positions[i], positions[i + 2]);
+    shades.push(shade, shade, shade, 1);
   }
   ground.setVerticesData("color", shades);
   const grass = material("ground", "#ffffff");
+  const patch = isMotel ? openPool(scene, ground, tone) : null;
   const blades = paintTexture(scene, "grass", 1024, 1024, ["grass", "#3c4436"]);
   blades.uScale = blades.vScale = 32; // 5 m to the tile
   grass.diffuseTexture = blades;
   emboss(grass, 1.2);
-  ground.material = grass;
-  ground.receiveShadows = true;
-  ground.isPickable = false;
-  ground.freezeWorldMatrix();
+  for (const mesh of patch ? [ground, patch] : [ground]) {
+    mesh.material = grass;
+    mesh.receiveShadows = true;
+    mesh.isPickable = false;
+    mesh.freezeWorldMatrix();
+  }
 
   // What the player walks on: flat and level with the floors, so there are no steps to climb. Gravity pulls by the
   // frame, so at high frame rates it undoes any climb, even up a ramp. `Player.followGround` moves the view instead.

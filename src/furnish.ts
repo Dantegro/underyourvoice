@@ -882,26 +882,16 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       // On top, where it can see the bed.
       k.place([0.34, 2, 0.3], -0.5, () => crow(k));
       // Carved over the doors.
-      k.place([0, 2, 0.6], 0, () => {
-        k.ball("wood", [0, 0.06, 0], [0.26, 0.16, 0.05], shade(DARK, 1.2));
-        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) k.ball("wood", [side * (0.15 + i * 0.1), 0.05 - i * 0.009, 0], [0.14, 0.09 - i * 0.014, 0.04], shade(DARK, 1.1));
-      });
+      k.place([0, 2, 0.6], 0, () => k.model("wardrobe crest", { wood: shade(DARK, 1.2) }));
       k.box("matte", [-0.545, 0.1, 0.55], [0.545, 1.92, 0.565], "#080706");
       // One door isn't quite shut.
       k.place([-0.555, 0, 0.57], 0, () => {
-        k.box("wood", [0, 0.1, 0], [0.545, 1.92, 0.025], OAK);
-        for (const [y1, y2] of [[0.2, 0.86], [1, 1.82]]) {
-          k.box("wood", [0.09, y1, 0.02], [0.455, y2, 0.032], shade(OAK, 0.85));
-          k.box("wood", [0.125, y1 + 0.04, 0.02], [0.42, y2 - 0.04, 0.04], shade(OAK, 1.08));
-        }
+        // Its panels sunk and raised: made ahead (`src/models/carving.ts`).
+        k.model("wardrobe door", { wood: OAK });
         k.ball("shiny", [0.5, 1, 0.04], 0.035, BRASS);
       });
       k.place([0.555, 0, 0.57], 0.22, () => {
-        k.box("wood", [-0.545, 0.1, 0], [0, 1.92, 0.025], OAK);
-        for (const [y1, y2] of [[0.2, 0.86], [1, 1.82]]) {
-          k.box("wood", [-0.455, y1, 0.02], [-0.09, y2, 0.032], shade(OAK, 0.85));
-          k.box("wood", [-0.42, y1 + 0.04, 0.02], [-0.125, y2 - 0.04, 0.04], shade(OAK, 1.08));
-        }
+        k.model("wardrobe door", { wood: OAK }, true);
         k.ball("shiny", [-0.5, 1, 0.04], 0.035, BRASS);
       });
     });

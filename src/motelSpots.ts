@@ -18,6 +18,22 @@ export const WALKWAY = 2.2;
  * keep to (`motelLife.ts`), and where the police car pulls up on the gravel in front of the chain (`car.ts`).
  */
 export const HIGHWAY = { near: -11, far: -17, middle: -14, lane: -15.5, parked: -10 };
+/**
+ * The drained pool east of the office (`motelOutside.ts`): its inside edges, how deep at each end below the ground, where the
+ * floor slopes from one to the other, the steps down at the shallow end, and the deck round it.
+ */
+export const POOL = { minX: 9, maxX: 13, minZ: 0.5, maxZ: 8.5, shallow: 1, deep: 2.2, slope: [3.5, 5.5], steps: [10.2, 11.8], deck: 1.2 };
+const POOL_GROUND = -0.15;
+/** How high the pool's floor (or a step) is at a point inside it: what the view follows down (`Player.followGround`). */
+export function poolFloor(x: number, z: number) {
+  const { minZ, shallow, deep, slope, steps } = POOL;
+  if (x > steps[0] && x < steps[1] && z < minZ + 0.7) return POOL_GROUND - (z < minZ + 0.35 ? shallow / 3 : (2 * shallow) / 3);
+  if (z < slope[0]) return POOL_GROUND - shallow;
+  if (z > slope[1]) return POOL_GROUND - deep;
+  return POOL_GROUND - shallow - ((z - slope[0]) / (slope[1] - slope[0])) * (deep - shallow);
+}
+/** Whether a point is over the pool's hole. */
+export const isOverPool = (x: number, z: number) => x > POOL.minX && x < POOL.maxX && z > POOL.minZ && z < POOL.maxZ;
 /** What's under that roof, from the last unit's west wall to reception's east one: minX, maxX, minZ, maxZ. */
 export const walkwayRoof = (west: number) => [west - 0.3, 2.7, -WALKWAY - 0.1, 0];
 

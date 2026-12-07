@@ -8,6 +8,7 @@ import { furnish } from "./furnish";
 import { buildFinishes, Kit, mapFlat, type AddSolid, type Finishes, type Vec } from "./kit";
 import { type Recipe } from "./recipes";
 import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
+import { wear } from "./wear";
 import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
 import { isMotel } from "./site";
@@ -766,6 +767,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   // Not in `meshes`: casting shadows this far out would spread the moon's shadow map too thin.
   const fence = new Kit(scene, finishes, hiddenBox);
   plan.dress(shell, fence, windows, frontDoor);
+  wear(kits, windows, [...links, frontDoor]);
   const yard = fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];

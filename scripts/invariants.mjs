@@ -30,14 +30,16 @@ function install({ solids }) {
   const check = () => {
     const cam = world.player.camera.position;
     if (!finite(cam)) fail("player position", "isn't a number");
-    // Hidden under a bed, or down on the floor having lost time, the eyes are rightly lower.
-    else if ((cam.y < 0.2 && !world.player.hiding && !world.player.isOut) || cam.y > 4) fail("player height", `eyes at ${cam.y.toFixed(2)} m`);
+    // Hidden under a bed, or down on the floor having lost time, the eyes are rightly lower. Over what they stand on, which is
+    // below the ground in the motel's drained pool.
+    else if ((cam.y - Math.min(0, world.player.standing ?? 0) < 0.2 && !world.player.hiding && !world.player.isOut) || cam.y > 4) fail("player height", `eyes at ${cam.y.toFixed(2)} m`);
     if (!finite(ghost.position)) fail("ghost position", "isn't a number");
     for (const item of world.items) {
       const p = item.mesh.position;
       if (!finite(p)) fail(`item ${item.mesh.name}`, "position isn't a number");
       // Through the floor, or lost under the house.
-      else if (!item.held && p.y < -0.3) fail(`item ${item.mesh.name}`, `fell through the floor to ${at(p)}`);
+      // The motel's drained pool (`POOL` in motelSpots.ts) goes 2.35 m down.
+      else if (!item.held && p.y < -0.3 && !(world.motel && p.y > -2.6 && p.x > 9 && p.x < 13 && p.z > 0.5 && p.z < 8.5)) fail(`item ${item.mesh.name}`, `fell through the floor to ${at(p)}`);
     }
     for (const door of world.doors) if (!Number.isFinite(door.angle)) fail("door angle", "isn't a number");
     if (!Number.isFinite(world.hold.level)) fail("hold", "level isn't a number");

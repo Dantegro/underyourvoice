@@ -44,7 +44,7 @@ import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
 import type { Weather } from "./weather";
 import { isMotel } from "./site";
-import { walkwayRoof } from "./motelSpots";
+import { POOL, walkwayRoof } from "./motelSpots";
 import type { Tracks } from "./tracks";
 import type { HouseWindow } from "./window";
 
@@ -260,6 +260,8 @@ export class World {
     const west = Math.min(...this.rooms.map((r) => r.minX));
     const [minX, maxX, minZ] = walkwayRoof(west);
     if (p.x > minX && p.x < maxX && p.z > minZ) return "porch";
+    const d = POOL.deck;
+    if (p.x > POOL.minX - d && p.x < POOL.maxX + d && p.z > POOL.minZ - d && p.z < POOL.maxZ + d) return "concrete";
     return p.x > west - 4 && p.x < 11 && p.z > -9 && p.z < 0 ? "concrete" : "grass";
   }
 

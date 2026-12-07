@@ -9,7 +9,7 @@ import { lightIn, type Room } from "./house";
 import { bevelled, Kit, type Finish } from "./kit";
 import { RUG_TOP, RUGS } from "./rugs";
 import type { Material } from "./samples";
-import { ART } from "./textures";
+import { ART, MARK } from "./textures";
 import type { Interactable, World } from "./world";
 
 function paint(world: World, mesh: Mesh, color: string, glow = "#000000") {
@@ -59,6 +59,9 @@ export class LightSwitch implements Interactable {
     const kit = new Kit(world.scene, world.house.finishes);
     kit.box("matte", [-0.012, -0.022, 0.0085], [0.012, 0.022, 0.0125], "#1a1712");
     for (const y of [0.048, -0.048]) kit.rod("matte", [0, y, 0.009], [0, y, 0.012], 0.009, "#6d675a");
+    // The wall round it gone grey from hands feeling for it in the dark, most on the side the hand comes from.
+    kit.picture("mark", MARK.smear, [0.025, -0.03, -0.0095], 0.2, 0.3);
+    kit.picture("mark", MARK.soot, [0.01, 0, -0.0093], 0.17, 0.2);
     const fixed = kit.build([room]);
     for (const part of [this.lever, ...fixed]) {
       part.parent = this.mesh;
@@ -235,8 +238,39 @@ export class FrontDoor extends Door {
 const WAITS_FOR_THEM = 8;
 const LETS_IN = 5;
 const DARK_WOOD = "#2a1d14";
-/** The ground outside. */
-const LAWN = new BoundingBox(new Vector3(-60, -1.15, -60), new Vector3(60, -0.15, 60));
+/**
+ * The ground for what's thrown or dropped: the lawn, and at the motel with the drained pool cut out of it, its walls, floor,
+ * slope and steps as `motelOutside.ts` draws them, so that what goes in lands on the bottom.
+ */
+function groundSolids() {
+  const box = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => ({ min: new Vector3(x1, y1, z1), max: new Vector3(x2, y2, z2) });
+  if (!isMotel) return [box(-60, -1.15, -60, 60, -0.15, 60)];
+  const { minX, maxX, minZ, maxZ, shallow, deep, slope, steps } = motel.POOL;
+  const [top, bottom] = [-0.15, -0.15 - deep - 0.1];
+  const floor = (z: number) => motel.poolFloor((minX + maxX) / 2 - 1.5, z);
+  const strips = 10;
+  return [
+    // The lawn round the hole.
+    box(-60, -1.15, -60, minX, top, 60),
+    box(maxX, -1.15, -60, 60, top, 60),
+    box(minX, -1.15, -60, maxX, top, minZ),
+    box(minX, -1.15, maxZ, maxX, top, 60),
+    // Its walls, down to the bottom.
+    box(minX - 0.3, bottom, minZ - 0.3, maxX + 0.3, top, minZ),
+    box(minX - 0.3, bottom, maxZ, maxX + 0.3, top, maxZ + 0.3),
+    box(minX - 0.3, bottom, minZ, minX, top, maxZ),
+    box(maxX, bottom, minZ, maxX + 0.3, top, maxZ),
+    // The floor: shallow, the slope in the drawn strips, deep, and the steps.
+    box(minX, bottom, minZ, maxX, top - shallow, slope[0]),
+    box(minX, bottom, slope[1], maxX, top - deep, maxZ),
+    ...Array.from({ length: strips }, (_, i) => {
+      const [z1, z2] = [slope[0] + ((slope[1] - slope[0]) * i) / strips, slope[0] + ((slope[1] - slope[0]) * (i + 1)) / strips];
+      return box(minX, bottom, z1, maxX, floor((z1 + z2) / 2), z2);
+    }),
+    box(steps[0], bottom, minZ, steps[1], top - shallow / 3, minZ + 0.35),
+    box(steps[0], bottom, minZ, steps[1], top - (2 * shallow) / 3, minZ + 0.7),
+  ];
+}
 /** Anything that comes to rest above this is on the roof, or on top of a wardrobe where it can't be seen or reached. */
 const OUT_OF_REACH = 1.9;
 /** Seconds between one knock and the next, and how hard one has to be to be heard, in metres a second. */
@@ -323,7 +357,7 @@ export function physicsOf(world: World) {
     ...Object.values(world.house.outline).map((r) => ({ min: new Vector3(r.minX, -0.6, r.minZ), max: new Vector3(r.maxX, 0, r.maxZ) })),
     // Not solids of their own: those would also stop the player walking onto them.
     ...RUGS.map((r) => ({ min: new Vector3(r.minX, 0, r.minZ), max: new Vector3(r.maxX, RUG_TOP, r.maxZ) })),
-    box(LAWN),
+    ...groundSolids(),
   ];
   const moving: (() => Obstacle | null)[] = [...world.doors, world.frontDoor].map((door) => () => door.obstacle);
   for (const openable of world.openables) {

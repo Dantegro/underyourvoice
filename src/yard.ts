@@ -6,7 +6,7 @@ import type { Outline, WindowSpec } from "./house";
 import type { Kit, Vec } from "./kit";
 import { shade } from "./textures";
 import { shuffled } from "./vary";
-import { HIGHWAY } from "./motelSpots";
+import { HIGHWAY, POOL } from "./motelSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -21,7 +21,7 @@ const BARE = [
   [-0.75, 0.75, -10, -2],
   [-30, 30, -13, -9.1],
   // The motel's lot and walkway, and the highway past it with its shoulders.
-  ...(isMotel ? [[-24, 12, -9.1, 0], [-90, 80, HIGHWAY.far - 1, -9.1]] : []),
+  ...(isMotel ? [[-24, 12, -9.1, 0], [-90, 80, HIGHWAY.far - 1, -9.1], [POOL.minX - POOL.deck - 0.3, POOL.maxX + POOL.deck + 0.3, POOL.minZ - POOL.deck - 0.3, POOL.maxZ + POOL.deck + 0.3]] : []),
 ];
 /** The road past the gate, where the car is (`car.ts`). At the motel, the highway and the gravel in front of the lot. */
 const ROAD = isMotel ? { z: (HIGHWAY.far - 0.8 - 9) / 2, halfWidth: (-9 - (HIGHWAY.far - 0.8)) / 2 } : { z: -10.9, halfWidth: 1.9 };

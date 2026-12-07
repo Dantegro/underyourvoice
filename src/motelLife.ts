@@ -4,7 +4,7 @@ import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { UNIT_DEEP } from "./motel";
 import { SCREENS, type Screen } from "./motelFurnish";
-import { BOARDED, VACANCY } from "./motelOutside";
+import { BOARDED, LOT_LAMP, VACANCY } from "./motelOutside";
 import { HIGHWAY } from "./motelSpots";
 import { the, vary } from "./vary";
 import type { World } from "./world";
@@ -35,6 +35,20 @@ const PASSES = 7.5;
 /** Seconds between one car and the next, and before the first, from when they went in. */
 const CARS = [150, 330];
 const FIRST_CAR = [50, 110];
+/**
+ * The lot's sodium lamp, failing as they do at the end: off a while, then it strikes, a dim pink that flickers, warms through
+ * to orange, and cuts out. Seconds in each go round, and when in it each part ends: the strike, the warming, out again.
+ */
+const CYCLE = 97;
+const LAMP_STRIKES = 52;
+const LAMP_WARM = 61;
+const LAMP_OUT = 84;
+/** How bright it gets at most, the glass and the pool of it on the ground, and how wide the pool is. */
+const LAMP_GLASS = 1.4;
+const LAMP_POOL = 0.11;
+const POOL_WIDE = 11;
+const PINK = new Color3(0.85, 0.42, 0.5);
+const SODIUM = new Color3(1, 0.52, 0.16);
 /** Its lights across a unit's back wall: how wide and tall the patch, how high its middle, and how much of the wall it crosses. */
 const PATCH = { width: 0.95, height: 1.05, y: 1.5, from: 1.62, to: 0.58 };
 /** How often somebody's standing in them, in the room they're in, by stage of the hold, and seconds before it can be again. */
@@ -208,6 +222,10 @@ export class MotelLife {
   private passing: { since: number; stands: Mesh | null; looked: number; noted: boolean } | null = null;
   private stoodAt = -Infinity;
   private hasNotedCar = false;
+  /** The lamp over the lot: its glass, and its light on the ground. */
+  private readonly lampGlass: StandardMaterial;
+  private readonly lampPool: StandardMaterial;
+  private readonly lampMeshes: Mesh[];
 
   constructor(
     private world: World,
@@ -304,6 +322,34 @@ export class MotelLife {
         this.no.push(word("sign-no", no, 0.42, 0.74));
       }
     }
+
+    // The lamp over the lot: the glass under its head, and the round of light it throws on the lot.
+    const { x, z, reach, top } = LOT_LAMP;
+    this.lampGlass = glowing("lot-lamp", Color3.Black());
+    const glass = MeshBuilder.CreateDisc("lot-lamp", { radius: 0.2, tessellation: 16 }, scene);
+    glass.scaling.set(0.7, 1.45, 1);
+    glass.rotation.x = -Math.PI / 2;
+    glass.position.set(x, -0.15 + top - 0.012, z + reach + 0.3);
+    this.lampPool = glowing("lot-lamp-pool", Color3.Black());
+    this.lampPool.opacityTexture = drawTexture(scene, "lot-lamp-pool", 128, 128, (c, w, h) => {
+      const fade = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      fade.addColorStop(0, "rgba(255,255,255,0.9)");
+      fade.addColorStop(0.3, "rgba(255,255,255,0.5)");
+      fade.addColorStop(0.65, "rgba(255,255,255,0.12)");
+      fade.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = fade;
+      c.fillRect(0, 0, w, h);
+    }, true);
+    this.lampPool.alphaMode = Constants.ALPHA_ADD;
+    const pool = MeshBuilder.CreateGround("lot-lamp-pool", { width: POOL_WIDE, height: POOL_WIDE }, scene);
+    pool.position.set(x, -0.15 + 0.03, z + reach + 0.3);
+    pool.material = this.lampPool;
+    this.lampMeshes = [glass, pool];
+    for (const mesh of this.lampMeshes) {
+      mesh.isPickable = false;
+      mesh.setEnabled(false);
+    }
+    glass.material = this.lampGlass;
 
     // A car on the road: two lamps, and no more of it than that in the dark.
     this.car = MeshBuilder.CreateBox("car-lights", { width: 0.2, height: 0.14, depth: 1.3 }, scene);
@@ -408,6 +454,10 @@ export class MotelLife {
       for (const word of this.no) if (word.isEnabled() !== full) word.setEnabled(full);
     }
 
+    // The lamp over the lot: whether it's on is this game's, and a guest's is sent it.
+    const lampOn = this.lampAt(now)[1] > 0;
+    if (this.lampMeshes[0].isEnabled() !== lampOn) for (const mesh of this.lampMeshes) mesh.setEnabled(lampOn);
+
     this.drive(dt, isOver);
   }
 
@@ -468,6 +518,24 @@ export class MotelLife {
     }
   }
 
+  /** The lamp over the lot by the time alone: its colour, and how bright (0, out). */
+  private lampAt(time: number): [Color3, number] {
+    const t = time % CYCLE;
+    let [color, bright] = [PINK, 0];
+    if (t >= LAMP_STRIKES && t < LAMP_WARM) {
+      // Struck: catching and dropping, dim and pink.
+      const catching = Math.sin(t * 23) * Math.sin(t * 7.1) > -0.2;
+      bright = catching ? 0.12 + 0.06 * Math.sin(t * 40) : 0.02;
+    } else if (t >= LAMP_WARM && t < LAMP_OUT) {
+      const warm = Math.min(1, (t - LAMP_WARM) / 14);
+      color = PINK.scale(1 - warm).addInPlace(SODIUM.scale(warm));
+      // The last few seconds before it goes, unsteady.
+      const failing = t > LAMP_OUT - 4 && Math.sin(t * 31) * Math.sin(t * 13) < -0.3;
+      bright = failing ? 0.05 : 0.16 + 0.84 * warm;
+    }
+    return [color, Math.round(bright * 40) / 40];
+  }
+
   /** In every game, each frame: what's on is seen and heard. */
   show() {
     const { world } = this;
@@ -486,6 +554,12 @@ export class MotelLife {
     // The tubes' buzz doesn't stop for every dropout: only once it's been dark a moment.
     if (this.vacancy[0]?.isEnabled()) this.litAt = world.clock.time;
     const buzzes = heard && world.clock.time - this.litAt < 0.8;
+    // How it looks while it's on, by this game's clock: never out while the host has it on.
+    if (this.lampMeshes[0].isEnabled()) {
+      const [color, bright] = this.lampAt(world.clock.time);
+      color.scaleToRef(Math.max(bright, 0.025) * LAMP_GLASS, this.lampGlass.emissiveColor);
+      color.scaleToRef(Math.max(bright, 0.025) * LAMP_POOL, this.lampPool.emissiveColor);
+    }
     if (buzzes && !this.stopBuzz) this.stopBuzz = world.audio.startDrone(this.vacancy[0].position, "buzz");
     else if (!buzzes && this.stopBuzz) {
       this.stopBuzz();

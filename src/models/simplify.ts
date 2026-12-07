@@ -144,10 +144,14 @@ export function simplify(positions: number[], indices: number[], within: number)
     for (const n of neighbours(a)) push(Math.min(a, n), Math.max(a, n));
   }
 
+  // Every point a triangle that's left still uses: going by `around`, a thin part (the television's bezel) lost one that was
+  // still in use, and its triangles reached out to the far end of the world.
+  const used = new Uint8Array(count);
+  for (let t = 0; t < triCount; t++) if (!deadTri[t]) for (let k = 0; k < 3; k++) used[tris[t * 3 + k]] = 1;
   const renumber = new Int32Array(count).fill(-1);
   const out: number[] = [];
   for (let v = 0; v < count; v++) {
-    if (deadVertex[v] || around[v].every((t) => deadTri[t])) continue;
+    if (!used[v]) continue;
     renumber[v] = out.length / 3;
     out.push(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
   }

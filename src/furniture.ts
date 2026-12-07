@@ -255,13 +255,8 @@ export function chair(k: Kit, color: string, solid = true) {
   k.ball("wood", [0, 0.185, 0], [0.07, 0.04, 0.04], shade(color, 0.8));
   k.rod("wood", [-0.16, 0.29, 0.18], [0.16, 0.29, 0.18], 0.022, shade(color, 0.8), 0.022, 8);
   k.ball("wood", [0, 0.29, 0.18], [0.1, 0.036, 0.036], shade(color, 0.9));
-  // Along the top, higher in the middle.
-  k.box("wood", [-0.175, 0.835, -0.202], [0.175, 0.89, -0.176], color);
-  for (const z of [-0.199, -0.179]) {
-    k.place([0, 0, z], 0, () => k.polygon("wood", mirrored([0, 0.895], [[0.172, 0.885], [0.16, 0.915], [0.12, 0.912], [0.09, 0.935], [0.04, 0.945], [0.018, 0.968]]), color));
-    k.place([0, 0, z], 0, () => k.polygon("wood", mirrored([0, 0.66], [[0.036, 0.47], [0.05, 0.53], [0.03, 0.585], [0.05, 0.64], [0.066, 0.7], [0.046, 0.765], [0.07, 0.845]]), shade(color, 0.92)));
-  }
-  k.rod("wood", [-0.17, 0.86, -0.174], [0.17, 0.86, -0.174], 0.014, shade(color, 1.1), 0.014, 6);
+  // The crest rail with its shell, and the vase-shaped splat under it: made ahead (`src/models/carving.ts`).
+  k.model("chair back", { wood: color });
 }
 
 /** The stuffing is a model (`src/models/upholstery.ts`), made at the sizes these are called with: change both together. */

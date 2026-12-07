@@ -3,7 +3,7 @@ import type { DoorSpec, Outline, Room, Shell, WindowSpec } from "./house";
 import type { Kit } from "./kit";
 import { MARK, shade } from "./textures";
 import { BARRIER } from "./house";
-import { HIGHWAY, WALKWAY } from "./motelSpots";
+import { HIGHWAY, POOL, poolFloor, WALKWAY } from "./motelSpots";
 import { line, telephonePoles } from "./yard";
 
 const THICK = 0.2;
@@ -102,6 +102,144 @@ function highway(k: Kit, west: number) {
   line(k, [-1, GROUND + 6.75, far - 1.6], [2.7, EAVE + 0.1, -WALKWAY - 0.12], 1.2);
 }
 
+/** Where the lot's one lamp is, on its pole at the front of the lot: the glass under its head (`motelLife.ts` lights it). */
+export const LOT_LAMP = { x: -4.5, z: -8.3, reach: 1.8, top: 6.6 };
+
+/** The lamp over the lot: a cobra head on an arm off a steel pole, its glass gone brown. Its light is `LotLamp`'s. */
+function lotLamp(k: Kit) {
+  const { x, z, reach, top } = LOT_LAMP;
+  k.solid("pole", [x - 0.1, GROUND, z - 0.1], [x + 0.1, GROUND + top, z + 0.1]);
+  k.rod("shiny", [x, GROUND, z], [x, GROUND + top, z], 0.17, "#3c3d3b", 0.11, 10);
+  k.box("matte", [x - 0.2, GROUND, z - 0.2], [x + 0.2, GROUND + 0.25, z + 0.2], "#4a4844");
+  // The arm, curving out over the lot.
+  const arm: [number, number][] = [[0, 0], [0.4, 0.22], [0.9, 0.36], [reach, 0.42]];
+  for (let i = 0; i < arm.length - 1; i++) k.rod("shiny", [x, GROUND + top - 0.3 + arm[i][1], z + arm[i][0]], [x, GROUND + top - 0.3 + arm[i + 1][1], z + arm[i + 1][0]], 0.06, "#3c3d3b");
+  k.place([x, GROUND + top + 0.06, z + reach + 0.3], 0, () => {
+    k.ball("shiny", [0, 0.02, 0], [0.34, 0.16, 0.7], "#4a4b48");
+    k.box("shiny", [-0.15, -0.06, -0.3], [0.15, 0.0, 0.32], "#2a2b29");
+    // Rust run down the pole from where the arm joins.
+    // On the side under the arm, just proud of the pole, in lengths that follow its taper (0.17 across at the foot, 0.11 at the top).
+    const [from, to, lengths] = [0.5, top - 0.4, 6];
+    for (let i = 0; i < lengths; i++) {
+      const [y1, y2] = [from + ((to - from) * i) / lengths, from + ((to - from) * (i + 1)) / lengths];
+      const r = 0.085 - (0.03 * y1) / top;
+      k.box("matte", [-0.035, y1 - top - 0.06, -reach - 0.3 + r - 0.003], [0.035, y2 - top - 0.06, -reach - 0.3 + r + 0.006], "#4a3424");
+    }
+  });
+}
+
+/**
+ * The pool east of the office, drained years ago: tiled walls gone grey with a tide line where the water stood, leaves and a
+ * black puddle in the deep end, a ladder there and steps at the shallow end, the only way in or out. A deck round it with the
+ * posts and rails of its fence, one length of rail down. The walls stop the player, not what's seen.
+ */
+function pool(k: Kit) {
+  const { minX, maxX, minZ, maxZ, shallow, deep, slope, steps, deck } = POOL;
+  const TILE = "#3c4645";
+  const BAND = "#1f2d31";
+  const CONCRETE = "#55534d";
+  const floorY = (z: number) => poolFloor((minX + maxX) / 2 - 1.5, z);
+  // The deck, as four strips round the hole, and the coping on its edge.
+  for (const [x1, z1, x2, z2] of [
+    [minX - deck, minZ - deck, maxX + deck, minZ],
+    [minX - deck, maxZ, maxX + deck, maxZ + deck],
+    [minX - deck, minZ, minX, maxZ],
+    [maxX, minZ, maxX + deck, maxZ],
+  ]) k.box("matte", [x1, GROUND, z1], [x2, GROUND + 0.02, z2], CONCRETE);
+  for (const [x1, z1, x2, z2] of [
+    [minX - 0.3, minZ - 0.3, maxX + 0.3, minZ],
+    [minX - 0.3, maxZ, maxX + 0.3, maxZ + 0.3],
+    [minX - 0.3, minZ, minX, maxZ],
+    [maxX, minZ, maxX + 0.3, maxZ],
+  ]) k.box("matte", [x1, GROUND, z1], [x2, GROUND + 0.05, z2], "#6a675e");
+  for (let i = 0; i < 10; i++) k.flat("mark", MARK.crack, [rand(minX - deck, maxX + deck), GROUND + 0.022, Math.random() < 0.5 ? rand(minZ - deck, minZ - 0.3) : rand(maxZ + 0.3, maxZ + deck)], rand(0.8, 1.6), rand(0.8, 1.6), rand(0, 6));
+  // The floor: shallow, the slope, deep. The slope in strips, each a step lower.
+  const bottom = GROUND - deep - 0.1;
+  k.box("matte", [minX, bottom, minZ], [maxX, GROUND - shallow, slope[0]], TILE);
+  k.box("matte", [minX, bottom, slope[1]], [maxX, GROUND - deep, maxZ], TILE);
+  const strips = 10;
+  for (let i = 0; i < strips; i++) {
+    const [z1, z2] = [slope[0] + ((slope[1] - slope[0]) * i) / strips, slope[0] + ((slope[1] - slope[0]) * (i + 1)) / strips];
+    k.box("matte", [minX, bottom, z1], [maxX, floorY((z1 + z2) / 2), z2], TILE);
+  }
+  // The walls, from the coping down to the floor, with a dark band of tiles at the top where the water came to.
+  for (const [x1, z1, x2, z2] of [
+    [minX - 0.3, minZ - 0.3, maxX + 0.3, minZ],
+    [minX - 0.3, maxZ, maxX + 0.3, maxZ + 0.3],
+    [minX - 0.3, minZ, minX, maxZ],
+    [maxX, minZ, maxX + 0.3, maxZ],
+  ]) {
+    k.box("matte", [x1, bottom, z1], [x2, GROUND, z2], TILE);
+    const inward = x1 === minX - 0.3 && x2 === minX ? [0.004, 0] : x1 === maxX ? [-0.004, 0] : z1 === minZ - 0.3 ? [0, 0.004] : [0, -0.004];
+    const [ix1, iz1, ix2, iz2] = inward[0] > 0 ? [minX, minZ, minX + 0.004, maxZ] : inward[0] < 0 ? [maxX - 0.004, minZ, maxX, maxZ] : inward[1] > 0 ? [minX, minZ, maxX, minZ + 0.004] : [minX, maxZ - 0.004, maxX, maxZ];
+    k.box("matte", [ix1, GROUND - 0.2, iz1], [ix2, GROUND - 0.02, iz2], BAND);
+  }
+  // Where the water stood, and stood again lower: tide lines along the long walls, and stains down them.
+  for (const x of [minX + 0.006, maxX - 0.006]) {
+    for (let z = minZ + 0.5; z < maxZ - 0.5; z += rand(1.2, 2)) {
+      const depth = -(floorY(z) - GROUND);
+      k.place([x, 0, z], x < (minX + maxX) / 2 ? Math.PI / 2 : -Math.PI / 2, () => k.picture("mark", Math.random() < 0.6 ? MARK.tide : MARK.drips, [0, GROUND - 0.35 - rand(0, 0.3), 0], rand(1, 1.8) * (Math.random() < 0.5 ? 1 : -1), Math.min(depth - 0.4, rand(0.6, 1.1))));
+    }
+  }
+  // Steps down at the shallow end, between the barriers.
+  // Stacked from the floor, as `poolFloor` has them: the upper one half the run, the lower one all of it.
+  for (const [i, z2] of [[1, minZ + 0.35], [2, minZ + 0.7]]) k.box("matte", [steps[0], GROUND - shallow, minZ], [steps[1], GROUND - (shallow * i) / 3, z2], "#6a6b64");
+  // In the deep end: leaves, dirt, a puddle that never dries, and a chair somebody threw in.
+  for (const [x, z, w, d] of [[0.3, -1.3, 2.6, 1.9], [-0.6, -0.8, 1.6, 1.2], [0.9, -2.1, 1.4, 1]]) {
+    k.flat("mark", MARK.puddle, [(minX + maxX) / 2 + x, GROUND - deep + 0.006, maxZ + z], w, d, rand(0, 6));
+  }
+  for (let i = 0; i < 70; i++) {
+    const z = rand(minZ + 0.8, maxZ - 0.2);
+    const [w, h] = [rand(0.03, 0.06), rand(0.04, 0.07)];
+    k.place([rand(minX + 0.1, maxX - 0.1), floorY(z) + 0.012, z], rand(0, 6.3), () => k.polygon("cloth", [[0, h], [-w, h * 0.2], [-w * 0.5, -h * 0.8], [0, -h], [w * 0.5, -h * 0.8], [w, h * 0.2]], ["#3a2e1f", "#4a3a24", "#2f2a1c", "#54432a"][i % 4]), Math.PI / 2 + rand(-0.2, 0.2));
+  }
+  for (let i = 0; i < 6; i++) k.flat("mark", MARK.stain, [rand(minX + 0.4, maxX - 0.4), floorY(minZ + 1) + 0.008, rand(minZ + 1, slope[0])], rand(0.6, 1.2), rand(0.6, 1.2), rand(0, 6));
+  k.place([minX + 1.1, GROUND - deep, maxZ - 1.6], 2.2, () => {
+    // A lounger on its side: the frame and the straps.
+    k.place([0, 0.3, 0], 0, () => {
+      for (const y of [-0.28, 0.28]) k.rod("shiny", [-0.9, y, 0], [0.9, y, 0], 0.03, "#5d6062");
+      for (let x = -0.85; x < 0.9; x += 0.12) k.box("matte", [x, -0.28, -0.012], [x + 0.08, 0.28, 0.012], "#5a6a5a");
+      for (const x of [-0.8, 0.8]) k.rod("shiny", [x, -0.28, 0], [x, -0.28, 0.3], 0.025, "#5d6062");
+    }, 0, Math.PI / 2);
+  });
+  // The ladder at the deep end, its rails over the coping and down the wall.
+  for (const x of [maxX - 1.2, maxX - 0.7]) {
+    k.rod("shiny", [x, GROUND - 1.4, maxZ - 0.08], [x, GROUND + 0.4, maxZ - 0.08], 0.04, "#8a8c8a");
+    k.rod("shiny", [x, GROUND + 0.4, maxZ - 0.08], [x, GROUND + 0.75, maxZ + 0.1], 0.04, "#8a8c8a");
+    k.rod("shiny", [x, GROUND + 0.75, maxZ + 0.1], [x, GROUND + 0.05, maxZ + 0.45], 0.04, "#8a8c8a");
+  }
+  for (const y of [-1.1, -0.7, -0.3]) k.box("shiny", [maxX - 1.2, GROUND + y, maxZ - 0.2], [maxX - 0.7, GROUND + y + 0.04, maxZ - 0.05], "#7a7c78");
+  // Nobody walks in except down the steps: the edges stop them, in and out.
+  const b = 0.06;
+  k.solid(BARRIER, [minX - b, GROUND, minZ - b], [steps[0], GROUND + 0.9, minZ]);
+  k.solid(BARRIER, [steps[1], GROUND, minZ - b], [maxX + b, GROUND + 0.9, minZ]);
+  k.solid(BARRIER, [minX - b, GROUND, maxZ], [maxX + b, GROUND + 0.9, maxZ + b]);
+  k.solid(BARRIER, [minX - b, GROUND, minZ], [minX, GROUND + 0.9, maxZ]);
+  k.solid(BARRIER, [maxX, GROUND, minZ], [maxX + b, GROUND + 0.9, maxZ]);
+  // Its fence: posts and the rails between, a gap toward the lot, one length of rail fallen in the grass.
+  const [fx1, fz1, fx2, fz2] = [minX - deck, minZ - deck, maxX + deck, maxZ + deck];
+  const posts: [number, number][] = [];
+  for (let x = fx1; x <= fx2 + 0.01; x += (fx2 - fx1) / 3) posts.push([x, fz1], [x, fz2]);
+  for (let z = fz1 + (fz2 - fz1) / 5; z < fz2 - 0.01; z += (fz2 - fz1) / 5) posts.push([fx1, z], [fx2, z]);
+  for (const [x, z] of posts) {
+    k.solid("post", [x - 0.04, GROUND, z - 0.04], [x + 0.04, GROUND + 1.3, z + 0.04]);
+    k.rod("shiny", [x, GROUND, z], [x, GROUND + 1.3, z], 0.05, "#4c4e4c");
+  }
+  const rail = (a: [number, number], c: [number, number]) => k.rod("shiny", [a[0], GROUND + 1.25, a[1]], [c[0], GROUND + 1.25, c[1]], 0.035, "#4c4e4c");
+  const step = (fx2 - fx1) / 3;
+  for (let i = 0; i < 3; i++) {
+    rail([fx1 + i * step, fz2], [fx1 + (i + 1) * step, fz2]);
+    // The way in, from the lot, has no rail across it.
+    if (i > 0) rail([fx1 + i * step, fz1], [fx1 + (i + 1) * step, fz1]);
+  }
+  const side = (fz2 - fz1) / 5;
+  for (let i = 0; i < 5; i++) {
+    rail([fx1, fz1 + i * side], [fx1, fz1 + (i + 1) * side]);
+    if (i !== 2) rail([fx2, fz1 + i * side], [fx2, fz1 + (i + 1) * side]);
+  }
+  k.rod("shiny", [fx2 + 0.3, GROUND + 0.03, fz1 + 2 * side + 0.2], [fx2 + 0.6, GROUND + 0.03, fz1 + 3 * side - 0.1], 0.035, "#4c4e4c");
+}
+
 /** A dumpster at the end of the lot, its lid propped on what's in it, and a payphone on a post by reception, dead. */
 function roadside(k: Kit) {
   k.place([9.6, GROUND, -3.3], -0.12, () => {
@@ -159,6 +297,8 @@ export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, wi
   for (let i = 0; i < 14; i++) fence.flat("mark", MARK.crack, [rand(west - 2, 10), GROUND + 0.014, rand(-8.8, -3)], rand(1, 2.5), rand(1, 2.5), rand(0, 6));
   sign(fence, 8.5, -7.6);
   highway(fence, west);
+  lotLamp(fence);
+  pool(fence);
   roadside(fence);
   // A chain across the way in, between two posts, sagging.
   // Solid only to the player: it stops them, not what's seen.

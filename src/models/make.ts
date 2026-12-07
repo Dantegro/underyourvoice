@@ -1,7 +1,9 @@
 import { Engine, Scene } from "../babylon";
 import { writeGlb, type Part } from "../glb";
 import { bedding } from "./bedding";
+import { chairBack, wardrobeCrest, wardrobeDoor } from "./carving";
 import { cushion, seatPad } from "./cushions";
+import { television } from "./television";
 import { upholstery } from "./upholstery";
 
 /**
@@ -14,6 +16,10 @@ const MODELS: Record<string, (scene: Scene) => Part[]> = {
   bedding: (scene) => bedding(scene, 1.8, 2, 0.5, 0.009, 0.0006),
   "seat pad": (scene) => seatPad(scene, 0.005, 0.0004),
   cushion: (scene) => cushion(scene, 0.006, 0.0004),
+  television: (scene) => television(scene, 0.004, 0.0003),
+  "chair back": (scene) => chairBack(scene, 0.0025, 0.0002),
+  "wardrobe door": (scene) => wardrobeDoor(scene, 0.003, 0.0002),
+  "wardrobe crest": (scene) => wardrobeCrest(scene, 0.003, 0.0003),
 };
 
 const scene = new Scene(new Engine(document.createElement("canvas")));

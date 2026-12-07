@@ -76,11 +76,9 @@ function television(k: Kit, room: Room) {
   SCREENS.push({ room, at, out: k.toWorld([-0.05, 0.71, 1.516]).subtract(at) });
   k.solid("television", [-0.32, 0, 0], [0.32, 0.98, 0.5]);
   for (const x of [-0.26, 0.26]) for (const z of [0.08, 0.42]) k.rod("shiny", [x, 0, z], [x * 0.9, 0.42, z], 0.022, "#1c1b1a");
-  k.box("wood", [-0.32, 0.42, 0.02], [0.32, 0.98, 0.5], VENEER);
-  k.box("shiny", [-0.27, 0.52, 0.49], [0.17, 0.9, 0.505], "#0b0c0d");
-  k.ball("shiny", [-0.05, 0.71, 0.5], [0.42, 0.36, 0.03], "#121416");
+  // The cabinet, the bezel, the curved glass and the speaker's slots: made ahead (`src/models/television.ts`).
+  k.model("television", { wood: VENEER, matte: "#161514", shiny: "#202422" });
   for (const y of [0.82, 0.74]) k.cylinder("shiny", [0.24, y, 0.5], 0.02, 0.05, "#2a2724");
-  for (let i = 0; i < 6; i++) k.box("matte", [0.2, 0.55 + i * 0.022, 0.5], [0.29, 0.56 + i * 0.022, 0.506], "#151412");
   // Its aerial.
   for (const side of [-1, 1]) k.rod("shiny", [0, 0.98, 0.3], [side * 0.28, 1.5, 0.22], 0.008, METAL);
 }
