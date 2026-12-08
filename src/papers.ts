@@ -1,6 +1,6 @@
 import { caseNumber, rollOf } from "./caseNumber";
 import type { Event, Happening, Household, Past } from "./past";
-import { OF, VICTIMS } from "./past";
+import { CULPRITS, OF, VICTIMS } from "./past";
 import { isMotel } from "./site";
 import type { Standing } from "./statement";
 import { sentence } from "./tape";
@@ -23,7 +23,7 @@ export interface Paper {
   /** Its stains and wobbles, picked when it's first drawn so that it's the same paper each time. */
   seed?: number;
   /** Whose it was, or what it's about: what reading it has found out, for the reading at the end (`reading.ts`). */
-  of?: { household?: Household; happening?: Happening };
+  of?: { household?: Household; happening?: Happening; keys?: boolean };
 }
 
 /** Who lived there, for somebody to put together. */
@@ -114,13 +114,45 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
   ],
 };
 
-/** Who and where, but never what. */
-const NOTICE = ({ household, happening, year, place }: Event): Paper => ({
+/**
+ * Who, and that there was a room, but not which (2026-12-08). It named the room, so one paper gave who and where and another
+ * what, and the case was two pages put side by side. Where it happened is for the house to say: it's heard there again
+ * (`residual.ts`), and what's still here keeps to it.
+ */
+const NOTICE = ({ household, happening, year }: Event, surname: string): Paper => ({
   name: "notice",
   hand: "printed",
-  lines: [isMotel ? "THE LANE MOTEL" : "THE LANE HOUSE", String(year), "", ...(happening === "left" ? [...wrap(`${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}.`, 24), "", ...wrap(`${The(place.name)} is not to be shown.`, 24)] : [...wrap(`${cap(VICTIMS[household])}, ${isMotel ? "a guest," : "at home,"} in ${the(place.name)}.`, 24), "", "No flowers.", "No callers."])],
-  gist: happening === "left" ? `${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}. ${The(place.name)} wasn't to be shown, ${year}.` : `${cap(VICTIMS[household])}, in ${the(place.name)}, ${year}.`,
+  lines: [isMotel ? "THE LANE MOTEL" : "THE LANE HOUSE", String(year), "", `${surname}.`, ...(happening === "left" ? [...wrap(`${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}.`, 24), "", ...wrap("One room is not to be shown.", 24)] : [...wrap(`${cap(VICTIMS[household])}, ${isMotel ? "a guest here." : "at home."}`, 24), "", ...wrap("The room is kept shut.", 24), "", "No flowers.", "No callers."])],
+  gist: happening === "left" ? `${surname}. ${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}, ${year}. One room wasn't to be shown.` : `${surname}. ${cap(VICTIMS[household])}, ${year}. It doesn't say which room.`,
 });
+
+/**
+ * One that stays out of spite won't own what it did, and has put it on somebody else (2026-12-08): what happened, written out
+ * again under the other household's year, so that the dates pair it with the wrong people and the wrong thing gets carried in.
+ * It can only write in the hand it has, which is the officer's own: a police notebook's page, in ballpoint, among papers thirty
+ * years older. And the true account is still in the house, with the other year on it. It finds nothing out (`of`).
+ */
+const FORGED = (past: Past): Paper => {
+  const real = shuffled(WHAT[past.happening](past.other.year))[0];
+  return { name: real.name, hand: "notebook", lines: real.lines, gist: `${real.gist} In ballpoint, on a page like mine.`, of: {} };
+};
+
+/**
+ * Who else could get in, each of the two years (2026-12-08): somebody of the other household had a key out both times, and
+ * gave it back or didn't. It names nobody as having done anything. Read with which year is the one still going on, it says
+ * whether it could have been them; the year that's over says nothing, and reads just the same.
+ */
+const KEYS = (past: Past): Paper => {
+  const keys = [...past.keys].sort((a, b) => a.year - b.year);
+  const said = ({ year, holder, isBack }: Past["keys"][number]) => `${CULPRITS[holder]} in ${year}, ${isBack ? "given back" : "never given back"}`;
+  return {
+    name: "key book",
+    hand: "typed",
+    lines: [isMotel ? "LANE MOTEL. PASS KEYS." : "LANE HOUSE. KEYS OUT.", "", ...keys.flatMap(({ year, holder, isBack }) => [`${year}  ${CULPRITS[holder]}`, isBack ? "      returned, signed" : "      NOT RETURNED", ""]), "Locks not changed."],
+    gist: `Keys lent out: ${said(keys[0])}; ${said(keys[1])}.`,
+    of: { keys: true },
+  };
+};
 
 /** Nothing happened to these. */
 const NOTHING = (household: Household, year: number): Paper => ({
@@ -184,13 +216,13 @@ export const ADDED = [
 ];
 
 /** Everything left lying about for this visit. Both of those it happened to have left as much. */
-export function writePapers(past: Past, third: { household: Household; year: number }, standing: readonly Standing[]): Paper[] {
+export function writePapers(past: Past, third: { household: Household; year: number }, standing: readonly Standing[], forges = false): Paper[] {
   const events: Event[] = [past, past.other];
   const one = (of: Paper[]) => shuffled(of)[0];
   const ofEvents = events.flatMap((e) => [
     { ...one(WHO[e.household](e.year)), of: { household: e.household } },
     { ...one(WHAT[e.happening](e.year)), of: { happening: e.happening } },
-    { ...NOTICE(e), of: { household: e.household } },
+    { ...NOTICE(e, past.surnames[e.household]), of: { household: e.household } },
   ]);
   const [pictured] = shuffled(events);
   const pages = shuffled(NOTEBOOK).slice(0, 2);
@@ -199,6 +231,9 @@ export function writePapers(past: Past, third: { household: Household; year: num
     { ...NOTHING(third.household, third.year), of: { household: third.household } },
     { ...PHOTOGRAPH(pictured.household, pictured.year), of: { household: pictured.household } },
     ...pages.map((lines): Paper => ({ name: "notebook page", hand: "notebook", lines, gist: `A police notebook. "${lastSaid(lines)}"` })),
+    ...(forges ? [FORGED(past)] : []),
+    // With nobody to have done anything there's none.
+    ...(past.happening === "left" ? [] : [KEYS(past)]),
   ];
   // Theirs come last and take no rolls, so that what's kept in the browser doesn't move the rest about.
   const own = standing.length > 0 ? [YOURS(standing[caseNumber % standing.length])] : [];

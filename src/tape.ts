@@ -376,20 +376,8 @@ export class Tape {
     });
   }
 
-  /** The house heard that. The light comes on where the call was made. */
-  private answer({ room }: Call) {
-    const { audio, clock } = this.world;
-    const wasLit = room.lit;
-    const since = clock.time;
-    room.setLit(true);
-    room.flicker.start(1.2);
-    audio.click(room.light.position);
-    clock.after(ANSWERS_FOR, () => {
-      if (this.world.hasSwitched(room, since)) return;
-      if (wasLit) return room.flicker.start(0.8);
-      room.setLit(false);
-      audio.click(room.light.position);
-    });
+  private answer(call: Call) {
+    answerCaught(this.world, call);
   }
 
   private mistaken({ pulse }: LogLine) {
@@ -417,6 +405,25 @@ export class Tape {
     });
   }
 }
+
+/** The house heard a call of its being found out. The light comes on where it was made. */
+export function answerCaught(world: World, { room }: Call) {
+  const { audio, clock } = world;
+  const wasLit = room.lit;
+  const since = clock.time;
+  room.setLit(true);
+  room.flicker.start(1.2);
+  audio.click(room.light.position);
+  clock.after(ANSWERS_FOR, () => {
+    if (world.hasSwitched(room, since)) return;
+    if (wasLit) return room.flicker.start(0.8);
+    room.setLit(false);
+    audio.click(room.light.position);
+  });
+}
+
+/** How its copy of their voice gives itself away on this line, worked out once and kept with it. */
+export const slipsOf = (line: LogLine, world: World) => (line.slips ??= slipsFor(tellOf(line, world)));
 
 export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`);
 

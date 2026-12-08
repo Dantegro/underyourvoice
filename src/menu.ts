@@ -315,14 +315,15 @@ export class Menu {
     list.replaceChildren(
       learned,
       endings,
-      ...visits.map(({ number, ending, minutes, found, of }) => {
+      ...visits.map(({ number, ending, minutes, found, of, laid }) => {
         const row = document.createElement("a");
         row.href = `?case=${number}`;
         row.className = ending;
         const name = document.createElement("b");
         name.textContent = `${number}. ${ENDINGS[ending].stamp}`;
         const about = document.createElement("span");
-        about.textContent = ENDINGS[ending].kept;
+        // What the county has on file of it, where they closed it: the one thing here that's about the place and not about them.
+        about.textContent = laid ? `On file: ${laid}` : ENDINGS[ending].kept;
         const small = document.createElement("small");
         // Not how many calls were caught: what was theirs and what wasn't stays unsettled (play.md, "Nothing is stamped").
         small.textContent = `${minutes} min. Read: ${found} of ${of}.`;

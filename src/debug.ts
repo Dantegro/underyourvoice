@@ -120,6 +120,7 @@ export class DebugOverlay {
       `  nothing  ${past.third.year}  ${past.third.household}`,
       `  calendar stopped at ${past.stopped}`,
       `  truth    ${past.truth}`,
+      `  done by  ${past.by}${past.by === past.household ? "" : " (the other household's)"}`,
       `  on file  ${past.lived}`,
       `           ${past.happened}`,
       ...past.cuttings.map((c) => `  cutting  ${c.year}  ${c.headline}`),

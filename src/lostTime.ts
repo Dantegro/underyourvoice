@@ -1,4 +1,6 @@
 import { Vector3 } from "./babylon";
+import { isFirstVisit } from "./endings";
+import { LAST } from "./shift";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
 import type { Taking } from "./taken";
@@ -26,6 +28,13 @@ const LOOKING_UP = -0.95;
 const GUEST_UNDER = 5;
 /** Seconds after coming around that dispatch says something about it. */
 const REMARKS = 5;
+/** From which time under it puts back a call they'd caught. */
+const UNDOES_FROM = 2;
+/** Minutes it has them for once the house has taken hold: it doesn't need long. */
+const LAST_TAKES = 2;
+/** Where they're left when dispatch has carried them out, and the latest the visit ends after, whatever the radio does. */
+const CARRIED_TO = new Vector3(0, 0, -3.4);
+const CARRIED_ENDS_BY = 25;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -43,6 +52,15 @@ export class LostTime {
   private back: { lightOn: boolean } | null = null;
   /** Times it has found them. Each is worse. */
   private times = 0;
+  /** Where they last came round, so that it isn't the same room again. */
+  private wokeIn: Room | null = null;
+  /** A call they'd caught that it put back on their log while it had their radio, for dispatch to say. */
+  private putBack: string | null = null;
+  /** A first visit's last time: dispatch has come in and carried them out, and the visit is over (`main.ts`). */
+  private isCarried = false;
+  onCarriedOut = () => {};
+  /** The shift's over and they're still in there (`shift.ts`): the next time under is dispatch coming in for them. */
+  private isFetched = false;
   /** In the host's game while the ghost is after a guest: they go under in theirs (`pursuit.ts`). */
   elsewhere: (() => void) | null = null;
   /** What it took of them this time (`taken.ts`), to show once they're on their feet. */
@@ -68,6 +86,13 @@ export class LostTime {
     if (this.state) return;
     this.state = "going";
     this.at = this.world.clock.time + GOES;
+  }
+
+  /** Dispatch comes in and gets them: they go under where they stand, and come round outside. */
+  carryOut() {
+    if (this.isGuest || this.isCarried) return;
+    this.isFetched = true;
+    if (this.state === null) this.begin();
   }
 
   /** For a visit left in the middle (`kept.ts`): how many times it has found them. */
@@ -146,7 +171,11 @@ export class LostTime {
     this.times++;
     this.at = clock.time;
     this.hasSpoken = false;
-    this.minutes = Math.round(MISSING[0] + Math.random() * (MISSING[1] - MISSING[0]));
+    // It never takes the last stage from them: before it, no more than leaves that whole, and in it only a minute or two
+    // (`LAST_TAKES`). One time under near the end was the end of the night, and a wrong try at the reading, which brings
+    // it looking, had no second (six visits of twelve finished, pacing 2026-12-08).
+    const { hold, shift } = this.world;
+    this.minutes = Math.round(Math.min(MISSING[0] + Math.random() * (MISSING[1] - MISSING[0]), hold.stage === 3 ? LAST_TAKES : Math.max(1, shift.left - LAST)));
     this.height = player.camera.position.y;
     player.goUnder();
     finds.putDown();
@@ -166,8 +195,16 @@ export class LostTime {
 
   /** It has their radio, and nobody to say otherwise. */
   private speak() {
-    const { claim, testimony, walkie } = this.world;
+    const { claim, log, testimony, walkie } = this.world;
     const wake = () => this.wake();
+    // From the second time, what it says with their radio is something they'd taken back: it stands again, as theirs, until
+    // they catch it again. Being found costs what they'd done, not only what's said about the time (2026-12-08).
+    if (this.isFetched) return this.world.clock.after(1.5, wake);
+    const back = this.times >= UNDOES_FROM ? log.putBack() : null;
+    if (back) {
+      this.putBack = back.from;
+      return walkie.callAsThem(back.text, wake);
+    }
     if (!testimony.isOver) return walkie.callAsThem(testimony.call(this.ghost, "out loud").text, wake);
     claim.answeredForThem();
     claim.answeredForThem();
@@ -179,17 +216,24 @@ export class LostTime {
     const options = rooms.filter((r) => r !== player.room && !PASSAGES.includes(r.name));
     const door = house.rooms.hallway.light.position;
     const far = (r: Room) => Vector3.DistanceSquared(r.light.position, door);
+    // Never where they last came round: the fourth time was always the same room as the third.
+    const fresh = options.filter((r) => r !== this.wokeIn);
+    const deep = [...fresh].sort((a, b) => far(b) - far(a)).slice(0, 3);
     const room =
-      this.times > 2 ? options.sort((a, b) => far(b) - far(a))[0]
+      this.times > 2 ? deep[Math.floor(Math.random() * deep.length)] ?? options[0]
       : past.place !== player.room && (this.times === 2 || Math.random() < THERE) ? past.place
-      : options[Math.floor(Math.random() * options.length)];
-    const to = room.randomPoint();
+      : fresh[Math.floor(Math.random() * fresh.length)] ?? options[0];
+    this.wokeIn = room;
+    // A first visit has no way for it to leave as them: the third time under, dispatch comes in for them, and that's the visit.
+    this.isCarried = !this.isGuest && !this.world.reading.isDone && (this.isFetched || (isFirstVisit && this.times > 2 && !this.world.child));
+    const to = this.isCarried ? CARRIED_TO : room.randomPoint();
     const { camera } = player;
     camera.checkCollisions = camera.applyGravity = false;
     camera.position.set(to.x, ON_FLOOR, to.z);
     camera.cameraDirection.setAll(0);
-    camera.rotation.set(LOOKING_UP, Math.random() * Math.PI * 2, 0);
+    camera.rotation.set(LOOKING_UP, this.isCarried ? Math.PI : Math.random() * Math.PI * 2, 0);
     if (this.isGuest) return;
+    if (this.isCarried) return clock.skip(this.minutes);
     // It's been about, too.
     this.ghost.goElsewhere(room);
     for (const lit of rooms) if (lit.lit && (lit === room || this.times > 1)) lit.setLit(false);
@@ -202,6 +246,7 @@ export class LostTime {
     this.state = "waking";
     this.at = clock.time;
     heart.hushed = false;
+    if (this.isCarried) return;
     if (this.times === 2) this.wakeInTheDark();
     const text = vary("note lost", ["I was on the floor. I don't remember coming in here", "I've lost some time. I was somewhere else", "Woke up on the floor. My radio was in my hand"]);
     notebook.addOnceOver({ text, kind: "search", room: player.room.name, weight: Infinity }, { after: WAKES + 0.6 });
@@ -232,6 +277,14 @@ export class LostTime {
     const { claim, clock, reading, walkie } = this.world;
     const { minutes } = this;
     if (this.isGuest) return;
+    if (this.isCarried) {
+      this.showing = null;
+      // An off radio says nothing, and a line can be cut off: the visit is over either way (`onCarriedOut` runs once).
+      const over = () => this.onCarriedOut();
+      if (walkie.isOff) return clock.after(2, over);
+      walkie.say({ line: this.isFetched ? walkie.dispatch.fetchedOut() : walkie.dispatch.carriedOut(), linger: 1.5, ended: over });
+      return clock.after(CARRIED_ENDS_BY, over);
+    }
     this.ghost.rhythm.omen.cameRound();
     // What it took, plain, now that they're up to notice it.
     if (this.showing) this.world.taken.show(this.showing);
@@ -243,6 +296,8 @@ export class LostTime {
       claim.beginNow();
     };
     if (this.times > 2) return clock.after(GOES_AFTER, goes);
-    clock.after(REMARKS, () => walkie.remark(walkie.dispatch.lostTime(minutes)));
+    const { putBack } = this;
+    this.putBack = null;
+    clock.after(REMARKS, () => walkie.remark(putBack ? walkie.dispatch.putBack(minutes, putBack) : walkie.dispatch.lostTime(minutes)));
   }
 }

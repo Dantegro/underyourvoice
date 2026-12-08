@@ -6,13 +6,14 @@ export const TARGETS = [
   { name: "something to notice within 90 s", check: (r) => r.firstNoticed !== null && r.firstNoticed <= 90 },
   { name: "no quiet stretch over 75 s after the first minute", check: (r) => r.longestQuiet <= 75, show: (r) => `${r.longestQuiet.toFixed(0)} s` },
   { name: "first search 2.5-8 min", who: (b) => b !== "leaver", check: (r) => (r.firstSearch === null ? r.length < 480 : r.firstSearch >= 150 && r.firstSearch <= 480), show: (r) => (r.firstSearch === null ? "none" : `${(r.firstSearch / 60).toFixed(1)} min`) },
-  // Half the visit or so before it has them: the rest isn't all climax, and a 15-minute visit still gets there.
-  // Unless every call was caught: that brings the last stage on by design (`complete`), whenever it's done.
-  { name: "investigator: last stage 8-13 min, or every call caught", who: (b) => b === "investigator", check: (r) => (r.stages[3] === undefined ? r.length < 780 : (r.stages[3] >= 480 && r.stages[3] <= 780) || r.complete), show: (r) => stageAt(r, 3) },
+  // The last stage is brought on, and it's the end (2026-12-08, `Hold.bringOn`, `shift.ts`): by what they did (every call caught,
+  // the reading asked for, it leaving as them) or by the night running out. It was reached at eight or nine minutes of twenty and
+  // went on until they left. Now it's the last few minutes of whatever the visit was: three and a half, a minute to be out, and
+  // being carried out if they aren't.
+  { name: "the last stage is at most 5.5 min of the visit", check: (r) => r.stages[3] === undefined || r.length - r.stages[3] <= 330, show: (r) => (r.stages[3] === undefined ? "never" : `${((r.length - r.stages[3]) / 60).toFixed(1)} min of ${(r.length / 60).toFixed(1)}`) },
+  { name: "last stage not before 6 min, unless every call was caught", who: (b) => b !== "leaver", check: (r) => r.stages[3] === undefined || r.stages[3] >= 360 || r.complete, show: (r) => stageAt(r, 3) },
   // A careful player's visit is longer than 15 minutes: by then it should be working against them, not yet have them.
   { name: "cautious: second stage by 15 min", who: (b) => b === "cautious", check: (r) => r.stages[2] !== undefined || r.length < 900, show: (r) => stageAt(r, 2) },
-  // Running about with the light on gets them found, which brings it on: their doing, but not in the first third of a visit.
-  { name: "rusher: last stage not before 5.5 min", who: (b) => b === "rusher", check: (r) => r.stages[3] === undefined || r.stages[3] >= 330, show: (r) => stageAt(r, 3) },
   { name: "something taken by 10 min", who: (b) => b !== "leaver", check: (r) => r.takings.some((t) => t.at <= 600) || r.length < 600, show: (r) => r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}`).join(" ") || "none" },
   { name: "leaver: a sighting, a silence and a search", who: (b) => b === "leaver", check: (r) => r.sightings > 0 && r.silences > 0 && r.searches > 0, show: (r) => `${r.sightings} sightings, ${r.silences} silences, ${r.searches} searches` },
   // The first time it lets them be, so twice is losing time once: more than that and hiding isn't worth learning.

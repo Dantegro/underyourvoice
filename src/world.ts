@@ -21,6 +21,7 @@ import type { Leading } from "./leading";
 import type { Lesson } from "./lesson";
 import type { Log } from "./log";
 import type { LostTime } from "./lostTime";
+import type { Shift } from "./shift";
 import type { Movers } from "./movers";
 import type { MotelLife } from "./motelLife";
 import type { MotelCase } from "./motelCase";
@@ -137,6 +138,7 @@ export class World {
   finds!: Finds;
   lesson!: Lesson;
   lost!: LostTime;
+  shift!: Shift;
   reading!: Reading;
   telephone!: Telephone;
   /** The telephones in the motel's units (`roomPhones.ts`). None in the house. */

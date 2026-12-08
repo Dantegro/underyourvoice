@@ -18,7 +18,7 @@ const CONTROLS: Record<Control, { name?: string; key: string }> = {
   flashlight: { name: "Flashlight", key: "KeyF" },
   radio: { name: "Walkie-talkie. While your log plays, say a line isn't right", key: "KeyT" },
   power: { name: "Radio on or off", key: "KeyR" },
-  breath: { name: "Hidden, hold your breath", key: "Space" },
+  breath: { name: "Breathe slow. Hidden, hold your breath", key: "Space" },
   file: { name: "Your case file", key: "Tab" },
 };
 const ALL = Object.keys(CONTROLS) as Control[];

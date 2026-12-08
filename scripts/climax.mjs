@@ -119,7 +119,7 @@ const read = async (act) => {
     const { world } = window;
     world.reading.ready = 0;
     world.heart.settle();
-    world.reading.begin(world.past.place, act);
+    world.reading.begin(world.past.place, act, world.past.by);
   }, act);
   const isOn = await page.evaluate(() => window.world.reading.isOn);
   if (!isOn) {

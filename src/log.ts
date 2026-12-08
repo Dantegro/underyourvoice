@@ -9,7 +9,7 @@ import type { World } from "./world";
 export const MAX_MISTAKES = 3;
 /** How much has to be new before it's worth playing, and how many of the player's own lines are played at once. */
 const ENOUGH_NEW = 3;
-const NOTES_AT_ONCE = 3;
+const NOTES_AT_ONCE = 2;
 /** How many lines are played at the end. */
 const AT_END = 2;
 /** Seconds within which one of the player's lines shows that they weren't where a call came from. */
@@ -26,6 +26,8 @@ export interface LogLine {
   kind?: EntryKind;
   weight: number;
   call?: Call;
+  /** Caught once, and put back while it had their radio (`putBack`). */
+  isBack?: boolean;
   struck: boolean;
   /** Played to the player, or left out when it could have been. */
   passed: boolean;
@@ -78,7 +80,7 @@ export class Log {
     this.sync();
     // The heart it was played with by name: it's made of functions, which don't keep. What it says and where from as well: a forged
     // call is rewritten as it's played (`asLogged`), and filed again from the call it went back to what the call itself said.
-    const lines = this.lines.map(({ text, from, struck, passed, heard, imitated, slips }) => ({ text, from, struck, passed, heard, imitated: imitated?.name ?? null, slips }));
+    const lines = this.lines.map(({ text, from, struck, passed, heard, imitated, slips, isBack }) => ({ text, from, struck, passed, heard, imitated: imitated?.name ?? null, slips, isBack }));
     return { lines, mistakes: this.mistakes, learned: this.learned, witnessed: [...this.witnessed], verdict: this.verdict };
   }
 
@@ -109,7 +111,8 @@ export class Log {
 
   get hasNew() {
     this.sync();
-    return this.lines.filter((l) => !l.passed).length >= ENOUGH_NEW;
+    // A call that got by them is always worth it, however little else is new.
+    return this.lines.some((l) => l.call && !l.struck && !l.heard) || this.lines.filter((l) => !l.passed).length >= ENOUGH_NEW;
   }
 
   get caught() {
@@ -120,6 +123,11 @@ export class Log {
     return this.lines.some((l) => l.call && !l.struck);
   }
 
+  /** Calls put back that they haven't caught again. They stand on the log, and aren't any more of them for it to pass as (`claim.ts`). */
+  get putBacks() {
+    return this.lines.filter((l) => l.call && l.isBack && !l.struck).length;
+  }
+
   get known() {
     const { caught } = this;
     return PIECES.filter((p) => this.witnessed.has(p) || caught.some((c) => c.piece === p));
@@ -128,6 +136,18 @@ export class Log {
   get missing() {
     const { known } = this;
     return PIECES.filter((p) => !known.includes(p));
+  }
+
+  /** A call they'd caught stands again, as theirs, to be played and caught again. The last of them, or null. */
+  putBack() {
+    const line = this.lines.filter((l) => l.call && l.struck).at(-1);
+    if (!line) return null;
+    line.struck = line.heard = line.passed = false;
+    line.isBack = true;
+    // What it told them stays known: with it unlearned as well, dispatch never got to say how it's ended, and two visits in two
+    // went to it leaving as them (pacing, 2026-12-08). It's the signature that's back, not the ignorance.
+    if (line.call) this.witnessed.add(line.call.piece);
+    return line;
   }
 
   /** What's new, or the most memorable of it. The rest is let pass. */

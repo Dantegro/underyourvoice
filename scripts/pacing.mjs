@@ -401,6 +401,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     };
     let nextUndo = 0;
     let [claimSeen, contestAt] = [false, Infinity];
+    let [liveSeen, liveAt] = [0, Infinity];
 
     // Working it out (`--finish`): once dispatch has said how, a while thinking it over, then a guess at the room, whose thing and
     // what it needs. What they've been told settles it (the room, by hearing it there or having it on the log); the rest is a guess,
@@ -472,6 +473,11 @@ async function visit(bot, haunting, caseNumber, only = null) {
       const dt = 0.05;
       for (let t = 0; t < seconds; t += dt) {
         const now = world.clock.time;
+        // Out, on their feet or carried (`shift.ts`), or it went as them: the visit's over, and so is the run.
+        if (world.walkie.isSignedOff) {
+          log.over ??= now;
+          return;
+        }
         if (world.hold.stage > lastStage) log.stages.push({ t: now, stage: (lastStage = world.hold.stage) });
         // Silences and searches as they start.
         const hushed = g.rhythm.isHushed;
@@ -543,6 +549,15 @@ async function visit(bot, haunting, caseNumber, only = null) {
         }
         // The motel never tells them (notes/maps.md): there it's on once they've found out who and what for it.
         const toldEnd = world.motel ? world.reading.missing(world.past.place) === null : world.walkie.hasToldEnd;
+        // When each call was made and when the first was caught: what being told how to end it waits on.
+        log.calls = world.testimony.calls.map((c) => Math.round(c.time));
+        if (world.log.caught.length > 0) log.firstCaught ??= Math.round(now);
+        // What dispatch was waiting on, each step it could have said how it's ended and didn't.
+        if (fin && !toldEnd && !world.motel) {
+          const wk = world.walkie;
+          const why = world.log.known.length === 0 ? "nothing known" : world.hold.stage < 2 && world.log.known.length < 2 ? "too early" : wk.signedOff ? "signed off" : !wk.isCalm ? `not calm: ${world.notebook.isWriting ? "writing" : wk.now - (world.notebook.noticed.at(-1)?.time ?? -1e9) <= 8 ? "just noticed" : wk.isBusy ? "busy" : wk.isOff ? "radio off" : world.claim.isOpen ? "claim" : world.heart.isScared ? "scared" : wk.isAway ? "away" : "else"}` : !wk.canSend ? "jammed" : wk.isAsked ? "asked" : !world.isIndoors(player.position) ? "outside" : wk.toTell ? "telling something else" : wk.isBusy ? "busy" : "other";
+          (log.untold ??= {})[why] = (log.untold[why] ?? 0) + 1;
+        }
         if (fin && fin.told === null && toldEnd) {
           fin.told = now;
           fin.readyAt = now + between(skill.think);
@@ -562,17 +577,24 @@ async function visit(bot, haunting, caseNumber, only = null) {
           if (world.walkie.isOff) world.walkie.switchPower();
           if (world.reading.isOffered && !world.walkie.isOff && !world.walkie.isBusy) {
             waitingSince = null;
-            world.reading.begin(guess.place, guess.act);
+            // A charge is in somebody's name, one of two (`Past.by`): known as well as the act is, and the other one after it fails.
+            guess.by ??= Math.random() < skill.act ? world.past.by : [world.past.household, world.past.other.household].find((h) => h !== world.past.by) ?? world.past.by;
+            world.reading.begin(guess.place, guess.act, guess.by);
             const wrong = world.reading.wrong;
             // Not started: dispatch hasn't been given who it was and what was done to them (`Reading.missing`). Back to looking.
             const missing = world.reading.isOn ? null : world.reading.missing(guess.place);
             fin.tries.push({ t: now, wrong: missing ? `missing ${missing}` : wrong, place: guess.place.name, thing: guess.thing === world.keepsakes.own ? "own" : "other", act: guess.act });
             if (missing) fin.readyAt = now + between(skill.again);
             else if (wrong) {
-              ruledOut[wrong].add(wrong === "place" ? guess.place : wrong === "thing" ? guess.thing : guess.act);
-              if (wrong === "place") guess.place = guessPlace();
-              else if (wrong === "thing") guess.thing = guessThing();
-              else guess.act = guessAct();
+              // Dispatch no longer says which part it was (2026-12-08). They work it out as well as they work anything out, and
+              // otherwise doubt one of the three at random.
+              const parts = ["place", "thing", "act"];
+              const doubted = Math.random() < skill.thing ? wrong : parts[Math.floor(Math.random() * 3)];
+              if (doubted === "name") guess.by = world.past.by;
+              else if (doubted === wrong) ruledOut[wrong].add(wrong === "place" ? guess.place : wrong === "thing" ? guess.thing : guess.act);
+              if (doubted === "place") guess.place = guessPlace();
+              else if (doubted === "thing") guess.thing = guessThing();
+              else if (doubted !== "name") guess.act = guessAct();
               fin.readyAt = now + between(skill.again);
             }
           } else if (waitingSince === null) waitingSince = now;
@@ -709,6 +731,26 @@ async function visit(bot, haunting, caseNumber, only = null) {
               log.did.answered++;
             });
           }
+          // Its call as it's made (`Walkie.checkLive`): the radio keys itself, and most who catch calls say so there and then,
+          // standing still for dispatch to listen. Less often than off the tape: it has to be noticed, and it's the worst moment.
+          if (now < world.deniableUntil && liveSeen !== world.deniableUntil) {
+            liveSeen = world.deniableUntil;
+            if (Math.random() < 0.75 * (style.catches ?? 0)) liveAt = now + between(style.react ?? [1, 3]) + 1.5;
+          }
+          if (now >= liveAt) {
+            liveAt = Infinity;
+            const at = w.isBusy || w.tape || w.isOff || player.hiding ? -1 : w.available().findIndex((c) => /wasn't me/i.test(c.label));
+            if (at >= 0) {
+              if (!w.isInHand) w.toggle();
+              w.choices = w.available();
+              w.choose(at);
+              if (w.isInHand) w.putAway();
+              log.did.live = (log.did.live ?? 0) + 1;
+              legs = [];
+              stayUntil = Math.max(stayUntil, now + 12);
+              // Dispatch was still answering the call: said as soon as there's a gap, as anybody would, while it can be.
+            } else if (now < world.deniableUntil) liveAt = now + 0.5;
+          }
           const tape = w.tape;
           if (tape && tape.canObject && tape.lines[tape.index] && tape.judged !== tape.index) {
             tape.judged = tape.index;
@@ -800,6 +842,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
   for (let done = 0; done < length; done += 120) {
     await page.evaluate((s) => window.goRound(s), Math.min(120, length - done));
     if (finishing && (await page.evaluate(() => window.pacing.finish?.done !== null && window.pacing.finish?.done !== undefined))) break;
+    if (await page.evaluate(() => window.pacing.over !== undefined)) break;
   }
   await game.problems();
   const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level, found: window.world.taken.found, ended: window.world.clock.time, sense: window.ghost.sense, complete: window.world.hold.isComplete, fixation: { steps: window.ghost.fixation.step, item: window.ghost.fixation.item?.mesh.name ?? null } }));
@@ -818,7 +861,9 @@ async function visit(bot, haunting, caseNumber, only = null) {
     haunting,
     caseNumber,
     play: playOf(bot, caseNumber),
-    length,
+    // To when they were out, if that was before the run was.
+    length: log.over === undefined ? length : Math.min(length, rel(log.over)),
+    over: log.over === undefined ? null : rel(log.over),
     firstNoticed: noticed[0] ?? null,
     longestQuiet,
     firstSearch: log.searches.length ? rel(log.searches[0]) : null,
@@ -853,6 +898,9 @@ async function visit(bot, haunting, caseNumber, only = null) {
     })(),
     undoAnswers: log.undoAnswers.length,
     fixation: log.fixation,
+    calls: log.calls ?? [],
+    firstCaught: log.firstCaught ?? null,
+    untold: log.untold ?? {},
     finish: log.finish ? { stuck: log.finish.done === null ? { ...log.finish.stuck, over: log.finish.over } : undefined, outside: log.entered, told: log.finish.told === null ? null : rel(log.finish.told), done: log.finish.done === null ? null : rel(log.finish.done), heard: log.finish.heard, tries: log.finish.tries.map((t) => ({ ...t, t: rel(t.t) })) } : null,
   };
   if (!quiet) report(log, rel, bot, haunting, length);

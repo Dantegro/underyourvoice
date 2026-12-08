@@ -4,8 +4,9 @@ import { desktop } from "./desktop";
 import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
 import { Tape } from "./tape";
-import { endingOf, ENDINGS, isFirstVisit, keep, lastWords, outcome, VERDICTS, type Ending } from "./endings";
+import { endingOf, ENDINGS, isFirstVisit, keep, laidAs, lastWords, outcome, VERDICTS, type Ending } from "./endings";
 import { isMotel } from "./site";
+import { CULPRITS } from "./past";
 import { vary } from "./vary";
 import { CALL_SIGN, type Walkie } from "./walkie";
 import type { World } from "./world";
@@ -175,7 +176,7 @@ export class Readback {
     };
     const { player, past, testimony, log, finds } = this.world;
     const ending: Ending = endingOf(this.world, this.taken);
-    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length });
+    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length, ...(this.world.reading.isDone && { laid: laidAs(this.world), surname: past.surnames[past.household] }) });
     element.dataset.ending = ending;
     // Let go, the morning has said all there is.
     if (!this.world.reading.isDone) this.world.audio.closing(this.taken);
@@ -204,7 +205,7 @@ export class Readback {
     const checked = this.taken ? null : this.world.welfare?.report();
     if (checked) add(page, "p", checked);
     // The whole of it only for laying it to rest.
-    if (this.world.reading.isDone) add(page, "p", past.truth);
+    if (this.world.reading.isDone) add(page, "p", past.happening === "left" ? past.truth : `${past.truth} What was done in ${past.year} was ${CULPRITS[past.by]}'s doing.`);
     for (const text of lastWords(ending, this.world)) add(page, "p", text).className = "last";
     // One after another.
     [...page.children].forEach((child, i) => (child as HTMLElement).style.setProperty("--n", String(i)));

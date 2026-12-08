@@ -58,6 +58,8 @@ interface HandsetState {
   interference: number;
   /** A tape is playing: whether there's a heartbeat on it this moment. */
   beat: boolean | null;
+  /** Idle, its light goes with what the chest mic has of their own heart: the one rule there is, always in their hand. */
+  pulse?: boolean;
   /** What its screen says. */
   clock: string;
   /** How the hand holding it is shaking, about -1..1 each way. */
@@ -190,7 +192,7 @@ export class Handset {
     this.bendThumb();
 
     const breakingUp = state.interference > 0.2 && breaks < 0.35 + 0.4 * state.interference;
-    const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (weak < 0.5 ? LED.weak : LED.off) : state.receiving ? LED.receive : LED.idle;
+    const color = state.off ? LED.off : state.beat !== null ? (state.beat ? LED.receive : LED.off) : state.sending ? LED.send : breakingUp ? (weak < 0.5 ? LED.weak : LED.off) : state.receiving || state.pulse ? LED.receive : LED.idle;
     this.led.emissiveColor = colorOf(color);
     this.readout.isVisible = !breakingUp && !state.off;
     if (state.clock !== this.shown) {

@@ -81,7 +81,7 @@ export class Finds {
     const { world } = this;
     const { past, statement, rooms } = world;
     const s = new Scene(world);
-    const papers = writePapers(past, past.third, statement.asBuilt);
+    const papers = writePapers(past, past.third, statement.asBuilt, this.ghost.haunting.name === "spiteful");
     const used = new Set<unknown>();
     const count = new Map<Room, number>(rooms.map((r) => [r, 0]));
     for (const paper of papers) {

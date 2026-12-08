@@ -5,7 +5,7 @@ import { ALL, CHEST_UP, CROOKED, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "
 import type { Ghost, Haunting } from "./ghost";
 import type { Taking } from "./taken";
 import type { Glimpse } from "./glimpse";
-import type { Hidden, HideSpot } from "./hide";
+import { breathLasts, type Hidden, type HideSpot } from "./hide";
 import type { Door } from "./door";
 import type { Room } from "./house";
 import { happened, may } from "./gags";
@@ -147,7 +147,9 @@ const MUFFLED = 0.75;
  * what they can do, so it's what counts; one that goes by the heart hears it all the same, only less.
  */
 const HELD_DOWN = 0.3;
-const HELD_DOWN_HEART = 0.6;
+const HELD_DOWN_HEART = 0.4;
+/** Out in the open, standing still and breathing slow, how much of a pounding heart it still feels. */
+const BREATHED_DOWN = 0.6;
 /** Seconds behind theirs that it breathes, once it has listened for them, and how often it lets one of theirs go by unanswered. */
 const ECHOES_AFTER = 0.45;
 const SKIPS_ECHO = 0.3;
@@ -184,6 +186,9 @@ const LEAKS_KNOWN = 1.6;
 const SITS = 0.4;
 const SITS_FOR = [6, 9];
 const SITTING = 0.15;
+/** With them under it, the least it sits, and how much short of their breath it gets up. */
+const SITS_LEAST = 4;
+const SITS_SPARE = 0.8;
 /** Now and then (`gags.ts`), sat down, it sighs, long, like somebody at the end of a shift: this many seconds after. */
 const SIGHS_AFTER = 1.8;
 
@@ -915,7 +920,11 @@ export class Search {
     checking.leaks = (sits ? SITTING : LEAKS * (1 + LEAKS_KNOWN * spot.known)) * (this.way === "grieving" && spot.kind === "bed" ? IN_ITS_BED : 1);
     // Over them.
     if (sits) this.ghost.position.set(spot.eye.x - 0.2, 0, spot.eye.z);
-    this.stop(between(sits ? SITS_FOR : AT_IT));
+    // Never longer over them than a breath they could hold through it: frightened, that's six seconds, and it sat for up to nine,
+    // so they gasped right under it whatever they did (2026-12-08).
+    const isUnder = this.world.player.hiding?.spot === spot;
+    const sitsFor = isUnder ? Math.min(between(SITS_FOR), Math.max(SITS_LEAST, breathLasts(this.world.heart.nerves) - SITS_SPARE)) : between(SITS_FOR);
+    this.stop(sits ? sitsFor : between(AT_IT));
     if (sits) {
       audio.groan(spot.eye);
       clock.after(0.5, () => audio.rock(spot.eye, 1));
@@ -1040,7 +1049,7 @@ export class Search {
     const heard = Math.max(0, 1 - distance / HEARS) * (isInSight ? 1 : THROUGH_WALL);
     const sound = heart.isStill ? 0 : heard * (heart.isRunning ? RUNNING : player.isCreeping ? CREEPING : WALKING);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
-    const felt = POUNDING * pounding * Math.max(0, 1 - distance / this.feels);
+    const felt = POUNDING * pounding * Math.max(0, 1 - distance / this.feels) * (player.isSteadying && heart.isStill ? BREATHED_DOWN : 1);
     const still = heart.isStill && !beam && player.room.shining === 0 ? STILL_DARK : 1;
     const touch = isInSight && distance < CLOSE ? CLOSE_RATE * still * (1 - distance / CLOSE) + (distance < TOUCHES ? TOUCHED : 0) : 0;
     this.parts = {

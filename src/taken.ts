@@ -1,5 +1,6 @@
 import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
+import { recall, remember } from "./storage";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -43,6 +44,14 @@ const BEATS_SHOWN = 7;
 /** Metres a step, and seconds between, of it walking off in their boots. */
 const STRIDE = 0.75;
 const STEP_EVERY = 0.52;
+/** In how many visits dispatch says what each means, the first time it's gone: shown alone, nobody knew what had changed. */
+const EXPLAINED = "takingsExplained";
+const EXPLAINS = 2;
+const MEANS: Record<Taking, string> = {
+  voice: "Something in there has your voice now. From here on, not everything on this channel is me. If I sound wrong, ask me if that was me.",
+  heart: "It's had a good listen to your heart. It'll feel it from further off now, when it's going hard. Get it down before it's near you.",
+  ways: "It's been watching how you work. It'll look where you've hidden before, and it can pass for you, walking about. Don't do things the same way twice.",
+};
 
 /**
  * What it has of them (2026-12-05). The stages say how far it has got hold of them; this says what it can do with them. Each comes
@@ -145,10 +154,19 @@ export class Taken {
         if (tries > 0) this.show(what, tries - 1);
         return;
       }
+      this.explain(what);
       if (what === "voice") this.showVoice();
       else if (what === "heart") this.world.hold.borrow(BEATS_SHOWN);
       else this.showWays();
     });
+  }
+
+  /** What it means for them, from dispatch at the next quiet moment, in their first visits that it happens in. */
+  private explain(what: Taking) {
+    const told = recall<Record<string, number>>(EXPLAINED, {});
+    if ((told[what] ?? 0) >= EXPLAINS) return;
+    remember(EXPLAINED, { ...told, [what]: (told[what] ?? 0) + 1 });
+    this.world.walkie.tellWhenQuiet(MEANS[what]);
   }
 
   private showVoice(tries = 6) {

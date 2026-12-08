@@ -25,7 +25,9 @@ const AFRAID_ADDS = 24;
 const ANSWERS_WITHIN = 9;
 const COMES_WITHIN = 4.5;
 /** How near the player has to stand for them to hear a heart, for how long, and how long they'll wait for it. */
-const HEARS_WITHIN = 2;
+const HEARS_WITHIN = 1.6;
+/** Seconds they stand there before being told to get down. */
+const ASKS_DOWN_AFTER = 5;
 const HEARS_FOR = 4;
 const WAITS = 32;
 /** How afraid they can be and still speak freely, and come out, and how afraid they have to be to run for it. */
@@ -180,6 +182,9 @@ export class Child {
   private triedAt = -Infinity;
   private staysUntil = 0;
   private asksUntil = 0;
+  private hasAskedDown = false;
+  /** When they were last down where it could reach them. */
+  private feltAt = -Infinity;
   /** Seconds of the player's heart they've had. */
   private heard = 0;
   private hasComplained = false;
@@ -271,6 +276,11 @@ export class Child {
 
   // ---- Being spoken to ----
 
+  /** They're down by them and it has hold of the front of their jacket, an ear to their chest (`grip.ts`). */
+  get isFeeling() {
+    return this.state === "asking" && this.world.clock.time - this.feltAt < 0.3;
+  }
+
   /** Near enough to make something of it. */
   get isListening() {
     return !this.isOut && this.state !== "running" && this.distance < ANSWERS_WITHIN;
@@ -297,9 +307,9 @@ export class Child {
     }
     this.state = "asking";
     this.heard = 0;
-    this.hasComplained = false;
+    this.hasComplained = this.hasAskedDown = false;
     this.asksUntil = this.world.clock.time + WAITS;
-    this.say("asks", ["You could be anybody. Stand still by me. I want to hear your heart.", "I won't come out for a voice. Stand close, and let me listen to your heart."], ["It can do voices. Stand still by me. I want to hear your heart.", "Come close and don't talk. It hasn't got one. A heart."]);
+    this.say("asks", ["You could be anybody. Get down here by me, and keep still. I want my ear on your heart.", "I won't come out for a voice. Crouch down close, and let me listen to your chest."], ["It can do voices. Get down by me and keep still. I want to hear your heart.", "Crouch down and don't talk. It hasn't got one. A heart."]);
   }
 
   /** "Stay where you are." */
@@ -421,7 +431,14 @@ export class Child {
       this.state = "hidden";
       return;
     }
-    this.heard = isThere && heart.isStill && !heart.isScared ? this.heard + dt : Math.max(0, this.heard - 0.5 * dt);
+    // Down by them, where an ear reaches a chest (2026-12-08): from across the room nobody hears a heart.
+    const isDown = isThere && player.isCrouched;
+    if (isDown) this.feltAt = clock.time;
+    if (isThere && !isDown && heart.isStill && !this.hasAskedDown && clock.time > this.asksUntil - WAITS + ASKS_DOWN_AFTER) {
+      this.hasAskedDown = true;
+      this.say("get down", ["I can't reach. Get down here.", "Lower. I can't hear it from there."]);
+    }
+    this.heard = isDown && heart.isStill && !heart.isScared ? this.heard + dt : Math.max(0, this.heard - 0.5 * dt);
     if (isThere && heart.isScared && !this.hasComplained) {
       this.hasComplained = true;
       this.say("too fast", ["It's going too fast. Is something behind you?", "That's running. Are you running?"]);

@@ -1,4 +1,4 @@
-import { BEATEN, seedOf } from "./caseNumber";
+import { BEATEN, caseNumber, seedOf } from "./caseNumber";
 import { established } from "./past";
 import { isMotel, site } from "./site";
 import { recall, remember } from "./storage";
@@ -41,6 +41,13 @@ export interface Kept {
   caught: number;
   found: number;
   of: number;
+  /**
+   * Laid to rest: who it was, what was done to them and where, as the county has it from then on (2026-12-08). The record kept
+   * how a visit came out and nothing of what was found out in it, so nothing learned about the place outlasted the night.
+   */
+  laid?: string;
+  /** And the name it's filed under, which may turn up there again (`Past.kin`). */
+  surname?: string;
 }
 
 export const record = () => recall<Kept[]>(STORED, []).filter((v) => v?.ending in ENDINGS);
@@ -50,6 +57,9 @@ export const record = () => recall<Kept[]>(STORED, []).filter((v) => v?.ending i
  * (`occupants.ts`), so nobody asks; the ghost doesn't call as dispatch and can't leave as them. Read once, as the page loads.
  */
 export const isFirstVisit = record().length === 0;
+
+/** The name the county last filed something under at this address, on another night than this one's. */
+export const filedName = () => record().filter((v) => v.surname && v.number !== caseNumber).at(-1)?.surname ?? null;
 
 export function keep(visit: Kept) {
   remember(STORED, [...record(), visit].slice(-MOST));
@@ -104,6 +114,12 @@ export function outcome(world: World, left: number) {
   if (log.verdict === "living" && reading.isDone) return isMotel ? "The second car went in after a voice. Two officers. Two came out, and said it was only an old motel." : "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
   if (log.verdict === "living") return "The second car went in after a voice. Two officers. One came out, and said there was nobody.";
   return null;
+}
+
+/** What goes on the county's file when it's let go: all of it, since they found all of it. */
+export function laidAs({ past, reading }: World) {
+  const who = established(past, "who");
+  return `${past.surnames[past.household]}. ${who[0].toUpperCase()}${who.slice(1)}, ${past.year}: ${established(past, "what")}, in ${established(past, "where")}. ${DONE_AS[reading.doneAs][0].toUpperCase()}${DONE_AS[reading.doneAs].slice(1)}.`;
 }
 
 /** The last thing on the page. */

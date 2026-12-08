@@ -44,6 +44,7 @@ import { Lesson } from "./lesson";
 import { CURVE_AT, Lens, usualDetail } from "./lens";
 import { Log } from "./log";
 import { LostTime } from "./lostTime";
+import { Shift } from "./shift";
 import { Menu } from "./menu";
 import { Movers } from "./movers";
 import { END_DOOR_NAME } from "./motel";
@@ -69,7 +70,7 @@ import { dropFlashlight, LeftInside } from "./leftInside";
 import { Stethoscope } from "./stethoscope";
 import { loadModels } from "./models";
 import { buildClutter, layMotel } from "./clutter";
-import { isFirstVisit, record } from "./endings";
+import { filedName, isFirstVisit, record } from "./endings";
 import { Recorder } from "./recorder";
 import { RoomNames } from "./roomNames";
 import { Overhead } from "./overhead";
@@ -159,7 +160,7 @@ const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
 // What the body reacts to is the ghost: some of it in view (`collapse.ts`).
 player.collapse.figureSeen = () => figure.root.isEnabled() && player.canSee(figure.head);
-world.past = rollPast(ghost);
+world.past = rollPast(ghost, filedName());
 figure.cast(world.past, ghost.haunting.name, hasChild);
 world.seep = new Seep(world);
 // A visit taken up again is built from the statement it was built from.
@@ -172,6 +173,7 @@ world.claim = new Claim(world, ghost);
 world.log = new Log(world);
 world.lesson = new Lesson(world, ghost);
 world.lost = new LostTime(world, ghost, document.getElementById("under")!);
+world.shift = new Shift(world);
 world.reading = new Reading(world, ghost, figure);
 const stoppedClocks = new StoppedClocks(world, stoppedAt(), house.solids.filter((m) => m.name === "clock").map((m) => m.position.clone()));
 world.telephone = new Telephone(world, ghost);
@@ -553,6 +555,7 @@ function simulate(dt: number) {
   world.seep.update(dt);
   world.finds.update();
   world.lesson.update();
+  world.shift.update();
   world.lost.update();
   world.reading.update(dt);
   stoppedClocks.update();
@@ -574,7 +577,7 @@ function simulate(dt: number) {
   notebook.update();
   world.testimony.update();
   walkie.update(dt);
-  grip.update(dt, { child: world.child, ghost }, !player.isOut && !player.hiding && (readback === null || world.leading.hasFollowed));
+  grip.update(dt, { child: world.child, ghost }, !player.isOut && !player.hiding && (readback === null || world.leading.hasFollowed), world.heart.sinceBeat);
   world.car.update(dt);
   readback?.update();
   roomNames.update();
@@ -914,6 +917,7 @@ world.frontDoor.onLeft = () => {
   closeVisit(false);
 };
 world.claim.onTaken = () => closeVisit(true);
+world.lost.onCarriedOut = () => ended || readback || closeVisit(false);
 
 // Together, the house doesn't stop for the menu: the others are still in it.
 scene.onBeforeRenderObservable.add(() => {

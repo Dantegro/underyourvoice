@@ -97,7 +97,14 @@ export const SHOWN_EVER = "shown";
 
 /** Seconds from a stage being reached to when it's due to look for them, and of nothing at all first. */
 // The first after it notices them sooner than the rest (2026-12-05): measured, a five-minute visit never saw one.
-const SEARCH_DUE = [[0, 0], [20, 45], [60, 160], [50, 120]];
+const SEARCH_DUE = [[0, 0], [20, 45], [60, 160], [20, 40]];
+/**
+ * And from one to the next, once it's working against them, and once it has them (2026-12-08). It only came back for them in the
+ * last stage, which was most of a visit; now that's a few minutes, the middle of a visit has it looking again and again, and the
+ * last has hardly a pause, less as it goes.
+ */
+const SEARCH_AGAIN = [[0, 0], [0, 0], [140, 230], [22, 45]];
+const PRESSED = 0.5;
 const HUSH = [7, 14];
 /** Seconds from going in before it may look for them at all. */
 const FIRST_SEARCH_AFTER = 150;
@@ -286,6 +293,11 @@ export class Rhythm {
     if (phase === "lull" && !wasLull && this.world.hold.stage > 0 && recall<string[]>(SEARCHED, []).length > 0 && Math.random() < FALSE_HUSH) this.falseHushAt = this.world.clock.time + between(FALSE_AFTER);
   }
 
+  /** Seconds until it's due to look for them again. */
+  private searchesAgain() {
+    return between(SEARCH_AGAIN[this.stage]) * (1 - PRESSED * this.world.hold.pressure);
+  }
+
   private length(phase: Phase) {
     const { stage } = this.world.hold;
     const share = BY_STAGE[phase][stage];
@@ -306,7 +318,7 @@ export class Rhythm {
       remember(SEARCHED, ["true"]);
       this.isDemanded = false;
       // Once there's no stage left to bring one, a long visit's extra one is asked for later.
-      this.searchAt = this.stage === 3 ? now + between(SEARCH_DUE[3]) : Infinity;
+      this.searchAt = this.stage >= 2 ? now + this.searchesAgain() : Infinity;
       this.begin("lull");
       // begin may have set one, and this search has just made it possible.
       this.falseHushAt = Infinity;
@@ -500,8 +512,9 @@ export class Rhythm {
     const isOutside = !this.world.isIndoors(player.position);
     const hush = isOutside ? null : this.hush;
     // Nothing of its own while the house is only itself: from the yard only what's seen out there, or they'd come back in to
-    // find it already worked on.
-    if (this.isOpening && !(isOutside && visible)) return 0;
+    // find it already worked on. And that only on the way up to it: at the motel every room is reached by way of outside, and
+    // it was at the office window 14 s into a visit.
+    if (this.isOpening && !(isOutside && visible && player.enteredAt === null)) return 0;
     if (ANY_TIME.has(name)) return hush && name !== "sign off" ? 0 : 1 / (1 + 0.3 * times);
     if (hush) return name === "search" && this.world.clock.time >= hush.until ? 1 : 0;
     // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.

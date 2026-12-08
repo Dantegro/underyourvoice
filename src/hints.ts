@@ -12,6 +12,8 @@ const VISITS = 2;
 const GAP = 9;
 /** Seconds it stays readable on screen however soon its key is pressed, since a key is often found by feel before it's read. */
 const READABLE = 4;
+/** Seconds one that isn't acted on stays up before it makes way: left up, it kept the next from ever being shown. */
+const STAYS = 25;
 
 interface Hint {
   control: Control;
@@ -24,25 +26,29 @@ interface Hint {
   when(world: World): boolean;
   /** Playing together, only for the host or only for a guest: a guest's radio does less, and calling out is the host's. */
   only?: "host" | "guest";
+  /** It's now or never: it takes the place of one that can wait. */
+  urgent?: boolean;
 }
 
 /** Each in the first two visits it would be of use in, and not in a visit where they've already found it out for themselves. */
 const HINTS: Hint[] = [
   // First: it's now or never. Their voice on the radio, saying what they never said (`channel.ts`).
-  { control: "radio", id: "not me", text: "That wasn't you on the radio. Tell dispatch", again: "Not you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil },
-  { control: "flashlight", text: "Flashlight", again: "Flashlight. If it dies, it comes back by itself", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
+  { control: "radio", id: "not me", text: "That wasn't you on the radio. Tell dispatch", again: "Not you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil, urgent: true },
+  { control: "flashlight", text: "Flashlight, off and on", again: "Flashlight. If it dies, it comes back by itself", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
   { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. They can listen in, stay on the line, or look things up", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "host" },
   { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: isMotel ? "Check in. Everyone on the channel hears you, and so does the place" : "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "guest" },
   { control: "use", text: "Drawers and cupboards open. Some have something left in them", again: "Open things. Look for what they left behind", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
   { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. Dispatch can still listen while you creep", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
   { control: "file", text: "Your case file", again: "Case file. What you've found is kept in it", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "tool", text: "Use what you're holding", again: "What you're holding can be used", when: ({ player }) => Boolean(player.holding?.useLabel()) },
-  { control: "speak", text: "Call out. Somebody may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45, only: "host" },
+  { control: "speak", text: "Call out. Something may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45, only: "host" },
   { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", again: "Something of theirs, in this room. Call dispatch for the rest", when: ({ reading }) => reading.isOffered, only: "host" },
-  { control: "breath", text: "Hold your breath. It listens for it", again: "Hold your breath while you hide", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5 },
+  { control: "breath", text: "Hold your breath. It listens for it", again: "Hold your breath while you hide", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5, urgent: true },
   // What there is to do about it, not what it is (2026-12-01): a frightened player kept asking dispatch for answers that never
   // came, not knowing they could ask to be talked down. And somebody who'd hidden in the coats each time was caught there.
   { control: "radio", id: "steady", text: "Shaking? Dispatch can stay on the line and talk you down", again: "Frightened? Ask dispatch to stay on the line", when: ({ heart, player, walkie }) => heart.isScared && player.enteredAt !== null && !walkie.isInHand && !player.hiding && walkie.canKeepCompany, only: "host" },
+  // The one thing to do about a heart that's going, by themselves: nobody found it without being told.
+  { control: "breath", id: "breathe slow", text: "Heart going? Hold this to breathe slow. It hears that too", again: "Breathe slow to bring your heart down", when: ({ heart, player }) => heart.isScared && player.hiding === null && player.enteredAt !== null },
   { control: "breath", id: "same place", text: "It learns where you hide", again: "The same place again. It remembers", when: ({ player }) => player.hiding !== null && player.hiding.spot.known >= 2 && player.hiding.age > 4 },
 ];
 
@@ -72,14 +78,15 @@ export class Hints {
       if (!down || !world.player.isActive || control === "choose" || !this.didSomething(control)) return;
       // The key it's showing ends it, even the one for using things. That one otherwise teaches nothing, since doors use it.
       if (this.current?.control === control) this.done();
-      if (control !== "use") this.know(control);
+      // Breathing slow in the open isn't holding it while hidden: that's still to be found out.
+      if (control !== "use") this.know(control === "breath" && world.player.hiding === null ? "breathe slow" : control);
     });
   }
 
   /** A press that did nothing, out of habit, isn't finding it out. */
   private didSomething(control: string) {
     const { player } = this.world;
-    if (control === "breath") return player.hiding !== null;
+    if (control === "breath") return player.hiding !== null || this.world.heart.isScared;
     if (control === "tool") return Boolean(player.holding?.useLabel());
     return true;
   }
@@ -128,11 +135,18 @@ export class Hints {
       // Its key may have been changed in the menu meanwhile.
       const key = controls.label(this.current.control);
       if (isUseful && key !== this.key) this.element.textContent = `[${(this.key = key)}]  ${this.text}`;
-      if (isUseful || isBusy) return;
+      // One that can't wait, or this one having had its time, and it goes: shown counts as shown.
+      const pressing = !this.isAnswered && !this.current.urgent && HINTS.some((h) => h.urgent && !this.isKnown(h.id ?? h.control) && h.when(this.world));
+      if (isUseful && (pressing || (!this.isAnswered && this.seen > STAYS))) {
+        this.seen = READABLE;
+        this.done();
+        if (pressing) this.next = 0;
+      } else if (isUseful || isBusy) return;
     }
     if (clock.time < this.next || isBusy) return;
     const role = together.role === "guest" ? "guest" : "host";
-    const hint = HINTS.find((h) => h !== this.current && (!h.only || h.only === role) && !this.isKnown(h.id ?? h.control) && h.when(this.world));
+    const fits = (h: Hint) => h !== this.current && (!h.only || h.only === role) && !this.isKnown(h.id ?? h.control) && h.when(this.world);
+    const hint = HINTS.find((h) => h.urgent && fits(h)) ?? HINTS.find(fits);
     if (!hint) return;
     const id = hint.id ?? hint.control;
     this.text = (this.before[id] ?? 0) > 0 ? hint.again : hint.text;

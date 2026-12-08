@@ -4,6 +4,7 @@ import type { Ghost } from "./ghost";
 import type { Glimpse } from "./glimpse";
 import { PASSAGES, type Room } from "./house";
 import { CULPRITS, type Household } from "./past";
+import { replayOf } from "./residual";
 import { isMotel } from "./site";
 import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
@@ -123,6 +124,7 @@ const WRONG_AGAIN = ["It didn't take. Get out of there, 12. Now.", "Nothing. Aga
  * What letting it go takes, by why it's still here. Grieving, what happened has to be read out and heard. Unaware, it has to be
  * told it's dead, which it takes badly. Unfinished, its thing has to be put back where it was, and that said. Spiteful, it's the one
  * who did it, and has to be charged: its name read into the record against what it did, so that nobody else signs for it.
+ * Which of two it was has to be said (`Past.by`): charged in the wrong name, it doesn't take.
  */
 export type Act = "read" | "truth" | "return" | "charge";
 const ACT_FOR: Record<Ghost["haunting"]["name"], Act> = { grieving: "read", unaware: "truth", unfinished: "return", spiteful: "charge" };
@@ -147,10 +149,12 @@ export class Reading {
   /** Where it's being read. */
   private place: Room;
   /** It's the wrong room, somebody else's thing, or not what it needs. */
-  private wrong: "place" | "thing" | "act" | null = null;
+  private wrong: "place" | "thing" | "act" | "name" | null = null;
   private act: Act = "read";
   /** Times it's started and gone wrong this visit. */
   private wrongs = 0;
+  /** What the house does as it comes nearer, one for each line after the first: drawn anew each time (`drawBeats`). */
+  private beats: (() => void)[] = [];
   /** For a visit left in the middle (`kept.ts`): how often it's gone wrong, and when it can be tried again. */
   keep() {
     return { wrongs: this.wrongs, ready: this.ready };
@@ -227,7 +231,7 @@ export class Reading {
   }
 
   /** In the room they asked for it in. */
-  begin(room: Room, act: Act) {
+  begin(room: Room, act: Act, by?: Household) {
     const { keepsakes, past, player, walkie } = this.world;
     if (player.room !== room || !this.couldBeHere || !this.acts.includes(act)) return walkie.say({ line: vary("reading broken", BROKEN_OFF) });
     const missing = this.missing(room);
@@ -238,7 +242,7 @@ export class Reading {
     const isTheirs = keepsakes.own.isAt(this.place);
     // Put back means put down, not held: a keepsake in their hand goes down where they stand.
     if (act === "return" && keepsakes.all.some((k) => k === player.holding)) player.letGoOf();
-    this.wrong = this.place !== past.place ? "place" : !isTheirs ? "thing" : act !== ACT_FOR[this.ghost.haunting.name] ? "act" : null;
+    this.wrong = this.place !== past.place ? "place" : !isTheirs ? "thing" : act !== ACT_FOR[this.ghost.haunting.name] ? "act" : act === "charge" && by !== past.by ? "name" : null;
     const told = past.truth.match(/[^.]+\./g)!.map((s) => s.trim());
     // What was over already needn't be read.
     const said = told.slice(0, -1);
@@ -269,7 +273,7 @@ export class Reading {
       charge: [
         `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}, ${past.year}.`,
         ...said.slice(1),
-        `It was ${CULPRITS[past.household]} that did it. That's the name that goes on it. Not ours. Not the officer's.`,
+        `It was ${CULPRITS[past.by]} that did it${past.by === past.household ? "" : ", with a key that never came back"}. That's the name that goes on it. Not ours. Not the officer's.`,
         "It's on file now, in its own name, and it stays there. Nobody else is signing for it.",
         "That's the charge, read out in there with you standing in it. It's yours. You're done.",
       ],
@@ -277,6 +281,9 @@ export class Reading {
     this.lines = this.isWrong ? [`This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
     this.at = 0;
     this.leftFor = 0;
+    this.beats = this.drawBeats();
+    // It's read in a house that has them: asked for early, this is what brings that on.
+    this.world.hold.takeHoldNow();
     this.ghost.hand?.letGo();
     this.ghost.leaveOff();
     walkie.drop();
@@ -364,7 +371,7 @@ export class Reading {
 
   /** Nearer, in the dark. The house doesn't care for it. */
   private come(step: number) {
-    const { audio, clock, doors, heart, player } = this.world;
+    const { audio, clock, heart, player } = this.world;
     player.flicker.start(0.35, DARK);
     clock.after(0.45, () => {
       if (!this.isOn) return;
@@ -384,12 +391,80 @@ export class Reading {
       } else if (step > 2) audio.whisper(head);
       heart.frighten(FRIGHTENS * (isDenied ? DENIES : 1));
     });
-    if (step === 1) for (const door of doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
-    if (step === 2) for (let i = 0; i < 5; i++) clock.after(1 + i * 0.5, () => this.isOn && audio.knock(new Vector3(this.place.minX + 0.2, 1.3, player.position.z)));
-    if (step === 3) {
-      for (const room of this.world.rooms) room.sway(0.5);
-      audio.scratch(new Vector3(this.place.maxX - 0.2, 1.1, player.position.z));
-    }
+    this.beats[step - 1]?.();
+  }
+
+  /**
+   * What the house does while it's read, one thing for each time it comes nearer (2026-12-08). It was the doors slamming, five
+   * knocks, and the lamps swaying, in that order, every time: the one fixed sequence in a game that has none. Now it's drawn
+   * each time from what a house can do, from what this one is still here for, and, where it's the right room, from what
+   * happened there, heard again as it's read out. In the wrong room nothing of that answers, which a careful ear can have.
+   */
+  private drawBeats() {
+    const { audio, clock, doors, past, player, rooms } = this.world;
+    const { place } = this;
+    const on = (run: () => void) => () => void (this.isOn && run());
+    const wall = (height: number) => new Vector3(Math.random() < 0.5 ? place.minX + 0.2 : place.maxX - 0.2, height, player.position.z);
+    const head = () => new Vector3(this.last.x, 1.6, this.last.z);
+    const slam = () => doors.filter((d) => d.rooms.includes(place) && d.isOpen).forEach((d) => d.slam());
+    const knocks = () => {
+      const at = wall(1.3);
+      const times = 3 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < times; i++) clock.after(1 + i * 0.5, on(() => audio.knock(at)));
+    };
+    const house = [
+      slam,
+      knocks,
+      () => {
+        for (const room of rooms) room.sway(0.5);
+        audio.scratch(wall(1.1));
+      },
+      // Every other lamp in the place stutters, seen through the doorways and under the doors.
+      () => rooms.filter((r) => r !== place && r.lit).forEach((r) => r.flicker.start(0.9)),
+      // Something walks once round them.
+      () => {
+        const turn = Math.random() * Math.PI * 2;
+        for (let i = 0; i < 6; i++) clock.after(0.8 + i * 0.42, on(() => audio.ghostStep(new Vector3(player.position.x + Math.sin(turn + i) * 1.7, 0, player.position.z + Math.cos(turn + i) * 1.7))));
+      },
+    ];
+    const wants: Record<Ghost["haunting"]["name"], (() => void)[]> = {
+      // It was only ever looking for somebody.
+      grieving: [() => clock.after(1, on(() => audio.whimper(head()))), () => clock.after(1.2, on(() => audio.sigh(head())))],
+      // It puts the lamp on, as it has all night, to see who's in its room.
+      unaware: [
+        () => {
+          const wasLit = place.lit;
+          const since = clock.time;
+          place.setLit(true);
+          place.flicker.start(0.5);
+          audio.click(place.light.position);
+          clock.after(2.6, () => {
+            // Let go meanwhile, the lamps are the morning's; and a lamp that was on, or that they've switched since, is theirs.
+            if (this.isDone || wasLit || this.world.hasSwitched(place, since)) return;
+            place.setLit(false);
+            audio.click(place.light.position);
+          });
+        },
+      ],
+      // It goes through the drawers once more.
+      unfinished: [() => [0.8, 1.7, 2.3].forEach((s) => clock.after(s, on(() => audio.drawer(place.randomPoint().add(new Vector3(0, 0.8, 0))))))],
+      // It would sooner they left.
+      spiteful: [
+        () => {
+          slam();
+          knocks();
+        },
+      ],
+    };
+    const steps = Math.max(1, this.lines.length - 1);
+    if (this.isWrong) return shuffled(house).slice(0, steps);
+    const drawn = shuffled([...shuffled(house).slice(0, 2), ...wants[this.ghost.haunting.name]]).slice(0, steps - 1);
+    // What happened, where it happened, as it's said.
+    const at = place.light.position.clone();
+    at.y = 1;
+    const again = () => void replayOf(past.happening)(audio, at, (seconds, then) => clock.after(0.8 + seconds, on(then)), 1);
+    drawn.splice(Math.floor(Math.random() * (drawn.length + 1)), 0, again);
+    return drawn;
   }
 
   /** In front of them if it can be, and that far off. */
@@ -439,13 +514,9 @@ export class Reading {
       this.world.hold.add("mistaken", WRONG_HOLDS);
       return this.breakOff(vary("reading wrong again", WRONG_AGAIN));
     }
-    // What went wrong is guessed at, so that the next try is less of a guess, but as dispatch's hunch and not a ruling (2026-11-30).
-    const said = {
-      thing: () => vary("reading not theirs", ["It didn't take. I don't think that was ever theirs. Get out of there, 12. It's coming.", "Nothing. Maybe that's somebody else's. Get out of that room, 12."]),
-      place: () => vary("reading not there", ["It didn't take. I don't think it was in there. Get out, 12. Get somewhere small.", "Nothing. Maybe that's not the room. Move, 12. It's coming."]),
-      act: () => vary("reading not wanted", ["It didn't take. It heard me, I know it did. It wanted something else. Get out, 12. It's coming.", "Nothing. I don't think that's what's keeping it. Move, 12."]),
-    };
-    this.breakOff(said[this.wrong ?? "place"]());
+    // Dispatch no longer guesses which of the three it was (2026-12-08): the hunch named the wrong part, so the first wrong try
+    // was the investigation, done for them. What was wrong is in what answered and what didn't.
+    this.breakOff(vary("reading wrong", ["It didn't take. Something about it isn't right, and I can't tell what from out here. Get out of there, 12. It's coming.", "Nothing. It heard me, and it isn't having it. I don't know why. Move, 12. Get somewhere small."]));
   }
 
   /** They've gone. Nothing's been lost but the place. */

@@ -22,6 +22,12 @@ const LONGER = 2.05;
 const THINNER = 0.62;
 const LENGTHENS = 2.6;
 const DRAINED = Color3.FromHexString("#8aa5a3");
+/**
+ * The same hand in the front of their jacket, while a child listens for their heart (2026-12-08): from in front and below, at
+ * the bottom of the picture, its knuckles against them. How far in front, how far above the bottom edge, how it's turned, and
+ * how far it's pushed out by each beat of a heart it's pressed to.
+ */
+const CHEST = { distance: 0.36, height: 0.075, across: -0.04, turn: Math.PI - 0.28, tilt: -0.5, beats: 0.0035 };
 
 type Shade = [number, number, number];
 /** Under a light that would burn out anything paler: cold, and grey with it. */
@@ -90,6 +96,9 @@ export class Grip {
   /** How far it's closing, ahead of what the mesh has been reshaped to. */
   private closing = 0;
   private time = 0;
+  /** Where it has hold of them: it lets go and comes back to change. */
+  private pose: "sleeve" | "chest" = "sleeve";
+  private readonly sleeve: Mesh;
 
   constructor(
     private scene: Scene,
@@ -135,6 +144,7 @@ export class Grip {
       return { finger, inside: nearestOn(bones[finger], p), out: isThumb ? 0 : t * t * (3 - 2 * t) };
     });
 
+    this.sleeve = sleeve;
     sleeve.parent = this.root;
     cuff.parent = this.flesh.parent = this.hand;
     sleeve.material = cloth;
@@ -152,9 +162,18 @@ export class Grip {
     this.root.position.y = -20;
   }
 
-  update(dt: number, { child, ghost }: { child: World["child"]; ghost: { hand: { isGripping: boolean } | null } }, isShown: boolean) {
-    const isLiving = child?.isFollowing ?? false;
-    const isHeld = isShown && (isLiving || ghost.hand !== null);
+  /** `beat` is the seconds since their heart last beat, for a hand that's against it. */
+  update(dt: number, { child, ghost }: { child: World["child"]; ghost: { hand: { isGripping: boolean } | null } }, isShown: boolean, beat = 0) {
+    const isFeeling = ghost.hand === null && (child?.isFeeling ?? false);
+    const isLiving = isFeeling || (child?.isFollowing ?? false);
+    const pose = isFeeling ? "chest" : "sleeve";
+    if (pose !== this.pose && this.raised <= 0.01) {
+      this.pose = pose;
+      // Their own arm isn't what it has hold of there.
+      this.sleeve.setEnabled(pose === "sleeve");
+      this.hand.rotation.set(pose === "chest" ? CHEST.tilt : 0, pose === "chest" ? CHEST.turn : FROM, 0);
+    }
+    const isHeld = isShown && pose === this.pose && (isLiving || ghost.hand !== null);
     this.time += dt;
     this.raised += ((isHeld ? 1 : 0) - this.raised) * (1 - Math.exp(-(isHeld ? RISES : FALLS) * dt));
     this.root.setEnabled(this.raised > 0.01);
@@ -180,7 +199,12 @@ export class Grip {
     const halfWidth = halfHeight * this.visible.x * this.scene.getEngine().getAspectRatio(this.camera);
     const shake = isLiving ? SHAKES : 0;
     const t = this.time;
-    this.root.position.set(halfWidth * ACROSS + 0.4 * PULLS * this.pull, -halfHeight * this.visible.y + HEIGHT - DROP * (1 - this.raised) - PULLS * this.pull, DISTANCE - PULLS * this.pull);
+    if (this.pose === "chest") {
+      // Pushed out as it lands, and let back.
+      const thump = CHEST.beats * Math.exp(-beat * 9);
+      const low = Math.tan(this.camera.fov / 2) * CHEST.distance * this.visible.y;
+      this.root.position.set(CHEST.across, -low + CHEST.height - DROP * (1 - this.raised) + 0.4 * thump, CHEST.distance + thump);
+    } else this.root.position.set(halfWidth * ACROSS + 0.4 * PULLS * this.pull, -halfHeight * this.visible.y + HEIGHT - DROP * (1 - this.raised) - PULLS * this.pull, DISTANCE - PULLS * this.pull);
     this.hand.position.set(shake * (Math.sin(t * 31) + Math.sin(t * 19.3)), 0.6 * shake * Math.sin(t * 26.7) - (LARGER - 1) * LIES, 0);
   }
 

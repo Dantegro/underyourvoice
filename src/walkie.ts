@@ -10,11 +10,14 @@ import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
 import type { RoomState } from "./motelCase";
+import { CULPRITS } from "./past";
 import { Delivery, speakingTime } from "./nerves";
 import type { LogLine } from "./log";
 import type { Act } from "./reading";
 import type { Entry } from "./notebook";
-import { imitationOf, SECOND_THUMP, sentence, Tape, type Hearts, type Imitation } from "./tape";
+import { answerCaught, HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, slipsOf, Tape, type Hearts, type Imitation } from "./tape";
+import { learned } from "./lesson";
+import { remember } from "./storage";
 import { slipsFor } from "./speech";
 import { ASK_CALLER_AFTER, NO_SIGN_AFTER, NO_SIGN_STIRS } from "./welfare";
 import { isFirstVisit } from "./endings";
@@ -140,6 +143,14 @@ const TELLS: Tell[] = ["click", "carrier", "channel"];
 const COPY_CHANCE = 0.75;
 /** Seconds after that the player can say it wasn't them. */
 const DENY_WITHIN = 25;
+/**
+ * Seconds after it has called as them that they can say so and be checked against it, there and then (2026-12-08). Catching
+ * a call was only ever done afterwards, off the tape, standing still somewhere safe: the radio keying itself was the fright,
+ * and the answer to it came minutes later. Now the answer is at the moment, where it is and as they are.
+ */
+export const LIVE_FOR = 20;
+/** Seconds dispatch waits for a name to charge. */
+const NAMED_WITHIN = 40;
 /** Seconds that proving who they are takes, at most. */
 const CHALLENGED_FOR = 20;
 
@@ -147,12 +158,10 @@ const CHALLENGED_FOR = 20;
 const LOG_COOLDOWN = 60;
 /**
  * Unless dispatch has offered, longer before they can ask: checking every minute was half a minute of noise for nothing,
- * most times. Dispatch offers once a call of its has been on the log a while, and now and then when none has, so that an
- * offer is likely to be worth it without being proof.
+ * most times. Dispatch offers once a call of its has been on the log a while, and only then (2026-12-08).
  */
 const ASK_COOLDOWN = 150;
 const OFFER_AFTER = 40;
-const OFFER_EVERY = [150, 260];
 
 /** Beats of the player's own heart they're played before they go in, and the pause on either side. */
 const CHECK_BEATS = 4;
@@ -250,6 +259,8 @@ const SOOTHING = 1.22;
 const CALM_AFTER = 8;
 /** Seconds after the first catch that they say how it's ended, and how far it has to pass for the player for them to say so. */
 const TELLS_AFTER = 9;
+/** Seconds it waits for that quiet before saying it anyway. */
+const TELLS_ANYWAY = 45;
 /** And only once this much of the past is known, or the house has got this far. */
 const ENDS_ON = 2;
 const ENDS_AT_STAGE = 2;
@@ -447,7 +458,6 @@ export class Walkie {
   private askReady = 0;
   /** Dispatch has said there's something on the log to hear, and it can be asked for now. */
   private logOffered = false;
-  private nextOffer = 0;
   /** Things dispatch has said with the ghost near enough to hear. */
   readonly heardByGhost: string[] = [];
   private impostorUntil = 0;
@@ -480,6 +490,8 @@ export class Walkie {
   private answered = new Set<Entry>();
   /** What there is to deny was said while the radio was off. */
   private isTalkedFor = false;
+  /** A call it has only just made as them, and until when they can say it wasn't theirs. */
+  private live: { call: Call; until: number } | null = null;
   private order: Order | null = null;
   private orderDone = false;
   private orderedAt = 0;
@@ -490,6 +502,12 @@ export class Walkie {
   private ordersGiven = 0;
   /** They've been told how it can be ended, and when they will be. */
   hasToldEnd = false;
+  /** Since when how it's ended has been there to say. */
+  private dueSince: number | null = null;
+  /** They've asked for it to be charged, there, and dispatch is waiting for whose name. */
+  private chargeAt: { room: Room; until: number } | null = null;
+  /** On a first visit: that every call is off their log, and they can come out. */
+  private hasToldOut = false;
   private tellsAt = 0;
   /** How far dispatch has let on that they no longer know who they're talking to. */
   private saidUnsure = 0;
@@ -510,7 +528,6 @@ export class Walkie {
     this.dispatch = new Dispatch(world, ghost);
     this.nextContact = clock.time + 90 + Math.random() * 40;
     this.nextChatter = clock.time + between(CHATTER_EVERY);
-    this.nextOffer = clock.time + between(OFFER_EVERY);
     this.busyUntil = clock.time + 3.1; // until the opening call
     clock.after(3, () =>
       this.isIntroSkipped ||
@@ -642,6 +659,53 @@ export class Walkie {
     if (!this.signedOff && !this.world.lost.isOn) this.world.heart.hushed = false;
   }
 
+  /** They say the call just made wasn't theirs. Dispatch listens for the heart that would have been under it. */
+  private checkLive(live: NonNullable<Walkie["live"]>) {
+    // They can ask once more, if their heart or their feet were in the way.
+    live.until = this.now + CHALLENGED_FOR + LIVE_FOR / 2;
+    this.world.deniableUntil = 0;
+    this.denyUntil = 0;
+    this.challenge(() => this.caughtLive(live.call), this.dispatch.liveCheck(!this.world.log.learned));
+  }
+
+  /** It's them, here, so what called from there wasn't. Struck as it would be off the tape, with the house still listening. */
+  private caughtLive(call: Call) {
+    const { audio, claim, clock, hold, log } = this.world;
+    const line = log.lineFor(call);
+    this.live = null;
+    if (line.struck || this.signedOff) return;
+    const isFirst = !log.learned;
+    line.struck = line.heard = line.passed = true;
+    learned();
+    if (line.imitated) remember(HEARD_IMITATION, ["true"]);
+    log.learned = true;
+    hold.add("caught");
+    if (log.missing.length === 0) hold.complete();
+    claim.disowned();
+    this.isTalkedFor = false;
+    this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT);
+    const carried = call.forged?.carried;
+    if (carried && carried.text === line.text) this.world.statement.strike(carried);
+    const after = () => {
+      this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+      clock.after(CHECK_PAUSE, () => {
+        if (this.signedOff) return;
+        if (isFirst) return this.receive({ line: this.dispatch.liveTaught(), linger: 2 });
+        this.confide();
+      });
+    };
+    this.receive({
+      line: this.dispatch.liveCaught(line.from),
+      ended: () => {
+        if (this.signedOff) return;
+        answerCaught(this.world, call);
+        const { seconds } = audio.lineVoice(1.6, call.words, slipsOf(line, this.world));
+        this.busyUntil = this.now + seconds + 0.3;
+        clock.after(seconds + 0.2, () => this.signedOff || this.receive({ line: `"${call.words}"`, speaker: "Your voice, still on the channel", linger: 1.6, ended: after }));
+      },
+    });
+  }
+
   /**
    * The further the house has hold of them, the less dispatch takes their word for who they are, but only with something in their
    * name they can't square. A clean log has earned their trust.
@@ -771,6 +835,7 @@ export class Walkie {
       interference: this.interference,
       // Their own heart pounding drowns it out, light and all.
       beat: this.isTaping && (heart.hushed || heart.intensity < HEART_IN_THE_WAY) ? this.now < this.beatUntil : null,
+      pulse: !heart.hushed && heart.isThumping,
       clock: this.world.clock.timeOfNight(),
       tremor: heart.tremor(3),
       walk: player.walk,
@@ -1432,6 +1497,17 @@ export class Walkie {
       ];
     }
 
+    const { live } = this;
+    if (live && this.now < live.until && !world.log.lineFor(live.call).struck) {
+      return [
+        {
+          label: "say that wasn't me",
+          say: () => this.speak("deny live", ["Dispatch, that wasn't me. I didn't key up.", "I haven't called. Whatever you just got, it isn't mine.", "That wasn't me on the air just now."], ["That wasn't me! I didn't touch it.", "I didn't say that. That wasn't me.", "Not me. That wasn't me, dispatch."]),
+          send: () => this.checkLive(live),
+        },
+      ];
+    }
+
     if (this.now < this.denyUntil) {
       return [
         {
@@ -1474,9 +1550,28 @@ export class Walkie {
         charge: {
           label: "have it charged",
           say: () => this.speak("ask charge", ["It's the one that did it, dispatch. Read its name in. Charge it.", "Put it on the record. Its name, not mine. Out loud, in here."], ["Charge it. Say its name. Please.", "It did it. Say so. Say who."]),
-          send: () => world.reading.begin(room, "charge"),
+          // A charge is against somebody: dispatch wants the name, and there are two it could be (`Past.by`).
+          send: () => {
+            this.chargeAt = { room, until: this.now + NAMED_WITHIN };
+            this.receive({ line: vary("charge who", ["Against who? I can't read a charge in with no name on it. Give me one name.", "Charged as who, 12? It goes in under a name or it doesn't go in. Whose?"]) });
+          },
         },
       };
+      const { chargeAt } = this;
+      if (chargeAt && chargeAt.room === room && this.now < chargeAt.until) {
+        const { past } = world;
+        // In the order they had the place, which says nothing about which.
+        return [past, past.other]
+          .sort((a, b) => a.year - b.year)
+          .map(({ household }): Choice => ({
+            label: `name ${CULPRITS[household]}`,
+            say: () => this.speak(`name ${household}`, [`It was ${CULPRITS[household]}. Put that name on it.`, `${CULPRITS[household][0].toUpperCase()}${CULPRITS[household].slice(1)}. That's who did it. Read it in.`], [`${CULPRITS[household][0].toUpperCase()}${CULPRITS[household].slice(1)}! It was ${CULPRITS[household]}!`]),
+            send: () => {
+              this.chargeAt = null;
+              world.reading.begin(room, "charge", household);
+            },
+          }));
+      }
       return world.reading.acts.map((act) => asks[act]);
     }
 
@@ -1865,7 +1960,11 @@ export class Walkie {
 
   /** The ghost calls dispatch as the player, who hears only their radio being keyed, and maybe the answer. Returns how long it's keyed. */
   /** `copy`, dispatch always answers with it: a room it's called clear (`testimony.ts`). */
-  callIn(text: string, copy?: () => string) {
+  callIn(text: string, copy?: () => string, call?: Call) {
+    if (call && !this.isOff && together.role !== "guest") {
+      this.live = { call, until: this.now + LIVE_FOR };
+      this.world.deniableUntil = this.world.clock.time + LIVE_FOR;
+    }
     if (this.isOff) {
       // Only dispatch, there, could have answered: away, there's nobody it said it to.
       if (!this.isAway) this.hasAnswered = true;
@@ -1927,11 +2026,13 @@ export class Walkie {
   private updateOffer() {
     const { log, lesson, player } = this.world;
     if (this.logOffered || this.now < this.logReady || together.role === "guest" || !this.canReadBack || !this.world.isIndoors(player.position)) return;
-    if (log.isClosed || !log.hasNew) return;
+    if (log.isClosed) return;
     // The lesson reads it back itself, the first time.
     if (lesson.isNeeded && !log.lines.some((l) => l.heard)) return;
     const waiting = log.lines.some((l) => l.call && !l.heard && !l.struck && this.now >= l.time + OFFER_AFTER);
-    if (!waiting && this.now < this.nextOffer) return;
+    // Only for a call that got by them (2026-12-08): offered now and then with nothing on it, most readbacks were half a minute
+    // of their own notes. What they catch as it's made (`checkLive`) never needs playing.
+    if (!waiting) return;
     this.logOffered = true;
     this.receive({ line: this.unprompted(this.dispatch.offerLog()), linger: 1.5 });
   }
@@ -2052,7 +2153,7 @@ export class Walkie {
           clock.after(CHECK_PAUSE, () => this.signedOff || this.confide());
         };
         if (after) return after(log.caught.length - caught);
-        if (log.missing.length === 0 && !isMotel) this.hasToldEnd = true;
+        if (log.missing.length === 0 && !isMotel && !(isFirstVisit && !this.world.child)) this.hasToldEnd = true;
         this.receive({ line: this.dispatch.afterLog(), ended });
       },
     });
@@ -2076,7 +2177,6 @@ export class Walkie {
     this.tape = null;
     this.logReady = this.now + LOG_COOLDOWN;
     this.askReady = this.now + ASK_COOLDOWN;
-    this.nextOffer = this.now + between(OFFER_EVERY);
     this.logOffered = false;
     this.keys = null;
     this.unclear = null;
@@ -2260,16 +2360,26 @@ export class Walkie {
   /** What they'd say without being asked, at a quiet moment: how it's ended, once it's been caught, and that they're no longer sure. */
   private updateTelling() {
     const { log, player } = this.world;
-    if (player.enteredAt === null || this.signedOff || !this.isCalm || !this.canSend || this.isAsked || !this.world.isIndoors(player.position)) return;
-    if (this.toTell) {
+    const isOneLoop = isFirstVisit && !this.world.child;
+    const isDue = !isMotel && !isOneLoop && !this.hasToldEnd && log.known.length > 0 && (log.known.length >= ENDS_ON || this.world.hold.stage >= ENDS_AT_STAGE);
+    if (isDue) this.dueSince ??= this.now;
+    // How it's ended doesn't wait for a quiet house for ever (2026-12-08): from the middle of a visit there were five calm
+    // seconds in ten minutes, it was never said, and the visit went to whatever took them first. Said over what's going on, then.
+    const isPressed = isDue && this.now - (this.dueSince ?? this.now) > TELLS_ANYWAY && !this.isBusy && !this.isOff && !this.isAway && !this.world.claim.isOpen && !this.world.reading.isOn && !this.world.lost.isOn && !this.ghost.manifested;
+    if (player.enteredAt === null || this.signedOff || (!this.isCalm && !isPressed) || !this.canSend || this.isAsked || !this.world.isIndoors(player.position)) return;
+    if (this.toTell && !isPressed) {
       const line = this.toTell;
       return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${line}`), linger: 2, ...this.heardOut(() => this.toTell === line && (this.toTell = null)) });
     }
     // Not on the first thing caught: told that early, somebody who knows the game was done before it was at its worst (2026-12-07).
     // Never in the motel: nobody there knows that it can be laid to rest (notes/maps.md).
-    if (!isMotel && !this.hasToldEnd && log.known.length > 0 && (log.known.length >= ENDS_ON || this.world.hold.stage >= ENDS_AT_STAGE)) {
-      if (this.now < this.tellsAt) return;
-      if (this.tellsAt === 0) return void (this.tellsAt = this.now + TELLS_AFTER);
+    // The first visit ends with its calls caught: that there's more to it is the next one's (notes/play.md).
+    if (isOneLoop && !this.hasToldOut && this.world.testimony.isOver && !log.isSignedForIt && log.caught.length > 0) {
+      return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.dispatch.allCaught()}`), linger: 2.5, ...this.heardOut(() => (this.hasToldOut = true)) });
+    }
+    if (isDue) {
+      if (this.now < this.tellsAt && !isPressed) return;
+      if (this.tellsAt === 0 && !isPressed) return void (this.tellsAt = this.now + TELLS_AFTER);
       return this.receive({ line: this.unprompted(this.dispatch.canEnd()), linger: 2.5, ...this.heardOut(() => (this.hasToldEnd = true)) });
     }
     // One at a time, however far it's gone meanwhile. What nobody heard is said again, and at once.

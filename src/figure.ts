@@ -279,7 +279,8 @@ export class Figure {
   cast(past: Past, haunting: string, childHiding: boolean) {
     const rolls = rollOf(seedOf(FRAME_PART));
     const isCulprit = haunting === "spiteful";
-    const own = (isCulprit ? CULPRITS : VICTIMS)[past.household];
+    // The one that did it may not have been of the household it was done to (`Past.by`): then its build is theirs.
+    const own = isCulprit ? CULPRITS[past.by] : VICTIMS[past.household];
     const names = Object.keys(FRAMES);
     let frame = FRAMES[rolls() < TRUE_FRAME ? own : names[Math.floor(rolls() * names.length)]];
     // Which side it leans to, for one that does.

@@ -1,5 +1,5 @@
 import type { Vector3 } from "./babylon";
-import { rollOf, seedOf } from "./caseNumber";
+import { caseNumber, rollOf, seedOf } from "./caseNumber";
 import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
@@ -985,7 +985,8 @@ export class Dispatch {
 
   /** Their name the first time, and once more the second, so that it sticks. */
   opening() {
-    const line = vary("opening", OPENINGS);
+    // Nobody alive is in there the first time, so nothing's said of a child.
+    const line = vary("opening", isFirstVisit ? OPENINGS.filter((o) => !/(kid|child)/.test(o)) : OPENINGS);
     const met = recall<string[]>(MET, []).length;
     if (met >= 2) return line;
     remember(MET, Array<string>(met + 1).fill("true"));
@@ -1016,7 +1017,7 @@ export class Dispatch {
     // The motel's shut and nobody lives there: there's nobody's welfare to check, only the premises.
     const check = isMotel ? "It's a premises check. Go through it room by room and call each one clear, I'll keep the sheet. Look where somebody could be: under the beds, under the sheets. Leave it holstered. " : "It's a welfare check. Leave it holstered. ";
     const welfare = this.world.welfare ? ` ${this.world.welfare.intro()}` : "";
-    return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}${welfare}`;
+    return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}${welfare} ${this.onUntil(this.world.shift.ends)}`;
   }
 
   private sentFor() {
@@ -1025,6 +1026,12 @@ export class Dispatch {
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
     // They don't forget it.
     if (record().at(-1)?.ending === "left") return vary("goal left", isMotel ? ["The last place you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."] : ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
+    // What they closed there before is on file, and stays closed: tonight's is somebody else. Not tonight's own case, played again.
+    const laid = record().filter((v) => v.laid && v.number !== caseNumber).at(-1)?.laid;
+    // And the name it's under, when one of tonight's three has it too: always said, since it's the county that noticed.
+    const { kin, surnames } = this.world.past;
+    if (kin) return `One thing, before you go in. County's had a ${surnames[kin]} at that address before. You closed that one yourself. There's a ${surnames[kin]} on tonight's paperwork as well, years off. Could be nothing. If it has a heart, bring it out. If it hasn't, find out whose it was.`;
+    if (laid && Math.random() < 0.5) return `County still has what you closed in there. ${laid} That one's stayed quiet. Tonight it's somebody else. If it has a heart, bring it out. If it hasn't, find out whose it was.`;
     return vary("goal", ["Same as ever. If it has a heart, bring it out. If it hasn't, find out whose it was.", "Is anybody alive in there? That's all I want. And sign for nothing you didn't say.", "Find out what's in there. If it has a heart, bring it out. If it hasn't, it wants reading out to."]);
   }
 
@@ -1043,15 +1050,15 @@ export class Dispatch {
 
   lessonCaught() {
     // The first visit the heart stays under every line, so there's no one-a-go to explain yet.
-    if (isFirstVisit) return "So that's how it is. Whatever keys your radio goes down as you. Ask for your log, any time, and listen under every line. No heart, not you.";
-    return "So that's how it is. Whatever keys your radio goes down as you. Ask for your log, any time. I can only take the voice off one line a go, so listen to how it's said.";
+    if (isFirstVisit) return "So that's how it is. Whatever keys your radio goes down as you. Next time it does, tell me right then, and stand still: I'll check your heart against it. What you miss, ask for your log. No heart, not you.";
+    return "So that's how it is. Whatever keys your radio goes down as you. Tell me the moment it does, and stand still while I listen. What gets by you is on your log: there I can only take the voice off one line a go.";
   }
 
   /** The visit after they first caught it: what they learned, put another way, before they need it. */
   lessonReminder() {
     return vary("lesson reminder", [
-      "12. Something's keyed your radio already. Same as last time: whatever does goes down as you. Ask me for your log, and listen under the words.",
-      "That call just now. Remember how it went last time. If there's no heart under a line, it isn't yours, and you tell me.",
+      "12. Something's keyed your radio already. Same as last time: whatever does goes down as you. Tell me when it isn't, right then, and hold still while I check. What you miss is on your log.",
+      "That call just now. Remember how it went last time. Say it wasn't you while it's fresh and I'll listen for your heart. Tonight it may have learned to put one under its own.",
     ]);
   }
 
@@ -1066,6 +1073,46 @@ export class Dispatch {
       `That's better. You've been whispering for ${minutes} minutes.`,
       `You're breathing hard again. You were so calm, the last ${minutes} minutes.`,
     ]);
+  }
+
+  /** They've come around, and it used the time to put back a call they'd caught. */
+  putBack(minutes: number, from: string) {
+    return vary("put back", [
+      `${minutes} minutes, 12. And you had me put that line from ${the(from)} back on your log. You said it was yours after all. It stands.`,
+      `You called while you were gone, 12. ${minutes} minutes back. The one from ${the(from)}: you told me to leave it in. It's back on your log.`,
+    ]);
+  }
+
+  /** A first visit, found once too often: they came in and got them. */
+  carriedOut() {
+    return vary("carried out", [
+      "Easy. You're outside. I came in and got you. You were on the floor in there, talking to somebody, and it wasn't me. That's enough for one night.",
+      "Don't get up yet. I carried you out. Three times I've lost you in there tonight, and each time you kept talking. We're done. Let's close your log.",
+    ]);
+  }
+
+  /** The shift ran out with them still inside, and they were fetched. */
+  fetchedOut() {
+    return vary("fetched out", ["You're out. I said I'd come in for you, and I did. You were standing in the dark, answering somebody. Whatever you hadn't finished stays in there.", "That's the night, 12. I had to walk you out myself. You didn't know me. We close your log as it stands."]);
+  }
+
+  /** Said going in: until when they have. */
+  onUntil(time: string) {
+    return vary("on until", [`I've got you until ${time}. Then I'm calling it, whatever you have.`, `You're mine until ${time}, by your radio's clock. After that we're done, finished or not.`]);
+  }
+
+  /** Not long left of it. `minutes` in the player's own. */
+  shiftEnding(minutes: number, time: string) {
+    return vary("shift ending", [`12, the clock. I'm calling it at ${time}. That's about ${minutes} of your minutes. Finish what you can.`, `Heads up, 12. ${time} and you're out of there, done or not. Not long.`]);
+  }
+
+  /** The house has taken hold, and that leaves only a few minutes. */
+  lastMinutes(time: string) {
+    return vary("last minutes", [`12, the whole place just went. I can hear it from the car. I'm giving you until ${time}, and then I'm coming in for you. Finish it or get out.`, `That's it waking up, 12. You've got until ${time}. Do what you came to do, or walk out. Calm. It won't let a running heart through that door.`]);
+  }
+
+  shiftOver() {
+    return vary("shift over", ["That's time, 12. Out. Front door, now. If you're not out in a minute I'm coming in.", "Time. I'm calling it. Walk out the front, 12. Don't make me come and get you."]);
   }
 
   /** They want to go before they've been anywhere. */
@@ -1105,6 +1152,14 @@ export class Dispatch {
     }
     if (how === 1) return vary("unsure of them", ["You've called in more than you've walked, tonight. Play your log for me. I want you to hear it.", "Some of what I've got from you, I don't know that I had from you. Have me play your log."]);
     return vary("no longer sure", ["I don't know which of you I'm talking to. Have me listen, or have me play your log. Do it now.", "If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."]);
+  }
+
+  /** The first visit's end: nothing in their name is left on the log. */
+  allCaught() {
+    return vary("all caught", [
+      "That's every call it made as you, off your log. It's got nothing left to say in your name. That's all I need tonight. Come out by the front door.",
+      "Your log's clean. Every line on it is yours. Whatever that is, it's still in there, and that's for another night. Walk out the front, I'm here.",
+    ]);
   }
 
   /** How it can be ended, once there's something to end. */
@@ -1579,6 +1634,26 @@ export class Dispatch {
 
   restored() {
     return vary("restored", isMotel ? ["Then who's that in the corridor? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay out of the corridor a minute."] : ["Then who's that in the hall? ...You're not signed off. I've got you. Get out of there.", "It's you. God. I was about to say good night to it. You're back on my board, 12.", "That's you. I had the pen on the paper. I'm tearing it up. Stay off the hall a minute."]);
+  }
+
+  /** They've said the call just made wasn't theirs. The rule, the first time: it's the one the mic check showed them. */
+  liveCheck(isFirst: boolean) {
+    if (isFirst) return "Then stand still and say nothing. That chest mic's open, same as at the door: whatever you say has your heart under it. Let me hear it now.";
+    return vary("live check", ["Quiet. Let me hear you.", "Hold still. Mic's open. Say nothing.", "Then let me hear your heart. Don't move.", "Stand where you are. I'm listening."]);
+  }
+
+  /** It's them, so it wasn't. `from` where the call came from. */
+  liveCaught(from: string) {
+    return vary("live caught", [
+      `I've got your heart on the open mic. And that call's still coming in over the top of it, from ${the(from)}. You can't be both. It's off your log. ...Listen. It hasn't let go.`,
+      `There you are. One heart, standing still. And something else on your channel, in ${the(from)}, with none. Struck. ...It's still keyed.`,
+      `That's your heart, right where you are. Whatever called from ${the(from)} isn't under it. I'm taking it out. ...It's still talking.`,
+    ]);
+  }
+
+  /** The first one ever caught, caught as it was made. */
+  liveTaught() {
+    return "So that's how it is. Whatever keys your radio goes down as you, unless you tell me there and then, and hold still while I check. What gets past you stays on your log. Ask me to play it back, and we'll find it.";
   }
 
   /** They'd rather be sure. */

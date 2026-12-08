@@ -59,6 +59,9 @@ const REPLAYS: Record<Happening, Play> = {
   },
 };
 
+/** What happened, as it sounded, for whatever else plays it (`reading.ts`). */
+export const replayOf = (happening: Happening) => REPLAYS[happening];
+
 const HEARD: Record<Happening, string[]> = {
   fire: ["Somebody running, then beating on a door", "Someone trying to get a door open. Then crying"],
   drowned: ["Something went under. Gasping, then dripping", "Somebody fighting for breath, then water dripping"],

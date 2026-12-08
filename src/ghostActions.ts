@@ -901,7 +901,9 @@ const SEARCHES_MORE = 900;
 let searches = 0;
 
 /** It hasn't gone looking for them as often as it would. */
-export function canSearchAgain({ clock, player }: World) {
+export function canSearchAgain({ clock, player, hold }: World) {
+  // The last stage is a few minutes, and it's looking for them through all of it.
+  if (hold.stage === 3) return true;
   return searches < MAX_SEARCHES + Math.floor((clock.time - (player.enteredAt ?? Infinity)) / SEARCHES_MORE);
 }
 
@@ -1195,11 +1197,12 @@ export const ACTIONS: Action[] = [
         return null;
       }
       const { isOff } = walkie;
-      const { text, clears, finds } = testimony.call(g, isOff ? "out loud" : "over the radio");
+      const call = testimony.call(g, isOff ? "out loud" : "over the radio");
+      const { text, clears, finds } = call;
       const { motelCase, welfare } = g.world;
       // Dispatch reads back what's left on the sheet without it, or closes the welfare check.
       const copy = clears && motelCase ? () => motelCase.copyClear(clears) : finds && welfare ? () => welfare.copyFound() : undefined;
-      const duration = walkie.callIn(text, copy);
+      const duration = walkie.callIn(text, copy, call);
       // It's said in the house instead, and nothing of theirs was keyed.
       if (isOff) return null;
       const heard = note(

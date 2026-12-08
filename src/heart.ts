@@ -82,6 +82,16 @@ const SCARED = 0.5;
 
 /** Below this fright the heart isn't heard at all. */
 const AUDIBLE_ABOVE = 0.02;
+/** Seconds a thump shows for, and from the first of a beat to the second. */
+const THUMP_SHOWS = 0.09;
+const SECOND_AFTER = 0.22;
+/**
+ * Breathing slow on purpose (2026-12-08): how many times faster fright wears off, and the most with dispatch on the line as
+ * well. Until this, a frightened heart was only ever waited out. In the dark it never got below a floor without somebody on
+ * the line; breathed down, it does.
+ */
+const BREATHED = 2.2;
+const MOST_SOONER = 3.6;
 /** The faint beats are louder than their share, so that it's heard settling, and the hardest are held back by this much. */
 const FAINT_CARRIES = 0.8;
 const HELD_BACK = 0.15;
@@ -112,6 +122,10 @@ export class Heart {
   private onEdge = 0;
   private shaken = 0;
   private lastBeat = -Infinity;
+  /** Seconds since it last beat, for a hand that's against it (`grip.ts`). */
+  get sinceBeat() {
+    return this.world.clock.time - this.lastBeat;
+  }
   private exertion = 0;
   private runFor = 0;
   private speed = 0;
@@ -155,6 +169,12 @@ export class Heart {
   /** 0..1, how much of it shows: in their hands, and in how they talk. */
   get nerves() {
     return this.shaken;
+  }
+
+  /** This moment is one of the two thumps of a beat: for what shows it (the radio's light, `handset.ts`). */
+  get isThumping() {
+    const since = this.world.clock.time - this.lastBeat;
+    return since < THUMP_SHOWS || (since > SECOND_AFTER && since < SECOND_AFTER + THUMP_SHOWS);
   }
 
   /** 0..1, how much light they have to feel safe in: 0 is pitch dark, and 1 a steady lamp. Late, as they are in trusting it. */
@@ -211,8 +231,9 @@ export class Heart {
     const calm = (this.isRunning ? CALM_RUNNING : (still ? CALM_STILL : CALM_WALKING) * (1 + WINDED_SLOWS * this.exertion)) * worn;
     this.updateLight(dt);
     if (this.steadied || this.world.clock.time >= this.lingersUntil) {
-      const sooner = (IN_DARK + (IN_LIGHT - IN_DARK) * this.trusted) * (this.steadied ? STEADIED : 1);
-      const kept = this.steadied ? 0 : DARK_KEEPS * Math.max(0, 1 - this.trusted / FLASHLIGHT);
+      const breathing = this.world.player.isSteadying && !this.isRunning;
+      const sooner = (IN_DARK + (IN_LIGHT - IN_DARK) * this.trusted) * Math.min(MOST_SOONER, (this.steadied ? STEADIED : 1) * (breathing ? BREATHED : 1));
+      const kept = this.steadied || breathing ? 0 : DARK_KEEPS * Math.max(0, 1 - this.trusted / FLASHLIGHT);
       this.fright = Math.max(Math.min(this.fright, kept), this.fright - (dt * sooner) / calm);
     }
     this.onEdge *= Math.exp(-dt / ON_EDGE_FOR);

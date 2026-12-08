@@ -1,5 +1,7 @@
 import type { Vector3 } from "./babylon";
+import { MINUTE } from "./clock";
 import type { Ghost } from "./ghost";
+import { LAST } from "./shift";
 import { imitationOf, SECOND_THUMP, type Imitation } from "./tape";
 import { vary } from "./vary";
 import { isMotel } from "./site";
@@ -19,6 +21,8 @@ const REACHED_AT = [0, 0.13, 0.52, 0.97];
  * drowsy or short visit it often never came.
  */
 const LULLS_BEFORE = [0, 1, 1, 1];
+/** The most it comes to before something brings the last stage on. */
+const MOST_UNBROUGHT = 0.9;
 /**
  * What adds to it. None of it is time alone. What simply happens to them (being where it happened, being frightened near it) was
  * cut by about a third (2026-12-01): bots that only stood about reached the last stage in under six minutes, a third of it from
@@ -65,6 +69,8 @@ const FADES = 0.19;
  * swell in a red that's always there rather than a flash out of black (2026-12-01).
  */
 const EMBER_FLOOR = 0.12;
+/** And by the end of the last stage, which rises all the way through. */
+const EMBER_LAST = 0.4;
 const IMITATED_STRENGTH = 0.8;
 /** Per second, how fast the ember comes and goes with the beat being held back. */
 const EMBER_FOLLOWS = 2;
@@ -97,6 +103,10 @@ export class Hold {
   private isComplete = false;
   /** Their own heartbeats the lamps still have to show, before the last stage: it has their heart now (`taken.ts`). */
   private borrowed = 0;
+  /** Something has brought the last stage on (`bringOn`). Without it, however much it has of them, it waits. */
+  private isBroughtOn = false;
+  /** When it took hold, on the game's clock. */
+  private heldAt = Infinity;
 
   constructor(
     private world: World,
@@ -111,19 +121,47 @@ export class Hold {
     const share = HELD_BACK.has(what) ? Math.min(1, Math.max(LEAST_SHARE, 1 + this.ghost.longing)) : 1;
     // What happens to each officer counts for their share: the time it's kept from what it wants is the house's, and counts whole.
     const company = what === "denied" || what === "place" ? 1 : this.world.company;
-    this.level = Math.min(1, this.level + (ADDS[what] * amount * share * this.world.wakefulness) / company);
+    // Short of the last stage, which isn't had by adding up (`bringOn`).
+    this.level = Math.min(this.isBroughtOn ? 1 : MOST_UNBROUGHT, this.level + (ADDS[what] * amount * share * this.world.wakefulness) / company);
   }
 
   /** Everything it had to say has come out. What's left comes with the next thing to build, without waiting out a lull. */
   complete() {
     if (this.isReleased || this.keptAt !== null) return;
-    this.level = 1;
     this.isComplete = true;
+    this.bringOn();
+  }
+
+  /**
+   * The last stage is theirs to bring on, or the night's (2026-12-08). It came of what the house did, at its own pace, at eight
+   * or nine minutes into visits of twenty, and then never ended: most of a visit was the climax. Now it takes hold when they've
+   * caught every call, when they ask for it to be let go (right or wrong: standing there with the means brought it on at
+   * first, which started the last minutes for somebody only walking through with a thing in their hand),
+   * when it starts to leave as them, or when the shift has only minutes left (`shift.ts`). And it lasts those minutes.
+   */
+  bringOn() {
+    if (this.isReleased || this.keptAt !== null) return;
+    this.isBroughtOn = true;
+    this.level = 1;
+  }
+
+  /** At once, whatever it's doing: what they've begun (`reading.ts`) is done in a house that has hold of them, never before it. */
+  takeHoldNow() {
+    if (this.isReleased || this.keptAt !== null || this.stage === 3) return;
+    this.isBroughtOn = true;
+    this.level = 1;
+    this.takeHold();
+  }
+
+  /** 0..1 through the last stage: how near the end of it is. What it does comes faster, and the lamps never go as far down. */
+  get pressure() {
+    if (this.stage < 3 || this.isReleased) return 0;
+    return Math.min(1, Math.max(0, (this.world.clock.time - this.heldAt) / (LAST * MINUTE)));
   }
 
   /** For a visit left in the middle (`kept.ts`). */
   keep() {
-    return { level: this.level, stage: this.stage, isComplete: this.isComplete };
+    return { level: this.level, stage: this.stage, isComplete: this.isComplete, isBroughtOn: this.isBroughtOn };
   }
 
   /** It has them as far as it had. The last stage takes hold again at its next chance, as it did the first time. */
@@ -131,6 +169,7 @@ export class Hold {
     this.level = kept.level;
     this.stage = Math.min(2, kept.stage) as Stage;
     this.isComplete = kept.isComplete;
+    this.isBroughtOn = kept.isBroughtOn ?? kept.stage === 3;
     // Had it taken hold, the lulls it waits for were waited for then.
     this.lullsAtStage = this.ghost.rhythm.lullsEnded - (kept.stage === 3 ? LULLS_BEFORE[3] : 0);
   }
@@ -141,6 +180,7 @@ export class Hold {
     this.keptAt = stage;
     if (stage === null) return;
     this.level = REACHED_AT[stage];
+    this.isBroughtOn = stage === 3;
     // The last has to take hold, which waits for its chance, and only for that: not for the stages before it to come in turn.
     if (stage === 3) {
       if (this.stage < 2) this.stage = 2;
@@ -181,9 +221,12 @@ export class Hold {
   private advance() {
     const { stage } = this;
     if (stage === 3 || this.level < REACHED_AT[stage + 1]) return;
+    if (stage === 2 && !this.isBroughtOn) return;
     const { rhythm } = this.ghost;
     const isKept = this.keptAt === 3;
-    if (!isKept && (rhythm.isLull || (!this.isComplete && rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1]))) return;
+    // Brought on, it doesn't wait for the house's own pace: what they did is what it answers.
+    const waits = this.isBroughtOn ? false : rhythm.isLull || (!this.isComplete && rhythm.lullsEnded - this.lullsAtStage < LULLS_BEFORE[stage + 1]);
+    if (!isKept && waits) return;
     if (stage < 2) {
       this.stage = (stage + 1) as Stage;
       this.lullsAtStage = rhythm.lullsEnded;
@@ -194,6 +237,8 @@ export class Hold {
   private takeHold() {
     this.stage = 3;
     const { audio, clock, doors, heart, notebook, player, rooms } = this.world;
+    this.heldAt = clock.time;
+    this.world.shift.lastStage();
     this.beatsFrom = clock.time + HUSH;
     audio.hush(HUSH + 4);
     for (const room of rooms.filter((r) => r.lit)) {
@@ -264,7 +309,7 @@ export class Hold {
     this.shown += (this.thump - this.shown) * (1 - Math.exp(-dt * RISES));
     const isHeld = clock.time >= this.beatsFrom;
     const shown = this.shown < 0.004 ? 0 : this.shown;
-    const ember = this.isBeating ? EMBER_FLOOR : 0;
+    const ember = this.isBeating ? EMBER_FLOOR + (EMBER_LAST - EMBER_FLOOR) * this.pressure : 0;
     this.ember += (ember - this.ember) * (1 - Math.exp(-dt * EMBER_FOLLOWS));
     if (Math.abs(ember - this.ember) < 1e-3) this.ember = ember;
     const beat = isHeld ? this.ember + (1 - this.ember) * shown : shown;

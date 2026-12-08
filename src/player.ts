@@ -79,6 +79,11 @@ interface Gait {
 const WALK: Gait = { speed: 0.29925, stride: 1.05, strength: 1, noise: 0.05 };
 const RUN: Gait = { speed: 0.4712, stride: 1.05, strength: 1.5, noise: 0.5 };
 const CREEP: Gait = { speed: 0.162, stride: 0.75, strength: 0.55, noise: 0.025 };
+/** Breathing slow on purpose: how much of their pace is left, seconds from one breath to the next, and how loud each is to them and to the house. */
+const STEADY_WALKS = 0.6;
+const STEADY_BREATH = 2.3;
+const STEADY_LOUD = 0.55;
+const STEADY_NOISE = 0.06;
 /** Eye height standing: twice the collision ellipsoid's half height. */
 const EYES = 1.7;
 /** How far crouching lowers their eyes, and how quickly, per second. */
@@ -407,7 +412,28 @@ export class Player {
 
   private get gait() {
     if (this.isCrouched) return CREEP;
-    return this.sprinting ? RUN : WALK;
+    return this.sprinting && !this.isSteadying ? RUN : WALK;
+  }
+
+  /**
+   * Breathing slow and deep on purpose, anywhere but hidden (there the same key holds it): their heart comes down faster, and in
+   * the dark all the way (`heart.ts`). It costs them their pace, it can't be done running, and every breath can be heard.
+   */
+  get isSteadying() {
+    return this.active && !this.isOut && !this.hiding && !this.peeping && !this.collapse.isActive && this.enteredAt !== null && controls.isHeld("breath");
+  }
+
+  private nextBreath = 0;
+  private breathesIn = true;
+
+  private breatheSlow(dt: number, steadying: boolean) {
+    if (!steadying) return void (this.nextBreath = 0);
+    this.nextBreath -= dt;
+    if (this.nextBreath > 0) return;
+    this.nextBreath = STEADY_BREATH;
+    this.world.audio.ownBreath(STEADY_LOUD, this.breathesIn);
+    this.breathesIn = !this.breathesIn;
+    this.world.makeNoise(this.position, STEADY_NOISE);
   }
 
   get forward() {
@@ -578,7 +604,9 @@ export class Player {
   update(dt: number) {
     const { audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
-    this.camera.speed = this.gait.speed * slowed * this.collapse.walking;
+    const steadying = this.isSteadying;
+    this.camera.speed = this.gait.speed * slowed * this.collapse.walking * (steadying ? STEADY_WALKS : 1);
+    this.breatheSlow(dt, steadying);
     // Hidden or at a peephole too, so a jolt just before eases off and isn't left tilting the view.
     this.collapse.update(dt);
     if (this.hiding) {

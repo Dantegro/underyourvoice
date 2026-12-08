@@ -52,6 +52,8 @@ export interface KeptVisit {
   radioOff: boolean;
   wasLooking: boolean;
   hold: ReturnType<World["hold"]["keep"]>;
+  /** How much of the shift was left. Not in visits kept before 2026-12-08, which get a whole one. */
+  shift?: ReturnType<World["shift"]["keep"]>;
   taken: ReturnType<World["taken"]["keep"]>;
   testimony: ReturnType<World["testimony"]["keep"]>;
   log: ReturnType<World["log"]["keep"]>;
@@ -181,6 +183,7 @@ export class Keeping {
       radioOff: walkie.isOff,
       wasLooking: ghost.search !== null || ghost.rhythm.isHushed || claim.isOpen,
       hold: world.hold.keep(),
+      shift: world.shift.keep(),
       taken: world.taken.keep(),
       testimony: world.testimony.keep(),
       log: world.log.keep(),
@@ -226,6 +229,7 @@ export class Keeping {
     clock.resume(kept.clock);
     walkie.skipIntro();
     world.hold.restore(kept.hold);
+    if (kept.shift) world.shift.restore(kept.shift);
     world.taken.restore(kept.taken);
     // A weight that's never skipped is no number once written down.
     for (const note of kept.notes) world.notebook.entries.push({ ...note, time: note.time - earlier, weight: note.weight ?? Infinity });

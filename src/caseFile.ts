@@ -6,6 +6,7 @@ import { recall, remember } from "./storage";
 import { PIECES, type Piece } from "./testimony";
 import { WONDER } from "./vigil";
 import { isMotel } from "./site";
+import { together } from "./together";
 import { the, The, vary } from "./vary";
 import type { World } from "./world";
 
@@ -55,8 +56,14 @@ export class CaseFile {
 
   /** What there is to do now, as they know it. */
   private goal() {
-    const { child, leading, log, reading, walkie } = this.world;
+    const { child, leading, log, reading, testimony, walkie } = this.world;
     if (leading.isLeading) return "Somebody has hold of your coat. Walk them to the front door.";
+    // The first visit is one loop with an end to it: its calls caught, and out. Nobody alive is in there to bring out.
+    if (isFirstVisit && !child && !reading.isDone) {
+      if (testimony.isOver && !log.isSignedForIt) return "Every call it made in your name is off your log. That's all of it. Come out by the front door.";
+      if (log.caught.length > 0) return "Something in here keys your radio and speaks as you. It isn't done. Catch every call it makes in your name, then come out.";
+      if (testimony.calls.length > 0) return "Something keyed your radio, and it went down as you. Find the line you never said, and have dispatch take it off your log.";
+    }
     if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
     if (walkie.hasToldEnd) return "Find out who they were and what was done to them. Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back. Did it, and won't own it: have it charged.";
     if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
@@ -78,6 +85,9 @@ export class CaseFile {
     this.element.classList.remove("full");
     this.element.style.removeProperty("--text");
     add("h2", `Case ${this.number}`);
+    // The one number in it: it's what the night is run against, and the radio has the clock.
+    // The shift is the host's (`shift.ts`, run only in `simulate`): a guest's own copy of it never moves, so it isn't shown there.
+    if (together.role !== "guest" && this.world.player.enteredAt !== null && !this.world.reading.isDone) add("p", `On until ${this.world.shift.ends}, by the radio's clock.`, "told");
     add("p", this.goal(), "goal");
     for (const line of this.world.welfare?.onFile() ?? []) add("p", line, "told");
     // In their own hand, once ever, after it went somewhere by itself and they didn't see where. No answer to it.

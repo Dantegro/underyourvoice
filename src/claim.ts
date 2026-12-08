@@ -74,7 +74,9 @@ export class Claim {
   }
 
   get standing() {
-    return this.world.testimony.calls.length - this.world.log.caught.length;
+    // One they'd caught and lost again isn't counted: found twice, that alone had it leaving as them in four visits of twelve
+    // (pacing, 2026-12-08). It has dispatch's ear by what got past them, not by what it took back.
+    return this.world.testimony.calls.length - this.world.log.caught.length - this.world.log.putBacks;
   }
 
   get level() {
@@ -104,6 +106,8 @@ export class Claim {
     // Should anything on the radio cut in over the signing off, its end never comes: it's open by then anyway.
     this.until = this.world.clock.time + SAID_FOR;
     this.ghost.goOut([INSIDE]);
+    // It's leaving as them: whatever comes of it, the house has them now (`hold.ts`).
+    this.world.hold.bringOn();
     this.world.walkie.signOffAsThem(() => this.open());
   }
 

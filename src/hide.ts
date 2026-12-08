@@ -68,6 +68,9 @@ const QUIETEST = 0.22;
 
 const lerp = ([calm, scared]: number[], t: number) => calm + (scared - calm) * t;
 
+/** Seconds somebody this frightened (0..1) can hold a full breath. */
+export const breathLasts = (fear: number) => lerp(AIR, fear);
+
 /** Something in the house that somebody could get into, behind or under. */
 export class HideSpot implements Interactable {
   readonly kind: HideKind;

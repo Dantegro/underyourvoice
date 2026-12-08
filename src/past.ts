@@ -1,5 +1,6 @@
 import type { Ghost } from "./ghost";
 import { APART, PASSAGES, type Room } from "./house";
+import { seedOf } from "./caseNumber";
 import { isMotel } from "./site";
 import { shuffled, vary, the } from "./vary";
 
@@ -10,6 +11,8 @@ const between = (min: number, max: number) => Math.round(min + Math.random() * (
 const SAME_PLACE = 1 / 2;
 /** How often the other thing happened there, when this didn't. */
 const OTHER_THERE = 1 / 2;
+/** How often it was somebody of the other household that did it. */
+const BY_OTHER = 1 / 2;
 /** How often something fits a haunting it isn't listed for. */
 const UNLIKELY = 1;
 /** When the first of them were gone, and how long after each other. */
@@ -33,8 +36,24 @@ export interface Event {
  */
 export interface Past extends Event {
   other: Event;
+  /**
+   * Whose it was that did it (2026-12-08): its own household's, or the other's, who had a key to the place in that year too.
+   * The two things that happened were strangers to each other, and the second was only there to be ruled out. Now one of them
+   * may have had a hand in both, and which is for the keys (`papers.ts`), its build and its own hand to say. Nothing when it
+   * drove them out.
+   */
+  by: Household;
+  /** Whether whoever did the other thing gave their key back, the year this happened: they didn't, if it was them. */
+  keys: { year: number; holder: Household; isBack: boolean }[];
   /** Nothing happened to these. */
   third: Pick<Event, "household" | "year">;
+  /** What each of the three was called. It's on their notice, their photograph and, at the motel, their card. */
+  surnames: Record<Household, string>;
+  /**
+   * One of the three has a name the county already has at this address, from something laid to rest there on another night
+   * (`endings.ts`): the same family, back. Any of the three, so it says nothing about which is still here.
+   */
+  kin: Household | null;
   /** On file. Neither says where, or which of them it was. */
   lived: string;
   happened: string;
@@ -63,13 +82,13 @@ interface Home {
 const HOMES: Record<Household, Home> = isMotel
   ? {
       family: { people: "a family passing through, with one kid", victim: "the child", culprit: "the father", listed: "a family of three, passing through" },
-      elderly: { people: "an old couple who came back every summer", victim: "the old man", culprit: "his wife", listed: "an old couple, every summer" },
+      elderly: { people: "an old couple who came back every summer", victim: "the old man", culprit: "the old woman", listed: "an old couple, every summer" },
       lodger: { people: "the owner and one long-stay guest", victim: "the guest", culprit: "the owner", listed: "a guest by the week" },
       nurse: { people: "a sick man on his way to a clinic, and his nurse", victim: "the patient", culprit: "the nurse", listed: "a sick man and his nurse" },
     }
   : {
       family: { people: "a couple and their child", victim: "the child", culprit: "the father", listed: "a family with one kid" },
-      elderly: { people: "an old couple", victim: "the old man", culprit: "his wife", listed: "an old couple" },
+      elderly: { people: "an old couple", victim: "the old man", culprit: "the old woman", listed: "an old couple" },
       lodger: { people: "a landlord and one lodger", victim: "the lodger", culprit: "the landlord", listed: "a landlord and a lodger" },
       nurse: { people: "a patient and a live-in nurse", victim: "the patient", culprit: "the nurse", listed: "somebody sick, and a live-in nurse" },
     };
@@ -95,6 +114,8 @@ export interface Stay {
   happening: Happening | null;
 }
 const SURNAMES = ["Harlan", "Pruitt", "Ostrander", "Keough", "Vance", "Lindqvist", "Mercer", "Dobbs", "Tolliver", "Ashby", "Quarles", "Renner", "Szabo", "Whitlock"];
+/** The part of the case number that says whether a name on file is back, and whose it is. */
+const KIN_PART = 83;
 const STAY_MONTHS = ["January", "March", "April", "June", "July", "August", "September", "November"];
 /** How they signed, by who they were. */
 const SIGNED: Record<Household, (surname: string) => string> = {
@@ -207,7 +228,7 @@ const HOUSE_PAGES = isMotel
 ];
 
 /** Chosen to suit the ghost: what it's like follows from this, as far as the player can tell. */
-export function rollPast(ghost: Ghost): Past {
+export function rollPast(ghost: Ghost, filed: string | null = null): Past {
   const { world, haunting, favorite } = ghost;
   const weights = ANY.map((n) => ACCOUNTS[n].suits[haunting.name] ?? UNLIKELY);
   let left = Math.random() * weights.reduce((a, b) => a + b, 0);
@@ -217,6 +238,12 @@ export function rollPast(ghost: Ghost): Past {
   let gone = between(FIRST_GONE[0], FIRST_GONE[1]);
   const homes = shuffled(Object.keys(HOMES) as Household[]).slice(0, 3).map((household, i) => ({ household, year: (gone += i ? between(YEARS_LATER[0], YEARS_LATER[1]) : 0) }));
   const [mine, theirs, third] = shuffled(homes);
+  const drawn = shuffled(SURNAMES);
+  const surnames = Object.fromEntries((Object.keys(HOMES) as Household[]).map((h, i) => [h, drawn[i]])) as Record<Household, string>;
+  // A name on file comes back one visit in two, by the case and not by a roll: what's kept in the browser moves nothing else.
+  const isBack = filed !== null && !homes.some((h) => surnames[h.household] === filed) && seedOf(KIN_PART) % 2 === 0;
+  if (isBack) surnames[homes[seedOf(KIN_PART + 1) % homes.length].household] = filed;
+  const kin = filed === null ? null : (homes.find((h) => surnames[h.household] === filed)?.household ?? null);
 
   const close = closeTo(ghost);
   // A favorite with nothing close by but passages has only itself.
@@ -226,14 +253,25 @@ export function rollPast(ghost: Ghost): Past {
   const other: Event = { ...theirs, happening: pick(ANY.filter((h) => h !== happening)), place: otherPlace };
 
   const account = ACCOUNTS[happening];
+  const by = happening !== "left" && Math.random() < BY_OTHER ? other.household : mine.household;
+  // What the other household's key was doing in each of the two years: out, if it was theirs that did it. The other year says
+  // nothing either way.
+  const keys = [
+    { year: mine.year, holder: other.household, isBack: by === mine.household },
+    { year: other.year, holder: mine.household, isBack: Math.random() < 0.5 },
+  ];
   const events = shuffled([{ ...mine, happening }, other]);
-  const stays = isMotel ? rollStays(world.rooms, homes, [{ ...mine, happening, place }, other]) : [];
+  const stays = isMotel ? rollStays(world.rooms, homes, [{ ...mine, happening, place }, other], surnames) : [];
   return {
     ...mine,
     happening,
     place,
     other,
+    by,
+    keys,
     third,
+    surnames,
+    kin,
     lived: vary("file lived", LIVED(homes.map(({ household, year }) => [HOMES[household].listed, `'${year % 100}`]))),
     happened: vary("file happened", HAPPENED(events.map((e) => vary(`filed ${e.happening}`, ACCOUNTS[e.happening].filed)))),
     cuttings: distinct(events, HEADLINES, (h) => h.text, "headline").map((headline, i) => ({ year: events[i].year, headline })),
@@ -283,14 +321,13 @@ export function established(past: Past, piece: "who" | "what" | "where") {
 }
 
 /** Each of the three as they signed in, given a unit: the one it happened in now and then, if that was one. */
-function rollStays(rooms: Room[], homes: { household: Household; year: number }[], events: Event[]): Stay[] {
+function rollStays(rooms: Room[], homes: { household: Household; year: number }[], events: Event[], surnames: Record<Household, string>): Stay[] {
   const units = rooms.filter((r) => /^room \d+$/.test(r.name));
-  const surnames = shuffled(SURNAMES);
-  return homes.map(({ household, year }, i) => {
+  return homes.map(({ household, year }) => {
     const event = events.find((e) => e.household === household);
     const isUnit = event && units.includes(event.place);
     const unit = isUnit && Math.random() < IN_THEIR_UNIT ? event.place : pick(units);
-    const surname = surnames[i];
+    const surname = surnames[household];
     return { household, name: SIGNED[household](surname), surname, unit: unit.name, year, month: pick(STAY_MONTHS), day: between(1, 26), nights: between(1, household === "lodger" ? 30 : 6), happening: event?.happening ?? null };
   });
 }

@@ -5,7 +5,7 @@ import type { World } from "./world";
 
 const STORED = "taught";
 /** Seconds after the ghost's first call for dispatch to read the log back, and how far off it has to be to leave the line clear. */
-const AFTER = 14;
+const AFTER = 26;
 const CLEAR_OF = 4.6;
 
 /** They've found the ghost out at least once, so they know how. A second entry once they've been reminded, the visit after. */
