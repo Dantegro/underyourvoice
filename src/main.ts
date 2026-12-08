@@ -1033,7 +1033,7 @@ for (const officer of [...mirror.officers, mirror.decoy]) officer.patches = (roo
 ghost.decoy = mirror.decoy;
 mirror.radio = guestRadio;
 const channel = new Channel(world, ghost, walkie, mirror, pursuit, player);
-const shown = [...figure.meshes, ghost.shade.mesh, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...[...mirror.officers, mirror.decoy].flatMap((o) => o.meshes)];
+const shown = [...figure.meshes, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...[...mirror.officers, mirror.decoy].flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
 prepareLandings(scene.meshes);
 bakeLampBounce(scene, world.rooms);

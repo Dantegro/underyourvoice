@@ -4,7 +4,8 @@
 // game's own. "No attacks" is on, so it's never finished: being found shows as how sure it got (0.99 is found).
 //
 //   node scripts/search.mjs [lit|dark|hidden|beam ...]   (dev server running; SENSE=light|sound|heart for what it goes by,
-//   HAUNTING=grieving|unaware|unfinished|spiteful for why it's here, AS_THEM=1 for it looking as them, in their boots)
+//   HAUNTING=grieving|unaware|unfinished|spiteful for why it's here, AS_THEM=1 for it looking as them, in their boots,
+//   TAKEN=voice,heart,ways for what it has of them, which says how long and how it looks, RADIO=on to keep their radio on hidden)
 //
 // `found` is `lit` with attacks on: it finds them, and what comes of it is printed: the first time in a visit it lets them be
 // and takes one of their voice, heart or ways (`taken.ts`), and shows it; FOUND_BEFORE=1 makes it the second, with lost time.
@@ -28,8 +29,10 @@ const LONGEST = 100;
 for (const [i, mode] of modes.entries()) {
   const game = await open({ caseNumber: 4100 + i, lights: "keep", calm: mode !== "found", query: process.env.HAUNTING ? `haunting=${process.env.HAUNTING}` : "" });
   const { page } = game;
-  await page.evaluate(([mode, sense, asThem, foundBefore, call]) => {
+  await page.evaluate(([mode, sense, asThem, foundBefore, call, taken, radio]) => {
     const { world, ghost } = window;
+    for (const what of taken) world.taken.take(what);
+    if (radio) window.scene.onBeforeAnimationsObservable.add(() => (world.walkie.isOff = false));
     if (foundBefore) world.taken.found = 1;
     if (mode === "found") mode = "lit";
     if (sense) ghost.sense = sense;
@@ -40,7 +43,12 @@ for (const [i, mode] of modes.entries()) {
     // What tells which it is, as it happens.
     const told = (window.searchTold = []);
     const when = () => world.clock.time.toFixed(1);
-    for (const name of ["mutter", "whisper", "click", "drawer", "sigh", "searcherStep"]) {
+    const impersonate = world.walkie.impersonate.bind(world.walkie);
+    world.walkie.impersonate = (ask, ...rest) => {
+      if (ghost.search) told.push(`${when()} on their radio "${ask}"`);
+      return impersonate(ask, ...rest);
+    };
+    for (const name of ["mutter", "whisper", "click", "drawer", "sigh", "searcherStep", "houseBeat"]) {
       const was = world.audio[name].bind(world.audio);
       world.audio[name] = (...args) => {
         if (name !== "searcherStep" || !told.some((t) => t.includes("boots"))) told.push(`${when()} ${name === "searcherStep" ? "boots" : name}${typeof args[2] === "string" ? ` "${args[2]}"` : typeof args[1] === "string" ? ` "${args[1]}"` : ""}`);
@@ -152,7 +160,7 @@ for (const [i, mode] of modes.entries()) {
       });
     }
     r.demandSearch();
-  }, [mode, process.env.SENSE, process.env.AS_THEM === "1", process.env.FOUND_BEFORE === "1", process.env.CALL]);
+  }, [mode, process.env.SENSE, process.env.AS_THEM === "1", process.env.FOUND_BEFORE === "1", process.env.CALL, (process.env.TAKEN ?? "").split(",").filter(Boolean), process.env.RADIO === "on"]);
 
   const start = Date.now();
   let hushAt = null;

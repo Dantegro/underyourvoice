@@ -28,7 +28,7 @@ const SHOWS: Record<Phase, number> = { lull: 0.09, build: 0.42, peak: 1.7 };
  * it builds, and no likelier at its height than then, where the rest of it is.
  */
 const SHADOW_SHOWS: Record<Phase, number> = { lull: 0.15, build: 1, peak: 1 };
-const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast", "trail"]);
+const SHADOWS = new Set<ActionName>(["shadow", "corner", "flit", "beamshadow", "cast", "trail"]);
 /** Never quite nothing, once it's working against them. */
 const SHOWS_IN_LULL = 0.18;
 /** How drawn it is to where they are, by phase: off somewhere in a lull, and nearer as it builds, so what's heard comes closer. */
@@ -125,10 +125,20 @@ const ASKS_EVERY = 0.25;
  * How often what's over is followed by the same silence and signs as before a search, with nothing after it, how long that is,
  * and seconds into the lull it comes. Only once they've had a search, ever: before that a silence is nothing to them.
  */
-const FALSE_HUSH = 0.14;
+// 0.14 until 2026-12-08: a silence for nothing, come of nothing they did, only taught them that hiding is sometimes wasted. Now
+// most silences that come to nothing come of how they took it (`GONE_TO_GROUND`).
+const FALSE_HUSH = 0.05;
 const FALSE_LASTS = [6, 12];
 const FALSE_AFTER = [4, 20];
 const SEARCHED = "searched";
+/**
+ * A silence before a search taken well lets it go (2026-12-08): how much of its second half they spent gone to ground (hidden, or
+ * dark and still, or out of the room it went quiet in), and how likely that is then to make it listen, hear nothing, and let it be.
+ * Never the first search ever, which is how they learn what the quiet is, and never twice running: going to ground can't be a way to
+ * never be looked for. So hiding in a silence is never sure to have been needed, and never sure to have been wasted.
+ */
+const GONE_TO_GROUND = 0.6;
+const LETS_GO = 0.5;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
@@ -151,7 +161,9 @@ export class Rhythm {
   /** They've brought the next on themselves. */
   isDemanded = false;
   /** The silence before that, and when it's given up on. */
-  private hush: { until: number; end: number; from: Room; idle?: boolean } | null = null;
+  private hush: { until: number; end: number; from: Room; idle?: boolean; began: number; ground: number; decided?: boolean } | null = null;
+  /** The last real silence came to nothing for how they took it, so the next one won't. */
+  private letGoLast = false;
   /** When a silence that comes to nothing is due. */
   private falseHushAt = Infinity;
   /** The signs before it. */
@@ -170,6 +182,7 @@ export class Rhythm {
   private lastNoticed = NaN;
   /** When the last silence began. */
   private lastHush = -Infinity;
+  private lastAsked = 0;
   private readonly times = new Map<ActionName, number>();
   private readonly everShown = new Set(recall<ActionName[]>(SHOWN_EVER, []));
 
@@ -330,12 +343,26 @@ export class Rhythm {
       this.searchAt = Infinity;
       // Mostly long enough to do something in, and now and then hardly any warning at all.
       const until = now + (Math.random() < SHORT_HUSH ? between(SHORT) : between(HUSH));
-      this.hush = { until, end: until + GIVES_UP, from: world.player.room };
-      this.lastHush = now;
+      this.hush = { until, end: until + GIVES_UP, from: world.player.room, began: now, ground: 0 };
+      this.lastHush = this.lastAsked = now;
       this.omen.begin(until - now, false);
       return;
     }
-    if (now < this.hush.until) return;
+    if (now < this.hush.until) {
+      // How they're taking it, through its second half.
+      if (!this.hush.idle && now > (this.hush.began + this.hush.until) / 2 && this.isGoneToGround(this.hush.from)) this.hush.ground += now - this.lastAsked;
+      this.lastAsked = now;
+      return;
+    }
+    if (!this.hush.idle && this.mayLetGo(this.hush)) {
+      // It listened, and heard nothing. Put off, and what it was listening for shows, as for a silence that was for nothing.
+      this.hush = null;
+      this.letGoLast = true;
+      this.omen.end();
+      this.omen.listened();
+      this.searchAt = now + 1.5 * between(TRIES_AGAIN);
+      return;
+    }
     if (this.hush.idle) {
       // It listened, and let it be: what it was listening for shows, somewhere off, if it was anything.
       this.hush = null;
@@ -362,9 +389,28 @@ export class Rhythm {
     this.falseHushAt = Infinity;
     if (ghost.search || ghost.isShowing || ghost.lure || ghost.hand || world.walkie.isBusy || world.notebook.isWriting) return;
     const until = now + between(FALSE_LASTS);
-    this.hush = { until, end: until, from: world.player.room, idle: true };
+    this.hush = { until, end: until, from: world.player.room, idle: true, began: now, ground: 0 };
     this.lastHush = now;
     this.omen.begin(until - now, true);
+  }
+
+  /** Hidden, or dark and still, or gone from the room it went quiet in. */
+  private isGoneToGround(from: Room) {
+    const { player, heart } = this.world;
+    if (player.hiding?.isIn || player.room !== from) return true;
+    return player.flashlight.intensity === 0 && player.room.shining === 0 && heart.isStill;
+  }
+
+  /** Whether the silence they took well comes to nothing (`GONE_TO_GROUND`). */
+  private mayLetGo(hush: NonNullable<Rhythm["hush"]>) {
+    // Once a silence, as it ends: not again each moment until it looks.
+    if (hush.decided) return false;
+    hush.decided = true;
+    const wasLetGo = this.letGoLast;
+    this.letGoLast = false;
+    if (wasLetGo || this.isDemanded || recall<string[]>(SEARCHED, []).length === 0) return false;
+    const half = (hush.until - hush.began) / 2;
+    return hush.ground >= GONE_TO_GROUND * half && Math.random() < LETS_GO;
   }
 
   /** When they last had something to notice: a note written, a silence, or the opening ending. */

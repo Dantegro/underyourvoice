@@ -44,10 +44,39 @@ const WARMS_UP = 25;
 const COLD_PACE = 0.65;
 const COLD_LOUD = 0.6;
 const COLD_STOPS = 0.4;
-/** How many rooms it looks into, for how many seconds each, and altogether at most. */
-const ROOMS = [5, 8];
+/**
+ * How many rooms it looks into, for how many seconds each, and altogether at most, with one room more and `LASTS_MORE` seconds more
+ * for each of their voice, heart and ways it has (2026-12-08). It was 5 to 8 rooms and up to 170 s, whatever it had: hidden well,
+ * that was two minutes of footsteps far off with nothing to decide. With nothing of them it's blind and soon gives up; with all of
+ * them it's thorough.
+ */
+const ROOMS = [3, 5];
 const LOOKS_FOR = [3.4, 5.8];
-const LASTS = 170;
+const LASTS = 75;
+const LASTS_MORE = 20;
+/** With nothing of them yet, how much longer it takes to be sure: it doesn't know what it's listening for. */
+const BLIND = 1.25;
+/**
+ * With their voice (2026-12-08), it calls their radio as dispatch, as often as this, from this many seconds in and this far apart,
+ * and listens for where its own call comes out of their set, as loud as this to it. Answered, it has their voice too. The radio
+ * left on for dispatch's help is how it finds them: the set is the thing it knows.
+ */
+const RADIO_CALLS = 2;
+const RADIO_AFTER = [8, 16];
+const RADIO_AGAIN = [25, 40];
+const RADIO_RINGS = 0.45;
+const WHERE_ARE_YOU = ["What's your location?", "Give me your twenty.", "Where are you right now?", "Say your position.", "Are you still in the house? Where?"];
+/** With their heart, how much further off it feels it pounding, through walls as ever, and how loud its own stops beat with it. */
+const HEART_REACH = 1.4;
+const HEART_ECHO = 0.3;
+/** With their ways, how much likelier it looks in a place they've hidden, and goes to a room with one. */
+const WAYS_LOOKS = 2;
+const WAYS_ROOM = 0.7;
+/**
+ * Unsure of them, now and then it goes off to the far end of the house rather than next door, every step heard going away: a
+ * window to move, for whoever's listening. Only once it has looked in two rooms, and less sure than this.
+ */
+const GOES_FAR = 0.3;
 /** Seconds it stops for when it thinks it has something, and how sure it is by then, 0..1. */
 const STOPS_FOR = 2;
 const SUSPECTS = 0.45;
@@ -294,7 +323,13 @@ export class Search {
   /** It has gone to answer the telephone, and how far it's got with that. */
   private call: { stage: "ringing" | "going" | "on"; until: number; began: number } | null = null;
   private hasCalled = false;
-  private roomsLeft = Math.round(between(ROOMS));
+  private roomsLeft: number;
+  /** How many of their voice, heart and ways it has. */
+  private readonly knows: number;
+  private radioCalls = 0;
+  /** When its stops last beat with their heart, so that two stops close together don't beat over each other. */
+  private echoedAt = -Infinity;
+  private nextRadio: number;
   private readonly looked = new Set<Room>();
   private goal: Room;
   /** Until when it stands and listens. 0 while it's walking. */
@@ -363,10 +398,13 @@ export class Search {
     from: Room,
   ) {
     this.officer = world.player;
-    this.endsAt = world.clock.time + LASTS;
+    this.knows = (["voice", "heart", "ways"] as const).filter((what) => world.taken.has(what)).length;
+    this.endsAt = world.clock.time + LASTS + LASTS_MORE * this.knows;
+    this.roomsLeft = Math.round(between(ROOMS)) + this.knows;
+    this.nextRadio = world.clock.time + between(RADIO_AFTER);
     this.began = world.clock.time;
     this.way = ghost.haunting.name;
-    this.surest = 1 / between(SUREST) / (this.way === "grieving" ? NOT_FOR_THEM : this.way === "unaware" ? FRIGHTENED : 1);
+    this.surest = 1 / between(SUREST) / (this.way === "grieving" ? NOT_FOR_THEM : this.way === "unaware" ? FRIGHTENED : 1) / (this.knows === 0 ? BLIND : 1);
     this.isAsThem = world.taken.has("ways") && world.hold.stage >= 2;
     this.nextCall = world.clock.time + between(CALLS_EVERY) / 2;
     this.goal = from;
@@ -462,6 +500,7 @@ export class Search {
 
     if (this.call) return this.onCall(now);
     this.callOut(now);
+    this.callRadio(now);
     const exposure = this.exposure() + world.keepsakes.exposure(ghost.playerDistance) + (world.child?.exposure(ghost.playerDistance) ?? 0);
     this.notice = Math.max(0, this.notice + (Math.min(exposure, this.surest + FORGETS) - FORGETS) * dt);
     if (!this.hasTold && this.notice > SUSPECTS) this.suspect();
@@ -532,6 +571,12 @@ export class Search {
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
     this.tell();
+    // With their heart, where it stops it beats with theirs, softly: it's listening for it.
+    if (world.taken.has("heart") && ghost.sense !== "heart" && clock.time - this.echoedAt > 3) {
+      this.echoedAt = clock.time;
+      const gap = 60 / world.heart.pulse.bpm;
+      for (let i = 0; i < 3; i++) clock.after(0.4 + i * gap, () => ghost.search === this && this.isStopped && world.audio.houseBeat(ghost.head, HEART_ECHO));
+    }
     this.standsAt = ghost.head;
     this.breathAt = clock.time + SETTLES;
     this.breathIn = true;
@@ -606,6 +651,30 @@ export class Search {
       const isThere = () => this.ghost.search === this && this.until > 0 && this.arrivesAt === null && !this.feint;
       clock.after(0.8 + Math.random(), () => isThere() && audio.drawer(at));
       clock.after(2 + Math.random(), () => isThere() && audio.rustle(at));
+    }
+  }
+
+  /**
+   * With their voice, it calls their radio as dispatch (`RADIO_CALLS`), and listens for where it comes out. Not while their set is
+   * off, or busy with the real thing. Only the host's: the set, the notebook and what it has taken are the host's, and while it's
+   * after a guest `world.player` is that guest's stand-in (`pursuit.ts`), so `world.sign` says whose search it is.
+   */
+  private callRadio(now: number) {
+    const { world, ghost, officer } = this;
+    const { walkie, clock, notebook } = world;
+    if (!world.taken.has("voice") || this.radioCalls >= RADIO_CALLS || now < this.nextRadio || this.arrivesAt !== null || this.feint || this.call || officer !== world.player || world.sign !== "12") return;
+    this.nextRadio = now + between(RADIO_AGAIN);
+    if (walkie.isOff || !walkie.isFree || walkie.isSignedOff || walkie.isAway) return;
+    this.radioCalls++;
+    walkie.impersonate(vary("search radio", WHERE_ARE_YOU), false);
+    // Where its own voice comes out of a set, somebody is.
+    clock.after(1.4, () => {
+      if (ghost.search !== this || walkie.isOff || this.arrivesAt !== null) return;
+      world.makeNoise(officer.position.clone(), RADIO_RINGS, officer);
+    });
+    if (this.radioCalls === 1) {
+      const text = vary("note radio search", ["Dispatch asked where I was. Right then, with it in the house looking", "The radio asked for my location. In the middle of it", "Dispatch wanted my position. While it was looking for me"]);
+      notebook.addOnceOver({ text, kind: "voice", room: officer.room.name, weight: 2 }, { after: 3 });
     }
   }
 
@@ -729,6 +798,20 @@ export class Search {
     const { own } = this.world.keepsakes;
     const lies = fresh.find((r) => !own.held && own.isFound && own.isAt(r));
     if (lies) return lies;
+    // With their ways, it goes where they'd hide: a room with a place they've used.
+    const theirs = this.world.taken.has("ways") ? fresh.find((r) => this.world.hides.some((h) => h.room === r && h.known > 0)) : undefined;
+    if (theirs && Math.random() < WAYS_ROOM) return theirs;
+    // Unsure, now and then it goes off to the far end of the house: heard going away, a window to move.
+    if (this.notice < SUSPECTS / 2 && this.looked.size >= 2 && Math.random() < GOES_FAR) {
+      const { position } = this.officer;
+      // Only where a doorway goes, or its way there is through walls (`Ghost.route`), and one of the two furthest, not always the same.
+      const far = this.world.rooms
+        .filter((r) => !this.looked.has(r) && r !== room && links.some((l) => l.rooms.includes(r)))
+        .sort((a, b) => Vector3.DistanceSquared(b.light.position, position) - Vector3.DistanceSquared(a.light.position, position))
+        .slice(0, 2);
+      const pick = far[Math.floor(Math.random() * far.length)];
+      if (pick) return pick;
+    }
     // It has learned where they keep going back to, and looks there first when it's next door.
     const { haunt } = this.world.habits;
     if (haunt && fresh.includes(haunt) && Math.random() < TRIES_HAUNT) return haunt;
@@ -811,7 +894,7 @@ export class Search {
     const spots = shuffled(this.world.hides.filter((s) => s.room === ghost.room && !this.checked.has(s))).sort((a, b) => b.known - a.known);
     // One that's looking for somebody who lived here looks where they'd have been: in bed.
     const beds = (s: HideSpot) => (this.way === "grieving" && s.kind === "bed" ? BEDS : 0);
-    const spot = spots.find((s) => s === this.onto) ?? spots.find((s) => Math.random() < LOOKS_IN + KNOWN * s.known + onto + beds(s));
+    const spot = spots.find((s) => s === this.onto) ?? spots.find((s) => Math.random() < LOOKS_IN + KNOWN * s.known * (this.world.taken.has("ways") ? WAYS_LOOKS : 1) + onto + beds(s));
     if (!spot) return false;
     this.onto = null;
     this.checked.add(spot);
@@ -955,7 +1038,7 @@ export class Search {
     const heard = Math.max(0, 1 - distance / HEARS) * (isInSight ? 1 : THROUGH_WALL);
     const sound = heart.isStill ? 0 : heard * (heart.isRunning ? RUNNING : player.isCreeping ? CREEPING : WALKING);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
-    const felt = POUNDING * pounding * Math.max(0, 1 - distance / FEELS);
+    const felt = POUNDING * pounding * Math.max(0, 1 - distance / this.feels);
     const still = heart.isStill && !beam && player.room.shining === 0 ? STILL_DARK : 1;
     const touch = isInSight && distance < CLOSE ? CLOSE_RATE * still * (1 - distance / CLOSE) + (distance < TOUCHES ? TOUCHED : 0) : 0;
     this.parts = {
@@ -970,6 +1053,11 @@ export class Search {
   private get dazzled() {
     const at = this.litAt.get(this.world.player.room);
     return at !== undefined && this.world.clock.time - at < DAZZLED ? DAZZLED_SEES : 1;
+  }
+
+  /** How far off it feels a heart pounding: further once it has theirs. */
+  private get feels() {
+    return this.world.taken.has("heart") ? FEELS * HEART_REACH : FEELS;
   }
 
   /** It has their heart, and knows it when it's near. */
@@ -988,7 +1076,7 @@ export class Search {
     const heard = BREATHING * breath * Math.max(0, 1 - distance / BREATH_HEARD);
     const pounding = Math.max(0, heart.intensity - POUNDS_FROM) / (1 - POUNDS_FROM);
     const held = this.world.player.hiding?.isHolding ? (ghost.sense === "heart" ? HELD_DOWN_HEART : HELD_DOWN) : 1;
-    const felt = MUFFLED * POUNDING * pounding * Math.max(0, 1 - distance / FEELS) * held;
+    const felt = MUFFLED * POUNDING * pounding * Math.max(0, 1 - distance / this.feels) * held;
     const leaks = checking?.isThere && checking.spot === spot ? checking.leaks : 0;
     // Hidden, what gives them away is their body: breath and heart, and the light.
     this.parts = {

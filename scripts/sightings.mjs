@@ -33,7 +33,7 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const valued = new Set(["stage", "look", "secs", "case", "query", "out", "repeat", "port", "fps", "set", "seed"]);
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && valued.has(args[i - 1].slice(2))));
 
-export const SIGHTINGS = ["peek", "cross", "dash", "dash:ahead", "dash:hall", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught", "caught:low", "caught:under"];
+export const SIGHTINGS = ["peek", "cross", "dash", "dash:ahead", "dash:hall", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "flit", "beamshadow", "cast", "trail", "seeming", "caught", "caught:low", "caught:under"];
 
 const out = arg("out", "out/sightings");
 const secs = Number(arg("secs", 4));
@@ -303,8 +303,10 @@ async function stage({ name, stage, lit, torch, seed }) {
       },
       shows: true,
     },
-    shadow: { plan: () => { const p = g.shade.plan(); return p && player.canSee(p.middle) && p; }, show: (p) => g.shade.show(p) },
-    corner: { plan: () => g.shade.planStill(), show: (p) => g.shade.show(p) },
+    shadow: { plan: () => g.shade.plan(), show: (p) => g.shadeNow(p) },
+    flit: { plan: () => g.shade.planDart(), show: (p) => g.shadeNow(p) },
+    beamshadow: { plan: () => g.shade.planBeam(), show: (p) => g.shadeNow(p) },
+    corner: { plan: () => g.shade.planStill(), show: (p) => g.shadeNow(p) },
     cast: { plan: () => g.planCast(), show: () => g.castNow() },
     trail: { plan: () => g.trail.canStart(), show: () => g.trailNow() },
     seeming: { plan: () => world.guises.seeming(), show: (thing) => (g.glimpse = new Seeming(world, figure, thing)) },
@@ -376,10 +378,19 @@ async function stage({ name, stage, lit, torch, seed }) {
     const engine = scene.getEngine();
     const [w, h] = [engine.getRenderWidth(), engine.getRenderHeight()];
     // Its shadow on a wall or the floor, if that's all there is of it.
-    const meshes = figure.root.isEnabled() ? figure.meshes.filter((m) => m.isEnabled() && m.isVisible && m.name !== "figure-murk") : [g.shade, g.trail].filter((s) => s.isShowing).map((s) => s.mesh);
-    if (meshes.length === 0) return null;
+    const meshes = figure.root.isEnabled() ? figure.meshes.filter((m) => m.isEnabled() && m.isVisible && m.name !== "figure-murk") : [g.trail].filter((s) => s.isShowing).map((s) => s.mesh);
+    // With nothing drawn to throw it, a shadow is only where it falls: round the middle of that.
+    const fallen = !figure.root.isEnabled() && g.shade.isShowing ? g.shade.center : null;
+    if (meshes.length === 0 && !fallen) return null;
     let [x0, y0, x1, y1] = [1, 1, 0, 0];
     const viewport = cam.viewport.toGlobal(w, h);
+    if (fallen) {
+      for (const [dx, dy, dz] of [[-1, -1, -1], [1, -1, -1], [-1, -1, 1], [1, -1, 1], [-1, 1, -1], [1, 1, -1], [-1, 1, 1], [1, 1, 1]]) {
+        const p = Vector3.Project(new Vector3(fallen.x + dx * 0.8, Math.max(0, fallen.y + dy * 0.9), fallen.z + dz * 0.8), Matrix.IdentityReadOnly, cam.getTransformationMatrix(), viewport);
+        if (p.z < 0 || p.z > 1) continue;
+        [x0, y0, x1, y1] = [Math.min(x0, p.x / w), Math.min(y0, p.y / h), Math.max(x1, p.x / w), Math.max(y1, p.y / h)];
+      }
+    }
     for (const m of meshes) {
       m.computeWorldMatrix(true);
       for (const v of m.getBoundingInfo().boundingBox.vectorsWorld) {
@@ -431,7 +442,7 @@ async function stage({ name, stage, lit, torch, seed }) {
   let unmeasured = false;
   const plate = async () => {
     // Its shadows on the floor and walls are left out as well, or what they change would be in the plate.
-    const hidden = [figure.root, g.shade.mesh, g.trail.mesh, g.trail.wall].filter((m) => m?.isEnabled());
+    const hidden = [figure.root, g.shade.root, g.trail.mesh, g.trail.wall].filter((m) => m?.isEnabled());
     for (const m of hidden) m.setEnabled(false);
     platePicture = await grab();
     for (const m of hidden) m.setEnabled(true);

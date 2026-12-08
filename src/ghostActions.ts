@@ -28,7 +28,7 @@ import { EndDoor } from "./endRoom";
 import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -3093,12 +3093,12 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.plan();
-      if (!plan || !g.couldBeAt(plan.middle)) return 0;
+      if (!plan || !g.couldBeAt(plan.from)) return 0;
       return (g.world.player.isFacing(plan.middle, 0.95) ? 0.04 : 0.5) * shadowIn(g, plan.room);
     },
     run: (g) => {
       const { planned } = g.shade;
-      if (planned) g.shade.show(planned); // noted if and when the player sees it
+      if (planned) g.shadeNow(planned); // noted if and when the player sees it
       return null;
     },
   },
@@ -3114,13 +3114,59 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       if (g.playerDistance > 9 || g.shade.isShowing) return 0;
       const plan = g.shade.planStill();
-      if (!plan || !g.couldBeAt(plan.middle)) return 0;
+      if (!plan || !g.couldBeAt(plan.from)) return 0;
       // Mostly in the corner of the eye. Now and then where they're looking, slowly enough to doubt.
       return (g.world.player.isFacing(plan.middle, 0.95) ? 0.1 : 0.45) * shadowIn(g, plan.room);
     },
     run: (g) => {
       const { plannedStill } = g.shade;
-      if (plannedStill) g.shade.show(plannedStill); // noted if and when the player sees it
+      if (plannedStill) g.shadeNow(plannedStill); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // The same, gone past in a second: across the floor and up the wall and out of the light, before it can be looked at. Put
+    // where they're about to look, turning or walking, so it's already going as they come to it.
+    name: "flit",
+    likelier: SHOWS,
+    byStage: { 0: 0.5, 1: 1, 2: 1.2, 3: 1.2 },
+    visible: true,
+    opportune: true,
+    cost: 0.25,
+    cooldown: 90,
+    score: (g) => {
+      if (g.playerDistance > 9 || g.shade.isShowing) return 0;
+      const plan = g.shade.planDart();
+      if (!plan || !g.couldBeAt(plan.from)) return 0;
+      // Only ever out of the corner of the eye: looked at, a second of it is only a shadow going somewhere.
+      return (g.world.player.isFacing(plan.middle, 0.95) ? 0 : 0.5) * shadowIn(g, plan.room);
+    },
+    run: (g) => {
+      const { plannedDart } = g.shade;
+      if (plannedDart) g.shadeNow(plannedDart); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // In their own beam, a little short of the wall it's on: its shadow on that wall and nothing standing between. Rare and late:
+    // it's the one shadow that's put right where they're looking, so it can only mean it knows where that is.
+    name: "beamshadow",
+    likelier: SHOWS,
+    byStage: { 0: 0, 1: 0, 2: 0.7, 3: 1.2 },
+    visible: true,
+    opportune: true,
+    cost: 0.45,
+    cooldown: 240,
+    score: (g) => {
+      if (g.playerDistance > 12 || g.shade.isShowing || g.cast.isShowing || g.trail.isShowing) return 0;
+      const plan = g.shade.planBeam();
+      if (!plan || !g.couldBeAt(plan.from)) return 0;
+      // A lamp on over it fills most of it in.
+      return plan.room.shining > 0.3 ? 0.12 : 0.4;
+    },
+    run: (g) => {
+      const { plannedBeam } = g.shade;
+      if (plannedBeam) g.shadeNow(plannedBeam); // noted if and when the player sees it
       return null;
     },
   },

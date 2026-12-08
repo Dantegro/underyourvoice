@@ -33,7 +33,7 @@ import { recall, remember } from "./storage";
 import { isFromCase } from "./caseNumber";
 import { chooseRoutinePlace, planRoutine, Routine, type RoutinePlace, type RoutinePlan } from "./routine";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
-import { Shade } from "./shade";
+import { Shade, type Run } from "./shade";
 import { Cast } from "./cast";
 import { Trail } from "./trail";
 import { Threads } from "./thread";
@@ -347,7 +347,7 @@ const SOON_CHANCE = 0.18;
 const WORSE_AFTER_SHADOW = [6, 16];
 const WORSE_AT_ONCE = [1, 4];
 const WORSE_AT_ONCE_CHANCE = 0.25;
-const SHADOWS = new Set<ActionName>(["shadow", "corner", "cast", "trail"]);
+const SHADOWS = new Set<ActionName>(["shadow", "corner", "flit", "beamshadow", "cast", "trail"]);
 /**
  * Seconds after it was last seen whole (or came for them) before their nerves make a shadow (2026-12-04): shaken most just then,
  * they saw one in the corner a second after the figure, an echo that wore out what a shadow warns of. Its own already wait.
@@ -817,6 +817,13 @@ export class Ghost {
     this.cast.show(plan);
   }
 
+  /** Its shadow in a lit room, with nothing seen to throw it. It's really standing there. */
+  shadeNow(run: Run) {
+    this.halt();
+    this.position.set(run.from.x, 0, run.from.z);
+    this.shade.show(run);
+  }
+
   trailNow() {
     this.halt();
     this.trail.show();
@@ -990,6 +997,8 @@ export class Ghost {
     this.wasWhole = whole;
     this.updateShade(dt);
     this.cast.follow(this.search ? this.position : null, this.room, this.search !== null && this.isMoving && !this.atDoor, dt);
+    // And in the lamp's light of whatever room it's in. Not while it's drawn: found, it's in front of them.
+    this.shade.follow(this.search && !this.hasFigure ? this.position : null, this.room, dt);
     this.updateCast(dt);
     this.updateTrail(dt);
     if (!showing && !player.isOut) {
@@ -2408,25 +2417,49 @@ export class Ghost {
       return;
     }
     if (isLookedAt(this.world, shade.center)) shade.seenFor += dt;
-    if (!this.shadeNoted && !this.isMistaken && shade.seenFor > SURE_SHADE) {
+    // Gone past, there's less of it to look at.
+    if (!this.shadeNoted && !this.isMistaken && shade.seenFor > (shade.form === "darts" ? SURE_SHADE / 2 : SURE_SHADE)) {
       this.shadeNoted = true;
-      const text = shade.isStill
-        ? vary("note shadow still", [
-            `There was a shadow in the corner of ${the(shade.room!.name)}. Like someone standing there`,
-            "A shadow in the corner, the shape of somebody. I looked, and it wasn't",
-            `Something's shadow, standing in the corner of ${the(shade.room!.name)}`,
-            "I think there was a shadow in the corner. I think",
-          ])
-        : vary("note shadow", [
-            "Saw a shadow with nothing to cast it",
-            "A shadow went along the wall. Not mine",
-            `Something's shadow, in ${the(shade.room!.name)}`,
-            "There was a shadow on the wall. It walked",
-          ]);
+      const where = the(shade.room!.name);
+      const text =
+        shade.lightBy === "beam"
+          ? vary("note shadow beam", [
+              "A shadow on the wall in my light, like someone stood in front of it. Nobody did",
+              "My light had a shadow in it. Somebody's. There was nothing between me and the wall",
+              `Something stood in my flashlight in ${where}. I only saw its shadow`,
+            ])
+          : shade.form === "darts"
+          ? vary("note shadow past", [
+              `Something's shadow went across ${where}. Fast. Nothing went with it`,
+              "A shadow crossed the floor and was gone. Nothing there to throw it",
+              "The light dipped, like something went past the lamp. Nothing did",
+            ])
+          : !shade.isStill
+            ? vary("note shadow", [
+                "Saw a shadow with nothing to cast it",
+                "A shadow went across the floor and up the wall. Not mine",
+                `Something's shadow, in ${where}`,
+                "There was a shadow under the lamp. It walked",
+              ])
+            : shade.isInCorner
+              ? vary("note shadow still", [
+                  `There was a shadow in the corner of ${where}. Like someone standing there`,
+                  "A shadow in the corner, the shape of somebody. I looked, and it wasn't",
+                  `Something's shadow, standing in the corner of ${where}`,
+                  "I think there was a shadow in the corner. I think",
+                ])
+              : vary("note shadow stood", [
+                  `A shadow on the floor of ${where}, as if someone stood under the lamp. Nobody did`,
+                  "Something's shadow, quite still. I looked for what threw it. Nothing",
+                  `There was a shadow lying across ${where}. Then there wasn't`,
+                ]);
       this.seenThere = shade.center.clone();
-      this.noteSight(text, "shadow", 1.5, 0.3, () => !shade.isShowing);
+      // In their own light it's nearer, and meant.
+      this.noteSight(text, "shadow", shade.lightBy === "beam" ? 2 : 1.5, shade.lightBy === "beam" ? 0.5 : 0.3, () => !shade.isShowing);
     }
     shade.update(dt);
+    // Their nerves' own isn't it, and it stays where it was.
+    if (shade.isShowing && !this.isMistaken) this.position.set(shade.at.x, 0, shade.at.z);
   }
 
   /** Their nerves, not the house: frightened people see more, and the calm see nothing. It has nothing to do with the ghost. */
@@ -2842,7 +2875,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "beyond" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "flit" || kind === "beamshadow" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "beyond" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;
