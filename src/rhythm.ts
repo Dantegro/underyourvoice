@@ -62,6 +62,11 @@ const DROUGHT_NEARS = 2.5;
  */
 const DROUGHT_NUDGE = 80;
 const NUDGE_AGAIN = 25;
+/**
+ * Seconds from going in by which, with nothing yet to notice, it nudges all the same (2026-12-08): 80 s from an opening that ends
+ * as late as 65 s in came at nearly two and a half minutes, and some visits went 100 s in with nothing written down.
+ */
+const FIRST_NUDGE = 60;
 const NUDGES: ActionName[] = ["footsteps", "knock", "door", "creep", "whisper"];
 /** How readily one thing it does runs on into the next, by stage: more of it at once, and closer together, as it goes on. */
 const TEMPO = [0.7, 1, 1.15, 1.3];
@@ -226,8 +231,11 @@ export class Rhythm {
     } else if (!isAway) this.dryFor += dt;
     const dry = !this.hush && !this.ghost.search && !isAway ? this.dryFor : 0;
     if (this.phase === "lull" && this.until !== null && this.until > now && dry > DROUGHT) this.until = now;
-    if (dry > DROUGHT_NUDGE && now >= this.nudgeAt) {
-      this.nudgeAt = now + NUDGE_AGAIN;
+    const isFirst = noticed <= player.enteredAt || noticed === this.openingEnds;
+    const nudgeAfter = isFirst ? Math.min(DROUGHT_NUDGE, player.enteredAt + FIRST_NUDGE - this.openingEnds) : DROUGHT_NUDGE;
+    if (dry > nudgeAfter && now >= this.nudgeAt) {
+      // The first is tried again sooner: what it does near them isn't always heard well enough to write down.
+      this.nudgeAt = now + (isFirst ? NUDGE_AGAIN / 2.5 : NUDGE_AGAIN);
       // Along a thread if it can (2026-12-05): a sound on its own was one more thing going nowhere.
       if (!this.ghost.threads.hurry()) for (const name of [...NUDGES].sort(() => Math.random() - 0.5)) if (this.ghost.tryTo(name)) break;
     }
