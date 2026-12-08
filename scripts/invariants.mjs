@@ -33,6 +33,9 @@ function install({ solids }) {
     // Hidden under a bed, or down on the floor having lost time, the eyes are rightly lower. Over what they stand on, which is
     // below the ground in the motel's drained pool.
     else if ((cam.y - Math.min(0, world.player.standing ?? 0) < 0.2 && !world.player.hiding && !world.player.isOut) || cam.y > 4) fail("player height", `eyes at ${cam.y.toFixed(2)} m`);
+    // Lifted onto furniture: pushed into a low table, the collision box climbs onto it, as stepping back from the ghost did
+    // (2026-12-08). Their eyes are never more than standing height over what they stand on, crouched or down less again.
+    else if (!world.player.hiding && !world.player.isOut && !world.player.peeping && cam.y - (world.player.standing ?? 0) + world.player.lowered > 2.05) fail("player lifted", `eyes at ${cam.y.toFixed(2)} m, ${world.player.lowered.toFixed(2)} down`);
     if (!finite(ghost.position)) fail("ghost position", "isn't a number");
     for (const item of world.items) {
       const p = item.mesh.position;

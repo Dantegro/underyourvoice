@@ -73,6 +73,8 @@ export interface KeptVisit {
   endSetOff?: boolean;
   finds: number[];
   keepsakes: boolean[];
+  /** Times their legs have gone (`Collapse.falls`), which only so many may in a visit. */
+  falls?: number;
 }
 
 /** The visit they left, if it was in this house and this game can take it up. */
@@ -158,6 +160,7 @@ export class Keeping {
       endSetOff: world.motel?.sets.some((s) => s.isLeftOn && !s.isOn) ?? false,
       finds: world.finds.found.map((f) => world.finds.all.indexOf(f)),
       keepsakes: world.keepsakes.all.map((k) => k.isFound),
+      falls: player.collapse.falls,
     };
     remember(STORED, kept);
     this.owns = true;
@@ -205,6 +208,7 @@ export class Keeping {
     for (const i of kept.finds) if (world.finds.all[i] && !world.finds.found.includes(world.finds.all[i])) world.finds.found.push(world.finds.all[i]);
     world.keepsakes.all.forEach((k, i) => (k.isFound ||= kept.keepsakes[i] ?? false));
     player.flashlightOn = kept.flashlightOn;
+    player.collapse.falls = kept.falls ?? 0;
     player.enteredAt = kept.enteredAt - earlier;
     if (kept.radioOff) walkie.beOff();
     const at = new Vector3(...kept.at);

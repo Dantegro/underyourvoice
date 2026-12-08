@@ -1,6 +1,6 @@
 // The officer's own body (`ownBody.ts`) and their legs going (`collapse.ts`), looked at as a player would: looking down at it
-// standing, walking, crouched, gone to their knees, on their back, and pushing along the floor on it, then getting up, and
-// running into a wall. Writes
+// standing, walking, crouched, gone to their knees, on their back, and pushing along the floor on it, then getting up,
+// sitting down a wall, and caught by it. Standing, nothing of it shows: it's only there once the legs go. Writes
 // out/body/<n>-<what>.jpg and prints how the eyes and the floor stood at each. Needs the dev server.
 //
 //   npm run body             all of it, in the living room with the lamp on
@@ -98,23 +98,48 @@ await shot("back-rising");
 await page.waitForTimeout(1600);
 await shot("up-again");
 
-// Running into the far wall: the head snaps back and the run's broken.
-await game.place({ room: "living room", at: [0.5, 0.55], face: [0.5, 1], pitch: 0.05 });
+// Backed into a wall: sliding down it to sitting, and up again.
+await game.place({ room: "living room", at: [0.5, 0.93], face: [0.5, 0.2], pitch: 0.3 });
 await page.waitForTimeout(400);
 await page.evaluate(() => {
   const c = window.world.player.collapse;
-  window.__jolt = { most: 0, stride: 1 };
-  const watch = () => {
-    window.__jolt.most = Math.min(window.__jolt.most, c.kickPitch);
-    window.__jolt.stride = Math.min(window.__jolt.stride, c.stride);
-  };
-  window.world.scene.onBeforeRenderObservable.add(watch);
+  c.fall("wall");
+  c.heading = window.world.player.camera.rotation.y;
 });
-await page.keyboard.down("Shift");
-await page.keyboard.down("w");
-await page.waitForTimeout(2200);
-await shot("into-wall");
-await page.keyboard.up("w");
-await page.keyboard.up("Shift");
-console.log("wall".padEnd(22), JSON.stringify(await page.evaluate(() => window.__jolt)));
+await page.waitForTimeout(350);
+await shot("wall-sliding");
+await page.waitForTimeout(900);
+await shot("wall-sat");
+// Down at least `DOWN_AT_LEAST` (1.4 s) before getting up is taken.
+await page.waitForTimeout(1800);
+await game.press("c");
+await page.waitForTimeout(1700);
+await shot("wall-up");
+
+// Caught: held, the head drawn to its face, shoved back; crouching under it, it bows after them.
+await game.place({ room: "living room", at: [0.5, 0.45], face: [0.5, 1], pitch: 0 });
+await page.waitForTimeout(500);
+await page.evaluate(() => {
+  const { world } = window;
+  const c = world.player.collapse;
+  window.__held = { most: 0, turned: 0, yaw: world.player.camera.rotation.y, light: 0, slow: 1, took: null };
+  world.scene.onBeforeRenderObservable.add(() => {
+    const h = window.__held;
+    h.most = Math.max(h.most, c.held);
+    h.turned = Math.max(h.turned, Math.abs(world.player.camera.rotation.y - h.yaw));
+    h.light = Math.max(h.light, Math.abs(c.lightAside) + Math.abs(c.lightDown));
+    h.slow = Math.min(h.slow, c.walking);
+  });
+  const ghost = window.ghost;
+  ghost.halt();
+  window.__held.took = ghost.catchInFront();
+});
+await page.waitForTimeout(250);
+await shot("caught");
+await game.press("c");
+await page.waitForTimeout(350);
+await shot("caught-crouched");
+await page.waitForTimeout(1500);
+await shot("let-go");
+console.log("caught".padEnd(22), JSON.stringify(await page.evaluate(() => window.__held)));
 await game.close();

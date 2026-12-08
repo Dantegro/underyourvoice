@@ -1,4 +1,5 @@
-import { Vector3 } from "./babylon";
+import { firstMet } from "./acoustics";
+import { Ray, Vector3, type AbstractMesh } from "./babylon";
 import { controls } from "./controls";
 import type { Player } from "./player";
 import type { World } from "./world";
@@ -8,20 +9,21 @@ import type { World } from "./world";
  * hard, or found themselves on the floor pushing away from it with their heels, without deciding to. So the worst frights,
  * on top of being frightened already, now and then put them down: to their knees, or onto their back. On their back they can
  * push themselves along the floor with their heels, back the way they came (S) or toward their feet (W), looking down their
- * own body at what they're getting away from. Getting up takes a moment, and frightened enough, the legs go again halfway.
+ * own body at what they're getting away from. Backed into a wall, they slide down it and sit. Getting up takes a moment, and
+ * frightened enough, the legs go again halfway. Twice a visit at most, not counting being taken: it's an event, not a habit.
  *
  * It's never a mechanic to use: nothing is safer down there. It costs time and sight, and the house hears it.
  */
-export type Fall = "knees" | "back";
+export type Fall = "knees" | "back" | "wall";
 
-/** How far the eyes come down: to kneeling, slumped, and to lying propped on the elbows. */
-const LOWERED: Record<Fall, number> = { knees: 0.74, back: 1.24 };
-/** Seconds to go down: the knees just give; backwards there's a step back first, then the floor. */
-const FALLS: Record<Fall, number> = { knees: 0.5, back: 0.82 };
+/** How far the eyes come down: to kneeling, to lying propped on the elbows, and to sitting against a wall. */
+const LOWERED: Record<Fall, number> = { knees: 0.74, back: 1.24, wall: 0.98 };
+/** Seconds to go down: the knees just give; backwards there's a step back first, then the floor; down a wall, a slide. */
+const FALLS: Record<Fall, number> = { knees: 0.5, back: 0.82, wall: 0.7 };
 /** The share of a backward fall that's the stagger before it. */
 const STAGGER = 0.3;
 /** Seconds to get up, from each, and how far a failed try gets before the legs go again. */
-const RISES: Record<Fall, number> = { knees: 1.05, back: 1.9 };
+const RISES: Record<Fall, number> = { knees: 1.05, back: 1.9, wall: 1.35 };
 const FAILS_AT = 0.42;
 /** Frightened at least this much, a try at getting up may fail, this often. */
 const SHAKY = 0.72;
@@ -49,23 +51,57 @@ const PUSHES = 0.95;
 const COMES_ROUND = 1.6;
 
 /**
- * Smaller than going down (2026-12-08): the head jerking back at a fright, a run stopped dead by a wall, a foot catching when
- * they run frightened. Each is a jolt to the view, a spring this stiff, and a share of their speed lost for a moment.
+ * What the body does at the ghost (2026-12-08). Only at it: something of it seen, a catch, a fright right by them, or a lesser
+ * one when they're on edge already. Never at a phone ringing or a thing picked up: a body that jumps at everything is a camera
+ * that jerks, and that's sickening, not frightening. The view is never turned for them: the light jerks or drops in the hand,
+ * the body steps back, and only when it has hold of them is the head drawn round, slowly, against them.
  */
-const STIFF = 180;
-const DAMPED = 0.7;
-/** Metres a second a run has to be going to hit anything hard, and the most a wall may leave of it. */
-const HIT_FROM = 2.4;
-const STOPPED = 0.3;
-/** Running into something with nerves this bad, and how often it puts them on their back. */
-const HIT_SHAKY = 0.55;
-const HIT_FALLS = 0.4;
-/** Running this frightened, seconds on average between a foot catching, at the worst; and how often the worst puts them down. */
-const STUMBLE_FROM = 0.6;
-const STUMBLES_EVERY = 16;
-const STUMBLE_FALLS = 0.15;
-/** Seconds after one before another. */
-const JOLTS_AGAIN = 1.5;
+/** Most falls in a visit, a catch that takes them aside. */
+const FALLS_A_VISIT = 2;
+/** Metres a fright has to be from them to be right by them, and how big then, and seen; on edge, the lesser, and how on edge. */
+const BY_THEM = 6;
+const BIG_BY = 0.45;
+const BIG_SEEN = 0.3;
+const LESSER_BY = 0.25;
+const LESSER_SEEN = 0.15;
+const ON_EDGE = 0.65;
+/** Seconds between one reaction and the next. */
+const REACTS_AGAIN = 4;
+/** The light in the hand: a quick spring for a jerk, a loose one for a fumble. */
+const JERK = { stiff: 220, damped: 0.55 };
+const FUMBLE = { stiff: 26, damped: 0.45 };
+/** Stepping back: metres, least and most, and metres a second to start; sitting down against a wall that's this near behind, this often. */
+const STAGGERS = [0.3, 0.6];
+const STAGGER_SPEED = 2.4;
+const WALL_BEHIND = 0.5;
+const SITS = 0.6;
+/** Metres short of where the wall was found that meeting something is meeting the wall. */
+const AT_WALL = 0.15;
+/** Held: how fast the head is drawn round to its face, and how much of the mouse is still theirs at the hardest hold. */
+const DRAWN = 3.2;
+const THEIRS = 0.3;
+/** Seconds their hands shake after it lets go. */
+const SHAKES_AFTER = 3.5;
+/** Let go of, how often it's the knees anyway. */
+const SPARED_KNEES = 0.25;
+
+/** A spring for the light in the hand: hit it, and it swings back to nothing. */
+class Spring {
+  value = 0;
+  private speed = 0;
+  constructor(private readonly how: { stiff: number; damped: number }) {}
+  hit(by: number) {
+    this.speed += by;
+  }
+  step(dt: number) {
+    const { stiff, damped } = this.how;
+    for (let left = dt; left > 0; left -= 0.016) {
+      const k = Math.min(left, 0.016);
+      this.speed += (-stiff * this.value - 2 * damped * Math.sqrt(stiff) * this.speed) * k;
+      this.value += this.speed * k;
+    }
+  }
+}
 
 export class Collapse {
   /** What they've gone down to, or null standing. */
@@ -88,27 +124,35 @@ export class Collapse {
   /** This try at getting up will fail. */
   private willFail = false;
   private wentBack = false;
-  /** A jolt to the view, eased back by a spring: added while drawing as `pitch` and `roll` are. */
-  kickPitch = 0;
-  kickRoll = 0;
-  private kickPitchSpeed = 0;
-  private kickRollSpeed = 0;
-  /** The share of their speed they have, after a stumble or a wall. */
+  /** The light thrown off where it's aimed in the hand: quick jerks, and a fumble, each aside and down. */
+  private readonly jerk = [new Spring(JERK), new Spring(JERK)];
+  private readonly fumbled = [new Spring(FUMBLE), new Spring(FUMBLE)];
+  /** The share of their walking they have: none held, less for a moment after a jerk. */
   stride = 1;
-  private wasPace = 0;
-  private lastJolt = -Infinity;
-  /** The camera met something other than the floor since the last `moved`: a long frame slows the pace as much as a wall does. */
-  private bumped = false;
+  private lastReacted = -Infinity;
+  /** Times they've gone down this visit (`FALLS_A_VISIT`), kept across a quit (`kept.ts`). */
+  falls = 0;
+  /** Stepping back: metres left, how fast, which way, and whether it ends sitting against the wall. */
+  private staggerLeft = 0;
+  private staggerSpeed = 0;
+  private readonly staggerWay = new Vector3();
+  private sitsAfter = false;
+  private shakes = 0;
+  /** Held by it, 0..1, eased; what it holds them by; and their mouse's own speed, to give back. */
+  held = 0;
+  private holder: { face: () => Vector3 | null; grip: number } | null = null;
+  private grip = 0;
+  private sensibility = 0;
+  /** What the hold last set it to: found otherwise, it was changed in the settings meanwhile, and that's theirs now. */
+  private sensibilitySet = 0;
+  /** Some of the ghost can be seen just now (`main.ts`). */
+  figureSeen: () => boolean = () => false;
 
   /** Their own player, not `world.player`, which is somebody else's stand-in while the ghost is after a guest (`pursuit.ts`). */
   constructor(
     private world: World,
     private player: Player,
-  ) {
-    player.camera.onCollide = (mesh) => {
-      if (!FLOORS.has(mesh.name)) this.bumped = true;
-    };
-  }
+  ) {}
 
   /** Down, or on the way down or up. */
   get isActive() {
@@ -130,25 +174,177 @@ export class Collapse {
     return `[${controls.label("crouch")}] Get up${this.kind === "back" ? `   [${controls.label("forward")}/${controls.label("back")}] Push along` : ""}`;
   }
 
-  /** A fright, `scare` as much as it added: does it put them down? `from` is where it was, if anywhere. */
+  /** The light's aim thrown off in the hand, radians aside and down (`Player.aimFlashlight`). */
+  get lightAside() {
+    return this.jerk[0].value + this.fumbled[0].value;
+  }
+  get lightDown() {
+    return this.jerk[1].value + this.fumbled[1].value;
+  }
+
+  /**
+   * A fright, `scare` as much as it added, `from` where it was if anywhere. Only the ghost's are anything to the body: seen, or
+   * right by them, or less of either when they're on edge. The biggest may put them down; the rest are a step back, the light
+   * nearly dropped, or a jerk of the hand.
+   */
   frightened(scare: number, fright: number, from: Vector3 | null) {
     const { world, player } = this;
     const { clock } = world;
-    this.flinch(scare);
-    if (this.isActive || scare < LEAST_SCARE || fright < ALREADY) return;
-    if (!player.isActive || player.isOut || player.hiding || player.peeping || world.finds.isReading) return;
-    const inside = player.enteredAt !== null && clock.time - player.enteredAt > NOT_BEFORE;
-    if (!inside || !world.isIndoors(player.position) || clock.time - this.lastFell < AGAIN_AFTER) return;
-    const chance = MOST_CHANCE * Math.min(1, (fright - ALREADY) / 0.4) * Math.min(1, (scare - LEAST_SCARE) / 0.45) * (0.6 + 0.2 * world.hold.stage);
-    if (Math.random() >= chance) return;
-    const ahead = from && Vector3.Distance(from, player.position) < RECOILS_WITHIN && player.isFacing(from, 0.3);
-    this.fall(ahead || player.sprinting || Math.random() < BACK_ANYWAY ? "back" : "knees");
+    if (this.holder || this.isActive || !player.isActive || player.isOut || player.hiding || player.peeping || world.finds.isReading) return;
+    const seen = this.figureSeen();
+    const by = from !== null && Vector3.Distance(from, player.position) < BY_THEM;
+    const big = (seen && scare >= BIG_SEEN) || (by && scare >= BIG_BY);
+    const lesser = ((seen && scare >= LESSER_SEEN) || (by && scare >= LESSER_BY)) && world.heart.intensity > ON_EDGE;
+    if ((!big && !lesser) || clock.time - this.lastReacted < REACTS_AGAIN) return;
+    this.lastReacted = clock.time;
+    if (big && scare >= LEAST_SCARE && fright >= ALREADY && this.mayFall()) {
+      const chance = MOST_CHANCE * Math.min(1, (fright - ALREADY) / 0.4) * Math.min(1, (scare - LEAST_SCARE) / 0.45) * (0.6 + 0.2 * world.hold.stage);
+      if (Math.random() < chance) {
+        const ahead = seen || (from !== null && Vector3.Distance(from, player.position) < RECOILS_WITHIN && player.isFacing(from, 0.3));
+        return this.fall((ahead && Math.random() < 0.7) || player.sprinting || Math.random() < BACK_ANYWAY ? "back" : "knees");
+      }
+    }
+    const s = Math.min(1, scare / 0.6);
+    const pick = Math.random();
+    if (big && pick < 0.45) this.stagger(0.5 + 0.5 * s, from, true);
+    else if (pick < (big ? 0.75 : 0.35)) this.fumble(s);
+    else this.flinch(s);
   }
 
-  /** Down they go. */
-  fall(kind: Fall) {
+  /** The hand jerks the light up and aside, and half a step is lost. */
+  private flinch(s: number) {
+    this.jerk[0].hit(this.either() * 2.6 * s);
+    this.jerk[1].hit(-4 * s);
+    this.stride = Math.min(this.stride, 1 - 0.6 * s);
+    this.stagger(0.15 * s, null, false);
+  }
+
+  /** The light all but dropped: it swings down to the floor and back, and stutters. */
+  private fumble(s: number) {
+    const { player, world } = this;
+    this.fumbled[1].hit(2.6 + 2 * s);
+    this.fumbled[0].hit(this.either() * (1 + s));
+    this.jerk[1].hit(-1.5 * s);
+    if (player.flashlightOn && player.flicker.level === 1) player.flicker.start(0.3, Math.random() < 0.4 ? 0.2 : 0);
+    world.audio.rustle(new Vector3(player.position.x, player.camera.position.y - 0.5, player.position.z));
+    world.audio.gasp(0.35 * s);
+  }
+
+  /**
+   * Backing off it: a step or two away from `from`, or back from where they look. `canSit`, a wall close behind may take them
+   * down it to sitting.
+   */
+  private stagger(s: number, from: Vector3 | null, canSit: boolean) {
+    const { player, world } = this;
+    const away = from ? player.position.subtract(from) : player.forward.scale(-1);
+    away.y = 0;
+    if (away.lengthSquared() < 1e-4) away.copyFrom(player.forward.scale(-1));
+    away.y = 0;
+    away.normalize();
+    let metres = STAGGERS[0] + (STAGGERS[1] - STAGGERS[0]) * s;
+    if (s >= 0.5) {
+      // Each foot as it goes back.
+      world.audio.footstep(1.1, false);
+      world.clock.after(0.28, () => this.staggerLeft > 0 && world.audio.footstep(0.9, false));
+      world.audio.gasp(0.5 * s);
+    }
+    this.sitsAfter = false;
+    if (canSit) {
+      const hip = new Vector3(player.position.x, player.floor + 0.6, player.position.z);
+      const wall = firstMet(new Ray(hip, away, metres + WALL_BEHIND), world.solid, (m) => m.checkCollisions);
+      if (wall && Math.random() < SITS && this.mayFall()) {
+        metres = Math.max(0.05, wall.distance - 0.32);
+        this.sitsAfter = true;
+      }
+    }
+    this.staggerWay.copyFrom(away);
+    this.staggerLeft = metres;
+    this.staggerSpeed = STAGGER_SPEED * (0.5 + 0.5 * s);
+    this.jerk[1].hit(-2.5 * s);
+    this.jerk[0].hit(this.either() * 1.5 * s);
+  }
+
+  /** Where stepping back takes them this frame, in metres along the floor. */
+  shoved(dt: number) {
+    if (this.staggerLeft <= 0) return Vector3.Zero();
+    const step = Math.min(this.staggerLeft, this.staggerSpeed * dt);
+    // Backed into something, they stop against it: pushed on, the collision box climbs onto it. Only the wall they were going
+    // to sit against, met where it was found, takes them down it: furniture before it just stops them.
+    if (!this.isClear(this.staggerWay, step)) {
+      const { player, world } = this;
+      if (this.staggerSpeed > 1) world.audio.rock(new Vector3(player.position.x, player.floor + 0.5, player.position.z).addInPlace(this.staggerWay.scale(0.3)), 0.5);
+      const atWall = this.sitsAfter && this.staggerLeft - step < AT_WALL;
+      this.staggerLeft = 0;
+      this.sitsAfter = false;
+      if (atWall) this.sitAgainstWall();
+      return Vector3.Zero();
+    }
+    this.staggerLeft -= step;
+    this.staggerSpeed = Math.max(0.5, this.staggerSpeed * Math.exp(-dt * 2.5));
+    if (this.staggerLeft <= 0 && this.sitsAfter) {
+      this.sitsAfter = false;
+      this.sitAgainstWall();
+    }
+    return this.staggerWay.scale(step);
+  }
+
+  private sitAgainstWall() {
+    this.fall("wall");
+    // Facing out from the wall they've come to.
+    this.heading = Math.atan2(-this.staggerWay.x, -this.staggerWay.z);
+  }
+
+  /**
+   * It has hold of them (`Caught`, `search.ts`): their legs won't go, their head is drawn round to `face`, harder the more `grip`,
+   * and their hands shake. `back`, metres it shoves them. Only their own game's player: a guest's stand-in isn't looked through.
+   */
+  seize(face: () => Vector3 | null, grip: number, back: number) {
+    const { player, world } = this;
+    if (player.camera !== world.scene.activeCamera || player.isOut) return;
+    if (this.sensibility === 0) this.sensibility = this.sensibilitySet = player.camera.angularSensibility;
+    this.holder = { face, grip };
+    this.grip = grip;
+    world.audio.gasp(0.45);
+    this.jerk[1].hit(-3);
+    if (back > 0 && !player.hiding && !player.peeping && !this.isActive) {
+      const f = face();
+      this.stagger(1, f ? new Vector3(f.x, 0, f.z) : null, false);
+      this.staggerLeft = back;
+      this.staggerSpeed = STAGGER_SPEED * 1.3;
+    }
+  }
+
+  /**
+   * It lets go. `taken`, they're going under (`lostTime.ts`), and the legs go as it goes dark, their own body the last thing they
+   * see; otherwise it's let them be, and they stagger back from where it was with their hands shaking, now and then to their knees.
+   */
+  release(taken: boolean, back: boolean) {
+    if (!this.holder) return;
+    const { player, world } = this;
+    this.holder = null;
+    if (taken) {
+      if (!this.isActive && !player.hiding && !player.peeping) this.fall(back ? "back" : "knees", false);
+      return;
+    }
+    world.audio.gasp(0.9);
+    this.shakes = SHAKES_AFTER;
+    // Hidden or at a peephole, nothing shows: the body is somewhere the eyes aren't.
+    if (this.isActive || player.hiding || player.peeping) return;
+    if (Math.random() < SPARED_KNEES && this.mayFall()) this.fall("knees");
+    else this.stagger(0.6, null, true);
+  }
+
+  private either() {
+    return Math.random() < 0.5 ? -1 : 1;
+  }
+
+  /** Down they go. `counts` toward the most a visit has: not being taken, which is the ghost's doing. */
+  fall(kind: Fall, counts = true) {
     const { world, player } = this;
     const { clock } = world;
+    if (counts) this.falls++;
+    this.staggerLeft = 0;
+    this.sitsAfter = false;
     this.kind = kind;
     this.phase = "falling";
     this.time = 0;
@@ -165,8 +361,17 @@ export class Collapse {
     this.kind = null;
     this.phase = null;
     this.share = this.roll = this.pitch = this.pushing = 0;
-    this.kickPitch = this.kickRoll = this.kickPitchSpeed = this.kickRollSpeed = 0;
-    this.stride = 1;
+  }
+
+  /** Put somewhere else, under or at the start: nothing of a stagger, a hold or a fall is left. */
+  drop() {
+    this.reset();
+    this.holder = null;
+    this.held = 0;
+    this.staggerLeft = 0;
+    this.sitsAfter = false;
+    this.shakes = 0;
+    this.giveMouseBack();
   }
 
   /** They mean to get up. `anyway`, they've been down long enough, and this time they do. */
@@ -243,7 +448,8 @@ export class Collapse {
         const u = (t - STAGGER) / (1 - STAGGER);
         return 0.08 + 0.92 * u * u;
       }
-      return t * t;
+      // Down a wall it's a slide, eased at both ends.
+      return this.kind === "wall" ? smooth(t) : t * t;
     }
     if (this.phase === "rising" && this.kind === "back") {
       // To the knees first, which is most of the way, then up from there.
@@ -264,6 +470,10 @@ export class Collapse {
       this.roll = side * (0.06 * Math.min(1, t / STAGGER) + 0.2 * Math.sin(drop * Math.PI * 0.9));
       // Head back as they go, then forward, chin down at the body.
       this.pitch = -0.34 * Math.sin(drop * Math.PI) + 0.12 * drop * drop;
+    } else if (kind === "wall") {
+      // The back against it, sliding: the head knocks back on it as it starts, then sinks.
+      this.roll = side * 0.05 * Math.sin(t * Math.PI);
+      this.pitch = -0.08 * Math.sin(Math.min(1, t * 3) * Math.PI) + 0.1 * t * t;
     } else {
       this.roll = side * 0.12 * Math.sin(t * Math.PI);
       this.pitch = 0.22 * t * t;
@@ -300,88 +510,77 @@ export class Collapse {
     this.pitch = -0.025 * pulse * Math.sign(going);
     this.roll = 0.018 * Math.sin(this.push * 0.5);
     const speed = (going < 0 ? AWAY : TOWARD) * pulse * 1.6 * Math.sign(going);
+    const way = new Vector3(Math.sin(this.heading) * Math.sign(speed), 0, Math.cos(this.heading) * Math.sign(speed));
+    if (!this.isClear(way, Math.abs(speed) * dt)) return Vector3.Zero();
     return new Vector3(Math.sin(this.heading) * speed * dt, 0, Math.cos(this.heading) * speed * dt);
   }
 
-  /** The head jerks back and a half step is lost, as much as the fright was. Not a hiding place's or a reading's: nothing shows. */
-  private flinch(scare: number) {
-    const { player } = this;
-    const s = Math.min(1, scare / 0.5);
-    if (s < 0.2 || this.phase === "down" || player.hiding || player.peeping || player.isOut) return;
-    this.kick(-1.8 * s, (Math.random() < 0.5 ? -1 : 1) * 0.9 * s);
-    this.stride = Math.min(this.stride, 1 - 0.6 * s);
-  }
-
-  private kick(pitch: number, roll: number) {
-    this.kickPitchSpeed += pitch;
-    this.kickRollSpeed += roll;
-  }
-
-  private settle(dt: number) {
-    const k = Math.min(dt, 0.05);
-    const damping = 2 * DAMPED * Math.sqrt(STIFF);
-    this.kickPitchSpeed += (-STIFF * this.kickPitch - damping * this.kickPitchSpeed) * k;
-    this.kickRollSpeed += (-STIFF * this.kickRoll - damping * this.kickRollSpeed) * k;
-    this.kickPitch += this.kickPitchSpeed * k;
-    this.kickRoll += this.kickRollSpeed * k;
-    this.stride += (1 - this.stride) * (1 - Math.exp(-dt * 2.5));
-  }
-
-  /**
-   * How fast they went this frame, metres a second, or less than nought when they were put somewhere. A run stopped dead while
-   * still going for it is a wall, a door or furniture met at full tilt; a run with the nerves gone may catch a foot.
-   */
-  moved(pace: number, dt: number) {
+  /** Nothing low in the way, `metres` along `way` from them and a body's width more. */
+  private isClear(way: Vector3, metres: number) {
     const { player, world } = this;
-    const was = this.wasPace;
-    const bumped = this.bumped;
-    this.wasPace = Math.max(0, pace);
-    this.bumped = false;
-    if (pace < 0 || this.isActive || !player.sprinting || player.hiding || player.peeping || player.isOut) return;
-    if (world.clock.time - this.lastJolt < JOLTS_AGAIN) return;
-    if (bumped && was > HIT_FROM && pace < was * STOPPED && controls.isHeld("forward")) this.hit(was);
-    else if (pace > HIT_FROM) {
-      const nerves = world.heart.intensity;
-      if (nerves > STUMBLE_FROM && Math.random() < ((dt / STUMBLES_EVERY) * (nerves - STUMBLE_FROM)) / (1 - STUMBLE_FROM)) this.stumble(nerves);
+    // The low furniture's barriers too, which aren't solids, and at several heights: a coffee table's top is a thin slab at 0.45, between any two.
+    this.barriers ??= world.scene.meshes.filter((m) => m.name === "barrier");
+    // Across the body's width as well: the collision box is as wide as the shoulders.
+    const across = new Vector3(way.z, 0, -way.x);
+    for (const up of [0.15, 0.3, 0.42, 0.5, 0.75])
+      for (const side of [-0.26, 0, 0.26]) {
+        const from = new Vector3(player.position.x, player.floor + up, player.position.z).addInPlace(across.scale(side));
+        const ray = new Ray(from, way, metres + 0.34);
+        if (firstMet(ray, world.solid, (m) => m.checkCollisions) || firstMet(ray, this.barriers, (m) => m.isEnabled())) return false;
+      }
+    return true;
+  }
+  private barriers: AbstractMesh[] | null = null;
+
+  /** The light's springs, the hands shaking, and the hold on them. */
+  private settle(dt: number) {
+    const { player } = this;
+    this.held += ((this.holder ? 1 : 0) - this.held) * (1 - Math.exp(-dt * (this.holder ? 10 : 4)));
+    // Shaking: held, hard; after it's let go, less and less.
+    this.shakes = Math.max(0, this.shakes - dt);
+    const shake = Math.max(this.held, 0.6 * Math.min(1, this.shakes / 2));
+    if (shake > 0.02) {
+      this.jerk[0].hit((Math.random() - 0.5) * 120 * shake * dt);
+      this.jerk[1].hit((Math.random() - 0.5) * 120 * shake * dt);
+    }
+    for (const s of [...this.jerk, ...this.fumbled]) s.step(dt);
+    this.stride += (1 - this.stride) * (1 - Math.exp(-dt * 2.5));
+    // The mouse is only partly theirs, and the head is drawn to its face.
+    const { camera } = player;
+    if (this.sensibility) {
+      // Changed in the settings meanwhile: that's their own speed now.
+      if (camera.angularSensibility !== this.sensibilitySet) this.sensibility = camera.angularSensibility;
+      if (!this.holder && this.held < 0.01) this.giveMouseBack();
+      else camera.angularSensibility = this.sensibilitySet = this.sensibility / Math.max(0.05, 1 - (1 - THEIRS) * this.grip * this.held);
+    }
+    const face = this.holder?.face();
+    if (face) {
+      const to = face.subtract(camera.position);
+      const yaw = Math.atan2(to.x, to.z);
+      const pitch = -Math.atan2(to.y, Math.hypot(to.x, to.z));
+      const k = 1 - Math.exp(-dt * DRAWN * this.grip * this.held);
+      camera.rotation.y += Math.atan2(Math.sin(yaw - camera.rotation.y), Math.cos(yaw - camera.rotation.y)) * k;
+      camera.rotation.x += (pitch - camera.rotation.x) * k;
     }
   }
 
-  /** Into a wall at a run: the head snaps back, the light jumps, it's heard through the house. Badly frightened, the legs go. */
-  private hit(speed: number) {
-    const { player, world } = this;
-    const { audio } = world;
-    this.lastJolt = world.clock.time;
-    const hard = Math.min(1, speed / 3.5);
-    const yaw = player.camera.rotation.y;
-    const at = new Vector3(player.position.x + Math.sin(yaw) * 0.35, player.camera.position.y - 0.4, player.position.z + Math.cos(yaw) * 0.35);
-    audio.doorThud(at, 0.6 + 0.4 * hard);
-    audio.rustle(at);
-    audio.gasp(0.4 + 0.3 * hard);
-    world.makeNoise(player.position, 0.45 * hard);
-    if (player.flashlightOn && player.flicker.level === 1) player.flicker.start(0.2 + 0.2 * hard, Math.random() < 0.3 ? 0.25 : 0);
-    this.kick(-4.4 * hard, (Math.random() < 0.5 ? -1 : 1) * 2.4 * hard);
-    this.stride = 0.1;
-    player.sprinting = false;
-    if (world.heart.intensity > HIT_SHAKY && Math.random() < HIT_FALLS && this.mayFall()) this.fall("back");
+  /** Their mouse all theirs again, at whatever speed is theirs now. */
+  private giveMouseBack() {
+    const { camera } = this.player;
+    if (this.sensibility && camera.angularSensibility === this.sensibilitySet) camera.angularSensibility = this.sensibility;
+    this.sensibility = this.sensibilitySet = 0;
   }
 
-  /** A foot catches running frightened: pitched forward a step, a scrape, the run broken. Now and then it's the knees. */
-  private stumble(nerves: number) {
-    const { player, world } = this;
-    this.lastJolt = world.clock.time;
-    world.audio.footstep(1.7, false);
-    world.audio.gasp(0.3);
-    world.makeNoise(player.position, 0.3);
-    this.kick(3.2, (Math.random() < 0.5 ? -1 : 1) * 1.6);
-    this.stride = 0.35;
-    if (nerves > 0.9 && Math.random() < STUMBLE_FALLS && this.mayFall()) this.fall("knees");
+  /** The share of their walking they have just now. */
+  get walking() {
+    return this.stride * (1 - this.held);
   }
 
   /** Indoors, a while in, and not just after the last time. */
   private mayFall() {
     const { player, world } = this;
     const { clock } = world;
-    return player.enteredAt !== null && clock.time - player.enteredAt > NOT_BEFORE && world.isIndoors(player.position) && clock.time - this.lastFell > AGAIN_AFTER;
+    return this.falls < FALLS_A_VISIT && player.enteredAt !== null && clock.time - player.enteredAt > NOT_BEFORE && world.isIndoors(player.position) && clock.time - this.lastFell > AGAIN_AFTER;
   }
 
   private scuff() {
@@ -393,8 +592,6 @@ export class Collapse {
   }
 }
 
-/** What the camera stands on, which it meets all the time. */
-const FLOORS = new Set(["floor", "ground", "porch"]);
 
 const smooth = (t: number) => {
   const c = Math.max(0, Math.min(1, t));

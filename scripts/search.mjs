@@ -161,6 +161,8 @@ for (const [i, mode] of modes.entries()) {
   let foundAt = null;
   let peak = 0;
   let last = -1;
+  let quietLast = -1;
+  const quietSteps = [];
   console.log(`\n== ${mode} ==`);
   while ((Date.now() - start) / 1000 < LONGEST + 40) {
     const s = await page.evaluate(() => {
@@ -170,7 +172,10 @@ for (const [i, mode] of modes.entries()) {
       return {
         shadow,
         hushed: ghost.rhythm.isHushed,
-        low: ghost.rhythm.isHushed && ((window.searchLog.bed = Math.min(window.searchLog.bed, world.audio.bed.gain.value)), (window.searchLog.beam = Math.min(window.searchLog.beam, world.player.flicker.level))),
+        low: ghost.rhythm.isHushed && (window.searchLog.beam = Math.min(window.searchLog.beam, world.player.flicker.level)),
+        // How far down each of what's always there is: outside, its crickets and wind, and the music and how flat it's gone.
+        quiet: ((a) => [a.outside.gain.value, a.cricketsGate.gain.value, a.windGate.gain.value, a.score.stilled.gain.value, a.score.sag.offset.value])(world.audio),
+        pace: search?.pace ?? null,
         searching: Boolean(search),
         notice: search?.notice ?? 0,
         sweeping: Boolean(search?.sweeping),
@@ -183,10 +188,17 @@ for (const [i, mode] of modes.entries()) {
     });
     const t = (Date.now() - start) / 1000;
     if (s.hushed && hushAt === null) hushAt = t;
+    // The quiet coming, a step at a time: outside, crickets, wind, music and its sag in cents, about every half second.
+    if (hushAt !== null && searchAt === null && Math.floor((t - hushAt) * 2) !== quietLast) {
+      quietLast = Math.floor((t - hushAt) * 2);
+      const [outside, crickets, wind, music, sag] = s.quiet;
+      quietSteps.push(`${(t - hushAt).toFixed(1)}s ${outside.toFixed(2)}/${crickets.toFixed(2)}/${wind.toFixed(2)}/${music.toFixed(2)}/${sag.toFixed(0)}`);
+    }
     if (s.searching && searchAt === null) {
       searchAt = t;
-      const { signs, far, bed, beam } = await page.evaluate(() => window.searchLog);
-      console.log(`silence ${hushAt === null ? "?" : (t - hushAt).toFixed(1)} s, signs: ${signs.join(", ") || "none"}, house sounds down to ${bed.toFixed(2)}, flashlight to ${beam.toFixed(2)}, it started in the ${far}`);
+      const { signs, far, beam } = await page.evaluate(() => window.searchLog);
+      console.log(`silence ${hushAt === null ? "?" : (t - hushAt).toFixed(1)} s, signs: ${signs.join(", ") || "none"}, flashlight to ${beam.toFixed(2)}, it started in the ${far}`);
+      console.log(`the quiet (outside/crickets/wind/music/cents flat): ${quietSteps.join(", ")}`);
     }
     if (searchAt !== null) {
       peak = Math.max(peak, s.notice);
@@ -194,7 +206,7 @@ for (const [i, mode] of modes.entries()) {
       if (s.notice >= 0.99 && foundAt === null) foundAt = t;
       if (Math.floor(t) !== last) {
         last = Math.floor(t);
-        console.log(`${(t - searchAt).toFixed(0).padStart(3)} s  ${s.room.padEnd(12)} ${s.distance.toFixed(1).padStart(5)} m  sure ${s.notice.toFixed(2)}${s.shadow > 0 ? `  shadow ${s.shadow.toFixed(2)}` : ""}${s.sweeping ? "  walking the room" : ""}${s.hidden ? "" : mode === "hidden" ? "  (out)" : ""}  [${s.why}]`);
+        console.log(`${(t - searchAt).toFixed(0).padStart(3)} s  ${s.room.padEnd(12)} ${s.distance.toFixed(1).padStart(5)} m  sure ${s.notice.toFixed(2)}${s.pace !== null ? `  pace ${s.pace.toFixed(2)}` : ""}${s.shadow > 0 ? `  shadow ${s.shadow.toFixed(2)}` : ""}${s.sweeping ? "  walking the room" : ""}${s.hidden ? "" : mode === "hidden" ? "  (out)" : ""}  [${s.why}]`);
       }
       if (foundAt !== null || !s.searching || t - searchAt > LONGEST + 60) break;
     }
@@ -216,6 +228,14 @@ for (const [i, mode] of modes.entries()) {
     const { taken, lost } = await page.evaluate(() => ({ taken: window.world.taken.summary, lost: window.world.lost.isOn }));
     console.log(`after being found, a second at a time: ${after.join(", ")}`);
     console.log(`it has: ${taken}${lost ? ", still under" : ""}`);
+  } else if (foundAt === null) {
+    // How the house comes back, a second at a time: outside, and the crickets, last.
+    const back = [];
+    for (let s = 0; s < 12; s++) {
+      await page.waitForTimeout(1000);
+      back.push(await page.evaluate(() => ((a) => `${a.outside.gain.value.toFixed(2)}/${a.cricketsGate.gain.value.toFixed(2)}`)(window.world.audio)));
+    }
+    console.log(`coming back, a second at a time (outside/crickets): ${back.join(", ")}`);
   } else await page.waitForTimeout(6000);
   const { doors, notes } = await page.evaluate(() => ({ doors: window.searchDoors, notes: window.searchNotes }));
   console.log(`their doors: ${doors.join(" | ") || "nothing"}`);

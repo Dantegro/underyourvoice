@@ -404,6 +404,15 @@ export class Door implements Interactable {
     this.world.makeNoise(this.center, PEEKING_HEARD);
   }
 
+  /**
+   * Eased, cracked or gaping open by it, it stops where it is (`Ghost.breakOff`): whatever was pushing it has left off. Nothing
+   * else: something swinging free or slammed can't be held back, and a guest's doors go where the host's are.
+   */
+  stopShort() {
+    if (this.led !== null || this.free !== null || !this.isMoving || (this.speed !== EASE_SPEED && this.speed !== GAPE_SPEED && this.speed !== CRACK_SPEED)) return;
+    this.target = Math.abs(this.hinge.rotation.y - this.spec.shutAngle) < 0.06 ? this.spec.shutAngle : this.hinge.rotation.y;
+  }
+
   /** Let go of where it is. */
   stopPeek() {
     if (this.speed !== PEEK_SPEED || !this.isMoving) return;

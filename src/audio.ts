@@ -128,7 +128,14 @@ const JOLT_APART = 100;
  * ghost is after another officer, these go to them (`elsewhere`), and the host hears none of it. Not `hold`: it's let go of
  * later, maybe while it's after someone else, and the release would go to the wrong officer.
  */
-const PERSONAL = ["sting", "jolt", "heartbeat", "hush", "gasp", "strain", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
+const PERSONAL = ["sting", "jolt", "heartbeat", "hush", "goStill", "gasp", "strain", "ownBreath"] as const satisfies readonly (keyof GameAudio)[];
+/**
+ * The quiet before it looks for them (`goStill`): how quickly the crickets stop (a time constant: gone in a tenth of a second, as
+ * real ones do), how far the wind drops, and seconds after the rest is let back that the crickets come back, last.
+ */
+const CRICKETS_STOP = 0.03;
+const WIND_DROPS = 0.3;
+const CRICKETS_LATE = 6;
 /** A sound a guest's own game doesn't make: stopped and cut off already, and over at once. */
 const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
@@ -211,6 +218,16 @@ export class GameAudio {
   private stungAt = -Infinity;
   private lastJolt = -1;
   private crickets: GainNode;
+  /**
+   * The crickets and the wind on their own, for the quiet before it looks (`goStill`): the crickets stop all at once, as they do
+   * when something's near, and the wind drops before the rest goes. Coming back, the crickets are last (`hold`).
+   */
+  private cricketsGate = this.ctx.createGain();
+  private windGate = this.ctx.createGain();
+  /** What's outside is held down just now (`thin`), so the crickets can be let back last. */
+  private isThinned = false;
+  /** Kept out when the rest came back (`hold` with `crickets` false), to be let back when it's let go of again. */
+  private cricketsWithheld = false;
   private spaces: Record<Space, ConvolverNode>;
   /** Makes sounds on a thread of its own. Null where that can't be had, and they're made here. */
   private maker: Worker | null = null;
@@ -679,8 +696,9 @@ export class GameAudio {
   }
 
   /** Slower and heavier than the player's, and softer: some of them hardly there at all. */
-  ghostStep(at: Vector3) {
-    this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: 0.45 + 0.55 * Math.random() ** 0.6, pitch: 0.94 });
+  /** `loudness` against its usual: softer as a search starts (`Search.loudness`). */
+  ghostStep(at: Vector3, loudness = 1) {
+    this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: (0.45 + 0.55 * Math.random() ** 0.6) * loudness, pitch: 0.94 });
   }
 
   /**
@@ -769,8 +787,9 @@ export class GameAudio {
   }
 
   /** Close by, in or out. */
-  breath(at: Vector3, inward: boolean) {
-    this.play(inward ? "ghostIn" : "ghostOut", this.at(at));
+  /** `loudness` against its usual: softer as a search starts (`Search.loudness`). */
+  breath(at: Vector3, inward: boolean, loudness = 1) {
+    this.play(inward ? "ghostIn" : "ghostOut", this.at(at), { strength: loudness });
   }
 
   /** The player's own, kept as quiet as they can. `strength` 0..1. */
@@ -1740,7 +1759,7 @@ export class GameAudio {
     const filter = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 330, Q: 1.6 });
     this.wanders(filter.frequency, 170, 14.3, 6.1, 23.7);
     const level = new GainNode(this.ctx, { gain: 0.0432 });
-    wind.connect(filter).connect(level).connect(this.outside);
+    wind.connect(filter).connect(level).connect(this.windGate).connect(this.outside);
     // Around the eaves, once it's up.
     const howl = new GainNode(this.ctx, { gain: 0 });
     for (const [frequency, side] of [[410, -0.5], [545, 0.45]]) {
@@ -1750,7 +1769,7 @@ export class GameAudio {
       this.wanders(comes.gain, 0.5, 9.7 - side, 21.1, 5.3);
       wind.connect(eave).connect(comes).connect(new StereoPannerNode(this.ctx, { pan: side })).connect(howl);
     }
-    howl.connect(this.outside);
+    howl.connect(this.windGate);
     wind.start();
     // The other side is the same a few seconds on, which nobody could tell from another rain.
     const sides = (on: Parameters<typeof samples.rainfall>[0]) => {
@@ -1771,7 +1790,7 @@ export class GameAudio {
     const buffer = this.bufferOf([samples.crickets(), samples.crickets()]);
     const source = new AudioBufferSourceNode(this.ctx, { buffer, loop: true });
     const level = new GainNode(this.ctx, { gain: 0 });
-    source.connect(level).connect(this.outside);
+    source.connect(level).connect(this.cricketsGate).connect(this.outside);
     source.start();
     return level;
   }
@@ -1789,8 +1808,42 @@ export class GameAudio {
     }
   }
 
-  /** Only what's outside, for as long as it's kept up, and not all the way. */
-  hold(quiet: boolean) {
+  /**
+   * The quiet before it looks for them, for `seconds` (2026-12-08). `hush` took the music and everything outside to nothing in a
+   * third of a second, so the outside thinning a step at a time (`thin`, `omen.ts`) was never heard: a switch. Now nothing goes
+   * evenly. The crickets stop dead, as they do when something's near; the music stops moving and sags out of tune before it
+   * fades; the wind drops a few seconds on. A change that's plain, and not a cut. Back by itself after, as `hush` was: the
+   * crickets go on under what's held down meanwhile, and are let back last when it's let go (`hold`).
+   */
+  goStill(seconds: number) {
+    const t = this.ctx.currentTime;
+    const { cricketsGate, windGate, stormHushed } = this;
+    for (const { gain } of [cricketsGate, windGate, stormHushed]) gain.cancelScheduledValues(t);
+    this.cricketsWithheld = false;
+    cricketsGate.gain.setTargetAtTime(0, t, CRICKETS_STOP);
+    cricketsGate.gain.setTargetAtTime(1, t + seconds, 3);
+    windGate.gain.setTargetAtTime(WIND_DROPS, t + seconds * 0.3, 1.2);
+    windGate.gain.setTargetAtTime(1, t + seconds, 3);
+    stormHushed.gain.setTargetAtTime(0, t, 0.8);
+    stormHushed.gain.setTargetAtTime(1, t + seconds, 2);
+    this.score.still(seconds);
+  }
+
+  /**
+   * Only what's outside, for as long as it's kept up, and not all the way. Let go, it comes back slowly, and the crickets last of
+   * all (`CRICKETS_LATE`), unless `crickets` is false: a spiteful one pretending it's done lets the rest come back, never them.
+   */
+  hold(quiet: boolean, crickets = true) {
+    const t = this.ctx.currentTime;
+    const { gain } = this.cricketsGate;
+    // Held down, the crickets can't be heard go: they're taken out under it so that they're the last thing back. Kept out
+    // before, they're still out, whether or not the rest was held down since.
+    if (!quiet && (this.isThinned || this.cricketsWithheld)) {
+      gain.cancelScheduledValues(t);
+      gain.setValueAtTime(0, t);
+      if (crickets) gain.setTargetAtTime(1, t + CRICKETS_LATE, 2.5);
+      this.cricketsWithheld = !crickets;
+    }
     this.thin(quiet ? 0.06 : 1, quiet ? 1.2 : 3);
   }
 
@@ -1800,6 +1853,7 @@ export class GameAudio {
    */
   thin(level: number, seconds = 1.6) {
     const t = this.ctx.currentTime;
+    this.isThinned = level < 0.5;
     for (const { gain } of [this.outside, this.storm]) {
       gain.cancelScheduledValues(t);
       gain.setTargetAtTime(level, t, seconds);

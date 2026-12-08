@@ -1,4 +1,5 @@
 import type { Player } from "./player";
+import type { Collapse } from "./collapse";
 import { Vector3 } from "./babylon";
 import { ALL, CHEST_UP, CROOKED, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
 import type { Ghost, Haunting } from "./ghost";
@@ -33,6 +34,16 @@ const HEART_DULL = 0.35;
 const DRAWN = 1.6;
 const LOST = 0.55;
 
+/**
+ * How it comes on (2026-12-08): seconds it stands where it left off before it sets off, and when in that it breathes in; seconds
+ * from setting off to its full pace; and, cold, how fast it walks, how loud its breath and steps are, and how much longer it stops.
+ */
+const OPENS = [2.5, 4];
+const OPENS_BREATHES = 0.9;
+const WARMS_UP = 25;
+const COLD_PACE = 0.65;
+const COLD_LOUD = 0.6;
+const COLD_STOPS = 0.4;
 /** How many rooms it looks into, for how many seconds each, and altogether at most. */
 const ROOMS = [5, 8];
 const LOOKS_FOR = [3.4, 5.8];
@@ -337,6 +348,9 @@ export class Search {
   private backFor: Room | null = null;
   /** Called out to, and that ended it. */
   private calledOff = false;
+  /** Until when it stands where it left off, listening, before it sets off. 0 once it has. */
+  private opensUntil = 0;
+  private setOffAt = Infinity;
 
   /**
    * Who it's looking for. Playing together the ghost can turn to someone else (`pursuit.ts`), and the search ends there.
@@ -356,13 +370,36 @@ export class Search {
     this.isAsThem = world.taken.has("ways") && world.hold.stage >= 2;
     this.nextCall = world.clock.time + between(CALLS_EVERY) / 2;
     this.goal = from;
-    this.go(this.goal);
+    // It doesn't set off at once: it stands where it left off and listens, one long breath in, and then goes (`OPENS`).
+    ghost.halt();
+    this.opensUntil = world.clock.time + between(OPENS);
+    const at = ghost.head;
+    world.clock.after(OPENS_BREATHES, () => ghost.search === this && this.opensUntil > 0 && world.audio.breath(at, true, this.loudness));
     // It goes quiet outside, and every lamp knows. With none on where they are, the one in their hand does.
     world.audio.hold(true);
     for (const room of world.rooms) if (room.lit) room.flicker.start(0.5);
     const { player } = world;
     if (!player.room.lit && player.flashlight.intensity > 0) player.flicker.start(0.35);
     this.tell();
+  }
+
+  /**
+   * 0..1, how far it has warmed to it (2026-12-08): from the start, by time, or by how sure it is, whichever's further. It used to
+   * look at full pace from the first second, so the change from the house's own doings to being hunted was a step. Now it starts
+   * slow and unsure, and comes on as it goes or as it gets onto them.
+   */
+  private get warmth() {
+    return Math.min(1, Math.max(0, (this.world.clock.time - this.setOffAt) / WARMS_UP, this.notice / SUSPECTS));
+  }
+
+  /** How fast it walks, against its usual (`Ghost.move`). */
+  get pace() {
+    return COLD_PACE + (1 - COLD_PACE) * this.warmth;
+  }
+
+  /** How loud its breath and steps are, against their usual. */
+  get loudness() {
+    return COLD_LOUD + (1 - COLD_LOUD) * this.warmth;
   }
 
   /** Seconds until it's in front of them. Null until it has found them. */
@@ -439,6 +476,10 @@ export class Search {
       this.noteUnfound();
       return this.done();
     }
+    if (this.opensUntil > 0) {
+      if (now >= this.opensUntil) this.go(this.goal);
+      return true;
+    }
     if (this.until === 0) {
       ghost.openDoors();
       if (this.checking && !ghost.isMoving) this.lookIn(this.checking);
@@ -467,6 +508,11 @@ export class Search {
   }
 
   private go(room: Room) {
+    // Anything that sends it somewhere ends its standing still at the start.
+    if (this.opensUntil > 0) {
+      this.opensUntil = 0;
+      this.setOffAt = this.world.clock.time;
+    }
     this.goal = room;
     this.until = 0;
     this.sweeping = null;
@@ -479,9 +525,9 @@ export class Search {
     const { clock } = world;
     if (this.mayTakeCall()) return this.takeCall();
     ghost.halt();
-    // Its own thing, lying there, is something to stop for.
+    // Its own thing, lying there, is something to stop for. Not yet warmed to it, it stands longer.
     const { own } = world.keepsakes;
-    this.until = clock.time + seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1);
+    this.until = clock.time + seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1) * (1 + COLD_STOPS * (1 - this.warmth));
     if (!this.looked.has(ghost.room) && !this.checking) this.cameInto(ghost.room);
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
@@ -516,11 +562,11 @@ export class Search {
       this.answered = hiding.breathedAt;
       if (Math.random() < SKIPS_ECHO) return;
       const [at, inward] = [this.standsAt, hiding.breathedIn];
-      clock.after(ECHOES_AFTER, () => this.isStill(at) && audio.breath(at, inward));
+      clock.after(ECHOES_AFTER, () => this.isStill(at) && audio.breath(at, inward, this.loudness));
       return;
     }
     if (now < this.breathAt) return;
-    audio.breath(this.standsAt, this.breathIn);
+    audio.breath(this.standsAt, this.breathIn, this.loudness);
     // A breath, in and out, and then it holds still and listens, as long as the breath took or longer. Now and then another.
     const listens = !this.breathIn && --this.unbroken <= 0 && Math.random() > 0.2;
     this.breathAt = now + (this.breathIn ? 1.1 : listens ? 3.5 + 4 * Math.random() : 1.4);
@@ -1129,7 +1175,8 @@ export class Search {
     this.checking = this.sweeping = null;
     this.until = 0;
     if (this.isAsThem) this.callClear();
-    audio.hold(false);
+    // All of it back but the crickets, which never are until it's really gone: the one thing a careful ear could have.
+    audio.hold(false, false);
     const rooms = world.rooms.filter((r) => r !== player.room && r !== ghost.room);
     const far = rooms.sort((a, b) => Vector3.DistanceSquared(b.light.position, player.position) - Vector3.DistanceSquared(a.light.position, player.position))[0];
     if (far) ghost.walkTo(far, true);
@@ -1237,6 +1284,19 @@ const LEANS_IN = 0.6;
 const LIES_AT = 0.15;
 const LIES_GIRTH = 0.85;
 const LIES_TURNED = 0.9;
+/**
+ * What having them does to them, by how it takes them: how hard it holds their look (0..1) and how far it shoves them back.
+ * And radians it bows its head after them as they go lower.
+ */
+const HOLDS: Record<Takes, { grip: number; back: number }> = {
+  comes: { grip: 0.7, back: 0.45 },
+  leans: { grip: 0.85, back: 0.2 },
+  rises: { grip: 0.7, back: 0.3 },
+  lies: { grip: 0.6, back: 0.35 },
+  still: { grip: 1, back: 0 },
+  turns: { grip: 0.5, back: 0 },
+};
+const BOWS_AFTER = 0.5;
 /** How fast it comes round as they turn, per second. Fast enough to be there; slow enough to be seen coming round. */
 const KEEPS_UP = 9;
 
@@ -1260,6 +1320,11 @@ export class Caught implements Glimpse {
   private side = 1;
   /** What its body and edge gave back before it came for them. */
   private readonly was: { presence: number; rim: number };
+  /** Their eyes when it came, to bow to them as they go lower; and whose body it has hold of (`collapse.ts`). */
+  private readonly eye: number;
+  private readonly holds: Collapse;
+  /** Who it came for: `world.player` is someone else's stand-in, or the host, outside the ghost's own update (`pursuit.ts`). */
+  private readonly officer: Player;
 
   constructor(
     private world: World,
@@ -1274,6 +1339,7 @@ export class Caught implements Glimpse {
     along?: Vector3,
   ) {
     const { audio, heart, hold, player } = world;
+    this.officer = player;
     this.room = player.room;
     const eye = player.position.y;
     this.toward = new Vector3(player.position.x - at.x, 0, player.position.z - at.z).normalize();
@@ -1286,6 +1352,7 @@ export class Caught implements Glimpse {
     let takes = from[Math.floor(Math.random() * from.length)];
     if (takes === "leans" && !this.leanFrom(eye)) takes = "rises";
     this.takes = tookLast = takes;
+    this.eye = eye;
     this.follows = !wasWaiting && takes !== "lies";
     this.crooked = (Math.random() < 0.5 ? 1 : -1) * (CROOKED + 0.3 * Math.random());
     this.lasts = TAKES_FOR[takes];
@@ -1307,6 +1374,10 @@ export class Caught implements Glimpse {
     player.flicker.start(this.lasts, GONE_DARK);
     if (this.room.lit) this.room.flicker.start(this.lasts, GONE_DARK);
     audio.sting(volume);
+    // It has hold of them: what they do is what it does. Coming at them shoves them back; tipped to their face, they bend away;
+    // still, or turning its head round, they can't look away (2026-12-08).
+    this.holds = player.collapse;
+    this.holds.seize(() => (this.figure.root.isEnabled() ? this.figure.head : null), HOLDS[takes].grip, HOLDS[takes].back);
     heart.frighten(1);
     hold.add("shown");
   }
@@ -1320,7 +1391,7 @@ export class Caught implements Glimpse {
    * how far off it stands. False if there's no room.
    */
   private leanFrom(eye: number) {
-    const { player } = this.world;
+    const player = this.officer;
     // Its head is ahead of its feet as well as over them, so it's that point tipped down to their eyes.
     const length = Math.hypot(HEAD_HEIGHT, HEAD_FORWARD);
     const ahead = Math.atan2(HEAD_FORWARD, HEAD_HEIGHT);
@@ -1391,13 +1462,21 @@ export class Caught implements Glimpse {
     const t = Math.min(1, this.age / this.lasts);
     const eased = t * t * (3 - 2 * t);
     if (this.follows) this.follow(dt);
-    if (this.takes === "comes") figure.pose(0, this.crooked, 0, COMES_BOWS * eased);
-    else if (this.takes === "still") figure.eyesOpen = eased;
-    else if (this.takes === "rises") {
+    // As they go lower, crouching or their legs going, it bows its head down after them.
+    const after = BOWS_AFTER * Math.max(0, Math.min(1, (this.eye - this.officer.position.y) / 0.7));
+    if (this.takes === "comes") figure.pose(0, this.crooked, 0, COMES_BOWS * eased + after);
+    else if (this.takes === "still") {
+      figure.eyesOpen = eased;
+      if (after > 0) figure.pose(0, 1.6 * this.crooked, 0, 0.15 + after);
+    } else if (this.takes === "rises") {
       figure.stature = CROUCHED + (1.04 - CROUCHED) * eased;
-      figure.pose(0, this.crooked * eased, 0, BOWED * (1 - eased));
+      figure.pose(0, this.crooked * eased, 0, BOWED * (1 - eased) + after);
     } else if (this.takes === "leans") {
-      // Stiff, as something falls: slow off the upright and quicker as it goes, and then still.
+      // Stiff, as something falls: slow off the upright and quicker as it goes, and then still. Down to their eyes wherever
+      // they've gone.
+      // Only how far it tips: moved nearer, it was in them, and pushed them up off the floor.
+      const off = this.off;
+      if (this.leanFrom(this.officer.position.y)) this.off = off;
       const fell = Math.min(1, this.age / (this.lasts * LEANS_IN));
       figure.tip(this.pitch * fell * fell);
     } else if (this.takes === "lies") {
@@ -1406,7 +1485,7 @@ export class Caught implements Glimpse {
       figure.eyesOpen = eased;
     } else {
       // Only its head comes round, as far as a neck goes, and then a little further.
-      figure.pose(0, this.crooked * 0.5, Math.PI * 0.9 * eased, 0);
+      figure.pose(0, this.crooked * 0.5, Math.PI * 0.9 * eased, after);
     }
     if (this.age < this.lasts) return true;
     // There's nothing left to hide from.
@@ -1416,8 +1495,9 @@ export class Caught implements Glimpse {
     return false;
   }
 
-  /** Cut short or over, its body and edge go back to what they were. */
+  /** Cut short or over, its body and edge go back to what they were, and it lets go of them. */
   stop() {
     Object.assign(this.figure, this.was);
+    this.holds.release(this.world.lost.isOn, HOLDS[this.takes].back >= 0.25);
   }
 }

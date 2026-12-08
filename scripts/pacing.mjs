@@ -674,10 +674,12 @@ async function visit(bot, haunting, caseNumber, only = null) {
                 if (hurrying && (g.rhythm.isHushed || g.search)) hide();
                 hurrying = false;
               }
-            } else {
+            } else if (!player.collapse.isActive) {
+              // Their legs gone (`collapse.ts`), they stay down until they're up again, as a player would; and the eyes are as
+              // low as crouching has them, or getting up raised them from 1.6 to over 2.
               cam.position.x += (dx / d) * step;
               cam.position.z += (dz / d) * step;
-              cam.position.y = 1.6;
+              cam.position.y = 1.6 - player.lowered;
               cam.rotation.y = Math.atan2(dx, dz) + 0.5 * Math.sin((now * Math.PI * 2) / 3);
             }
           }

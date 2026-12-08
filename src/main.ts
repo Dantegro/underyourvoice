@@ -157,6 +157,8 @@ notebook.nerves = () => world.heart.nerves;
 rollFromCase(2);
 const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
+// What the body reacts to is the ghost: some of it in view (`collapse.ts`).
+player.collapse.figureSeen = () => figure.root.isEnabled() && player.canSee(figure.head);
 world.past = rollPast(ghost);
 figure.cast(world.past, ghost.haunting.name, hasChild);
 world.seep = new Seep(world);

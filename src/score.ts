@@ -44,6 +44,9 @@ const ASTRAY = [0, 0, 0.35, 0.9];
 const DRAGS = [1, 1.1, 1.25, 1.4];
 /** How much harder the bows bite into the strings, all of them at once, when the player is frightened. */
 const PRESSES = 1.3;
+/** In the quiet before it looks for them (`still`): cents the chord sags flat, and how much of the music is left. */
+const SAGS = -45;
+const STILLED = 0.12;
 
 /**
  * The reading, by what's being done for it: what the player chose, never what the ghost is, or it would tell them they'd chosen
@@ -166,6 +169,11 @@ interface Rite {
 export class Score {
   readonly output: GainNode;
   private duck: GainNode;
+  /** The quiet before it looks for them (`still`): all of the house's music, and how far out of tune its chord has sagged, in cents. */
+  private stilled: GainNode;
+  private sag: ConstantSourceNode;
+  /** Until when, on the audio clock, nothing new comes in. */
+  private stillUntil = 0;
   private space: ConvolverNode;
   private noise: AudioBuffer;
   private dread: GainNode;
@@ -202,7 +210,10 @@ export class Score {
     this.morningSpace = new ConvolverNode(ctx, { buffer: hallBuffer });
     this.morningSpace.connect(this.morning);
     this.duck = new GainNode(ctx, { gain: 1 });
-    this.duck.connect(this.output);
+    this.stilled = new GainNode(ctx, { gain: 1 });
+    this.duck.connect(this.stilled).connect(this.output);
+    this.sag = new ConstantSourceNode(ctx, { offset: 0 });
+    this.sag.start();
     this.space = new ConvolverNode(ctx, { buffer: hallBuffer });
     this.space.connect(this.duck);
     // Long enough that it isn't heard going round.
@@ -235,7 +246,8 @@ export class Score {
       aim(ctx, level.gain, (i === 0 ? 0.07 : 0.05) * loud, released ? 1 : 4);
       aim(ctx, pressure.gain, 1 + PRESSES * fear, fear > 0.5 ? 1 : 3);
     }
-    if (t >= this.nextChange || stage !== this.stage) this.change(stage);
+    // Stilled, nothing new, the chord held where it is too (`still`).
+    if (t >= this.stillUntil && (t >= this.nextChange || stage !== this.stage)) this.change(stage);
     if (released) return;
     if (this.nextBow === 0) this.nextBow = t + rand(12, 26);
     if (t >= this.nextBow) {
@@ -256,6 +268,29 @@ export class Score {
         if (indoors && !isListening && fear < FRAGMENT_FEAR && stage > 0) this.fragment(stage);
       }
     }
+  }
+
+  /**
+   * The quiet before it looks for them, for `seconds` (`GameAudio.goStill`). The music stops moving before it goes: nothing new comes
+   * in, the chord holds and sags flat, then fades to a thread of itself. After, it comes back slowly and in tune.
+   */
+  still(seconds: number) {
+    const t = this.ctx.currentTime;
+    this.stillUntil = t + seconds;
+    // What's to come is put off until after, once: a bow a few seconds on, a fragment later, the chord's change after both.
+    this.nextBow = Math.max(this.nextBow, this.stillUntil + rand(4, 10));
+    this.nextFragment = Math.max(this.nextFragment, this.stillUntil + rand(20, 40));
+    this.nextChange = Math.max(this.nextChange, this.stillUntil + rand(6, 14));
+    const { gain } = this.stilled;
+    const { offset } = this.sag;
+    for (const param of [gain, offset]) {
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(param.value, t);
+    }
+    offset.setTargetAtTime(SAGS, t, 1.2);
+    gain.setTargetAtTime(STILLED, t + 0.8, 1.1);
+    offset.setTargetAtTime(0, t + seconds, 3);
+    gain.setTargetAtTime(1, t + seconds, 3);
   }
 
   /** The reading's begun: a low note, that the tune will be built over. */
@@ -551,6 +586,7 @@ export class Score {
     // A few of them, that don't quite agree, from either side.
     const oscillators = [-1, 0, 1].map((side) => {
       const osc = new OscillatorNode(ctx, { type: "sawtooth", frequency, detune: side * rand(4, 8) + rand(-1.5, 1.5) });
+      this.sag.connect(osc.detune);
       const part = new GainNode(ctx, { gain: 0.36 });
       osc.connect(part).connect(new StereoPannerNode(ctx, { pan: 0.55 * side })).connect(soft);
       osc.start();

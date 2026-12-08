@@ -174,9 +174,14 @@ export class OwnBody {
   /** Where it is and how it's bent, from where the eyes are. Before drawing, after the player has moved. */
   update(dt: number) {
     const { player } = this;
-    // Hidden or at a peephole the eyes are somewhere the body can't follow.
-    const shown = !player.isOut && !player.hiding && !player.peeping;
-    if (this.root.isEnabled() !== shown) this.root.setEnabled(shown);
+    // Only once their legs have gone (2026-12-08): the first they see of their own body is on the way down, which is the point.
+    // Standing it showed only looking straight down, and added nothing. Hidden or at a peephole the eyes are elsewhere anyway.
+    const shown = player.collapse.isActive && !player.isOut && !player.hiding && !player.peeping;
+    if (this.root.isEnabled() !== shown) {
+      this.root.setEnabled(shown);
+      // Coming into sight where they stand now, not where it was last put.
+      if (shown) this.yaw = player.camera.rotation.y;
+    }
     if (!shown) return;
     const room = this.world.isIndoors(player.position) ? player.room : null;
     if (room !== this.room) {
@@ -186,11 +191,13 @@ export class OwnBody {
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
     const { collapse, camera } = player;
     const look = camera.rotation.y;
-    const lying = collapse.kind === "back" ? collapse.share : 0;
+    // On their back, or sat against a wall: hips on the floor, legs out. Only on the back is the head propped over the body.
+    const flat = collapse.kind === "back" ? collapse.share : 0;
+    const lying = collapse.kind === "back" || collapse.kind === "wall" ? collapse.share : 0;
     const kneeling = collapse.kind === "knees" ? collapse.share : collapse.kind === "back" && collapse.phase === "rising" ? Math.min(1, collapse.share * 2) * (1 - lying) : 0;
 
     // The body faces where they're going, and lets the head turn a way before the feet follow.
-    if (collapse.kind === "back" && collapse.phase !== "falling") this.yaw = collapse.heading;
+    if ((collapse.kind === "back" && collapse.phase !== "falling") || collapse.kind === "wall") this.yaw = collapse.heading;
     else {
       const off = Math.atan2(Math.sin(look - this.yaw), Math.cos(look - this.yaw));
       const walking = player.walk.amount;
@@ -202,7 +209,7 @@ export class OwnBody {
 
     const nerves = this.world.heart.nerves;
     const crouched = Math.min(1, player.lowered / 0.62) * (1 - Math.max(lying, kneeling));
-    const head = Vector3.Lerp(v(0, HEAD_UP, HEAD_FORWARD + 0.04 * crouched), LYING_HEAD, lying);
+    const head = Vector3.Lerp(v(0, HEAD_UP, HEAD_FORWARD + 0.04 * crouched), LYING_HEAD, flat);
     // From the eyes down: the neck under them, the torso hanging from the neck.
     const yaw = this.yaw;
     const forward = v(Math.sin(yaw), 0, Math.cos(yaw));
@@ -210,7 +217,7 @@ export class OwnBody {
     camera.getViewMatrix();
     const eyes = camera.position;
     // The neck is under the head, which turns with the look; lying, it's along the body.
-    const facing = look - Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)) * lying;
+    const facing = look - Math.atan2(Math.sin(look - yaw), Math.cos(look - yaw)) * flat;
     const neck = eyes.subtract(v(Math.sin(facing), 0, Math.cos(facing)).scale(head.z)).subtractInPlace(v(0, head.y, 0));
     const floor = player.floor;
     // Lying, leaning back as far as puts the hips on the floor.

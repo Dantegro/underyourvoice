@@ -74,8 +74,8 @@ export class ViewMotion {
     camera.rotation.z += (-this.strafe * 0.016 - this.turn * 0.014 * lens.shake + Math.cos(step) * 0.0045 * run + wander(0.7, 1.9, 4.3) * unsteady * 0.5) * size;
     // Going down, and pushing along the floor (`collapse.ts`).
     const { collapse } = this.world.player;
-    camera.rotation.x += (collapse.pitch + collapse.kickPitch) * size;
-    camera.rotation.z += (collapse.roll + collapse.kickRoll) * size;
+    camera.rotation.x += collapse.pitch * size;
+    camera.rotation.z += collapse.roll * size;
     this.holdLight();
   }
 

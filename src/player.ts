@@ -351,10 +351,11 @@ export class Player {
     keyboard.checkInputs = () => {
       if (!this.active || this.isOut) return;
       const { x, z } = controls.going;
+      const dt = Math.min(0.1, this.world.scene.getEngine().getDeltaTime() / 1000);
+      // Babylon adds what's left of the last frame's at half: given half, it settles at what's asked.
+      if (!this.hiding && !this.peeping) camera.cameraDirection.addInPlace(this.collapse.shoved(dt).scaleInPlace(0.5));
       if (this.collapse.isActive) {
-        // Babylon adds what's left of the last frame's at half: given half, it settles at what's asked.
-        const by = this.collapse.crawl(z, Math.min(0.1, this.world.scene.getEngine().getDeltaTime() / 1000));
-        camera.cameraDirection.addInPlace(by.scaleInPlace(0.5));
+        camera.cameraDirection.addInPlace(this.collapse.crawl(z, dt).scaleInPlace(0.5));
         return;
       }
       const speed = camera._computeLocalCameraSpeed();
@@ -577,7 +578,7 @@ export class Player {
   update(dt: number) {
     const { audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
-    this.camera.speed = this.gait.speed * slowed * this.collapse.stride;
+    this.camera.speed = this.gait.speed * slowed * this.collapse.walking;
     // Hidden or at a peephole too, so a jolt just before eases off and isn't left tilting the view.
     this.collapse.update(dt);
     if (this.hiding) {
@@ -598,9 +599,7 @@ export class Player {
     const at = this.camera.position;
     this.pace.copyFrom(at).subtractInPlace(this.wasAt ?? at).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
     // Put somewhere else, and not walked there.
-    const pace = this.pace.length();
-    if (pace > 8) this.pace.setAll(0);
-    this.collapse.moved(pace > 8 || !this.wasAt ? -1 : pace, dt);
+    if (this.pace.length() > 8) this.pace.setAll(0);
     (this.wasAt ??= new Vector3()).copyFrom(at);
     this.trackTurn(this.camera.rotation.y, dt);
     audio.updateListener(this.camera);
@@ -697,7 +696,7 @@ export class Player {
 
   /** They pass out, and their light goes. */
   goUnder() {
-    this.collapse.reset();
+    this.collapse.drop();
     this.isOut = true;
     this.isCrouched = false;
     this.sprinting = false;
@@ -882,8 +881,8 @@ export class Player {
     this.handPace += (speed - this.handPace) * (1 - Math.exp(-dt * 6));
     this.handStep += ((speed * dt) / this.gait.stride) * Math.PI;
     const { step, amount: walking } = this.walk;
-    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x + SWINGS * walking * Math.sin(step - 0.6);
-    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y + DIPS * walking * (Math.abs(Math.sin(step - 0.4)) - 0.5);
+    const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x + SWINGS * walking * Math.sin(step - 0.6) + this.collapse.lightAside;
+    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y + DIPS * walking * (Math.abs(Math.sin(step - 0.4)) - 0.5) + this.collapse.lightDown;
     const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
     // Assigned rather than changed in place, which is how the light knows to move its pattern too.
     this.flashlight.position = position;

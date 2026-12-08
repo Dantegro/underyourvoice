@@ -667,6 +667,8 @@ export class Ghost {
   private episode: { left: number; until: number } | null = null;
   /** Its own knock, and its own door, chosen the first time they're wanted, in play. */
   private knockGaps: number[] | null = null;
+  /** How many times it has broken off what it was doing (`breakOff`): what was queued before is dropped. */
+  private breaks = 0;
   private ownDoor: Door | null | undefined = undefined;
   /** Times it has made two things happen at once, far apart. */
   private impossibles = 0;
@@ -1205,13 +1207,31 @@ export class Ghost {
   knock(at: Vector3, count?: number) {
     const gaps = this.knockPattern;
     const n = Math.min(count ?? gaps.length + 1, gaps.length + 1);
+    const breaks = this.breaks;
     // Returns when the last knock comes.
     let t = 0;
     for (let i = 0; i < n; i++) {
       if (i > 0) t += gaps[i - 1];
-      this.world.clock.after(t, () => this.world.audio.knock(at));
+      // Broken off (`breakOff`), the rest never come.
+      this.world.clock.after(t, () => breaks === this.breaks && this.world.audio.knock(at));
     }
     return t;
+  }
+
+  /**
+   * The quiet before it looks for them has come (2026-12-08): whatever it was about, it leaves off there and then. Its steps stop
+   * mid-way, a door it was easing stops where it is, a knock stops short of the rest. It used to just end, and the silence after
+   * said nothing about why. Now the last thing it did is left unfinished: it's stopped minding the house, and is minding them.
+   */
+  breakOff() {
+    this.breaks++;
+    if (this.isMoving && this.audible) {
+      this.halt();
+      this.audible = false;
+      // Stood there a moment, as somebody does who's heard something.
+      this.dwell = Math.max(this.dwell, 2 + 2 * Math.random());
+    }
+    for (const door of this.world.doors) door.stopShort();
   }
 
   get knockPattern() {
@@ -2690,7 +2710,8 @@ export class Ghost {
 
     if (this.atDoor ? this.useDoor(this.atDoor) : this.meetDoor()) return;
 
-    let left = this.haunting.speed * (1 + this.agitation * 0.5) * dt;
+    // Looking for them, slower at first (`Search.pace`).
+    let left = this.haunting.speed * (1 + this.agitation * 0.5) * (this.search?.pace ?? 1) * dt;
     while (left > 0 && this.path.length > 0) {
       const toNext = this.path[0].subtractToRef(this.position, TO_NEXT);
       const distance = toNext.length();
@@ -2711,7 +2732,7 @@ export class Ghost {
       if (this.isStepping) {
         // Looking for them as them, it's their boots.
         if (this.search?.isAsThem) this.world.audio.searcherStep(this.position);
-        else this.world.audio.ghostStep(this.position);
+        else this.world.audio.ghostStep(this.position, this.search?.loudness ?? 1);
         if (this.world.canHear(this.position, STEP_HEARD, false)) this.perceive(this.position);
       }
       if (this.audible && --this.stepsLeft <= 0) this.audible = false;

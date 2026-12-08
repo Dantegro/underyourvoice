@@ -23,6 +23,8 @@ const ONCE_MORE = "Go dark, Twelve. Out of sight.";
 const AGAIN = "When it goes quiet like that, Twelve. Go dark, and get out of sight.";
 /** How far the outside has thinned at the start of the silence, by two fifths of it, and by three quarters: it comes, it isn't switched. */
 const THINS = [0.45, 0.2, 0.06];
+/** How quickly the first of that comes (a time constant): a drop that's noticed, and not a cut. */
+const FIRST_STEP = 0.35;
 /** Seconds into the silence that dispatch says it. */
 const SAYS_AFTER = 1.4;
 /** Seconds after they come around that it's said again, and how often it tries while the radio's busy. */
@@ -95,13 +97,16 @@ export class Omen {
     }
     const id = ++this.run;
     this.undim = [];
-    // Outside goes, a step at a time, and the house's own sounds with it.
+    // Outside goes, a step at a time: the crickets dead at once, the music sagging, half the rest in a moment and then slowly. It
+    // was all cut in a third of a second (`hush`), which was a switch, and hid the steps (2026-12-08).
     const { audio, clock, walkie } = this.world;
-    audio.thin(THINS[0], 1.2);
+    audio.thin(THINS[0], FIRST_STEP);
     clock.after(seconds * 0.4, () => id === this.run && audio.thin(THINS[1], 1.4));
     clock.after(seconds * 0.75, () => id === this.run && audio.thin(THINS[2], 1));
     this.isHolding = true;
-    audio.hush(seconds, 1.5);
+    audio.goStill(seconds);
+    // And whatever it was about, it leaves off, mid-way.
+    this.ghost.breakOff();
     for (const sign of signs) this.show(sign, seconds, plain, id);
     if (idle || taught.passed || this.hasSaid) return;
     clock.after(SAYS_AFTER, () => {
