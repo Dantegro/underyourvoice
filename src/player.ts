@@ -17,6 +17,9 @@ import type { Interactable, World } from "./world";
 
 /** Seconds without a new place from another officer's game before their stand-in counts as standing still (they come 15 a second). */
 const STILL_AFTER = 0.25;
+/** How fast how fast they're turning catches up, per second, and a turn in one frame too big to be one (put facing another way). */
+const TURN_SETTLES = 10;
+const TURN_JUMP = 1;
 const REACH = 2;
 /**
  * How the flashlight's light falls off (2026-11-28). Babylon's spot lights fade in a straight line to their range, which lit
@@ -224,6 +227,9 @@ export class Player {
   /** Metres a second, along the ground. */
   readonly pace = new Vector3();
   private wasAt: Vector3 | null = null;
+  /** Radians a second they're turning, toward their right, smoothed over about a tenth of a second. */
+  turning = 0;
+  private turnedFrom: number | null = null;
   /** Light coming back off what the flashlight is on. */
   bounce = 0;
   private bounceTo = 0;
@@ -444,6 +450,8 @@ export class Player {
       if (this.pace.length() > 8) this.pace.setAll(0);
       this.followedAt = now;
     } else if (now - this.followedAt > STILL_AFTER) this.pace.setAll(0);
+    this.trackTurn(yaw, now - (this.followedTurnAt ?? now));
+    this.followedTurnAt = now;
     camera.position.copyFrom(eyes);
     camera.rotation.set(pitch, yaw, 0);
     camera.getViewMatrix(true);
@@ -566,6 +574,7 @@ export class Player {
     // Put somewhere else, and not walked there.
     if (this.pace.length() > 8) this.pace.setAll(0);
     (this.wasAt ??= new Vector3()).copyFrom(at);
+    this.trackTurn(this.camera.rotation.y, dt);
     audio.updateListener(this.camera);
 
     if (this.enteredAt === null && this.world.isIndoors(this.position)) this.enteredAt = this.world.clock.time;
@@ -793,6 +802,18 @@ export class Player {
     if (this.flicker.level > 0) this.world.audio.button();
     else this.world.audio.deadClick(this.position);
     this.applyFlashlight();
+  }
+
+  private followedTurnAt: number | null = null;
+
+  private trackTurn(yaw: number, dt: number) {
+    if (this.turnedFrom !== null && dt > 0) {
+      const by = Math.atan2(Math.sin(yaw - this.turnedFrom), Math.cos(yaw - this.turnedFrom));
+      // Set facing another way (hidden, at a peephole, put somewhere), not turned there: as pace is when they're moved.
+      if (Math.abs(by) > TURN_JUMP) this.turning = 0;
+      else this.turning += (by / dt - this.turning) * (1 - Math.exp(-dt * TURN_SETTLES));
+    }
+    this.turnedFrom = yaw;
   }
 
   /** It's parented to the camera, so the pitch has to be taken back out of the hand's place. */

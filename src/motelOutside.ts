@@ -4,7 +4,7 @@ import type { Kit } from "./kit";
 import { MARK, shade } from "./textures";
 import { BARRIER } from "./house";
 import { HIGHWAY, POOL, poolFloor, WALKWAY } from "./motelSpots";
-import { line, telephonePoles } from "./yard";
+import { HIGHWAY_RUNS, line, telephonePoles } from "./yard";
 
 const THICK = 0.2;
 /** As `house.ts`, which imports this. */
@@ -63,8 +63,10 @@ function sign(k: Kit, x: number, z: number) {
   });
 }
 
-/** How far the highway runs each way, out past the trees. */
-const ROAD_X = [-88, 78];
+/** How far the highway runs each way, out past the trees and into the fog. */
+const ROAD_X = [-HIGHWAY_RUNS, HIGHWAY_RUNS];
+/** The stretch in front of the lot, where it's patched. */
+const PATCHED = [-88, 78];
 
 /**
  * The highway past the lot: two lanes of old asphalt, worn lines, gravel either side, and the poles along the far side with a
@@ -85,7 +87,7 @@ function highway(k: Kit, west: number) {
   k.box("matte", [from, GROUND, far], [to, GROUND + 0.012, near], "#262625");
   // Patched, in darker squares, and the patches cracked again.
   for (let i = 0; i < 18; i++) {
-    const [x, z, w, d] = [rand(from + 10, to - 10), rand(far + 0.3, near - 1.5), rand(0.8, 3), rand(0.6, 1.4)];
+    const [x, z, w, d] = [rand(PATCHED[0] + 10, PATCHED[1] - 10), rand(far + 0.3, near - 1.5), rand(0.8, 3), rand(0.6, 1.4)];
     k.box("matte", [x, GROUND + 0.012, z], [x + w, GROUND + 0.014, z + d], shade("#262625", rand(0.7, 0.85)));
   }
   for (let i = 0; i < 24; i++) k.flat("mark", MARK.crack, [rand(west - 12, 20), GROUND + 0.015, rand(far + 0.4, near - 0.4)], rand(1.2, 3), rand(1.2, 3), rand(0, 6));
@@ -254,15 +256,25 @@ function roadside(k: Kit) {
     k.box("matte", [-0.8, 1.12, -0.4], [0.7, 1.32, 0.45], "#1c1b19");
   });
   k.place([3.4, GROUND, -2.75], 0, () => {
-    k.solid("payphone", [-0.25, 0, -0.2], [0.25, 2.1, 0.12]);
-    k.rod("shiny", [0, 0, 0], [0, 1.1, 0], 0.08, "#3a3c3d");
-    k.box("matte", [-0.25, 1.1, -0.2], [0.25, 2.1, 0.12], "#2e3134");
-    k.box("shiny", [-0.18, 1.2, -0.2], [0.18, 1.75, -0.12], "#2a2c2d");
-    k.box("matte", [-0.12, 1.4, -0.205], [0.08, 1.68, -0.2], "#15171a");
-    // The handset gone, its cord hanging cut.
-    k.box("shiny", [0.1, 1.35, -0.24], [0.16, 1.62, -0.2], "#1b1c1e");
-    k.rod("matte", [0.14, 1.36, -0.24], [0.16, 0.95, -0.27], 0.012, "#0c0c0c", 0.012, 4);
-    k.box("matte", [-0.22, 1.9, -0.205], [0.22, 2.02, -0.2], "#4a4024");
+    const STEEL = "#3a3d40";
+    k.solid("payphone", [-0.26, 0, -0.3], [0.26, 2.0, 0.12]);
+    k.rod("shiny", [0, 0, 0], [0, 1.06, 0], 0.08, STEEL);
+    k.box("shiny", [-0.1, 0, -0.1], [0.1, 0.03, 0.1], STEEL);
+    // The phone, and the hood over it: a roof and two sides to keep the rain off whoever was on it.
+    k.box("shiny", [-0.2, 1.05, -0.16], [0.2, 1.88, 0.1], STEEL);
+    k.box("shiny", [-0.26, 1.88, -0.3], [0.26, 2.0, 0.12], "#2e3134");
+    for (const x of [-0.26, 0.24]) k.box("shiny", [x, 1.3, -0.3], [x + 0.02, 1.88, 0.1], "#2e3134");
+    k.box("matte", [-0.24, 1.9, -0.306], [0.24, 1.98, -0.3], "#4a4024");
+    k.box("shiny", [-0.2, 1.08, -0.3], [0.1, 1.1, -0.16], "#2e3134");
+    // Its face: the plate, a card of instructions gone blank, the coin slot, the keys, and the coin return.
+    k.box("shiny", [-0.15, 1.14, -0.172], [0.15, 1.82, -0.16], "#55585a");
+    k.box("matte", [-0.12, 1.64, -0.176], [0.02, 1.78, -0.172], "#6b6a5f");
+    k.box("matte", [0.06, 1.7, -0.178], [0.09, 1.76, -0.172], "#0e0f10");
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) k.box("shiny", [-0.09 + col * 0.04, 1.44 + row * 0.045, -0.18], [-0.06 + col * 0.04, 1.475 + row * 0.045, -0.172], "#7a7c7e");
+    k.box("matte", [-0.06, 1.2, -0.18], [0.04, 1.27, -0.172], "#0e0f10");
+    // The hook, with nothing on it, and the steel cord hanging cut.
+    k.box("shiny", [0.12, 1.5, -0.2], [0.17, 1.66, -0.16], "#1b1c1e");
+    k.rod("shiny", [0.145, 1.48, -0.19], [0.16, 0.95, -0.24], 0.015, "#55585a", 0.015, 6);
   });
 }
 
@@ -277,12 +289,13 @@ export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, wi
   for (const u of units) {
     // Its door onto the walkway, its number, and the board nailed over it.
     k.place([u.minX + 0.35, 0, -THICK], Math.PI, () => {
+      // The frame round it stands proud of the siding: flush with it, the two flickered through each other.
       k.box("wood", [-0.95, 0, -0.01], [0, 2.08, 0.03], "#4f3a2a");
-      k.box("wood", [-1.02, 0, -0.01], [0.07, 2.16, 0.0], TRIM);
-      k.box("wood", [-1.0, 0.05, 0.03], [0.05, 2.12, 0.05], PLYWOOD);
-      for (const y of [0.2, 1.1, 1.95]) for (const x of [-0.9, -0.05]) k.ball("shiny", [x, y, 0.052], 0.018, "#3a3530");
-      k.picture("mark", MARK.tally, [-0.45, 1.3, 0.052], 0.5, 0.5);
-      k.box("shiny", [-0.62, 1.68, 0.052], [-0.28, 1.86, 0.058], "#8a7a4a");
+      for (const [x1, y1, x2] of [[-1.03, 0, -0.95], [0, 0, 0.08], [-0.95, 2.08, 0]]) k.box("wood", [x1, y1, 0], [x2, 2.17, 0.04], TRIM);
+      k.box("wood", [-1.0, 0.05, 0.045], [0.05, 2.12, 0.065], PLYWOOD);
+      for (const y of [0.2, 1.1, 1.95]) for (const x of [-0.9, -0.05]) k.ball("shiny", [x, y, 0.067], 0.018, "#3a3530");
+      k.picture("mark", MARK.tally, [-0.45, 1.3, 0.067], 0.5, 0.5);
+      k.box("shiny", [-0.62, 1.68, 0.067], [-0.28, 1.86, 0.073], "#8a7a4a");
     });
   }
   // Boarded windows on some of the units, from the outside.

@@ -33,7 +33,7 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const valued = new Set(["stage", "look", "secs", "case", "query", "out", "repeat", "port", "fps", "set", "seed"]);
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && valued.has(args[i - 1].slice(2))));
 
-export const SIGHTINGS = ["peek", "cross", "dash", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught", "caught:low", "caught:under"];
+export const SIGHTINGS = ["peek", "cross", "dash", "dash:ahead", "dash:hall", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "cast", "trail", "seeming", "caught", "caught:low", "caught:under"];
 
 const out = arg("out", "out/sightings");
 const secs = Number(arg("secs", 4));
@@ -211,10 +211,37 @@ async function stage({ name, stage, lit, torch, seed }) {
   // Each: what it needs, and how to plan and show it. `plan` returns something true when it can be seen from here.
   const doors = world.doors.filter((d) => d.rooms.every((r) => r.name !== "outside"));
   let door = null;
+  /** How fast dash:ahead was planned for them turning, kept since what's simulated meanwhile settles `player.turning`. */
+  let aheadRate = 0;
   const ways = {
     peek: { plan: () => g.planPeek(), show: () => g.peek() },
     cross: { plan: () => { const p = g.planCrossing(); return p && player.canSee(p.middle) && p; }, show: () => g.cross() },
-    dash: { plan: () => { const p = g.planDash(); return p && player.canSee(p.middle) && p; }, show: () => g.dash() },
+    // dash:ahead, while they turn, at a doorway not yet in view; dash:hall, out of one doorway off their passage into another.
+    dash: {
+      player: variant === "hall" ? () => {
+        const room = pick(rooms.filter((r) => ["hallway", "back hall", "passage", "reception", "corridor"].includes(r.name)));
+        return room && { at: room.randomPoint(), yaw: Math.random() * Math.PI * 2 };
+      } : undefined,
+      before: variant === "ahead" ? () => (aheadRate = player.turning = (Math.random() < 0.5 ? -1 : 1) * 2.5) : undefined,
+      plan: () => {
+        const p = g.planDash();
+        if (!p || (variant === "hall") !== Boolean(p.via)) return null;
+        return (variant === "ahead" ? !player.canSee(p.middle) : player.canSee(p.middle)) && p;
+      },
+      show: () => {
+        g.dash();
+        // Ahead: it's timed for them turning, so they turn as it goes, at the rate it was planned for, for as long as it lasts.
+        if (variant !== "ahead") return;
+        const rate = aheadRate;
+        let left = 0.8;
+        const turn = scene.onBeforeAnimationsObservable.add(() => {
+          const dt = scene.getEngine().getDeltaTime() / 1000;
+          cam.rotation.y += rate * Math.min(dt, left);
+          left -= dt;
+          if (left <= 0) scene.onBeforeAnimationsObservable.remove(turn);
+        });
+      },
+    },
     lintel: { plan: () => { const p = g.planLintel(); return p && (!variant || (variant === "side") === (p.way === "side")) && p; }, show: () => g.lintel() },
     hang: { plan: () => { const p = g.planHang(); return p && (!variant || (variant === "drop") === g.hangFaced(p)) && p; }, show: () => g.hang() },
     pane: { plan: () => g.planPane(), show: () => g.pane() },

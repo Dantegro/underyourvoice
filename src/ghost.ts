@@ -13,7 +13,7 @@ import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
 import { Hang, planHang, type HangPlan } from "./hang";
-import { Crossing, CROSSING_NEAREST, isLookedAt, openingsInto, Peek, planCrossing, planPeek, type Glimpse, type Opening } from "./glimpse";
+import { ahead, Crossing, CROSSING_NEAREST, isLookedAt, openingsInto, Peek, planCrossing, planHallDash, planPeek, wouldSee, type CrossingPlan, type Glimpse, type Opening } from "./glimpse";
 import { ACTIONS, type Action, type ActionName } from "./ghostActions";
 import { Guise, isUnlit, Seeming, type Guises } from "./guise";
 import { lampReaching, APART, PASSAGES, type Link, type Room } from "./house";
@@ -272,6 +272,16 @@ const SHUTS_BEHIND = 0.3;
 const FAR_OFF = 0.55;
 /** How near an opening it has to be to use it. */
 const OPENING_REACH = 7;
+/**
+ * A dash: never nearer where they look than this (cosine, about 26 degrees). Ahead of them turning or walking: from how fast
+ * (rad/s, m/s), and how many seconds on it's timed for, about as long as it takes to reach the middle of its way.
+ */
+const DASH_ASIDE = 0.9;
+const DASH_TURNING = 1;
+const DASH_MOVING = 0.8;
+const DASH_LEAD = 0.4;
+/** How near a doorway off their passage it has to be, to come out of it. */
+const HALL_DASH_REACH = 10;
 /** How often it stands with its back turned, and how long the player can look before it turns or goes. */
 const BACK_TURNED_CHANCE = 0.35;
 const BACK_TURNED_FOR = 0.75;
@@ -565,8 +575,8 @@ export class Ghost {
   /** What its choice was judged on, so that it's what it then does. */
   private standAt: Vector3 | null = null;
   private peekPlan: ReturnType<typeof planPeek> = null;
-  private crossPlan: ReturnType<typeof planCrossing> = null;
-  private dashPlan: ReturnType<typeof planCrossing> = null;
+  private crossPlan: CrossingPlan | null = null;
+  private dashPlan: CrossingPlan | null = null;
   private lintelPlan: EmergePlan | null = null;
   private hangPlan: HangPlan | null = null;
   /** The sighting whose sound has been decided on, with or without one. */
@@ -1458,9 +1468,26 @@ export class Ghost {
     this.startGlimpse(new Crossing(this.world, this.figure, plan));
   }
 
-  /** Across behind a doorway, too fast to be sure of, off to the side of where they're looking. */
+  /**
+   * Across behind a doorway, too fast to be sure of, off to the side of where they're looking: where it is now, or where it
+   * will be as they turn or walk, timed to be crossing as it comes into view. Or, with them in a passage, out of a doorway well
+   * down it and into another.
+   */
   planDash() {
-    return (this.dashPlan = this.openings().map((o) => planCrossing(this.world, o)).find((p) => p) ?? null);
+    const { world } = this;
+    const { player } = world;
+    const openings = this.openings();
+    const now = openings.map((o) => planCrossing(world, o)).find((p) => p && player.canSee(p.middle) && !player.isFacing(p.middle, DASH_ASIDE));
+    if (now) return (this.dashPlan = now);
+    if (player.pace.length() > DASH_MOVING || Math.abs(player.turning) > DASH_TURNING) {
+      const view = ahead(world, DASH_LEAD);
+      const soon = openings
+        .map((o) => planCrossing(world, o, 0, view.at))
+        .find((p) => p && !player.canSee(p.middle) && wouldSee(world, view, p.middle) && Vector3.Dot(view.forward, p.middle.subtract(view.at).normalize()) < DASH_ASIDE);
+      if (soon) return (this.dashPlan = soon);
+    }
+    const hall = planHallDash(world, (at) => Math.hypot(at.x - this.position.x, at.z - this.position.z) < HALL_DASH_REACH && this.couldBeAt(at));
+    return (this.dashPlan = hall);
   }
 
   dash() {

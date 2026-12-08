@@ -1,9 +1,9 @@
 import { Color3, DirectionalLight, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, VertexData } from "./babylon";
-import { isOverPool, POOL } from "./motelSpots";
+import { HIGHWAY, isOverPool, POOL } from "./motelSpots";
 import { isMotel } from "./site";
 import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
-import { buildDistance, buildPlants, TREELINE } from "./yard";
+import { buildDistance, buildPlants, HIGHWAY_RUNS, TREELINE } from "./yard";
 
 /** Roughly the middle of the house, or of the motel, which is longer and goes on west. */
 const CENTER = new Vector3(isMotel ? -5 : -1.5, 0, 7);
@@ -96,7 +96,21 @@ export function buildOutside(scene: Scene, outline: Outline) {
   blades.uScale = blades.vScale = 32; // 5 m to the tile
   grass.diffuseTexture = blades;
   emboss(grass, 1.2);
-  for (const mesh of patch ? [ground, patch] : [ground]) {
+  // At the motel the highway runs on out of the square both ways, between its walls of trees (`buildDistance`): ground
+  // under it, as dark as under the trees, the grass the same size. Edge to edge with the square: overlapping it, at the same
+  // height, the two flickered through each other.
+  const strips = isMotel
+    ? [[-HIGHWAY_RUNS, CENTER.x - GROUND_SIZE / 2], [CENTER.x + GROUND_SIZE / 2, HIGHWAY_RUNS]].map(([from, to]) => {
+        const strip = MeshBuilder.CreateGround("ground", { width: to - from, height: 30, subdivisions: 1 }, scene);
+        strip.position.set((from + to) / 2, -0.15, HIGHWAY.middle);
+        const uvs = strip.getVerticesData("uv")!;
+        for (let i = 0; i < uvs.length; i += 2) [uvs[i], uvs[i + 1]] = [(uvs[i] * (to - from)) / GROUND_SIZE, (uvs[i + 1] * 30) / GROUND_SIZE];
+        strip.setVerticesData("uv", uvs);
+        strip.setVerticesData("color", Array.from({ length: strip.getTotalVertices() }, () => [0.2, 0.2, 0.2, 1]).flat());
+        return strip;
+      })
+    : [];
+  for (const mesh of [ground, ...(patch ? [patch] : []), ...strips]) {
     mesh.material = grass;
     mesh.receiveShadows = true;
     mesh.isPickable = false;

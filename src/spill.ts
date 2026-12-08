@@ -71,6 +71,8 @@ interface Spill {
   glow: Vector3;
   /** Its last picture had the ghost's shadow in it, so it's drawn again until it hasn't. */
   hasCaster: boolean;
+  /** Just given a way in that it wasn't showing, so it comes up over `FOLLOWS` instead of all at once. */
+  isRising: boolean;
 }
 
 /** A way light could come in: through `link`, from `from`, as bright as `lit` at the threshold. */
@@ -109,7 +111,7 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     light.projectionTexture = texture;
     light.projectionTextureLightNear = 0.05;
     light.projectionTextureLightFar = 30;
-    return { into, light, texture, link: null, lamp: null, isOnward: false, share: -1, from: new Vector3(), level: 0, reaches: new Map(), glow: new Vector3(), hasCaster: false };
+    return { into, light, texture, link: null, lamp: null, isOnward: false, share: -1, from: new Vector3(), level: 0, reaches: new Map(), glow: new Vector3(), hasCaster: false, isRising: false };
   }));
   const spillsOf = new Map(world.rooms.map((room) => [room, spills.filter((s) => s.into === room)]));
   const linksOf = new Map(world.rooms.map((room) => [room, links.filter((l) => l.rooms.includes(room))]));
@@ -263,6 +265,7 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
   const show = (spill: Spill, way: Way, follow: number) => {
     const { light } = spill;
     const { link, lamp, from, open } = way;
+    if (!isShowing(spill, way)) spill.isRising = true;
     if (!isShowing(spill, way) || Math.abs(open - spill.share) > 0.004 || !spill.from.equalsWithEpsilon(from, 0.003) || spill.hasCaster || (!way.isOnward && ghost.cast.caster?.lamp === lamp)) {
       spill.link = link;
       spill.lamp = lamp;
@@ -275,8 +278,11 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     const atDoor = Vector3.Distance(from, link.point);
     light.range = atDoor + (way.isOnward ? REACH_ONWARD : REACH);
     const target = way.lit / (1 - atDoor / light.range);
-    // A lamp that comes on or goes off is quick already; this only takes the edge off a door's last few degrees.
-    spill.level += (target - spill.level) * (target < spill.level ? follow : 1);
+    // A lamp that comes on or goes off is quick already; this only takes the edge off a door's last few degrees. Light
+    // newly through a doorway comes up as quickly: it used to be all there in a frame, where a door had just shut on
+    // another and this was waiting for its place (2026-12-08).
+    spill.level += (target - spill.level) * (target < spill.level || spill.isRising ? follow : 1);
+    if (spill.level >= target * 0.98) spill.isRising = false;
     light.intensity = spill.level;
     light.diffuse.copyFrom(lamp.light.diffuse);
   };
@@ -292,6 +298,10 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
     }
     const consider = (into: Room, link: Link, lamp: Room, isOnward: boolean, from: Vector3, open: number, lit: number) => {
       const key = `${into.name}|${linkIndex.get(link)}|${lamp.name}|${isOnward ? 2 : 1}`;
+      // Shut, it's let go of at once, and what it last showed, the slit of the last few degrees, fades as the line under
+      // the door comes up. Held as a lamp is, its place went dark for a second and a half and then whatever was waiting
+      // for it came on there (2026-12-08).
+      if (open <= 0) return void held.delete(key);
       const score = lit * open;
       const kept = Math.max(score, held.get(key) ?? 0);
       if (kept <= DIM) return void held.delete(key);

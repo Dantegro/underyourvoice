@@ -26,7 +26,7 @@ const BARE = [
 /** The road past the gate, where the car is (`car.ts`). At the motel, the highway and the gravel in front of the lot. */
 const ROAD = isMotel ? { z: (HIGHWAY.far - 0.8 - 9) / 2, halfWidth: (-9 - (HIGHWAY.far - 0.8)) / 2 } : { z: -10.9, halfWidth: 1.9 };
 /** Telephone poles along the far side of the road. */
-const POLES = isMotel ? { z: HIGHWAY.far - 1.6, xs: [-61, -31, -1, 29, 59] } : { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
+const POLES = isMotel ? { z: HIGHWAY.far - 1.6, xs: Array.from({ length: 21 }, (_, i) => -301 + i * 30) } : { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
 const byPole = (x: number, z: number) => Math.abs(z - POLES.z) < 2 && POLES.xs.some((p) => Math.abs(x - p) < 2);
 /** Where the title looks at the house from, among the trees. */
 export const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
@@ -186,7 +186,7 @@ export function telephonePoles(k: Kit) {
     }, rand(-0.03, 0.03), rand(-0.03, 0.03));
   }
   // Past the last ones, into the trees.
-  const ends = [-70, ...poles, 70];
+  const ends = isMotel ? [-HIGHWAY_RUNS, ...poles, HIGHWAY_RUNS] : [-70, ...poles, 70];
   for (const side of [-0.75, 0.75]) {
     for (let i = 0; i < ends.length - 1; i++) line(k, [ends[i], GROUND + TOP + 0.2, Z + side], [ends[i + 1], GROUND + TOP + 0.2, Z + side], rand(0.8, 1));
   }
@@ -301,12 +301,35 @@ const FAR_HOUSE = { x: 27, z: 48, yaw: 0.6 };
 /** How far out the treeline is from the middle of the house, across and along. Past the furthest trees, short of the ground's edge. */
 export const TREELINE = { x: 60, z: 56 };
 
-/** The wood beyond the trees, as one ring with their outline cut into it, and the lit window. */
+/** How far the motel's highway runs each way along x, between its two walls of trees, out into the fog. */
+export const HIGHWAY_RUNS = 330;
+/** The motel's highway, where it goes out through the treeline: its middle and how far the trees keep back either side. */
+const CUTTING = { z: HIGHWAY.middle, half: 13, high: 8 };
+
+/**
+ * The wood beyond the trees, as one ring with their outline cut into it, and the lit window. At the motel the highway goes
+ * out through it both ways, so the ring is open there and the road runs on between two more walls of it, into the fog.
+ */
 export function buildDistance(scene: Scene, center: Vector3) {
   const HEIGHT = 15;
-  const ring = MeshBuilder.CreateCylinder("treeline", { diameter: 2, height: HEIGHT, tessellation: 96, cap: Mesh.NO_CAP, sideOrientation: Mesh.DOUBLESIDE }, scene);
-  ring.scaling.set(TREELINE.x, 1, TREELINE.z);
-  ring.position.set(center.x, GROUND + HEIGHT / 2 - 0.5, center.z);
+  // A turn of the ring from `from` to `to`, measured as Babylon's cylinder goes: from +x toward -z.
+  const arc = (from: number, to: number) => {
+    const share = (to - from) / (Math.PI * 2);
+    const part = MeshBuilder.CreateCylinder("treeline", { diameter: 2, height: HEIGHT, tessellation: Math.max(8, Math.round(96 * share)), arc: share, cap: Mesh.NO_CAP, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    part.rotation.y = from;
+    part.bakeCurrentTransformIntoVertices();
+    // As far round the outline as the whole ring's.
+    const uvs = part.getVerticesData("uv")!;
+    for (let i = 0; i < uvs.length; i += 2) uvs[i] *= share;
+    part.setVerticesData("uv", uvs);
+    part.scaling.set(TREELINE.x, 1, TREELINE.z);
+    part.position.set(center.x, GROUND + HEIGHT / 2 - 0.5, center.z);
+    return part;
+  };
+  const sides = [CUTTING.z - CUTTING.half, CUTTING.z + CUTTING.half];
+  // Where each side of the cutting meets the ring, as the angle round it (east; west is the same from the other side).
+  const [far, near] = sides.map((z) => Math.asin(Math.min(1, (center.z - z) / TREELINE.z)));
+  const rings = isMotel ? [arc(far - 0.02, Math.PI - far + 0.02), arc(Math.PI - near - 0.02, Math.PI * 2 + near + 0.02)] : [arc(0, Math.PI * 2)];
   const woods = new StandardMaterial("treeline", scene);
   const outline = drawTexture(scene, "treeline", 2048, 256, drawTreeline, true);
   // Round and round, though a texture with see-through parts is otherwise clamped (`drawn.ts`).
@@ -319,9 +342,32 @@ export function buildDistance(scene: Scene, center: Vector3) {
   woods.emissiveColor = new Color3(0.016, 0.02, 0.026);
   woods.disableLighting = true;
   woods.backFaceCulling = false;
-  ring.material = woods;
-  ring.isPickable = false;
-  ring.freezeWorldMatrix();
+  if (isMotel) {
+    // The walls of the cutting, from just inside the ring out to the end of the road, lower than the firs in front of them so
+    // that seen along it, where it's foreshortened to nothing, the sky is met by trees. Nothing across the far end: by there
+    // it's all fog, and a wall would stand up in it as a pale block against the darker sky above the horizon.
+    const ROUND = 2 * Math.PI * Math.sqrt((TREELINE.x ** 2 + TREELINE.z ** 2) / 2);
+    const wall = (x1: number, z1: number, x2: number, z2: number) => {
+      const length = Math.hypot(x2 - x1, z2 - z1);
+      const plane = MeshBuilder.CreatePlane("treeline", { width: length, height: CUTTING.high, sideOrientation: Mesh.DOUBLESIDE }, scene);
+      const uvs = plane.getVerticesData("uv")!;
+      for (let i = 0; i < uvs.length; i += 2) uvs[i] *= (length / ROUND) * 5 * (HEIGHT / CUTTING.high);
+      plane.setVerticesData("uv", uvs);
+      plane.position.set((x1 + x2) / 2, GROUND + CUTTING.high / 2 - 0.5, (z1 + z2) / 2);
+      plane.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      rings.push(plane);
+    };
+    for (const z of sides) {
+      const across = TREELINE.x * Math.sqrt(Math.max(0, 1 - ((z - center.z) / TREELINE.z) ** 2)) - 1;
+      wall(center.x + across, z, HIGHWAY_RUNS, z);
+      wall(-HIGHWAY_RUNS, z, center.x - across, z);
+    }
+  }
+  for (const ring of rings) {
+    ring.material = woods;
+    ring.isPickable = false;
+    ring.freezeWorldMatrix();
+  }
 
   const dark = new StandardMaterial("far-house", scene);
   dark.diffuseColor = new Color3(0.05, 0.05, 0.05);
@@ -423,6 +469,20 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
     if (Math.hypot(x - FAR_HOUSE.x, z - FAR_HOUSE.z) < 6 || byPole(x, z)) continue;
     plant(pick(isDead ? dead : far), x, z, size);
+  }
+  // At the motel, along the highway where it goes out through the treeline: firs both sides, thinning into the fog.
+  if (isMotel) {
+    for (const way of [-1, 1]) {
+      for (let along = 40; along < HIGHWAY_RUNS - 5; along += rand(0.7, 1.5)) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const x = center.x + way * along;
+        // Thicker toward the back, the front ones keeping off the shoulder.
+        const z = CUTTING.z + side * (ROAD.halfWidth + 2.2 + (CUTTING.half - 0.5 - ROAD.halfWidth - 2.2) * Math.sqrt(Math.random()));
+        if (Math.hypot((x - center.x) / TREELINE.x, (z - center.z) / TREELINE.z) < 0.85 || byPole(x, z)) continue;
+        const isDead = Math.random() < 0.06;
+        plant(pick(isDead ? dead : far), x, z, isDead ? rand(1, 1.5) : rand(1.3, 2.2));
+      }
+    }
   }
   for (const [mesh, places] of stands) {
     // Without any, it would be drawn once by itself, in the front door.

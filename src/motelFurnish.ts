@@ -111,10 +111,18 @@ function machine(k: Kit, isDryer: boolean) {
   k.box("shiny", [-0.3, 0.92, 0], [0.3, 1.08, 0.08], shade(ENAMEL, 0.9));
   for (const x of [-0.18, 0, 0.18]) k.cylinder("shiny", [x, 0.98, 0.08], 0.015, 0.04, "#2a2826");
   k.box("shiny", [0.14, 0.94, 0.04], [0.26, 1.04, 0.085], METAL);
-  if (isDryer) {
-    k.rod("shiny", [0, 0.48, 0.62], [0, 0.48, 0.635], 0.4, "#5a5a55", 0.4, 24);
-    k.rod("shiny", [0, 0.48, 0.63], [0, 0.48, 0.64], 0.32, "#0d0e0f", 0.32, 24);
-  } else k.box("shiny", [-0.24, 0.905, 0.12], [0.24, 0.925, 0.56], shade(ENAMEL, 0.85));
+  // Front loaders, both: their tops are where things get left. The drum behind a round door hung on its left, the washer's
+  // with more glass in it and a soap drawer over it.
+  const name = isDryer ? "dryer" : "washer";
+  k.rod("matte", [0, 0.48, 0.612], [0, 0.48, 0.621], 0.34, "#0d0e0f", 0.34, 24);
+  if (!isDryer) k.box("shiny", [-0.26, 0.8, 0.6], [-0.06, 0.86, 0.625], shade(ENAMEL, 0.8));
+  k.place([-0.2, 0.28, 0.62], 0, () =>
+    k.opens({ kind: "door", name, by: -1.9, from: [0, 0, -0.01], to: [0.4, 0.4, 0.07] }, (own) => {
+      own.rod("shiny", [0.2, 0.2, 0], [0.2, 0.2, 0.015], 0.4, "#5a5a55", 0.4, 24);
+      own.rod("shiny", [0.2, 0.2, 0.01], [0.2, 0.2, 0.02], isDryer ? 0.32 : 0.34, isDryer ? "#0d0e0f" : "#1a1d20", isDryer ? 0.32 : 0.34, 24);
+      own.box("shiny", [0.34, 0.17, 0.012], [0.37, 0.23, 0.035], "#3a3a3a");
+    }),
+  );
 }
 
 /** Fills every room of the motel. Anything solid keeps clear of the doors' swing, the switches and the windows. */
@@ -236,10 +244,21 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     // The fridge, humming once.
     north(3.4, () => {
       k.solid("fridge", [-0.35, 0, 0], [0.35, 1.7, 0.65]);
-      k.box("shiny", [-0.35, 0, 0], [0.35, 1.7, 0.65], "#9a9688");
-      k.box("shiny", [-0.34, 1.2, 0.65], [0.34, 1.69, 0.67], "#a29e90");
-      k.rod("shiny", [-0.28, 1.0, 0.7], [-0.28, 1.15, 0.7], 0.02, METAL);
-      k.rod("shiny", [-0.28, 1.25, 0.7], [-0.28, 1.4, 0.7], 0.02, METAL);
+      k.box("shiny", [-0.35, 0, 0.02], [0.35, 0.04, 0.6], "#7a776b");
+      carcass(k, "shiny", [-0.35, 0.04, 0.02], [0.35, 1.2, 0.6], "#9a9688", [0.42, 0.8], "#8f8c7f");
+      carcass(k, "shiny", [-0.35, 1.2, 0.02], [0.35, 1.7, 0.6], "#9a9688", [], "#5f5e58");
+      // Left with what nobody came back for.
+      k.cylinder("shiny", [-0.2, 0.06, 0.3], 0.26, 0.08, "#3a4a32");
+      k.cylinder("shiny", [0.12, 0.436, 0.32], 0.12, 0.2, "#8d8464", 0.17);
+      k.box("matte", [-0.25, 0.816, 0.12], [0.02, 0.9, 0.42], "#7d7460");
+      for (const [y, high, grip, name, lit] of [[0.06, 1.12, [0.72, 1.05], "fridge", [0.62, 1.04, 0.34, 0.56, -0.6]], [1.22, 0.46, [0.06, 0.24], "freezer", undefined]] as const) {
+        leaf(k, [-0.34, y, 0.655], 0.68, high, "low", name, (own) => {
+          own.box("shiny", [0, 0, -0.055], [0.68, high, 0], "#a29e90");
+          own.box("matte", [0.04, 0.03, -0.062], [0.64, high - 0.03, -0.05], "#8f8c7f");
+          own.rod("shiny", [0.62, grip[0], 0.03], [0.62, grip[1], 0.03], 0.02, METAL);
+          for (const at of grip) own.rod("shiny", [0.62, at, 0], [0.62, at, 0.03], 0.016, METAL);
+        }, { lit: lit && [...lit], by: -1.9 });
+      }
     });
     k.place([4.8, 0, 7.2], 0, () => {
       table(k, "table", 1, 0.75, 0.74, "#6c5f4b", 0.04, "shiny");

@@ -3025,21 +3025,19 @@ export const ACTIONS: Action[] = [
     },
   },
   {
-    // Across behind a doorway, too quick to be sure of, and only off to the side of where they're looking.
+    // Across behind a doorway, too quick to be sure of, and only off to the side of where they're looking: there now, or where
+    // they're turning or walking to see. Or out of one doorway and into another well down the passage they're in.
     name: "dash",
     likelier: SHOWS,
     byStage: NOTICING,
     visible: true,
     opportune: true,
+    // The moment lasts as long as they're turning or passing: drawn two at a time among the rest, it all but never met one.
+    fleeting: true,
     cost: 0.3,
     cooldown: 90,
-    score: (g) => {
-      const plan = g.planDash();
-      if (!plan) return 0;
-      const { player } = g.world;
-      // Never where they're looking: it's for the corner of the eye, and gone by the time they turn.
-      return player.canSee(plan.middle) && !player.isFacing(plan.middle, 0.9) ? 0.55 : 0;
-    },
+    // Never where they're looking: it's for the corner of the eye, and gone by the time they turn (`planDash`).
+    score: (g) => (g.planDash() ? 0.55 : 0),
     run: (g) => {
       g.dash(); // noted if and when the player sees it
       return null;

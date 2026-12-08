@@ -1,4 +1,4 @@
-import { Color3, Constants, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Mesh } from "./babylon";
+import { Color3, Constants, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
 import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
@@ -6,6 +6,7 @@ import { UNIT_DEEP } from "./motel";
 import { SCREENS, type Screen } from "./motelFurnish";
 import { BOARDED, LOT_LAMP, VACANCY } from "./motelOutside";
 import { HIGHWAY } from "./motelSpots";
+import { sharpness } from "./surface";
 import { the, vary } from "./vary";
 import type { World } from "./world";
 
@@ -30,8 +31,17 @@ const ICE_ASKED = 0.9;
 
 /** The road past the lot: where a car's heard from, how far it's seen along it, and how long it takes to go by. */
 // In the far lane of the highway (`motelOutside.ts`), going east, on the right: clear of the police car on the near shoulder.
-const ROAD = { z: HIGHWAY.lane, from: -34, to: 30, y: 0.45 };
-const PASSES = 7.5;
+// From where it comes out of the fog to where it goes back in: about 80 km/h.
+const ROAD = { z: HIGHWAY.lane, from: -170, to: 170, y: 0.5 };
+const PASSES = 15;
+/**
+ * Where along the road its lights cross the units' back walls, through their front windows: from well before it's level
+ * with them, its lamps pointing ahead, so that the sweep takes about three seconds at its speed and can be looked at.
+ */
+const WALLS_FROM = -50;
+const WALLS_TO = 18;
+/** Seconds it's heard for, round the moment it's in front of the lot: further off, it's lost in the fog's quiet. */
+const HEARD = 7.5;
 /** Seconds between one car and the next, and before the first, from when they went in. */
 const CARS = [150, 330];
 const FIRST_CAR = [50, 110];
@@ -219,7 +229,7 @@ export class MotelLife {
   private readonly plain: StandardMaterial;
   private readonly stood: StandardMaterial;
   private carAt: number | null = null;
-  private passing: { since: number; stands: Mesh | null; looked: number; noted: boolean } | null = null;
+  private passing: { since: number; stands: Mesh | null; looked: number; noted: boolean; heard: boolean } | null = null;
   private stoodAt = -Infinity;
   private hasNotedCar = false;
   /** The lamp over the lot: its glass, and its light on the ground. */
@@ -351,10 +361,75 @@ export class MotelLife {
     }
     glass.material = this.lampGlass;
 
-    // A car on the road: two lamps, and no more of it than that in the dark.
-    this.car = MeshBuilder.CreateBox("car-lights", { width: 0.2, height: 0.14, depth: 1.3 }, scene);
-    this.car.material = glowing("car-lights", new Color3(1, 0.93, 0.74));
-    this.car.isPickable = false;
+    // A car on the road, heading east: a dark body under the moon, its headlamps and the glare round them, the road lit
+    // ahead of it, and its tail lights. Everything rides on the body.
+    this.car = MeshBuilder.CreateBox("car", { width: 4.5, height: 0.62, depth: 1.78 }, scene);
+    const paint = new StandardMaterial("car", scene);
+    paint.diffuseColor = new Color3(0.07, 0.075, 0.08);
+    paint.specularColor = new Color3(0.04, 0.04, 0.04);
+    paint.specularPower = sharpness(0.6);
+    this.car.material = paint;
+    const parts: Mesh[] = [];
+    const part = (mesh: Mesh, x: number, y: number, z: number, mat = paint) => {
+      mesh.material = mat;
+      mesh.parent = this.car;
+      mesh.position.set(x, y, z);
+      parts.push(mesh);
+      return mesh;
+    };
+    // The cabin, narrower and set back: dark glass all round, under its roof.
+    const pane = new StandardMaterial("car-glass", scene);
+    pane.diffuseColor = new Color3(0.11, 0.13, 0.16);
+    pane.specularColor = new Color3(0.04, 0.04, 0.04);
+    pane.specularPower = sharpness(0.15);
+    part(MeshBuilder.CreateBox("car-glass", { width: 2.1, height: 0.4, depth: 1.5 }, scene), -0.35, 0.51, 0, pane);
+    part(MeshBuilder.CreateBox("car", { width: 2.2, height: 0.06, depth: 1.56 }, scene), -0.4, 0.74, 0);
+    // The bumpers, a shade lighter.
+    const chrome = new StandardMaterial("car-bumper", scene);
+    chrome.diffuseColor = new Color3(0.2, 0.2, 0.2);
+    chrome.specularColor = new Color3(0.1, 0.1, 0.1);
+    chrome.specularPower = sharpness(0.5);
+    for (const x of [-2.28, 2.28]) part(MeshBuilder.CreateBox("car-bumper", { width: 0.08, height: 0.12, depth: 1.82 }, scene), x, -0.12, 0, chrome);
+    const tyre = new StandardMaterial("car-tyre", scene);
+    tyre.diffuseColor = new Color3(0.02, 0.02, 0.02);
+    tyre.specularColor = Color3.Black();
+    for (const x of [-1.45, 1.4]) for (const z of [-0.8, 0.8]) {
+      const wheel = part(MeshBuilder.CreateCylinder("car-tyre", { diameter: 0.64, height: 0.22, tessellation: 14 }, scene), x, -0.32, z, tyre);
+      wheel.rotation.x = Math.PI / 2;
+      const hub = part(MeshBuilder.CreateCylinder("car-bumper", { diameter: 0.34, height: 0.24, tessellation: 12 }, scene), x, -0.32, z, chrome);
+      hub.rotation.x = Math.PI / 2;
+    }
+    const lamp = glowing("car-lamp", new Color3(1, 0.93, 0.74));
+    const tail = glowing("car-tail", new Color3(0.55, 0.03, 0.02));
+    for (const z of [-0.6, 0.6]) {
+      part(MeshBuilder.CreateBox("car-lamp", { width: 0.04, height: 0.13, depth: 0.3 }, scene), 2.26, 0.08, z, lamp);
+      part(MeshBuilder.CreateBox("car-tail", { width: 0.04, height: 0.1, depth: 0.32 }, scene), -2.26, 0.12, z, tail);
+    }
+    const soft = (name: string, stops: [number, number][]) =>
+      drawTexture(scene, name, 128, 128, (c, w, h) => {
+        const fade = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        for (const [at, a] of stops) fade.addColorStop(at, `rgba(255,255,255,${a})`);
+        c.clearRect(0, 0, w, h);
+        c.fillStyle = fade;
+        c.fillRect(0, 0, w, h);
+      }, true);
+    // The glare round each lamp, which is most of what's seen of a car at night, and a fainter red round the tail lights.
+    const glare = glowing("car-glare", new Color3(0.9, 0.82, 0.62));
+    glare.opacityTexture = soft("car-glare", [[0, 0.9], [0.12, 0.45], [0.4, 0.08], [1, 0]]);
+    glare.alphaMode = Constants.ALPHA_ADD;
+    const redGlare = glowing("car-red-glare", new Color3(0.4, 0.02, 0.01));
+    redGlare.opacityTexture = glare.opacityTexture;
+    redGlare.alphaMode = Constants.ALPHA_ADD;
+    for (const z of [-0.6, 0.6]) {
+      part(MeshBuilder.CreatePlane("car-glare", { size: 1.6 }, scene), 2.32, 0.08, z, glare).billboardMode = Mesh.BILLBOARDMODE_ALL;
+      part(MeshBuilder.CreatePlane("car-glare", { size: 0.7 }, scene), -2.32, 0.12, z, redGlare).billboardMode = Mesh.BILLBOARDMODE_ALL;
+    }
+    // What the lamps throw on the road ahead: long, brightest a few metres out, fading off at the edges.
+    const beam = glowing("car-beam", new Color3(0.34, 0.31, 0.24));
+    beam.opacityTexture = soft("car-beam", [[0, 1], [0.35, 0.6], [0.7, 0.15], [1, 0]]);
+    beam.alphaMode = Constants.ALPHA_ADD;
+    part(MeshBuilder.CreateGround("car-beam", { width: 20, height: 5.5 }, scene), 11.5, -ROAD.y - 0.125, 0, beam);
+    for (const mesh of [this.car, ...parts]) mesh.isPickable = false;
     this.car.position.set(ROAD.from, ROAD.y, ROAD.z);
     this.car.setEnabled(false);
     const thrown = (name: string, stands: boolean) => {
@@ -471,13 +546,12 @@ export class MotelLife {
     if (!this.passing) {
       if (isOver || now < this.carAt || world.reading.isOn) return;
       this.carAt = now + between(CARS);
-      world.audio.carPass(new Vector3((ROAD.from + ROAD.to) / 2, 1, ROAD.z), PASSES);
       // In the room they're in, if it's one with a front window: somebody between it and the road.
       const mine = this.patches.find((p) => p.room === player.room);
       const stands = mine && now - this.stoodAt > STANDS_APART && Math.random() < STANDS_IN[world.hold.stage] ? mine.mesh : null;
       if (stands) this.stoodAt = now;
       for (const { mesh } of this.patches) mesh.material = mesh === stands ? this.stood : this.plain;
-      this.passing = { since: now, stands, looked: 0, noted: false };
+      this.passing = { since: now, stands, looked: 0, noted: false, heard: false };
       this.car.setEnabled(true);
       for (const { mesh } of this.patches) mesh.setEnabled(true);
     }
@@ -493,8 +567,13 @@ export class MotelLife {
       return;
     }
     this.car.position.x = ROAD.from + (ROAD.to - ROAD.from) * t;
+    // Heard as it nears the lot, loudest as it's in front of it (the middle of the road, half way through).
+    if (!pass.heard && now - pass.since >= (PASSES - HEARD) / 2) {
+      pass.heard = true;
+      world.audio.carPass(new Vector3((ROAD.from + ROAD.to) / 2, 1, ROAD.z), HEARD);
+    }
     // On the walls only while it's passing the front of the building: the middle of its way.
-    const across = Math.min(1, Math.max(0, (t - 0.3) / 0.4));
+    const across = Math.min(1, Math.max(0, (this.car.position.x - WALLS_FROM) / (WALLS_TO - WALLS_FROM)));
     const bright = Math.round(Math.sin(across * Math.PI) ** 0.6 * 20) / 20;
     for (const { mesh, from, to } of this.patches) {
       if (mesh.visibility !== bright) mesh.visibility = bright;

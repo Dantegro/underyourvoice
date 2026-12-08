@@ -2,7 +2,7 @@ import { Vector3 } from "./babylon";
 import { ALL, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
 import { rightOf } from "./emerge";
 import type { Door } from "./door";
-import type { Link, Room } from "./house";
+import { PASSAGES, type Link, type Room } from "./house";
 import type { World } from "./world";
 
 const SURE = Math.cos(0.38);
@@ -267,30 +267,153 @@ export class Peek implements Glimpse {
   }
 }
 
-/** A straight walk across behind an opening, starting and ending out of the player's sight. */
-export function planCrossing(world: World, opening: Opening, nearest = 0) {
+const head = (p: Vector3) => p.add(new Vector3(0, 1.8, 0));
+const chest = (p: Vector3) => p.add(new Vector3(0, 1.1, 0));
+
+/** Where they'll be and which way they'll face, so many seconds on, going and turning as they are. */
+export interface View {
+  at: Vector3;
+  forward: Vector3;
+}
+
+export function ahead({ player }: World, seconds: number): View {
+  const { forward } = player;
+  const turn = player.turning * seconds;
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  // Toward their right is toward larger yaw: x and z turned together, the tilt kept.
+  const turned = new Vector3(forward.x * cos + forward.z * sin, forward.y, forward.z * cos - forward.x * sin);
+  return { at: player.position.add(player.pace.scale(seconds)), forward: turned };
+}
+
+/** Would be in the picture, nothing in the way, seen from there. */
+export function wouldSee(world: World, view: View, point: Vector3) {
+  const { player } = world;
+  const engine = world.scene.getEngine();
+  const aspect = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight());
+  const across = Math.atan(Math.tan(player.camera.fov / 2) * aspect) * player.visible.x;
+  return Vector3.Dot(view.forward, point.subtract(view.at).normalize()) > Math.cos(across) && player.hasLineOfSight(point, view.at);
+}
+
+/** Out of their sight, now and from where they'll be. */
+const isHidden = ({ player }: World, p: Vector3, from: Vector3) =>
+  !player.hasLineOfSight(head(p)) && !player.hasLineOfSight(chest(p)) && (from.equals(player.position) || (!player.hasLineOfSight(head(p), from) && !player.hasLineOfSight(chest(p), from)));
+
+/**
+ * A straight walk across behind an opening, starting and ending out of the player's sight. Given where they'll be, its ends
+ * are out of sight from there too, and its middle is what they'll see from there.
+ */
+export function planCrossing(world: World, opening: Opening, nearest = 0, from = world.player.position): CrossingPlan | null {
   const { link, room, inward, along, doorInside } = opening;
   const { player } = world;
   if (doorInside) return null;
   const point = (side: number) => at(opening, inward.scale(CROSSING_DEPTH), along, side);
-  const head = (p: Vector3) => p.add(new Vector3(0, 1.8, 0));
-  const chest = (p: Vector3) => p.add(new Vector3(0, 1.1, 0));
   const end = (sign: number) => {
     for (let beyond = 0.4; beyond <= 2; beyond += 0.2) {
       const p = point(sign * (link.width / 2 + beyond));
       if (!room.isClear(p, 0.25)) return null;
-      if (!player.hasLineOfSight(head(p)) && !player.hasLineOfSight(chest(p))) return p;
+      if (isHidden(world, p, from)) return p;
     }
     return null;
   };
   const a = end(-1);
   const b = end(1);
   const middle = point(0);
-  if (!a || !b || !room.isClear(middle, 0.25) || !player.hasLineOfSight(head(middle))) return null;
+  if (!a || !b || !room.isClear(middle, 0.25) || !player.hasLineOfSight(head(middle), from)) return null;
   // The nearest it comes anywhere along its way, not only at its ends and middle.
   const share = Math.max(0, Math.min(1, ((player.position.x - a.x) * (b.x - a.x) + (player.position.z - a.z) * (b.z - a.z)) / Math.max(1e-6, (b.x - a.x) ** 2 + (b.z - a.z) ** 2)));
   if (Math.hypot(a.x + (b.x - a.x) * share - player.position.x, a.z + (b.z - a.z) * share - player.position.z) < nearest) return null;
   return Math.random() < 0.5 ? { room, from: a, to: b, middle: head(middle) } : { room, from: b, to: a, middle: head(middle) };
+}
+
+export interface CrossingPlan {
+  room: Room;
+  from: Vector3;
+  to: Vector3;
+  /** Where its head is when it's most in sight. */
+  middle: Vector3;
+  /** Corners on its way between, in order. */
+  via?: Vector3[];
+}
+
+/**
+ * Down a passage: how far off its way has to be, and the furthest; how far into the rooms either side it may start and end,
+ * the first of these out of sight, and how far out into the passage it comes.
+ */
+const HALL_NEAREST = 3.5;
+const HALL_FURTHEST = 15;
+const HALL_INTO = [0.8, 1.2, 1.6, 2];
+const HALL_OUT = 0.7;
+/** The longest way across the passage, door to door. */
+const HALL_ACROSS = 6;
+/** Straight ahead down the passage, only this far off: further, too small and quick to be sure of. */
+const HALL_AHEAD = 7.5;
+const HALL_AHEAD_COS = 0.9;
+
+/** A unit vector along the floor, from `room` through the link to the room on its other side. */
+function outOf(link: Link, room: Room) {
+  const other = link.rooms[0] === room ? link.rooms[1] : link.rooms[0];
+  const acrossX = room.maxX <= other.minX || room.minX >= other.maxX;
+  return acrossX ? new Vector3(Math.sign(other.minX + other.maxX - room.minX - room.maxX), 0, 0) : new Vector3(0, 0, Math.sign(other.minZ + other.maxZ - room.minZ - room.maxZ));
+}
+
+/** The nearest point straight into a room from a doorway, clear and out of their sight. */
+function hiddenIn(world: World, room: Room, point: Vector3, inward: Vector3) {
+  for (const depth of HALL_INTO) {
+    const p = point.add(inward.scale(depth));
+    if (!room.isClear(p, 0.25)) return null;
+    if (isHidden(world, p, world.player.position)) return p;
+  }
+  return null;
+}
+
+/**
+ * Out of one doorway off the passage they're in and into another, at speed, well down it from them: a room it starts out of
+ * sight in, the passage, and a room it's gone into. Off to the side of where they look, or far enough down it straight ahead.
+ */
+export function planHallDash(world: World, couldStart: (at: Vector3) => boolean): CrossingPlan | null {
+  const { player } = world;
+  const hall = player.room;
+  if (!world.isIndoors(player.position) || !PASSAGES.includes(hall.name)) return null;
+  const open = world.house.links.filter((link) => {
+    if (!link.rooms.includes(hall)) return false;
+    const door = world.doors.find((d) => d.spec === link);
+    if (door && !(door.isWide && !door.isMoving)) return false;
+    const far = Math.hypot(link.point.x - player.position.x, link.point.z - player.position.z);
+    return far > HALL_NEAREST && far < HALL_FURTHEST;
+  });
+  const plans: CrossingPlan[] = [];
+  for (const start of open) {
+    const from = start.rooms[0] === hall ? start.rooms[1] : start.rooms[0];
+    const out = outOf(start, from);
+    const a = hiddenIn(world, from, start.point, out.scale(-1));
+    const exit = start.point.add(out.scale(HALL_OUT));
+    if (!a || !couldStart(a) || !hall.isClear(exit, 0.25)) continue;
+    for (const end of open) {
+      if (end === start) continue;
+      const into = end.rooms[0] === hall ? end.rooms[1] : end.rooms[0];
+      if (into === from) continue;
+      const back = outOf(end, hall);
+      const entry = end.point.add(back.scale(-HALL_OUT));
+      const across = Math.hypot(entry.x - exit.x, entry.z - exit.z);
+      if (across > HALL_ACROSS || !hall.isClear(entry, 0.25)) continue;
+      const b = hiddenIn(world, into, end.point, back);
+      if (!b) continue;
+      // Its way in the passage: every bit of it clear, none of it near them.
+      const along = (t: number) => Vector3.Lerp(exit, entry, t);
+      let ok = true;
+      for (let t = 0; t <= 1 && ok; t += 0.2) {
+        const p = along(t);
+        ok = hall.isClear(p, 0.25) && Math.hypot(p.x - player.position.x, p.z - player.position.z) > HALL_NEAREST;
+      }
+      if (!ok) continue;
+      const middle = head(along(0.5));
+      if (!player.canSee(middle)) continue;
+      const far = Math.hypot(middle.x - player.position.x, middle.z - player.position.z);
+      if (player.isFacing(middle, HALL_AHEAD_COS) && far < HALL_AHEAD) continue;
+      plans.push({ room: hall, from: a, to: b, middle, via: [exit, entry] });
+    }
+  }
+  return plans.length ? plans[Math.floor(Math.random() * plans.length)] : null;
 }
 
 export class Crossing implements Glimpse {
@@ -301,6 +424,10 @@ export class Crossing implements Glimpse {
   private age = 0;
   private length: number;
   private direction: Vector3;
+  /** Its way, corner to corner, and how far along that each corner is. */
+  private points: Vector3[];
+  private marks: number[];
+  private leg = 0;
   private speed = CROSSING_SPEED[0] + Math.random() * (CROSSING_SPEED[1] - CROSSING_SPEED[0]);
   private isLookingBack = false;
   private turned = 0;
@@ -312,7 +439,7 @@ export class Crossing implements Glimpse {
   constructor(
     private world: World,
     private figure: Figure,
-    private plan: NonNullable<ReturnType<typeof planCrossing>>,
+    private plan: CrossingPlan,
     /** Gone across in a moment, too fast to stop or be sure of. */
     private isDash = false,
   ) {
@@ -325,8 +452,11 @@ export class Crossing implements Glimpse {
       this.halting = 0;
     }
     this.startedAt = this.toWay;
-    this.length = Vector3.Distance(plan.from, plan.to);
-    this.direction = plan.to.subtract(plan.from).normalize();
+    this.points = [plan.from, ...(plan.via ?? []), plan.to];
+    this.marks = [0];
+    for (let i = 1; i < this.points.length; i++) this.marks.push(this.marks[i - 1] + Vector3.Distance(this.points[i - 1], this.points[i]));
+    this.length = this.marks[this.marks.length - 1];
+    this.direction = this.points[1].subtract(this.points[0]).normalize();
     figure.root.position.copyFrom(plan.from);
     figure.face(this.direction);
     this.upright();
@@ -347,7 +477,15 @@ export class Crossing implements Glimpse {
   /** Where it ends up. */
   get end() {
     // Cut short by them coming close, it's where it had got to, not the far end it never reached.
-    return this.gone >= this.length ? this.plan.to : this.plan.from.add(this.direction.scale(this.gone));
+    return this.gone >= this.length ? this.plan.to : this.along(this.gone);
+  }
+
+  /** The point so far along its way. */
+  private along(gone: number) {
+    const { points, marks } = this;
+    let i = 0;
+    while (i < marks.length - 2 && gone > marks[i + 1]) i++;
+    return points[i].add(points[i + 1].subtract(points[i]).normalize().scale(Math.min(gone, marks[i + 1]) - marks[i]));
   }
 
   private get distance() {
@@ -396,7 +534,15 @@ export class Crossing implements Glimpse {
       this.upright();
     }
     this.gone += this.speed * (this.isDash ? 1 : 1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
-    this.direction.scaleToRef(Math.min(this.gone, this.length), this.figure.root.position).addInPlace(this.plan.from);
+    this.figure.root.position.copyFrom(this.along(Math.min(this.gone, this.length)));
+    // Round a corner of its way, it turns to where it's going next.
+    let leg = this.leg;
+    while (leg < this.marks.length - 2 && this.gone > this.marks[leg + 1]) leg++;
+    if (leg !== this.leg) {
+      this.leg = leg;
+      this.direction = this.points[leg + 1].subtract(this.points[leg]).normalize();
+      this.figure.face(this.direction);
+    }
     if (this.gone < this.length) return true;
     this.figure.hide();
     return false;
