@@ -53,14 +53,26 @@ export class RoomPhone implements Interactable {
     world.player.knowOf(this);
   }
 
+  /** In a guest's game, as the host's has it (`Mirror.extras`): the call and the desk are the host's game's. */
+  private heard = { ringing: false, busy: false };
+
   get isRinging() {
-    return this.world.clock.time < this.until;
+    return this.world.clock.time < this.until || this.heard.ringing;
+  }
+
+  /** It's rung the desk, and won't again for a while. */
+  get isBusy() {
+    return this.desk !== null || this.world.clock.time < this.deskAgain || this.heard.busy;
+  }
+
+  follow(ringing: boolean, busy: boolean) {
+    this.heard = { ringing, busy };
   }
 
   label() {
-    const { clock, walkie } = this.world;
+    const { walkie } = this.world;
     if (this.isRinging) return walkie.isFree ? "Answer it" : "";
-    return this.desk || clock.time < this.deskAgain ? "" : "Ring the front desk";
+    return this.isBusy ? "" : "Ring the front desk";
   }
 
   interact() {

@@ -121,8 +121,7 @@ export class Acoustics {
   }
 
   /** The easier of going straight through whatever is in between, or around through the doorways. */
-  pathFrom(source: Vector3): SoundPath {
-    const ear = this.world.player.position;
+  pathFrom(source: Vector3, ear: Vector3 = this.world.player.position): SoundPath {
     const direct = { length: Vector3.Distance(ear, source), loss: this.directLoss(ear, source) };
     const [isEarIn, isSourceIn] = [this.world.isIndoors(ear), this.world.isIndoors(source)];
     const route = direct.loss === 0 || (!isEarIn && !isSourceIn) ? null : isEarIn && isSourceIn ? this.bestRoute(ear, source) : this.outsideRoute(ear, source, isEarIn);

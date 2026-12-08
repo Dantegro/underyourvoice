@@ -128,7 +128,7 @@ class Together {
   }
 
   /** Joins a visit on the title. Resolves with the host's welcome: the case, the place and what their game kept. */
-  join(code: string): Promise<{ case: number; site: string; carried: Record<string, string> }> {
+  join(code: string): Promise<{ case: number; site: string; carried: Record<string, string>; dev: Record<string, string> }> {
     return new Promise((done, fail) => {
       let joined: Message | null = null;
       const offs = [
@@ -138,7 +138,7 @@ class Together {
           stop();
           const seat: Seat = { code: code.toUpperCase().trim(), token: String(joined.token), seat: Number(joined.seat), carried: w.carried as Record<string, string> };
           write(SEAT, JSON.stringify(seat), "sessionStorage");
-          done({ case: Number(w.case), site: String(w.site), carried: seat.carried });
+          done({ case: Number(w.case), site: String(w.site), carried: seat.carried, dev: (w.dev as Record<string, string> | undefined) ?? {} });
         }),
         this.on("refused", (m) => stop(String(m.why))),
         // The relay isn't there, or the host went before welcoming them.

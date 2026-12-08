@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, StandardMaterial } from "./babylon";
+import { Color3, MeshBuilder, StandardMaterial, type Mesh } from "./babylon";
 import { caseNumber } from "./caseNumber";
 import { controls } from "./controls";
 import type { Ghost } from "./ghost";
@@ -12,6 +12,8 @@ import { the } from "./vary";
 export class DebugOverlay {
   private ghostMarker;
   private childMarker;
+  /** The host's alone (`?dev`): a guest hasn't them, so the mirror leaves them out. */
+  readonly markers: Mesh[];
 
   constructor(
     private world: World,
@@ -32,6 +34,7 @@ export class DebugOverlay {
     };
     this.ghostMarker = marker(Color3.Green());
     this.childMarker = marker(Color3.Yellow());
+    this.markers = [this.ghostMarker, this.childMarker];
     window.addEventListener("keydown", (e) => {
       // A key they've put a control on is theirs.
       if (controls.isTaken(e.code)) return;

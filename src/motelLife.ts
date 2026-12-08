@@ -221,7 +221,8 @@ export class MotelLife {
   private stopBuzz: (() => void) | null = null;
   private signUntil = 0;
   private litAt = -Infinity;
-  private lastStage = 0;
+  /** The stage last seen in play: none until they're in, so a visit taken up again at its stage isn't that stage arriving. */
+  private lastStage: number | null = null;
   private nextFlicker = 0;
   /** A car's lights, on the road, and what they throw on the units' back walls. */
   private readonly car: Mesh;
@@ -517,8 +518,8 @@ export class MotelLife {
 
     // The sign, with the hold: a while each time it tightens, and whenever it's stirred up or looking for them after that.
     const { stage } = world.hold;
-    if (stage > this.lastStage && stage >= 2) this.signUntil = now + SIGN_MARKS;
-    this.lastStage = stage;
+    if (this.lastStage !== null && stage > this.lastStage && stage >= 2) this.signUntil = now + SIGN_MARKS;
+    this.lastStage = world.player.enteredAt === null ? null : stage;
     const wanted = !isOver && stage >= 2 && (now < this.signUntil || ghost.search !== null || ghost.agitation > SIGN_STIRRED);
     if (now >= this.nextFlicker) {
       // Tubes that old don't stay lit: they drop out and catch again.
@@ -535,6 +536,37 @@ export class MotelLife {
 
     this.drive(dt, isOver);
   }
+
+  /** The car `t` of the way along the road, and its lights across the units' walls. */
+  private placePass(t: number) {
+    this.car.position.x = ROAD.from + (ROAD.to - ROAD.from) * t;
+    // On the walls only while it's passing the front of the building: the middle of its way.
+    const across = Math.min(1, Math.max(0, (this.car.position.x - WALLS_FROM) / (WALLS_TO - WALLS_FROM)));
+    const bright = Math.round(Math.sin(across * Math.PI) ** 0.6 * 20) / 20;
+    for (const { mesh, from, to } of this.patches) {
+      if (mesh.visibility !== bright) mesh.visibility = bright;
+      if (bright > 0) mesh.position.x = from + (to - from) * across;
+    }
+  }
+
+  /** How far a car's gone by and which patch has somebody standing in it, for a guest's game (`Mirror.extras`). */
+  get passed(): [number, number] | null {
+    const pass = this.passing;
+    if (!pass) return null;
+    return [Math.round((this.world.clock.time - pass.since) * 10) / 10, this.patches.findIndex((p) => p.mesh === pass.stands)];
+  }
+
+  /** A guest's game: goes by smoothly on its own clock, from when the host's set off, not in the steps it's sent in. */
+  followPass(passed: [number, number] | null) {
+    if (!passed) return void (this.heardPass = null);
+    const [gone, stood] = passed;
+    const since = this.world.clock.time - gone;
+    if (this.heardPass && this.heardPass.stood === stood && Math.abs(this.heardPass.since - since) < 0.5) return;
+    this.heardPass = { since, stood };
+    this.patches.forEach(({ mesh }, i) => (mesh.material = i === stood ? this.stood : this.plain));
+  }
+
+  private heardPass: { since: number; stood: number } | null = null;
 
   /** A car on the road, now and then: heard, its lights seen from the lot, and thrown across the units' walls as it goes by. */
   private drive(dt: number, isOver: boolean) {
@@ -566,19 +598,13 @@ export class MotelLife {
       }
       return;
     }
-    this.car.position.x = ROAD.from + (ROAD.to - ROAD.from) * t;
+    this.placePass(t);
     // Heard as it nears the lot, loudest as it's in front of it (the middle of the road, half way through).
     if (!pass.heard && now - pass.since >= (PASSES - HEARD) / 2) {
       pass.heard = true;
       world.audio.carPass(new Vector3((ROAD.from + ROAD.to) / 2, 1, ROAD.z), HEARD);
     }
-    // On the walls only while it's passing the front of the building: the middle of its way.
-    const across = Math.min(1, Math.max(0, (this.car.position.x - WALLS_FROM) / (WALLS_TO - WALLS_FROM)));
-    const bright = Math.round(Math.sin(across * Math.PI) ** 0.6 * 20) / 20;
-    for (const { mesh, from, to } of this.patches) {
-      if (mesh.visibility !== bright) mesh.visibility = bright;
-      if (bright > 0) mesh.position.x = from + (to - from) * across;
-    }
+    const bright = this.patches[0]?.mesh.visibility ?? 0;
     const seen = this.patches.find((p) => p.room === player.room);
     if (!seen || bright < 0.4 || !player.isFacing(seen.mesh.position, 0.8) || !player.hasLineOfSight(seen.mesh.position.add(new Vector3(0, 0, -0.1)))) return;
     pass.looked += dt;
@@ -619,6 +645,10 @@ export class MotelLife {
   show() {
     const { world } = this;
     const heard = world.player.enteredAt !== null;
+    if (this.heardPass) {
+      const t = (world.clock.time - this.heardPass.since) / PASSES;
+      if (t < 1) this.placePass(Math.max(0, t));
+    }
     for (const set of this.sets) set.show(heard);
     const snow = this.snow.emissiveTexture as unknown as { uOffset: number; vOffset: number };
     snow.uOffset = Math.random();

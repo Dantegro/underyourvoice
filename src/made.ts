@@ -6,7 +6,7 @@ import { together } from "./together";
 import type { World } from "./world";
 
 /** What it's made of, sent once: a kit's shapes in one finish, or writing on a wall. */
-export type Making = { kit: Finish; batch: Batch; rooms: number[] } | { scrawl: number; lines: string[]; width: number };
+export type Making = { kit: Finish; batch: Batch; rooms: number[] } | { scrawl: number; lines: string[]; width: number; seed?: number };
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 
@@ -37,7 +37,7 @@ export class Made {
         this.made.set(this.nextId++, { mesh, making: { kit: finish, batch, rooms: lit.map((r) => rooms.indexOf(r)) } });
       }
     };
-    scrawled.told = (mesh, room, lines, width) => together.isTogether && this.made.set(this.nextId++, { mesh, making: { scrawl: rooms.indexOf(room), lines, width } });
+    scrawled.told = (mesh, room, lines, width, seed) => together.isTogether && this.made.set(this.nextId++, { mesh, making: { scrawl: rooms.indexOf(room), lines, width, seed } });
   }
 
   /** What's new since the last sending, and what's changed of what was: all of it again for a house that's only just been built. */
@@ -67,7 +67,7 @@ export class Made {
       const mesh =
         "kit" in what
           ? Kit.rebuild(world.scene, world.house.finishes, what.kit, what.batch, what.rooms.map((i) => world.rooms[i]).filter(Boolean))
-          : writing(world.rooms[what.scrawl], what.lines, what.width);
+          : writing(world.rooms[what.scrawl], what.lines, what.width, what.seed ?? 0);
       mesh.rotationQuaternion ??= new Quaternion();
       // Starts on its shader, as the host's does, or it only appears a moment after it's first in view.
       mesh.computeWorldMatrix(true);
@@ -78,7 +78,8 @@ export class Made {
       const mesh = this.here.get(Number(key));
       if (!mesh) continue;
       if (s[0] === -1) {
-        mesh.dispose();
+        // Writing has its own material and texture; a kit's finishes are shared, and stay.
+        mesh.dispose(false, mesh.name === "scrawl");
         this.here.delete(Number(key));
         continue;
       }

@@ -90,7 +90,8 @@ export class Car {
   private cabin = 0;
   private marked = 0;
   private lit = 0;
-  private stage = 0;
+  /** The stage last seen in play: none until they're in, so a visit taken up again at its stage isn't that stage arriving. */
+  private stage: number | null = null;
   private outUntil = 0;
   private leavesAt: number | null = null;
   private speed = 0;
@@ -299,7 +300,9 @@ export class Car {
 
   update(dt: number) {
     const { walkie, hold, clock, claim } = this.world;
-    if (hold.stage !== this.stage) {
+    if (this.world.player.enteredAt === null) this.stage = null;
+    else if (this.stage === null) this.stage = hold.stage;
+    else if (hold.stage !== this.stage) {
       if (hold.stage === 3) this.outUntil = clock.time + HELD_OUT;
       this.stage = hold.stage;
     }
@@ -342,6 +345,51 @@ export class Car {
     this.speed = Math.min(TOP_SPEED, this.speed + PULLS * dt);
     OFF.scaleAndAddToRef(this.speed * dt, this.root.position);
     this.engine?.follow(this.root.position, this.speed / TOP_SPEED);
+  }
+
+  /** Seconds it's been driving off, for a guest's game (`Mirror.extras`), or null while it's parked. */
+  get leaving() {
+    const { leavesAt } = this;
+    const gone = leavesAt === null ? -1 : this.world.clock.time - leavesAt;
+    return gone > 0 ? Math.round(gone * 10) / 10 : null;
+  }
+
+  /** A guest's game: from when the host's set off, so it pulls away smoothly here rather than in the steps it's sent in. */
+  followLeaving(gone: number | null) {
+    if (gone === null) {
+      this.leftAt = null;
+      this.shownFar = -1;
+      return;
+    }
+    const at = this.world.clock.time - gone;
+    if (this.leftAt === null || Math.abs(this.leftAt - at) > 0.5) this.leftAt = at;
+  }
+
+  private leftAt: number | null = null;
+  /** How far `showLeaving` last put it. */
+  private shownFar = -1;
+
+  /** Each frame in a guest's game: where it's got to, as the host's drives it (from rest, gathering speed to its top). */
+  showLeaving() {
+    if (this.leftAt === null || !this.root.isEnabled(false)) return;
+    const t = this.world.clock.time - this.leftAt;
+    const speeds = TOP_SPEED / PULLS;
+    const far = Math.min(GONE + 1, t < speeds ? 0.5 * PULLS * t * t : 0.5 * PULLS * speeds * speeds + TOP_SPEED * (t - speeds));
+    // Set only when it's moved: setting it at all redraws the shadows it's in.
+    if (far === this.shownFar) return;
+    this.shownFar = far;
+    PARKED.addToRef(OFF.scale(far), this.root.position);
+  }
+
+  /** How lit it is, for a guest's game, which doesn't run `update` (`Mirror.extras`). */
+  get lighting() {
+    return [this.cabin, this.marked, this.lit, this.talk];
+  }
+
+  showLighting([cabin, marked, lit, talk]: number[]) {
+    [this.cabin, this.marked, this.lit, this.talk] = [cabin ?? 0, marked ?? 0, lit ?? 0, talk ?? 0];
+    this.glass.alpha = GLASS + TALK_FOGS * this.talk;
+    this.light();
   }
 
   private light() {

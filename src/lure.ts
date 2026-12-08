@@ -86,8 +86,9 @@ export class Lure {
       ghost.halt();
       return true;
     }
-    // It won't give up on them while they're doing as they were told.
-    this.until = Math.max(this.until, clock.time + 2);
+    // It won't give up on them while they're doing as they were told and keeping still: walking about in the dark, it can't
+    // creep up behind them, and waiting on would stop everything else it does.
+    if (heart.isStill) this.until = Math.max(this.until, clock.time + 2);
     const behind = this.behindPlayer();
     if (Math.hypot(ghost.position.x - behind.x, ghost.position.z - behind.z) < THERE) {
       this.fooled();

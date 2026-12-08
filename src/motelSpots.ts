@@ -69,7 +69,8 @@ export const ITEMS: Record<string, [number, number, number]> = {
   mug: [4.8, 0.74, 7.05],
   jar: [5.95, 0.9, 6.9],
   "music box": [unitX(0) + 0.25, 0.75, 2.05],
-  "photo frame": [5.95, 0.76, 2.65],
+  // Clear of the black box on the office desk (`motelFurnish.ts`).
+  "photo frame": [5.95, 0.76, 2.9],
   "paint tin": [-5.6, 0, 9.2],
   "thimble tin": [unitX(4) + 0.25, 0.75, 1.1],
   goblet: [unitX(2) + 0.25, 0.75, 1.1],

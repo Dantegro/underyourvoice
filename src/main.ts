@@ -6,7 +6,7 @@ import { GameAudio } from "./audio";
 import { Calling } from "./calling";
 import { Car } from "./car";
 import { CaseFile } from "./caseFile";
-import { caseNumber, hasChild, rollFreely, rollFromCase, startPlay } from "./caseNumber";
+import { caseNumber, DEV_ASKS, hasChild, rollFreely, rollFromCase, startPlay } from "./caseNumber";
 import { buildSheets, Child } from "./child";
 import { Claim } from "./claim";
 import { Clock, Flicker } from "./clock";
@@ -162,7 +162,8 @@ player.collapse.figureSeen = () => figure.root.isEnabled() && player.canSee(figu
 world.past = rollPast(ghost);
 figure.cast(world.past, ghost.haunting.name, hasChild);
 world.seep = new Seep(world);
-world.statement = new Statement();
+// A visit taken up again is built from the statement it was built from.
+world.statement = new Statement(keptVisit()?.built);
 world.testimony = new Testimony(world);
 world.hold = new Hold(world, ghost);
 world.taken = new Taken(world, ghost);
@@ -470,7 +471,10 @@ function simulateGuest(dt: number) {
   body.update(dt);
   for (const door of world.doors) door.update(dt);
   // The front door's own doings are the host's (who's leaving, when it shuts): here it only goes where it's said to be.
+  world.car.showLeaving();
   world.frontDoor.lead(dt);
+  // Shut on them in the host's game, it isn't solid to them while they're in it here.
+  world.frontDoor.letThrough();
   for (const window of world.windows) window.update(dt);
   world.fog.update(dt);
   air.update(dt);
@@ -584,6 +588,7 @@ let playing = false;
 let ended = false;
 /** They've chosen to go, so there's nothing to ask. */
 let isGoing = false;
+const params = new URLSearchParams(location.search);
 function setPlaying(value: boolean) {
   if (value && menu.isTitle) goIn();
   playing = controls.isPlaying = value;
@@ -613,11 +618,12 @@ const menu = new Menu({
   leave: () => {
     // Walked away from, it isn't waiting for them.
     keeping.end();
+    // Before anything goes: the page's own guard would otherwise ask them to stay in a visit that's no longer there.
+    isGoing = true;
     if (together.isTogether) {
       together.leave();
       if (isGuest) return location.replace(location.pathname);
     }
-    isGoing = true;
     location.reload();
   },
 });
@@ -848,7 +854,9 @@ function partnerGone(text: string) {
   together.on("peer", (m) => {
     const seat = Number(m.seat);
     together.guests.set(seat, { ready: false });
-    if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, site, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
+    // On the dev server, what the address asked for besides the case makes another house: the guest's must ask for the same.
+    const dev = import.meta.env.DEV ? Object.fromEntries(DEV_ASKS.flatMap((name) => (params.has(name) ? [[name, params.get(name)!]] : []))) : {};
+    if (!m.again) together.send({ t: "welcome", to: seat, case: caseNumber, site, dev, carried: Object.fromEntries(CARRIED.map((key) => [key, read(key)])) });
     warmForCompany();
     // Back in after their page loaded again mid-visit: `go` is the pause menu's "Go on" now, and nobody waits at the car.
     if (!menu.isTitle) return;
@@ -887,7 +895,8 @@ function partnerGone(text: string) {
       (welcome) => {
         isGoing = true;
         // The site too, for the dev server, where `?site=` can outweigh the case.
-        location.replace(`${location.pathname}?case=${welcome.case}&join=${asked}${import.meta.env.DEV ? `&site=${welcome.site}` : ""}`);
+        const dev = import.meta.env.DEV ? `&site=${welcome.site}` + DEV_ASKS.filter((name) => typeof welcome.dev[name] === "string").map((name) => `&${name}=${encodeURIComponent(welcome.dev[name])}`).join("") : "";
+        location.replace(`${location.pathname}?case=${welcome.case}&join=${asked}${dev}`);
       },
       (error: Error) => {
         hostButton.disabled = joinButton.disabled = false;
@@ -909,6 +918,8 @@ world.claim.onTaken = () => closeVisit(true);
 // Together, the house doesn't stop for the menu: the others are still in it.
 scene.onBeforeRenderObservable.add(() => {
   if (playing || (together.hasCompany && hasGoneIn && !ended)) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
+  // Its shadow with nothing to cast it, posed this frame: read back after the frame's moving, not a frame behind.
+  ghost.shade.cast();
 });
 // A lit room's light through its doorways and under its doors, after doors and lamps have moved for the frame.
 buildSpills(scene, world, ghost);
@@ -1052,7 +1063,7 @@ giveSurfaces(scene);
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
 // Each game's own body is its own.
-mirror.begin([...glare, body.root]);
+mirror.begin([...glare, body.root, ...(debug?.markers ?? [])]);
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
 /** Since the page opened. Past this, a shader or a picture has most likely failed for good, and nothing else would say so. */

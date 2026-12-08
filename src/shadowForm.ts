@@ -437,11 +437,24 @@ export class ShadowForm {
 
   roll() {
     const face = Math.random() < FACES ? roll(FACE) : 0;
-    this.mat.setVector4("features", new Vector4(roll(UP), roll(APART), roll(SIZE), face));
-    this.mat.setFloat("odd", Math.random() * 20);
-    this.shines = Math.random() < this.kind.shines;
-    this.brightness = roll([0.6, 1]);
+    this.looks = [roll(UP), roll(APART), roll(SIZE), face, Math.random() * 20, Math.random() < this.kind.shines ? 1 : 0, roll([0.6, 1])];
   }
+
+  /** What `roll` gave it: features, oddness, whether its eyes shine and how brightly. Set so a guest's is the host's. */
+  get looks() {
+    return this.rolled;
+  }
+
+  set looks(looks: number[]) {
+    const [up, apart, size, face, odd, shines, brightness] = looks;
+    this.rolled = [...looks];
+    this.mat.setVector4("features", new Vector4(up, apart, size, face));
+    this.mat.setFloat("odd", odd);
+    this.shines = shines === 1;
+    this.brightness = brightness;
+  }
+
+  private rolled: number[] = [];
 
   light({ open, isRed, lit }: Light) {
     const shows = this.hasEyes || this.shines || isRed || lit < DARK;

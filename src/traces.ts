@@ -284,10 +284,13 @@ function hangPlan(s: Scene, past: Past) {
 
 /** Along the hall under the coats. Sizes are 1 for a grown-up's. */
 function shoes(s: Scene, pairs: [size: number, color: string][]) {
-  const k = s.kit(s.world.house.rooms.hallway);
+  const hall = s.world.house.rooms.hallway;
+  const k = s.kit(hall);
+  // Closer together where the hall's short (the motel's reception ends at its corridor's doorway), never past its end.
+  const apart = Math.min(0.36, (hall.maxZ - 0.35 - 3.15 - 0.13) / Math.max(1, pairs.length - 1));
   pairs.forEach(([size, color], i) => {
     for (const side of [0, 0.13]) {
-      k.place([-0.84, 0, 3.15 + i * 0.36 + side * size], Math.PI / 2 + rand(-0.15, 0.15), () => {
+      k.place([-0.84, 0, 3.15 + i * apart + side * size], Math.PI / 2 + rand(-0.15, 0.15), () => {
         k.box("shiny", [-0.045 * size, 0, -0.13 * size], [0.045 * size, 0.06 * size, 0.13 * size], color);
         k.box("shiny", [-0.042 * size, 0.05 * size, -0.12 * size], [0.042 * size, 0.12 * size, 0], color);
       });

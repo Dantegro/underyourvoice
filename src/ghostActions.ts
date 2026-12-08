@@ -175,6 +175,12 @@ export function nearestWall(room: Room, p: Vector3) {
 const TRIES_AGAIN = 1.7;
 const LETS_BE = 2.5;
 
+/**
+ * What it put off for a moment isn't done once its time is over: the reading has begun, or it's at rest. Its own sounds may
+ * finish, but nothing more is done to the house (CLAUDE.md, the reading).
+ */
+export const isFinished = (g: Ghost) => g.isAtRest || g.world.reading.isOn || g.world.reading.isDone;
+
 /** A slam that didn't take. It tries again, the same, and then leaves it, as somebody would who'd made their point. */
 function stuck(g: Ghost, door: Door): Omen {
   const { clock } = g.world;
@@ -182,7 +188,7 @@ function stuck(g: Ghost, door: Door): Omen {
   let tried = false;
   clock.after(TRIES_AGAIN, () => {
     tried = true;
-    if (door.isOpen && !door.isHeld) door.slam();
+    if (door.isOpen && !door.isHeld && !isFinished(g)) door.slam();
   });
   return {
     at: door.center,
@@ -940,6 +946,26 @@ let parroted = 0;
 export const canSpeakAsThem = () => parroted < MAX_PARROTED;
 export const spokeAsThem = () => parroted++;
 
+/**
+ * The per-visit caps that pace it, kept with a visit left in the middle (`kept.ts`): taken up again, it hasn't a fresh
+ * allowance. What it marks the house with (scrawls, prints) isn't kept, and nor are its caps.
+ */
+export function keepCounts(): Record<string, number> {
+  return { searches, parroted, phoned, presents, uniforms, pocketed, ransacked, treads, stands };
+}
+export function restoreCounts(c: Record<string, number>) {
+  const n = (v: number | undefined) => (Number.isFinite(v) ? (v as number) : 0);
+  searches = n(c.searches);
+  parroted = n(c.parroted);
+  phoned = n(c.phoned);
+  presents = n(c.presents);
+  uniforms = n(c.uniforms);
+  pocketed = n(c.pocketed);
+  ransacked = n(c.ransacked);
+  treads = n(c.treads);
+  stands = n(c.stands);
+}
+
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four", "Five"];
 
 export const ACTIONS: Action[] = [
@@ -1090,7 +1116,7 @@ export const ACTIONS: Action[] = [
       const since = world.clock.time;
       if (aimed === "off" || Math.random() < 0.6) {
         world.clock.after(1.5, () => {
-          if (world.hasSwitched(room, since)) return;
+          if (world.hasSwitched(room, since) || isFinished(g)) return;
           room.setLit(false);
           world.audio.click(room.light.position);
         });
@@ -1131,7 +1157,8 @@ export const ACTIONS: Action[] = [
     cooldown: 150,
     score: (g) => {
       const { walkie } = g.world;
-      if (g.agitation < 0.3 || g.playerDistance > 6 || !walkie.canBreakIn) return 0;
+      // On the host's radio: after a guest, it'd be heard by the host and noted by the guest.
+      if (!onHostsSet(g) || g.agitation < 0.3 || g.playerDistance > 6 || !walkie.canBreakIn) return 0;
       return (walkie.isListening ? 2 : 0.6) * g.agitation;
     },
     run: (g) => {
@@ -1647,7 +1674,7 @@ export const ACTIONS: Action[] = [
       const a = it.name === "oven" ? "an" : "a";
       // Now and then it isn't done.
       const again = here.find((o) => o !== it);
-      if (again && Math.random() < 0.4) g.world.clock.after(between(0.9, 1.8), () => again.toggle());
+      if (again && Math.random() < 0.4) g.world.clock.after(between(0.9, 1.8), () => !isFinished(g) && again.toggle());
       return {
         at: it.center,
         seen: note(g, "rummage", `rummage ${verb}`, [`Saw ${a} ${it.name} ${verb} by itself`, `In ${the(g.room.name)}, ${a} ${it.name} ${came}. Nobody there`, `Watched ${a} ${it.name} ${verb} on its own`]),
@@ -1806,7 +1833,7 @@ export const ACTIONS: Action[] = [
         const since = clock.time;
         room.flicker.start(1.2);
         clock.after(1.2, () => {
-          if (world.hasSwitched(room, since)) return;
+          if (world.hasSwitched(room, since) || isFinished(g)) return;
           room.setLit(false);
           audio.click(room.light.position);
         });
@@ -2587,7 +2614,7 @@ export const ACTIONS: Action[] = [
       world.audio.surge(room.light.position, FLARES_FOR);
       const since = world.clock.time;
       world.clock.after(FLARES_FOR, () => {
-        if (!room.lit || world.hasSwitched(room, since)) return;
+        if (!room.lit || world.hasSwitched(room, since) || isFinished(g)) return;
         room.setLit(false);
         world.audio.click(room.light.position);
       });
@@ -3289,7 +3316,7 @@ export const ACTIONS: Action[] = [
       if (plan.doors) {
         const [near, far] = plan.doors;
         near.shove(0.85);
-        clock.after(between(0.08, 0.3), () => far.shove(0.85));
+        clock.after(between(0.08, 0.3), () => !isFinished(g) && far.shove(0.85));
         return {
           at: plan.near,
           heard: () => vary("note both doors", [`Two doors shut at once. ${The(a)} and ${the(b)}`, `A door went in ${the(a)}, and the same moment one in ${the(b)}`, isMotel ? `Doors shut at both ends of the building. Together` : `Doors shut at both ends of the house. Together`]),
@@ -3359,7 +3386,7 @@ export const ACTIONS: Action[] = [
       for (let i = 0; i < 3; i++) clock.after(i * 0.38, () => audio.knock(at));
       clock.after(1.9, () => audio.mutter(at, speakingTime("housekeeping"), "housekeeping"));
       const comesIn = unit.isOut && unit.showing === "maid";
-      if (comesIn) clock.after(4.4, () => !door.isOpen && !door.isHeld && door.gape());
+      if (comesIn) clock.after(4.4, () => !door.isOpen && !door.isHeld && !isFinished(g) && door.gape());
       const { name } = unit.unit;
       const heard = comesIn
         ? note(g, "housekeeping", "housekeeping in", [`A knock at ${name}. Somebody said housekeeping. Then the door opened`, "It knocked, and said housekeeping, and came in. The card asked it to", `Housekeeping, it said, outside ${name}. The door's opening`])

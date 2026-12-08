@@ -430,6 +430,11 @@ function drawTreeline(c: CanvasRenderingContext2D, w: number, h: number) {
 
 /** How far outside the fence they keep. */
 const OFF_FENCE = 0.5;
+/**
+ * What's walkable round the place, kept clear of near trees and edged with long grass: the house's fence, or at the motel,
+ * which has none, its yard as `outside.ts` bounds it (`CENTER` ± `YARD_X`, `YARD_Z`).
+ */
+const GROUNDS = isMotel ? { minX: -25, maxX: 15, minZ: -9, maxZ: 23 } : FENCE;
 
 /** Firs, dead trees and long grass, as thin instances of a few meshes each. */
 export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
@@ -453,7 +458,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     const isDead = Math.random() < (distance < 18 ? 0.45 : 0.15);
     const size = isDead ? rand(0.9, 1.5) : rand(0.8, 1.9);
     // Nothing stops anybody walking through them.
-    if (x > FENCE.minX - OFF_FENCE && x < FENCE.maxX + OFF_FENCE && z > FENCE.minZ - OFF_FENCE && z < FENCE.maxZ + OFF_FENCE) continue;
+    if (x > GROUNDS.minX - OFF_FENCE && x < GROUNDS.maxX + OFF_FENCE && z > GROUNDS.minZ - OFF_FENCE && z < GROUNDS.maxZ + OFF_FENCE) continue;
     // Firs spread low, and the car has to get by.
     if (Math.abs(z - ROAD.z) < Math.max(ROAD.halfWidth + 0.6, isDead ? 0 : 0.9 + 1.6 * size)) continue;
     if (Math.hypot(x - TITLE_FROM.x, z - TITLE_FROM.z) < (isDead ? 3 : 2.5) * size + 0.5 || byPole(x, z)) continue;
@@ -514,9 +519,9 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
   tuft.isPickable = false;
   const places: Matrix[] = [];
   while (places.length < 1650) {
-    const [x, z] = [rand(-19, 16.5), rand(-10, 24)];
-    // Longest against the walls and the fence, where nobody could mow.
-    const byWall = Math.min(Math.abs(x + 18.15), Math.abs(x - 15.15), Math.abs(z + 8.65), Math.abs(z - 22.65)) < 0.8;
+    const [x, z] = [rand(GROUNDS.minX - 0.85, GROUNDS.maxX + 1.35), rand(GROUNDS.minZ - 1.35, GROUNDS.maxZ + 1.35)];
+    // Longest against the walls and the fence, where nobody could mow (the motel's yard has no fence: its edge).
+    const byWall = Math.min(Math.abs(x - GROUNDS.minX), Math.abs(x - GROUNDS.maxX), Math.abs(z - GROUNDS.minZ), Math.abs(z - GROUNDS.maxZ)) < 0.8;
     if (isBare(outline, x, z) || (!byWall && Math.random() < 0.35)) continue;
     const size = byWall ? rand(0.9, 1.7) : rand(0.4, 1.1);
     places.push(Matrix.Compose(new Vector3(size, size * rand(0.7, 1.4), size), Quaternion.RotationYawPitchRoll(rand(0, 6.3), 0, 0), new Vector3(x, GROUND, z)));

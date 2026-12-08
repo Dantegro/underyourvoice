@@ -182,7 +182,8 @@ export class GameAudio {
   /** Where the walkie-talkie is: in the hand in front of them, or down at the belt, and the room it fills (`holdWalkie`). */
   private walkieOut: { pan: StereoPannerNode; body: BiquadFilterNode; chest: BiquadFilterNode; level: GainNode; wet: GainNode; echo: Space | null; held: boolean } | null = null;
   /** How a sound made at a point reaches the player. */
-  tracePath: (at: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
+  /** From `at` to whoever's the player just now, or to `ear`: what's heard here is traced to this machine's own listener. */
+  tracePath: (at: Vector3, ear?: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
   /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. Returns how to end one early. */
   onLoud: (at: Vector3, loudness: number, seconds: number) => void | (() => void) = () => {};
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
@@ -581,8 +582,18 @@ export class GameAudio {
       const make = made[name].bind(this);
       made[name] = (...args) => {
         // What's kept of a sound (how to stop it, how long it's said for) has to be there even when it isn't made.
-        if (this.hearsOnlyHost && !this.isReplaying && name !== "click") return UNMADE;
-        if (!this.hearsOnlyHost && !this.speaker && !this.isUnrecorded) send(name, args, this.copying);
+        // Played straight into their own tape (`playBack`) is theirs, and made here.
+        if (this.hearsOnlyHost && !this.isReplaying && !this.speaker && name !== "click") return UNMADE;
+        if (!this.hearsOnlyHost && !this.speaker && !this.isUnrecorded) {
+          // What each game would choose for itself is chosen once, here, so that everyone hears the same words.
+          if (name === "whisper") {
+            args[1] ??= this.whispered();
+            args[2] ??= this.whispered();
+            args[3] ??= 0.5 + 0.2 * Math.random();
+          }
+          if (name === "lineVoice" && args[1] == null) args[3] ??= this.whispered();
+          send(name, args, this.copying);
+        }
         return make(...args);
       };
     }
@@ -1214,9 +1225,9 @@ export class GameAudio {
   }
 
   /** The ghost's speech over the walkie-talkie: anything, if it isn't to be made out, or `line` in the player's voice, with `slips` if it's to give itself away as it did before. */
-  lineVoice(duration: number, line?: string, slips?: Slips): Spoken {
+  lineVoice(duration: number, line?: string, slips?: Slips, unclear?: string): Spoken {
     const copied = () => ({ ...mimicked(this.copied), rough: 0.4, ...(slips && { slips }) });
-    return this.sayUntilCut(line ?? this.whispered(), line ? copied() : THROATS.line, 0.85, duration);
+    return this.sayUntilCut(line ?? unclear ?? this.whispered(), line ? copied() : THROATS.line, 0.85, duration);
   }
 
   /** It may take longer than it's given: a mouth only goes so fast. */
@@ -1330,11 +1341,11 @@ export class GameAudio {
   }
 
   /** Under the breath, and somebody else a little behind it. Returns how long it lasts. */
-  whisper(at: Vector3, line = this.whispered()) {
+  whisper(at: Vector3, line = this.whispered(), under = this.whispered(), lag = 0.5 + 0.2 * Math.random()) {
     const out = this.at(at);
     this.play("ghostIn", out, { strength: 0.22 });
     const seconds = this.say(out, line, THROATS.whisper, 0.36, undefined, 0.5);
-    this.say(out, this.whispered(), THROATS.under, 0.13, undefined, 0.5 + 0.2 * Math.random());
+    this.say(out, under, THROATS.under, 0.13, undefined, lag);
     return seconds + 0.6;
   }
 
@@ -1502,7 +1513,7 @@ export class GameAudio {
   /** Ice let go into the machine's bin: a handful of cubes, one after another. */
   iceDrop(at: Vector3) {
     const { ctx } = this;
-    const input = this.at(at);
+    const input = this.at(at, 2);
     let t = ctx.currentTime;
     const cubes = 7 + Math.floor(Math.random() * 6);
     for (let i = 0; i < cubes; i++) {
@@ -1804,9 +1815,13 @@ export class GameAudio {
     for (const { gain } of [this.bed, this.stormHushed]) {
       gain.cancelScheduledValues(t);
       gain.setTargetAtTime(0, t, 0.12);
-      gain.setTargetAtTime(1, t + seconds, back);
+      // The thunder stays down for a stillness that lasts longer (`goStill`).
+      gain.setTargetAtTime(1, gain === this.stormHushed.gain ? Math.max(t + seconds, this.stillUntil) : t + seconds, back);
     }
   }
+
+  /** When the stillness before it looks for them ends (`goStill`). */
+  private stillUntil = 0;
 
   /**
    * The quiet before it looks for them, for `seconds` (2026-12-08). `hush` took the music and everything outside to nothing in a
@@ -1819,13 +1834,16 @@ export class GameAudio {
     const t = this.ctx.currentTime;
     const { cricketsGate, windGate, stormHushed } = this;
     for (const { gain } of [cricketsGate, windGate, stormHushed]) gain.cancelScheduledValues(t);
-    this.cricketsWithheld = false;
+    this.stillUntil = t + seconds;
     cricketsGate.gain.setTargetAtTime(0, t, CRICKETS_STOP);
-    cricketsGate.gain.setTargetAtTime(1, t + seconds, 3);
+    // Not if a spiteful one has kept them out for good (`hold`).
+    if (!this.cricketsWithheld) cricketsGate.gain.setTargetAtTime(1, t + seconds, 3);
     windGate.gain.setTargetAtTime(WIND_DROPS, t + seconds * 0.3, 1.2);
     windGate.gain.setTargetAtTime(1, t + seconds, 3);
     stormHushed.gain.setTargetAtTime(0, t, 0.8);
-    stormHushed.gain.setTargetAtTime(1, t + seconds, 2);
+    // Nor before a hush that's still going on (`hush`).
+    const back = Math.max(t + seconds, this.hushedUntil);
+    if (Number.isFinite(back)) stormHushed.gain.setTargetAtTime(1, back, 2);
     this.score.still(seconds);
   }
 
@@ -1927,7 +1945,8 @@ export class GameAudio {
   private place(voice: Voice, smoothing: number) {
     const now = performance.now() / 1000;
     if (!voice.path || smoothing === 0 || now - voice.tracedAt! >= RETRACE) {
-      voice.path = this.tracePath(voice.at);
+      // To this game's own ear, not whoever's the player just now: while it's after a guest, that's their stand-in.
+      voice.path = this.tracePath(voice.at, this.ear);
       voice.tracedAt = now;
     }
     const toSound = voice.path.from.subtractToRef(this.ear, this.toSound);

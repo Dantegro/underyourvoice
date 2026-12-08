@@ -152,8 +152,13 @@ export class Telephone implements Interactable {
     return AT;
   }
 
+  /** Used by a guest, it's answered in the host's game, as them (`mirror.ts`). */
+  readonly shared = true;
+  /** In a guest's game: it's ringing in the host's (`Mirror.extras`). */
+  heardRinging = false;
+
   get isRinging() {
-    return this.world.clock.time < this.until;
+    return this.world.clock.time < this.until || this.heardRinging;
   }
 
   label() {

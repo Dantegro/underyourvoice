@@ -12,7 +12,7 @@ import { chosenPlace, CHOSEN, unlocked, BEATEN, type Site } from "./caseNumber";
 import { together } from "./together";
 
 /** What's kept of their visits. Settings and keys stay. */
-const KEPT = ["statement", "cases", BEATEN, CHOSEN, "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
+const KEPT = ["statement", "visit", "cases", BEATEN, CHOSEN, "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
 /**
  * What they've found out for themselves and will need again, in their own words: the Record says it so that forgetting
  * plainly takes it too. Only what they were told or caught, never what's still to find (play.md, "What you know").

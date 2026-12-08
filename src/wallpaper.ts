@@ -1,4 +1,4 @@
-import { blotch, crack, shade, speckle, type Draw } from "./textures";
+import { blotch, crack, shade, speckle, tiled, type Draw } from "./textures";
 
 // What's on the walls of each room, under everything else.
 
@@ -321,7 +321,9 @@ export function drawCeiling(base: string): Draw {
       const [x, y, r, strength] = [rand(0, w), rand(0, h), rand(120, 300), rand(0.06, 0.14)];
       for (const dy of [-h, 0, h]) blotch(c, w, x, y + dy, r, r, "20,16,10", strength);
     }
-    for (let i = 0; i < 3; i++) crack(c, rand(0.1, 0.9) * w, rand(0.1, 0.9) * h, rand(0, 6), rand(140, 360), 0.7, "rgba(14,11,8,0.28)");
+    tiled(c, w, h, (c) => {
+      for (let i = 0; i < 3; i++) crack(c, rand(0.1, 0.9) * w, rand(0.1, 0.9) * h, rand(0, 6), rand(140, 360), 0.7, "rgba(14,11,8,0.28)");
+    });
     speckle(c, w, h, 3500, 0.07);
   };
 }

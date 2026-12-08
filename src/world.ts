@@ -183,8 +183,17 @@ export class World {
   sign = "12";
   /** When whoever's the player last noted anything: their own notebook, or what `pursuit.ts` sent a guest. */
   lastNoted: () => number | null = () => this.notebook.noticed.at(-1)?.time ?? null;
+  /** How many things whoever's the player just now has noted: their own notebook, or what `pursuit.ts` sent a guest. */
+  notedCount: () => number = () => this.notebook.noticed.length;
+  /** Whoever's the player just now is the host, with the notebook on this machine (`pursuit.ts` says otherwise for a guest). */
+  isHostsTurn = true;
   /** The officers in the house besides whoever's the player just now, and their numbers on the radio (`pursuit.ts`). */
   others: () => { player: Player; sign: string }[] = () => [];
+  /**
+   * Something of the host's own (their call to dispatch, their calling out) has set the ghost on them: it's the host it's after
+   * now, or what began for them is carried on against whichever guest it was after (`pursuit.ts`).
+   */
+  forHost: () => void = () => {};
   /** Every officer in the visit, the host first, indoors or out (`pursuit.ts`). */
   officers: () => Player[] = () => [this.player];
   /** The player opened a door that was shut. */
@@ -226,7 +235,7 @@ export class World {
     audio.floorAt = (at) => this.floorAt(at);
     audio.spaceAt = (at) => (this.isIndoors(at) ? SPACES[this.roomAt(at).name] : null);
     // The radio is built before the player.
-    audio.tracePath = (at) => (this.player ? acoustics.pathFrom(at) : { from: at, distance: 1, loss: 0 });
+    audio.tracePath = (at, ear) => (this.player ? acoustics.pathFrom(at, ear) : { from: at, distance: 1, loss: 0 });
   }
 
   /** Everything that could be in the way of a look or a sound, if not just now: doors let go of people they swing into. */

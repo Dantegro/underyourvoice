@@ -43,6 +43,15 @@ const before = await first.run(async () => {
   const door = world.doors[0];
   if (door.isOpen) door.close();
   else door.open();
+  // What dispatch came to believe and promised: giving the time, a tell put right, how unsure it has said it is.
+  world.walkie.givesTime = true;
+  world.walkie.mended.add("click");
+  world.walkie.saidUnsure = 1;
+  world.walkie.hasToldEnd = true;
+  // The statement saved changing under the visit (a line struck on the tape): it's still the house it was built from.
+  const { recall, remember } = await import("/src/storage.ts");
+  const saved = recall("statement", {});
+  remember("statement", { ...saved, standing: [...(saved.standing ?? []), { text: "Nothing here. I'm coming out", from: "hallway", at: "2:10" }] });
   run(10);
   keeping.keep();
   const state = () => ({
@@ -55,6 +64,8 @@ const before = await first.run(async () => {
     doors: world.doors.map((d) => d.isOpen),
     at: [player.position.x, player.position.z].map((v) => +v.toFixed(1)),
     room: player.room.name,
+    dispatch: (({ unsureAt, ...rest }) => rest)(world.walkie.keep()),
+    built: world.statement.asBuilt.map((s) => s.text),
   });
   return { state: state(), kept: JSON.parse(localStorage.getItem("under-your-voice.visit")), state_: String(state) };
 });
@@ -85,7 +96,7 @@ else {
   if (Math.abs(minutes(is.night) - minutes(was.night)) > 1) problems.push(`the night was at ${was.night}, and is at ${is.night}`);
   // The hold goes on from where it was: what it had earned and no stage lost, though the next may come with their coming round.
   if (Math.abs(is.hold[0] - was.hold[0]) > 0.05 || is.hold[1] < was.hold[1]) problems.push(`the hold was ${was.hold}, and is ${is.hold}`);
-  for (const key of ["taken", "lines", "caught", "lamps", "doors", "room"]) if (JSON.stringify(was[key]) !== JSON.stringify(is[key])) problems.push(`${key} was ${JSON.stringify(was[key])}, and is ${JSON.stringify(is[key])}`);
+  for (const key of ["taken", "lines", "caught", "lamps", "doors", "room", "dispatch", "built"]) if (JSON.stringify(was[key]) !== JSON.stringify(is[key])) problems.push(`${key} was ${JSON.stringify(was[key])}, and is ${JSON.stringify(is[key])}`);
   if (Math.hypot(was.at[0] - is.at[0], was.at[1] - is.at[1]) > 0.5) problems.push(`they were at ${was.at}, and are at ${is.at}`);
   console.log(`kept at ${was.night} in the ${was.room}: hold ${was.hold}, ${was.lines.length} lines, ${was.caught} caught; back at ${is.night} in the ${is.room}`);
   // And ended, it's let go: nothing to go back into.

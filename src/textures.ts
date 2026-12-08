@@ -79,6 +79,39 @@ export function speckle(c: Ctx, w: number, h: number, count: number, strength: n
   }
 }
 
+/**
+ * Drawn once with its random rolls and again a whole tile up, down and across: a texture that repeats has no seam where a long
+ * stroke ran off its edge (2026-12-08: cracks stopped in a straight cut at every tile of a concrete floor). What it draws is
+ * taken down and played back at each offset, so the rolls aren't made twice.
+ */
+export function tiled(c: Ctx, w: number, h: number, draw: (c: Ctx) => void) {
+  const steps: [string | symbol, unknown, boolean][] = [];
+  const recorder = new Proxy(c, {
+    get(target, key) {
+      const value = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      // A gradient is made at once, and only placed when it's used, so it can be made on the real one.
+      if (key === "createLinearGradient" || key === "createRadialGradient" || key === "measureText") return value.bind(target);
+      return (...args: unknown[]) => void steps.push([key, args, true]);
+    },
+    set(_, key, value) {
+      steps.push([key, value, false]);
+      return true;
+    },
+  });
+  draw(recorder);
+  for (const dy of [-h, 0, h])
+    for (const dx of [-w, 0, w]) {
+      c.save();
+      c.translate(dx, dy);
+      for (const [key, value, isCall] of steps) {
+        if (isCall) (c as unknown as Record<string | symbol, (...a: unknown[]) => void>)[key](...(value as unknown[]));
+        else (c as unknown as Record<string | symbol, unknown>)[key] = value;
+      }
+      c.restore();
+    }
+}
+
 export function crack(c: Ctx, x: number, y: number, angle: number, length: number, width: number, color: string) {
   c.strokeStyle = color;
   c.lineWidth = width;
@@ -191,15 +224,17 @@ export function drawPlanks(base: string): Draw {
     }
     for (let i = 0; i < 11; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(50, 200), rand(50, 200), "10,7,4", rand(0.1, 0.35));
     // Scuffed.
-    for (let i = 0; i < 26; i++) {
-      c.strokeStyle = `rgba(${pick(["210,190,150", "12,8,5"])},${rand(0.03, 0.14)})`;
-      c.lineWidth = rand(0.6, 1.8);
-      const [x, y] = [rand(0, w), rand(0, h)];
-      c.beginPath();
-      c.moveTo(x, y);
-      c.quadraticCurveTo(x + rand(-30, 30), y + rand(-30, 30), x + rand(-90, 90), y + rand(-60, 60));
-      c.stroke();
-    }
+    tiled(c, w, h, (c) => {
+      for (let i = 0; i < 26; i++) {
+        c.strokeStyle = `rgba(${pick(["210,190,150", "12,8,5"])},${rand(0.03, 0.14)})`;
+        c.lineWidth = rand(0.6, 1.8);
+        const [x, y] = [rand(0, w), rand(0, h)];
+        c.beginPath();
+        c.moveTo(x, y);
+        c.quadraticCurveTo(x + rand(-30, 30), y + rand(-30, 30), x + rand(-90, 90), y + rand(-60, 60));
+        c.stroke();
+      }
+    });
     speckle(c, w, h, 3000, 0.14);
   };
 }
@@ -240,7 +275,9 @@ export function drawFloorTiles(count: number, a: string, b: string): Draw {
         }
       }
     }
-    for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(60, 260), 1.6, "rgba(10,8,6,0.7)");
+    tiled(c, w, h, (c) => {
+      for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(60, 260), 1.6, "rgba(10,8,6,0.7)");
+    });
     for (let i = 0; i < 14; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(40, 190), rand(40, 190), "20,15,8", rand(0.1, 0.4));
     speckle(c, w, h, 4000, 0.18);
   };
@@ -251,7 +288,9 @@ export function drawConcrete(base: string): Draw {
     c.fillStyle = base;
     c.fillRect(0, 0, w, h);
     for (let i = 0; i < 30; i++) mottle(c, w, h, rand(0, w), rand(0, h), rand(40, 220), rand(40, 220), pick(["0,0,0", "160,150,130"]), rand(0.04, 0.2));
-    for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(120, 420), 2, "rgba(0,0,0,0.6)");
+    tiled(c, w, h, (c) => {
+      for (let i = 0; i < 5; i++) crack(c, rand(0, w), rand(0, h), rand(0, 6), rand(120, 420), 2, "rgba(0,0,0,0.6)");
+    });
     speckle(c, w, h, 12000, 0.22);
   };
 }
@@ -319,14 +358,17 @@ export function drawSiding(base: string): Draw {
       const joint = rand(0, w);
       c.fillStyle = "rgba(0,0,0,0.6)";
       c.fillRect(joint, row * size, 2, size);
-      for (const x of [joint - 7, joint + 7, joint + w / 2]) {
-        const at = ((x % w) + w) % w;
-        const g = c.createLinearGradient(0, (row + 0.7) * size, 0, (row + 2) * size);
-        g.addColorStop(0, "rgba(74,38,18,0.6)");
-        g.addColorStop(1, "rgba(74,38,18,0)");
-        c.fillStyle = g;
-        c.fillRect(at, (row + 0.7) * size, 3, size * 1.2);
-      }
+      // The bottom row's run past the foot of the board, and come in again at the top of the next repeat.
+      tiled(c, w, h, (c) => {
+        for (const x of [joint - 7, joint + 7, joint + w / 2]) {
+          const at = ((x % w) + w) % w;
+          const g = c.createLinearGradient(0, (row + 0.7) * size, 0, (row + 2) * size);
+          g.addColorStop(0, "rgba(74,38,18,0.6)");
+          g.addColorStop(1, "rgba(74,38,18,0)");
+          c.fillStyle = g;
+          c.fillRect(at, (row + 0.7) * size, 3, size * 1.2);
+        }
+      });
     }
     for (let i = 0; i < 12; i++) blotch(c, w, rand(0, w), rand(0.2, 0.8) * h, rand(60, 200), rand(30, 130), "30,32,26", rand(0.06, 0.16));
     speckle(c, w, h, 4000, 0.16);

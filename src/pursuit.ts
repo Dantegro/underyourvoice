@@ -4,7 +4,7 @@ import type { Ghost } from "./ghost";
 import { COUNTS_AFTER, type Hidden, type HideSpot } from "./hide";
 import { Heart } from "./heart";
 import type { Mirror } from "./mirror";
-import type { Ending, Event } from "./notebook";
+import { isActivity, type Ending, type EntryKind, type Event } from "./notebook";
 import { Player } from "./player";
 import { together } from "./together";
 import type { World } from "./world";
@@ -52,6 +52,8 @@ export class Pursuit {
   private readonly notes: { seat: number; event: Event; ending: Ending; doneAt?: number }[] = [];
   /** When each guest was last sent anything to note, for whether they noticed it (`aims.ts`). */
   private readonly notedAt = new Map<number, number>();
+  /** How many things each guest has noted, as `notebook.noticed` counts the host's. */
+  private readonly notedCount = new Map<number, number>();
 
   constructor(
     private world: World,
@@ -92,6 +94,12 @@ export class Pursuit {
     };
     // Every officer in the visit, wherever they are, for what they leave behind them (`tracks.ts`).
     world.officers = () => [host, ...[...this.standIns].filter(([seat]) => this.mirror.poseOf(seat) && !this.mirror.poseOf(seat)!.gone).map(([, s]) => s.player)];
+    // Begun by the host's own doing, outside any guest's turn: it's the host's to its end.
+    world.forHost = () => {
+      if (this.running !== 0 || this.seat === 0) return;
+      this.seat = 0;
+      this.until = 0;
+    };
     // A guest hidden in it in their game: the host can't get in with them.
     for (const spot of world.hides) spot.isTakenElsewhere = () => [...this.standIns.values()].some((s) => s.player.hiding?.spot === spot);
   }
@@ -133,7 +141,8 @@ export class Pursuit {
     this.sendNotes();
     // Not in the middle of something: a sighting, a search, a lure or its hand is for whoever it began for, to its end.
     const { ghost } = this;
-    if (ghost.sighting !== null || ghost.search || ghost.lure || ghost.hand || this.world.clock.time < this.until) return;
+    // Nor in the silence before a search: its signs were for them, and the search is to be in their room.
+    if (ghost.sighting !== null || ghost.search || ghost.lure || ghost.hand || ghost.rhythm.isHushed || this.world.clock.time < this.until) return;
     this.choose();
   }
 
@@ -169,6 +178,11 @@ export class Pursuit {
     this.as(this.seat, run);
   }
 
+  /** Something a guest did in the host's game (a telephone they answered), run as them: their room, their heart. */
+  asOfficer<T>(seat: number, run: () => T): T {
+    return this.as(seat, run);
+  }
+
   /**
    * Runs something as if this officer were the player. What it puts off for later (`clock.after`) is run as them too when it
    * comes, whoever the ghost is after by then: a sighting that ends in a few seconds ends for the one who saw it start.
@@ -179,13 +193,15 @@ export class Pursuit {
     if (!standIn || this.running !== 0) return run();
     const { world } = this;
     const { clock } = world;
-    const [player, heart, lastNoise, after, sign, copying, lastNoted] = [world.player, world.heart, world.lastNoise, clock.after, world.sign, world.audio.copying, world.lastNoted];
+    const [player, heart, lastNoise, after, sign, copying, lastNoted, notedCount] = [world.player, world.heart, world.lastNoise, clock.after, world.sign, world.audio.copying, world.lastNoted, world.notedCount];
     world.player = standIn.player;
     world.heart = standIn.heart;
     // Their number, and their voice for what it copies of them.
     world.sign = signOf(seat);
     world.audio.copying = seat;
     world.lastNoted = () => this.notedAt.get(seat) ?? null;
+    world.notedCount = () => this.notedCount.get(seat) ?? 0;
+    world.isHostsTurn = false;
     // Found, they go under in their own game.
     world.lost.elsewhere = () => together.send({ t: "me", to: seat, lost: true });
     // What covers other sounds for them is their own noise, not the host's.
@@ -207,6 +223,8 @@ export class Pursuit {
       world.sign = sign;
       world.audio.copying = copying;
       world.lastNoted = lastNoted;
+      world.notedCount = notedCount;
+      world.isHostsTurn = true;
       world.lost.elsewhere = null;
       // A noise made meanwhile (a door it slammed by them) covers what they hear, and stays theirs.
       if (world.lastNoise !== theirs) this.noises.set(seat, world.lastNoise);
@@ -297,6 +315,7 @@ export class Pursuit {
       this.notes.splice(i, 1);
       // When it's written, as the host's own notebook dates its entries.
       this.notedAt.set(note.seat, now);
+      if (isActivity(note.event as { kind: EntryKind })) this.notedCount.set(note.seat, (this.notedCount.get(note.seat) ?? 0) + 1);
       // Infinity doesn't survive being sent: it's what's always written.
       together.send({ t: "me", to: note.seat, note: { ...note.event, weight: Number.isFinite(note.event.weight) ? note.event.weight : -1 } });
     }

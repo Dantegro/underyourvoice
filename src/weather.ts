@@ -66,6 +66,30 @@ const MOST_INDOORS = 0.8;
 /** The thickest the haze gets in the house, a clear night's: thicker lit up the dark far ends of rooms and halls. */
 const FOG_INDOORS = 0.011;
 
+type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+/** The same ground in pieces that don't overlap: each rectangle less whatever of it those before already cover. */
+function apart(rects: Rect[]) {
+  const pieces: Rect[] = [];
+  for (const rect of rects) {
+    let left = [rect];
+    for (const o of pieces) {
+      left = left.flatMap((r) => {
+        if (r.maxX <= o.minX || r.minX >= o.maxX || r.maxZ <= o.minZ || r.minZ >= o.maxZ) return [r];
+        const out: Rect[] = [];
+        if (r.minX < o.minX) out.push({ ...r, maxX: o.minX });
+        if (r.maxX > o.maxX) out.push({ ...r, minX: o.maxX });
+        const [minX, maxX] = [Math.max(r.minX, o.minX), Math.min(r.maxX, o.maxX)];
+        if (r.minZ < o.minZ) out.push({ minX, maxX, minZ: r.minZ, maxZ: o.minZ });
+        if (r.maxZ > o.maxZ) out.push({ minX, maxX, minZ: o.maxZ, maxZ: r.maxZ });
+        return out;
+      });
+    }
+    pieces.push(...left);
+  }
+  return pieces;
+}
+
 /**
  * Fog is in the air outside, not in whoever's looking. Each sightline is fogged by how much of it is out of doors and how much
  * under the roof, so stepping over the threshold changes only the half metre that was walked. Until 2026-12-05 the whole
@@ -75,9 +99,10 @@ const FOG_INDOORS = 0.011;
  */
 export function fogFollowsOutline(outline: Outline) {
   const f = (n: number) => n.toFixed(3);
-  const rects = Object.values(outline).map((r) => `vec4(${f(r.minX)},${f(r.maxX)},${f(r.minZ)},${f(r.maxZ)})`);
+  const rects = apart(Object.values(outline)).map((r) => `vec4(${f(r.minX)},${f(r.maxX)},${f(r.minZ)},${f(r.maxZ)})`);
   const { IncludesShadersStore: includes } = Effect;
-  // The rooms don't overlap, so what's under the roof is the share of the line inside each, added up. Only below the
+  // Made not to overlap (the motel's wing lies over its main block and rear), so what's under the roof is the share of the
+  // line inside each, added up. Only below the
   // ceiling: a sightline from the yard to the roof or the trees beyond crosses the outline above it, in the open air.
   includes.outdoorFog =
     `float underRoof(vec2 a,vec2 d,vec4 r,float b0,float b1){vec2 s=mix(d,vec2(1e-5),vec2(lessThan(abs(d),vec2(1e-5))));` +
@@ -178,7 +203,7 @@ Effect.ShadersStore.skyFragmentShader = `
     vec2 cell = sheet * 38.0;
     vec2 at = vec2(hash(floor(cell)), hash(floor(cell) + vec2(7, 13))) - 0.5;
     float star = step(0.93, hash(floor(cell) + vec2(3, 29))) * smoothstep(0.09, 0.0, length(fract(cell) - 0.5 - at * 0.6));
-    color += star * (0.15 + 0.1 * sin(time * 2.0 + hash(floor(cell)) * 40.0)) * smoothstep(0.02, 0.3, up) * (1.0 - cover);
+    color += star * (0.15 + 0.1 * sin(mod(time * 2.0 + hash(floor(cell)) * 40.0, 6.2831853))) * smoothstep(0.02, 0.3, up) * (1.0 - cover);
     float near = max(dot(d, moon), 0.0);
     // A tight glow, and a wide pale one in the haze round it.
     float glow = pow(near, 220.0) * 0.12 + pow(near, 14.0) * 0.012 + pow(near, 4.0) * 0.006;
@@ -377,7 +402,7 @@ class RainOnGlass extends MaterialPluginBase {
           float h = rainHash(vec2(column, 3.1));
           float p = time * mix(0.6, 1.1, h) + h * 13.0;
           // Stop and go, but never back up.
-          float run = p + 0.85 * sin(p * 2.4) / 2.4;
+          float run = p + 0.85 * sin(mod(p * 2.4, 6.2831853)) / 2.4;
           float head = 1.35 - fract(run * 0.12) * 1.7;
           float down = fract(uv.y);
           float x = (column + 0.3 + 0.4 * rainHash(vec2(column, 7.7)) + 0.012 * sin(down * 38.0 + h * 20.0)) / COLUMNS;

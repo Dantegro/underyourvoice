@@ -208,9 +208,10 @@ export class FrontDoor extends Door {
   /** Shuts behind the player, so leaving always means using it. */
   override update(dt: number) {
     const p = this.world.player.position;
-    const clear = Math.hypot(p.x - this.spec.x, p.z - this.spec.z) > CLEAR_OF_SWING;
+    // Every officer, playing together: it doesn't swing shut through a guest in the doorway.
+    const clear = this.world.officers().every((o) => Math.hypot(o.position.x - this.spec.x, o.position.z - this.spec.z) > CLEAR_OF_SWING);
+    if (Math.hypot(p.x - this.spec.x, p.z - this.spec.z) <= CLEAR_OF_SWING) this.reached = true;
     const indoors = this.playerIsIndoors;
-    if (!clear) this.reached = true;
     // Opened for them to leave by, it waits for someone who hasn't come up to it yet.
     const waiting = this.leaving && indoors && !this.reached && this.world.clock.time < this.waitsUntil;
     if (this.isOpen && !this.isMoving && clear && !waiting && (indoors || this.leaving) && this.world.clock.time >= this.heldOpenUntil) {

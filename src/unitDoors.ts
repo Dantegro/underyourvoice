@@ -7,7 +7,6 @@ import type { Glimpse } from "./glimpse";
 import type { Room } from "./house";
 import { Kit } from "./kit";
 import type { Peeping } from "./player";
-import { together } from "./together";
 import { shuffled, vary } from "./vary";
 import type { Interactable, World } from "./world";
 
@@ -335,8 +334,7 @@ export class UnitDoor {
     // Never drawn, so nothing else works out where they are as the door swings: aiming would find them where they were.
     this.hole.computeWorldMatrix(true);
     this.grab.computeWorldMatrix(true);
-    // The chain's state is the door's, whoever changed it. A guest's game is sent the chain's, and its door follows that.
-    if (together.role === "guest") this.door.chained = this.chainOn.isEnabled(false);
+    // The chain's state is the door's, whoever changed it. A guest's game is sent the door's (`Mirror.extras`).
     const on = this.door.chained;
     if (this.chainOn.isEnabled(false) !== on) {
       this.chainOn.setEnabled(on);

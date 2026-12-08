@@ -908,6 +908,18 @@ export class Dispatch {
   lastDenied = -Infinity;
   /** Listening in just now, they heard one that isn't the player's. */
   heardHeart = false;
+
+  /** What they'd told dispatch, by place on their notebook, and what's still untold of the 12 before (`Walkie.keep`). */
+  keep(notes: readonly Entry[]) {
+    return { reports: this.reports.map((r) => notes.indexOf(r)).filter((i) => i >= 0), untold: this.untold.length };
+  }
+
+  /** After the notebook is taken up again, so the reports are its own entries. */
+  restore(kept: ReturnType<Dispatch["keep"]>, notes: readonly Entry[]) {
+    for (const i of kept.reports ?? []) if (notes[i] && !this.reports.includes(notes[i])) this.reports.push(notes[i]);
+    // Told from the front, in order: the wording may be another, but not which of them are left.
+    if (typeof kept.untold === "number") this.untold.splice(0, Math.max(0, this.untold.length - kept.untold));
+  }
   /** They've said something of themselves this visit. */
   private hasToldSelf = false;
 

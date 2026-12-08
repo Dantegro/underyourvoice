@@ -50,10 +50,17 @@ const STOPPED = 7331;
 export class Statement {
   private saved: Saved = { standing: [], out: "", wasTaken: false, isClean: false, ...recall<Partial<Saved>>(STORED, {}) };
 
-  constructor() {
+  /**
+   * What stood when this visit's house was built, which 12's paper reads (`writePapers`). A visit taken up again is given the
+   * one it was built from (`kept.ts`): a line struck in it since has gone from what's saved, and the house would be another.
+   */
+  readonly asBuilt: readonly Standing[];
+
+  constructor(built?: readonly Standing[]) {
     // It may have been kept by something else, or spoiled.
-    const { standing } = this.saved;
-    this.saved.standing = Array.isArray(standing) ? standing.filter((s) => [s?.text, s?.from, s?.at].every((kept) => typeof kept === "string")) : [];
+    const valid = (list: unknown) => (Array.isArray(list) ? list.filter((s) => [s?.text, s?.from, s?.at].every((kept) => typeof kept === "string")) : []);
+    this.saved.standing = valid(this.saved.standing);
+    this.asBuilt = built ? valid(built) : [...this.saved.standing];
   }
 
   /** The room it left them in, the last time it walked out as them. */
@@ -84,7 +91,8 @@ export class Statement {
   }
 
   strike(standing: Standing) {
-    this.saved.standing = this.saved.standing.filter((s) => s !== standing);
+    // By what it says, not which copy: a visit taken up again has its own, read back from what was kept.
+    this.saved.standing = this.saved.standing.filter((s) => !(s.text === standing.text && s.from === standing.from && s.at === standing.at));
     this.save();
   }
 

@@ -10,14 +10,17 @@ const OCCUPANTS = 8;
  * For a visit left in the middle (`kept.ts`, here so that the case can be had before the rest loads): raised when what's kept,
  * or the house a case number makes, changes. A visit kept by an older game is let go.
  */
-export const KEPT_VERSION = 11;
+export const KEPT_VERSION = 12;
+
+/** What a dev address can ask for besides the case and the site, each of which makes another house. */
+export const DEV_ASKS = ["weather", "rooms", "haunting"];
 
 /** What the address asks for besides the case, which makes another house. */
 export const asked = () => {
   const params = new URLSearchParams(location.search);
   // The site only when asked for, so that visits kept before there was a choice still match.
   const place = params.has("site") ? `&site=${params.get("site")}` : "";
-  return ["weather", "rooms", "haunting"].map((name) => `${name}=${params.get(name) ?? ""}`).join("&") + place;
+  return DEV_ASKS.map((name) => `${name}=${params.get(name) ?? ""}`).join("&") + place;
 };
 
 /** The case of the visit left in the middle, if this game can take it up. */

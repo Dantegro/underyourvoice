@@ -72,3 +72,16 @@ export function happened(gag: Gag) {
   last[gag] = thisVisit();
   remember(KEPT, { visit, last });
 }
+
+/** A visit left in the middle (`kept.ts`) is the same visit taken up again: not counted twice, and its share already had. */
+export function keepGags() {
+  return { visit: thisVisit(), happenedHere, rolled: [...rolled] };
+}
+export function restoreGags(was: ReturnType<typeof keepGags>) {
+  if (!Number.isInteger(was.visit) || was.visit < 1) return;
+  visit = was.visit;
+  happenedHere = was.happenedHere ?? 0;
+  rolled.clear();
+  for (const [gag, may] of was.rolled ?? []) if (gag in RULES) rolled.set(gag, may);
+  remember(KEPT, { visit, last });
+}

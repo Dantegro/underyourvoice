@@ -1115,6 +1115,7 @@ export class Ghost {
   takeHand() {
     if (this.isAtRest || this.isShowing || this.goingOut || this.settled || this.lure || this.quiet || this.rhythm.isHushed || this.world.reading.isOn || this.world.reading.isDone) return false;
     // It's no longer lying in wait anywhere, and doesn't set off anywhere else on the next frame.
+    this.world.forHost();
     this.waiting = null;
     this.dwell = Math.max(this.dwell, 1);
     this.hand = new Hand(this.world, this);
@@ -1287,7 +1288,10 @@ export class Ghost {
   /** They've called, and dispatch isn't there. It may be. */
   answerForDispatch() {
     // Not in the quiet before a search, which a lure would put off.
-    return !this.rhythm.isHushed && Math.random() < ANSWERS && this.tryTo("lure");
+    if (this.rhythm.isHushed || Math.random() >= ANSWERS) return false;
+    // The call was the host's: the lure is for them, whoever it was after.
+    this.world.forHost();
+    return this.tryTo("lure");
   }
 
   /** It's there with them, and only a breath or a door says so. */
@@ -1956,6 +1960,8 @@ export class Ghost {
   }
 
   startSearch() {
+    // Outside a guest's turn, it's the host's doing (a call on their radio): the host it's looking for.
+    this.world.forHost();
     this.waiting = null;
     this.search = new Search(this.world, this, this.rhythm.hushedIn ?? this.world.player.room);
   }
@@ -2719,7 +2725,8 @@ export class Ghost {
     if (this.search) return this.search.hear(at, heard, by);
     if (this.glimpse instanceof Vigil && heard > NOT_ALONE) return this.glimpse.disturb();
     // Lying in wait where they hide, it keeps still for them, whatever it hears.
-    if (this.isShowing || this.lure || this.goingOut || this.waiting || Math.random() > heard * 1.5) return;
+    // Nor at a door it opened, about to follow it up (`intent`): it'd walk off and be put back at the door.
+    if (this.isShowing || this.lure || this.goingOut || this.waiting || this.intent || Math.random() > heard * 1.5) return;
     // In the silence before it looks for them it keeps its distance: in their room it couldn't start.
     if (this.rhythm.isHushed) return;
     const room = this.world.roomAt(at);

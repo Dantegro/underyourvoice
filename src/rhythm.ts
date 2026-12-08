@@ -246,7 +246,8 @@ export class Rhythm {
     if (this.phase === "lull" && this.until !== null && this.until > now && dry > DROUGHT) this.until = now;
     const isFirst = noticed <= player.enteredAt || noticed === this.openingEnds;
     const nudgeAfter = isFirst ? Math.min(DROUGHT_NUDGE, player.enteredAt + FIRST_NUDGE - this.openingEnds) : DROUGHT_NUDGE;
-    if (dry > nudgeAfter && now >= this.nudgeAt) {
+    // Never while they're away, hushed or searched for (`dry` is 0 then), even after an opening that ran past the first's time.
+    if (dry > Math.max(0, nudgeAfter) && now >= this.nudgeAt) {
       // The first is tried again sooner: what it does near them isn't always heard well enough to write down.
       this.nudgeAt = now + (isFirst ? NUDGE_AGAIN / 2.5 : NUDGE_AGAIN);
       // Along a thread if it can (2026-12-05): a sound on its own was one more thing going nowhere.
@@ -416,7 +417,8 @@ export class Rhythm {
   /** When they last had something to notice: a note written, a silence, or the opening ending. */
   private noticedAt(now: number) {
     const { entries } = this.world.notebook;
-    const last = entries.length ? entries[entries.length - 1].time : -Infinity;
+    // A guest's, while it's after one: the host's notebook is the host's.
+    const last = !this.world.isHostsTurn ? (this.world.lastNoted() ?? -Infinity) : entries.length ? entries[entries.length - 1].time : -Infinity;
     return Math.max(last, this.openingEnds ?? now, this.lastHush);
   }
 
@@ -510,7 +512,7 @@ export class Rhythm {
       if (isOutside) return fresh;
       // Nothing, until they've had enough to wonder about.
       const shows = SHADOWS.has(name) ? SHADOW_SHOWS : SHOWS;
-      if (hold.stage === 0) return notebook.noticed.length < ENOUGH_NOTED ? 0 : EARLY * fresh * shows[this.phase];
+      if (hold.stage === 0) return this.world.notedCount() < ENOUGH_NOTED ? 0 : EARLY * fresh * shows[this.phase];
       return fresh * (this.phase === "lull" && hold.stage >= 2 ? Math.max(SHOWS_IN_LULL, shows.lull) : shows[this.phase]);
     }
     const worn = 1 / (1 + 0.15 * times);

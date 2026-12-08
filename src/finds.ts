@@ -3,7 +3,8 @@ import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { isMotel } from "./site";
-import { CALL_SIGN } from "./walkie";
+import { unitOf } from "./channel";
+import { together } from "./together";
 import { ADDED, drawPaper, SHEET, writePapers, type Paper } from "./papers";
 import { Scene } from "./signs";
 import { shuffled, vary, the } from "./vary";
@@ -80,7 +81,7 @@ export class Finds {
     const { world } = this;
     const { past, statement, rooms } = world;
     const s = new Scene(world);
-    const papers = writePapers(past, past.third, statement.standing);
+    const papers = writePapers(past, past.third, statement.asBuilt);
     const used = new Set<unknown>();
     const count = new Map<Room, number>(rooms.map((r) => [r, 0]));
     for (const paper of papers) {
@@ -167,9 +168,26 @@ export class Finds {
     const checksIn = isMotel && find.paper.name === "register";
     if (find.added || find.paper.hand === "photograph" || hold.stage < 2 || this.changes >= MOST_ADDED || (!checksIn && Math.random() > ADDS)) return;
     this.changes++;
-    find.added = checksIn ? vary("checked in", [`${CALL_SIGN}. In ${clock.timeOfNight()}. Staying on.`, `${CALL_SIGN}. No room written. Never out.`, `${CALL_SIGN}. One night. Then another.`]) : vary("added", ADDED);
+    // Whoever's reading it: a guest's game reads its own finds, and the line is about them.
+    const sign = unitOf(together.seat);
+    find.added = checksIn ? vary("checked in", [`${sign}. In ${clock.timeOfNight()}. Staying on.`, `${sign}. No room written. Never out.`, `${sign}. One night. Then another.`]) : vary("added", ADDED);
     heart.frighten(0.25);
     hold.add("noticed");
+  }
+
+  /** What's been found added to papers on reading them again, by each paper's place in `all`, for a visit left in the middle. */
+  keepAdded(): [number, string][] {
+    return this.all.flatMap((f, i): [number, string][] => (f.added ? [[i, f.added]] : []));
+  }
+
+  restoreAdded(added: [number, string][]) {
+    for (const [i, text] of added) {
+      const find = this.all[i];
+      if (!find || typeof text !== "string" || find.added) continue;
+      find.added = text;
+      this.changes++;
+      find.redraw();
+    }
   }
 
   putDown() {

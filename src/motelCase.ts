@@ -245,7 +245,8 @@ export class MotelCase {
     if (hasChild && free.length > 0) this.camp = one(free);
     if (this.camp) this.states.set(this.camp, "staying");
     const rest = free.filter((u) => u !== this.camp);
-    for (let i = 0; i < (units.length > 5 ? 2 : 1) && rest.length > 0; i++) this.states.set(rest.splice(Math.floor(roll() * rest.length), 1)[0], "broken");
+    // Two of five units: there are never more than five numbered ones.
+    for (let i = 0; i < (units.length >= 5 ? 2 : 1) && rest.length > 0; i++) this.states.set(rest.splice(Math.floor(roll() * rest.length), 1)[0], "broken");
   }
 
   /** What it is now: a room somebody alive is hiding in is somebody's, whatever it was. */

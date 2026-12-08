@@ -7,9 +7,14 @@ import type { MotelCase } from "./motelCase";
 import type { Welfare } from "./welfare";
 import type { Ghost } from "./ghost";
 import { Hiding } from "./hide";
+import { keepCounts, restoreCounts } from "./ghostActions";
+import { keepGags, restoreGags } from "./gags";
 import type { RoomName } from "./house";
 import type { Entry } from "./notebook";
+import type { Standing } from "./statement";
+import { record } from "./endings";
 import { forget, recall, remember } from "./storage";
+import { Stethoscope } from "./stethoscope";
 import { imitationNamed } from "./tape";
 import { together } from "./together";
 import type { World } from "./world";
@@ -75,12 +80,38 @@ export interface KeptVisit {
   keepsakes: boolean[];
   /** Times their legs have gone (`Collapse.falls`), which only so many may in a visit. */
   falls?: number;
+  /** What the house was built from besides the case and the statement: the record as it stood (`progress`). */
+  progress?: string;
+  /** The statement as it stood when the house was built (`Statement.asBuilt`): a line struck since is gone from what's saved. */
+  built?: Standing[];
+  /** The ghost's own counts for the visit (`ghostActions.ts`), which cap it per visit. */
+  counts?: Record<string, number>;
+  /** Which gag visit this was, and what's happened in it (`gags.ts`). */
+  gags?: ReturnType<typeof keepGags>;
+  /** What dispatch had come to believe and promised (`walkie.ts`, `dispatch.ts`). */
+  walkie?: ReturnType<World["walkie"]["keep"]>;
+  /** Writing found added to each paper on reading it again, by the paper's place in `finds.all`. */
+  added?: [number, string][];
+  /** The stethoscope had been brought out for them (`stethoscope.ts`). */
+  stethoscope?: boolean;
 }
+
+/**
+ * What the house was built from besides the case and the statement (which is kept whole, `built`): whether this is the first
+ * visit (the welfare check), and whether the last one ended taken (the dropped flashlight). A visit played together in
+ * between changes it, and a visit kept from before isn't that house.
+ */
+function progress() {
+  const cases = record();
+  return `${cases.length > 0}|${cases[cases.length - 1]?.ending ?? ""}`;
+}
+/** As it was when this visit's house was built, before the visit changed any of it. */
+const builtFrom = progress();
 
 /** The visit they left, if it was in this house and this game can take it up. */
 export function keptVisit(): KeptVisit | null {
   const kept = recall<Partial<KeptVisit>>(STORED, {});
-  return keptCase() === caseNumber && together.role === "solo" ? (kept as KeptVisit) : null;
+  return keptCase() === caseNumber && together.role === "solo" && (kept.progress === undefined || kept.progress === builtFrom) ? (kept as KeptVisit) : null;
 }
 
 export const forgetVisit = () => forget(STORED);
@@ -97,6 +128,8 @@ export class Keeping {
   private isOver = false;
   /** What's kept is this visit's: it was taken up, or kept from it. Another visit's (a guest's own, left alone) isn't let go. */
   private owns = false;
+  /** Played together at some point: never kept, even once the line's gone and they're on their own (the host's own stays). */
+  private wasTogether = false;
 
   constructor(
     private world: World,
@@ -104,6 +137,7 @@ export class Keeping {
   ) {}
 
   update(dt: number) {
+    if (together.isTogether) this.wasTogether = true;
     this.next -= dt;
     if (this.next > 0) return;
     this.next = EVERY;
@@ -119,7 +153,8 @@ export class Keeping {
   keep() {
     const { world, ghost } = this;
     const { claim, clock, child, leading, lost, player, reading, walkie } = world;
-    if (this.isOver || together.isTogether || player.enteredAt === null) return;
+    if (together.isTogether) this.wasTogether = true;
+    if (this.isOver || this.wasTogether || player.enteredAt === null) return;
     // Its end has begun, and that's not taken up again halfway.
     if (reading.isOn || reading.isDone || child?.isOut || leading.isLeading || leading.hasFollowed || claim.state === "taken" || walkie.isSignedOff) return this.end();
     // Gone under, they're wherever it put them, which isn't yet where they'll come round.
@@ -161,6 +196,13 @@ export class Keeping {
       finds: world.finds.found.map((f) => world.finds.all.indexOf(f)),
       keepsakes: world.keepsakes.all.map((k) => k.isFound),
       falls: player.collapse.falls,
+      progress: builtFrom,
+      built: [...world.statement.asBuilt],
+      counts: keepCounts(),
+      gags: keepGags(),
+      added: world.finds.keepAdded(),
+      walkie: walkie.keep(),
+      stethoscope: world.items.some((i) => i instanceof Stethoscope && i.isOut),
     };
     remember(STORED, kept);
     this.owns = true;
@@ -205,11 +247,18 @@ export class Keeping {
     if (kept.reading) world.reading.restore(kept.reading, earlier);
     if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();
     world.doors.forEach((door, i) => kept.doors[i] !== undefined && door.standAs(kept.doors[i]));
+    if (kept.added) world.finds.restoreAdded(kept.added);
+    // Not in the room they're put back in (outside, they're at the door, in the hall).
+    const theirs = world.isIndoors(new Vector3(...kept.at)) ? (world.roomNamed(kept.room) ?? world.house.rooms.hallway) : world.house.rooms.hallway;
+    if (kept.stethoscope) for (const item of world.items) if (item instanceof Stethoscope) item.restoreOut(theirs);
     for (const i of kept.finds) if (world.finds.all[i] && !world.finds.found.includes(world.finds.all[i])) world.finds.found.push(world.finds.all[i]);
     world.keepsakes.all.forEach((k, i) => (k.isFound ||= kept.keepsakes[i] ?? false));
     player.flashlightOn = kept.flashlightOn;
     player.collapse.falls = kept.falls ?? 0;
+    if (kept.counts) restoreCounts(kept.counts);
+    if (kept.gags) restoreGags(kept.gags);
     player.enteredAt = kept.enteredAt - earlier;
+    if (kept.walkie) walkie.restore(kept.walkie, earlier);
     if (kept.radioOff) walkie.beOff();
     const at = new Vector3(...kept.at);
     // Left on the doorstep or in the yard, they're at the door again, with nothing to come round from.

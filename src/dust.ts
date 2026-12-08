@@ -58,7 +58,7 @@ Effect.ShadersStore.dustVertexShader = `
   varying vec3 vColor;
   void main() {
     vUv = uv;
-    vec3 drift = vec3(sin(time * 0.13 + uv2.x * 40.0), 0.4 * sin(time * 0.21 + uv2.y * 30.0), cos(time * 0.11 + uv2.x * 23.0)) * 0.35;
+    vec3 drift = vec3(sin(mod(time * 0.13 + uv2.x * 40.0, 6.2831853)), 0.4 * sin(mod(time * 0.21 + uv2.y * 30.0, 6.2831853)), cos(mod(time * 0.11 + uv2.x * 23.0, 6.2831853))) * 0.35;
     vec3 w = position * ${BOX}.0 + vec3(0.0, -0.35 * 0.35 * time * (0.06 + 0.1 * uv2.y), 0.0);
     vec3 p = eye + mod(w + drift - eye, ${BOX}.0) - ${BOX / 2}.0;
     // Warm air rising, cold sinking, each mote up or down a stretch of it and fading at its ends. Cold air is still air.
@@ -99,7 +99,7 @@ Effect.ShadersStore.dustVertexShader = `
     float total = torchLight + lamp + shaft;
     vColor = (torchLight * vec3(1.0, 0.93, 0.8) + lamp * lampTint + shaft * moonTint) / max(total, 0.0001);
     // Flakes turn, and catch the light only some of the time.
-    float glint = 0.5 + 0.8 * abs(sin(time * (0.6 + 1.7 * uv2.y) + uv2.x * 60.0));
+    float glint = 0.5 + 0.8 * abs(sin(mod(time * (0.6 + 1.7 * uv2.y) + uv2.x * 60.0, 6.2831853)));
     vLight = total * smoothstep(0.25, 0.7, distance(p, eye)) * glint * (0.35 + 0.65 * uv2.x) * fade;
     float size = (0.0016 + 0.0032 * uv2.y * uv2.y);
     gl_Position = vLight < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : viewProjection * vec4(p + (right * (uv.x - 0.5) + up * (uv.y - 0.5)) * size * 2.0, 1.0);
@@ -155,10 +155,10 @@ Effect.ShadersStore.moonDustVertexShader = `
     vec2 side = vec2(-s.y, s.x) * (across * 2.0 - 1.0) * a.z;
     vec3 start = vec3(a.x + side.x + 0.12 * s.x, mix(s.z, s.w, high), a.y + side.y + 0.12 * s.y);
     float reach = min(${SHAFT_REACH}.0, start.y / max(-moonGoes.y, 0.1));
-    vec3 p = start + moonGoes * deep * reach + 0.03 * vec3(sin(time * 0.3 + own * 40.0), sin(time * 0.23 + own * 17.0), cos(time * 0.27 + own * 29.0));
+    vec3 p = start + moonGoes * deep * reach + 0.03 * vec3(sin(mod(time * 0.3 + own * 40.0, 6.2831853)), sin(mod(time * 0.23 + own * 17.0, 6.2831853)), cos(mod(time * 0.27 + own * 29.0, 6.2831853)));
     float edges = sin(3.14159 * across) * sin(3.14159 * high) * smoothstep(0.0, 0.1, deep) * (1.0 - smoothstep(0.55, 1.0, deep));
     float inRoom = step(r.x, p.x) * step(p.x, r.z) * step(r.y, p.z) * step(p.z, r.w);
-    float glint = 0.6 + 0.5 * abs(sin(time * (0.4 + 1.1 * own) + uv2.x * 60.0));
+    float glint = 0.6 + 0.5 * abs(sin(mod(time * (0.4 + 1.1 * own) + uv2.x * 60.0, 6.2831853)));
     // Up close a speck is out of focus and lost: they show from a little way off.
     vLight = ${MOTE_GLOW.toFixed(2)} * a.w * edges * inRoom * smoothstep(0.5, 1.6, distance(p, eye)) * glint * (0.35 + 0.65 * fract(own * 7.0));
     // Never much under a pixel, or across the room it would be none: a speck in a beam looks bigger than it is anyway.

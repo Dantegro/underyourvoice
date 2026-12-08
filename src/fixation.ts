@@ -167,7 +167,8 @@ export class Fixation {
       const back = new Vector3(c.x - link.point.x, 0, c.z - link.point.z);
       const length = Math.max(0.01, back.length());
       const at = new Vector3(link.point.x, 0, link.point.z).add(back.scale(Math.min(0.7, length * 0.4) / length));
-      if (!room.isClear(at, 0.2)) return this.done(null);
+      // Put down only where nobody can see it put down, as its own place was.
+      if (!room.isClear(at, 0.2) || !this.isUnseen(at)) return this.done(null);
       ghost.creepTo(room, at, false);
       item.moveTo(at, Math.atan2(link.point.x - at.x, link.point.z - at.z));
       return this.done(null);

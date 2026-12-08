@@ -40,7 +40,8 @@ export function write(key: string, value: string, to: Kept = "localStorage") {
 }
 
 export function forget(key: string) {
-  if (carried && key in carried) return void (carried[key] = null);
+  // A guest's copy of the host's goes for the visit, and their own goes too: forgetting is theirs to ask.
+  if (carried && key in carried) carried[key] = null;
   try {
     window.localStorage.removeItem(OURS + key);
     window.localStorage.removeItem(key);

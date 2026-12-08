@@ -7,7 +7,7 @@ import { MOST_LIGHTS } from "./spill";
 import type { World } from "./world";
 
 /** Playing together, in the host's game: told of each, with what's written, to be written the same in a guest's (`mirror.ts`). */
-export const scrawled: { told: ((mesh: Mesh, room: Room, lines: string[], width: number) => void) | null } = { told: null };
+export const scrawled: { told: ((mesh: Mesh, room: Room, lines: string[], width: number, seed: number) => void) | null } = { told: null };
 
 /** How wide it is where there's room, and where there isn't so much. */
 const WIDTHS = [1.5, 0.95, 0.65];
@@ -35,7 +35,9 @@ function write(world: World, room: Room, lines: string[], width: number) {
     1.5,
     (k) =>
       k.place([0, 1.5, 0], 0, () => {
-        const mesh = writing(room, lines, width);
+        // Its hand rolled once, and sent: a guest's game writes it with the same wobble and runs.
+        const seed = Math.floor(Math.random() * 2 ** 31);
+        const mesh = writing(room, lines, width, seed);
         k.place([0, 0, 0.006], Math.PI, () => k.pose(mesh));
         mesh.computeWorldMatrix(true);
         // Starts on its shader, or it would only appear a moment after it's first in view.
@@ -44,7 +46,7 @@ function write(world: World, room: Room, lines: string[], width: number) {
         const { minimumWorld: min, maximumWorld: max } = mesh.getBoundingInfo().boundingBox;
         k.shapes.push({ min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] });
         at = mesh.position.clone();
-        scrawled.told?.(mesh, room, lines, width);
+        scrawled.told?.(mesh, room, lines, width, seed);
       }),
     { unless: (p) => world.player.canSee(p) },
   );
@@ -69,18 +71,31 @@ function plane({ light }: Room, width: number, height: number, texture: Texture)
 }
 
 /** These lines, written on a piece of wall this wide, not yet put anywhere. */
-export function writing(room: Room, lines: string[], width: number) {
+export function writing(room: Room, lines: string[], width: number, seed: number) {
   const scene = room.light.getScene();
-  return plane(room, width, width * SHAPE, drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h), true));
+  return plane(room, width, width * SHAPE, drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h, seed), true));
 }
 
 /** One with nothing on it, for its shaders. */
 export const blankScrawl = (room: Room) => plane(room, 0.02, 0.02, drawTexture(room.light.getScene(), "blank", 4, 4, () => {}, true));
 
-function draw(c: CanvasRenderingContext2D, lines: string[], width: number, height: number) {
+/** The same numbers from the same seed (mulberry32). */
+function rollOf(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function draw(c: CanvasRenderingContext2D, lines: string[], width: number, height: number, seed: number) {
   c.clearRect(0, 0, width, height);
   const size = Math.min(84, (height * 0.8) / lines.length);
-  const rand = (min: number, max: number) => min + Math.random() * (max - min);
+  const roll = rollOf(seed);
+  const rand = (min: number, max: number) => min + roll() * (max - min);
   c.textAlign = "center";
   c.textBaseline = "middle";
   lines.forEach((line, i) => {
@@ -99,7 +114,7 @@ function draw(c: CanvasRenderingContext2D, lines: string[], width: number, heigh
       c.fillText(letter, 0, 0);
       c.restore();
       // It ran.
-      if (letter !== " " && Math.random() < 0.3) {
+      if (letter !== " " && roll() < 0.3) {
         const run = rand(12, 70);
         const g = c.createLinearGradient(0, y, 0, y + size * 0.3 + run);
         g.addColorStop(0, "rgba(58,10,8,0.85)");

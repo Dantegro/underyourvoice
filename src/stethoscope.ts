@@ -79,23 +79,38 @@ export class Stethoscope extends Item {
     this.pickUp();
     mesh.setEnabled(false);
     mesh.isPickable = false;
-    const fooled = world.onFooled.add(() => {
-      world.onFooled.remove(fooled);
+    this.fooled = world.onFooled.add(() => {
+      world.onFooled.remove(this.fooled);
       this.show();
     });
   }
 
+  private fooled: ReturnType<World["onFooled"]["add"]>;
+
+  /** It had been brought out for them, in a visit left in the middle (`kept.ts`). */
+  get isOut() {
+    return !this.isHidden;
+  }
+
+  /** Taken up again: somewhere they aren't (`room`, where they're put back), as before, and dispatch has already said so. */
+  restoreOut(room: Room) {
+    if (!this.isHidden) return;
+    this.world.onFooled.remove(this.fooled);
+    this.show(false, room);
+  }
+
   /** Put somewhere they aren't, and dispatch tells them of it. */
-  private show() {
+  private show(tell = true, theirs = this.world.player.room) {
     const { world } = this;
     const { player } = world;
-    const rooms = world.rooms.filter((r) => r !== player.room && r !== world.house.rooms.hallway).sort(() => Math.random() - 0.5);
+    const rooms = world.rooms.filter((r) => r !== theirs && r !== world.house.rooms.hallway).sort(() => Math.random() - 0.5);
     for (const room of rooms) {
       const at = surfaceIn(world, room);
       if (!at || player.canSee(at.add(new Vector3(0, 0.05, 0)))) continue;
       this.isHidden = false;
       this.mesh.setEnabled(true);
       this.moveTo(at, Math.random() * Math.PI * 2);
+      if (!tell) return;
       world.walkie.tellWhenQuiet(
         vary("stethoscope", [
           `The last call-out to this ${isMotel ? "motel" : "house"} was a doctor's. She says she left her stethoscope in ${the(room.name)}. Don't take my word for what's in there tonight. Listen for yourself.`,

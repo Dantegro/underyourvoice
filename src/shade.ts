@@ -158,8 +158,8 @@ export class Shade {
     this.root = new TransformNode("shade", scene);
     this.root.setEnabled(false);
     this.parts = Array.from({ length: BALLS }, (_, i) => new TransformNode(`shade-${i}`, scene));
-    // After everything has moved for the frame, in a guest's game as in the host's.
-    scene.onBeforeRenderObservable.add(() => this.cast());
+    // `cast` runs after everything has moved for the frame, in a guest's game as in the host's: main.ts calls it after the
+    // frame's simulation, which a constructor's observer would come before.
   }
 
   get isShowing() {
@@ -500,7 +500,7 @@ export class Shade {
   }
 
   /** What the lamp over it is told is in its light. Read back from the nodes, since a guest's game has only those. */
-  private cast() {
+  cast() {
     const { root } = this;
     const strength = root.isEnabled() ? root.scaling.x : 0;
     const by = SENT[Math.round(root.scaling.y)] ?? "lamp";

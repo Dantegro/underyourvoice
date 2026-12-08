@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import type { RoomName } from "./house";
+import { APART, PASSAGES, type RoomName } from "./house";
 import { floorIn, surfaceIn } from "./keepsakes";
 import type { Finish, Kit } from "./kit";
 import { drawCarried, Item } from "./props";
@@ -213,8 +213,11 @@ function lay(world: World, item: Item) {
 /** Lays it all about the house and the yard, from the case number. */
 export function buildClutter(world: World) {
   const { house } = world;
+  // Anywhere it might be left, if none of its own rooms is here: not a passage, nor the room kept apart.
+  const anywhere = world.rooms.filter((r) => !PASSAGES.includes(r.name) && !APART.includes(r.name));
   for (const thing of INDOORS) {
-    const room = thing.rooms.map((r) => house.rooms[r as keyof typeof house.rooms]).find(Boolean) ?? world.rooms[Math.floor(Math.random() * world.rooms.length)];
+    // By name: in the motel the house's parts are other rooms (a unit is the "dining room" part).
+    const room = thing.rooms.map((r) => world.roomNamed(r as RoomName)).find(Boolean) ?? anywhere[Math.floor(Math.random() * anywhere.length)];
     const at = surfaceIn(world, room) ?? floorIn(world, room);
     if (at) lay(world, new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), at));
   }

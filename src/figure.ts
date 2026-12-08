@@ -354,6 +354,22 @@ export class Figure {
     this.filledOut = level;
   }
 
+  /**
+   * What `show` and `hide` rolled of how it looks: its face and eyes, and how its head's turned and hangs. Told to a guest's
+   * game after each, so the two officers see the same one (`mirror.ts`).
+   */
+  get looks() {
+    return [...this.form.looks, this.askance, this.hangs];
+  }
+
+  set looks(looks: number[]) {
+    if (!Array.isArray(looks) || looks.length < 9) return;
+    this.form.looks = looks.slice(0, 7);
+    [this.askance, this.hangs] = looks.slice(7);
+    this.lightEyes();
+    this.pose(...this.posed);
+  }
+
   /** Pale unless it's told otherwise, until it hides. */
   set redEyes(red: boolean) {
     this.isRed = red;

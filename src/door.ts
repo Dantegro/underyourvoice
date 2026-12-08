@@ -371,6 +371,8 @@ export class Door implements Interactable {
     const { shutAngle, turn } = this.spec;
     const open = (this.hinge.rotation.y - shutAngle) * turn;
     if (way === 1 && open <= SETTLES_TO) return;
+    // Easing further open, one already as far as that goes stays where it is, rather than easing back toward shut.
+    if (way === -1 && open >= OPEN_ANGLE * WIDE * 0.9) return;
     const to = way === 1 ? Math.max(SETTLES_TO, open - SETTLES) : Math.min(OPEN_ANGLE * WIDE * 0.9, open + 2 * SETTLES);
     this.swing(shutAngle + to * turn, EASE_SPEED);
     this.isSilent = true;
@@ -462,7 +464,11 @@ export class Door implements Interactable {
     if (this.led !== null) this.lead(dt);
     else this.move(dt);
     this.turning = dt > 0 ? (this.hinge.rotation.y - from) / dt : 0;
-    // Or they'd be stuck in it.
+    this.letThrough();
+  }
+
+  /** Not solid to the player while they're inside it, or they'd be stuck in it. */
+  letThrough() {
     const { position, camera } = this.world.player;
     // From the door's box, not its middle line: its thickness counted past its free edge too, and walking at that edge head on
     // let them into the door itself.

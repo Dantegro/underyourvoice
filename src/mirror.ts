@@ -1,5 +1,8 @@
 import { Quaternion, Vector3, type AbstractMesh, type Node as SceneNode, type TransformNode } from "./babylon";
 import { Door, LEADS } from "./door";
+import { EndDoor } from "./endRoom";
+import { RoomPhone } from "./roomPhones";
+import { Telephone } from "./telephone";
 import type { Figure } from "./figure";
 import type { Ghost } from "./ghost";
 import { Openable, Piano, Tap } from "./openables";
@@ -21,7 +24,7 @@ import { Made, type Making } from "./made";
 const SENDS = 15;
 /** What the figure is told, which a guest's figure is told the same (its walk and how it comes apart when looked at are worked out where it's seen). */
 const FIGURE_CALLS = ["show", "hide", "fade", "reach", "tip", "face", "pose"] as const;
-const FIGURE_SETTERS = ["bulk", "redEyes", "eyesOpen", "lit", "stature", "girth"] as const;
+const FIGURE_SETTERS = ["bulk", "looks", "redEyes", "eyesOpen", "lit", "stature", "girth"] as const;
 /**
  * Sightings both officers see (notes/multiplayer.md, The first demo has three shared): crossing far down a hall, passing a
  * window, and standing at the far end until the lamp fails. Every other is put on for one, and the other sees nothing there,
@@ -106,6 +109,8 @@ export class Mirror {
   private comms = "";
   /** The decoy's pose as last sent, or in a guest's game as last heard (0 for none). */
   private decoySent = "0";
+  /** What hangs on doors and how the car is lit, as last sent (`extras`). */
+  private extrasSent = "";
   /** Its shadow thrown through a doorway (`Cast`), as last sent. */
   private casterSent = "0";
   private decoyHeard: Pose | 0 = 0;
@@ -117,6 +122,7 @@ export class Mirror {
   private figureForMe = false;
   /** A guest's clock, put to the host's night on the first word from it. */
   private clockSet = false;
+  private clockSetIn = false;
   private hasStartled = false;
   /** Who the ghost is after, in the host's game: whatever it shows of itself is for them. */
   pursuit: Pursuit | null = null;
@@ -230,6 +236,7 @@ export class Mirror {
         const result = call();
         // What it rolled for itself as it showed, so the guest's is the same.
         if (depth === 1 && this.isHost && name === "show") this.tell("bulk", pack([this.figure.bulk]));
+        if (depth === 1 && this.isHost && (name === "show" || name === "hide")) this.tell("looks", pack([this.figure.looks]));
         return result;
       } finally {
         depth--;
@@ -328,6 +335,44 @@ export class Mirror {
     };
   }
 
+  /**
+   * What isn't in the nodes: each unit door's card, chain and plates hang from its hinge, which the mirror leaves out (the
+   * door goes as its angle), as does the key left in the end room's lock; and the police car is lit by its colours.
+   */
+  private extras() {
+    const { world } = this;
+    return {
+      u: world.unitDoors.map((u) => [u.isOut ? 1 : 0, u.showing === "maid" ? 1 : 0, u.isTheirs ? 1 : 0, u.isChained ? 1 : 0, u.isRenumbered ? 1 : 0]),
+      k: world.doors.filter((d): d is EndDoor => d instanceof EndDoor).map((d) => (d.hasKeyIn ? 1 : 0)),
+      c: world.car.lighting.map((v) => Math.round(v * 100) / 100),
+      // Telephones ringing, and a unit's that's already rung the desk: a guest's labels are their own game's.
+      p: world.roomPhones.map((p) => [p.isRinging ? 1 : 0, p.isBusy ? 1 : 0]),
+      t: world.telephone.isRinging ? 1 : 0,
+      // A car going by on the road, and the police car driving off: from when, so a guest's go smoothly.
+      m: world.motel?.passed ?? null,
+      l: world.car.leaving,
+    };
+  }
+
+  private followExtras(x: ReturnType<Mirror["extras"]>) {
+    const { world } = this;
+    x.u?.forEach(([out, maid, theirs, chained, renumbered], i) => {
+      const unit = world.unitDoors[i];
+      if (!unit) return;
+      const face = maid ? "maid" : "quiet";
+      if (unit.isOut !== (out === 1) || unit.showing !== (out ? face : "quiet") || unit.isTheirs !== (theirs === 1)) unit.hang(out === 1, face, theirs === 1);
+      unit.door.chained = chained === 1;
+      if (unit.isRenumbered !== (renumbered === 1)) unit.renumber(renumbered === 1);
+    });
+    const ends = world.doors.filter((d): d is EndDoor => d instanceof EndDoor);
+    x.k?.forEach((keyIn, i) => keyIn === 1 && !ends[i]?.hasKeyIn && ends[i]?.unlock(true));
+    if (x.c) world.car.showLighting(x.c);
+    x.p?.forEach(([ringing, busy], i) => world.roomPhones[i]?.follow(ringing === 1, busy === 1));
+    world.telephone.heardRinging = x.t === 1;
+    world.motel?.followPass(x.m ?? null);
+    world.car.followLeaving(x.l ?? null);
+  }
+
   private sendHouse(pose: Pose) {
     const { world } = this;
     const doors = [...world.doors, world.frontDoor].flatMap((d) => d.state.map(round));
@@ -361,6 +406,13 @@ export class Mirror {
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${world.walkie.isSayingFalsely ? 1 : 0}|${comms.innerHTML}` : "";
     const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt() };
+    // What's on a door that its hinge would leave out, and the car's light, which is in its colours: only when changed.
+    const extras = this.extras();
+    const extrasSent = JSON.stringify(extras);
+    if (extrasSent !== this.extrasSent || this.fresh) {
+      this.extrasSent = extrasSent;
+      message.x = extras;
+    }
     // The ghost as another officer: rounded, and only when it's changed.
     const decoy = this.decoy.pose;
     const dk: Pose | 0 = decoy ? { ...decoy, p: decoy.p.map(round) as Pose["p"], yaw: round(decoy.yaw), pitch: round(decoy.pitch) } : 0;
@@ -437,6 +489,8 @@ export class Mirror {
       // Sent on the next frame, not the next turn: what a guest has just used is what they're watching.
       this.nextSend = 0;
       if (thing instanceof FrontDoor) return this.guestsNoise(seat, () => thing.letIn());
+      // A telephone answered is answered by them: where they are, and their heart that's frightened.
+      if (thing instanceof RoomPhone || thing instanceof Telephone) return this.guestsNoise(seat, () => (this.pursuit ? this.pursuit.asOfficer(seat, () => thing.interact()) : thing.interact()));
       if (thing && (thing.shared || SHARED_USE.some((kind) => thing instanceof kind))) this.guestsNoise(seat, () => thing.interact());
     }
   }
@@ -497,6 +551,7 @@ export class Mirror {
     const { root } = this.figure;
     this.figureForMe = f[8] === -1 || f[8] === together.seat;
     // The ghost in the shape of another officer, if it's for them: who it's for goes as the figure's does.
+    if (m.x !== undefined) this.followExtras(m.x as ReturnType<Mirror["extras"]>);
     if (m.dk !== undefined) this.decoyHeard = m.dk as Pose | 0;
     this.decoy.pose = this.decoyHeard && this.figureForMe ? this.decoyHeard : null;
     const shown = f[0] === 1 && this.figureForMe;
@@ -535,8 +590,11 @@ export class Mirror {
     this.officerOf(0)!.pose = m.p as Pose;
     // One night: a guest whose page loaded again mid-visit starts their clock where the host's is (2026-12-01: 11 minutes behind).
     // Once, and without the host's own lost time, which is only theirs.
-    if (!this.clockSet && typeof m.tn === "number") {
+    // Again once they've gone in: theirs only runs from then, so whatever the host's night did meanwhile is put right.
+    const isIn = world.player.enteredAt !== null;
+    if ((!this.clockSet || (isIn && !this.clockSetIn)) && typeof m.tn === "number") {
       this.clockSet = true;
+      this.clockSetIn = isIn;
       const behind = m.tn - world.clock.nightAt();
       if (behind > 0) world.clock.skip(behind);
     }

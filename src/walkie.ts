@@ -551,6 +551,40 @@ export class Walkie {
     clock.after(CHECK_PAUSE, () => this.isIntroSkipped || this.receive({ line: this.dispatch.micCheck(), softly: true, ended: heard }));
   }
 
+  /**
+   * What dispatch had come to believe and promised, for a visit left in the middle (`kept.ts`, notes/play.md): the tells
+   * it has put right and giving the time, how far it has let on it's unsure of them, what of the file they've been told.
+   */
+  keep() {
+    return {
+      givesTime: this.givesTime,
+      mended: [...this.mended],
+      saidUnsure: this.saidUnsure,
+      unsureAt: Number.isFinite(this.unsureAt) ? this.unsureAt : null,
+      isUnsureUnheard: this.isUnsureUnheard,
+      hasToldEnd: this.hasToldEnd,
+      cluesTold: this.cluesTold,
+      cluesAllowed: this.cluesAllowed,
+      told: [...this.told],
+      powerUsed: this.powerUsed,
+      dispatch: this.dispatch.keep(this.world.notebook.entries),
+    };
+  }
+
+  restore(kept: ReturnType<Walkie["keep"]>, earlier: number) {
+    this.givesTime = kept.givesTime === true;
+    for (const tell of kept.mended ?? []) if (tell === "click" || tell === "carrier" || tell === "channel") this.mended.add(tell);
+    this.saidUnsure = kept.saidUnsure ?? 0;
+    if (typeof kept.unsureAt === "number") this.unsureAt = kept.unsureAt - earlier;
+    this.isUnsureUnheard = kept.isUnsureUnheard === true;
+    this.hasToldEnd = kept.hasToldEnd === true;
+    this.cluesTold = kept.cluesTold ?? 0;
+    this.cluesAllowed = Math.max(this.cluesAllowed, kept.cluesAllowed ?? 0);
+    this.told.push(...(kept.told ?? []).filter((t) => typeof t === "string"));
+    this.powerUsed = kept.powerUsed === true;
+    if (kept.dispatch) this.dispatch.restore(kept.dispatch, this.world.notebook.entries);
+  }
+
   /** For testing: the opening, the mic check and what they're there for are all left unsaid, and the door is open to them. */
   skipIntro() {
     if (this.isIntroSkipped || this.world.frontDoor.unlocked) return;
@@ -802,14 +836,18 @@ export class Walkie {
     this.busyUntil = this.now + CHECK_PAUSE + 0.1;
     // Something that answered for them is always brought up, or they'd have no chance to say it wasn't them.
     if ((offFor < MISSED_THEM && !hasAnswered) || claim.isOpen || this.isAway) return;
-    this.world.clock.after(CHECK_PAUSE, () => {
-      const heard = () => {
-        if (!hasAnswered) return;
-        this.denyUntil = this.now + DENY_WITHIN;
-        this.isTalkedFor = true;
-      };
-      if (!this.signedOff && !this.world.claim.isOpen) this.receive({ line: this.unprompted(this.dispatch.backOn(hasAnswered)), heard });
-    });
+    const heard = () => {
+      if (!hasAnswered) return;
+      this.denyUntil = this.now + DENY_WITHIN;
+      this.isTalkedFor = true;
+    };
+    // Not over a voice that's still speaking in the house (it, or the telephone): when that's done.
+    const welcome = () => {
+      if (this.signedOff || this.world.claim.isOpen || this.isOff) return;
+      if (this.speech || this.now < this.impostorUntil) return void this.world.clock.after(0.5, welcome);
+      this.receive({ line: this.unprompted(this.dispatch.backOn(hasAnswered)), heard });
+    };
+    this.world.clock.after(CHECK_PAUSE, welcome);
   }
 
   /** Getting into a hiding place switches it off as R would, and leaves it in hand to switch back on. */

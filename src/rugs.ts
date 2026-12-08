@@ -70,7 +70,7 @@ function knot(style: RugStyle, i: number, j: number, across: number, down: numbe
   if (steps < 0.2) return "pale";
   if (steps < 0.3) return x % 4 < 2 ? "ground" : "blue";
   if (steps < 0.36) return "line";
-  if (steps < 0.56) return Math.abs(((x * 0.7 + y) % 11) - 5) < 1.2 ? "accent" : (x + y * 2) % 13 === 0 ? "pale" : "ground";
+  if (steps < 0.56) return Math.abs(((x * 0.7 + y) % 11) - 5) < 1.2 ? "accent" : (Math.floor(x) + Math.floor(y) * 2) % 13 === 0 ? "pale" : "ground";
   if (steps < 0.62) return (Math.floor(x) + Math.floor(y)) % 4 < 2 ? "pale" : "line";
   // Scattered, with stems between.
   const [gx, gy] = [((x + 7) % 14) - 7, ((y + (Math.floor((x + 7) / 14) % 2) * 9 + 9) % 18) - 9];
