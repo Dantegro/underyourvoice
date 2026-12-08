@@ -69,13 +69,19 @@ export interface Screen {
 }
 export const SCREENS: Screen[] = [];
 
-/** A box television on legs, its back at z = 0, the screen dead. */
-function television(k: Kit, room: Room) {
+/** The bottom of a television's cabinet, over the floor its legs stand on. */
+const TV_LEGS = 0.42;
+
+/**
+ * A box television on legs, its back at z = 0, the screen dead. Without them, for one stood on a dresser, it's drawn as high
+ * (its cabinet's bottom at `TV_LEGS`), so it's placed that much lower.
+ */
+function television(k: Kit, room: Room, hasLegs = true) {
   // Just proud of its glass, and of the box round the set, so it's what's aimed at.
   const at = k.toWorld([-0.05, 0.71, 0.516]);
   SCREENS.push({ room, at, out: k.toWorld([-0.05, 0.71, 1.516]).subtract(at) });
-  k.solid("television", [-0.32, 0, 0], [0.32, 0.98, 0.5]);
-  for (const x of [-0.26, 0.26]) for (const z of [0.08, 0.42]) k.rod("shiny", [x, 0, z], [x * 0.9, 0.42, z], 0.022, "#1c1b1a");
+  k.solid("television", [-0.32, hasLegs ? 0 : TV_LEGS, 0], [0.32, 0.98, 0.5]);
+  if (hasLegs) for (const x of [-0.26, 0.26]) for (const z of [0.08, 0.42]) k.rod("shiny", [x, 0, z], [x * 0.9, TV_LEGS, z], 0.022, "#1c1b1a");
   // The cabinet, the bezel, the curved glass and the speaker's slots: made ahead (`src/models/television.ts`).
   k.model("television", { wood: VENEER, matte: "#161514", shiny: "#202422" });
   for (const y of [0.82, 0.74]) k.cylinder("shiny", [0.24, y, 0.5], 0.02, 0.05, "#2a2724");
@@ -337,7 +343,7 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     east(NIGHTSTAND_AT, () => wallPhone(k));
     west(1.6, () => {
       chest(k, "dresser", 1.2, 0.52, 0.75, VENEER, 2, 3);
-      k.place([0, 0.75, 0.01], 0, () => television(k, room));
+      k.place([0, 0.75 - TV_LEGS, 0.01], 0, () => television(k, room, false));
     });
     // The first unit's is the rocking chair, drawn in `movers.ts`: only what it stands on here.
     if (i === 0) {
@@ -376,7 +382,7 @@ function furnishEnd(room: Room, kits: Map<Room, Kit>, portrait: number) {
   const left = rollOf(seedOf(END_LEFT))();
   const state = left < 0.4 ? "in bed" : left < 0.7 ? "up" : "gone";
   west(END_BED, () => {
-    bed(k, 1.8, 2, 0.5);
+    bed(k, 1.8, 2, 0.5, state !== "gone");
     if (state === "in bed") {
       // Made, the quilt up over the pillows, and what's under it lying on its back on the side by the wall.
       k.box("cloth", [-0.88, 0.5, 0.1], [0.88, 0.67, 1.96], QUILT);
@@ -390,14 +396,18 @@ function furnishEnd(room: Room, kits: Map<Room, Kit>, portrait: number) {
     } else if (state === "up") {
       // Thrown back off the side by the wall, in a heap down the other, and the pillow still dented.
       k.box("cloth", [-0.88, 0.5, 0.1], [-0.05, 0.67, 1.96], QUILT);
-      k.ball("cloth", [-0.2, 0.7, 1.0], [0.42, 0.22, 1.7], shade(QUILT, 0.9));
+      // In folds, not one roll.
+      for (const [z, r, h] of [[0.45, 0.4, 0.2], [0.95, 0.46, 0.24], [1.5, 0.38, 0.17]]) k.ball("cloth", [-0.22 + (z - 1) * 0.06, 0.66, z], [r, h, 0.62], shade(QUILT, 0.85 + z * 0.06));
       k.box("cloth", [-0.9, 0.3, 0.1], [-0.88, 0.66, 1.96], shade(QUILT, 0.85));
       k.box("cloth", [-0.05, 0.5, 0.1], [0.88, 0.53, 1.96], "#b9b3a2");
       k.ball("cloth", [0.42, 0.56, 0.3], [0.5, 0.1, 0.34], "#c4bfae");
     } else {
-      // Down to the ticking, and the bedding folded square at its foot.
-      k.box("cloth", [-0.88, 0.5, 0.1], [0.88, 0.52, 1.96], "#8f8872");
-      k.box("cloth", [-0.4, 0.52, 1.5], [0.4, 0.64, 1.9], QUILT);
+      // Down to the mattress's ticking, striped the length of it and stained, and the bedding folded square at its foot.
+      k.box("cloth", [-0.87, 0.34, 0.07], [0.87, 0.52, 1.93], "#8f8872");
+      for (let x = -0.8; x < 0.85; x += 0.11) k.box("cloth", [x, 0.52, 0.08], [x + 0.025, 0.522, 1.92], "#5d6070");
+      k.flat("mark", MARK.stain, [0.15, 0.525, 0.7], 0.7, 0.5, 0.4);
+      k.box("cloth", [-0.4, 0.52, 1.45], [0.4, 0.6, 1.88], QUILT);
+      k.box("cloth", [-0.36, 0.6, 1.5], [0.36, 0.64, 1.84], shade(QUILT, 1.08));
     }
     framed(k, portrait, 0, 1.75, 0.46, 0.6);
   });
@@ -406,7 +416,7 @@ function furnishEnd(room: Room, kits: Map<Room, Kit>, portrait: number) {
   // The television on the dresser, against the wall the door's in, and the chair that was pulled up to it.
   east(END_TV, () => {
     chest(k, "dresser", 1.2, 0.52, 0.75, VENEER, 2, 3);
-    k.place([0, 0.75, 0.01], 0, () => television(k, room));
+    k.place([0, 0.75 - TV_LEGS, 0.01], 0, () => television(k, room, false));
   });
   k.place([room.maxX - 2.15, 0, END_TV], Math.PI / 2, () => sofa(k, "armchair", 0.75, 0.7, "#4d3b33", 1));
   // The case, shut and strapped, on its rack by the window.

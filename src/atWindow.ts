@@ -22,7 +22,7 @@ const BEHIND_OUT = 0.42;
 /** How far from the middle of the window, clear of the bunched curtain and the bar. */
 const BEHIND_ASIDE = [0.08, 0.16];
 /** Its eyes, above its feet, at a stature of 1. */
-const EYES = 1.69 * TALLER;
+const EYES = 1.646 * TALLER;
 /** How far up the opening they're put, so that there's no glass over its face. */
 const EYES_UP = 0.68;
 /** Half as wide as its head, and some. */

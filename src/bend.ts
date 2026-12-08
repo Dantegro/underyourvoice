@@ -1,15 +1,15 @@
 import { Mesh, MeshBuilder, TransformNode, Vector2, Vector3, type Scene, type ShaderMaterial } from "./babylon";
 
-/** How much taller it stands than it's modelled. */
-export const TALLER = 1.045;
+/** How much taller it stands than it's modelled: about 1.98 m (2026-12-08, was 1.9), a little taller than anybody who could be there. */
+export const TALLER = 1.12;
 /** How high its head is in its own model, before `TALLER`. */
-export const MODEL_HEAD = 1.6;
+export const MODEL_HEAD = 1.57;
 /** How high its head is above its feet, standing. */
 export const HEAD_HEIGHT = MODEL_HEAD * TALLER;
 /** The top of its head. */
-export const CROWN = 1.815 * TALLER;
+export const CROWN = 1.768 * TALLER;
 /** How far its head hangs in front of its feet. */
-export const HEAD_FORWARD = 0.12;
+export const HEAD_FORWARD = 0.15;
 /** How far its head goes sideways at full crane. */
 export const CRANE_REACH = 0.3;
 const CRANE_FROM = 1.15;

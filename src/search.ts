@@ -5,6 +5,7 @@ import type { Ghost, Haunting } from "./ghost";
 import type { Taking } from "./taken";
 import type { Glimpse } from "./glimpse";
 import type { Hidden, HideSpot } from "./hide";
+import type { Door } from "./door";
 import type { Room } from "./house";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
@@ -202,6 +203,22 @@ const ROOMS_SAID = 3;
 const ROOM_LINES = (room: string) => [`Checking ${the(room)}.`, `${cap(room)}. Nothing.`, `${cap(room)}, clear.`, "Clear.", `In ${the(room)} now.`];
 const ALL_CLEAR = ["Nothing here.", "All clear. Coming out.", "Nobody here. Clear.", "That's clear."];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * A door leant on against it (2026-12-08): the first in a search it lets go of, goes on to another room, and comes back for that one
+ * after, surer. It costs them nothing but tells it somebody's there: time to move, not a place to stay.
+ */
+const HELD_TELLS = SUSPECTS;
+/**
+ * Called out to in a search (2026-12-08), once a visit the right words end it, by why it's here: told to stay where it is, one
+ * that's frightened of whoever's in its house runs; told who it is, one looking for somebody else knows it's the wrong one. One after
+ * its thing has nothing to be told. To a spiteful one any voice is what it was listening for. Wrong, it comes to the voice.
+ */
+export type Called = "answer" | "come" | "stay" | "name";
+const TURNS_AWAY: Record<Haunting["name"], Called[]> = { unaware: ["stay"], grieving: ["answer", "name"], unfinished: [], spiteful: [] };
+const CALLED_TELLS = 0.15;
+const SPITE_HEARS = 0.35;
+/** How often a spiteful one, coming into a lit room on its way, puts the lamp out: it leaves no light to be seen against. */
+const PUTS_OUT = 0.6;
 /** With their heart, how much more it makes of it pounding. */
 const HAS_HEART = 1.35;
 
@@ -315,6 +332,11 @@ export class Search {
   /** Where it's still to walk in this room, and the rooms it has walked. */
   private sweeping: Vector3[] | null = null;
   private readonly swept = new Set<Room>();
+  /** A door was held against it, and the room behind it it'll come back for. */
+  private wasHeld = false;
+  private backFor: Room | null = null;
+  /** Called out to, and that ended it. */
+  private calledOff = false;
 
   /**
    * Who it's looking for. Playing together the ghost can turn to someone else (`pursuit.ts`), and the search ends there.
@@ -382,6 +404,10 @@ export class Search {
     const { clock, player } = world;
     // Playing together it can turn to someone else mid-search (`pursuit.ts`): what it had on the one before isn't on them.
     if (player !== this.officer) return this.lose();
+    if (this.calledOff) {
+      if (!world.noAttacks && !world.lost.elsewhere) ghost.rhythm.omen.cameThrough();
+      return this.way === "grieving" ? this.lose(true) : this.end();
+    }
     const now = clock.time;
     // Gone outside, they're lost to it, as when it gives up anywhere else.
     if (!world.isIndoors(player.position)) return this.giveUp();
@@ -522,6 +548,12 @@ export class Search {
         this.itsLamps.push(room);
         this.litAt.set(room, this.world.clock.time);
       });
+    } else if (this.way === "spiteful" && room.lit && room !== world.player.room && Math.random() < PUTS_OUT) {
+      clock.after(0.4 + 0.5 * Math.random(), () => {
+        if (this.ghost.search !== this || !room.lit || room === this.officer.room) return;
+        room.setLit(false);
+        audio.click(room.light.position);
+      });
     } else if (this.way === "unfinished" && Math.random() < RUMMAGES) {
       // Through what's in here, for its thing.
       const at = ghost.position.add(new Vector3(0, 0.8, 0));
@@ -639,6 +671,13 @@ export class Search {
   private next() {
     const { links } = this.world.house;
     const { room } = this.ghost;
+    // Got there another way: it's looked.
+    if (this.backFor === room) this.backFor = null;
+    if (this.backFor) {
+      const back = this.backFor;
+      this.backFor = null;
+      return back;
+    }
     const joined = links.filter((l) => l.rooms.includes(room)).map((l) => (l.rooms[0] === room ? l.rooms[1] : l.rooms[0]));
     const fresh = joined.filter((r) => !this.looked.has(r));
     const { own } = this.world.keepsakes;
@@ -771,6 +810,85 @@ export class Search {
     }
   }
 
+
+  /** A door leant on against it from now on only holds it a moment. */
+  get shoves() {
+    return this.wasHeld;
+  }
+
+  /**
+   * They held the door against it, to the end. The first time, it lets go and goes on to another room, and comes back for that one:
+   * it knows now. True if it let go.
+   */
+  heldOff(door: Door) {
+    // On its way to the phone, it goes through; pretending it's gone, it doesn't give itself away.
+    if (this.wasHeld || this.arrivesAt !== null || this.call) return false;
+    this.wasHeld = true;
+    const { world, ghost } = this;
+    const behind = door.rooms[0] === ghost.room ? door.rooms[1] : door.rooms[0];
+    this.notice = Math.max(this.notice, HELD_TELLS);
+    if (!this.hasTold && !this.feint) this.suspect();
+    this.backFor = behind;
+    this.looked.delete(behind);
+    this.swept.delete(behind);
+    this.roomsLeft++;
+    const elsewhere = world.house.links
+      .filter((l) => l.rooms.includes(ghost.room) && !l.rooms.includes(behind))
+      .map((l) => (l.rooms[0] === ghost.room ? l.rooms[1] : l.rooms[0]));
+    // Nowhere else to go from here: it stands outside, and listens.
+    if (this.feint) {
+      // Pretending it's gone, it goes on going, every step heard, another way.
+      if (elsewhere.length > 0) ghost.walkTo(elsewhere[Math.floor(Math.random() * elsewhere.length)], true);
+      else ghost.halt();
+    } else if (elsewhere.length === 0) {
+      this.goal = ghost.room;
+      ghost.halt();
+      this.stop(between(LOOKS_FOR));
+    } else this.go(elsewhere[Math.floor(Math.random() * elsewhere.length)]);
+    const text = vary("note held off", ["I held the door. It stopped trying. It's still out there", "Something tried the door I was holding, and let go", "It wanted the door. I held it, and it went. Not far"]);
+    world.notebook.addOnceOver({ text, kind: "search", room: world.player.room.name, weight: 2 }, { after: 1.5 });
+    return true;
+  }
+
+  /**
+   * They called out, and it heard. The right words, once a visit, and it's over (`TURNS_AWAY`); otherwise it comes to the voice.
+   * True if it ended it.
+   */
+  calledOut(call: Called, canTurn: boolean) {
+    const { world, ghost } = this;
+    const { notebook, player } = world;
+    if (this.arrivesAt !== null || this.calledOff) return false;
+    if (canTurn && !this.feint && TURNS_AWAY[this.way].includes(call)) {
+      this.calledOff = true;
+      let lines: string[];
+      if (this.way === "unaware") {
+        // Somebody in its house told it to stay where it is. It runs, every step heard, as far from them as the house goes.
+        lines = ["I told it to stay where it was. It ran", "I called out, and it ran from me. Like I was the one it was afraid of", "It ran when I spoke. All the way to the other end of the house"];
+        const far = world.rooms.filter((r) => r !== player.room).sort((a, b) => Vector3.DistanceSquared(b.light.position, player.position) - Vector3.DistanceSquared(a.light.position, player.position))[0];
+        ghost.agitation = Math.max(ghost.agitation, 0.8);
+        if (far) ghost.walkTo(far, true);
+      } else {
+        // Not who it's looking for. It knows that voice isn't theirs.
+        // It sighs as it gives up (`lose`).
+        lines = ["I said who I was. It stopped looking", "I told it I was police. It went quiet, like I'd let it down", "It heard my voice and it stopped. I'm not who it wants"];
+      }
+      notebook.addOnceOver({ text: vary("note called off " + this.way, lines), kind: "search", room: player.room.name, weight: 2 }, { after: 2 });
+      return true;
+    }
+    // A spiteful one was listening for exactly that. Back at once, if it was pretending, to where the voice was.
+    if (this.feint) {
+      this.feint.from = player.room;
+      this.comeBack();
+    }
+    this.notice = Math.min(0.95, this.notice + (this.way === "spiteful" ? SPITE_HEARS : CALLED_TELLS));
+    // On the phone, it hears, and comes once it's hung up.
+    if (!this.call && ghost.room !== player.room && this.goal !== player.room) {
+      this.looked.delete(player.room);
+      this.checking = null;
+      this.go(player.room);
+    }
+    return false;
+  }
 
   private keenness(sense: Sense) {
     return this.ghost.sense === sense ? KEEN : sense === "heart" ? HEART_DULL : DULL;

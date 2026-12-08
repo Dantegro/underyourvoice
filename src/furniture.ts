@@ -289,9 +289,9 @@ export function sofa(k: Kit, name: "sofa" | "armchair", width: number, depth: nu
 
 /**
  * Head against z = 0. What's on it is a model (`src/models/bedding.ts`), made at the size this is called with: change both
- * together.
+ * together. Not `isMade`, it's without them, for whatever the caller puts on it (the end room's, stripped).
  */
-export function bed(k: Kit, width: number, length: number, height: number) {
+export function bed(k: Kit, width: number, length: number, height: number, isMade = true) {
   const w = width / 2;
   // Solid only down to a gap, so there's an underneath.
   k.solid("bed", [-w, 0.24, 0], [w, height, length]);
@@ -319,9 +319,12 @@ export function bed(k: Kit, width: number, length: number, height: number) {
   k.box("wood", [-w, 1.08, 0], [w, 1.15, 0.065], "#4a3425");
   k.box("wood", [-w + 0.002, 0.3, length - 0.05], [w - 0.002, 0.68, length - 0.02], "#3d2a1e");
   for (const x of [-w + 0.003, w - 0.033]) k.box("wood", [x, 0.24, 0.05], [x + 0.03, 0.36, length - 0.054], "#3d2a1e");
+  // Drawn for whether it's made or not, so what's built after comes out the same either way.
+  const isMirrored = Math.random() < 0.5;
+  if (!isMade) return;
   k.flat("mark", MARK.stain, [0.1, height + 0.004, length * 0.27], 0.7, 0.5);
   // Covers thrown back, showing the sheet and what's on it, and a pillow that still has the hollow of a head in it.
-  k.model("bedding", { cloth: "#ffffff" }, Math.random() < 0.5);
+  k.model("bedding", { cloth: "#ffffff" }, isMirrored);
 }
 
 /** Sheet over an armchair. Nothing says what's under it. */

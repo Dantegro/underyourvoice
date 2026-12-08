@@ -373,6 +373,12 @@ export class Room {
     this.light.position.copyFrom(this.hook.position).addInPlaceFromFloats(x * HANGS, -Math.cos(lean) * HANGS, z * HANGS);
   }
 
+  /** Hangs its lamp somewhere other than the middle of its ceiling. Only before the house is built round it. */
+  hangAt(x: number, z: number) {
+    this.hook.position.set(x, HEIGHT, z);
+    this.light.position.set(x, HEIGHT - HANGS, z);
+  }
+
   /** By default room edges meet in the middle of their shared wall, so doorways belong to one side or the other. */
   contains(p: Vector3, m = THICK / 2) {
     return p.x >= this.minX - m && p.x < this.maxX + m && p.z >= this.minZ - m && p.z < this.maxZ + m;
@@ -621,7 +627,10 @@ export function buildHouse(scene: Scene, clock: Clock): House {
         continue;
       }
       const kit = kits.get(room)!;
-      kit.wall("wall", ...slab(from, to, y1, y2, THICK / 2, 0));
+      // No further along than the room and the walls round it: past that its end reached the outside face at a corner of
+      // the house, where it was drawn in the same place as the siding and showed through it, lit by the lamp within.
+      const [lo, hi] = [Math.max(from, room[min] - THICK / 2 + 0.002), Math.min(to, room[max] + THICK / 2 - 0.002)];
+      if (hi > lo) kit.wall("wall", ...slab(lo, hi, y1, y2, THICK / 2, 0));
       /** Stands out from the face, kept inside the room so it doesn't poke through the walls it meets, and just short of openings. */
       // Each one a little shorter than the last, so the ends of those that run the same way aren't drawn in the same place.
       let drawn = 0;

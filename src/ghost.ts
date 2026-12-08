@@ -260,6 +260,13 @@ const DOOR_RATTLES = [0.45, 0.9];
 /** Leant on to the end, how often it goes through anyway rather than going elsewhere. */
 const GOES_THROUGH_ANYWAY = 0.5;
 const DOOR_GAPES = 0.35;
+/**
+ * Looking for them, a shut door is always its way through (2026-12-08): the handle, heard, this many seconds, and flung, so that
+ * a shut door says where it is and costs it time. Leant on, it struggles as ever; the first held against it in a search it lets go
+ * of and goes round (`Search.heldOff`), knowing now; any after that it shoves through after this long.
+ */
+const SEARCH_TRIES = [0.6, 1.1];
+const SEARCH_SHOVES = [1, 2];
 const SHUTS_BEHIND = 0.3;
 /** And to any of the rest, since it's a large house and it's easily too far off to be noticed. */
 const FAR_OFF = 0.55;
@@ -968,6 +975,7 @@ export class Ghost {
     if (whole) this.lastWhole = clock.time;
     this.wasWhole = whole;
     this.updateShade(dt);
+    this.cast.follow(this.search ? this.position : null, this.room, this.search !== null && this.isMoving && !this.atDoor, dt);
     this.updateCast(dt);
     this.updateTrail(dt);
     if (!showing && !player.isOut) {
@@ -1129,6 +1137,8 @@ export class Ghost {
   /** The doors it's going through. */
   openDoors() {
     for (const door of this.world.doors) {
+      // Looking for them, a shut one is tried at the handle first (`meetDoor`), unless it's already in it.
+      if (this.search && !door.isOpen && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 0.4) continue;
       if (!door.isWide && !door.isMoving && !door.isLocked && !door.chained && Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) < 0.9) door.fling(0.1 + 0.4 * this.agitation * Math.random());
     }
   }
@@ -2927,14 +2937,21 @@ export class Ghost {
     if (this.metDoor && Math.hypot(this.metDoor.center.x - this.position.x, this.metDoor.center.z - this.position.z) > 1.5) this.metDoor = null;
     // Going about the house in its opening quiet, it goes through doors as ghosts do: a handle tried 5 s in was the first thing of it.
     // So it does in the silence before a search, and while it keeps still.
-    if (this.hand || this.search || this.isAtRest || this.isOpeningQuiet || this.rhythm.isHushed || this.quiet) return false;
+    if (this.hand || this.isAtRest || this.isOpeningQuiet || this.rhythm.isHushed || this.quiet) return false;
     const next = this.path[0];
     const door = world.doors.find(
       (d) => d !== this.metDoor && !d.isWide && !d.isHeld && Math.hypot(d.center.x - next.x, d.center.z - next.z) < 0.3 && Math.hypot(d.center.x - this.position.x, d.center.z - this.position.z) < 0.8,
     );
-    if (!door) return false;
+    if (!door || (this.search && (door.isOpen || door.isLocked || door.chained))) return false;
     this.metDoor = door;
     const now = world.clock.time;
+    if (this.search) {
+      const until = now + between(SEARCH_TRIES);
+      door.tryHandle(until - now + 0.4);
+      this.heardAt(door.center);
+      this.atDoor = { door, phase: "try", until, struggleEnds: 0, slow: false };
+      return true;
+    }
     const shutOnIt = !door.isOpen && world.player.hasUsed(door, now - SHUT_ON_IT.within);
     const [least, most] = USES_DOOR_RANGE;
     const uses = USES_DOOR - 0.35 * this.haunting.aggression - 0.3 * this.agitation + (shutOnIt ? SHUT_ON_IT.likelier : 0) - door.asks;
@@ -2956,7 +2973,12 @@ export class Ghost {
     const now = this.world.clock.time;
     // Sent elsewhere, or taken off somewhere, since.
     const next = this.path[0];
-    if (this.hand || this.search || this.isOpeningQuiet || this.rhythm.isHushed || this.quiet || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
+    if (this.hand || this.isOpeningQuiet || this.rhythm.isHushed || this.quiet || !next || Math.hypot(door.center.x - next.x, door.center.z - next.z) > 0.3 || Math.hypot(door.center.x - this.position.x, door.center.z - this.position.z) > 1.5) {
+      this.atDoor = null;
+      return false;
+    }
+    // Begun before it went looking for them: through, as ghosts go.
+    if (this.search && at.phase === "open") {
       this.atDoor = null;
       return false;
     }
@@ -2967,7 +2989,8 @@ export class Ghost {
         return false;
       }
       if (door.isBraced) {
-        if (at.phase === "try") Object.assign(at, { phase: "struggle", struggleEnds: now + between(DOOR_STRUGGLE) });
+        const shoves = this.search?.shoves ?? false;
+        if (at.phase === "try") Object.assign(at, { phase: "struggle", struggleEnds: now + between(shoves ? SEARCH_SHOVES : DOOR_STRUGGLE) });
         if (now >= at.until) {
           at.until = now + between(DOOR_RATTLES);
           door.tryHandle(at.until - now + 0.6);
@@ -2975,6 +2998,16 @@ export class Ghost {
         if (now < at.struggleEnds) return true;
         this.atDoor = null;
         this.agitation = Math.min(1, this.agitation + 0.1);
+        if (this.search) {
+          if (this.search.heldOff(door)) {
+            // Back for this door later, it's tried again, and shoved (`SEARCH_SHOVES`).
+            this.metDoor = null;
+            return true;
+          }
+          door.fling(1);
+          this.heardAt(door.center);
+          return false;
+        }
         if (Math.random() < GOES_THROUGH_ANYWAY) return false;
         // Elsewhere, and not by this door: kept out, it doesn't then come through it after all.
         const isThrough = () => Math.hypot(door.center.x - this.path[0].x, door.center.z - this.path[0].z) < 0.3;
@@ -2983,6 +3016,12 @@ export class Ghost {
         return true;
       }
       if (now < at.until) return true;
+      if (this.search) {
+        this.atDoor = null;
+        door.fling(0.4 + 0.4 * this.agitation);
+        this.heardAt(door.center);
+        return false;
+      }
       door.crack();
       this.heardAt(door.center);
       Object.assign(at, { phase: "open", until: now + between(DOOR_CRACKED) * (at.slow ? SHUT_ON_IT.longer : 1) });

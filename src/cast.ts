@@ -83,6 +83,19 @@ const IN_LINE = 0.45;
 
 const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
+/**
+ * Looking for them (2026-12-08), its shadow is where it really is: walking between a lit lamp and the doorway into their room, it's
+ * thrown through, and standing still it's thrown nowhere, as there's nothing moving to catch the eye. So a lamp left on next door shows
+ * them where it is, and the dark they hide in shows them nothing. Seconds to come and go.
+ */
+const SEARCH_FADE = 0.35;
+/**
+ * How far from the line from the lamp to the doorway's middle it still stands in that light: half its body, and the doorway's light
+ * spreads to half the opening by the time it gets there, so the wedge from the bulb through the door.
+ */
+const BODY_HALF = 0.28;
+const DOOR_HALF = 0.45;
+
 export class Cast {
   caster: Caster | null = null;
   /** Set by `spill.ts`: the doorways' light falling in a room now, straight from a lamp. */
@@ -190,6 +203,36 @@ export class Cast {
   hide() {
     this.run = null;
     this.caster = null;
+  }
+
+  /**
+   * While it looks for them: in the light of the room it's in, if that light falls into theirs through a doorway, and it's walking
+   * in line between the lamp and that doorway. Null when it's not looking.
+   */
+  follow(at: Vector3 | null, room: Room, isWalking: boolean, dt: number) {
+    if (this.run) return;
+    const { player } = this.world;
+    let link: Link | null = null;
+    if (at && isWalking && room !== player.room && room.shining >= 0.5) {
+      const bulb = room.light.position;
+      for (const patch of this.patches(player.room)) {
+        if (patch.lamp !== room || patch.level < LEAST_LEVEL) continue;
+        const [dx, dz] = [patch.link.point.x - bulb.x, patch.link.point.z - bulb.z];
+        const reach = Math.max(0.01, Math.hypot(dx, dz));
+        const along = ((at.x - bulb.x) * dx + (at.z - bulb.z) * dz) / reach;
+        const offLine = Math.abs((at.x - bulb.x) * dz - (at.z - bulb.z) * dx) / reach;
+        if (along > 0.2 && along < reach - 0.1 && offLine < BODY_HALF + (DOOR_HALF * along) / reach) link = patch.link;
+      }
+    }
+    const caster = this.caster;
+    if (link && at) {
+      if (!caster || caster.lamp !== room) this.caster = { lamp: room, at: at.clone(), strength: 0, isShape: true };
+      else caster.at.copyFrom(at);
+      this.caster!.strength = Math.min(1, this.caster!.strength + dt / SEARCH_FADE);
+    } else if (caster) {
+      caster.strength -= dt / SEARCH_FADE;
+      if (caster.strength <= 0) this.caster = null;
+    }
   }
 
   /** Where it is, for the ghost, which is really there. */

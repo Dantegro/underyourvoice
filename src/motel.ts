@@ -11,6 +11,8 @@ export const UNIT_DEEP = 4.6;
 /** The corridor behind them, and the rooms behind that. */
 export const CORRIDOR = { minZ: 4.8, maxZ: 6.6 };
 export const BACK_ROW = { minZ: 6.8, maxZ: 10.4 };
+/** How far along the corridor from its east end its lamp hangs, at most. */
+const CORRIDOR_LIT = 7;
 /** The units past the first, in the order they go west, by the part each takes (`Rooms`) and its name. */
 const MORE: [Extra, RoomName][] = [
   ["utility room", "room 2"],
@@ -78,6 +80,9 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
   const units = [unit("room 1", 0), ...MORE.slice(0, more).map(([, name], i) => unit(name, i + 1))];
   const west = units.at(-1)!.minX;
   const corridor = room("corridor", west, 2.6, CORRIDOR.minZ, CORRIDOR.maxZ);
+  // One lamp can't light twenty metres of it: in the middle, with four or five units, both ends were black with it on. Not
+  // further than this from reception, so the end they come in by is lit and the far end, the room with no number's, isn't.
+  corridor.hangAt(Math.max((west + 2.6) / 2, 2.6 - CORRIDOR_LIT), (CORRIDOR.minZ + CORRIDOR.maxZ) / 2);
   // As deep as the units and the corridor together: the corridor ends at its door.
   const end = room("end room", west - THICK - END_WIDE, west - THICK, 0, CORRIDOR.maxZ);
   const rooms: Rooms = {
@@ -126,7 +131,7 @@ export function motelPlan(scene: Scene, clock: Clock): Plan {
       divider("z", -1.2, BACK_ROW.minZ - 0.1, 9.7, [washroom, lounge]);
       outer("z", -1.2, 9.7, BACK_ROW.maxZ + THICK, lounge);
       divider("x", CORRIDOR.maxZ, -4.7, -1.1, [corridor, washroom], { from: -2.2, to: -1.4, door: { name: "washroom door", turn: into("x", true) } });
-      outer("x", 9.6, -4.7, -1.1, washroom, { from: -3.4, to: -2.6, sill: 1.6 });
+      outer("x", 9.6, -4.7, -1.1, washroom, { from: -3.4, to: -2.85, sill: 1.6 });
       divider("z", -4.8, BACK_ROW.minZ - 0.1, 9.7, [laundry, washroom]);
       divider("x", CORRIDOR.maxZ, -8.3, -4.7, [corridor, laundry], { from: -5.9, to: -5, door: { name: "laundry door", turn: into("x", true) } });
       outer("x", 9.6, -8.4, -4.7, laundry, { from: -7.2, to: -6 });

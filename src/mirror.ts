@@ -106,6 +106,8 @@ export class Mirror {
   private comms = "";
   /** The decoy's pose as last sent, or in a guest's game as last heard (0 for none). */
   private decoySent = "0";
+  /** Its shadow thrown through a doorway (`Cast`), as last sent. */
+  private casterSent = "0";
   private decoyHeard: Pose | 0 = 0;
   /** Testing: how often each thing has been sent, by name, to find what changes in every frame of only one game. */
   readonly sentCounts = new Map<string, number>();
@@ -367,6 +369,14 @@ export class Mirror {
       this.decoySent = dkSent;
       message.dk = dk;
     }
+    // Its shadow through a doorway: the guest's lamps throw it as the host's do (`spill.ts`).
+    const caster = this.ghost.cast.caster;
+    const cs: number[] | 0 = caster ? [world.rooms.indexOf(caster.lamp), round(caster.at.x), round(caster.at.z), round(caster.strength), caster.isShape ? 1 : 0] : 0;
+    const csSent = JSON.stringify(cs);
+    if (csSent !== this.casterSent || this.fresh) {
+      this.casterSent = csSent;
+      message.cs = cs;
+    }
     if (words !== this.comms || this.fresh) {
       this.comms = words;
       message.c = words;
@@ -509,6 +519,14 @@ export class Mirror {
     if (root.rotation.z !== f[5]) root.rotation.z = f[5];
     this.figure.presence = f[6];
     this.figure.rim = f[7];
+    if (m.cs !== undefined) {
+      const cs = m.cs as number[] | 0;
+      const lamp = cs ? world.rooms[cs[0]] : undefined;
+      const { cast } = this.ghost;
+      if (!cs || !lamp) cast.caster = null;
+      else if (cast.caster?.lamp === lamp) Object.assign(cast.caster, { strength: cs[3], isShape: cs[4] === 1 }).at.set(cs[1], 0, cs[2]);
+      else cast.caster = { lamp, at: new Vector3(cs[1], 0, cs[2]), strength: cs[3], isShape: cs[4] === 1 };
+    }
     const [level, stage] = m.h as [number, number];
     world.hold.level = level;
     world.hold.stage = stage as typeof world.hold.stage;

@@ -12,6 +12,12 @@
 // What it says and does on the way that tells which it is (lamps put on, calls under its breath, drawers, their voice, the house
 // coming back) is printed as it happens.
 //
+// `door`: dark and still in the bedroom with its doors shut, leaning on whichever it comes to (as holding E does): the first held
+// in a search it lets go of and goes round, the next it shoves through. `call`: dark and still, calling out once it's in the room
+// or next door (CALL=answer|come|stay|name, by default the one that turns this haunting away). `shadow`: dark and still with every
+// other lamp on, for its shadow through the doorways while it walks (`Cast.follow`). Each prints what it did at doors, what was
+// noted, and for `shadow` how long its shadow was out.
+//
 // Prints the silence, its signs, how far the house's own sounds and the flashlight sank in it, then a line a second: where it
 // is, how sure, whether it's walking the room. Last, when it breathed, in seconds from the start of each stop.
 import { open } from "./drive.mjs";
@@ -22,7 +28,7 @@ const LONGEST = 100;
 for (const [i, mode] of modes.entries()) {
   const game = await open({ caseNumber: 4100 + i, lights: "keep", calm: mode !== "found", query: process.env.HAUNTING ? `haunting=${process.env.HAUNTING}` : "" });
   const { page } = game;
-  await page.evaluate(([mode, sense, asThem, foundBefore]) => {
+  await page.evaluate(([mode, sense, asThem, foundBefore, call]) => {
     const { world, ghost } = window;
     if (foundBefore) world.taken.found = 1;
     if (mode === "found") mode = "lit";
@@ -82,6 +88,56 @@ for (const [i, mode] of modes.entries()) {
       log.signs.push(`${sign} ${plain.toFixed(2)}`);
       show(sign, s, plain);
     };
+    window.searchDoors = [];
+    window.searchNotes = [];
+    const noted = world.notebook.addOnceOver.bind(world.notebook);
+    world.notebook.addOnceOver = (event, ending) => {
+      if (event.kind === "search") window.searchNotes.push(`${when()} "${event.text}"`);
+      return noted(event, ending);
+    };
+    const theirs = world.doors.filter((d) => d.rooms.includes(bedroom));
+    for (const door of world.doors) {
+      for (const name of ["tryHandle", "fling"]) {
+        const was = door[name].bind(door);
+        door[name] = (...args) => {
+          if (ghost.search && theirs.includes(door)) window.searchDoors.push(`${when()} ${name === "tryHandle" ? "handle" : "flung"}${door.isBraced ? " (held)" : ""}`);
+          return was(...args);
+        };
+      }
+    }
+    if (mode === "door") {
+      for (const door of theirs) if (door.isOpen) door.close();
+      // Leaning on the one it's at, as long as it's at it.
+      window.scene.onBeforeAnimationsObservable.add(() => {
+        if (!ghost.search) return;
+        const at = theirs.find((d) => !d.isOpen && Math.hypot(d.center.x - ghost.position.x, d.center.z - ghost.position.z) < 1.2);
+        at?.brace();
+      });
+    }
+    if (mode === "shadow") for (const room of world.rooms) room.setLit(room !== bedroom && !room.dead);
+    // Seconds its shadow was out, and how many times it came.
+    window.searchShadow = { seconds: 0, times: 0, was: false };
+    window.scene.onBeforeAnimationsObservable.add(() => {
+      const out = (ghost.cast.caster?.strength ?? 0) > 0.5 && Boolean(ghost.search);
+      if (out) window.searchShadow.seconds += window.scene.getEngine().getDeltaTime() / 1000;
+      if (out && !window.searchShadow.was) window.searchShadow.times++;
+      window.searchShadow.was = out;
+    });
+    if (mode === "call") {
+      const right = { unaware: "stay", grieving: "answer", unfinished: "come", spiteful: "answer" }[ghost.haunting.name];
+      const calls = world.calling.calls.map((c) => c.call);
+      const index = calls.indexOf(call || right);
+      if (index < 0) window.searchNotes.push(`no "${call || right}" to call out here (calls: ${calls.join(", ")}; "name" only on a welfare call)`);
+      let said = false;
+      window.scene.onBeforeAnimationsObservable.add(() => {
+        if (said || !ghost.search) return;
+        const beside = world.house.links.some((l) => l.rooms.includes(ghost.room) && l.rooms.includes(bedroom));
+        if (ghost.room !== bedroom && !beside) return;
+        said = true;
+        window.searchNotes.push(`${when()} called out ${calls[index]} (${ghost.haunting.name}), it in the ${ghost.room.name}`);
+        world.calling.choose(index);
+      });
+    }
     bedroom.setLit(mode === "lit");
     world.player.flashlightOn = mode === "lit" || mode === "beam";
     world.player.applyFlashlight();
@@ -96,7 +152,7 @@ for (const [i, mode] of modes.entries()) {
       });
     }
     r.demandSearch();
-  }, [mode, process.env.SENSE, process.env.AS_THEM === "1", process.env.FOUND_BEFORE === "1"]);
+  }, [mode, process.env.SENSE, process.env.AS_THEM === "1", process.env.FOUND_BEFORE === "1", process.env.CALL]);
 
   const start = Date.now();
   let hushAt = null;
@@ -110,7 +166,9 @@ for (const [i, mode] of modes.entries()) {
     const s = await page.evaluate(() => {
       const { ghost, world } = window;
       const search = ghost.search;
+      const shadow = ghost.cast.caster?.strength ?? 0;
       return {
+        shadow,
         hushed: ghost.rhythm.isHushed,
         low: ghost.rhythm.isHushed && ((window.searchLog.bed = Math.min(window.searchLog.bed, world.audio.bed.gain.value)), (window.searchLog.beam = Math.min(window.searchLog.beam, world.player.flicker.level))),
         searching: Boolean(search),
@@ -136,7 +194,7 @@ for (const [i, mode] of modes.entries()) {
       if (s.notice >= 0.99 && foundAt === null) foundAt = t;
       if (Math.floor(t) !== last) {
         last = Math.floor(t);
-        console.log(`${(t - searchAt).toFixed(0).padStart(3)} s  ${s.room.padEnd(12)} ${s.distance.toFixed(1).padStart(5)} m  sure ${s.notice.toFixed(2)}${s.sweeping ? "  walking the room" : ""}${s.hidden ? "" : mode === "hidden" ? "  (out)" : ""}  [${s.why}]`);
+        console.log(`${(t - searchAt).toFixed(0).padStart(3)} s  ${s.room.padEnd(12)} ${s.distance.toFixed(1).padStart(5)} m  sure ${s.notice.toFixed(2)}${s.shadow > 0 ? `  shadow ${s.shadow.toFixed(2)}` : ""}${s.sweeping ? "  walking the room" : ""}${s.hidden ? "" : mode === "hidden" ? "  (out)" : ""}  [${s.why}]`);
       }
       if (foundAt !== null || !s.searching || t - searchAt > LONGEST + 60) break;
     }
@@ -159,6 +217,11 @@ for (const [i, mode] of modes.entries()) {
     console.log(`after being found, a second at a time: ${after.join(", ")}`);
     console.log(`it has: ${taken}${lost ? ", still under" : ""}`);
   } else await page.waitForTimeout(6000);
+  const { doors, notes } = await page.evaluate(() => ({ doors: window.searchDoors, notes: window.searchNotes }));
+  console.log(`their doors: ${doors.join(" | ") || "nothing"}`);
+  const shadow = await page.evaluate(() => window.searchShadow);
+  console.log(`its shadow through a doorway: ${shadow.times} times, ${shadow.seconds.toFixed(1)} s`);
+  console.log(`noted: ${notes.join(" | ") || "nothing"}`);
   const told = await page.evaluate(() => window.searchTold);
   console.log(`what told which it was (game seconds): ${told.join(" | ") || "nothing"}`);
   const breaths = await page.evaluate(() => window.searchLog.breaths);

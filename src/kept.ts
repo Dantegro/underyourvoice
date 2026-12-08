@@ -58,6 +58,8 @@ export interface KeptVisit {
   /** A lamp it had killed isn't kept dead: what brings it back (`revive` in `ghostActions.ts`) goes with the visit. */
   rooms: Partial<Record<RoomName, { lit: boolean }>>;
   doors: boolean[];
+  /** Calling out has already ended a search this visit. */
+  turned?: boolean;
   /** The motel's key with no number: off the board, and the door at the end unlocked with it (`endRoom.ts`). */
   endKey?: { taken: boolean; unlocked: boolean; keyIn?: boolean };
   /** The card on each unit's door (`unitDoors.ts`), and whether the end room's set, left on, was switched off. */
@@ -147,6 +149,7 @@ export class Keeping {
       longing: ghost.longing,
       rooms: Object.fromEntries(world.rooms.map((r) => [r.name, { lit: r.lit }])),
       doors: world.doors.map((d) => d.isOpen),
+      turned: world.calling.hasTurned,
       endKey: { taken: world.movers.bells.hasKey, unlocked: world.doors.some((d) => d instanceof EndDoor && !d.isLocked), keyIn: world.doors.some((d) => d instanceof EndDoor && d.hasKeyIn) },
       cards: world.unitDoors.map((u) => ({ out: u.isOut, face: u.showing, theirs: u.isTheirs, chained: u.isChained, renumbered: u.isRenumbered })),
       motelCase: world.motelCase?.keep(),
@@ -178,6 +181,7 @@ export class Keeping {
     world.claim.restore(kept.claim);
     ghost.agitation = kept.agitation;
     ghost.longing = kept.longing;
+    world.calling.hasTurned = kept.turned ?? false;
     for (const room of world.rooms) {
       const was = kept.rooms[room.name];
       if (!was) continue;

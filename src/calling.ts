@@ -14,6 +14,8 @@ const ANSWERED = 0.5;
 /** Seconds from calling out to an answer, and before they can again. */
 const ANSWERS_IN = [1.7, 3.6];
 const AGAIN = 4;
+/** Looking for them, it hears at once, and it's that soon after they've said it that it does something about it. */
+const SEARCH_ANSWERS_IN = [0.5, 0.9];
 /** Seconds an answer waits for the radio to be clear before it isn't given. */
 const WAITS = 5;
 /** How far off the ghost hears them, if it isn't in their room or the next. */
@@ -55,6 +57,8 @@ export class Calling {
   private hasPretended = false;
   /** What they've called out, for the ghost to call out itself. */
   readonly said: string[] = [];
+  /** Once a visit, calling out has ended a search (`Search.calledOut`). */
+  hasTurned = false;
   /** It has. Anybody hiding has heard that too. */
   isEchoed = false;
   /** For their case file. */
@@ -122,7 +126,8 @@ export class Calling {
     this.world.taken.heardVoice(this.ghost, player.position, "calledOut");
     this.isWaiting = true;
     this.ready = clock.time + talking + AGAIN;
-    clock.after(talking + ANSWERS_IN[0] + Math.random() * (ANSWERS_IN[1] - ANSWERS_IN[0]), () => {
+    const [soonest, latest] = this.ghost.search ? SEARCH_ANSWERS_IN : ANSWERS_IN;
+    clock.after(talking + soonest + Math.random() * (latest - soonest), () => {
       this.isWaiting = false;
       this.reply(chosen.call);
     });
@@ -134,6 +139,11 @@ export class Calling {
     if (player.isOut || walkie.isSignedOff || reading.isOn || !this.world.isIndoors(player.position)) return;
     // Whatever has hold of them is nearer than anybody.
     if (ghost.hand) return call === "stay" ? ghost.hand.sendAway() : undefined;
+    // Looking for them, it's listening for nothing else.
+    if (ghost.search && this.isNear) {
+      if (ghost.search.calledOut(call, !this.hasTurned)) this.hasTurned = true;
+      return;
+    }
     // A child hiding isn't who they're asking for, and answers as themselves.
     if (child?.isListening) return child[call === "name" ? "answer" : call]();
     if (this.isHeardByGhost) this.ghostReplies(call);
@@ -142,9 +152,14 @@ export class Calling {
   /** Near enough, and not in the middle of something. */
   private get isHeardByGhost() {
     const { ghost } = this;
-    const { house, player } = this.world;
     // Nor in the silence before it looks for them.
     if (ghost.isAtRest || ghost.isShowing || ghost.lure || ghost.quiet || ghost.rhythm.isHushed || ghost.isOpeningQuiet || ghost.intent) return false;
+    return this.isNear;
+  }
+
+  private get isNear() {
+    const { ghost } = this;
+    const { house, player } = this.world;
     const isBeside = house.links.some((l) => l.rooms.includes(ghost.room) && l.rooms.includes(player.room));
     return ghost.playerInRoom || isBeside || ghost.playerDistance < HEARS;
   }

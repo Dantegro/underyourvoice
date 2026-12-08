@@ -20,23 +20,29 @@ const RINGS: Ring[] = [
   [0.74, 0.152, 0.116, 0],
   [0.88, 0.155, 0.116, 0],
   [1.02, 0.152, 0.11, 0.002],
-  [1.16, 0.158, 0.112, 0.008],
-  [1.28, 0.17, 0.116, 0.016],
-  [1.37, 0.178, 0.116, 0.022],
-  [1.43, 0.172, 0.11, 0.03],
-  [1.475, 0.152, 0.104, 0.04],
-  [1.515, 0.124, 0.098, 0.05],
-  [1.55, 0.102, 0.094, 0.06],
-  [1.58, 0.092, 0.094, 0.07],
-  [1.615, 0.088, 0.096, 0.08],
-  [1.65, 0.087, 0.1, 0.082],
-  [1.69, 0.085, 0.102, 0.08],
-  [1.735, 0.08, 0.098, 0.076],
-  [1.775, 0.068, 0.084, 0.072],
-  [1.802, 0.044, 0.056, 0.07],
-  [1.815, 0.008, 0.01, 0.07],
+  [1.16, 0.158, 0.112, 0.012],
+  [1.28, 0.172, 0.116, 0.026],
+  [1.37, 0.182, 0.116, 0.038],
+  [1.435, 0.184, 0.11, 0.048],
+  [1.47, 0.172, 0.102, 0.058],
+  [1.495, 0.138, 0.094, 0.068],
+  [1.52, 0.098, 0.084, 0.08],
+  [1.545, 0.078, 0.076, 0.092],
+  [1.575, 0.08, 0.078, 0.102],
+  [1.61, 0.084, 0.082, 0.11],
+  [1.65, 0.083, 0.083, 0.112],
+  [1.69, 0.078, 0.081, 0.11],
+  [1.728, 0.066, 0.07, 0.106],
+  [1.755, 0.042, 0.046, 0.104],
+  [1.768, 0.008, 0.01, 0.104],
 ];
-const SHADOW: Build = { rings: RINGS, neck: [1.5, 1.6], neckForward: 0.045, shoulder: [0.19, 1.41, 0.03] };
+/**
+ * Read in half a second as somebody, and as wrong (2026-12-08). The hood made the front a monk and the side a slug: its shoulders
+ * now hold their line higher and turn in quickly, to a neck a little narrower than a smaller head, and the head and shoulders come
+ * forward of the body as somebody's do who's been looking at you a long time. Not pinched or squared as in November (a man cut
+ * out of card), and the head no further forward than about 15 cm (11 before), once `DEPTH` has it: further, from the side, it was a hook.
+ */
+const SHADOW: Build = { rings: RINGS, neck: [1.48, 1.58], neckForward: 0.07, shoulder: [0.19, 1.43, 0.045] };
 const HIP = [0.082, 0.88];
 
 /** How often there's anything of a face, how much of one, and how often its eyes catch the light when there's light to see by. */
@@ -50,7 +56,7 @@ const RED = new Color3(0.26, 0.03, 0.02);
 const DARK = 0.12;
 /** How far apart they are, how high, and how big, in metres. */
 const APART = [0.026, 0.034];
-const UP = [1.684, 1.7];
+const UP = [1.638, 1.654];
 const SIZE = [0.004, 0.0062];
 
 Effect.ShadersStore.shadowFormVertexShader = `
@@ -191,9 +197,9 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     vec2 q = p + (vec2(noise(vec3(p * 60.0, held * 0.4)), noise(vec3(p * 60.0, 9.0 + held * 0.4))) - 0.5) * 0.026;
     q = mix(q, floor(q * 130.0) / 130.0, 0.6);
     float front = smoothstep(0.25, 0.7, facing);
-    float pale = blob(q, vec2(0.0, 1.672), vec2(0.048, 0.074));
+    float pale = blob(q, vec2(0.0, 1.628), vec2(0.046, 0.07));
     float hollow = blob(q, vec2(features.y, features.x), vec2(0.023, 0.017)) + blob(q, vec2(-features.y, features.x - 0.005), vec2(0.025, 0.02));
-    float mouth = blob(q, vec2(0.005, 1.618), vec2(0.016, 0.02));
+    float mouth = blob(q, vec2(0.005, 1.576), vec2(0.016, 0.02));
     // The nearer it is, the less of one.
     float face = mix(0.3, 1.0, smoothstep(0.9, 3.2, distance(eye, vPosition))) * pale * max(0.0, 1.0 - 1.05 * hollow - 0.9 * mouth) * features.w * front;
     tone += vec3(0.0078, 0.0071, 0.006) * face * (0.03 + 0.97 * lit) * (1.0 + 0.5 * speck);
@@ -263,7 +269,8 @@ export class ShadowForm {
       this.arms.push(arm);
       // Thin and run into its sides, gone toward where hands would be (2026-12-01): arms of their own, a hand's width round, were
       // much of what made it a man.
-      limb(joint, arm, side, [[0.13, 1.4, 0.034, 0.042], [0.165, 1.36, 0.03, 0.048], [0.18, 1.277, 0.024, 0.044], [0.182, 1.135, 0.02, 0.038], [0.18, 0.975, 0.04, 0.032], [0.178, 0.842, 0.07, 0.026], [0.175, 0.762, 0.082, 0.02], [0.172, 0.68, 0.086, 0.01], [0.17, 0.64, 0.086, 0.003]]);
+      // Longer since 2026-12-08, with its height, and a fifth thicker: ending a hand above the knee they were spindly, insect's arms.
+      limb(joint, arm, side, [[0.13, 1.42, 0.05, 0.05], [0.17, 1.38, 0.046, 0.057], [0.187, 1.29, 0.036, 0.053], [0.189, 1.13, 0.026, 0.046], [0.187, 0.97, 0.042, 0.039], [0.184, 0.83, 0.07, 0.031], [0.181, 0.745, 0.082, 0.024], [0.178, 0.655, 0.086, 0.012], [0.175, 0.6, 0.086, 0.004]]);
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);
@@ -332,20 +339,20 @@ export class ShadowForm {
       return mesh;
     };
     for (const side of [-1, 1]) {
-      const eye = head(MeshBuilder.CreateSphere("goofy-eye", { diameter: 0.075, segments: 10 }, scene), white, 1.71, side * 0.042, 0.085, 0.08);
+      const eye = head(MeshBuilder.CreateSphere("goofy-eye", { diameter: 0.075, segments: 10 }, scene), white, 1.665, side * 0.042, 0.08, 0.11);
       eye.scaling.z = 0.6;
       const pupil = wear(MeshBuilder.CreateSphere("goofy-pupil", { diameter: 0.036, segments: 8 }, scene), black, eye);
       pupil.position.z = 0.42;
       pupil.scaling.z = 0.5;
       this.pupils.push(pupil);
     }
-    head(MeshBuilder.CreateSphere("goofy-nose", { diameter: 0.05, segments: 10 }, scene), red, 1.655, 0, 0.1, 0.084);
-    head(MeshBuilder.CreateCylinder("goofy-hat", { height: 0.24, diameterTop: 0, diameterBottom: 0.13, tessellation: 16 }, scene), yellow, 1.9, 0, 0, 0.07, 0.25);
-    head(MeshBuilder.CreateSphere("goofy-pompom", { diameter: 0.05, segments: 8 }, scene), red, 2.03, 0.03, 0, 0.07);
+    head(MeshBuilder.CreateSphere("goofy-nose", { diameter: 0.05, segments: 10 }, scene), red, 1.61, 0, 0.095, 0.112);
+    head(MeshBuilder.CreateCylinder("goofy-hat", { height: 0.24, diameterTop: 0, diameterBottom: 0.13, tessellation: 16 }, scene), yellow, 1.855, 0, 0, 0.1, 0.25);
+    head(MeshBuilder.CreateSphere("goofy-pompom", { diameter: 0.05, segments: 8 }, scene), red, 1.985, 0.03, 0, 0.1);
     this.arms.forEach((arm, i) => {
       const side = i === 0 ? -1 : 1;
       const glove = wear(MeshBuilder.CreateSphere("goofy-glove", { diameter: 0.1, segments: 10 }, scene), white, arm);
-      glove.position.set(side * 0.199, 0.66, 0.096).subtractInPlace(arm.position);
+      glove.position.set(side * 0.202, 0.62, 0.096).subtractInPlace(arm.position);
       glove.scaling.set(0.8, 1.1, 0.7);
       this.gloves.push(glove);
     });
