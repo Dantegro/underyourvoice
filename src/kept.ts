@@ -59,6 +59,11 @@ export interface KeptVisit {
   notes: Entry[];
   found: number;
   agitation: number;
+  /** Times it has taken hold of them from where it was hidden (`den.ts`). Not in visits kept before 2026-12-08. */
+  touches?: number;
+  /** Null if it never has: JSON has no -Infinity. */
+  touchedAt?: number | null;
+  dens?: number;
   longing: number;
   /** A lamp it had killed isn't kept dead: what brings it back (`revive` in `ghostActions.ts`) goes with the visit. */
   rooms: Partial<Record<RoomName, { lit: boolean }>>;
@@ -183,6 +188,9 @@ export class Keeping {
       notes: world.notebook.entries,
       found: lost.found,
       agitation: ghost.agitation,
+      touches: ghost.touches,
+      touchedAt: ghost.touchedAt,
+      dens: ghost.dens,
       longing: ghost.longing,
       rooms: Object.fromEntries(world.rooms.map((r) => [r.name, { lit: r.lit }])),
       doors: world.doors.map((d) => d.isOpen),
@@ -225,6 +233,9 @@ export class Keeping {
     world.log.restore(kept.log, imitationNamed);
     world.claim.restore(kept.claim);
     ghost.agitation = kept.agitation;
+    ghost.touches = kept.touches ?? 0;
+    ghost.touchedAt = kept.touchedAt != null ? kept.touchedAt - earlier : -Infinity;
+    ghost.dens = kept.dens ?? 0;
     ghost.longing = kept.longing;
     world.calling.hasTurned = kept.turned ?? false;
     for (const room of world.rooms) {

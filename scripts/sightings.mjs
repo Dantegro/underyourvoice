@@ -33,7 +33,7 @@ const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(
 const valued = new Set(["stage", "look", "secs", "case", "query", "out", "repeat", "port", "fps", "set", "seed"]);
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && valued.has(args[i - 1].slice(2))));
 
-export const SIGHTINGS = ["peek", "cross", "dash", "dash:ahead", "dash:hall", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "flit", "beamshadow", "cast", "trail", "seeming", "caught", "caught:low", "caught:under"];
+export const SIGHTINGS = ["peek", "cross", "dash", "dash:ahead", "dash:hall", "lintel:above", "lintel:side", "hang:sway", "hang:drop", "pane", "lurk", "guise:coat", "guise:gown", "guise:covered", "guise:form", "guise:chair", "loom", "present", "waits:entry", "waits:door", "afar", "gap", "end", "routine", "appear", "doorway", "shadow", "corner", "flit", "beamshadow", "cast", "trail", "seeming", "caught", "caught:low", "caught:under", "den:bed", "den:curtain"];
 
 const out = arg("out", "out/sightings");
 const secs = Number(arg("secs", 4));
@@ -99,7 +99,7 @@ console.log(`\nSheets in ${out}/`);
 async function sheet(path, title, frames) {
   const cols = 4;
   const picked = frames.length > 16 ? frames.filter((_, i) => i % Math.ceil(frames.length / 16) === 0) : frames;
-  const sheetPage = await page.context().browser().newPage();
+  const sheetPage = await page.context().newPage();
   const png = await sheetPage.evaluate(
     async ({ picked, cols, title }) => {
       const [w, h] = [400, 225];
@@ -211,6 +211,7 @@ async function stage({ name, stage, lit, torch, seed }) {
   // Each: what it needs, and how to plan and show it. `plan` returns something true when it can be seen from here.
   const doors = world.doors.filter((d) => d.rooms.every((r) => r.name !== "outside"));
   let door = null;
+  let denSpot = null;
   /** How fast dash:ahead was planned for them turning, kept since what's simulated meanwhile settles `player.turning`. */
   let aheadRate = 0;
   const ways = {
@@ -310,6 +311,20 @@ async function stage({ name, stage, lit, torch, seed }) {
     cast: { plan: () => g.planCast(), show: () => g.castNow() },
     trail: { plan: () => g.trail.canStart(), show: () => g.trailNow() },
     seeming: { plan: () => world.guises.seeming(), show: (thing) => (g.glimpse = new Seeming(world, figure, thing)) },
+    // In somewhere a person would hide (den:bed under one, den:curtain behind the shower's, den:wardrobe, where nothing shows),
+    // looked at from a few steps out in front of it and a little to one side. Put there outright: by itself it only gets in unseen.
+    den: {
+      player: () => {
+        denSpot = pick(world.hides.filter((h) => h.kind === (variant ?? "bed")));
+        if (!denSpot) return null;
+        const out = denSpot.front.subtract(denSpot.eye).multiplyByFloats(1, 0, 1).normalize();
+        const aside = new Vector3(out.z, 0, -out.x).scale((Math.random() - 0.5) * 2.4);
+        const at = denSpot.front.add(out.scale(0.4 + Math.random() * 2.6)).addInPlace(aside).multiplyByFloats(1, 0, 1);
+        return denSpot.room.contains(at) ? { at, yaw: Math.atan2(denSpot.eye.x - at.x, denSpot.eye.z - at.z) } : null;
+      },
+      plan: () => denSpot && player.hasLineOfSight(new Vector3(denSpot.front.x, 0.4, denSpot.front.z)) && { spot: denSpot, worth: 1 },
+      show: (p) => { g.denPlan = p; g.den(); },
+    },
     // Shown in finding out whether there's room in front of them for it.
     caught: {
       // caught:low, crouched; caught:under, hidden under the bedroom's bed (its face comes down to theirs, never through the floor).

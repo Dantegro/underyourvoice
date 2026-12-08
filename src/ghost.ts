@@ -5,6 +5,7 @@ import type { Spot } from "./habits";
 import { InTheirPlace, type PlacePlan } from "./inTheirPlace";
 import type { Door } from "./door";
 import { Gap, planGap, type GapPlan } from "./gap";
+import { Den, planDen, type DenPlan } from "./den";
 import { FarEnd, isFailing, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { backdrop, lightAt, standsOut } from "./backdrop";
@@ -115,7 +116,7 @@ const HAUNTINGS: Haunting[] = [
     activity: 0.85,
     approach: 0.4,
     aggression: 0.25,
-    likes: { cast: 1.4, sob: 2, whisper: 1.5, lurk: 1.5, watch: 1.4, stand: 1.4, creep: 1.4, crack: 1.4, echo: 1.5, parrot: 1.5, mimic: 1.3, veil: 1.3, alter: 1.3, scratch: 1.2, knock: 1.2, guise: 1.2, throw: 0.4, flashlight: 0.6, search: 0.5, routine: 0.6 },
+    likes: { den: 1.3, cast: 1.4, sob: 2, whisper: 1.5, lurk: 1.5, watch: 1.4, stand: 1.4, creep: 1.4, crack: 1.4, echo: 1.5, parrot: 1.5, mimic: 1.3, veil: 1.3, alter: 1.3, scratch: 1.2, knock: 1.2, guise: 1.2, throw: 0.4, flashlight: 0.6, search: 0.5, routine: 0.6 },
     never: ["ransack", "contrary", "snap"],
   },
   {
@@ -126,7 +127,7 @@ const HAUNTINGS: Haunting[] = [
     // Not below 1: under that it keeps out of the beam and away from what it hears, and this one comes to see who's there.
     approach: 1,
     aggression: 0.4,
-    likes: { cast: 1.3, routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, search: 0.8, appear: 0.7 },
+    likes: { den: 1.5, cast: 1.3, routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, search: 0.8, appear: 0.7 },
     never: ["sob", "parrot", "mimic", "echo", "contrary", "scrawl"],
   },
   {
@@ -216,6 +217,10 @@ const LENGTH_ADDS = 0.1;
  * meanwhile, and 75 s of that was a minute and more of nothing.
  */
 const LIES_IN_WAIT = 30;
+/** Times a visit it takes hold of them from where it's hidden (`den.ts`), most of them and a nasty one, and seconds between. */
+const TOUCHES_MOST = 1;
+const TOUCHES_NASTY = 2;
+const TOUCHES_APART = 240;
 const WAITS_WITHIN = 10;
 /** How far in from the side of a bed it lies. */
 const BED_EDGE = 0.32;
@@ -331,7 +336,7 @@ const TAKE_CHANCE = 0.5;
 /** Seen running, a look this long is enough to be written down, unsurely, and these are what's written that way. */
 const SURE_RUNNING = 0.1;
 /** Seen against the sky, or by its own eyes. */
-const NEEDS_LIGHT = new Set<Glimpse["kind"]>(["peek", "cross", "dash", "lurk", "lintel", "routine"]);
+const NEEDS_LIGHT = new Set<Glimpse["kind"]>(["peek", "cross", "dash", "lurk", "lintel", "routine", "den"]);
 const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine", "waits", "uniform"]);
 /** In a lull, how much it's drawn to the rooms furthest from them, where it may be seen standing across the house. */
 const FAR_DRIFT = 1.6;
@@ -513,6 +518,13 @@ export class Ghost {
   hand: Hand | null = null;
   /** It's going through the house for them. */
   search: Search | null = null;
+  /** Times it has taken hold of them from where it was hidden, and when it last did. */
+  touches = 0;
+  touchedAt = -Infinity;
+  private denPlan: DenPlan | null = null;
+  /** Times it has hidden this visit, and where last: rarer each time, and somewhere else. */
+  dens = 0;
+  private lastDen: HideSpot | null = null;
   /** It's in one of the places they hide. */
   private waiting: { spot: HideSpot; until: number } | null = null;
   /** The last thing it did that the player wasn't there for and missed, as they'd have noted it. */
@@ -697,7 +709,7 @@ export class Ghost {
     this.wanting = new Longing(world, this);
     world.onNoise.add(({ at, loudness, by }) => this.hear(at, loudness, by));
     world.onOpened.add((door) => this.opened(door));
-    for (const spot of world.hides) spot.isTaken = () => this.isIn(spot);
+    for (const spot of world.hides) spot.isTaken = (isGettingIn) => this.isIn(spot, isGettingIn);
   }
 
   /** What it's showing of itself just now, if it's a sighting (`mirror.ts`: some are only for whoever they're put on for). */
@@ -1688,6 +1700,45 @@ export class Ghost {
     this.startGlimpse(new Afar(this.world, this.figure, this.afarPlan));
   }
 
+  planDen() {
+    return (this.denPlan = this.reachable(planDen(this.world, this.room, this.position, this.lastDen), (p) => p.spot.front));
+  }
+
+  /** Into somewhere a person would hide, by itself. The place, if it got in. */
+  den() {
+    const plan = this.denPlan;
+    if (!plan) return null;
+    this.halt();
+    this.position.set(plan.spot.eye.x, 0, plan.spot.eye.z);
+    this.startGlimpse(new Den(this.world, this, this.figure, plan));
+    this.dens++;
+    this.lastDen = plan.spot;
+    return plan.spot;
+  }
+
+  /** Whether it may take hold of them just now, from where it's hidden: seldom, never twice close together, and not if they've asked it not to. */
+  mayTouch() {
+    const { clock, hold, noAttacks } = this.world;
+    const most = this.haunting.aggression >= 0.6 && hold.stage >= 2 ? TOUCHES_NASTY : TOUCHES_MOST;
+    return !noAttacks && this.touches < most && clock.time - this.touchedAt > TOUCHES_APART;
+  }
+
+  touched() {
+    this.touches++;
+    this.touchedAt = this.world.clock.time;
+    this.agitation = Math.min(1, this.agitation + 0.1);
+    this.pressure += 0.4;
+  }
+
+  /** Something of it where it was hidden that wasn't a sight of it: heard, or felt. Always written when it's as plain as `weight` says. */
+  noteDen(text: string, fright: number, weight = 2.5) {
+    this.world.notebook.addOnceOver({ text, kind: "den", room: this.world.player.room.name, weight }, { after: 0.6 });
+    this.world.heart.frighten(fright);
+    this.world.hold.add("noticed");
+    this.see(this.position);
+    this.pressure += fright / 2;
+  }
+
   planGap() {
     return (this.gapPlan = this.reachable(planGap(this.world, this.room, this.position, this.easedDoor), (p) => p.at));
   }
@@ -1862,10 +1913,20 @@ export class Ghost {
     this.waiting = { spot, until: this.world.clock.time + LIES_IN_WAIT };
   }
 
-  /** They've gone to hide, and it's there. */
-  private isIn(spot: HideSpot) {
+  /** They've gone to hide, or looked in, and it's there. */
+  private isIn(spot: HideSpot, isGettingIn = false) {
     const isCoat = spot.kind === "coats" && this.glimpse instanceof Guise && this.glimpse.thing.likeness.kind === "coat";
-    if ((this.waiting?.spot !== spot && !isCoat) || this.world.noAttacks || this.search) return false;
+    // Only looked at, one hidden by itself is left to draw back.
+    const den = isGettingIn && this.glimpse instanceof Den && this.glimpse.spot === spot && !this.glimpse.isOver ? this.glimpse : null;
+    if (den && !this.search) {
+      // In there by itself, it's beside them once they're in, and only the nastiest takes them for it, once the house has them.
+      const takes = !this.world.noAttacks && this.haunting.aggression >= 0.6 && this.world.hold.stage >= 2 && !den.isHolding;
+      if (!takes) {
+        den.joined();
+        return false;
+      }
+    }
+    if ((this.waiting?.spot !== spot && !isCoat && !den) || this.world.noAttacks || this.search) return false;
     if (this.glimpse) this.figure.hide();
     this.glimpse?.stop?.();
     this.glimpse = null;
@@ -2151,9 +2212,9 @@ export class Ghost {
     const looking = isLookedAt(this.world, head, false, inView) && (!NEEDS_LIGHT.has(glimpse.kind) || this.onScreen.shows(head, "figure", glimpse));
     this.ranPast ||= looking && this.world.heart.isRunning;
     this.seenSmall ||= looking && this.figure.small;
-    // Behind a curtain nobody pulled, it wasn't there to be ignored.
+    // Behind a curtain nobody pulled, or hidden with nothing showing, it wasn't there to be ignored.
     const waiting = (glimpse instanceof Hang || glimpse instanceof Beyond) && glimpse.isWaiting;
-    if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !waiting) this.inViewFor += dt;
+    if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !(glimpse instanceof Den && !glimpse.shows) && !waiting) this.inViewFor += dt;
     if (looking && this.joltFor !== glimpse && !waiting) {
       this.joltFor = glimpse;
       // Swinging in a doorway is looked at for longer than anything, so it nearly always has it.
@@ -2312,6 +2373,8 @@ export class Ghost {
         `Somebody was watching me from ${the(name)}. Then they weren't there`,
       ]);
       this.noteSight(text, "figure", 3, 0.5);
+    } else if (glimpse instanceof Den) {
+      glimpse.note();
     } else if (glimpse instanceof Gap) {
       const door = glimpse.door.spec.name;
       const text = glimpse.plan.isClose
@@ -2580,7 +2643,7 @@ export class Ghost {
       const dared = this.haunting.name === "spiteful";
       habits.emboldened = dared ? Math.min(1, habits.emboldened + BOLDER) : Math.max(-1, habits.emboldened - KEEPS_OFF);
       this.agitation = Math.min(1, this.agitation + RESENTS * (dared ? 1.5 : 1));
-    } else if (this.inViewFor > IGNORED_FOR && glimpse.seenFor < SURE_GLIMPSE) habits.emboldened = Math.min(1, habits.emboldened + BOLDER);
+    } else if (!(glimpse instanceof Den && glimpse.wasSeen) && this.inViewFor > IGNORED_FOR && glimpse.seenFor < SURE_GLIMPSE) habits.emboldened = Math.min(1, habits.emboldened + BOLDER);
     if (glimpse.seenFor < SURE_GLIMPSE) return;
     // Where it was seen, it may still be, just out of sight, for whoever goes to look.
     if ((glimpse instanceof FarEnd || glimpse instanceof Afar) && Math.random() < STILL_NEAR) {

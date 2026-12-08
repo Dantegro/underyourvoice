@@ -28,7 +28,7 @@ import { EndDoor } from "./endRoom";
 import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature;
+export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -2979,6 +2979,25 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       g.standInGap(); // noted if and when the player has a long look
       return null;
+    },
+  },
+  {
+    // Into somewhere a person would hide, by itself, while they're elsewhere (`den.ts`): under a bed, behind a shower curtain,
+    // in a wardrobe. It's really in there, and mostly nobody ever knows. Getting in is heard six times in ten, like cloth.
+    name: "den",
+    byStage: { 0: 0.5, 1: 1, 2: 1.2, 3: 1.2 },
+    // Not `visible`: it's mostly never seen, and belongs to the quiet (`UNSEEN` in `rhythm.ts`), not to when it shows itself.
+    opportune: true,
+    cost: 0.2,
+    cooldown: 300,
+    // Half as ready each time: a visit has one, or two, and a long one a third.
+    score: (g) => (0.4 * (g.planDen()?.worth ?? 0)) / 2 ** g.dens,
+    run: (g) => {
+      const spot = g.den();
+      if (!spot || Math.random() > 0.6) return null;
+      g.world.audio.rustle(spot.eye);
+      const heard = note(g, "den", "den in", [`Something moved in ${the(spot.room.name)}. Like cloth`, `A rustle from ${the(spot.room.name)}, and then nothing`, `Something shifted in ${the(spot.room.name)}`], ["That rustle again"]);
+      return { at: spot.eye, heard, thin: true, sound: 0.6, ending: { after: 1 } };
     },
   },
   {

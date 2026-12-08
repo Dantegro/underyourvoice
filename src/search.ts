@@ -869,6 +869,8 @@ export class Search {
     const { world, ghost } = this;
     const { audio, clock, player } = world;
     this.hasTold = true;
+    // Onto them where they hide: if they get away with it, it knows the place.
+    if (this.officer.hiding?.isIn) this.officer.hiding.noticed = true;
     if (Math.random() > TELLS) return;
     const plain = 0.4 + 0.6 * Math.random();
     if (ghost.sense === "light") {

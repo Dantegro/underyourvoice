@@ -587,6 +587,7 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
 };
 
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
+  den: ["A child who stayed the night said somebody was under the bed. The mother looked. She wouldn't say what she saw.", "Somebody's written: it hides. Like it's the one that's scared. Don't go putting your hand in anywhere."],
   static: ["A guest complained the set in his room came on in the night. The owner said it wasn't plugged in.", "Somebody's written: the televisions. All of them, the last week it was open."],
   housekeeping: ["The last maid quit in 'seventy-four. Three guests after that said she'd knocked.", "A caller says if it says housekeeping, don't say come in."],
   disturb: ["One guest hung the card out and slept. In the morning it was on the inside. The door was still chained.", "It says the owner took the cards off every door. They were back on by the weekend."],
@@ -729,7 +730,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature>;
+type Warning = Exclude<ActionName, "den" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {

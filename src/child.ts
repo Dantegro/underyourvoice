@@ -207,7 +207,7 @@ export class Child {
     ];
     for (const spot of world.hides) {
       const isGhosts = spot.isTaken;
-      spot.isTaken = () => this.touched(spot.eye) || isGhosts();
+      spot.isTaken = (isGettingIn) => this.touched(spot.eye) || isGhosts(isGettingIn);
     }
     for (const sheet of sheets) sheet.isTaken = () => this.touched(sheet.at);
     for (const place of this.places) {

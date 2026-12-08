@@ -85,6 +85,20 @@ const SHAKES_AFTER = 3.5;
 /** Let go of, how often it's the knees anyway. */
 const SPARED_KNEES = 0.25;
 
+/**
+ * Had hold of by the wrist, or the ankle (`den.ts`): how far the light is pulled toward it, aside and down, how much of their
+ * walking is left, and how fast the hand is taken and comes back.
+ */
+const PULLS = [0.5, 0.85];
+const PULLS_DOWN = { wrist: 0.15, ankle: 0.55 };
+const ANKLE_ASIDE = 0.35;
+const HELD_BACK = [0.45, 0.1];
+/** Metres they're pulled toward it, gently and hard. */
+const PULLED_IN = [0.1, 0.22];
+const PULL_COMES = 14;
+const PULL_GOES = 6;
+const SHAKES_AFTER_TUG = 2.5;
+
 /** A spring for the light in the hand: hit it, and it swings back to nothing. */
 class Spring {
   value = 0;
@@ -142,6 +156,9 @@ export class Collapse {
   held = 0;
   private holder: { face: () => Vector3 | null; grip: number } | null = null;
   private grip = 0;
+  /** What has them by the wrist or the ankle: which side it's on, seconds left, how hard, and where from. */
+  private tugged: { side: number; left: number; hard: number; low: boolean; drops: boolean; from: Vector3 } | null = null;
+  private readonly pull = [0, 0];
   private sensibility = 0;
   /** What the hold last set it to: found otherwise, it was changed in the settings meanwhile, and that's theirs now. */
   private sensibilitySet = 0;
@@ -176,10 +193,10 @@ export class Collapse {
 
   /** The light's aim thrown off in the hand, radians aside and down (`Player.aimFlashlight`). */
   get lightAside() {
-    return this.jerk[0].value + this.fumbled[0].value;
+    return this.jerk[0].value + this.fumbled[0].value + this.pull[0];
   }
   get lightDown() {
-    return this.jerk[1].value + this.fumbled[1].value;
+    return this.jerk[1].value + this.fumbled[1].value + this.pull[1];
   }
 
   /**
@@ -190,7 +207,7 @@ export class Collapse {
   frightened(scare: number, fright: number, from: Vector3 | null) {
     const { world, player } = this;
     const { clock } = world;
-    if (this.holder || this.isActive || !player.isActive || player.isOut || player.hiding || player.peeping || world.finds.isReading) return;
+    if (this.holder || this.tugged || this.isActive || !player.isActive || player.isOut || player.hiding || player.peeping || world.finds.isReading) return;
     const seen = this.figureSeen();
     const by = from !== null && Vector3.Distance(from, player.position) < BY_THEM;
     const big = (seen && scare >= BIG_SEEN) || (by && scare >= BIG_BY);
@@ -334,6 +351,52 @@ export class Collapse {
     else this.stagger(0.6, null, true);
   }
 
+  /**
+   * Something has them by the wrist as they go by, or by the ankle from under something, at `from`, for `seconds` (`den.ts`).
+   * Nothing's seen of it: the light is dragged off toward it and held there, they can hardly walk, and then it lets go, the
+   * hand comes back shaking, and if it `drops` them their knees go. Their view is never turned. False if it can't have them:
+   * only their own game's player, on their feet.
+   */
+  tug(from: Vector3, seconds: number, hard: number, low: boolean, drops: boolean) {
+    const { player, world } = this;
+    if (player.camera !== world.scene.activeCamera || player.isOut || !player.isActive || player.hiding || player.peeping || this.isActive || this.holder || this.tugged) return false;
+    const { forward, position } = player;
+    const side = Math.sign(forward.z * (from.x - position.x) - forward.x * (from.z - position.z)) || this.either();
+    this.tugged = { side, left: seconds, hard, low, drops, from: from.clone() };
+    // Pulled a little toward it, so it's felt with the light off too. Slow, or meeting the furniture knocks on it.
+    this.staggerWay.set(from.x - position.x, 0, from.z - position.z).normalize();
+    this.staggerLeft = PULLED_IN[0] + (PULLED_IN[1] - PULLED_IN[0]) * hard;
+    this.staggerSpeed = 0.9;
+    this.sitsAfter = false;
+    world.audio.gasp(0.5);
+    return true;
+  }
+
+  /** Held by the wrist or the ankle, and let go of. */
+  private pulled(dt: number) {
+    const t = this.tugged;
+    // By the ankle, the light goes down to it more than aside.
+    const [aside, down] = t ? [t.side * (PULLS[0] + (PULLS[1] - PULLS[0]) * t.hard) * (t.low ? ANKLE_ASIDE : 1), PULLS_DOWN[t.low ? "ankle" : "wrist"]] : [0, 0];
+    const rate = 1 - Math.exp(-dt * (t ? PULL_COMES : PULL_GOES));
+    this.pull[0] += (aside - this.pull[0]) * rate;
+    this.pull[1] += (down - this.pull[1]) * rate;
+    if (!t) return;
+    this.stride = Math.min(this.stride, HELD_BACK[0] + (HELD_BACK[1] - HELD_BACK[0]) * t.hard);
+    // Pulling against it.
+    this.jerk[0].hit((Math.random() - 0.5) * 40 * dt);
+    t.left -= dt;
+    if (t.left > 0) return;
+    this.tugged = null;
+    // The hand comes back to them all at once.
+    this.jerk[0].hit(-t.side * 3);
+    this.jerk[1].hit(-2);
+    this.shakes = Math.max(this.shakes, SHAKES_AFTER_TUG);
+    this.world.audio.gasp(0.7);
+    if (this.isActive || this.player.hiding || this.player.peeping) return;
+    if (t.drops && this.mayFall()) this.fall("knees");
+    else this.stagger(t.low ? 0.7 : 0.4, t.from, false);
+  }
+
   private either() {
     return Math.random() < 0.5 ? -1 : 1;
   }
@@ -367,6 +430,8 @@ export class Collapse {
   drop() {
     this.reset();
     this.holder = null;
+    this.tugged = null;
+    this.pull[0] = this.pull[1] = 0;
     this.held = 0;
     this.staggerLeft = 0;
     this.sitsAfter = false;
@@ -545,6 +610,7 @@ export class Collapse {
     }
     for (const s of [...this.jerk, ...this.fumbled]) s.step(dt);
     this.stride += (1 - this.stride) * (1 - Math.exp(-dt * 2.5));
+    this.pulled(dt);
     // The mouse is only partly theirs, and the head is drawn to its face.
     const { camera } = player;
     if (this.sensibility) {

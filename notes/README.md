@@ -2,7 +2,9 @@
 
 Design decisions, ideas and planned work, split by topic. Written for whoever (mostly an AI) works on the game next: the user doesn't read these, so change the structure or the rules here whenever that serves the game better. Read the file for what you're changing before changing how the game plays, and keep it current when a decision changes.
 
-Direction: dynamic and interactive, no fixed story and no predetermined scare sequences.
+Direction: dynamic and interactive, no fixed story and no predetermined scare sequences. What may not be fixed is when, where or whether something happens: that comes of the situation. How it moves once it does can be as authored as it needs to be (a door flung, a head coming round). Whether an authored motion reads as staged is a question of craft, judged each time, not a rule.
+
+The decisions in these files are dated and have their reasons with them. They're ours to change when a better reason turns up: change the note with the code, and say what it replaced and why. What the user has asked for outright (matt surfaces, sounds made in code, nothing scripted) stays until they say otherwise.
 
 The title is **Under Your Voice**. Nobody has checked yet whether it's taken.
 

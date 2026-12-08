@@ -1,6 +1,6 @@
 
 
-is this a ghost thread / possibly sequence that can occur - a player rings the reception in the motel map, the ghost picks up and says front door yes i know which room, then it actually goes to that room and makes its physical presence known noticeably like door opening or footstaps or shows itself as it's going to enter the room or once it's entered the room? or nah? cuz i really got spooked by the fact that the ghost answered the phone for me when i was ringing it and then it said frontdoor, i know which room or some and then i knew from then on it is probably going to come to my room so i quickly ran to the next room and hid even thuogh it wasnt' a clear ghost search  / hunt, but it's these moments right here where i feel like the player can get much more spooked by rather than an actual ghost search / hunt just because this feels more intimiate, scary and also ambigious rahter htan a ghost saerch / hunt which tbh at this point i feel like im not the biggest fan of it or at least when looking at its current shape - yes it's not exactly a binary mecahnicsm or something too generic and simialr to ghost hunting games - we do have sort of an ease in and ease out effect with the serch state, where also plaeyrs can actually influence whether it goes into searhc into not, but i feel like it's perhaps not too clear enough (not that i shold ne absolutely clear, cuz a horror game's biggest selling point is the ambiguity and uncrtainty (which can also be contributed by diversity) , however i feel like current shape of the search state is not good enough , it just doens't  good enough underlying themes / purpose / meanings behind it as in it's still a little bti too binary for me, a bit too similar to other ghost games where the ghost when it's hunting it wants to get hold of you / kill you and when it hapepns it happens there is no stopping ,etc. and still feel like the signs are not clear enough like yes the player shuts x door or window or lights up x room or what ever which makes the ghost angry to then cause a search but i feel like that's not noticeable enough for players nor does it have strong of purpose / clear underlying details to the search state as in i want the game to be clsoe to realism, right, and i feel like a ghost all the sudden just cuz u turned off x light to then switch on a killing / hunting mode slowly is just too game like and just not dynamic or realistic) and so going back to what i said earlier about that thread, that's when i realized that could be like one way the ghost could hunt , is like these mini hunts on top of real hunt? or if you also agree with me in overhauling the search  / hunt mechanics , then we couled just keep mini hunts or segments of ghost attacking like this where ur objective is to then hide but after knowing coherently u just caused it to potentailly seek u (not all the times the ghostwill actually try to hunt in the mini segments to make the game more ambigious, one segment is the player rining the reception in the motel then ghost answer to then come in the room (but then it won't search for as long as a normal one), we should think many more for both hotel andhosuse map to diversity, but also make some of them ambigious or more dynamic cuz this one thread example perhaps might be a little too obvious about the ghost more likely going to hunt / get you) but hten for the main search mechanism / loop we should overhaul it to be perhaps something more dynamic with underlying meanings and carefully deliberate purposes under each design choice or feature, what u think? givem e your take on all of this, no code changes yet.
+is this a ghost thread / possibly sequence that can occur - a player rings the reception in the motel map, the ghost picks up and says front door yes i know which room, then it actually goes to that room and makes its physical presence known noticeably like door opening or footstaps or shows itself as it's going to enter the room or once it's entered the room? or nah? cuz i really got spooked by the fact that the ghost answered the phone for me when i was ringing it and then it said frontdoor, i know which room or some and then i knew from then on it is probably going to come to my room so i quickly ran to the next room and hid even thuogh it wasnt' a clear ghost search  / hunt, but it's these moments right here where i feel like the player can get much more spooked by rather than an actual ghost search / hunt just because this feels more intimiate, scary and also ambigious rahter htan a ghost saerch / hunt which tbh at this point i feel like im not the biggest fan of it or at least when looking at its current shape - yes it's not exactly a binary mecahnicsm or something too generic and simialr to ghost hunting games - we do have sort of an ease in and ease out effect with the serch state, where also plaeyrs can actually influence whether it goes into searhc into not, but i feel like it's perhaps not too clear enough (not that i shold ne absolutely clear, cuz a horror game's biggest selling point is the ambiguity and uncrtainty (which can also be contributed by diversity) , however i feel like current shape of the search state is not good enough , it just doens't  good enough underlying themes / purpose / meanings behind it as in it's still a little bti too binary for me, a bit too similar to other ghost games where the ghost when it's hunting it wants to get hold of you / kill you and when it hapepns it happens there is no stopping ,etc. and still feel like the signs are not clear enough like yes the player shuts x door or window or lights up x room or what ever which makes the ghost angry to then cause a search but i feel like that's not noticeable enough for players nor does it have strong of purpose / clear underlying details to the search state as in i want the game to be clsoe to realism, right, and i feel like a ghost all the sudden just cuz u turned off x light to then switch on a killing / hunting mode slowly is just too game like and just not dynamic or realistic) and so going back to what i said earlier about that thread, that's when i realized that could be like one way the ghost could hunt , is like these mini hunts on top of real hunt? or if you also agree with me in overhauling the search  / hunt mechanics , then we couled just keep mini hunts or segments of ghost attacking like this where ur objective is to then hide but after knowing coherently u just caused it to potentailly seek u (not all the times the ghostwill actually try to hunt in the mini segments to make the game more ambigious, one segment is the player rining the reception in the motel then ghost answer to then come in the room (but then it won't search for as long as a normal one), we should think many more for both hotel andhosuse map to diversity, but also make some of them ambigious or more dynamic cuz this one thread example perhaps might be a little too obvious about the ghost more likely going to hunt / get you) but hten for the main    search mechanism / loop we should overhaul it to be perhaps something more dynamic with underlying meanings and carefully deliberate purposes under each design choice or feature, what u think? givem e your take on all of this, no code changes yet.
 
 
 \
@@ -9,6 +9,53 @@ radio runs on battery, you can switch on channels, and tahts how u communicate w
 
 
 add a rare attic feature in the motel map , attic in the motel, plaeyr can climb via ladder to get to it, it can be used as a relatively safe spot as the ghost would take a lot longer to appear up there or it could by climbing up the ladder mroe noticeably audibly
+
+
+
+as u progress and get higher rank, less prominently focusedo n progresion as in not much change sin ur gameplay drastically making expeirence from 2nd or 10th game almost the same, however, u can be put in to demonic cases, where in the car u play back more evidence / have more evidnece of what has been gathered so far like some audio of the people there recording some voices, etc. demonic growling, etc.
+
+make the game more close to real life, perhaps even less focused on the heart / voice mimicing and more solivng a case, but the ghost case interefece with the disapthcer / walkie talkie and have some heart mimck shit
+
+
+for demonic investigations u are laso given photographs of what the residents captured, and for demonic investigations there are theo nes that are always phoned by real active residents
+
+make the house case more discint and legible as claude said, even if it means the hint / clue to what happende in the house more obvious, it's fine, like more prominent evidence of death / struggles or what had gone on in the past in thi house, more distinct evidence / information about the people who lived here (not specifically in regards to hinting player with the game finish but more so just general information about them more, but more distiiinct, and each hosue should have identifiable personality)
+but truely more leigble as in in the replay players should from top fo their head sdisfinctly recall the differences in the cases they've played, like each case should have a speciifc namethere, specfic notable moments that happened or spepcifc notable details of the house and case.
+
+
+diffenrer investigations:
+
+lock up the hosue of after clearing it / finding out what hapepned
+gather as much evidence adn then solve the mystery then dip
+find out awhat hapepned and what the haunting is at hthis place and then put it to rest
+
+
+XP - 1 full level = 10 bars, but each bars can have 4 progressed movements, as in player can be seen ranking up as little as 1/4 of a bar of the level (containign 10 bars)
+
+rank 1:
+
+rank 2:
+can u get rid of some distpacher doubt in you carried from from previous inteveistinoats by paying with XP
+you can succesfully lock up a house
+you can carry civillians who are lost in the house back to the car
+
+rank3:
+can u get rid of some hauntedness / attachments carried from preivous investigations by paying with XP
+you have a taser
+
+rank 4:
+
+
+roles (the radio menu varies per role, as well as their objectives)
+
+police officer welfare man
+
+investigator (you got gloves, can learn more , but are less physically imposing)
+
+dispatcher urself
+
+
+
 
 
 

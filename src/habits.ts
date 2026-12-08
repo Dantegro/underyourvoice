@@ -60,11 +60,10 @@ class Keeping {
 
 /** How near it has to be to notice what they do, in metres. */
 const NOTICES = 10;
-/** Seconds hidden after which it learns the place wherever it was, and learns it twice over. */
-const LEARNED_AFTER = 40;
+/** Near enough, metres, to hear somebody getting in or out of somewhere to hide, wall or no wall. */
+const HEARS_HIDING = 3;
 /** How near it has to be, metres, for a door shut between them to be shut on it. */
 const SHUT_ON_IT = 8;
-const LEARNED_TWICE = 90;
 /** Doors they went through before it's a habit, and the share of those they did the same with. */
 const DOORS_SHUT = 3;
 const DOORS_LEFT = 4;
@@ -278,15 +277,23 @@ export class Habits {
   }
 
   /**
-   * They've hidden there, for `seconds`. Stayed in long enough, it had time to come by and find out, however far off it was, and a
-   * long wait is learned the better: a quick look from cover is cheap, and somewhere to sit it out isn't (2026-11-29).
+   * They're out of there again. It learns the place only if it made them out: saw or heard them get in or out, or came to suspect
+   * them while they were in (`Hidden.noticed`). Learning it from wherever it was, or twice from one long wait, was the game knowing,
+   * not the ghost, and one good hide spoilt the place for good (2026-12-08). Once per time, so it lies in wait only after two.
    */
-  hid(spot: HideSpot, seconds: number) {
+  hid(spot: HideSpot, noticed: boolean) {
     this.lastDone = { what: "hid", name: spot.kind, room: this.world.player.room, time: this.world.clock.time };
-    if (!this.isNoticed && seconds < LEARNED_AFTER) return;
-    const learned = seconds >= LEARNED_TWICE ? 2 : 1;
-    spot.known += learned;
-    this.world.taken.learned("hid", learned);
+    if (!noticed) return;
+    spot.known++;
+    this.world.taken.learned("hid");
+  }
+
+  /** Whether it would make out the player getting in or out of `spot` just now, from `from`: in sight of them, or near enough to hear. */
+  notices(spot: HideSpot, from: Vector3) {
+    const { ghost } = this;
+    if (ghost.isAtRest) return false;
+    if (Vector3.Distance(ghost.position, spot.eye) < HEARS_HIDING) return true;
+    return Vector3.Distance(ghost.position, from) < NOTICES && this.world.player.hasLineOfSight(ghost.head, from);
   }
 
   get drawsCurtains() {

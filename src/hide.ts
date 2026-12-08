@@ -78,7 +78,7 @@ export class HideSpot implements Interactable {
   /** Times they've hidden here that the ghost knows of. */
   known = 0;
   /** There's something in it already. Set by the ghost, which then does what it does. */
-  isTaken = () => false;
+  isTaken: (isGettingIn?: boolean) => boolean = () => false;
   /** Another officer is in it, in their game (`pursuit.ts`). */
   isTakenElsewhere = () => false;
 
@@ -100,7 +100,7 @@ export class HideSpot implements Interactable {
   }
 
   interact() {
-    if (!this.isTaken() && !this.isTakenElsewhere()) this.world.player.hide(this);
+    if (!this.isTakenElsewhere() && !this.isTaken(true)) this.world.player.hide(this);
   }
 }
 
@@ -140,6 +140,8 @@ export interface Hidden {
   readonly breathedIn: boolean;
   readonly breaths: number;
   readonly prompt: string;
+  /** The ghost saw or heard them get in or out, or came to suspect them in there: what it needs to learn the place (`Habits.hid`). */
+  noticed: boolean;
   leave(): void;
   letGo(quietly?: boolean): void;
   holdBreath(): void;
@@ -150,6 +152,7 @@ export interface Hidden {
 /** The player, in one of them. Silent and still, until they can't be. */
 export class Hiding implements Hidden {
   age = 0;
+  noticed = false;
   /** Breaths taken in it so far, so that a game told of them can tell a new one. */
   breaths = 0;
   /** 0..1, what's left of the breath they're holding. */
@@ -186,6 +189,7 @@ export class Hiding implements Hidden {
     this.element.dataset.kind = feltAs(spot.kind);
     world.audio.hideIn(feltAs(spot.kind));
     this.rustle();
+    this.noticed = world.habits.notices(spot, this.from);
   }
 
   /** In it, and not still getting in. */
@@ -217,6 +221,7 @@ export class Hiding implements Hidden {
   leave() {
     if (this.leavingFor !== null) return;
     this.letGo();
+    this.noticed ||= this.world.habits.notices(this.spot, this.from);
     this.count();
     // From wherever they've got to.
     this.leavingFor = Math.max(0, GETS_IN - this.age);
@@ -320,9 +325,9 @@ export class Hiding implements Hidden {
     this.inward = false;
   }
 
-  /** It knows they hide here, if it was near enough to. Only from the next time, or the first would be no good. */
+  /** It knows they hide here, if it made them out. Only from the next time, or the first would be no good. */
   private count() {
-    if (this.age >= COUNTS_AFTER) this.world.habits.hid(this.spot, this.age);
+    if (this.age >= COUNTS_AFTER) this.world.habits.hid(this.spot, this.noticed);
   }
 
   private rustle() {

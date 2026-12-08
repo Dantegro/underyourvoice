@@ -5,6 +5,7 @@
 //   npm run together -- --keep        leaves both windows open at the end, to look round in
 //   npm run together -- --only night,radio   joining, then only these parts (SECTIONS), each about a minute or two
 //   npm run together -- --failed      only the parts that failed last time (out/together/failed.json), after a fix
+//   npm run together -- --site motel --only motel   the motel's own things, as a guest sees them (skipped in the house)
 // It fails on console errors in either window and on each check below. Screenshots of both views go in out/together/.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -20,7 +21,8 @@ const base = `http://localhost:${port}/`;
 const out = "out/together";
 mkdirSync(out, { recursive: true });
 // The parts after joining, in order. Each sets up what it needs, so any of them can run alone.
-const SECTIONS = ["sync", "night", "pursuit", "radio", "uniform", "drop"];
+const SECTIONS = ["sync", "night", "pursuit", "radio", "uniform", "drop", "motel"];
+const site = arg("site", "house");
 const lastFailed = existsSync(`${out}/failed.json`) ? JSON.parse(readFileSync(`${out}/failed.json`, "utf8")) : SECTIONS;
 const wanted = args.includes("--failed") ? lastFailed : (arg("only", null)?.split(",") ?? SECTIONS);
 for (const w of wanted) if (w !== "join" && !SECTIONS.includes(w)) {
@@ -90,7 +92,7 @@ const status = (page) => page.evaluate(() => document.getElementById("together-s
 const host = await officer("host");
 const guest = await officer("guest");
 try {
-  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${arg("site", "house")}`), guest.page.goto(base)]);
+  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${site}`), guest.page.goto(base)]);
   await Promise.all([ready(host.page), ready(guest.page)]);
   for (const { page } of [host, guest]) {
     await page.mouse.click(450, 280);
@@ -749,6 +751,81 @@ try {
   const guestBack = await guest.page.evaluate((i) => ({ role: window.together.role, door: window.world.doors[i].isOpen }), dropDoor);
   check(guestBack.role === "guest" && guestBack.door === false, `a guest's line drops and comes back, and their house still follows the host's (${JSON.stringify(guestBack)})`);
 
+  }
+
+  if (runs("motel") && site === "motel") {
+  begin("motel");
+  // What the motel has that isn't in the nodes (`Mirror.extras`): a unit door's card, chain and plates, a room's phone ringing,
+  // the police car's lights, and a car going by on the road, smoothly in the guest's game rather than in the steps it's sent.
+  await host.page.evaluate(() => {
+    const unit = window.world.unitDoors[0];
+    unit.hang(true, "maid", false);
+    unit.door.chained = true;
+    unit.renumber(true);
+  });
+  await host.page.waitForTimeout(1500);
+  const unitOf = (page) => page.evaluate(() => {
+    const u = window.world.unitDoors[0];
+    return [u.isOut, u.showing, u.isTheirs, u.isChained, u.isRenumbered].join();
+  });
+  const [hostUnit, guestUnit] = await Promise.all([unitOf(host.page), unitOf(guest.page)]);
+  check(hostUnit === guestUnit, `a unit door's card, chain and plates in the host's motel are on the guest's (${hostUnit} / ${guestUnit})`);
+
+  // Not across the radio: the guest's own welcome may still be on it, and a phone isn't answered over that.
+  const quiet = await guest.page.waitForFunction(() => window.world.walkie.isFree, null, { timeout: 40000 }).then(() => true, () => false);
+  check(quiet, "the guest's radio goes quiet after their welcome");
+  await host.page.evaluate(() => window.world.roomPhones[0].ring(window.world.rooms[0], 8));
+  await host.page.waitForTimeout(1500);
+  const phone = await guest.page.evaluate(() => ({ ringing: window.world.roomPhones[0].isRinging, label: window.world.roomPhones[0].label() }));
+  check(phone.ringing && phone.label === "Answer it", `a room's phone ringing in the host's motel rings in the guest's (${JSON.stringify(phone)})`);
+
+  const lights = await Promise.all([host.page, guest.page].map((p) => p.evaluate(() => window.world.car.lighting)));
+  check(lights[0].every((v, i) => Math.abs(v - lights[1][i]) < 0.05), `the police car is lit the same in both (${lights.map((l) => l.map((v) => v.toFixed(2)).join(" ")).join(" / ")})`);
+
+  // A car on the road now, in the host's game; watched in the guest's, frame by frame, it only ever goes one way and never jumps.
+  await host.page.evaluate(() => {
+    const { world } = window;
+    world.player.enteredAt ??= world.clock.time;
+    world.motel.carAt = world.clock.time;
+  });
+  const road = await guest.page.evaluate(() => new Promise((done) => {
+    const { scene, world } = window;
+    const car = world.motel.car;
+    const xs = [];
+    const started = performance.now();
+    const obs = scene.onAfterRenderObservable.add(() => {
+      if (car.isEnabled(false) && car.position.x !== xs[xs.length - 1]) xs.push(car.position.x);
+      if (performance.now() - started > 6000) {
+        scene.onAfterRenderObservable.remove(obs);
+        done(xs);
+      }
+    });
+  }));
+  const steps = road.slice(1).map((x, i) => x - road[i]);
+  const most = Math.max(...steps.map(Math.abs));
+  const mean = steps.reduce((a, s) => a + Math.abs(s), 0) / Math.max(1, steps.length);
+  check(steps.length > 20 && (steps.every((d) => d > 0) || steps.every((d) => d < 0)) && most < 4 * mean, `a car going by on the host's road goes by smoothly in the guest's (${steps.length} steps, largest ${most.toFixed(2)}, mean ${mean.toFixed(2)})`);
+  await guest.page.screenshot({ path: `${out}/guest-motel.png` });
+
+  // The police car driving off (the end of a visit) pulls away smoothly in the guest's game too.
+  await host.page.evaluate(() => window.world.car.driveOff());
+  const away = await guest.page.evaluate(() => new Promise((done) => {
+    const { scene } = window;
+    const car = scene.getTransformNodeByName("car");
+    const from = car.position.clone();
+    const far = [];
+    const started = performance.now();
+    const obs = scene.onAfterRenderObservable.add(() => {
+      const d = car.position.subtract(from).length();
+      if (d !== far[far.length - 1]) far.push(d);
+      if (performance.now() - started > 9000) {
+        scene.onAfterRenderObservable.remove(obs);
+        done(far);
+      }
+    });
+  }));
+  const pulls = away.slice(1).map((d, i) => d - away[i]);
+  check(away.length > 20 && pulls.every((d) => d > -0.01) && Math.max(...pulls) < 1, `the police car driving off in the host's game pulls away smoothly in the guest's (${away.length} steps, to ${away.at(-1)?.toFixed(1)} m, largest step ${Math.max(...pulls).toFixed(2)}, back ${Math.min(...pulls).toFixed(2)})`);
   }
 
   section = "errors";

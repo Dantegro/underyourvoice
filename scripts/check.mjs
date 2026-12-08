@@ -36,6 +36,9 @@ const TOGETHER = ["together", "mirror", "pursuit", "channel", "guestRadio", "mad
 const MOVING = ["player", "controls", "bumps", "door", "openables", "props", "hide", "house", "furnish", "furniture", "kit", "aims", "main", "world", "fittings", "attic", "window"];
 const ENDING = ["endings", "claim", "ghost", "ghostActions", "door", "hold", "readback", "reading", "log", "child", "leading", "taken", "walkie", "dispatch", "statement", "testimony", "caseFile", "lostTime", "main", "world", "menu", "storage", "score"];
 const KEPT = ["kept", "clock", "hold", "taken", "testimony", "log", "claim", "door", "lostTime", "rhythm", "caseNumber", "menu", "main", "notebook", "storage", "house", "finds", "keepsakes", "walkie", "player"];
+// What decides when and how often anything happens: quick pacing runs for these. Anything else in play can shift it too, but
+// seldom, and every playstyle is run for all of play before a commit (`full`).
+const PACED = ["ghost", "ghostActions", "rhythm", "hold", "taken", "search", "thread", "answers", "habits", "pursuit", "hide", "den", "heart", "walkie", "dispatch", "clock"];
 const src = (names) => (f) => names.some((n) => f === `src/${n}.ts` || f === n);
 const anySrc = (f) => f.startsWith("src/") || f.startsWith("server/");
 const play = (f) => f.startsWith("src/") && !NOT_PLAY.some((n) => f === `src/${n}.ts`);
@@ -47,7 +50,7 @@ const steps = [
   ["walking by real keys", "node", ["scripts/rounds.mjs"], [src(MOVING), scripts("rounds.mjs")]],
   ["endings", "node", ["scripts/endings.mjs"], [src(ENDING), scripts("endings.mjs")]],
   ["a visit left and taken up", "node", ["scripts/resume.mjs"], [src(KEPT), scripts("resume.mjs")]],
-  deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"], [play, scripts("pacing.mjs", "targets.mjs")]],
+  deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"], [src(PACED), scripts("pacing.mjs", "targets.mjs")]],
   deep >= 1 && ["together", "node", ["scripts/together.mjs"], [src(TOGETHER), scripts("together.mjs")]],
   deep >= 1 && ["doorway walk", "node", ["scripts/walk.mjs"], [src(LOOKS), scripts("walk.mjs")]],
   deep === 1 && ["pacing (every playstyle once)", "node", ["scripts/pacing.mjs", "--matrix", "--seeds", "1"], [play, scripts("pacing.mjs", "targets.mjs")]],
@@ -88,17 +91,36 @@ const changedFor = (name, watches) => {
   }
 }
 
+// How long each step took when it last ran here, to say what's coming before it's waited for.
+const TOOK = "out/check/took.json";
+const took = existsSync(TOOK) ? JSON.parse(readFileSync(TOOK, "utf8")) : {};
+{
+  const due = steps.filter(([name, , , watches]) => !changedOnly || changedFor(name, watches).length);
+  const seconds = due.reduce((sum, [name]) => sum + (took[name] ?? 0), 0);
+  const unknown = due.filter(([name]) => !(name in took)).length;
+  if (due.length) console.log(`${due.length} of ${steps.length} steps to run, about ${(seconds / 60).toFixed(1)} min one after the other and less two at a time${unknown ? ` and ${unknown} not timed yet` : ""}: ${due.map(([name]) => `${name}${name in took ? ` ${Math.round(took[name])} s` : ""}`).join(", ")}`);
+}
+
 const results = [];
 const began = Date.now();
-for (const [name, command, args, watches] of steps) {
+let stopped = false;
+// Two steps at a time (`--lanes=1` for one): each mostly waits on its own windows. `together`, what a step prints is kept
+// and shown when it's done, so two don't come out line by line through each other.
+const lanes = Number(flags.find((f) => f.startsWith("--lanes="))?.slice(8) ?? 2);
+const run = async ([name, command, args, watches], together) => {
   // As they were when it started: changed while it ran, it runs again next time.
   const record = Object.fromEntries(watched(watches));
+  // Types that don't hold fail everything after them the slow way.
+  if (stopped) {
+    results.push({ name, ok: false, unrun: true, seconds: 0, tail: [] });
+    return;
+  }
   if (changedOnly) {
     const changed = changedFor(name, watches);
     if (!changed.length) {
       console.log(`\n=== ${name}: nothing it watches changed since it last passed`);
       results.push({ name, ok: true, skipped: true, seconds: 0, tail: [] });
-      continue;
+      return;
     }
     console.log(`\n=== ${name} (${changed.length > 4 ? `${changed.length} files` : changed.join(", ")} changed)`);
   }
@@ -109,10 +131,12 @@ for (const [name, command, args, watches] of steps) {
   // Whole lines only: a chunk can end mid-line. WARNs counted over all of it, not only the tail kept.
   let partial = "";
   let warned = false;
+  const said = [];
   const code = await new Promise((done) => {
     const child = spawn(command, args, { shell: process.platform === "win32", stdio: ["ignore", "pipe", "pipe"] });
     const take = (chunk) => {
-      process.stdout.write(chunk);
+      if (together) said.push(chunk);
+      else process.stdout.write(chunk);
       const lines = (partial + String(chunk)).split("\n");
       partial = lines.pop();
       if (lines.some((l) => /^\s*WARN /.test(l))) warned = true;
@@ -128,17 +152,30 @@ for (const [name, command, args, watches] of steps) {
     tail.push(partial);
     tail.splice(0, Math.max(0, tail.length - 12));
   }
+  if (together) console.log(`\n=== ${name}, done\n${said.join("")}`);
   // Pacing's WARNs are for reading, not failing: it exits 0 and they're counted from what it printed.
   results.push({ name, ok: code === 0, warned, seconds: (Date.now() - start) / 1000, tail });
+  if (name === "types" && code !== 0) stopped = true;
   if (code === 0) {
     passed[name] = record;
+    took[name] = (Date.now() - start) / 1000;
     mkdirSync("out/check", { recursive: true });
     writeFileSync(RECORD, JSON.stringify(passed));
+    writeFileSync(TOOK, JSON.stringify(took));
   }
-}
+};
+// Types by themselves first: nothing else is worth starting if they fail.
+const queue = [...steps];
+await run(queue.shift(), false);
+await Promise.all(
+  Array.from({ length: Math.max(1, Math.min(lanes, queue.length)) }, async () => {
+    for (let step = queue.shift(); step; step = queue.shift()) await run(step, lanes > 1);
+  }),
+);
+results.sort((a, b) => steps.findIndex((s) => s[0] === a.name) - steps.findIndex((s) => s[0] === b.name));
 
 console.log(`\n=== ${level} check, ${((Date.now() - began) / 60000).toFixed(1)} min`);
-for (const r of results) console.log(`${r.skipped ? "skip" : r.ok ? (r.warned ? "warn" : "ok  ") : "FAIL"}  ${r.name}${r.skipped ? "" : `  (${r.seconds.toFixed(0)} s)`}`);
-const failed = results.filter((r) => !r.ok);
+for (const r of results) console.log(`${r.unrun ? "----" : r.skipped ? "skip" : r.ok ? (r.warned ? "warn" : "ok  ") : "FAIL"}  ${r.name}${r.unrun ? "  (not run: the types failed)" : r.skipped ? "" : `  (${r.seconds.toFixed(0)} s)`}`);
+const failed = results.filter((r) => !r.ok && !r.unrun);
 for (const r of failed) console.log(`\n${r.name}:\n  ${r.tail.join("\n  ")}`);
 process.exit(failed.length ? 1 : 0);

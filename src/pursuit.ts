@@ -254,18 +254,20 @@ export class Pursuit {
         if (player.hiding === hidden) this.leftHiding(seat, player, hidden);
       });
       player.hiding = hidden;
+      hidden.noticed = this.as(seat, () => this.world.habits.notices(spot, player.position));
       // Somebody's in it already: the ghost, the child, or another officer.
       const host = this.world.player.hiding?.spot === spot;
       const guest = [...this.standIns].some(([other, s]) => other !== seat && s.player.hiding?.spot === spot);
-      if (host || guest || this.as(seat, () => spot.isTaken())) return hidden.leave();
+      if (host || guest || this.as(seat, () => spot.isTaken(true))) return hidden.leave();
     }
     (player.hiding as HiddenElsewhere).follow(h, this.world.clock.time);
   }
 
-  /** Out of it, as the host's own `Hiding.count` has it: it knows they hide there only if they stayed a while. */
+  /** Out of it, as the host's own `Hiding.count` has it: it knows they hide there only if they stayed a while and it made them out. */
   private leftHiding(seat: number, player: Player, was: HiddenElsewhere) {
     player.hiding = null;
-    if (was.age >= COUNTS_AFTER) this.as(seat, () => this.world.habits.hid(was.spot, was.age));
+    if (was.age < COUNTS_AFTER) return;
+    this.as(seat, () => this.world.habits.hid(was.spot, was.noticed || this.world.habits.notices(was.spot, player.position)));
   }
 
   /** A guest's game says they made a noise: kept as their own, as loud as it was where they are. */
@@ -332,6 +334,7 @@ class HiddenElsewhere implements Hidden {
   breathedAt = 0;
   breathedIn = false;
   breaths = -1;
+  noticed = false;
   readonly prompt = "";
   private isOut = false;
 

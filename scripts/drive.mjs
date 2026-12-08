@@ -20,7 +20,7 @@
 // - `brightness` is read back from what's actually on screen, after the lens, the curve and the grain: 0..1, the average of
 //   what's shown. Compare it between samples, not with a number from memory.
 // - Its sound is muted (the user may be playing at the same time), but still runs.
-import { chromium } from "playwright-core";
+import { browse } from "./launch.mjs";
 import { broken, guard } from "./invariants.mjs";
 
 /**
@@ -37,9 +37,9 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, play =
   if (!/(^|&)site=/.test(query)) query = `${query ? `${query}&` : ""}site=house`;
   const args = ["--mute-audio"];
   if (gpu === "high") args.push("--force_high_performance_gpu");
-  const browser = await chromium.launch({ headless, args });
   // `video`: a folder to record the whole run into, as .webm, for a person to watch.
-  const page = await browser.newPage({ viewport: { width, height }, ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}) });
+  const browser = await browse({ headless, args, viewport: { width, height }, ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}) });
+  const { page } = browser;
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

@@ -7,6 +7,7 @@
 //   npm run smoke -- --desktop         in the desktop app instead of the browser
 //   npm run smoke -- --jobs 1          one visit at a time (four at once otherwise)
 //   npm run smoke -- --site motel      the four on the motel instead, and none to the house (notes/maps.md)
+//   npm run smoke -- --quick           two visits, the biggest house and the smallest motel: for while working
 // Each visit goes in, stands in every room for a few real frames, then lets the night run fast. It fails on any error in the
 // console, and on the checks below, each for something that once went wrong. Add one when a bug is worth not seeing again.
 import { launch } from "./launch.mjs";
@@ -52,7 +53,10 @@ let failed = 0;
 // staggered so the graphics card isn't asked for four houses in the same second.
 // The app has one window, so there it is one visit at a time.
 const jobs = has("desktop") ? 1 : Number(arg("jobs", "4"));
-const queue = [...VISITS.entries()];
+// `--quick`: one of each place, which is most of what breaks: the last house (spiteful, storm, every room) and the first motel,
+// as the same cases they are in the whole run.
+const queue = [...VISITS.entries()].filter(([i]) => !has("quick") || i === 3 || (!site && i === 4));
+const visits = queue.length;
 await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_, lane) => {
   await new Promise((ok) => setTimeout(ok, lane * 1500));
   for (let next = queue.shift(); next; next = queue.shift()) {
@@ -97,6 +101,9 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
     // burnt out: a shader that failed, a light that went to NaN, a pass in the wrong order.
     const roomsFrom = Date.now();
     const rooms = await page.evaluate(() => window.world.rooms.map((r) => r.name));
+    // Looked at from its middle, which may be inside a table, and put back where they stood after: left in the last room's
+    // table, a fright later in the night had them climb out onto it ("player lifted", one visit in ten, 2026-12-08).
+    const stood = await page.evaluate(() => window.world.player.camera.position.asArray());
     const shown = [];
     for (const name of rooms) {
       const wasLit = await page.evaluate((name) => {
@@ -114,6 +121,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
       if (!(level > BRIGHTNESS[0] && level < BRIGHTNESS[1])) problems.push(`${name} with its lamp on shows ${level.toFixed(3)} (between ${BRIGHTNESS.join(" and ")} expected)`);
       await page.evaluate(([name, was]) => window.world.rooms.find((r) => r.name === name).setLit(was), [name, wasLit]);
     }
+    await page.evaluate((stood) => window.world.player.camera.position.fromArray(stood), stood);
     if (has("shown")) console.log(`      ${shown.join(", ")}`);
     lap("rooms", roomsFrom);
 
@@ -171,7 +179,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
   }
 }));
 await runner.close();
-console.log(failed ? `\n${failed} of ${VISITS.length} visits had problems.` : `\nAll ${VISITS.length} visits ran clean.`);
+console.log(failed ? `\n${failed} of ${visits} visits had problems.` : `\nAll ${visits} visits ran clean.`);
 process.exit(failed ? 1 : 0);
 
 /** Run in the page: the average brightness of the next frame on screen, 0..1, as `sample` in drive.mjs reads it. */
@@ -199,6 +207,8 @@ function checks(visit) {
   const { world, walkie, scene, simulate } = window;
   const problems = [];
   const check = (name, test) => {
+    // For an invariant broken meanwhile to say during which.
+    window.__doing = `smoke's "${name}"`;
     try {
       const wrong = test();
       if (wrong) problems.push(`${name}: ${wrong}`);
@@ -348,6 +358,27 @@ function checks(visit) {
     } finally {
       ghost.position.copyFrom(was);
     }
+  });
+
+  // In each place a person would hide (`den.ts`), with nobody coming, it gets out again by itself and is left standing somewhere
+  // it can walk from: got in, its place is inside the furniture.
+  check("den", () => {
+    const { ghost } = window;
+    if (!world.isIndoors(world.player.position)) return null;
+    const wrong = [];
+    for (const spot of world.hides.filter((h) => h.kind !== "coats" && h.room !== world.player.room)) {
+      ghost.halt();
+      ghost.denPlan = { spot, worth: 1 };
+      if (!ghost.den()) return "it wouldn't get in";
+      for (let t = 0; t < 120 && ghost.glimpse?.kind === "den"; t += 0.1) simulate(0.1);
+      const where = `${spot.place.where} in the ${spot.room.name}`;
+      if (ghost.glimpse?.kind === "den") {
+        wrong.push(`still ${where} after two minutes`);
+        ghost.glimpse.stop();
+        ghost.glimpse = null;
+      } else if (!world.roomAt(ghost.position).isClear(ghost.position, 0.1)) wrong.push(`out from ${where}, it's left in something`);
+    }
+    return wrong.length ? wrong.join("; ") : null;
   });
 
   // A search comes to an end, however it goes: by why it's here, as them in their boots, and a spiteful one pretending it's over
