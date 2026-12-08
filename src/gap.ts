@@ -161,7 +161,7 @@ export class Gap implements Glimpse {
     figure.face(aware ? toThem : turned(toThem, away));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.4 + Math.random()));
     figure.stature = 0.97 + Math.random() * 0.12;
-    figure.show({ murk: !isClose, firm: isClose ? CLOSE_FIRM : DEEP_FIRM, still: true });
+    figure.show({ murk: !isClose, firm: isClose ? CLOSE_FIRM : DEEP_FIRM, still: true, small: figure.maySmall() });
     figure.eyesOpen = aware && world.hold.stage >= 2 && Math.random() < GLINTS ? GLINT : 0;
     figure.fade(0);
   }

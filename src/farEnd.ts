@@ -175,7 +175,7 @@ export class FarEnd implements Glimpse {
     figure.face(world.player.position.subtract(plan.at));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.5 + 1.5 * Math.random()));
     figure.stature = 0.98 + Math.random() * 0.16;
-    figure.show({ firm: isMistaken ? FIRM_NERVES : plan.lit ? FIRM_LIT : FIRM_DARK });
+    figure.show({ firm: isMistaken ? FIRM_NERVES : plan.lit ? FIRM_LIT : FIRM_DARK, small: figure.maySmall() });
     figure.fade(0);
   }
 

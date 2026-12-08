@@ -28,6 +28,7 @@ import { Habits } from "./habits";
 import { buildGlare } from "./glare";
 import { Grip } from "./grip";
 import { Handset } from "./handset";
+import { OwnBody } from "./ownBody";
 import { Heart } from "./heart";
 import { buildHides } from "./hide";
 import { Hints } from "./hints";
@@ -148,6 +149,8 @@ const player = new Player(world, document.getElementById("prompt")!);
 world.player = player;
 if (isMotel) world.unitDoors = buildUnitDoors(world);
 world.heart = new Heart(world);
+// Only their own heart, and their own legs: a guest's stand-in has neither (`pursuit.ts`).
+world.heart.onFright = (scare, fright, from) => player.collapse.frightened(scare, fright, from);
 notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
 notebook.nerves = () => world.heart.nerves;
 
@@ -155,6 +158,7 @@ rollFromCase(2);
 const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
 world.past = rollPast(ghost);
+figure.cast(world.past, ghost.haunting.name, hasChild);
 world.seep = new Seep(world);
 world.statement = new Statement();
 world.testimony = new Testimony(world);
@@ -268,6 +272,8 @@ const torch = () => {
 const air = new Air(world, ghost);
 buildDust(scene, world, torch, () => air.sources, moon);
 const glare = buildGlare(scene, torch);
+// Their own body, seen looking down: in the world and lit as the room is, so made with the rest of what's in it.
+const body = new OwnBody(world, player);
 
 /** What quality was chosen when the page loaded. Shadows' sizes and contact shadows go by it, and change from the next visit. */
 const startQuality = read("quality") ?? "balanced";
@@ -459,6 +465,7 @@ controls.onPress.add(({ control, down }) => {
 function simulateGuest(dt: number) {
   clock.update(dt);
   player.update(dt);
+  body.update(dt);
   for (const door of world.doors) door.update(dt);
   // The front door's own doings are the host's (who's leaving, when it shuts): here it only goes where it's said to be.
   world.frontDoor.lead(dt);
@@ -500,6 +507,7 @@ function simulate(dt: number) {
   const steps = hurrying ? 6 : 1;
   for (let i = 0; i < steps; i++) clock.update(dt);
   player.update(dt);
+  body.update(dt);
   for (const door of world.doors) door.update(dt);
   world.frontDoor.update(dt);
   for (const window of world.windows) window.update(dt);
@@ -1041,7 +1049,8 @@ giveSurfaces(scene);
 }
 // The glare too, whatever the quality: it's switched off on fast only after this, and may be switched on again in play.
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
-mirror.begin(glare);
+// Each game's own body is its own.
+mirror.begin([...glare, body.root]);
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
 /** Since the page opened. Past this, a shader or a picture has most likely failed for good, and nothing else would say so. */

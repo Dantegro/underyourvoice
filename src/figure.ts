@@ -1,8 +1,10 @@
 import { Color3, Matrix, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
-import { bowedForward, bowedHeight, CRANE_REACH, CROWN, HEAD_FORWARD, MODEL_HEAD, TALLER } from "./bend";
+import { bowedForward, bowedHeight, CRANE_REACH, TALLER } from "./bend";
+import { rollOf, seedOf } from "./caseNumber";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
-import { ShadowForm } from "./shadowForm";
+import type { Household, Past } from "./past";
+import { ShadowForm, SMALL, SMALL_SHARE } from "./shadowForm";
 
 export { CROWN, HEAD_FORWARD, HEAD_HEIGHT } from "./bend";
 /** Its head is never quite straight. */
@@ -27,10 +29,9 @@ const GATHERS = 1.6;
 const PIXELS = 320;
 const FINEST = 2;
 /**
- * Metres to a step, how far its legs go, in radians, how fast it has to be going for that, and how fast is being moved. Its legs go
+ * How far its legs go, in radians (metres to a step are its build's, `Frame`), how fast it has to be going for that, and how fast is being moved. Its legs go
  * too little for how fast it goes, so that it glides a little, and its arms don't swing at all: what people say of them afterwards.
  */
-const STEP = 0.7;
 // Halved (2026-12-06), so its legs stay inside the column it is below the hem: a step shows as the column shifting.
 const SWINGS = 0.11;
 const FULL_STRIDE = 0.7;
@@ -64,8 +65,6 @@ const BULKS: [number, [number, number]][] = [
 ];
 const GLIDING_BROADER = [0.25, 0.5];
 const GLIDES = [1.6, 4];
-/** Times a second it's moved, walking: fewer than everything else is. */
-const HELD = 1 / 10;
 /** How much there is of the murk around it. */
 const MURK = 0.4;
 /** How much of it shows, in metres up its body: nothing below the first, all of it above the second. */
@@ -84,11 +83,79 @@ export const CHEST_UP: Tail = [0.98, 1.3];
 
 const roll = ([min, max]: number[]) => min + Math.random() * (max - min);
 
+/**
+ * Whose build it has (2026-12-08). One figure for every case was learned: after a few visits it was the ghost, and a ghost that's
+ * known stops frightening. Now each case's has a build of its own, from who it was, and as near as smoke comes to a person's
+ * walk: an old man's stoop and slower step, a patient's thinness, a father's weight. Three times in ten it's any of them, so a
+ * build leans toward who it was without settling it, like everything else that's found out. Always somebody's outline, never a
+ * creature's: none is further from the first than a person is from another.
+ */
+export interface Frame {
+  name: string;
+  /** Height, breadth and depth, to the ordinary one's. */
+  stature: number;
+  girth: number;
+  depth: number;
+  /** Radians its head hangs more, its body leans to one side, and how much of the usual turn away its head has. */
+  bow: number;
+  lean: number;
+  askance: number;
+  /** Arm length, metres to a step, and how often its stepping is drawn, a second: fewer than everything else is. */
+  arms: number;
+  step: number;
+  cadence: number;
+}
+export const FRAMES: Record<string, Frame> = {
+  ordinary: { name: "ordinary", stature: 1, girth: 1, depth: 1, bow: 0, lean: 0, askance: 1, arms: 1, step: 0.7, cadence: 10 },
+  // Bent at the neck and slow: its head is lower than its shoulders from the side.
+  stooped: { name: "stooped", stature: 0.95, girth: 1.04, depth: 1.08, bow: 0.2, lean: 0, askance: 0.8, arms: 1.05, step: 0.52, cadence: 7 },
+  // Small and narrow, with short steps, and the same stoop a little less.
+  slight: { name: "slight", stature: 0.9, girth: 0.86, depth: 0.94, bow: 0.12, lean: 0, askance: 1.1, arms: 0.97, step: 0.5, cadence: 8 },
+  // Thin as somebody who was a long time ill, long in the arm, and drawn less often, so it jerks.
+  gaunt: { name: "gaunt", stature: 1.04, girth: 0.82, depth: 0.9, bow: 0.05, lean: 0, askance: 1.2, arms: 1.08, step: 0.72, cadence: 6 },
+  // Broad and deep, a heavy man, its head held up and its step long.
+  heavy: { name: "heavy", stature: 0.97, girth: 1.2, depth: 1.14, bow: -0.03, lean: 0, askance: 0.6, arms: 0.96, step: 0.82, cadence: 10 },
+  // Always a little off upright to one side, as if one leg were shorter.
+  crooked: { name: "crooked", stature: 1, girth: 0.96, depth: 1, bow: 0.07, lean: 0.075, askance: 1.3, arms: 1.02, step: 0.64, cadence: 9 },
+  // Upright and very straight, and looking nearly straight at whoever it looks at.
+  upright: { name: "upright", stature: 1.02, girth: 0.93, depth: 0.96, bow: -0.06, lean: 0, askance: 0.35, arms: 1, step: 0.66, cadence: 12 },
+};
+/** Who it was, if it stayed for what was done to it, and if it stayed for what it did. */
+const VICTIMS: Record<Household, string> = { family: "gaunt", elderly: "stooped", lodger: "crooked", nurse: "gaunt" };
+const CULPRITS: Record<Household, string> = { family: "heavy", elderly: "slight", lodger: "heavy", nurse: "upright" };
+/** How often the build is who it was, and not any. */
+const TRUE_FRAME = 0.7;
+/**
+ * How often, where it could, it shows small (`SMALL` in `shadowForm.ts`): the child it was, the child a father wears to lead them on,
+ * or the hiding child a spiteful one passes for. Never in any other case, so a small one seen is something learned.
+ */
+const SMALL_IF_CHILD = 0.45;
+const SMALL_IF_FATHER = 0.3;
+const SMALL_IF_CHILD_HIDING = 0.2;
+/** Rolled apart from everything else the case makes, so that no other case changes. */
+const FRAME_PART = 61;
+const SMALL_PART = 67;
+/** The small one's step. */
+const SMALL_STEP = 0.4;
+const SMALL_CADENCE = 12;
+
 /** The ghost's visible form. Hidden until the ghost shows itself. */
 export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
-  private readonly form: ShadowForm;
+  /** What it nearly always is, and somebody small. Only one is shown. */
+  private readonly grown: ShadowForm;
+  private readonly smallForm: ShadowForm;
+  private form: ShadowForm;
+  /** It's small this time. */
+  private isSmall = false;
+  /** This case's build, and how often it shows small where it could. */
+  frame: Frame = FRAMES.ordinary;
+  private smallChance = 0;
+  private smallRolls = rollOf(seedOf(SMALL_PART));
+  /** How tall and broad it is, as asked, before its build. */
+  private tall = 1;
+  private wide = 1;
   /** Murk around it, so that even a good look doesn't settle anything. */
   private murk: Mesh;
   private bend = { crane: 0, turn: 0, bow: 0 };
@@ -104,6 +171,8 @@ export class Figure {
   /** How far its head is from facing straight ahead, and how far it hangs, when nothing says otherwise. */
   private askance = 0.3;
   private hangs = 0.1;
+  /** What `pose` was last told, so that changing body or build poses it again the same. */
+  private posed: [number, number, number | undefined, number | undefined] = [0, 0, undefined, undefined];
   /** How far its arms are held out. */
   private readonly held = [0, 0];
   /** Where it was last frame. Null when it's only just come. */
@@ -132,10 +201,12 @@ export class Figure {
     private clock: Clock,
   ) {
     this.root = new TransformNode("figure", scene);
-    this.form = new ShadowForm(scene, this.root);
+    this.form = this.grown = new ShadowForm(scene, this.root);
+    this.smallForm = new ShadowForm(scene, this.root, SMALL, this.grown.mat);
+    this.smallForm.node.setEnabled(false);
     this.stature = 1;
-    const { mat, meshes } = this.form;
-    this.meshes.push(...meshes);
+    const { mat } = this.form;
+    this.meshes.push(...this.grown.meshes, ...this.smallForm.meshes);
     mat.setFloat("fade", 1);
     mat.setVector2("tail", new Vector2(...FROM_GROUND));
     const bind = (material: ShaderMaterial) => {
@@ -201,15 +272,67 @@ export class Figure {
     this.hide();
   }
 
-  /** `eyes` are to be seen whatever the light. */
-  show({ murk = false, tail = FROM_GROUND, firm = 0, still = false, eyes = false } = {}) {
+  /**
+   * This case's build and whether it ever shows small, from what happened in the house: the same case is always the same. Before
+   * it's first shown.
+   */
+  cast(past: Past, haunting: string, childHiding: boolean) {
+    const rolls = rollOf(seedOf(FRAME_PART));
+    const isCulprit = haunting === "spiteful";
+    const own = (isCulprit ? CULPRITS : VICTIMS)[past.household];
+    const names = Object.keys(FRAMES);
+    let frame = FRAMES[rolls() < TRUE_FRAME ? own : names[Math.floor(rolls() * names.length)]];
+    // Which side it leans to, for one that does.
+    if (frame.lean && rolls() < 0.5) frame = { ...frame, lean: -frame.lean };
+    const isFamily = past.household === "family";
+    this.smallChance = isFamily ? (isCulprit ? SMALL_IF_FATHER : SMALL_IF_CHILD) : isCulprit && childHiding ? SMALL_IF_CHILD_HIDING : 0;
+    // In dev, `?frame=` asks for a build and `?small` for somebody small every time it could be.
+    if (import.meta.env.DEV) {
+      const params = new URLSearchParams(location.search);
+      frame = FRAMES[params.get("frame") ?? ""] ?? frame;
+      if (params.has("small")) this.smallChance = 1;
+    }
+    this.setFrame(frame);
+  }
+
+  /** Its build from now on. While it's hidden. */
+  setFrame(frame: Frame) {
+    this.frame = frame;
+    for (const arm of this.grown.arms) arm.scaling.y = frame.arms;
+    this.stature = 1;
+    this.girth = 1;
+    // No rolls here: it's cast while the case's own are being drawn, and one more would move every one after it.
+    this.pose(...this.posed);
+  }
+
+  /** Whether to show small this time, for a sighting where somebody small could be: from the case's own rolls, not play's. */
+  maySmall() {
+    return this.smallChance > 0 && this.smallRolls() < this.smallChance;
+  }
+
+  /** Small this time. */
+  get small() {
+    return this.isSmall;
+  }
+
+  /** Where its eyes are above its feet, standing, as it is now. */
+  get eyeHeight() {
+    return this.form.build.head * this.root.scaling.y;
+  }
+
+  /** `eyes` are to be seen whatever the light. `small`, it's somebody small, for sightings where that could be. */
+  show({ murk = false, tail = FROM_GROUND, firm = 0, still = false, eyes = false, small = false } = {}) {
     this.firm = firm;
     this.isStill = still;
+    this.setSmall(small);
     this.form.hasEyes = eyes;
     this.root.setEnabled(true);
     this.murk.setEnabled(murk);
-    this.form.setGoofy(this.goofy, tail[0] < 0.6);
-    this.form.mat.setVector2("tail", new Vector2(...tail));
+    this.grown.setGoofy(this.goofy && !small, tail[0] < 0.6);
+    // Up its body, by its own height.
+    const share = small && tail[0] >= 0 ? SMALL_SHARE : 1;
+    this.form.mat.setVector2("tail", new Vector2(tail[0] * share, tail[1] * share));
+    this.form.mat.setFloat("lumpy", small ? 0.7 : 1);
     this.gaze = 0;
     this.fade(1);
     this.open = 1;
@@ -255,8 +378,20 @@ export class Figure {
     this.form.light({ open: this.open, isRed: this.isRed, lit: this.light });
   }
 
+  private setSmall(small: boolean) {
+    if (small === this.isSmall) return;
+    this.isSmall = small;
+    this.form = small ? this.smallForm : this.grown;
+    this.grown.node.setEnabled(!small);
+    this.smallForm.node.setEnabled(small);
+    this.stature = this.tall;
+    this.girth = this.wide;
+    this.pose(...this.posed);
+  }
+
   hide() {
     this.root.setEnabled(false);
+    this.setSmall(false);
     this.askance = (Math.random() < 0.5 ? 1 : -1) * roll(ASKANCE);
     this.hangs = roll(HANGS);
     this.pose();
@@ -285,16 +420,20 @@ export class Figure {
 
   /** How tall it is. 1 is about as tall as a person. */
   get stature() {
-    return this.root.scaling.y / TALLER;
+    return this.tall;
   }
 
   set stature(size: number) {
-    this.root.scaling.y = size * TALLER;
+    this.tall = size;
+    // Small, it's its own size, and only as tall as asked.
+    const y = size * (this.isSmall ? 1 : TALLER * this.frame.stature);
+    if (this.root.scaling.y !== y) this.root.scaling.y = y;
   }
 
   /** How broad and deep it is. 1 is ordinary. */
   set girth(size: number) {
-    this.size = size;
+    this.wide = size;
+    this.size = size * (this.isSmall ? 1 : this.frame.girth);
     this.applyShape();
   }
 
@@ -302,7 +441,7 @@ export class Figure {
   private applyShape() {
     const { scaling } = this.root;
     const x = this.size * (1 + (WALKING_BROADER[0] * this.stride + GLIDING_BROADER[0] * this.glide) * this.filledOut);
-    const z = this.size * DEPTH * (1 + (WALKING_BROADER[1] * this.stride + GLIDING_BROADER[1] * this.glide) * this.filledOut);
+    const z = this.size * DEPTH * (this.isSmall ? 1 : this.frame.depth) * (1 + (WALKING_BROADER[1] * this.stride + GLIDING_BROADER[1] * this.glide) * this.filledOut);
     if (Math.abs(scaling.x - x) > 1e-3 || Math.abs(scaling.z - z) > 1e-3) scaling.set(x, scaling.y, z);
   }
 
@@ -332,10 +471,14 @@ export class Figure {
 
   /** `lean` tips it sideways from the feet, `crane` bends its neck and `toward` turns its head on it, all toward its own right. `down` hangs its head forward. Told neither, it's as it likes. */
   pose(lean = 0, crane = 0, toward?: number, down?: number) {
-    if (this.root.rotation.z !== -lean) this.root.rotation.z = -lean;
+    this.posed = [lean, crane, toward, down];
+    // Its build's lean, turn and bow are the grown one's, never the small one's.
+    const frame = this.isSmall ? FRAMES.ordinary : this.frame;
+    const leans = lean + frame.lean;
+    if (this.root.rotation.z !== -leans) this.root.rotation.z = -leans;
     const isTold = toward !== undefined || down !== undefined;
-    const turn = isTold ? (toward ?? 0) : this.askance;
-    const bow = isTold ? (down ?? 0) : this.hangs;
+    const turn = isTold ? (toward ?? 0) : this.askance * frame.askance;
+    const bow = isTold ? (down ?? 0) : this.hangs + frame.bow;
     if (crane === this.bend.crane && turn === this.bend.turn && bow === this.bend.bow) return;
     this.bend = { crane, turn, bow };
     if (this.root.isEnabled()) this.form.bend(this.bend);
@@ -350,8 +493,8 @@ export class Figure {
     const r = this.root.rotation;
     const x = this.bend.crane * CRANE_REACH;
     const { build } = this.form;
-    const height = bowedHeight(build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow) * this.root.scaling.y;
-    const forward = bowedForward(build, MODEL_HEAD, HEAD_FORWARD, this.bend.bow);
+    const height = bowedHeight(build, build.head, build.headForward, this.bend.bow) * this.root.scaling.y;
+    const forward = bowedForward(build, build.head, build.headForward, this.bend.bow);
     // Leaned, tipped and turned as its root is.
     Matrix.RotationYawPitchRollToRef(r.y, r.x, r.z, this.turned);
     return Vector3.TransformCoordinatesFromFloatsToRef(x, height, forward, this.turned, ref).addInPlace(this.root.position);
@@ -383,9 +526,10 @@ export class Figure {
     this.glide += (fast - this.glide) * (1 - Math.exp(-dt * (fast > this.glide ? 10 : 4)));
     this.applyShape();
     if (this.clock.time < this.nextStep) return;
-    this.nextStep = this.clock.time + HELD;
+    this.nextStep = this.clock.time + 1 / (this.isSmall ? SMALL_CADENCE : this.frame.cadence);
     // Gliding, its legs hardly go.
-    const swing = this.stride < 0.02 ? 0 : SWINGS * this.stride * (1 - 0.8 * this.glide) * Math.sin((this.walked / STEP) * Math.PI);
+    const step = this.isSmall ? SMALL_STEP : this.frame.step;
+    const swing = this.stride < 0.02 ? 0 : SWINGS * this.stride * (1 - 0.8 * this.glide) * Math.sin((this.walked / step) * Math.PI);
     this.form.legs.forEach((leg, i) => {
       const to = i ? -swing : swing;
       if (leg.rotation.x !== to) leg.rotation.x = to;

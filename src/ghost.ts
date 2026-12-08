@@ -601,6 +601,8 @@ export class Ghost {
   private gapPlan: GapPlan | null = null;
   /** The player was running when they looked at what's showing. */
   private ranPast = false;
+  /** Somebody small was looked at in this glimpse (`Figure.small`). */
+  private seenSmall = false;
   /** A shut door in its way that it's using, and how far it has got. */
   private atDoor: { door: Door; phase: "try" | "struggle" | "open"; until: number; struggleEnds: number; slow: boolean } | null = null;
   /** The door it last decided about, so it decides once. */
@@ -1419,7 +1421,8 @@ export class Ghost {
   }
 
   planPeek() {
-    return (this.peekPlan = this.openings().map((o) => planPeek(this.world, o)).find((p) => p) ?? null);
+    const small = this.figure.maySmall();
+    return (this.peekPlan = this.openings().map((o) => planPeek(this.world, o, small)).find((p) => p) ?? null);
   }
 
   peek() {
@@ -2093,6 +2096,7 @@ export class Ghost {
   private startGlimpse(glimpse: Glimpse) {
     this.glimpse = glimpse;
     this.ranPast = false;
+    this.seenSmall = false;
     this.inViewFor = 0;
     const red = this.seesRed();
     this.figure.redEyes = red;
@@ -2111,6 +2115,7 @@ export class Ghost {
     const inView = glimpse instanceof Outside ? glimpse.isWatched : this.world.player.canSee(head);
     const looking = isLookedAt(this.world, head, false, inView) && (!NEEDS_LIGHT.has(glimpse.kind) || this.onScreen.shows(head, "figure", glimpse));
     this.ranPast ||= looking && this.world.heart.isRunning;
+    this.seenSmall ||= looking && this.figure.small;
     // Behind a curtain nobody pulled, it wasn't there to be ignored.
     const waiting = (glimpse instanceof Hang || glimpse instanceof Beyond) && glimpse.isWaiting;
     if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !waiting) this.inViewFor += dt;
@@ -2137,6 +2142,7 @@ export class Ghost {
     // Outside there's nothing written. They're on their own with it.
     if (!this.world.isIndoors(this.world.player.position)) return this.world.heart.frighten(OUTSIDE_FRIGHT);
     const { name } = glimpse.room;
+    if (this.seenSmall && !ranPast) return this.noteSmall(glimpse);
     if (ranPast) {
       // Going past at a run, nobody's sure what they saw, and doesn't go back to look.
       const text = vary("note ran past", [
@@ -2549,6 +2555,22 @@ export class Ghost {
     this.nearStep = step;
     this.tryTo("near");
     this.nearStep = null;
+  }
+
+  /**
+   * Somebody small was seen (`Figure.small`): written as what it looked like, a child, and never as the ghost. In a house with a
+   * child hiding it's the same words, so a note of one is no help with whether anybody's alive in there.
+   */
+  private noteSmall(glimpse: Glimpse) {
+    const { name } = glimpse.room;
+    const isWindow = glimpse instanceof Behind || glimpse.kind === "pass";
+    if (glimpse instanceof Peek)
+      return this.noteSight(vary("note small peek", [`A face came round ${the(name)} doorway. Low down, about where a kid's would be`, `Something small looked round the door frame in ${the(name)}, and pulled back`, `There was a kid's head round the edge of ${the(name)} doorway. Its eyes were white in the light`]), "glimpse", 3, 0.75);
+    if (isWindow)
+      return this.noteSight(vary("note small window", [`A small face at ${the(name)} window, just over the sill. Outside`, `There was a child at ${the(name)} window, looking in. Its chin on the sill`, `Something the size of a kid was outside ${the(name)} window. Pale eyes`]), "figure", 3, 0.85);
+    if (glimpse instanceof Crossing)
+      return this.noteSight(vary(`note small ${glimpse.kind}`, glimpse.kind === "dash" ? [`Something small ran across ${the(name)}. Bare feet`, `A kid ran past in ${the(name)}. Quick`, `Somebody small went across ${the(name)}, running`] : [`A child walked across ${the(name)}. Didn't look at me`, `Somebody small went across ${the(name)}. Took its time`, `Something the size of a kid crossed ${the(name)}, and was gone`]), "figure", 3, 0.7, undefined, true);
+    return this.noteSight(vary("note small standing", [`There was a child standing in ${the(name)}. Just standing`, `Somebody small in ${the(name)}, facing me. Its eyes caught the light`, `Something the size of a kid was in ${the(name)}. It didn't move`, `A kid, in ${the(name)}, by the wall. Then nobody`]), "figure", 3, 0.8);
   }
 
   noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name) {

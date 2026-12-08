@@ -10,9 +10,10 @@ export const HEAD_HEIGHT = MODEL_HEAD * TALLER;
 export const CROWN = 1.768 * TALLER;
 /** How far its head hangs in front of its feet. */
 export const HEAD_FORWARD = 0.15;
+/** Where an ordinary body's neck starts to crane from. */
+export const CRANE_FROM = 1.15;
 /** How far its head goes sideways at full crane. */
 export const CRANE_REACH = 0.3;
-const CRANE_FROM = 1.15;
 const AROUND = 24;
 /** One shoulder sits higher than the other. */
 export const UNEVEN = 0.045;
@@ -28,6 +29,12 @@ export interface Build {
   neckForward: number;
   /** Where its arms turn. */
   shoulder: [number, number, number];
+  /** How high its eyes are in its own model, how far forward of its feet, and where its neck starts to crane from. */
+  head: number;
+  headForward: number;
+  craneFrom: number;
+  /** Added to its heights where its face is drawn, so a smaller body's face lands where the shader draws one. */
+  uvLift?: number;
 }
 
 /** Sideways, around and down, as for `Figure.pose`. */
@@ -59,8 +66,8 @@ export function bent(build: Build, y: number, across: number, ahead: number, for
 
 /** The same into `ref`, since a turning body asks for hundreds of them a frame. */
 function bentToRef(build: Build, y: number, across: number, ahead: number, forward: number, { crane, turn, bow }: Bend, ref: Vector3) {
-  const { neck, shoulder } = build;
-  const t = Math.max(0, (y - CRANE_FROM) / (MODEL_HEAD - CRANE_FROM));
+  const { neck, shoulder, head, craneFrom } = build;
+  const t = Math.max(0, (y - craneFrom) / (head - craneFrom));
   const aside = crane * CRANE_REACH * Math.min(1.2, t * t);
   const tilt = crane * 0.9 * Math.min(1, t);
   const up = Math.min(1, Math.max(0, (y - neck[0]) / (neck[1] - neck[0])));
@@ -96,7 +103,8 @@ function dress(mesh: Mesh, parent: TransformNode, material: ShaderMaterial) {
 
 /** From the neck down, in one piece with its head. What's drawn on it goes around it and up it, so that it stays there however it's bent. */
 export function buildBody(scene: Scene, build: Build, parent: TransformNode, material: ShaderMaterial) {
-  const uvs = build.rings.flatMap(([y]) => Array.from({ length: AROUND + 1 }, (_, i) => new Vector2(i / AROUND, y)));
+  const lift = build.uvLift ?? 0;
+  const uvs = build.rings.flatMap(([y]) => Array.from({ length: AROUND + 1 }, (_, i) => new Vector2(i / AROUND, y + lift)));
   return dress(MeshBuilder.CreateRibbon("figure-body", { pathArray: paths(build, STRAIGHT), closePath: true, updatable: true, uvs }, scene), parent, material);
 }
 

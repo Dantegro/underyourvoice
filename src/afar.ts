@@ -181,7 +181,7 @@ export class Afar implements Glimpse {
       figure.pose(0, crooked);
     }
     figure.stature = 0.98 + Math.random() * 0.16;
-    figure.show({ firm: FIRM });
+    figure.show({ firm: FIRM, small: figure.maySmall() });
     // Shown opens its eyes, so a hung head shuts them after.
     if (this.down) figure.eyesOpen = 0;
     figure.fade(0);

@@ -1,3 +1,18 @@
+
+
+is this a ghost thread / possibly sequence that can occur - a player rings the reception in the motel map, the ghost picks up and says front door yes i know which room, then it actually goes to that room and makes its physical presence known noticeably like door opening or footstaps or shows itself as it's going to enter the room or once it's entered the room? or nah? cuz i really got spooked by the fact that the ghost answered the phone for me when i was rining it and then it said frontdoor, i know which room or some and then i knew from then on it is probably going to come to my room so i quickly ran to the next room and hid even thuogh it wasnt' a clear ghost search  / hunt, but it's these moments right here where i feel like the player can get much more spooked by rather than an actual ghost search / hunt just because this feels more intimiate, scary and also ambigious rahter htan a ghost saerch / hunt which tbh at this point i feel like im not the biggest fan of it or at least when looking at its current shape - yes it's not exactly a binary mecahnicsm or something too generic and simialr to ghost hunting games - we do have sort of an ease in and ease out effect with the serch state, where also plaeyrs can actually influence whether it goes into searhc into not, but i feel like it's perhaps not too clear enough (not that i shold ne absolutely clear, cuz a horror game's biggest selling point is the ambiguity and uncrtainty , however i feel like current shape of the search state is not good enough , it just doens't  good enough underlying themes / purpose / meanings behind it as in it's still a little bti too binary for me, a bit too similar to other ghost games where the ghost when it's hunting it wants to get hold of you / kill you and when it hapepns it happens there is no stopping ,etc. and still feel like the signs are not clear enough like yes the player shuts x door or window or lights up x room or what ever which makes the ghost angry to then cause a search but i feel like that's not noticeable enough for players nor does it have strong of purpose / clear underlying details to the search state as in i want the game to be clsoe to realism, right, and i feel like a ghost all the sudden just cuz u turned off x light to then switch on a killing / hunting mode slowly is just too game like and just not dynamic or realistic) and so going back to what i said earlier about that thread, that's when i realized that could be like one way the ghost could hunt , is like these mini hunts on top of real hunt? or if you also agree with me in overhauling the search  / hunt mechanics , then we couled just keep mini hunts or segments of ghost attacking like this where ur objective is to then hide but after knowing coherently u just caused it to potentailly seek u (not all the times the ghostwill actually try to hunt in the mini segments to make the game more ambigious, one segment is the player rining the reception in the motel then ghost answer to then come in the room, we should think many more for both hotel andhosuse map) but hten for the main search mechanism / loop we should overhaul it to be perhaps something more dynamic with underlying meanings and carefully deliberate purposes under each design choice or feature, what u think? givem e your take on all of this, no code changes yet.
+
+
+
+
+
+
+
+
+
+
+
+
 the door swinging or moving seems to not have a completely smooth animation, as right when the animation stops the door moving the angle teleports to svery sligthly diffenret one but i can tell, as in either the angle of the door at the start of the aniatmion should be the same as towards the end or if preferably the door is more dynamic (and a bit more (but not siginficantly) uneven so it looks more natural and real if u get me) then the door can sway at the start at any angle and then at then when it stops the door stops there and doens't teleport back in some other angle which i assume is perhaps the itinial angle the doorr was at before the swingin animation got triggered.
 
 and  then also for door slowly opening, it seems like it's not smooth, there isn't any decelleration, when the animation stops is when the door is going from slowly moving to absolutely still
@@ -6,6 +21,10 @@ and  then also for door slowly opening, it seems like it's not smooth, there isn
 new ghost interactions: a pair of feet running from 5-10 meters away from u until it's 1 meters away then stops, and nothign happens after that
 
 make it so that sometimes some objects in the room appear to be made out of real humans but then somehow that quickly changes back to normal when approached near them , perhaps only show them when they are in the corner of the users peripherals
+
+
+make the fake wall shadows more rare, but then add actual shadows sightings of ghost appearing in semi lit areas the ghost shadow on the floor or walls of hallways, rooms, etc. more dynamic and scary and it's moving or sometimes slightly moving, but it shoud look more like a vague figure shdaow moving by rather than a generic movie cliche human shadow figure on the wall which looks to be just some 2D added effect, this shadow should be reflected on the wall and floor at the same time most of the times i'd say
+
 
 add more subtle scary details like this
 

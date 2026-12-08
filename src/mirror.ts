@@ -192,7 +192,7 @@ export class Mirror {
   }
 
   /** What's there once the house is built, in the same order in every game that built it. Things made in play aren't sent yet. */
-  begin(leaveOut: AbstractMesh[]) {
+  begin(leaveOut: SceneNode[]) {
     const { world } = this;
     this.interactables = world.interactables;
     const roots = new Set<SceneNode>([

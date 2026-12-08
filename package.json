@@ -26,7 +26,9 @@
     "check": "node scripts/check.mjs",
     "packaged": "node scripts/packaged.mjs",
     "models": "node scripts/models.mjs",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "git config core.hooksPath .githooks",
+    "figures": "node scripts/figures.mjs",
+    "body": "node scripts/body.mjs"
   },
   "devDependencies": {
     "@babylonjs/core": "^9.37.2",

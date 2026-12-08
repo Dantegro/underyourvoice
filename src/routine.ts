@@ -178,7 +178,7 @@ export class Routine implements Glimpse {
     figure.root.position.copyFrom(this.at);
     figure.face(plan.place.at.subtract(plan.from));
     figure.pose(0, 0, 0, BOWED.walking);
-    figure.show({ tail: FROM_GROUND, firm: FIRM });
+    figure.show({ tail: FROM_GROUND, firm: FIRM, small: figure.maySmall() });
     figure.fade(0);
     figure.eyesOpen = 0;
   }

@@ -27,6 +27,8 @@ const EYES = 1.646 * TALLER;
 const EYES_UP = 0.68;
 /** Half as wide as its head, and some. */
 const HEAD_CLEAR = 0.12;
+/** Small, how far over the sill its eyes come, in metres: a child's face, only just showing. */
+const SMALL_OVER_SILL = [0.06, 0.16];
 /** It only comes apart at the edges, or there'd be nothing to see against the night. */
 const FIRM = 0.5;
 /** Seconds it waits for the curtain to be pulled, and stands there once it has been. */
@@ -168,9 +170,11 @@ export class Behind implements Glimpse {
     plan.window.openedByGhost = false;
     figure.face(world.player.position.subtract(plan.at));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED);
-    figure.stature = AT_WINDOW_STATURE;
-    figure.girth = AT_WINDOW_GIRTH;
-    figure.show({ tail: ALL, firm: FIRM, still: true });
+    const small = figure.maySmall();
+    figure.stature = small ? 1 : AT_WINDOW_STATURE;
+    figure.girth = small ? 1 : AT_WINDOW_GIRTH;
+    figure.show({ tail: ALL, firm: FIRM, still: true, small });
+    if (small) figure.root.position.y = plan.window.spec.sill + between(SMALL_OVER_SILL) - figure.eyeHeight;
   }
 
   private end() {
@@ -227,6 +231,8 @@ export class Pass implements Glimpse {
   private readonly direction: Vector3;
   private readonly speed = between(PASS_SPEED);
   private readonly stares = Math.random() < STARES_CHANCE;
+  /** Metres it's raised from where it was placed for, small: placed for a grown one's face in the opening, a child's is at the sill. */
+  private lift = 0;
 
   constructor(
     private world: World,
@@ -241,9 +247,11 @@ export class Pass implements Glimpse {
     figure.face(this.direction);
     figure.pose();
     // As tall as it was placed for, or its face is behind the rail. Its build can vary instead.
-    figure.stature = AT_WINDOW_STATURE;
-    figure.girth = AT_WINDOW_GIRTH * (0.94 + Math.random() * 0.12);
-    figure.show({ tail: ALL, firm: FIRM });
+    const small = figure.maySmall();
+    figure.stature = small ? 1 : AT_WINDOW_STATURE;
+    figure.girth = small ? 1 : AT_WINDOW_GIRTH * (0.94 + Math.random() * 0.12);
+    figure.show({ tail: ALL, firm: FIRM, small });
+    if (small) this.lift = plan.window.spec.sill + between(SMALL_OVER_SILL) - figure.eyeHeight - plan.from.y;
   }
 
   get head() {
@@ -260,6 +268,7 @@ export class Pass implements Glimpse {
       return false;
     }
     direction.scaleToRef(this.gone, figure.root.position).addInPlace(plan.from);
+    figure.root.position.y += this.lift;
     figure.fade(Math.min(1, (this.length - this.gone) / THINS));
     if (this.stares) {
       const to = this.world.player.position.subtract(figure.root.position);

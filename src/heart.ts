@@ -94,6 +94,10 @@ export class Heart {
   hushed = false;
   /** Called on every beat, heard or not. */
   onBeat = () => {};
+  /** Called on every fright with what it added, how frightened they are now, and where it was if `startle` said. */
+  onFright: (scare: number, fright: number, from: Vector3 | null) => void = () => {};
+  /** Where the fright being given came from, while `startle` gives it. */
+  private from: Vector3 | null = null;
   /** When they last came to a stop after walking a while. */
   stoppedAt = -Infinity;
   private movingFor = 0;
@@ -171,6 +175,7 @@ export class Heart {
     this.felt = Math.min(1, this.felt + CAUGHT * scare);
     this.onEdge = Math.max(this.onEdge, Math.min(1, amount / WHOLE_SCARE));
     this.lingersUntil = Math.max(this.lingersUntil, this.world.clock.time + LINGERS * Math.min(1, amount));
+    this.onFright(scare, this.fright, this.from);
   }
 
   /** Nothing to be afraid of any more. */
@@ -193,7 +198,9 @@ export class Heart {
     const times = last ? Math.max(0, last.times - (now - last.at) / FORGETS) : 0;
     if (kind) this.startledBy.set(kind, { times: times + 1, at: now });
     const usedTo = Math.max(LEAST_USED_TO, USED_TO ** times);
+    this.from = at;
     this.frighten((amount * carried + jolt * near) * (watched ? WATCHED : 1) * usedTo);
+    this.from = null;
   }
 
   update(dt: number) {

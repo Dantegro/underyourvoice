@@ -1,5 +1,6 @@
 import { Vector3 } from "./babylon";
 import { ALL, HEAD_FORWARD, HEAD_HEIGHT, type Figure } from "./figure";
+import { SMALL } from "./shadowForm";
 import { rightOf } from "./emerge";
 import type { Door } from "./door";
 import { PASSAGES, type Link, type Room } from "./house";
@@ -137,26 +138,31 @@ const at = ({ link }: Opening, inward: Vector3, along: Vector3, side: number, y 
   link.point.add(inward).addInPlace(along.scale(side)).addInPlaceFromFloats(0, y, 0);
 
 /** Somewhere to lean out from that the player can't see behind, but whose edge they can. */
-export function planPeek(world: World, opening: Opening) {
+/** `small`, it's somebody small who looks round the edge, low down. */
+export function planPeek(world: World, opening: Opening, small = false) {
   const { link, along } = opening;
   const { player } = world;
   const offset = Vector3.Dot(player.position.subtract(link.point), along);
   // The side the player is on hides it best: they see further into the other one.
   const side = Math.abs(offset) < 0.4 ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(offset);
-  return peekFrom(world, opening, side) ?? peekFrom(world, opening, -side);
+  return peekFrom(world, opening, side, small) ?? peekFrom(world, opening, -side, small);
 }
 
-function peekFrom({ player }: World, opening: Opening, side: number) {
+function peekFrom({ player }: World, opening: Opening, side: number, small: boolean) {
   const { link, inward, along, doorInside } = opening;
   if (side < 0 && doorInside) return null;
-  const crouch = Math.random() * 0.75;
-  const feet = at(opening, inward.scale(BEHIND_WALL), along, side * (link.width / 2 + PEEK_ASIDE), -crouch);
-  const hidden = feet.add(new Vector3(0, HEAD_HEIGHT, 0)).subtractInPlace(inward.scale(HEAD_FORWARD));
-  const out = hidden.add(along.scale(-side * PEEK_REACH)).addInPlaceFromFloats(0, -0.06, 0);
+  // Small, it hardly stoops, and is a third nearer the edge: a child's head comes round a doorframe not far from it.
+  const crouch = Math.random() * (small ? 0.1 : 0.75);
+  const eyes = small ? SMALL.build.head : HEAD_HEIGHT;
+  const forward = small ? SMALL.build.headForward : HEAD_FORWARD;
+  const scale = small ? 0.66 : 1;
+  const feet = at(opening, inward.scale(BEHIND_WALL), along, side * (link.width / 2 + PEEK_ASIDE * scale), -crouch);
+  const hidden = feet.add(new Vector3(0, eyes, 0)).subtractInPlace(inward.scale(forward));
+  const out = hidden.add(along.scale(-side * PEEK_REACH * scale)).addInPlaceFromFloats(0, -0.06 * scale, 0);
   if (player.hasLineOfSight(hidden) || !player.hasLineOfSight(out)) return null;
   // Not if its shoulder would already show.
-  if (player.hasLineOfSight(feet.add(new Vector3(0, HEAD_HEIGHT - 0.35, 0)))) return null;
-  return { opening, side, feet, hidden, out };
+  if (player.hasLineOfSight(feet.add(new Vector3(0, eyes - 0.35 * scale, 0)))) return null;
+  return { opening, side, feet, hidden, out, small };
 }
 
 export class Peek implements Glimpse {
@@ -207,7 +213,8 @@ export class Peek implements Glimpse {
     figure.root.position.copyFrom(feet);
     figure.face(opening.inward.scale(-1));
     this.tip();
-    figure.show({ tail: ALL });
+    if (plan.small) figure.stature = 1;
+    figure.show({ tail: ALL, small: plan.small });
   }
 
   get head() {
@@ -225,7 +232,9 @@ export class Peek implements Glimpse {
     if (!this.leaving && (this.looked > this.pace.caught || this.age > this.pace.hold || near)) {
       this.leaving = true;
       // Something to turn around for, when it's already too late.
-      this.world.audio.ghostStep(this.plan.feet);
+      // Small, bare feet going away: the hiding child's, so the ear can't tell either.
+      if (this.plan.small) this.world.audio.smallStep(this.plan.feet);
+      else this.world.audio.ghostStep(this.plan.feet);
     }
     this.lean = Math.min(1, Math.max(0, this.lean + (this.leaving ? -dt / this.pace.back : dt / this.out)));
     this.tip();
@@ -461,7 +470,7 @@ export class Crossing implements Glimpse {
     figure.face(this.direction);
     this.upright();
     figure.stature = 0.95 + Math.random() * 0.14;
-    figure.show();
+    figure.show({ small: figure.maySmall() });
   }
 
   get head() {

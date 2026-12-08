@@ -5,6 +5,7 @@ import { controls } from "./controls";
 import { firstMet, met } from "./acoustics";
 import { bounceOf, landingOn, PLAIN_SURFACE, surfaceColor, type Bounce } from "./bounce";
 import { Flicker } from "./clock";
+import { Collapse } from "./collapse";
 import { Door } from "./door";
 import { drawTexture } from "./drawn";
 import { HideSpot, Hiding, type Hidden } from "./hide";
@@ -78,6 +79,8 @@ interface Gait {
 const WALK: Gait = { speed: 0.29925, stride: 1.05, strength: 1, noise: 0.05 };
 const RUN: Gait = { speed: 0.4712, stride: 1.05, strength: 1.5, noise: 0.5 };
 const CREEP: Gait = { speed: 0.162, stride: 0.75, strength: 0.55, noise: 0.025 };
+/** Eye height standing: twice the collision ellipsoid's half height. */
+const EYES = 1.7;
 /** How far crouching lowers their eyes, and how quickly, per second. */
 const CROUCH = 0.62;
 const CROUCH_EASE = 9;
@@ -203,6 +206,8 @@ export class Player {
   private down = 0;
   /** Unconscious. */
   isOut = false;
+  /** Their legs going, when it's too much (`collapse.ts`). */
+  readonly collapse: Collapse;
   /** Where they're hidden, if they are. */
   hiding: Hidden | null = null;
   /** Their eye's to something (`Peeping`), and they stand where they are until they step back. */
@@ -276,6 +281,7 @@ export class Player {
     camera.inputs.removeByType("FreeCameraGamepadInput");
     camera.inputs.removeByType("FreeCameraTouchInput");
     this.camera = camera;
+    this.collapse = new Collapse(world, this);
     this.walkLevel();
     this.lastStep = camera.position.clone();
 
@@ -312,6 +318,12 @@ export class Player {
 
     controls.onPress.add(({ control, down }) => {
       if (!this.active || this.isOut) return;
+      // Down on the floor there's the light, the radio and getting up, and nothing else.
+      if (this.collapse.isActive) {
+        if (control === "crouch" && down) this.collapse.getUp();
+        if (control === "flashlight" && down) this.toggleFlashlight();
+        return;
+      }
       // Not from a hiding place: it would only work their heart up.
       if (control === "run") this.sprinting = down && !this.hiding;
       // Nobody runs crouched: running stands them up.
@@ -339,6 +351,12 @@ export class Player {
     keyboard.checkInputs = () => {
       if (!this.active || this.isOut) return;
       const { x, z } = controls.going;
+      if (this.collapse.isActive) {
+        // Babylon adds what's left of the last frame's at half: given half, it settles at what's asked.
+        const by = this.collapse.crawl(z, Math.min(0.1, this.world.scene.getEngine().getDeltaTime() / 1000));
+        camera.cameraDirection.addInPlace(by.scaleInPlace(0.5));
+        return;
+      }
       const speed = camera._computeLocalCameraSpeed();
       const [sin, cos] = [Math.sin(camera.rotation.y), Math.cos(camera.rotation.y)];
       camera.cameraDirection.addInPlaceFromFloats((x * cos + z * sin) * speed, 0, (z * cos - x * sin) * speed);
@@ -364,6 +382,11 @@ export class Player {
 
   get position() {
     return this.camera.globalPosition;
+  }
+
+  /** The height of the floor under them, as their eyes stand on it. */
+  get floor() {
+    return this.camera.position.y - EYES + this.down;
   }
 
   /** How far crouching has their eyes down. A place to hide has a height of its own. */
@@ -554,7 +577,9 @@ export class Player {
   update(dt: number) {
     const { audio, walkie } = this.world;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
-    this.camera.speed = this.gait.speed * slowed;
+    this.camera.speed = this.gait.speed * slowed * this.collapse.stride;
+    // Hidden or at a peephole too, so a jolt just before eases off and isn't left tilting the view.
+    this.collapse.update(dt);
     if (this.hiding) {
       this.camera.speed = 0;
       if (!this.hiding.update(dt)) {
@@ -566,13 +591,16 @@ export class Player {
       if (!this.peeping.update(dt)) this.peeping = null;
     } else {
       this.followGround(dt);
+      if (this.collapse.isActive) this.camera.speed = 0;
       this.crouch(dt);
     }
     this.updateBounce(dt);
     const at = this.camera.position;
     this.pace.copyFrom(at).subtractInPlace(this.wasAt ?? at).scaleInPlace(1 / Math.max(0.001, dt)).y = 0;
     // Put somewhere else, and not walked there.
-    if (this.pace.length() > 8) this.pace.setAll(0);
+    const pace = this.pace.length();
+    if (pace > 8) this.pace.setAll(0);
+    this.collapse.moved(pace > 8 || !this.wasAt ? -1 : pace, dt);
     (this.wasAt ??= new Vector3()).copyFrom(at);
     this.trackTurn(this.camera.rotation.y, dt);
     audio.updateListener(this.camera);
@@ -599,7 +627,7 @@ export class Player {
     const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
     const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
     const isEasable = !this.putsDown && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
-    const prompt = this.isOut ? "" : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : this.peeping ? this.peeping.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
+    const prompt = this.isOut ? "" : this.collapse.isActive ? this.collapse.prompt : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : this.peeping ? this.peeping.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
     if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
     if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
 
@@ -613,7 +641,8 @@ export class Player {
       this.held.carry(target, yaw, dt);
     }
 
-    if (this.hiding || this.peeping || this.isOut) this.lastStep.copyFrom(this.camera.position);
+    // Pushing along the floor isn't walking: it has sounds of its own (`Collapse.crawl`).
+    if (this.hiding || this.peeping || this.isOut || this.collapse.isActive) this.lastStep.copyFrom(this.camera.position);
     // Along the floor: crouching or standing up isn't a step, and counted, it gave one away to the ghost.
     const { x: sx, z: sz } = this.lastStep;
     if (Math.hypot(this.camera.position.x - sx, this.camera.position.z - sz) > this.gait.stride) {
@@ -640,7 +669,8 @@ export class Player {
 
   private crouch(dt: number) {
     if (this.isOut) return;
-    const change = ((this.isCrouched ? CROUCH : 0) - this.down) * (1 - Math.exp(-CROUCH_EASE * dt));
+    // Going down or getting up, the eyes are where the fall has them.
+    const change = this.collapse.isActive ? this.collapse.lowering - this.down : ((this.isCrouched ? CROUCH : 0) - this.down) * (1 - Math.exp(-CROUCH_EASE * dt));
     this.down += change;
     this.raise(-change);
   }
@@ -651,8 +681,23 @@ export class Player {
     this.camera.ellipsoidOffset.y -= by;
   }
 
+  /** Their legs have gone (`Collapse.fall`): whatever they had hold of goes, and so does running or crouching. */
+  fellDown() {
+    this.isCrouched = false;
+    this.sprinting = false;
+    if (this.grip?.easing) this.letGoOfDoor();
+    this.grip = null;
+    this.letGoOf();
+  }
+
+  /** On their feet again: running if the key's still down. */
+  stoodUp() {
+    this.sprinting = controls.isHeld("run") && !this.hiding;
+  }
+
   /** They pass out, and their light goes. */
   goUnder() {
+    this.collapse.reset();
     this.isOut = true;
     this.isCrouched = false;
     this.sprinting = false;

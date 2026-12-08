@@ -237,7 +237,7 @@ export class Waiting implements Glimpse {
     figure.face(player.position.subtract(plan.at));
     figure.pose(0, (Math.random() < 0.5 ? 1 : -1) * CROOKED * (0.4 + 1.2 * Math.random()));
     figure.stature = 0.98 + Math.random() * 0.14;
-    figure.show({ firm: this.litFirst ? FIRM_LIT : FIRM_DARK });
+    figure.show({ firm: this.litFirst ? FIRM_LIT : FIRM_DARK, small: figure.maySmall() });
     figure.fade(this.comes ? 0 : 1);
     figure.eyesOpen = this.litFirst ? 1 : 0;
   }
@@ -262,7 +262,7 @@ export class Waiting implements Glimpse {
     if (there === 1 && player.isFacing(this.head, STARED) && player.hasLineOfSight(this.head)) this.stared += dt;
     if (this.creakAt !== null && this.age >= this.creakAt) {
       this.creakAt = null;
-      if (this.seenFor === 0) world.audio.ghostStep(plan.at);
+      if (this.seenFor === 0) world.audio[this.figure.small ? "smallStep" : "ghostStep"](plan.at);
     }
     const distance = flat(plan.at, player.position);
     if (!this.litFirst && room.lit) return this.end();

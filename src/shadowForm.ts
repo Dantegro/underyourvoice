@@ -1,5 +1,5 @@
 import { Color3, Effect, Mesh, MeshBuilder, ShaderMaterial, StandardMaterial, TransformNode, Vector3, Vector4, type Scene } from "./babylon";
-import { bendBody, bent, buildBody, buildJoint, buildLimb, UNEVEN, type Bend, type Build, type Light, type Ring } from "./bend";
+import { bendBody, bent, buildBody, buildJoint, buildLimb, CRANE_FROM, HEAD_FORWARD, MODEL_HEAD, UNEVEN, type Bend, type Build, type Light, type Ring } from "./bend";
 
 /**
  * Somebody's outline and not much more (2026-12-01): a head that runs into its shoulders as under a hood, shoulders that slope
@@ -42,15 +42,75 @@ const RINGS: Ring[] = [
  * forward of the body as somebody's do who's been looking at you a long time. Not pinched or squared as in November (a man cut
  * out of card), and the head no further forward than about 15 cm (11 before), once `DEPTH` has it: further, from the side, it was a hook.
  */
-const SHADOW: Build = { rings: RINGS, neck: [1.48, 1.58], neckForward: 0.07, shoulder: [0.19, 1.43, 0.045] };
+const SHADOW: Build = { rings: RINGS, neck: [1.48, 1.58], neckForward: 0.07, shoulder: [0.19, 1.43, 0.045], head: MODEL_HEAD, headForward: HEAD_FORWARD, craneFrom: CRANE_FROM };
 const HIP = [0.082, 0.88];
+/** Arms and legs, as points along them from the joint down: across, up, forward, thickness. */
+type Path = [number, number, number, number][];
+const ARM: Path = [[0.13, 1.42, 0.05, 0.05], [0.17, 1.38, 0.046, 0.057], [0.187, 1.29, 0.036, 0.053], [0.189, 1.13, 0.026, 0.046], [0.187, 0.97, 0.042, 0.039], [0.184, 0.83, 0.07, 0.031], [0.181, 0.745, 0.082, 0.024], [0.178, 0.655, 0.086, 0.012], [0.175, 0.6, 0.086, 0.004]];
+const LEG: Path = [[0.06, 0.96, 0, 0.06], [0.058, 0.82, 0.002, 0.064], [0.056, 0.6, 0.006, 0.055], [0.054, 0.46, 0.004, 0.048], [0.052, 0.3, -0.004, 0.045], [0.05, 0.1, -0.002, 0.04], [0.05, 0.02, 0.006, 0.04]];
+
+/**
+ * Somebody small (2026-12-08): what it was, if it was the child, or what it wears to pass for one. About 1.2 m, at its own size
+ * rather than the grown one's made smaller: the head is big for the body and stands clear of narrow shoulders, a smock or
+ * nightdress to the knee with the hem a little out, two thin legs under it, and the same smoke. Neither a boy nor a girl: there's no hair, which made the grown one a
+ * film's ghost, and nothing to say which. Its face is drawn where the grown one's is (`uvLift`), so the same eyes are a child's.
+ */
+const CHILD_RINGS: Ring[] = [
+  [0.02, 0.058, 0.05, 0.004],
+  [0.1, 0.06, 0.052, 0.002],
+  [0.2, 0.062, 0.054, 0],
+  [0.3, 0.066, 0.056, 0],
+  [0.36, 0.08, 0.064, 0],
+  [0.4, 0.118, 0.09, 0],
+  [0.46, 0.114, 0.088, 0],
+  [0.56, 0.106, 0.082, 0],
+  [0.66, 0.102, 0.078, 0],
+  [0.74, 0.104, 0.077, 0.002],
+  [0.81, 0.112, 0.078, 0.006],
+  [0.865, 0.128, 0.08, 0.012],
+  [0.9, 0.134, 0.079, 0.016],
+  [0.925, 0.124, 0.074, 0.02],
+  [0.945, 0.092, 0.062, 0.024],
+  [0.962, 0.056, 0.05, 0.028],
+  [0.98, 0.052, 0.05, 0.03],
+  [1.0, 0.064, 0.064, 0.033],
+  [1.03, 0.076, 0.078, 0.036],
+  [1.07, 0.082, 0.086, 0.038],
+  [1.11, 0.083, 0.088, 0.038],
+  [1.15, 0.078, 0.084, 0.037],
+  [1.18, 0.066, 0.072, 0.035],
+  [1.202, 0.042, 0.048, 0.034],
+  [1.214, 0.008, 0.01, 0.034],
+];
+/** Its eyes in its own model, which the grown one's face is drawn at once lifted by `uvLift`. */
+const CHILD_EYES = 1.1;
+const CHILD: Build = { rings: CHILD_RINGS, neck: [0.945, 0.99], neckForward: 0.026, shoulder: [0.124, 0.89, 0.016], head: CHILD_EYES, headForward: 0.038, craneFrom: 0.78, uvLift: 1.646 - CHILD_EYES };
+const CHILD_HIP = [0.04, 0.5];
+// To mid-thigh, thin: a child's arms, hanging straight.
+const CHILD_ARM: Path = [[0.09, 0.89, 0.018, 0.034], [0.116, 0.865, 0.016, 0.036], [0.127, 0.8, 0.012, 0.033], [0.129, 0.69, 0.01, 0.029], [0.128, 0.59, 0.018, 0.025], [0.126, 0.51, 0.028, 0.019], [0.124, 0.46, 0.032, 0.01], [0.123, 0.435, 0.032, 0.003]];
+// Two thin legs under the hem, the one thing about it that's most a child's: a grown one's made it a man, a child's make it small.
+const CHILD_LEG: Path = [[0.04, 0.5, 0, 0.034], [0.04, 0.4, 0.002, 0.03], [0.039, 0.3, 0.004, 0.026], [0.038, 0.16, 0, 0.024], [0.038, 0.03, 0.01, 0.024]];
+
+/** Which of the two bodies, and what goes with it. */
+export interface Kind {
+  build: Build;
+  hip: number[];
+  arm: Path;
+  leg: Path;
+  /** How often its eyes catch the light, and how bright they are then. */
+  shines: number;
+  shine: Color3;
+}
+export const GROWN: Kind = { build: SHADOW, hip: HIP, arm: ARM, leg: LEG, shines: 0.22, shine: new Color3(0.2, 0.2, 0.185) };
+// The small one's eyes are pale and catch the light far more often: what's remembered of it is two white points low in a doorway.
+export const SMALL: Kind = { build: CHILD, hip: CHILD_HIP, arm: CHILD_ARM, leg: CHILD_LEG, shines: 0.7, shine: new Color3(0.27, 0.27, 0.26) };
+/** For what's measured up its body (`Figure.show`'s `tail`): less than its height to the grown one's, so its legs show. */
+export const SMALL_SHARE = 0.4;
 
 /** How often there's anything of a face, how much of one, and how often its eyes catch the light when there's light to see by. */
 const FACES = 0.44;
 const FACE = [0.35, 1];
-const SHINES = 0.22;
-/** Their shine, in linear light: dull, and red when it's far gone. */
-const SHINE = new Color3(0.2, 0.2, 0.185);
+/** Their shine, in linear light, is the kind's: dull, and red when it's far gone. */
 const RED = new Color3(0.26, 0.03, 0.02);
 /** Less light on it than this is dark, when they're all there is to make out. */
 const DARK = 0.12;
@@ -225,7 +285,7 @@ const roll = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** How it nearly always looks: like somebody, and like nothing that could be sworn to. */
 export class ShadowForm {
-  readonly build = SHADOW;
+  readonly build: Build;
   readonly node: TransformNode;
   readonly mat: ShaderMaterial;
   readonly meshes: Mesh[] = [];
@@ -248,18 +308,24 @@ export class ShadowForm {
   constructor(
     private readonly scene: Scene,
     parent: TransformNode,
+    readonly kind: Kind = GROWN,
+    /** Another body's, so both are the one material and only one shader is ever worked out. */
+    mat?: ShaderMaterial,
   ) {
+    this.build = kind.build;
     this.node = buildJoint(scene, Vector3.Zero(), parent);
-    this.mat = new ShaderMaterial("shadowForm", scene, "shadowForm", {
-      attributes: ["position", "normal", "uv"],
-      uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "centre", "upright", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
-      needAlphaBlending: true,
-    });
-    this.body = buildBody(scene, SHADOW, this.node, this.mat);
-    const limb = (joint: Vector3, at: TransformNode, side: number, path: [number, number, number, number][]) =>
+    this.mat =
+      mat ??
+      new ShaderMaterial("shadowForm", scene, "shadowForm", {
+        attributes: ["position", "normal", "uv"],
+        uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "centre", "upright", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
+        needAlphaBlending: true,
+      });
+    this.body = buildBody(scene, this.build, this.node, this.mat);
+    const limb = (joint: Vector3, at: TransformNode, side: number, path: Path) =>
       this.meshes.push(buildLimb(scene, joint, at, this.mat, path.map(([x, y, z]) => new Vector3(side * x, y, z)), path.map((p) => p[3])));
-    const [shoulderX, shoulderY, shoulderZ] = SHADOW.shoulder;
-    const [hipX, hipY] = HIP;
+    const [shoulderX, shoulderY, shoulderZ] = this.build.shoulder;
+    const [hipX, hipY] = kind.hip;
     for (const side of [-1, 1]) {
       // A few fingers too long: enough to be wrong, not enough to be sure of. Coming out from under its shoulder and hanging against
       // its sides, as in something that hangs to the knee (2026-11-29): from the top of the shoulder, with daylight between arm and
@@ -270,22 +336,24 @@ export class ShadowForm {
       // Thin and run into its sides, gone toward where hands would be (2026-12-01): arms of their own, a hand's width round, were
       // much of what made it a man.
       // Longer since 2026-12-08, with its height, and a fifth thicker: ending a hand above the knee they were spindly, insect's arms.
-      limb(joint, arm, side, [[0.13, 1.42, 0.05, 0.05], [0.17, 1.38, 0.046, 0.057], [0.187, 1.29, 0.036, 0.053], [0.189, 1.13, 0.026, 0.046], [0.187, 0.97, 0.042, 0.039], [0.184, 0.83, 0.07, 0.031], [0.181, 0.745, 0.082, 0.024], [0.178, 0.655, 0.086, 0.012], [0.175, 0.6, 0.086, 0.004]]);
+      limb(joint, arm, side, kind.arm);
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);
       // Inside the column, so that walking shows only as it shifting, not as legs (2026-12-06).
-      limb(hip, leg, side, [[0.06, 0.96, 0, 0.06], [0.058, 0.82, 0.002, 0.064], [0.056, 0.6, 0.006, 0.055], [0.054, 0.46, 0.004, 0.048], [0.052, 0.3, -0.004, 0.045], [0.05, 0.1, -0.002, 0.04], [0.05, 0.02, 0.006, 0.04]]);
+      limb(hip, leg, side, kind.leg);
     }
     this.meshes.push(this.body);
-    this.mat.setFloat("goofy", 0);
-    this.mat.setFloat("lumpy", 1);
+    if (!mat) {
+      this.mat.setFloat("goofy", 0);
+      this.mat.setFloat("lumpy", 1);
+    }
     this.roll();
   }
 
   bend(bend: Bend) {
     this.bendNow = bend;
-    bendBody(this.body, SHADOW, bend);
+    bendBody(this.body, this.build, bend);
     this.placeHeadwear();
   }
 
@@ -362,7 +430,7 @@ export class ShadowForm {
   private placeHeadwear() {
     const { turn, crane } = this.bendNow;
     for (const { mesh, y, across, ahead, forward, tip } of this.onHead) {
-      mesh.position.copyFrom(bent(SHADOW, y, across, ahead, forward, this.bendNow));
+      mesh.position.copyFrom(bent(this.build, y, across, ahead, forward, this.bendNow));
       mesh.rotation.set(0, turn, -crane * 0.9 - tip * 0.3);
     }
   }
@@ -371,12 +439,12 @@ export class ShadowForm {
     const face = Math.random() < FACES ? roll(FACE) : 0;
     this.mat.setVector4("features", new Vector4(roll(UP), roll(APART), roll(SIZE), face));
     this.mat.setFloat("odd", Math.random() * 20);
-    this.shines = Math.random() < SHINES;
+    this.shines = Math.random() < this.kind.shines;
     this.brightness = roll([0.6, 1]);
   }
 
   light({ open, isRed, lit }: Light) {
     const shows = this.hasEyes || this.shines || isRed || lit < DARK;
-    this.mat.setColor3("shine", (isRed ? RED : SHINE).scaleToRef(shows ? this.brightness * open * (0.45 + 0.55 * lit) : 0, this.shine));
+    this.mat.setColor3("shine", (isRed ? RED : this.kind.shine).scaleToRef(shows ? this.brightness * open * (0.45 + 0.55 * lit) : 0, this.shine));
   }
 }

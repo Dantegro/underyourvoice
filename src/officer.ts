@@ -498,9 +498,6 @@ export class Officer {
 
     this.nerves += ((pose.n ?? 0) - this.nerves) * Math.min(1, dt * 3);
     const crouch = Math.min(1, this.down / 0.6);
-    const feetY = this.eyes.y - EYES + this.down;
-    const at = this.root.position;
-    if (at.x !== this.eyes.x || at.z !== this.eyes.z || at.y !== feetY) at.set(this.eyes.x, feetY, this.eyes.z);
 
     // Walking: legs and the free arm swing, and each step is heard where it falls.
     const went = Math.hypot(this.eyes.x - this.was.x, this.eyes.z - this.was.z);
@@ -523,8 +520,20 @@ export class Officer {
     set(this.root.rotation, "y", this.bodyYaw);
 
     // Crouching bends the knees, then leans them forward over them. The hips go back so the head stays over where they are.
-    const drop = Math.min(KNEES_GIVE, this.down * 0.75);
-    const lean = Math.acos(Math.max(0, 1 - Math.max(0, this.down - drop) / SPINE)) + 0.07 * this.nerves;
+    // Their eyes further down than kneeling puts them is their legs gone, on their back (`collapse.ts`): bent as if kneeling,
+    // and tipped back from the feet, propped up.
+    const lying = Math.min(1, Math.max(0, (this.down - 0.8) / 0.44));
+    const tipped = 1.2 * lying;
+    set(this.root.rotation, "x", -tipped);
+    const bent = Math.min(this.down, 0.74);
+    // The feet go where the eyes end up where they are: under them standing, out in front lying back.
+    const tall = EYES - bent;
+    const out = tall * Math.sin(tipped);
+    const at = this.root.position;
+    const [x, y, z] = [this.eyes.x + Math.sin(this.bodyYaw) * out, this.eyes.y - tall * Math.cos(tipped), this.eyes.z + Math.cos(this.bodyYaw) * out];
+    if (at.x !== x || at.y !== y || at.z !== z) at.set(x, y, z);
+    const drop = Math.min(KNEES_GIVE, bent * 0.75);
+    const lean = Math.acos(Math.max(0, 1 - Math.max(0, bent - drop) / SPINE)) + 0.07 * this.nerves;
     // The feet stay where they stand with the hips back: the legs reach forward from the hips to them, bent at the knee.
     const back = 0.7 * SPINE * Math.sin(lean);
     const high = THIGH + SHIN - drop;
