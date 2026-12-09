@@ -19,6 +19,7 @@ const hauntings = arg("haunting", null) ? [arg("haunting")] : ["grieving", "unaw
 const QUIET_MOST = 90;
 const FIRST_BY = 90;
 
+// One browser, a context each: kept profiles (`browse` in launch.mjs) were no faster here, since it waits on real time (2026-12-09).
 const browser = await chromium.launch({
   headless: false,
   args: ["--mute-audio", "--force_high_performance_gpu", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
@@ -200,6 +201,6 @@ await Promise.all(
     }
   }),
 );
-await browser.close();
 console.log(`\n${hauntings.length} visits together, ${failed} failed, ${warned} warned (each officer: something by ${FIRST_BY} s, nothing quiet longer than ${QUIET_MOST} s).`);
+await browser.close();
 process.exit(failed ? 1 : 0);

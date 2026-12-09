@@ -291,8 +291,19 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     });
     north(-1.8, () => toilet(k));
     // The stall's side, between the toilet and the shower.
-    k.solid("stall", [-2.42, 0, 8.4], [-2.34, 2.0, 9.6]);
-    k.box("wood", [-2.4, 0, 8.4], [-2.36, 2.0, 9.6], "#5a5f56");
+    k.solid("stall", [-2.42, 0.3, 8.47], [-2.34, 1.82, 9.6]);
+    k.solid("stall post", [-2.42, 0, 8.39], [-2.34, 2.06, 8.47]);
+    // A panel hung clear of the floor between two posts under a rail, as they're made: one board to the floor read as a
+    // sheet of plywood left standing there (2026-12-09).
+    const [PANEL, POST] = ["#5a5f56", "#3c403c"];
+    k.box("wood", [-2.395, 0.3, 8.47], [-2.365, 1.82, 9.6], PANEL);
+    k.box("shiny", [-2.41, 0, 8.4], [-2.35, 2.06, 8.47], POST);
+    k.box("shiny", [-2.42, 0, 8.39], [-2.34, 0.09, 8.48], METAL);
+    k.box("shiny", [-2.405, 2.0, 8.4], [-2.355, 2.06, 9.6], METAL);
+    for (const y of [0.42, 1.7]) for (const z of [8.5, 9.52]) k.box("shiny", [-2.402, y, z], [-2.358, y + 0.06, z + 0.06], METAL);
+    k.box("shiny", [-2.4, 0.2, 9.55], [-2.36, 0.3, 9.6], METAL);
+    // A hook on the toilet's side.
+    k.rod("shiny", [-2.365, 1.6, 9.0], [-2.33, 1.62, 9.0], 0.012, METAL);
     for (const x of BASINS) {
       south(x, () => {
         basin(k);

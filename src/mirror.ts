@@ -329,7 +329,8 @@ export class Mirror {
       run: player.sprinting,
       radio: this.radio?.isInHand ?? this.world.walkie.isInHand,
       off: this.radio?.isOff ?? this.world.walkie.isOff,
-      gone: player.isOut,
+      // In the car on the way there, they're a shape in their seat in the other's own car (`ride.ts`).
+      gone: player.isOut || player.isSeated,
       n: round(this.world.heart.nerves),
       h: hiding ? [this.world.hides.indexOf(hiding.spot), hiding.isIn ? 1 : 0, round(hiding.breath), hiding.isHolding ? 1 : 0, hiding.breaths, hiding.breathedIn ? 1 : 0, round(hiding.age), round(hiding.strain)] : undefined,
     };

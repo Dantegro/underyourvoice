@@ -423,6 +423,9 @@ class RainOnGlass extends MaterialPluginBase {
   }
 }
 
+/** How much of the weather is heard in the car, with its windows up. */
+const IN_CAR = 0.3;
+
 /** The sky, and what falls out of it. Rolled for each visit, and it comes and goes as the visit wears on. */
 export class Weather {
   /** Now, 0..1. */
@@ -451,6 +454,8 @@ export class Weather {
   private mist: ShaderMaterial;
   private wet: StandardMaterial;
   private onGlass: RainOnGlass;
+  /** In the car (`ride.ts`): under its roof, with the rain on it and on the glass, and none falling through it. */
+  isUnderRoof = false;
   /** Lights only what's outdoors (`SKY_FILL`). Made once that's all there, in `main.ts`. */
   skyFill: HemisphericLight | null = null;
 
@@ -528,6 +533,11 @@ export class Weather {
     this.update(0.001);
   }
 
+  /** Water on glass, for the car's (`ride.ts`): none on a night that can't rain. */
+  get wetGlass() {
+    return this.wet.diffuseTexture ? this.wet : null;
+  }
+
   /** The moon's light now, as a share of a clear night's, with lightning on top: what comes in at the windows. */
   get moonlight() {
     return this.moon.intensity / MOONLIGHT;
@@ -597,7 +607,7 @@ export class Weather {
     this.flash = this.flash < 0.004 ? 0 : this.flash * Math.exp(-dt * 11);
 
     const raining = this.rain > 0.01;
-    this.rainMesh.setEnabled(raining);
+    this.rainMesh.setEnabled(raining && !this.isUnderRoof);
     if (raining) {
       this.drops.setVector3("eye", scene.activeCamera!.globalPosition);
       this.drops.setFloat("time", this.time);
@@ -626,6 +636,7 @@ export class Weather {
       this.exposure = indoors ? this.getsIn() : 1;
       this.panes = indoors ? this.nearPanes() : FAR_PANES;
     }
+    if (this.isUnderRoof) [this.exposure, this.panes] = [IN_CAR, 1];
     audio.setWeather(this.rain, this.wind, this.exposure, this.panes);
     if (this.strikes.length > 0) this.strikes = this.strikes.filter((s) => {
       if (clock.time < s.at) return true;

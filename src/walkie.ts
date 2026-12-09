@@ -499,6 +499,8 @@ export class Walkie {
   isOpening = true;
   /** For testing: none of what's said before going in is said. */
   private isIntroSkipped = false;
+  /** Where dispatch's head is while they're beside them in the car (`ride.ts`): what they say is said there, not on the air. */
+  beside: Vector3 | null = null;
   private ordersGiven = 0;
   /** They've been told how it can be ended, and when they will be. */
   hasToldEnd = false;
@@ -548,7 +550,8 @@ export class Walkie {
         if (control === "choose") this.keys.choose?.(index);
         return;
       }
-      if (this.signedOff) return;
+      // Beside them in the car there's nothing to key: switched off there, what they said in person would be lost with it.
+      if (this.signedOff || world.player.isSeated) return;
       if (control === "radio") this.toggle();
       if (control === "power") this.switchPower();
       if (control === "choose" && this.open) this.choose(index);
@@ -600,6 +603,11 @@ export class Walkie {
     this.told.push(...(kept.told ?? []).filter((t) => typeof t === "string"));
     this.powerUsed = kept.powerUsed === true;
     if (kept.dispatch) this.dispatch.restore(kept.dispatch, this.world.notebook.entries);
+  }
+
+  /** The opening was skipped, so there's nothing to drive them there through (`ride.ts`). */
+  get wasIntroSkipped() {
+    return this.isIntroSkipped;
   }
 
   /** For testing: the opening, the mic check and what they're there for are all left unsaid, and the door is open to them. */
@@ -854,7 +862,8 @@ export class Walkie {
 
   /** The player is holding it up. */
   get isInHand() {
-    return this.open || this.inCall || this.keys !== null || this.signedOff;
+    // Beside them in the car, dispatch isn't talked to through it.
+    return this.open || (this.inCall && !this.beside) || this.keys !== null || this.signedOff;
   }
 
   /** The player is in the middle of saying something into it. */
@@ -2466,7 +2475,9 @@ export class Walkie {
     const takes = speakingTime(reply.line) * (reply.isLiving ? FALTERS_BY : impostor || reply.speaker ? 1 : (reply.pace ?? this.dispatch.pace));
     // What's done as dispatch is said as evenly as ever. Too much static, and there are no words to it.
     const isDispatch = !inHouse && !reply.speaker && !lost;
-    const spoken = lost ? null : (reply.voice?.() ?? (isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease, interference) : null));
+    // Beside them in the car there's no radio in it: no click, no carrier, no static.
+    const beside = isDispatch && !impostor ? this.beside : null;
+    const spoken = lost ? null : (reply.voice?.() ?? (beside ? audio.besideVoice(beside, takes, reply.line, DISPATCH_UNEVEN) : isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease, interference) : null));
     // Said in the house, where it is, and broken off with the rest of it.
     const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false, reply.isGrown) : null;
     const duration = Math.max(takes, spoken?.seconds ?? 0, placed?.seconds ?? 0);
@@ -2482,10 +2493,10 @@ export class Walkie {
       this.busyUntil = this.now + duration + 0.3;
       this.receivingUntil = this.now + duration;
       this.lastSpoke = this.now;
-      audio.squelch(reply.softly ? SOFT_CLICK : 1);
+      if (!beside) audio.squelch(reply.softly ? SOFT_CLICK : 1);
     }
     // A real carrier keeps the static down. What the ghost puts on the air has none.
-    const noise = inHouse ? () => {} : audio.dispatchNoise(duration, interference, !impostor || as("carrier"), 0.79);
+    const noise = inHouse || beside ? () => {} : audio.dispatchNoise(duration, interference, !impostor || as("carrier"), 0.79);
     const cutStatic = () => {
       noise();
       spoken?.cut();
@@ -2512,8 +2523,8 @@ export class Walkie {
       this.showSaid(speech, speech.text + speech.cue);
       this.speech = null;
       // Their carrier dropping. Only the radio's own: the house has no key to let go of.
-      if (!impostor) inHouse ? audio.squelch() : audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
-      else if (as("click")) audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
+      if (!impostor && !beside) inHouse ? audio.squelch() : audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
+      else if (impostor && as("click")) audio.carrierDrop(reply.softly ? SOFT_CLICK : 1);
       // The static's still going if the clock was hurried. The voice is let finish: made in a worker, it can start late,
       // and cut now it lost its last syllable.
       noise();

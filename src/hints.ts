@@ -75,7 +75,7 @@ export class Hints {
     private element: HTMLElement,
   ) {
     controls.onPress.add(({ control, down }) => {
-      if (!down || !world.player.isActive || control === "choose" || !this.didSomething(control)) return;
+      if (!down || !world.player.isActive || world.player.isSeated || control === "choose" || !this.didSomething(control)) return;
       // The key it's showing ends it, even the one for using things. That one otherwise teaches nothing, since doors use it.
       if (this.current?.control === control) this.done();
       // Breathing slow in the open isn't holding it while hidden: that's still to be found out.

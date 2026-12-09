@@ -49,6 +49,7 @@ const steps = [
   ["smoke", "node", ["scripts/smoke.mjs"], [anySrc, scripts("smoke.mjs")]],
   ["walking by real keys", "node", ["scripts/rounds.mjs"], [src(MOVING), scripts("rounds.mjs")]],
   ["endings", "node", ["scripts/endings.mjs"], [src(ENDING), scripts("endings.mjs")]],
+  ["the drive there", "node", ["scripts/ride.mjs"], [src(["ride", "terminal", "car", "walkie", "weather", "main", "cabin", "seated", "player", "audio", "mirror"]), scripts("ride.mjs", "drive.mjs")]],
   ["a visit left and taken up", "node", ["scripts/resume.mjs"], [src(KEPT), scripts("resume.mjs")]],
   deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"], [src(PACED), scripts("pacing.mjs", "targets.mjs")]],
   deep >= 1 && ["together", "node", ["scripts/together.mjs"], [src(TOGETHER), scripts("together.mjs")]],

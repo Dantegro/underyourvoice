@@ -71,7 +71,7 @@ export class Calling {
   ) {
     controls.onPress.add(({ control, down, index }) => {
       // Calling out is for the ghost to hear, and the ghost is in the host's game: not yet a guest's to do.
-      if (!down || !world.player.isActive || world.player.isOut || together.role === "guest") return;
+      if (!down || !world.player.isActive || world.player.isOut || world.player.isSeated || together.role === "guest") return;
       if (control === "speak") this.toggle();
       else if (control === "choose" && this.isOpen) this.choose(index);
     });

@@ -16,22 +16,51 @@ const EAVE = HEIGHT + 0.12;
 const TRIM = "#3d3a33";
 const PLYWOOD = "#7a6a4e";
 
+/** What's left of from..to once each of `taken` is cut out of it. */
+function left(from: number, to: number, taken: [number, number][]) {
+  let spans: [number, number][] = [[from, to]];
+  for (const [a, b] of taken) spans = spans.flatMap(([x1, x2]): [number, number][] => (b <= x1 || a >= x2 ? [[x1, x2]] : [[x1, Math.min(x2, a)], [Math.max(x1, b), x2]])).filter(([x1, x2]) => x2 - x1 > 0.01);
+  return spans;
+}
+
 /** The roof is flat, with a deep edge round it, and comes out over a walkway along the front, on posts. */
 function roof(k: Kit, outline: Outline, west: number) {
   const edge = 0.45;
-  for (const r of Object.values(outline)) {
-    k.box("matte", [r.minX - 0.25, HEIGHT + THICK, r.minZ - 0.25], [r.maxX + 0.25, HEIGHT + THICK + 0.12, r.maxZ + 0.25], "#2a2826");
-    // The fascia, all the way round, which is what's seen of it from the ground.
-    for (const [x1, z1, x2, z2] of [
-      [r.minX - 0.27, r.minZ - 0.27, r.maxX + 0.27, r.minZ - 0.25],
-      [r.minX - 0.27, r.maxZ + 0.25, r.maxX + 0.27, r.maxZ + 0.27],
-      [r.minX - 0.27, r.minZ - 0.25, r.minX - 0.25, r.maxZ + 0.25],
-      [r.maxX + 0.25, r.minZ - 0.25, r.maxX + 0.27, r.maxZ + 0.25],
-    ]) k.box("wood", [x1, HEIGHT + THICK - 0.2, z1], [x2, HEIGHT + THICK + edge - 0.2, z2], TRIM);
+  const [from, to] = [west - THICK, 2.7];
+  // Each part of the building's, a little past its walls. They lie over one another, and two slabs in one place flicker
+  // (2026-12-09): the roof is laid in strips, each drawn once.
+  const parts = Object.values(outline).map((r) => ({ x1: r.minX - 0.25, x2: r.maxX + 0.25, z1: r.minZ - 0.25, z2: r.maxZ + 0.25 }));
+  const cuts = [...new Set(parts.flatMap((r) => [r.x1, r.x2]))].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const [x1, x2] = [cuts[i], cuts[i + 1]];
+    const over = parts.filter((r) => r.x1 <= x1 && r.x2 >= x2).sort((a, b) => a.z1 - b.z1);
+    let done = -Infinity;
+    for (const r of over) {
+      if (r.z2 <= done) continue;
+      k.box("matte", [x1, HEIGHT + THICK, Math.max(r.z1, done)], [x2, HEIGHT + THICK + 0.12, r.z2], "#2a2826");
+      done = r.z2;
+    }
+  }
+  // The fascia, round the outside of all of it and not through the middle, which is what's seen of it from the ground. Not
+  // along the walkway's roof either, which it hung down through.
+  const [low, high] = [HEIGHT + THICK - 0.2, HEIGHT + THICK + edge - 0.2];
+  for (const r of parts) {
+    const others = parts.filter((o) => o !== r);
+    for (const z of [r.z1, r.z2]) {
+      const inside: [number, number][] = others.filter((o) => o.z1 < z - 0.001 && o.z2 > z + 0.001).map((o) => [o.x1, o.x2]);
+      if (z === r.z1 && Math.abs(z + THICK + 0.25) < 0.01) inside.push([from - 0.1, to]);
+      const [z1, z2] = z === r.z1 ? [z - 0.02, z] : [z, z + 0.02];
+      for (const [x1, x2] of left(r.x1 - 0.02, r.x2 + 0.02, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
+    }
+    for (const x of [r.x1, r.x2]) {
+      const inside: [number, number][] = others.filter((o) => o.x1 < x - 0.001 && o.x2 > x + 0.001).map((o) => [o.z1, o.z2]);
+      const [x1, x2] = x === r.x1 ? [x - 0.02, x] : [x, x + 0.02];
+      for (const [z1, z2] of left(r.z1, r.z2, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
+    }
   }
   // Over the walkway, the length of the units and reception: thin, on steel posts.
-  const [from, to] = [west - THICK, 2.7];
-  k.box("matte", [from - 0.1, EAVE, -WALKWAY - 0.1], [to, EAVE + 0.1, -THICK], "#4c4943");
+  // Its top is the underside of the roof it comes out from: 2 cm higher, the two ran through each other.
+  k.box("matte", [from - 0.1, EAVE, -WALKWAY - 0.1], [to, HEIGHT + THICK, -THICK], "#4c4943");
   k.box("wood", [from - 0.12, EAVE - 0.18, -WALKWAY - 0.12], [to, EAVE + 0.14, -WALKWAY - 0.1], TRIM);
   for (let x = from + 0.1; x < to; x += 3.6) {
     k.solid("post", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14]);

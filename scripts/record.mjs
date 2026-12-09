@@ -10,7 +10,7 @@
 // (out/pacing/last.json): where you differ from every bot, the bots are what's wrong. It also keeps how you played (`did`: how
 // fast, how long in a room, the light, the radio, hiding, what you did at a silence), set beside each bot's settings (`BOTS`),
 // which is what to tune them from. A visit where nobody went in isn't kept.
-import { chromium } from "playwright-core";
+import { browse } from "./launch.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { BOTS, TARGETS } from "./targets.mjs";
 
@@ -26,8 +26,26 @@ if (args.includes("--summary")) {
   process.exit(0);
 }
 
-const browser = await chromium.launch({ headless: false, args: ["--force_high_performance_gpu", "--start-maximized"] });
-const page = await browser.newPage({ viewport: null });
+// A kept profile, so the shaders are ready from the last time (`browse`); what the game saved is wiped first, as before.
+const browser = await browse({ args: ["--force_high_performance_gpu", "--start-maximized"], viewport: null });
+const { page } = browser;
+// With nobody there, the window isn't in front and is refused the mouse, so `--auto` never got past the title: capture is faked
+// for it, as smoke's is. A person playing gets the real thing.
+if (arg("auto", null))
+  await page.addInitScript(() => {
+    let locked = null;
+    const changed = () => setTimeout(() => document.dispatchEvent(new Event("pointerlockchange")));
+    Object.defineProperty(Document.prototype, "pointerLockElement", { get: () => locked, configurable: true });
+    Element.prototype.requestPointerLock = function () {
+      locked = this;
+      changed();
+      return Promise.resolve();
+    };
+    Document.prototype.exitPointerLock = () => {
+      locked = null;
+      changed();
+    };
+  });
 await page.goto(`http://localhost:${port}/${query ? `?${query}` : ""}`);
 console.log("Play, and close the window when you're done.");
 if (arg("auto", null)) {
@@ -196,9 +214,12 @@ const r = {
     };
   })(),
 };
-mkdirSync("out/plays", { recursive: true });
-const file = `out/plays/${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-writeFileSync(file, JSON.stringify(r, null, 1));
+// A check of the script isn't somebody playing: kept, it would be set beside the bots as one (`--summary`).
+const file = arg("auto", null) ? null : `out/plays/${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+if (file) {
+  mkdirSync("out/plays", { recursive: true });
+  writeFileSync(file, JSON.stringify(r, null, 1));
+}
 
 console.log(`\nYou, ${r.haunting} (goes by ${r.sense}), ${min(length)} min: first ${r.firstNoticed?.toFixed(0) ?? "-"} s, longest quiet ${longestQuiet.toFixed(0)} s, first search ${min(r.firstSearch)} min (${r.searches}, ${r.silences} silences), stages ${[1, 2, 3].map((n) => min(r.stages[n])).join("/")}, found ${r.found}, taken ${r.takings.map((t) => `${t.what}@${min(t.at)}`).join(" ") || "-"}, sightings ${r.sightings}`);
 // A target about what only the bots are measured by (leaving as them, what was undone) has nothing of a person's to show.
@@ -212,7 +233,7 @@ const shown = (t) => {
 for (const t of TARGETS.filter((t) => !t.who || t.who("person"))) console.log(`  ${t.check(r) ? "PASS" : "WARN"}  ${t.name}${shown(t)}`);
 
 beside(r);
-console.log(`\nSaved ${file}`);
+console.log(file ? `\nSaved ${file}` : "\nNot kept: --auto only checks the script.");
 
 /** A visit (or with none, every one kept) beside the bots: what happened in it, then how it was played against how they play. */
 function beside(one) {

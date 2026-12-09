@@ -209,6 +209,8 @@ export class Player {
   isCrouched = false;
   /** How far down their eyes are just now. */
   private down = 0;
+  /** In the car on the way there (`ride.ts`): they look about, and go nowhere. */
+  isSeated = false;
   /** Unconscious. */
   isOut = false;
   /** Their legs going, when it's too much (`collapse.ts`). */
@@ -322,7 +324,7 @@ export class Player {
     for (const spot of world.hides) for (const mesh of spot.meshes) this.byMesh.set(mesh, spot);
 
     controls.onPress.add(({ control, down }) => {
-      if (!this.active || this.isOut) return;
+      if (!this.active || this.isOut || this.isSeated) return;
       // Down on the floor there's the light, the radio and getting up, and nothing else.
       if (this.collapse.isActive) {
         if (control === "crouch" && down) this.collapse.getUp();
@@ -354,7 +356,7 @@ export class Player {
     const { camera } = this;
     const { keyboard } = camera.inputs.attached;
     keyboard.checkInputs = () => {
-      if (!this.active || this.isOut) return;
+      if (!this.active || this.isOut || this.isSeated) return;
       const { x, z } = controls.going;
       const dt = Math.min(0.1, this.world.scene.getEngine().getDeltaTime() / 1000);
       // Babylon adds what's left of the last frame's at half: given half, it settles at what's asked.

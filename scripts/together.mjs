@@ -33,9 +33,11 @@ const runs = (name) => wanted.includes(name);
 let section = "join";
 const failedIn = new Set();
 
+// Both windows keep drawing and running while the other is in front. One browser, not a kept profile each (`browse` in
+// launch.mjs): two browsers of their own were no faster, since this waits on real time, and the guest's window, out of sight,
+// then went without frames (2026-12-09).
 const browser = await chromium.launch({
   headless: false,
-  // Both windows keep drawing and running while the other is in front.
   args: ["--mute-audio", "--force_high_performance_gpu", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
 });
 const problems = [];
@@ -92,7 +94,9 @@ const status = (page) => page.evaluate(() => document.getElementById("together-s
 const host = await officer("host");
 const guest = await officer("guest");
 try {
-  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${site}`), guest.page.goto(base)]);
+  // `--drive`: both are driven there through dispatch's opening (src/ride.ts), where otherwise they start at the door.
+  const driven = process.argv.includes("--drive");
+  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${site}${driven ? "&drive" : ""}`), guest.page.goto(`${base}${driven ? "?drive" : ""}`)]);
   await Promise.all([ready(host.page), ready(guest.page)]);
   for (const { page } of [host, guest]) {
     await page.mouse.click(450, 280);
@@ -120,11 +124,31 @@ try {
     await page.click("#go");
   }
   await host.page.waitForTimeout(1000);
+  if (driven) {
+    const riding = (page) => page.evaluate(() => ({ state: window.ride.state, seated: window.world.player.isSeated, riders: window.ride.riders.map((r) => r.isEnabled()), shown: window.mirror.officers[0].meshes.some((m) => m.isEnabled() && m.isVisible) }));
+    await host.page.waitForTimeout(3000);
+    const [h, g] = [await riding(host.page), await riding(guest.page)];
+    check(h.state === "driving" && h.seated && !h.riders[0] && h.riders[1], `the host is driven there beside dispatch, the guest a shape behind (${JSON.stringify(h)})`);
+    check(g.state === "driving" && g.seated && g.riders[0] && !g.riders[1], `the guest is driven there in the back, the host a shape in front (${JSON.stringify(g)})`);
+    check(!g.shown && !h.shown, "neither's officer stands in the car in the other's game");
+    for (const { page } of [host, guest]) await page.waitForFunction(() => window.ride.state === "parked", null, { timeout: 120000 });
+    check(true, "both pull up once the host's mic check is done");
+    await host.page.waitForTimeout(1500);
+    for (const { page } of [host, guest]) await page.keyboard.press("e");
+    await host.page.waitForTimeout(3500);
+    const out = (page) => page.evaluate(() => !window.ride.isOn && !window.world.player.isSeated && Math.abs(window.world.player.camera.position.z) < 9);
+    check((await out(host.page)) && (await out(guest.page)), "both get out at the door");
+  }
   // Dispatch's opening is the host's: skipping it unlocks the door in both.
-  await host.page.evaluate(() => window.walkie.skipIntro());
+  else await host.page.evaluate(() => window.walkie.skipIntro());
   await guest.page.waitForFunction(() => window.world.frontDoor.unlocked, null, { timeout: 5000 }).then(
     () => check(true, "the front door unlocks for the guest when the host's dispatch says so"),
-    () => check(false, "the front door unlocks for the guest when the host's dispatch says so"),
+    async () => {
+      const state = (page) => page.evaluate(() => `door ${window.world.frontDoor.unlocked ? "unlocked" : "locked"}, menu ${document.getElementById("menu").hidden ? "gone" : "up"}, in ${Boolean(window.world.player.isActive)}`);
+      check(false, `the front door unlocks for the guest when the host's dispatch says so (host: ${await state(host.page)}; guest: ${await state(guest.page)})`);
+      await guest.page.waitForTimeout(10000);
+      console.log(`      10 s later, guest: ${await state(guest.page)}`);
+    },
   );
 
   // The guest asks the front door open from outside, and the host's house opens it.

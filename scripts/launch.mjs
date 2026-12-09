@@ -96,7 +96,7 @@ export async function launch({ desktop = false, headless = false, igpu = false, 
       },
     };
   }
-  const env = { ...process.env, GHOST_URL: "about:blank", GHOST_SIZE: `${width}x${height}`, GHOST_MUTE: "1" };
+  const env = { ...process.env, GHOST_URL: "about:blank", GHOST_SIZE: `${width}x${height}`, GHOST_MUTE: "1", GHOST_SCRIPTED: "1" };
   if (igpu) env.GHOST_IGPU = "1";
   const app = await _electron.launch({ args: ["."], env });
   const window = await app.firstWindow();

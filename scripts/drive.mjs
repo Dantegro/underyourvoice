@@ -29,7 +29,7 @@ import { broken, guard } from "./invariants.mjs";
  * `calm` (the default) turns on the dev server's "No attacks", so the ghost doesn't take them in the middle of a check. It
  * still acts otherwise: doors, lamps, sounds. A check of how something looks may catch it.
  */
-export async function open({ port = 5173, query = "", caseNumber = 12345, play = null, frozen = false, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, solids = false, video = null, kept = null } = {}) {
+export async function open({ port = 5173, query = "", caseNumber = 12345, play = null, frozen = false, width = 1280, height = 720, headless = false, gpu = "high", lights = "off", calm = true, solids = false, video = null, kept = null, intro = false } = {}) {
   // `frozen`: nothing drawn from before going in, and play only goes on by `simulate`. With `play`, the same run each time.
   // `play`: the seed for play's chance (`?play=`), so a run can be had again. Print it with anything that fails.
   if (play !== null) query = `${query ? `${query}&` : ""}play=${play}`;
@@ -66,18 +66,21 @@ export async function open({ port = 5173, query = "", caseNumber = 12345, play =
       sessionStorage.setItem("drive.kept", "1");
       Object.entries(kept).forEach(([key, value]) => window.localStorage.setItem(`under-your-voice.${key}`, JSON.stringify(value)));
     }, kept);
-  await page.goto(`http://localhost:${port}/?case=${caseNumber}${query ? `&${query}` : ""}`);
+  // Only to the first byte: the page's load event waits on every module the dev server sends, and with several windows loading
+  // at once that went past goto's 30 s by itself (2026-12-08). Whether it loaded at all is the menu's to say, below.
+  await page.goto(`http://localhost:${port}/?case=${caseNumber}${query ? `&${query}` : ""}`, { waitUntil: "commit" });
   await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
   await page.mouse.click(width / 2, height / 2);
   await page.waitForTimeout(2500);
   if (frozen) await page.evaluate(() => (window.scene.getEngine().stopRenderLoop(), (window.world.isUndrawn = true)));
   await page.click("#go");
   await page.waitForFunction(() => document.getElementById("menu").hidden);
-  await page.evaluate(({ lights, calm }) => {
-    window.walkie.skipIntro?.();
+  await page.evaluate(({ lights, calm, intro }) => {
+    // `intro`: dispatch's opening is left to be said, and with `drive` in the query, they're driven there through it (ride.mjs).
+    if (!intro) window.walkie.skipIntro?.();
     if (lights !== "keep") for (const room of window.world.rooms) room.setLit(false);
     if (calm) window.world.noAttacks = true;
-  }, { lights, calm });
+  }, { lights, calm, intro });
   // What must never happen (invariants.mjs), checked as it runs and gathered into `errors`, so every script fails on it.
   // `solids` for runs where the player walks by real keys, and can't be inside furniture.
   await guard(page, { solids });

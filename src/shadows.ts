@@ -48,8 +48,10 @@ export function castBeamShadows(scene: Scene, light: SpotLight, casters: Abstrac
     const hand = held();
     for (const mesh of list ?? []) {
       if (mesh === hand) continue;
-      // It's held next to the eyes, so it's the same walls that are in the way.
-      if (!sight.couldShow(mesh)) continue;
+      // It's held next to the eyes, so it's the same walls that are in the way. Not on the title, where it's in the house
+      // with somebody else and the eyes are out in the yard (`leftInside.ts`): the walls round it weren't seen from there,
+      // so they threw no shadow, and its light came out through the corners of the house (2026-12-09).
+      if (light.parent && !sight.couldShow(mesh)) continue;
       const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
       centerWorld.subtractToRef(at, toward);
       const away = toward.length();

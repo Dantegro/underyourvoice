@@ -87,7 +87,8 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
   const took = {};
   const lap = (name, from) => (took[name] = ((Date.now() - from) / 1000).toFixed(0));
   try {
-    await page.goto(`http://localhost:${port}/?${query}`);
+    // To the first byte only, as `drive.mjs`: loading is timed and judged by the menu being ready.
+    await page.goto(`http://localhost:${port}/?${query}`, { waitUntil: "commit" });
     await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
     await page.mouse.click(640, 360);
     await page.waitForTimeout(2500);
@@ -265,6 +266,16 @@ function checks(visit) {
     return floating.length ? floating.join("; ") : null;
   });
   check("haunting", () => (window.ghost.haunting.name === visit.haunting ? null : `it's ${window.ghost.haunting.name}`));
+  // Who could get in, both years, unless nobody did anything; and one that stays out of spite has forged a page (`papers.ts`).
+  check("papers", () => {
+    const { finds, past } = world;
+    const names = finds.all.map((f) => f.paper.name);
+    const keys = finds.all.filter((f) => f.paper.name === "key book").length;
+    if (keys !== (past.happening === "left" ? 0 : 1)) return `${keys} key books, for ${past.happening}`;
+    const forged = finds.all.filter((f) => f.paper.hand === "notebook" && f.paper.of && !Object.keys(f.paper.of).length).length;
+    if (forged !== (visit.haunting === "spiteful" ? 1 : 0)) return `${forged} forged pages, ${visit.haunting}`;
+    return names.length ? null : "no papers";
+  });
 
   // Nothing of its own for the first 25 s inside, at least (`OPENING` in rhythm.ts): a door eased open 12 s in meant nothing.
   check("quiet opening", () => {
@@ -416,5 +427,25 @@ function checks(visit) {
     return missing.length ? `${missing.length} of the house's outside left out, ${missing[0].name} first` : null;
   });
 
+  // Last: a minute of play goes by in it. Breathing slow brings a fright down sooner than waiting it out (`Heart`, the breath key held). Measured on 2026-12-08:
+  // 91 to 60 beats in 18 s against 91 to 71.
+  check("breathing slow", () => {
+    const { heart, player } = world;
+    const press = (down) => window.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code: "Space", key: " " }));
+    const after = (breathe) => {
+      heart.frighten(1);
+      if (breathe) press(true);
+      for (let i = 0; i < 200; i++) simulate(0.1);
+      const steady = player.isSteadying;
+      if (breathe) press(false);
+      const bpm = heart.bpm;
+      for (let i = 0; i < 400; i++) simulate(0.1);
+      return { bpm, steady };
+    };
+    const waited = after(false);
+    const breathed = after(true);
+    if (!breathed.steady) return "the breath key didn't steady them";
+    return breathed.bpm < waited.bpm - 5 ? null : `${Math.round(breathed.bpm)} bpm breathed, ${Math.round(waited.bpm)} waited`;
+  });
   return problems;
 }

@@ -78,6 +78,7 @@ import { Pace, SHARES } from "./pace";
 import { Pictures } from "./pictures";
 import { Seep } from "./seep";
 import { Residual } from "./residual";
+import { Ride } from "./ride";
 import { Settling } from "./settling";
 import { Sight } from "./sight";
 import { leaveSigns } from "./signs";
@@ -249,6 +250,8 @@ world.walkie = walkie;
 const guestRadio = isGuest ? new GuestRadio(world, handset, document.getElementById("walkie")!, document.getElementById("comms")!) : null;
 world.car = new Car(world);
 rollFreely();
+// The drive there, in that car. Made with the rest so that its shaders are worked out with theirs.
+const ride = new Ride(world, ghost, document.getElementById("prompt")!);
 const outdoorMeshes = [...house.yard, ...yard, ...world.car.meshes, ...movers.yard];
 const sight = new Sight(world, outdoorMeshes, weather.dome);
 // After the handset, which keeps the lights there were then off itself: this one only lights what's outdoors anyway.
@@ -469,6 +472,7 @@ controls.onPress.add(({ control, down }) => {
  */
 function simulateGuest(dt: number) {
   clock.update(dt);
+  if (ride.isOn) return simulateRide(dt);
   player.update(dt);
   body.update(dt);
   for (const door of world.doors) door.update(dt);
@@ -509,11 +513,35 @@ function simulateGuest(dt: number) {
   debug?.update();
 }
 
+/**
+ * In the car on the way there (`ride.ts`): the clock, what's said and their own heart for the mic check, the weather on the
+ * roof, and nothing of the house, which they aren't at yet.
+ */
+function simulateRide(dt: number) {
+  ride.update(dt);
+  weather.update(dt);
+  world.heart.update(dt);
+  updateEyes(dt);
+  audio.score.update({ hold: 0, stage: 0, fear: 0, indoors: true, isListening: walkie.isBusy, released: false });
+  notebook.update();
+  if (isGuest) guestRadio?.update(dt);
+  else {
+    walkie.update(dt);
+    world.car.update(dt);
+    if (mirror.isHost) {
+      pursuit.update(dt);
+      channel.update();
+    }
+  }
+  mirror.update(dt);
+}
+
 function simulate(dt: number) {
   if (isGuest) return simulateGuest(dt);
   if (!walkie.isOpening) hurrying = false;
   const steps = hurrying ? 6 : 1;
   for (let i = 0; i < steps; i++) clock.update(dt);
+  if (ride.isOn) return simulateRide(dt);
   player.update(dt);
   body.update(dt);
   for (const door of world.doors) door.update(dt);
@@ -657,6 +685,16 @@ function updateTitle(dt: number) {
   if (world.statement.standing.length > 0) for (const room of world.rooms) room.setBeat(titleGlow < 0.004 ? 0 : titleGlow, false);
   leftInside?.update(dt);
 }
+/** Out of the car, at the door of the place, with their light on. */
+function atTheDoor() {
+  player.camera.position.copyFrom(doorstep.position);
+  // A guest stands beside the host at the door, not in them.
+  if (isGuest) player.camera.position.x += 0.9 * together.seat;
+  player.camera.rotation.copyFrom(doorstep.rotation);
+  player.flashlightOn = true;
+  player.flicker.start(0.3);
+}
+ride.onOut = atTheDoor;
 let hasGoneIn = false;
 function goIn() {
   hasGoneIn = true;
@@ -664,16 +702,16 @@ function goIn() {
   // Nobody else joins a visit that's under way.
   together.close();
   document.getElementById("together-open")?.remove();
-  player.camera.position.copyFrom(doorstep.position);
-  // A guest stands beside the host at the door, not in them.
-  if (isGuest) player.camera.position.x += 0.9 * together.seat;
-  player.camera.rotation.copyFrom(doorstep.rotation);
   for (const room of world.rooms) room.setBeat(0, false);
   leftInside?.end();
-  player.flashlightOn = true;
-  player.flicker.start(0.3);
   // Not playing together: the house is the host's, and a visit of their own waits for them alone.
-  if (leftVisit && !together.isTogether) keeping.restore(leftVisit);
+  const takenUp = leftVisit && !together.isTogether ? leftVisit : null;
+  // They're driven there (`ride.ts`), unless it's a visit taken up where it was left. The scripts start at the door, as they
+  // always have, unless they ask for the drive (`?drive`).
+  const isDriven = !takenUp && (!navigator.webdriver || params.has("drive"));
+  if (!isDriven) ride.putAway();
+  if (!isDriven || !ride.begin(isGuest ? 1 : 0, together.hasCompany)) atTheDoor();
+  if (takenUp) keeping.restore(takenUp);
   audio.button();
   document.getElementById("veil")!.classList.add("lift");
 }
@@ -898,7 +936,7 @@ function partnerGone(text: string) {
       (welcome) => {
         isGoing = true;
         // The site too, for the dev server, where `?site=` can outweigh the case.
-        const dev = import.meta.env.DEV ? `&site=${welcome.site}` + DEV_ASKS.filter((name) => typeof welcome.dev[name] === "string").map((name) => `&${name}=${encodeURIComponent(welcome.dev[name])}`).join("") : "";
+        const dev = import.meta.env.DEV ? `&site=${welcome.site}` + DEV_ASKS.filter((name) => typeof welcome.dev[name] === "string").map((name) => `&${name}=${encodeURIComponent(welcome.dev[name])}`).join("") + (params.has("drive") ? "&drive" : "") : "";
         location.replace(`${location.pathname}?case=${welcome.case}&join=${asked}${dev}`);
       },
       (error: Error) => {
@@ -1340,4 +1378,4 @@ const perf = import.meta.env.DEV
   : null;
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio, creaks, keeping });
+if (import.meta.env.DEV) Object.assign(window, { ride, scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio, creaks, keeping });

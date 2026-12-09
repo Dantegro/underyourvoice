@@ -9,7 +9,7 @@ if (!existsSync(exe)) {
   console.error(`No ${exe}. Build it with npm run build:desktop.`);
   process.exit(1);
 }
-const env = { ...process.env, GHOST_SIZE: "1280x720", GHOST_MUTE: "1" };
+const env = { ...process.env, GHOST_SIZE: "1280x720", GHOST_MUTE: "1", GHOST_SCRIPTED: "1" };
 const problems = [];
 const step = (what) => console.log(`  ${what}`);
 

@@ -2,14 +2,17 @@
 //   npm run desktop            the dev server's game in the app, with dev tools
 //   npm run build:desktop      the built game, packaged into release/
 // --dev loads the dev server at 5173. For the scripts: GHOST_URL loads another address (not in a packaged app), GHOST_SIZE=1280x720 opens a window of that size
-// instead of fullscreen, GHOST_MUTE silences it, and GHOST_IGPU leaves it on the integrated graphics.
+// instead of fullscreen, GHOST_MUTE silences it, GHOST_IGPU leaves it on the integrated graphics,
+// and GHOST_SCRIPTED sets navigator.webdriver, as Playwright's Chromium has, so the game skips the drive there.
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
 import { dirname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const built = join(here, "..", "dist");
-const { GHOST_URL, GHOST_SIZE, GHOST_MUTE, GHOST_IGPU } = process.env;
+const { GHOST_URL, GHOST_SIZE, GHOST_MUTE, GHOST_IGPU, GHOST_SCRIPTED } = process.env;
+
+if (GHOST_SCRIPTED) app.commandLine.appendSwitch("enable-automation");
 
 // A laptop may give it the integrated graphics. The game asks for the other, unless it's measuring the weaker one.
 app.commandLine.appendSwitch(GHOST_IGPU ? "force_low_power_gpu" : "force_high_performance_gpu");

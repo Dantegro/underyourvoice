@@ -141,7 +141,7 @@ const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
 const SHARED = [
   ...TAPED.filter((name) => !["startWater", "startDraft", "startDrone", "radioHiss"].includes(name)),
-  ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice", "callerVoice"] as const),
+  ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice", "callerVoice", "besideVoice"] as const),
 ] satisfies readonly (keyof GameAudio)[];
 /** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
 const REPLAYED = 3;
@@ -537,7 +537,10 @@ export class GameAudio {
     }
   }
 
-  /** Makes something at a place that no tape takes down: what only their nerves hear (`mishear` in `ghost.ts`). */
+  /**
+   * Makes something at a place that no tape takes down and that isn't shared playing together: what only their nerves hear
+   * (`mishear` in `ghost.ts`), and each officer's own drive there (`ride.ts`), which a guest's game makes for itself.
+   */
   unrecorded(make: () => void) {
     this.isUnrecorded = true;
     try {
@@ -583,7 +586,8 @@ export class GameAudio {
       made[name] = (...args) => {
         // What's kept of a sound (how to stop it, how long it's said for) has to be there even when it isn't made.
         // Played straight into their own tape (`playBack`) is theirs, and made here.
-        if (this.hearsOnlyHost && !this.isReplaying && !this.speaker && name !== "click") return UNMADE;
+        // So is what's only theirs (`unrecorded`), such as their own drive there.
+        if (this.hearsOnlyHost && !this.isReplaying && !this.speaker && !this.isUnrecorded && name !== "click") return UNMADE;
         if (!this.hearsOnlyHost && !this.speaker && !this.isUnrecorded) {
           // What each game would choose for itself is chosen once, here, so that everyone hears the same words.
           if (name === "whisper") {
@@ -821,6 +825,12 @@ export class GameAudio {
   /** The ghost, in the player's voice, in another room or in this one. */
   mutter(at: Vector3, duration: number, line: string) {
     return this.sayAt(at, line, mimicked(this.copied), 0.62, duration);
+  }
+
+  /** Dispatch beside them in the car (`ride.ts`): their own voice in the air, with no radio in it. */
+  besideVoice(at: Vector3, duration: number, line: string, uneven: number) {
+    if (!this.hearsDispatch) return null;
+    return this.sayAt(at, line, { ...THROATS.dispatch, uneven }, 0.8, duration);
   }
 
   /** The player's voice out of a telephone receiver, where it lies. */
@@ -1530,13 +1540,13 @@ export class GameAudio {
   }
 
   /** A car starting, and idling there. It can be followed as it drives off. Not taped: it's parked too far out for a recorder. */
-  startEngine(at: Vector3) {
+  startEngine(at: Vector3, isRunning = false) {
     const t = this.ctx.currentTime;
     const { input, voice } = this.voiceAt(at, Infinity);
     const low = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 170, Q: 1.1 });
     const level = new GainNode(this.ctx, { gain: 0 });
-    // The starter, and then it catches.
-    const cranks = 0.9;
+    // The starter, and then it catches. Not when it's been going all along (`ride.ts`).
+    const cranks = isRunning ? 0 : 0.9;
     for (let s = 0; s < cranks; s += 0.11) {
       level.gain.setTargetAtTime(0.22, t + s, 0.012);
       level.gain.setTargetAtTime(0.07, t + s + 0.06, 0.012);

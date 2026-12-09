@@ -42,7 +42,7 @@ export class GuestRadio {
   ) {
     controls.onPress.add(({ control, down, index }) => {
       const { player } = world;
-      if (!down || !player.isActive || player.isOut) return;
+      if (!down || !player.isActive || player.isOut || player.isSeated) return;
       if (control === "radio") this.toggle();
       if (control === "power") this.switchPower();
       if (control === "choose" && this.open) this.choose(index);
