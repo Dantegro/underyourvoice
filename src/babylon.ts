@@ -11,6 +11,7 @@ export type { ICollisionCoordinator } from "@babylonjs/core/Collisions/collision
 export type { Nullable } from "@babylonjs/core/types";
 export { Constants } from "@babylonjs/core/Engines/constants";
 export { Engine } from "@babylonjs/core/Engines/engine";
+export { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 export { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 export { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 export { PointLight } from "@babylonjs/core/Lights/pointLight";

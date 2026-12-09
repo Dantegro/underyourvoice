@@ -31,14 +31,16 @@ interface Hint {
 }
 
 /** Each in the first two visits it would be of use in, and not in a visit where they've already found it out for themselves. */
+// A key and what it's for, never what the house will do or a list of what a menu holds (2026-12-09): the second flashlight hint
+// promised it comes back by itself, which took the fright out of it going, and the radio's read its own menu out.
 const HINTS: Hint[] = [
   // First: it's now or never. Their voice on the radio, saying what they never said (`channel.ts`).
   { control: "radio", id: "not me", text: "That wasn't you on the radio. Tell dispatch", again: "Not you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil, urgent: true },
-  { control: "flashlight", text: "Flashlight, off and on", again: "Flashlight. If it dies, it comes back by itself", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
-  { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. They can listen in, stay on the line, or look things up", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "host" },
+  { control: "flashlight", text: "Flashlight, off and on", again: "Flashlight", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
+  { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. Tell them what you find", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "host" },
   { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: isMotel ? "Check in. Everyone on the channel hears you, and so does the place" : "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "guest" },
   { control: "use", text: "Drawers and cupboards open. Some have something left in them", again: "Open things. Look for what they left behind", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
-  { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. Dispatch can still listen while you creep", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
+  { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. You're harder to hear", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
   { control: "file", text: "Your case file", again: "Case file. What you've found is kept in it", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "tool", text: "Use what you're holding", again: "What you're holding can be used", when: ({ player }) => Boolean(player.holding?.useLabel()) },
   { control: "speak", text: "Call out. Something may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45, only: "host" },

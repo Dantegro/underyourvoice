@@ -492,13 +492,14 @@ export class Reading {
   private refuse() {
     const { audio, clock, heart, keepsakes, player } = this.world;
     // What they've got out of there meanwhile is out of its reach.
-    const here = keepsakes.all.filter((k) => k.isAt(this.place));
+    // Not from inside a shut drawer: let go there, it would be thrown out through the furniture.
+    const here = keepsakes.all.filter((k) => k.isAt(this.place) && !this.world.openables.some((o) => o.shutsIn(k.mesh.position)));
     const thing = here.find((k) => k !== keepsakes.own) ?? here[0];
     if (thing) {
       if (player.holding === thing) player.letGoOf();
       const away = thing.mesh.position.subtract(this.last);
       away.y = 0;
-      thing.launch(away.normalize().scale(5.5).add(new Vector3(0, 2.2, 0)), false);
+      thing.launch(away.normalize().scale(5.5).add(new Vector3(0, 2.2, 0)).scaleInPlace(thing.heft), false);
     }
     for (const door of this.world.doors.filter((d) => d.rooms.includes(this.place) && d.isOpen)) door.slam();
     player.flicker.start(0.6, 2.2);

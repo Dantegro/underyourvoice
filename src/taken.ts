@@ -187,7 +187,7 @@ export class Taken {
     const { audio, clock, doors, player, reading } = this.world;
     if (reading.isDone) return;
     // Not one they're standing in.
-    const door = doors.filter((d) => d.rooms.includes(player.room) && !d.isMoving && Vector3.Distance(d.center, player.position) > 1.6).sort((a, b) => Vector3.DistanceSquared(a.center, player.position) - Vector3.DistanceSquared(b.center, player.position))[0];
+    const door = doors.filter((d) => d.rooms[0] !== d.rooms[1] && d.rooms.includes(player.room) && !d.isMoving && Vector3.Distance(d.center, player.position) > 1.6).sort((a, b) => Vector3.DistanceSquared(a.center, player.position) - Vector3.DistanceSquared(b.center, player.position))[0];
     if (!door) return;
     const beyond = door.rooms[0] === player.room ? door.rooms[1] : door.rooms[0];
     const from = new Vector3(door.center.x, 0, door.center.z);

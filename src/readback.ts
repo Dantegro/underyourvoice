@@ -8,7 +8,7 @@ import { endingOf, ENDINGS, isFirstVisit, keep, laidAs, lastWords, outcome, VERD
 import { isMotel } from "./site";
 import { CULPRITS } from "./past";
 import { vary } from "./vary";
-import { CALL_SIGN, type Walkie } from "./walkie";
+import { CALL_SIGN, NOT_RIGHT, type Walkie } from "./walkie";
 import type { World } from "./world";
 
 const BEAT = 0.9;
@@ -48,7 +48,7 @@ export class Readback {
     if (log.isClosed) return this.say(`${CALL_SIGN}, I see you out. You've taken back enough of it tonight. I'm filing the rest as it stands.`, () => this.close());
     if (lines.length === 0) return this.say(`${CALL_SIGN}, I see you out. There's nothing left on your log to play.`, () => this.close());
     const isOne = lines.length === 1;
-    const tape = new Tape(this.world, this.walkie, log, lines, { hearts: "never", panel: () => `${isOne ? "One line" : "Two lines"} from your log\n\n${controls.label("radio")}  I never said that`, done: () => this.close() });
+    const tape = new Tape(this.world, this.walkie, log, lines, { hearts: "never", panel: () => `${isOne ? "One line" : "Two lines"} from your log\n\n${controls.label("radio")}  ${NOT_RIGHT}`, done: () => this.close() });
     this.tape = tape;
     this.walkie.takeKeys({ object: () => tape.object() });
     const single = isOne && (this.walkie.dispatch.isOntoIt ? `${CALL_SIGN}, I see you out. There's one I keep going back to. Tell me if it isn't you.` : `${CALL_SIGN}, I see you out. One line, and then you sign for all of it. Stop me if it's wrong.`);
@@ -166,6 +166,20 @@ export class Readback {
     this.world.clock.after(1.5, this.finish);
   }
 
+  /**
+   * Put on the record how the visit came out, once. Done as they walk out, not with the page: the drive home (`Ride.leave`) is
+   * a minute or more, and a visit quit in it was neither kept nor on the record.
+   */
+  file(left: number) {
+    if (this.filed) return this.filed;
+    const { player, past, testimony, log, finds } = this.world;
+    const ending: Ending = endingOf(this.world, this.taken);
+    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length, ...(this.world.reading.isDone && { laid: laidAs(this.world), surname: past.surnames[past.household] }) });
+    this.filed = ending;
+    return ending;
+  }
+  private filed: Ending | null = null;
+
   /** End-of-visit page: what was signed for, what was taken back, and what came of it. */
   showReport(element: HTMLElement, left: number) {
     const add = (parent: HTMLElement, tag: string, text: string) => {
@@ -174,9 +188,8 @@ export class Readback {
       parent.append(child);
       return child;
     };
-    const { player, past, testimony, log, finds } = this.world;
-    const ending: Ending = endingOf(this.world, this.taken);
-    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length, ...(this.world.reading.isDone && { laid: laidAs(this.world), surname: past.surnames[past.household] }) });
+    const { player, past } = this.world;
+    const ending = this.file(left);
     element.dataset.ending = ending;
     // Let go, the morning has said all there is.
     if (!this.world.reading.isDone) this.world.audio.closing(this.taken);

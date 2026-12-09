@@ -23,7 +23,7 @@ export const TARGETS = [
   { name: "directed threads 30%+ of what builds, once it has noticed them", check: (r) => r.directed == null || r.stages[1] === undefined || r.length - r.stages[1] < 120 || r.directed >= 0.3, show: (r) => (r.directed == null ? "-" : `${Math.round(r.directed * 100)}%`) },
   // The first thing of its undone is done again (`Answers`, 2026-12-05): one sure cause and effect a visit.
   { name: "the first thing undone answered within 90 s", check: (r) => r.firstUndone == null || (r.firstUndoAnswer !== null && r.firstUndoAnswer - r.firstUndone <= 90) || r.length - r.firstUndone < 90, show: (r) => (r.firstUndone == null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s`) },
-  // Leaving as them (`claim.ts`), which only a visit after the first can come to (`pacing --visit 2`): the end of a visit, never
+  // Leaving as them (`claim.ts`), which only the third visit on can come to (`pacing --visit 3`): the end of a visit, never
   // its middle, and never the end for somebody who reads their log back and takes its calls off. Measured 2026-12-06: it signs
   // off in 11 of 32 fifteen-minute second visits (the rusher's 5 of 8, the investigator's 3), at 10 to 14 min, is beaten in 10
   // of 14 tries (the first heart mostly too fast, the second in time), and gets out in 3 of the 32.

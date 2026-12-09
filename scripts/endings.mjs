@@ -6,10 +6,17 @@
 //
 //   npm run endings                    all ten
 //   npm run endings -- rest taken      only these
+//   npm run endings -- signed --drive  with the drive home (`Ride.leave`): walked to the car and got into, in real time, and
+//                                      fails if they're never sat in it or it never pulls away. Frames of sitting there and of
+//                                      the place behind them in out/ride/home-<ending>-*.jpg. A minute each.
+import { mkdirSync } from "node:fs";
 import { open } from "./drive.mjs";
 
+const isDriven = process.argv.includes("--drive");
+if (isDriven) mkdirSync("out/ride", { recursive: true });
+
 const ALL = ["rest", "brought", "sent", "closed", "open", "wrong", "signed", "left", "followed", "taken"];
-const asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const asked = process.argv.slice(2).filter((a, i, all) => !a.startsWith("--") && all[i - 1] !== "--jobs");
 const endings = asked.length ? asked : ALL;
 for (const e of endings) if (!ALL.includes(e)) {
   console.error(`No ending called ${e}: ${ALL.join(", ")}`);
@@ -53,7 +60,13 @@ process.exit(failed ? 1 : 0);
 
 async function visit(ending) {
   const caseNumber = caseWith(WITH_CHILD.has(ending));
-  const game = await open({ caseNumber, query: "weather=clear", lights: "keep", play: 1 });
+  const game = await open({ caseNumber, query: isDriven ? "weather=clear&drive" : "weather=clear", lights: "keep", play: 1 });
+  // Out of the car they were driven there in: straight away if nothing was said on the way, or by its door once it's pulled up.
+  for (let i = 0; isDriven && i < 240 && (await game.run(() => window.ride.isOn)); i++) {
+    if (await game.run(() => window.ride.state === "parked")) await game.press("e");
+    await game.page.waitForTimeout(500);
+  }
+  let rode = null;
   const problems = [];
   try {
     const setUp = await game.run(setUpFor, ending);
@@ -64,11 +77,38 @@ async function visit(ending) {
     let shown = null;
     let answered = false;
     for (let i = 0; i < 120 && !shown; i++) {
-      shown = await game.run(() => {
-        for (let k = 0; k < 20 && !window.walkie.asking; k++) window.simulate(0.1);
+      // The car's waiting: put at its door, in, and the rest goes by as it does for anybody.
+      if (isDriven && !rode && (await game.run(() => window.ride.isWaiting))) {
+        rode = { sat: false, off: false };
+        await game.run(() => {
+          const { camera } = window.world.player;
+          camera.position.set(5.2, camera.position.y, window.world.car.cabinAt.z + 1.7);
+          window.simulate(0.05);
+        });
+        const prompt = await game.run(() => document.getElementById("prompt").textContent);
+        if (!/Get in/.test(prompt)) problems.push(`not asked whether to get in at the car's door: "${prompt}"`);
+        await game.press("e");
+        await game.page.waitForFunction(() => window.ride.state === "sat", null, { timeout: 8000 }).then(() => (rode.sat = true), () => {});
+        await game.page.waitForTimeout(1500);
+        await game.shot(`out/ride/home-${ending}-1-sat.jpg`);
+        await game.turn(1.6, { up: 0.25 });
+        await game.page.waitForTimeout(300);
+        await game.shot(`out/ride/home-${ending}-2-behind.jpg`);
+        await game.turn(-1.6, { up: -0.25 });
+        await game.page.waitForFunction(() => window.ride.state === "off" && window.ride.since > 3.6, null, { timeout: 30000 }).then(() => (rode.off = true), () => {});
+        await game.turn(0.75);
+        await game.page.waitForTimeout(250);
+        await game.shot(`out/ride/home-${ending}-3-the-place.jpg`);
+        await game.page.waitForTimeout(1300);
+        await game.shot(`out/ride/home-${ending}-4-going.jpg`);
+        if (!rode.sat) problems.push("never sat in the car");
+        if (!rode.off) problems.push("the car never pulled away");
+      }
+      shown = await game.run((riding) => {
+        for (let k = 0; k < 20 && !window.walkie.asking && !riding; k++) window.simulate(0.1);
         const report = document.getElementById("report");
         return report.dataset.ending ? { ending: report.dataset.ending, stamp: report.querySelector(".stamp")?.textContent ?? "", words: report.textContent.length } : null;
-      });
+      }, Boolean(rode));
       // With somebody in the house, dispatch asks whether anybody alive is still in there: answered with the number key, yes
       // (the first) to have somebody sent, no to leave them.
       if (!answered && (await game.run(() => Boolean(window.walkie.asking)))) {
@@ -78,6 +118,7 @@ async function visit(ending) {
       if (!shown) await game.page.waitForTimeout(250);
     }
     if (WITH_CHILD.has(ending) && ending !== "brought" && !answered) problems.push("dispatch never asked who was still inside");
+    if (isDriven && ending !== "taken" && !rode) problems.push("the car never waited for them");
     if (!shown) problems.push("the page at the end never came");
     else {
       if (shown.ending !== ending) problems.push(`the page says ${shown.ending}`);

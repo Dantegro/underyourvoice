@@ -32,6 +32,8 @@ const SAY_AGAIN = "say again";
 /** What the keys do while the log plays. */
 const TAKE_VOICE_OFF = "Take the voice off it (once)";
 const HANG_UP = "Hang up";
+/** What stopping a line of the log is called, wherever it plays. */
+export const NOT_RIGHT = "That's not right";
 
 /** Interference 0..1. Above these, the player can't get through, or can't make out the reply. */
 const CANT_SEND = 0.55;
@@ -703,7 +705,9 @@ export class Walkie {
       });
     };
     this.receive({
-      line: this.dispatch.liveCaught(line.from),
+      // Where it really was: the log may have it from their own room by now (`Testimony.asLogged`). A forged one is from where
+      // it said, which is somewhere they weren't.
+      line: this.dispatch.liveCaught(call.forged ? this.world.testimony.asLogged(call).from : call.room.name),
       ended: () => {
         if (this.signedOff) return;
         answerCaught(this.world, call);
@@ -862,8 +866,8 @@ export class Walkie {
 
   /** The player is holding it up. */
   get isInHand() {
-    // Beside them in the car, dispatch isn't talked to through it.
-    return this.open || (this.inCall && !this.beside) || this.keys !== null || this.signedOff;
+    // Beside them in the car, dispatch isn't talked to through it, and going home it's put away.
+    return this.open || ((this.inCall || this.signedOff) && !this.beside) || this.keys !== null;
   }
 
   /** The player is in the middle of saying something into it. */
@@ -2140,7 +2144,8 @@ export class Walkie {
   private playLog(lines = this.world.log.takeNew(), intro = this.dispatch.startLog(), hearts: Hearts = isFirstVisit ? "always" : "once", after?: (caught: number) => void) {
     const { log, clock } = this.world;
     const caught = log.caught.length;
-    const says = `${controls.label("radio")}  I never said that`;
+    // The same words all night, and they give nothing away: "I never said that" told of the mimic before it had been heard.
+    const says = `${controls.label("radio")}  ${NOT_RIGHT}`;
     // Numbered by what's left to do this time it plays, not this moment, so that a key never changes under them mid-line.
     let isChecking = false;
     let hasChecked = hearts !== "once";
@@ -2152,7 +2157,8 @@ export class Walkie {
     };
     const tape: Tape = new Tape(this.world, this, log, lines, {
       hearts,
-      panel: hearts === "always" ? () => `Your log\n\nYour heart is under every line you said.\n\n${says}\n${numbered(options())}` : panel,
+      // Nothing on it about the heart: it's heard, and seen in the radio's light, and not stamped (2026-12-09).
+      panel,
       caught: () => (this.ghost.agitation = Math.min(1, this.ghost.agitation + FOUND_OUT)),
       done: () => {
         this.closeLog();

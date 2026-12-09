@@ -1,4 +1,4 @@
-import { BEATEN, caseNumber, seedOf } from "./caseNumber";
+import { BEATEN, caseNumber, ENDING_NAMES, seedOf } from "./caseNumber";
 import { established } from "./past";
 import { isMotel, site } from "./site";
 import { recall, remember } from "./storage";
@@ -7,7 +7,7 @@ import type { World } from "./world";
 import type { Act } from "./reading";
 
 /** How a visit came out, best first. */
-export type Ending = "rest" | "brought" | "sent" | "closed" | "open" | "wrong" | "signed" | "left" | "followed" | "taken";
+export type Ending = (typeof ENDING_NAMES)[number];
 
 /** Whether the player says there's anybody alive still in there, as they come out. */
 export type Verdict = "living" | "nobody";
@@ -57,6 +57,14 @@ export const record = () => recall<Kept[]>(STORED, []).filter((v) => v?.ending i
  * (`occupants.ts`), so nobody asks; the ghost doesn't call as dispatch and can't leave as them. Read once, as the page loads.
  */
 export const isFirstVisit = record().length === 0;
+
+/**
+ * It can sign off and leave as them (`claim.ts`) from the third visit (2026-12-09). The second already brings somebody alive, the
+ * hand, dispatch's voice used against them, the voice off one line only and the ways to end it: with the worst ending on top it
+ * came in a third of second visits, to somebody still learning the rest. Dispatch's doubt still shows on the second, and comes
+ * to nothing: it's what the third makes good on.
+ */
+export const canBeLeftAs = record().length >= 2;
 
 /** The name the county last filed something under at this address, on another night than this one's. */
 export const filedName = () => record().filter((v) => v.surname && v.number !== caseNumber).at(-1)?.surname ?? null;

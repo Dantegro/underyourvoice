@@ -1,5 +1,5 @@
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer } from "./babylon";
-import { NECK, seatedBody, seatedHead, seatedMesh } from "./seated";
+import { NECK, seatedBody, seatedHead, seatedMesh, seatedSmall } from "./seated";
 
 export type Vec = [number, number, number];
 type Scene = Mesh["_scene"];
@@ -51,6 +51,8 @@ export interface Cabin {
   head: Mesh;
   /** Somebody else sitting in it, their seat's middle across and along. */
   rider(x: number, z: number): Mesh;
+  /** Somebody small asleep in the back (`seatedSmall`). */
+  small(x: number, z: number): Mesh;
 }
 
 /**
@@ -207,6 +209,8 @@ export function buildCabin(scene: Scene, name: string, isSatIn: boolean, gain = 
       headOf(x, z);
     });
 
+  const small = (x: number, z: number) => group("small", () => lit(seatedMesh(scene, name, seatedSmall(scene), x, z)));
+
   // The terminal's face, the dials, and the radio's one red light.
   const screen = unlit(scene, `${name}-screen`);
   const glass = MeshBuilder.CreatePlane(`${name}-screen`, { width: 0.232, height: 0.172 }, scene);
@@ -233,5 +237,5 @@ export function buildCabin(scene: Scene, name: string, isSatIn: boolean, gain = 
     mesh.parent = root;
     mesh.isPickable = false;
   }
-  return { root, material, screen, dials, body, head, rider };
+  return { root, material, screen, dials, body, head, rider, small };
 }

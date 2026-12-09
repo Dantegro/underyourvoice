@@ -935,7 +935,8 @@ export class Search {
         happened("sigh");
         const at = this.ghost.head;
         clock.after(SIGHS_AFTER, () => {
-          if (this.checking !== checking) return;
+          // Not once it has found them, or gone: it sighed over the catch.
+          if (this.ghost.search !== this || this.arrivesAt !== null || this.checking !== checking) return;
           audio.sigh(at);
           if (!under || player.hiding?.spot !== spot) return;
           const on = spot.place.solid === "table" ? "the table" : "the bed";
@@ -1587,8 +1588,8 @@ export class Caught implements Glimpse {
       figure.pose(0, this.crooked * 0.5, Math.PI * 0.9 * eased, after);
     }
     if (this.age < this.lasts) return true;
-    // There's nothing left to hide from.
-    this.world.player.hiding?.leave();
+    // There's nothing left to hide from. The one it had, who may not be `world.player` by now (above).
+    this.officer.hiding?.leave();
     figure.hide();
     this.stop();
     return false;

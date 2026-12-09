@@ -171,6 +171,22 @@ export function seatedHead(scene: Scene) {
   return shaped(scene, "seated-head", parts, 0.012, add(HEAD, [-0.14, -0.14, -0.16]), add(HEAD, [0.14, 0.19, 0.19]), 0.005, holes);
 }
 
+const BLANKET: Vec = [0.21, 0.19, 0.15];
+
+/**
+ * Somebody small in the back as they're driven off (`Ride.leave`), under a blanket to the chin and asleep against the seat:
+ * who was brought out, or what came out holding their coat. Never more than a shape: nobody that size is ever drawn in there.
+ */
+export function seatedSmall(scene: Scene) {
+  const parts: Part[] = [
+    { field: egg([0, 0.74, -0.14], [0.15, 0.2, 0.12]), color: BLANKET },
+    { field: egg([0, 0.62, 0.02], [0.15, 0.085, 0.2]), color: BLANKET },
+    { field: egg([0.025, 0.985, -0.16], [0.07, 0.08, 0.078]), color: SKIN },
+    { field: egg([0.03, 1.005, -0.185], [0.077, 0.078, 0.072]), color: HAIR },
+  ];
+  return shaped(scene, "seated-small", parts, 0.03, [-0.3, 0.4, -0.36], [0.3, 1.2, 0.36], 0.013);
+}
+
 /** A mesh of one of them, moved to its seat: its colours are what each place is made of, for whoever lights it. */
 export function seatedMesh(scene: Scene, name: string, shape: Shape, x: number, z: number) {
   const positions = new Float32Array(shape.positions);

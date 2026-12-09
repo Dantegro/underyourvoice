@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import { isFirstVisit } from "./endings";
+import { canBeLeftAs, isFirstVisit } from "./endings";
 import { LAST } from "./shift";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
@@ -46,6 +46,10 @@ export class LostTime {
   private state: "going" | "under" | "waking" | null = null;
   private at = 0;
   private minutes = 0;
+  /**
+   * Their eyes, less what the ground has raised or lowered the view by (`Player.raise`), which goes on while they're under: put
+   * back to the eyes as they were, in the yard and waking indoors, the body was left in the floor.
+   */
   private height = 0;
   private hasSpoken = false;
   /** Coming round is their coming back to a visit they left (`comeBack`), not its having had them: with their flashlight as it was. */
@@ -108,11 +112,13 @@ export class LostTime {
     const { clock, player } = this.world;
     const { camera } = player;
     this.times = times;
-    this.height = camera.position.y;
+    this.height = camera.position.y + camera.ellipsoidOffset.y;
     player.goUnder();
     camera.checkCollisions = camera.applyGravity = false;
     camera.position.set(at.x, ON_FLOOR, at.z);
     camera.cameraDirection.setAll(0);
+    // What was left of their going glides on in Babylon's own, not in that.
+    camera.movement.resetPanVelocity();
     camera.rotation.set(LOOKING_UP, yaw, 0);
     this.element.style.opacity = "1";
     this.state = "waking";
@@ -154,7 +160,7 @@ export class LostTime {
     } else if (this.state === "waking") {
       const t = Math.min(1, since / WAKES);
       const { camera } = player;
-      camera.position.y = ON_FLOOR + (this.height - ON_FLOOR) * smooth(Math.max(0, (t - 0.35) / 0.65));
+      camera.position.y = ON_FLOOR + (this.height - camera.ellipsoidOffset.y - ON_FLOOR) * smooth(Math.max(0, (t - 0.35) / 0.65));
       camera.rotation.x = LOOKING_UP * (1 - smooth(Math.max(0, (t - 0.3) / 0.7)));
       this.element.style.opacity = String(1 - smooth(Math.min(1, t * 1.6)));
       if (t < 1) return;
@@ -176,7 +182,7 @@ export class LostTime {
     // it looking, had no second (six visits of twelve finished, pacing 2026-12-08).
     const { hold, shift } = this.world;
     this.minutes = Math.round(Math.min(MISSING[0] + Math.random() * (MISSING[1] - MISSING[0]), hold.stage === 3 ? LAST_TAKES : Math.max(1, shift.left - LAST)));
-    this.height = player.camera.position.y;
+    this.height = player.camera.position.y + player.camera.ellipsoidOffset.y;
     player.goUnder();
     finds.putDown();
     walkie.drop();
@@ -231,6 +237,8 @@ export class LostTime {
     camera.checkCollisions = camera.applyGravity = false;
     camera.position.set(to.x, ON_FLOOR, to.z);
     camera.cameraDirection.setAll(0);
+    // What was left of their going glides on in Babylon's own, not in that.
+    camera.movement.resetPanVelocity();
     camera.rotation.set(LOOKING_UP, this.isCarried ? Math.PI : Math.random() * Math.PI * 2, 0);
     if (this.isGuest) return;
     if (this.isCarried) return clock.skip(this.minutes);
@@ -266,7 +274,7 @@ export class LostTime {
   private standUp(lightOn = false) {
     const { player, heart } = this.world;
     const { camera } = player;
-    camera.position.y = this.height;
+    camera.position.y = this.height - camera.ellipsoidOffset.y;
     camera.rotation.x = 0;
     camera.checkCollisions = camera.applyGravity = true;
     heart.hushed = false;
@@ -295,7 +303,8 @@ export class LostTime {
       if (reading.isOn || this.ghost.isShowing || !walkie.canCallIn) return clock.after(1, goes);
       claim.beginNow();
     };
-    if (this.times > 2) return clock.after(GOES_AFTER, goes);
+    // On a second visit it can't leave as them yet (`canBeLeftAs`): they're told what it cost, as the times before.
+    if (this.times > 2 && canBeLeftAs) return clock.after(GOES_AFTER, goes);
     const { putBack } = this;
     this.putBack = null;
     clock.after(REMARKS, () => walkie.remark(putBack ? walkie.dispatch.putBack(minutes, putBack) : walkie.dispatch.lostTime(minutes)));

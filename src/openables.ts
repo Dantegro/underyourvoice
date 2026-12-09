@@ -27,9 +27,9 @@ const OVERHEAD = 1.4;
 /** How far it reaches behind its face and in front of it. */
 const BACK = -0.03;
 const FACE = 0.02;
-/** The player's radius, with a little slack, and how fast it nudges them along. */
+/** The player's radius, with a little slack, and how fast it nudges them along (what it was before `Player.push` stopped doubling it). */
 const CLEARANCE = 0.32;
-const NUDGES = 1.2;
+const NUDGES = 2.4;
 /** The player's body is an ellipsoid this wide and half this tall, centred this high, so it's narrower near the top. */
 const BODY = { radius: 0.3, half: 0.85, centre: 0.9 };
 
@@ -198,8 +198,9 @@ export class Openable implements Interactable {
   openSilently() {
     this.shutAt = 0;
     this.isOpen = true;
-    // What's in it goes with it. What it comes out into isn't in it, just because it's where it is now.
-    const outside = this.world.items.filter((item) => item.isLying && !this.hasIn(item));
+    // What's in it goes with it. What it comes out into isn't in it, just because it's where it is now. What's in another drawer
+    // stays in that: lying in the one above, shut or not, it was pulled out through its front.
+    const outside = this.world.items.filter((item) => item.isLying && !this.world.openables.some((o) => o.hasIn(item)));
     const { kind, from, to, by } = this.spec;
     const was = by * this.open;
     this.moveTo(1);
@@ -210,8 +211,11 @@ export class Openable implements Interactable {
       const { position: p } = item.mesh;
       const r = item.reach;
       // A drawer's front shoves what was in front of it out ahead of it.
-      const { across, up, out } = this.toOwn(p);
-      if (kind === "drawer" && across > from[0] - r && across < to[0] + r && up > from[1] - r && up < to[1] + r && out > was - r && out < by + r) {
+      const { across, out } = this.toOwn(p);
+      // Up and down by its box: by its middle and reach, a book on the desk top just above was in the way, and was thrown.
+      const { minimumWorld: low, maximumWorld: high } = item.mesh.getBoundingInfo().boundingBox;
+      const y = this.root.position.y;
+      if (kind === "drawer" && across > from[0] - r && across < to[0] + r && low.y < y + to[1] && high.y > y + from[1] && out > was - r && out < by + r) {
         const ahead = by + r + 0.01 - out;
         p.addInPlaceFromFloats(ahead * sin, 0, ahead * cos);
       } else if (![obstacle, ...holds].some((box) => inside(p, r, box))) continue;
@@ -268,16 +272,26 @@ export class Openable implements Interactable {
     return this.carries(p) && this.toOwn(p).out < 0;
   }
 
-  /** Where a line meets the bottom of an open drawer, as far out as something can be put down in it. */
-  bottomMet(ray: Ray) {
+  /**
+   * Where a line meets the bottom of an open drawer, as far out as something can be put down in it, and moved in from its sides
+   * and front by how far what's put there reaches: by its middle, a kettle went down half in the drawer's side, and jumped.
+   */
+  bottomMet(ray: Ray, reach = 0) {
     const { kind, from, to, by } = this.spec;
     if (kind !== "drawer" || this.open < AJAR || ray.direction.y > -0.05) return null;
     const along = (DRAWER_BOTTOM - (ray.origin.y - this.root.position.y)) / ray.direction.y;
     if (along < 0 || along > ray.length) return null;
     const point = ray.origin.add(ray.direction.scale(along));
     const { across, out } = this.toOwn(point);
-    const fits = across > from[0] + DRAWER_SIDE + 0.02 && across < to[0] - DRAWER_SIDE - 0.02 && out > 0.03 && out < by * this.open - 0.05;
-    return fits ? { point, distance: along } : null;
+    const [left, right, back, front] = [from[0] + DRAWER_SIDE + 0.02, to[0] - DRAWER_SIDE - 0.02, 0.03, by * this.open - 0.05];
+    if (across <= left || across >= right || out <= back || out >= front) return null;
+    // Too big for it either way, in the middle of it.
+    const within = (v: number, low: number, high: number) => (low + reach > high - reach ? (low + high) / 2 : Math.max(low + reach, Math.min(high - reach, v)));
+    const [a, o] = [within(across, left, right), within(out, back, front)];
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    point.x = this.root.position.x + a * cos + o * sin;
+    point.z = this.root.position.z - a * sin + o * cos;
+    return { point, distance: along };
   }
 
   /** What's lying in an open drawer stays in it: its bottom and sides. Its front is `obstacle`. */

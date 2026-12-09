@@ -128,10 +128,10 @@ const SEAT = new Vector2(0.28, 0.1);
 /** The furthest its seat goes to either side, and to and fro. */
 const FURTHEST = new Vector2(0.45, 1.35);
 const SWING_STEP = 1 / 120;
-/** The player's radius, how much of its speed the seat keeps when it hits them, and how hard it stops them once it can't go further. */
+/** The player's radius, how much of its speed the seat keeps when it hits them, and how hard it stops them once it can't go further (of how far in it is, a second). */
 const BODY = 0.3;
 const KNOCKS_BACK = 0.2;
-const STOPS_THEM = 0.8;
+const STOPS_THEM = 15;
 /** The furthest it swings, in radians, and how much of that the wind gives it at its strongest. */
 const SWING_WIDEST = 0.5;
 const WIND_PUSH = 0.35;
@@ -178,7 +178,7 @@ class Swing extends Rocker {
       this.meetPlayer(isNear);
     }
     const touch = isNear ? this.touching() : null;
-    if (touch) this.player.push(this.outward(touch.normal).scaleInPlace(touch.depth * STOPS_THEM));
+    if (touch) this.player.push(this.outward(touch.normal).scaleInPlace(touch.depth * STOPS_THEM * dt));
     this.swing = Math.hypot(off.length(), going.length() / rate) / ROPE;
     if (this.swing < STILL) {
       this.swing = 0;

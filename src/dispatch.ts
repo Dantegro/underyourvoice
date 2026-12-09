@@ -3,7 +3,7 @@ import { caseNumber, rollOf, seedOf } from "./caseNumber";
 import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
-import { isFirstVisit, record, type Verdict } from "./endings";
+import { canBeLeftAs, isFirstVisit, record, type Verdict } from "./endings";
 import { APART, type Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
 import { isItsOwn, type Happening } from "./past";
@@ -69,15 +69,19 @@ const OPENINGS = isMotel
   "that house is meant to be locked up. The neighbors say it isn't, and they say it isn't empty. Have a look for me.",
 ];
 
-/** Before the player goes in. It's how they come to hear their own heart, and to know that dispatch can. */
+/**
+ * Before the player goes in. It's how they come to hear their own heart, and to know that dispatch can. The mic is the county's,
+ * for an officer who goes down in a building, and checked like any other kit (2026-12-09, notes/log.md "Why a heart"): what
+ * else it's good for isn't said until a call has been caught.
+ */
 const MIC_CHECKS = [
-  "You're on a chest mic. Say nothing for a moment. I like to hear what's under a voice.",
-  "Before you go in. That mic on your chest gets more than your voice. Don't talk.",
-  "Chest mic check. Not a word. I want what's under your voice.",
+  "You're on a chest mic. County puts one on anybody I send inside, in case you go down. Say nothing a moment, and let me check it.",
+  "Before you go in. That mic on your chest is the county's. It gets more than your voice. Don't talk, I'm checking it.",
+  "Chest mic check. It's so I know you're still on your feet in there. Not a word. Let me hear it's working.",
 ];
-/** The second visit: the same thing, put another way, and why it matters. */
+/** The second visit: the same thing, put another way, and why they listen longer than the county asks. */
 const MIC_CHECKS_SECOND = [
-  "Chest mic again. Quiet. Under your voice there's your heart, and that's what I check your calls against.",
+  "Chest mic again. Quiet. County wants to know you're on your feet. I listen for more than that.",
   "Same as last time. Not a word. A voice can be anybody's. What's under it can't.",
 ];
 /** Once they know what it is. */
@@ -90,7 +94,12 @@ const MIC_CHECKS_STANDING = [
   "Quiet. I've got calls on file that nobody made. Let me hear a heart.",
 ];
 const MIC_CHECKS_CLEAN = ["Last statement was clean. Every line had a heart. Same again. Quiet.", "Mic check. Only one voice on the last tape. Let's keep it so."];
-const MIC_HEARD = (bpm: number) => [`There you are. ${bpm}. Go on in.`, `${bpm}. That's you. I'd know it now. Go ahead.`, `Got you. ${bpm}. Keep it down there, if you can.`];
+const MIC_HEARD = (bpm: number) => [`There you are. ${bpm}. Go on in.`, `${bpm}. That's you. I'd know it now. Go ahead.`, `Got you. ${bpm}. Keep it down there, if you can.`, `${bpm}. Working. The last 12 ran slower. Go on in.`];
+/**
+ * Why they listen, in one breath, the first time a call is ever caught: the reason comes with the rule, not four confidences
+ * later (2026-12-09). It's the 12 before in short, and holds for every way that story ends.
+ */
+const WHY_THEY_LISTEN = "I had a 12 in there before you. Something called in as them all night, and I answered every one. I only found it on the tape, after.";
 
 /** Whoever had the call sign before. Dispatch answered them all night, and how that ended is why they listen for a heart. */
 const BEFORE = {
@@ -1015,7 +1024,9 @@ export class Dispatch {
    */
   goal() {
     // The motel's shut and nobody lives there: there's nobody's welfare to check, only the premises.
-    const check = isMotel ? "It's a premises check. Go through it room by room and call each one clear, I'll keep the sheet. Look where somebody could be: under the beds, under the sheets. Leave it holstered. " : "It's a welfare check. Leave it holstered. ";
+    // Short, at the door: where to look is only said once there may be somebody to find (2026-12-09).
+    const look = isFirstVisit && !this.world.child ? "" : "Look under things. ";
+    const check = isMotel ? `It's a premises check. Call each room in as you clear it, and I'll keep the sheet. ${look}Leave it holstered. ` : "It's a welfare check. Leave it holstered. ";
     const welfare = this.world.welfare ? ` ${this.world.welfare.intro()}` : "";
     return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}${welfare} ${this.onUntil(this.world.shift.ends)}`;
   }
@@ -1023,7 +1034,8 @@ export class Dispatch {
   private sentFor() {
     // Nobody alive to ask after, the first time, and nothing yet about the log: the mic check hints, and the lesson is the surprise.
     if (isFirstVisit && !this.world.child) return "Walk it through for me, and tell me what's in there. Keep me on the radio.";
-    if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out. And sign for nothing you didn't say.";
+    // Nothing about the log to somebody who has never caught a call: saying so gave the mimic away at the door.
+    if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out.";
     // They don't forget it.
     if (record().at(-1)?.ending === "left") return vary("goal left", isMotel ? ["The last place you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."] : ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
     // What they closed there before is on file, and stays closed: tonight's is somebody else. Not tonight's own case, played again.
@@ -1032,7 +1044,7 @@ export class Dispatch {
     const { kin, surnames } = this.world.past;
     if (kin) return `One thing, before you go in. County's had a ${surnames[kin]} at that address before. You closed that one yourself. There's a ${surnames[kin]} on tonight's paperwork as well, years off. Could be nothing. If it has a heart, bring it out. If it hasn't, find out whose it was.`;
     if (laid && Math.random() < 0.5) return `County still has what you closed in there. ${laid} That one's stayed quiet. Tonight it's somebody else. If it has a heart, bring it out. If it hasn't, find out whose it was.`;
-    return vary("goal", ["Same as ever. If it has a heart, bring it out. If it hasn't, find out whose it was.", "Is anybody alive in there? That's all I want. And sign for nothing you didn't say.", "Find out what's in there. If it has a heart, bring it out. If it hasn't, it wants reading out to."]);
+    return vary("goal", ["Same as ever. If it has a heart, bring it out. If it hasn't, find out whose it was.", "Is anybody alive in there? That's all I want. And sign for nothing you didn't say.", "Find out what's in there. If it has a heart, bring it out. If it hasn't, find out what it wants."]);
   }
 
   /** Reading the log back without being asked to, the first time. */
@@ -1040,25 +1052,41 @@ export class Dispatch {
     return "12, stand still a second. I'm reading your log back to you while it's short.";
   }
 
+  /**
+   * Paperwork, the first time (2026-12-09): it said there'd be a heart under every line and to speak up for one they never said,
+   * which told them of the mimic before it had been heard. The heart is there to be noticed, and the line from a room they
+   * were never in is theirs to find. Played two again, it's a nudge and no more.
+   */
   lessonHow(isFirst: boolean) {
-    return isFirst ? "You'll hear your heart under every line. That's the chest mic. If there's one you never said, you tell me." : "Listen under the words this time.";
+    return isFirst ? "It's for the statement. Stop me if I've got anything wrong." : "Listen to these two. All of what's on them.";
   }
 
   lessonAgain() {
     return "...That's everything? All right. I want you to hear two of those again.";
   }
 
+  /** The first call ever caught. What to do about the next, and why they listen: never the rule as a rule. */
   lessonCaught() {
+    this.toldWhy();
     // The first visit the heart stays under every line, so there's no one-a-go to explain yet.
-    if (isFirstVisit) return "So that's how it is. Whatever keys your radio goes down as you. Next time it does, tell me right then, and stand still: I'll check your heart against it. What you miss, ask for your log. No heart, not you.";
-    return "So that's how it is. Whatever keys your radio goes down as you. Tell me the moment it does, and stand still while I listen. What gets by you is on your log: there I can only take the voice off one line a go.";
+    const tape = isFirstVisit ? "What gets by you is on the tape." : "What gets by you is on the tape, and there I can take the voice off one line a go.";
+    return `${WHY_THEY_LISTEN} So when your radio keys and it isn't you, tell me right then, and stand still. I'll listen. ${tape}`;
+  }
+
+  /**
+   * The short of the 12 before has been said: who they were, and that it called in as them all night and was answered. Neither
+   * is told again as news, and what's left is confided as if they had been, at the trust each takes.
+   */
+  private toldWhy() {
+    const told = CONFIDES_AFTER.length - this.untold.length;
+    if (told < 2) this.untold.splice(0, 2 - told);
   }
 
   /** The visit after they first caught it: what they learned, put another way, before they need it. */
   lessonReminder() {
     return vary("lesson reminder", [
-      "12. Something's keyed your radio already. Same as last time: whatever does goes down as you. Tell me when it isn't, right then, and hold still while I check. What you miss is on your log.",
-      "That call just now. Remember how it went last time. Say it wasn't you while it's fresh and I'll listen for your heart. Tonight it may have learned to put one under its own.",
+      "12. Something's keyed your radio already. Same as last time. If it wasn't you, tell me right then, and hold still while I listen. What you miss is on the tape.",
+      "That call just now. You know how this goes. Say it wasn't you while it's fresh, and stand still.",
     ]);
   }
 
@@ -1145,13 +1173,15 @@ export class Dispatch {
   /** They've had calls tonight that they can't square with the player. How far it's gone, 1 or 2. */
   unsure(how: number) {
     const { log } = this.world;
+    // Said only once it could happen: the second visit it can't leave as them yet (`canBeLeftAs`).
+    const leaving = canBeLeftAs ? ["If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."] : [];
     // There may be nothing left to play them.
     if (log.isClosed || !log.hasNew) {
       if (how === 1) return vary("unsure with no log", ["You've called in more than you've walked, tonight. Let me hear it's you.", "Some of what I've got from you, I don't know that I had from you. Let me hear a heart."]);
-      return vary("no longer sure with no log", ["I don't know which of you I'm talking to. Have me listen. Do it now.", "If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."]);
+      return vary("no longer sure with no log", ["I don't know which of you I'm talking to. Have me listen. Do it now.", ...leaving]);
     }
     if (how === 1) return vary("unsure of them", ["You've called in more than you've walked, tonight. Play your log for me. I want you to hear it.", "Some of what I've got from you, I don't know that I had from you. Have me play your log."]);
-    return vary("no longer sure", ["I don't know which of you I'm talking to. Have me listen, or have me play your log. Do it now.", "If somebody says they're you and they're leaving, I'll believe it, the way tonight's gone. Let me hear it's you."]);
+    return vary("no longer sure", ["I don't know which of you I'm talking to. Have me listen, or have me play your log. Do it now.", ...leaving]);
   }
 
   /** The first visit's end: nothing in their name is left on the log. */
@@ -1165,8 +1195,8 @@ export class Dispatch {
   /** How it can be ended, once there's something to end. */
   canEnd() {
     return vary("can end", [
-      "Listen. There's a way to stop it. Something of theirs, in the room it happened in, and you call me from there. I can only read out what you've found: who they were, and what was done to them. What I do depends on what's keeping it. That's in your case file.",
-      "This can end. Take one of their things to where it happened, and ask me there. I'll need who they were and what happened to them, found, not guessed. And work out why it's still here. Your case file has what each one needs.",
+      "Listen. There's a way to stop it. Something of theirs, in the room it happened in, and you call me from there. I can only read out what you've found: who they were, and what was done to them. What I say to it depends on why it's still here, and that's yours to work out.",
+      "This can end. Take one of their things to where it happened, and ask me there. I'll need who they were and what happened to them, found, not guessed. And work out why it's still here, because that decides what you ask me for.",
     ]);
   }
 
@@ -1432,13 +1462,11 @@ export class Dispatch {
 
   startLog() {
     const again = this.world.log.lines.some((l) => l.heard);
-    // The first visit, the heart is under every line, and the rule is said again each time: once in the lesson isn't enough.
+    // The first visit, the heart is under every line. It's paperwork until a call has been caught, and after that only where to
+    // listen: the rule was said out each time (2026-12-09), which solved it before it had frightened anybody.
     if (isFirstVisit) {
-      if (again) return vary("log again first", ["Here's what's new. Same as before: your heart's under every line you said. If one's got nothing under it, stop me.", "Rolling. Listen under the words. Where there's no heart, it isn't you. Tell me."]);
-      return vary("log first", [
-        "Here's your log, off the tape. That's your heart under every line, off the chest mic. If one's got no heart under it, you never said it. Stop me.",
-        "Playing you back. Listen under the words: that thump is you. A line with nothing under it isn't yours, and you tell me.",
-      ]);
+      if (!this.isOntoIt) return again ? vary("log again first routine", ["Here's what's new. Stop me if any of it's wrong.", "Rolling. Tell me if I've misheard any of it."]) : vary("log first routine", ["Here's your log, off the tape. Stop me if I've got anything wrong.", "Playing you back, for the statement. Tell me if any of it's wrong."]);
+      return vary("log first", ["Here's what's new, off the tape. Listen under the words. Stop me if one isn't you.", "Rolling. Listen to what's under each one. Tell me if it isn't you."]);
     }
     if (!this.isOntoIt) {
       if (again) return vary("log again routine", ["Here's what's new. Same as before, stop me if I've got something wrong.", "Rolling. Tell me if I've misheard any of it."]);
@@ -1638,7 +1666,7 @@ export class Dispatch {
 
   /** They've said the call just made wasn't theirs. The rule, the first time: it's the one the mic check showed them. */
   liveCheck(isFirst: boolean) {
-    if (isFirst) return "Then stand still and say nothing. That chest mic's open, same as at the door: whatever you say has your heart under it. Let me hear it now.";
+    if (isFirst) return "Then stand still and say nothing. Chest mic's open, same as before you went in. Let me hear you.";
     return vary("live check", ["Quiet. Let me hear you.", "Hold still. Mic's open. Say nothing.", "Then let me hear your heart. Don't move.", "Stand where you are. I'm listening."]);
   }
 
@@ -1653,7 +1681,8 @@ export class Dispatch {
 
   /** The first one ever caught, caught as it was made. */
   liveTaught() {
-    return "So that's how it is. Whatever keys your radio goes down as you, unless you tell me there and then, and hold still while I check. What gets past you stays on your log. Ask me to play it back, and we'll find it.";
+    this.toldWhy();
+    return `${WHY_THEY_LISTEN} You did it right. Tell me there and then, and hold still. What gets past you is on the tape, and we'll find it there.`;
   }
 
   /** They'd rather be sure. */

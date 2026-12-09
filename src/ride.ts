@@ -1,6 +1,8 @@
 import { Color3, Constants, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer } from "./babylon";
 import { buildCabin, DIM, MARSH, TERMINAL, unlit, type Vec } from "./cabin";
 import { PARKED } from "./car";
+import type { Ending } from "./endings";
+import { vary } from "./vary";
 import { rollOf, seedOf } from "./caseNumber";
 import { controls } from "./controls";
 import { drawTexture } from "./drawn";
@@ -9,7 +11,7 @@ import { isMotel } from "./site";
 import { ACROSS, clockFace, terminalRows } from "./terminal";
 import type { World } from "./world";
 
-type State = "waiting" | "driving" | "arriving" | "parked" | "leaving" | "over";
+type State = "waiting" | "driving" | "arriving" | "parked" | "leaving" | "over" | "boarding" | "sat" | "off";
 
 /** Where the road they're driven along is: nowhere near the house, facing the way the car will be parked, so the sky doesn't turn. */
 const AWAY = new Vector3(0, 0, -2600);
@@ -53,6 +55,39 @@ const SCREEN = 0.62;
 const READS = 0.93;
 const READ_ZOOM = 0.6;
 const AMBER = "#ffb040";
+/**
+ * Going home (`Ride.leave`). Seconds the car waits for them before the night's closed without it, and how near its door
+ * they have to be. Then seconds of black getting in, sat there before dispatch says anything, sat at the least and at the
+ * most, the starter, and driven for with the last of it going dark. Metres a second each second, and at most.
+ */
+const WAITS = 50;
+const REACH = 2.6;
+const IN_DARK = 0.7;
+const SAYS_AT = 1.6;
+const SITS = 4;
+const SITS_MOST = 13;
+const STARTER = 1.1;
+const GOES_FOR = 8.5;
+const GOES_DARK = 1.8;
+const PULLS = 1.5;
+const TOP = 9;
+/** When what the place does behind them is done, from the engine starting, and how far round they're looking as they sit down. */
+const SHOWS_AT = 1.5;
+const TO_THE_PLACE = 0.85;
+/**
+ * What dispatch says with them in the car, by how the night came out. One thing, and nothing that says what the page is
+ * about to: with somebody in the back it's about them, and with what came out holding their coat they say nothing at all.
+ */
+const SAID: Partial<Record<Ending, string[]>> = {
+  rest: ["Line's been clear since you came out. First time I've known it.", "Listen to that. Nothing on it. Nothing at all.", "It's gone quiet in there. I don't know what you did."],
+  brought: ["Out cold already. Leave them be, it's twenty minutes.", "Don't wake them. Let somebody else ask the questions."],
+  sent: ["Second car's four minutes out. It's theirs now.", "They'll go in after us. Not our night any more."],
+  wrong: ["Second car's on its way. I hope you heard what you heard.", "They're sending two in. On your say."],
+  closed: ["All on paper. Somebody else's night, next time.", "That's it filed. They'll send somebody out again. They always do."],
+  open: ["We'll be back out here. We always are.", "Not much to file. I've had worse come out of there."],
+  left: ["We'll be back out here. We always are.", "You're sure about in there. ...All right. All right."],
+  signed: ["Don't look at the door, 12. Eyes front.", "I heard it too. We're going."],
+};
 
 /** How lit the road is by their own headlights, at a place in the car's own space. */
 function pool(x: number, z: number) {
@@ -81,6 +116,10 @@ export class Ride {
   private readonly head: Mesh;
   private readonly body: Mesh;
   readonly riders: Mesh[];
+  /** Whoever's small and in the back as they're driven home. */
+  private readonly small: Mesh;
+  /** Going home: how the night came out, what's to be done once they're gone, and how far along it is. */
+  private away: { ending: Ending; done: () => void; waited: number; isNear: boolean; said: boolean; heard: boolean; shown: boolean } | null = null;
   private readonly road: { mesh: Mesh; picture: Texture };
   private readonly woods: Mesh[] = [];
   private readonly things: { mesh: Mesh; material: StandardMaterial; color: Color3; x: number; z: number; every: number }[] = [];
@@ -128,6 +167,10 @@ export class Ride {
     this.head = cabin.head;
     // Whoever else is riding, playing together: their own officer in front, seen from the back, and the other behind.
     this.riders = [cabin.rider(-0.36, -0.06), cabin.rider(-0.4, -1.0)];
+    this.small = cabin.small(0, -1.0);
+    // Sat up enough that their head is against the back window: lower, there was nothing to tell them from the seat.
+    this.small.position.y = 0.19;
+    this.small.setEnabled(false);
     // What the terminal says, in the amber of its tube.
     this.face = new DynamicTexture("ride-screen", { width: 512, height: 384 }, scene, true);
     cabin.screen.diffuseTexture = this.face;
@@ -281,7 +324,9 @@ export class Ride {
     this.put(AWAY);
     this.draw();
     controls.onPress.add(({ control, down }) => {
-      if (control === "use" && down && this.canGetOut && world.player.isActive) this.getOut();
+      if (control !== "use" || !down || !world.player.isActive) return;
+      if (this.canGetOut) this.getOut();
+      else if (this.isWaiting && this.away!.isNear) this.board();
     });
   }
 
@@ -364,9 +409,9 @@ export class Ride {
     } else if (this.state === "leaving") {
       this.dip.style.opacity = String(Math.min(1, this.since / DIP));
       if (this.since > DIP) return this.out();
-    }
+    } else if (this.away && this.goHome(dt, this.away)) return;
     if (this.outside.isEnabled(false)) this.drive(dt);
-    this.engine?.follow(this.front, this.outside.isEnabled(false) ? 0.12 + 0.3 * (this.speed / SPEED) : 0);
+    this.engine?.follow(this.front, this.outside.isEnabled(false) ? 0.12 + 0.3 * (this.speed / SPEED) : this.state === "off" ? 0.12 + 0.3 * (this.speed / TOP) : 0);
     this.sit();
     this.read(dt);
     this.marsh(dt);
@@ -481,6 +526,146 @@ export class Ride {
     });
   }
 
+  /**
+   * Going home (notes/play.md, "The drive back"): the night's closed and they're outside, and the car that brought them is
+   * waiting at the gate. They walk to it and get in, and it's the drive there the other way round: beside dispatch, who says
+   * one thing, the place past their window, and then it's behind them. What it does as they go is the one thing the night
+   * left it able to (`lookBack`). `done` is the page. Not when it's the ghost that came out: that car leaves without them.
+   */
+  leave(ending: Ending, done: () => void) {
+    this.away = { ending, done, waited: 0, isNear: false, said: false, heard: false, shown: false };
+    this.world.car.flash();
+  }
+
+  /** The car's waiting for them, and they're still on their feet. */
+  get isWaiting() {
+    return this.away !== null && this.state === "over";
+  }
+
+  /** They're in it, going home: the place is still there to be seen, and goes on (`simulateRide`). */
+  get isAway() {
+    return this.away !== null && this.isOn;
+  }
+
+  /** Each frame it waits: the door's theirs once they're at it. Nobody's made to walk to it: after a while it's over anyway. */
+  wait(dt: number) {
+    const { away } = this;
+    if (!away || this.state !== "over") return;
+    away.waited += dt;
+    if (away.waited > WAITS) {
+      this.away = null;
+      if (away.isNear) this.say("");
+      return away.done();
+    }
+    const { player } = this.world;
+    const at = player.position;
+    // Not over what they're aiming at or holding: the key would do both. Their own prompt is written each frame before this.
+    const isNear = Math.hypot(at.x - PARKED.x, at.z - PARKED.z) < REACH && !player.aimed && !player.holding;
+    if (isNear) this.say(`[${controls.label("use")}] Get in`);
+    away.isNear = isNear;
+  }
+
+  private board() {
+    this.say("");
+    document.body.append(this.dip);
+    this.dip.style.transition = "";
+    this.go("boarding");
+    this.world.audio.unrecorded(() => this.world.audio.cupboard(this.world.player.position));
+  }
+
+  /** In the black: sat beside dispatch in the car at the gate, looking past them at the place. */
+  private getIn(ending: Ending) {
+    const { world } = this;
+    const { player, weather, walkie, audio } = world;
+    this.root.setEnabled(true);
+    this.outside.setEnabled(false);
+    this.put(PARKED.add(new Vector3(CABIN_AT, 0, 0)));
+    world.car.show(false);
+    for (const rider of this.riders) rider.setEnabled(false);
+    // Between the two seats' backs, where somebody shows against the back window from the front: nearer dispatch's side
+    // if they were brought out, and in the middle if they weren't. Behind either seat they couldn't be seen at all.
+    const isIn = ending === "brought" || ending === "followed";
+    this.small.setEnabled(isIn);
+    if (isIn) this.small.position.x = ending === "brought" ? 0.22 : 0.1;
+    if (this.rows.length === 0) this.rows = terminalRows(world, this.ghost);
+    this.seat = 0;
+    this.speed = 0;
+    player.isSeated = true;
+    player.flashlight.intensity = 0;
+    const { camera } = player;
+    this.kept = { collides: camera.checkCollisions, falls: camera.applyGravity };
+    camera.checkCollisions = camera.applyGravity = false;
+    camera.rotation.set(0.04, HEADING + TO_THE_PLACE, 0);
+    weather.isUnderRoof = true;
+    walkie.beside = this.marshAt;
+    this.fov = camera.fov;
+    this.zoom = 1;
+    audio.unrecorded(() => audio.doorShut(PARKED));
+    this.sit();
+  }
+
+  /** Each frame they're in it going home. True once it's over. */
+  private goHome(dt: number, away: NonNullable<Ride["away"]>) {
+    const { world } = this;
+    if (this.state === "boarding") {
+      this.dip.style.opacity = String(Math.min(1, this.since / DIP));
+      if (this.since > DIP && !world.player.isSeated) this.getIn(away.ending);
+      if (this.since > DIP + IN_DARK) this.go("sat");
+    } else if (this.state === "sat") {
+      this.dip.style.opacity = String(Math.max(0, 1 - this.since / (2 * DIP)));
+      if (!away.said && this.since > SAYS_AT) {
+        away.said = true;
+        const lines = SAID[away.ending];
+        if (lines) world.walkie.say({ line: vary(`home ${away.ending}`, lines), ended: () => (away.heard = true) });
+        else away.heard = true;
+      }
+      if ((away.heard && this.since > SITS) || this.since > SITS_MOST) {
+        this.go("off");
+        this.engine = world.audio.startEngine(this.front);
+      }
+    } else if (this.state === "off") {
+      if (this.since > STARTER) {
+        this.speed = Math.min(TOP, this.speed + PULLS * dt);
+        this.put(this.root.position.add(new Vector3(-this.speed * dt, 0, 0)));
+      }
+      if (!away.shown && this.since > SHOWS_AT) {
+        away.shown = true;
+        this.lookBack(away.ending);
+      }
+      this.dip.style.opacity = String(Math.min(1, Math.max(0, (this.since - (GOES_FOR - GOES_DARK)) / GOES_DARK)));
+      if (this.since > GOES_FOR) {
+        this.engine?.stop();
+        this.engine = null;
+        this.away = null;
+        this.state = "over";
+        world.walkie.beside = null;
+        const { camera } = world.player;
+        if (camera.fov === this.fov) camera.fov /= this.zoom;
+        this.zoom = 1;
+        away.done();
+        this.dip.remove();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * What the place does as they pull away, which is whatever the night left in it. Let go, or with what was in it in the
+   * car, nothing: it's a house. Signed for what they never said, its front door comes open. Somebody alive left in there
+   * moves a curtain to watch them go. Anything else, and a lamp in the nearest room to the road goes on, or goes out.
+   */
+  private lookBack(ending: Ending) {
+    const { world } = this;
+    if (ending === "rest" || ending === "brought" || ending === "followed") return;
+    if (ending === "signed") return world.frontDoor.open();
+    const from = this.root.position;
+    const nearest = [...world.windows].sort((a, b) => Vector3.DistanceSquared(a.center, from) - Vector3.DistanceSquared(b.center, from))[0];
+    if (!nearest) return;
+    if (ending === "left") return nearest.curtain.toggleSilently();
+    nearest.spec.room.setLit(!nearest.spec.room.lit);
+  }
+
   private say(text: string) {
     if (this.prompt.hidden === Boolean(text)) this.prompt.hidden = !text;
     if (text && this.prompt.textContent !== text) this.prompt.textContent = text;
@@ -489,8 +674,10 @@ export class Ride {
   /** In their seat: the engine in it, a hole in the road, and no further round than a neck goes. */
   private sit() {
     const { camera } = this.world.player;
+    // Still on their feet at its door, in the black of getting in.
+    if (this.state === "boarding" && !this.world.player.isSeated) return;
     const [x, y, z] = SEATS[this.seat];
-    const moving = this.outside.isEnabled(false) ? this.speed / SPEED : 0;
+    const moving = this.outside.isEnabled(false) ? this.speed / SPEED : this.state === "off" ? this.speed / TOP : 0;
     const shake = moving * (0.0016 * Math.sin(this.time * 47) + 0.0011 * Math.sin(this.time * 31.3)) + this.bump * Math.sin(this.time * 19);
     Vector3.TransformCoordinatesFromFloatsToRef(x, y + shake, z, this.root.getWorldMatrix(), camera.position);
     camera.rotation.y = Math.min(HEADING + TURNS, Math.max(HEADING - TURNS, camera.rotation.y));
@@ -517,7 +704,7 @@ export class Ride {
     const { walkie } = this.world;
     const talking = walkie.isDispatchTalking && this.seat === 0;
     const across = talking ? -0.5 * Math.max(0, Math.sin(this.time * 0.9 + 1)) ** 3 : 0;
-    const rest = this.outside.isEnabled(false) ? 0 : LOOKS_AT_IT;
+    const rest = this.outside.isEnabled(false) || this.speed > 0 ? 0 : LOOKS_AT_IT;
     this.turned += ((across || rest) + 0.04 * Math.sin(this.time * 0.37) - this.turned) * (1 - Math.exp(-dt * 3));
     if (Math.abs(this.head.rotation.y - this.turned) > 0.002) this.head.rotation.y = this.turned;
     const breath = 0.004 * Math.sin(this.time * 1.5);

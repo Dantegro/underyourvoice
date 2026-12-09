@@ -5,7 +5,7 @@ import { Body, type Make, type Obstacle } from "./body";
 import { isPhysicsRunning } from "./physics";
 import { Door, LEADS } from "./door";
 import { FENCE } from "./exterior";
-import { lightIn, type Room } from "./house";
+import { BARRIER, lightIn, type Room } from "./house";
 import { bevelled, Kit, type Finish } from "./kit";
 import { RUG_TOP, RUGS } from "./rugs";
 import type { Material } from "./samples";
@@ -272,6 +272,8 @@ function groundSolids() {
     box(steps[0], bottom, minZ, steps[1], top - (2 * shallow) / 3, minZ + 0.7),
   ];
 }
+/** Below this it has fallen out of the world. The motel's drained pool goes down past 2 m, and what lies on its bottom hasn't. */
+const FALLEN = isMotel ? -3.5 : -1;
 /** Anything that comes to rest above this is on the roof, or on top of a wardrobe where it can't be seen or reached. */
 const OUT_OF_REACH = 1.9;
 /** Seconds between one knock and the next, and how hard one has to be to be heard, in metres a second. */
@@ -354,7 +356,8 @@ const KINDS: Record<string, Kind> = {
 export function physicsOf(world: World) {
   const box = ({ minimumWorld: min, maximumWorld: max }: Pick<BoundingBox, "minimumWorld" | "maximumWorld">) => ({ min: min.clone(), max: max.clone() });
   const solids = [
-    ...world.house.solids.filter((m) => m.name !== "floor").map((m) => box(m.getBoundingInfo().boundingBox)),
+    // Not what only stops the player: the motel's pool rim and the chain across its lot were walls to what was thrown.
+    ...world.house.solids.filter((m) => m.name !== "floor" && m.name !== BARRIER).map((m) => box(m.getBoundingInfo().boundingBox)),
     ...Object.values(world.house.outline).map((r) => ({ min: new Vector3(r.minX, -0.6, r.minZ), max: new Vector3(r.maxX, 0, r.maxZ) })),
     // Not solids of their own: those would also stop the player walking onto them.
     ...RUGS.map((r) => ({ min: new Vector3(r.minX, 0, r.minZ), max: new Vector3(r.maxX, RUG_TOP, r.maxZ) })),
@@ -398,7 +401,7 @@ class Shard {
     const { body, mesh } = this;
     this.resting = body.update(dt);
     this.relight();
-    if (mesh.position.y < -2) {
+    if (mesh.position.y < FALLEN) {
       this.resting = true;
       mesh.setEnabled(false);
       body.remove();
@@ -585,7 +588,12 @@ export class Item implements Interactable {
   /** Let go of, or thrown: light things go faster. */
   letGo(throwing: Vector3 | null) {
     if (!throwing) return this.launch(this.swung.scale(0.8), true);
-    this.launch(throwing.scale(Math.min(1, THROWN_WELL / this.kind.mass) ** 0.3), true);
+    this.launch(throwing.scale(this.heft), true);
+  }
+
+  /** How much of a throw's speed it takes: light things go as fast as anything can be thrown, a paint tin two thirds as fast. */
+  get heft() {
+    return Math.min(1, THROWN_WELL / this.kind.mass) ** 0.3;
   }
 
   launch(velocity: Vector3, byPlayer: boolean) {
@@ -624,11 +632,14 @@ export class Item implements Interactable {
   }
 
   private wake(byPlayer: boolean) {
-    if (this.resting) {
+    const wasResting = this.resting;
+    // No longer resting before what's on it is woken: two thin things lying across each other, each within 3 cm of the other's
+    // top, woke each other for ever, and the game stopped (2026-12-09, found by a third-visit pacing run).
+    this.resting = false;
+    if (wasResting) {
       this.thrownByPlayer = byPlayer;
       this.wakeAbove();
     }
-    this.resting = false;
     this.body.wake();
   }
 
@@ -836,7 +847,7 @@ export class Item implements Interactable {
   /** Come to rest where the player can't go, or fallen out of the world. */
   private get isLost() {
     const { x, y, z } = this.mesh.position;
-    if (y < -1) return true;
+    if (y < FALLEN) return true;
     // Outdoors once they're in: the only way out again is the front door, which ends the visit.
     const isOutside = this.world.player.enteredAt !== null && !this.world.isIndoors(this.mesh.position);
     return this.resting && (y > OUT_OF_REACH || (!isMotel && (x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ)) || isOutside || this.isUnderneath);

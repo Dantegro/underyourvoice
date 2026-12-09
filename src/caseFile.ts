@@ -54,21 +54,25 @@ export class CaseFile {
     if (player.isOut || player.hiding || finds.isReading || calling.isOpen || this.world.walkie.isSignedOff) this.close();
   }
 
-  /** What there is to do now, as they know it. */
+  /**
+   * What there is to do now, as an officer would jot it: the one next thing, and nothing they haven't seen for themselves
+   * (2026-12-09, notes/play.md). Never a rule of the game, never what the radio's menu already offers, and nothing about the
+   * log until it has gone wrong in front of them.
+   */
   private goal() {
     const { child, leading, log, reading, testimony, walkie } = this.world;
     if (leading.isLeading) return "Somebody has hold of your coat. Walk them to the front door.";
     // The first visit is one loop with an end to it: its calls caught, and out. Nobody alive is in there to bring out.
     if (isFirstVisit && !child && !reading.isDone) {
-      if (testimony.isOver && !log.isSignedForIt) return "Every call it made in your name is off your log. That's all of it. Come out by the front door.";
-      if (log.caught.length > 0) return "Something in here keys your radio and speaks as you. It isn't done. Catch every call it makes in your name, then come out.";
-      if (testimony.calls.length > 0) return "Something keyed your radio, and it went down as you. Find the line you never said, and have dispatch take it off your log.";
+      if (testimony.isOver && !log.isSignedForIt) return "Your log's clean. Come out by the front door.";
+      if (log.caught.length > 0) return "Something in here calls in as you. Stop each call as it's made, then come out.";
+      if (testimony.calls.length > 0) return "Your radio keyed by itself. Go over your log with dispatch.";
     }
-    if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's been read out, and it's over. Come out by the front door.";
-    if (walkie.hasToldEnd) return "Find out who they were and what was done to them. Take something of theirs to the room it happened in, and ask dispatch there. Can't let go: have it read out. Doesn't know it's dead: tell it. Waiting on its thing: put it back. Did it, and won't own it: have it charged.";
-    if (log.caught.length > 0) return "Something in here speaks in your voice. Find out whose it is, and bring out anybody who's alive.";
-    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. A driver reports noise, and nobody answering. Go through it room by room, and report what's in each." : "The Lane house, a welfare check. Neighbors report noise, and nobody answering. Find out what's in there.";
-    return isMotel ? "The Lane Motel, a premises check. Go through it room by room and report what's in each: shut up, broken into, somebody sleeping there, or kept for a guest. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it." : "The Lane house, a welfare check. Is anybody alive in there? Bring them out. Whatever's said on your call sign goes on the log, and you sign for it.";
+    if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's over. Come out by the front door.";
+    if (walkie.hasToldEnd) return "Find out who they were, and what was done to them. Then something of theirs, to the room it happened in, and ask dispatch there.";
+    if (log.caught.length > 0) return "Is anybody alive in here? And who is it that has your voice?";
+    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. Report what's in each room." : "The Lane house, a welfare check. Find out what's in there.";
+    return isMotel ? "The Lane Motel, a premises check. Report what's in each room. Is anybody alive in there?" : "The Lane house, a welfare check. Is anybody alive in there?";
   }
 
   private render() {

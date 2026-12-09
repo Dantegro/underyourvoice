@@ -56,7 +56,8 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 const lerp = ([min, max]: number[], t: number) => min + (max - min) * t;
 /** Player radius plus half the door's thickness, with a little slack. */
 const CLEARANCE = 0.345;
-const PUSH_SPEED = 1.2;
+/** Metres a second it moves them along. What it was before `Player.push` stopped doubling it. */
+const PUSH_SPEED = 2.4;
 /**
  * Half the door's thickness. Nearer than their own width and that they're in the door itself, as they may be when they come out of
  * hiding or come around. Less this, which is more than collisions leave between them and a door they walk into, so that one stays solid.

@@ -56,7 +56,7 @@ const steps = [
   deep >= 1 && ["doorway walk", "node", ["scripts/walk.mjs"], [src(LOOKS), scripts("walk.mjs")]],
   deep === 1 && ["pacing (every playstyle once)", "node", ["scripts/pacing.mjs", "--matrix", "--seeds", "1"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 2 && ["pacing (matrix)", "node", ["scripts/pacing.mjs", "--matrix"], [play, scripts("pacing.mjs", "targets.mjs")]],
-  deep >= 2 && ["pacing (somebody who's been before)", "node", ["scripts/pacing.mjs", "--matrix", "--visit", "2", "--seeds", "2"], [play, scripts("pacing.mjs", "targets.mjs")]],
+  deep >= 2 && ["pacing (somebody who's been before)", "node", ["scripts/pacing.mjs", "--matrix", "--visit", "3", "--seeds", "2"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 2 && ["pacing together (real time)", "node", ["scripts/pacing-together.mjs"], [src(TOGETHER), play, scripts("pacing-together.mjs")]],
   deep >= 2 && ["smoke in the desktop app", "node", ["scripts/smoke.mjs", "--desktop", "--jobs", "1"], [anySrc, (f) => f.startsWith("desktop/"), scripts("smoke.mjs")]],
   deep >= 2 && ["speed", "node", ["scripts/perf.mjs"], [src(LOOKS), anySrc, scripts("perf.mjs")]],

@@ -49,7 +49,7 @@ One row, an L at most (an L is two rows, as rooms must be rectangles):
 
 ## Built so far (2026-12-06)
 
-All six steps. The case number picks the place, half and half (`site.ts`), so the same number is the same place when joined or taken up again; `?site=` asks in dev. `KEPT_VERSION` went to 2 with it, 3 with the end room, and 4 with the loose things. Built differently from the plan above, and why:
+All six steps. The case number picks the place, half and half (`site.ts`), except that somebody's first two calls are always to the house (2026-12-09, `FIRST_HOUSES` in `caseNumber.ts`: the motel's sheet of rooms on top of the log was too much for half of all first visits), so the same number is the same place when joined or taken up again; `?site=` asks in dev. `KEPT_VERSION` went to 2 with it, 3 with the end room, and 4 with the loose things. Built differently from the plan above, and why:
 
 - **Layout** (`motel.ts`): reception and office at the road end, units in a row going west, an inside corridor behind them, and a back row of lounge, washroom and laundry, with the kitchen behind the office. A corridor inside, rather than the walkway, is the way between units: the ghost keeps to rooms, and `roomAt` stays right. Units have no bathrooms of their own (one washroom). With the room at the end, ten to thirteen rooms: two to five units. Connecting doors between units give the loop.
 - **Units' outside doors are boarded** (drawn only, `motelOutside.ts`), the front windows sometimes too. The motel is closed; the only way in is reception's door, as the house's front door.

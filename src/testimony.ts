@@ -1,4 +1,5 @@
 import { MINUTE } from "./clock";
+import { isFirstVisit } from "./endings";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import type { Happening, Household } from "./past";
@@ -150,7 +151,9 @@ export class Testimony {
   /** For a visit left in the middle (`kept.ts`): rooms by name. */
   keep() {
     const calls = this.calls.map((c) => ({ ...c, room: c.room.name, forged: c.forged && { ...c.forged, room: c.forged.room.name }, clears: c.clears?.name }));
-    return { calls, left: [...this.left], heartKnown: this.heartKnown, interrupted: this.interrupted, carried: [...this.carried] };
+    // Where they were and when: without it a call taken up again couldn't tell where they hadn't been (`wasIn`).
+    const stays = this.stays.map((s) => ({ ...s, room: s.room.name }));
+    return { calls, stays, left: [...this.left], heartKnown: this.heartKnown, interrupted: this.interrupted, carried: [...this.carried] };
   }
 
   /** `earlier`: seconds to take off that visit's times to have them on this one's clock. */
@@ -161,6 +164,11 @@ export class Testimony {
       const forgedIn = c.forged && world.roomNamed(c.forged.room);
       const clears = c.clears ? world.roomNamed(c.clears) : undefined;
       if (room && (!c.forged || forgedIn)) this.calls.push({ ...c, time: c.time - earlier, room, forged: c.forged && { ...c.forged, room: forgedIn! }, clears: clears ?? undefined });
+    }
+    // Visits kept before 2026-12-09 have none.
+    for (const s of kept.stays ?? []) {
+      const room = world.roomNamed(s.room);
+      if (room) this.stays.push({ room, from: s.from - earlier, until: s.until - earlier });
     }
     this.left = kept.left;
     this.heartKnown = kept.heartKnown;
@@ -205,7 +213,14 @@ export class Testimony {
   }
 
   /** What the log says. A forged line is from somewhere the player wasn't, or else it isn't used. */
-  asLogged({ forged, text, room, time }: Call) {
+  asLogged({ forged, text, room, time, clears, finds }: Call) {
+    // Once it has their ways (`taken.ts`) a call of its own is logged from where they were themselves (2026-12-09): a room they
+    // weren't in gave every call away to anybody who kept track of their feet, with no listening to it at all. The voice and
+    // what's under it still do. Never on the first visit, when the place is what teaches them, nor a line that names a room.
+    if (!forged && !clears && !finds && !isFirstVisit && this.world.taken.got("ways")) {
+      const there = this.stays.find((s) => s.from <= time && s.until >= time);
+      if (there) return { text, from: there.room.name };
+    }
     if (forged) {
       const elsewhere = [forged.room, ...this.longestAway()].find((r) => !this.wasIn(r, time));
       if (elsewhere) return { text: forged.text, from: elsewhere.name };

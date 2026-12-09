@@ -3,7 +3,7 @@ import { APART, PASSAGES, type RoomName } from "./house";
 import { floorIn, surfaceIn } from "./keepsakes";
 import type { Finish, Kit } from "./kit";
 import { drawCarried, Item } from "./props";
-import { NIGHTSTAND_AT } from "./motelSpots";
+import { NIGHTSTAND_AT, POOL } from "./motelSpots";
 import { isMotel } from "./site";
 import type { World } from "./world";
 
@@ -232,7 +232,9 @@ export function buildClutter(world: World) {
       const z = (side.minZ + side.maxZ) / 2 + Math.sin(angle) * ((side.maxZ - side.minZ) / 2 + out);
       const inHouse = outline.some((r) => x > r.minX - 1 && x < r.maxX + 1 && z > r.minZ - 1 && z < r.maxZ + 1);
       const inSomething = boxes.some(({ minimumWorld: min, maximumWorld: max }) => x > min.x - CLEAR_BY && x < max.x + CLEAR_BY && z > min.z - CLEAR_BY && z < max.z + CLEAR_BY);
-      if (inHouse || inSomething) continue;
+      // Not over the motel's drained pool: it fell in as everything settled, and was put back in the air above it ever after.
+      const inPool = isMotel && x > POOL.minX - CLEAR_BY && x < POOL.maxX + CLEAR_BY && z > POOL.minZ - CLEAR_BY && z < POOL.maxZ + CLEAR_BY;
+      if (inHouse || inSomething || inPool) continue;
       lay(world, new Item(world, drawCarried(world, thing.name, thing.finish, thing.draw), new Vector3(x, -0.15, z)));
       break;
     }

@@ -1,5 +1,5 @@
 import { Vector3 } from "./babylon";
-import { isFirstVisit } from "./endings";
+import { canBeLeftAs } from "./endings";
 import type { Ghost } from "./ghost";
 import type { World } from "./world";
 
@@ -91,8 +91,8 @@ export class Claim {
   /** It could pass for them now. */
   get isReady() {
     const passed = this.standing + Math.floor(this.answered / ANSWERS_AS_CALL);
-    // Never on the first visit: being signed off as is learned once the log is.
-    return !isFirstVisit && this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.walkie.wouldBelieve;
+    // Not until the third visit (`canBeLeftAs`): being signed off as is learned once the log and the child are.
+    return canBeLeftAs && this.state === null && this.level >= 1 && passed >= FEWEST_STANDING && this.world.walkie.wouldBelieve;
   }
 
   /** It's leaving in their place, and they can still do something about it. */
@@ -128,7 +128,7 @@ export class Claim {
 
   /** It has been let off with its try at leaving: they're to see that coming, and there's nothing for it to wait for. */
   beginNow() {
-    if (this.state !== null || isFirstVisit) return false;
+    if (this.state !== null || !canBeLeftAs) return false;
     this.begin();
     return true;
   }

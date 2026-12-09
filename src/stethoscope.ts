@@ -103,7 +103,7 @@ export class Stethoscope extends Item {
   private show(tell = true, theirs = this.world.player.room) {
     const { world } = this;
     const { player } = world;
-    const rooms = world.rooms.filter((r) => r !== theirs && r !== world.house.rooms.hallway).sort(() => Math.random() - 0.5);
+    const rooms = world.rooms.filter((r) => r !== theirs && r !== world.house.rooms.hallway && !APART.includes(r.name)).sort(() => Math.random() - 0.5);
     for (const room of rooms) {
       const at = surfaceIn(world, room);
       if (!at || player.canSee(at.add(new Vector3(0, 0.05, 0)))) continue;

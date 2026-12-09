@@ -1,4 +1,4 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
+import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, AbstractEngine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
 import { isMotel, site } from "./site";
 import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
@@ -116,6 +116,10 @@ document.getElementById("dev")!.hidden = !isDev;
 // Smoothing the canvas itself would do nothing: all that's ever drawn on it is the finished picture.
 const engine = new Engine(canvas, false);
 if (engine.webGLVersion < 2) throw new Error("WebGL 2 is needed");
+// Babylon drops what's left of a move after a hit when it's shorter than ten of these (in the body's own size), and the floor is
+// hit every frame: at 0.001, a step under 3 mm a frame went nowhere, so crouching slowly stopped dead at a high frame rate and
+// sliding along a wall at a slant came to almost nothing. Read through `AbstractEngine`, which `Bumps` follows.
+AbstractEngine.CollisionsEpsilon = 0.0002;
 const bumps = new Bumps();
 Scene.CollisionCoordinatorFactory = () => bumps;
 const scene = new Scene(engine);
@@ -519,6 +523,13 @@ function simulateGuest(dt: number) {
  */
 function simulateRide(dt: number) {
   ride.update(dt);
+  // Going home, the place is still there past the glass, and what it does as they go has to be seen to move.
+  if (ride.isAway) {
+    world.frontDoor.update(dt);
+    for (const window of world.windows) window.update(dt);
+    for (const lamp of world.switches) lamp.update(dt);
+    for (const room of world.rooms) room.updateGlow(dt);
+  }
   weather.update(dt);
   world.heart.update(dt);
   updateEyes(dt);
@@ -611,6 +622,7 @@ function simulate(dt: number) {
   roomNames.update();
   mirror.update(dt);
   debug?.update();
+  ride.wait(dt);
   if (readback === null) keeping.update(dt);
 }
 
@@ -778,12 +790,16 @@ function closeVisit(taken: boolean) {
   caseFile.close();
   notebook.flush();
   const left = clock.time;
-  const finish = () => {
+  const report = () => {
     ended = true;
     document.exitPointerLock();
     setPlaying(false);
     reading.showReport(document.getElementById("report")!, left);
   };
+  // They're driven home, as they were driven there (`Ride.leave`), and the page is at the end of that. Not when it's the
+  // ghost that's out, which that car drives off with. The scripts get the page where they always have, unless they ask.
+  const isDriven = !taken && (!navigator.webdriver || params.has("drive"));
+  const finish = () => (isDriven ? ride.leave(reading.file(left), report) : report());
   const reading: Readback = new Readback(world, ghost, walkie, finish, taken);
   readback = reading;
   // The others' visit is over with the host's, whoever walked out.

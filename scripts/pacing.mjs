@@ -11,8 +11,8 @@
 //   npm run pacing -- --minutes 8 --haunting spiteful --case 777 --quiet
 //   npm run pacing -- --before                       with the pacing, threads and answers of 2026-11-29 switched off at runtime
 //   npm run pacing -- --quick --baseline             keep this run as what later runs of the same kind are held to
-//   npm run pacing -- --matrix --visit 2             as somebody who has been before (one visit on record, a call left standing):
-//                                                    only then can it call as dispatch, or sign off as them and leave
+//   npm run pacing -- --matrix --visit 3             as somebody who has been twice (leaving as them starts on the third visit):
+//                                                    only then can it sign off as them and leave
 //   npm run pacing -- --site motel                   the motel, held to its own kept runs
 //   npm run pacing -- --failed                      only what warned, failed or didn't finish last time, as it was run
 //   npm run pacing -- --finish new --bots investigator --seeds 3   played to the reading (`experienced` with --visit 3)

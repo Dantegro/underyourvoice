@@ -10,7 +10,7 @@ const OCCUPANTS = 8;
  * For a visit left in the middle (`kept.ts`, here so that the case can be had before the rest loads): raised when what's kept,
  * or the house a case number makes, changes. A visit kept by an older game is let go.
  */
-export const KEPT_VERSION = 13;
+export const KEPT_VERSION = 14;
 
 /** What a dev address can ask for besides the case and the site, each of which makes another house. */
 export const DEV_ASKS = ["weather", "rooms", "haunting"];
@@ -39,6 +39,10 @@ export const SITES: Site[] = ["house", "motel"];
 /** The part of the case number that picks the place, and how many are the motel. */
 const PLACE = 5113;
 const MOTELS = 0.5;
+/** How many visits are to the house before a call may be to the motel. */
+const FIRST_HOUSES = 2;
+/** How a visit can end (`endings.ts`, which goes by this list): here so that the visits on record can be counted below. */
+export const ENDING_NAMES = ["rest", "brought", "sent", "closed", "open", "wrong", "signed", "left", "followed", "taken"] as const;
 
 export const placeOf = (number: number): Site => (rollOf(seedOf(PLACE, number))() < MOTELS ? "motel" : "house");
 
@@ -64,7 +68,10 @@ export const caseNumber = (() => {
   const left = keptCase();
   if (left !== null) return left;
   const any = () => LOWEST + Math.floor(real() * (HIGHEST - LOWEST + 1));
-  const place = chosenPlace();
+  // The first two calls are to the house (2026-12-09): the motel puts a sheet of rooms to call in on top of the log, and half of
+  // all first visits met both at once. `cases` is the record (`endings.ts`, which can't be asked from here), counted as it counts.
+  const visits = recall<{ ending?: string }[]>("cases", []).filter((v) => (ENDING_NAMES as readonly unknown[]).includes(v?.ending));
+  const place = chosenPlace() ?? (visits.length < FIRST_HOUSES ? "house" : null);
   let number = any();
   while (!isDue(childIn(number)) || (place && placeOf(number) !== place)) number = any();
   return number;

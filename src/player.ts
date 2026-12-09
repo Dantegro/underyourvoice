@@ -180,6 +180,8 @@ interface Look {
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How much of a step's noise carpet leaves for anything listening. */
 const ON_CARPET = 0.75;
+/** How much of their pace they keep going backwards. */
+const BACKS_AWAY = 0.65;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
 
@@ -365,9 +367,12 @@ export class Player {
         camera.cameraDirection.addInPlace(this.collapse.crawl(z, dt).scaleInPlace(0.5));
         return;
       }
-      const speed = camera._computeLocalCameraSpeed();
+      // Babylon's own goes with the square root of the frame's time, so a slow frame lost half its walking. The same at a steady rate.
+      const speed = camera.speed * dt * Math.sqrt(10);
+      // Nobody backs away as fast as they go forward.
+      const ahead = z < 0 ? z * BACKS_AWAY : z;
       const [sin, cos] = [Math.sin(camera.rotation.y), Math.cos(camera.rotation.y)];
-      camera.cameraDirection.addInPlaceFromFloats((x * cos + z * sin) * speed, 0, (z * cos - x * sin) * speed);
+      camera.cameraDirection.addInPlaceFromFloats((x * cos + ahead * sin) * speed, 0, (ahead * cos - x * sin) * speed);
     };
     camera.inputs.rebuildInputCheck();
   }
@@ -590,7 +595,7 @@ export class Player {
       best = { point: new Vector3(on.pickedPoint!.x, top, on.pickedPoint!.z), distance: on.distance };
     }
     for (const openable of world.openables) {
-      const bottom = openable.bottomMet(ray);
+      const bottom = openable.bottomMet(ray, this.held?.reach ?? 0);
       if (bottom && (!best || bottom.distance < best.distance)) best = bottom;
     }
     return best?.point ?? null;
@@ -600,7 +605,8 @@ export class Player {
   push(by: Vector3) {
     // Knocked out, nothing stops them: a door swinging into them would push them through a wall.
     if (!this.camera.checkCollisions) return;
-    this.camera.cameraDirection.addInPlace(by);
+    // Babylon adds what's left of the last frame's at half: given half, it settles at what's asked (as `walkLevel`).
+    this.camera.cameraDirection.addInPlace(by.scale(0.5));
   }
 
   update(dt: number) {

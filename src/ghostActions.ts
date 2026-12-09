@@ -1367,8 +1367,9 @@ export const ACTIONS: Action[] = [
           ending: { done: () => item.isDone, after: 0.6 },
         };
       }
-      const velocity = direction.scale(between(1.5, 3 + 3 * g.agitation));
-      velocity.y = between(1, 2.5);
+      // Whatever throws it, a heavy thing goes slower.
+      const velocity = direction.scale(between(1.5, 3 + 3 * g.agitation) * item.heft);
+      velocity.y = between(1, 2.5) * item.heft;
       item.launch(velocity, false);
       return {
         at: item.mesh.position,
@@ -2591,8 +2592,8 @@ export const ACTIONS: Action[] = [
         direction.y = 0;
         direction.normalize();
       }
-      const velocity = direction.scale(between(3.5, 5.5));
-      velocity.y = between(1.5, 2.5);
+      const velocity = direction.scale(between(3.5, 5.5) * item.heft);
+      velocity.y = between(1.5, 2.5) * item.heft;
       item.launch(velocity, false);
       const { name } = item.mesh;
       const since = clock.time;

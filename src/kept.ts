@@ -84,6 +84,11 @@ export interface KeptVisit {
   reading?: ReturnType<World["reading"]["keep"]>;
   endSetOff?: boolean;
   finds: number[];
+  /** What answered when they called out, and what the recorder had on it, as the case file lists them. Not in older ones. */
+  voices?: { time: number; text: string }[];
+  recorded?: string[];
+  /** How well it knows each place to hide (`HideSpot.known`), in the order they're made. */
+  hides?: number[];
   keepsakes: boolean[];
   /** Times their legs have gone (`Collapse.falls`), which only so many may in a visit. */
   falls?: number;
@@ -163,7 +168,10 @@ export class Keeping {
     if (together.isTogether) this.wasTogether = true;
     if (this.isOver || this.wasTogether || player.enteredAt === null) return;
     // Its end has begun, and that's not taken up again halfway.
-    if (reading.isOn || reading.isDone || child?.isOut || leading.isLeading || leading.hasFollowed || claim.state === "taken" || walkie.isSignedOff) return this.end();
+    if (reading.isDone || child?.isOut || leading.hasFollowed || claim.state === "taken" || walkie.isSignedOff) return this.end();
+    // What may still come to nothing (a reading that goes wrong, a hand that lets go) only waits: ended here, the visit was
+    // never kept again, and a quit an hour later lost all of it (2026-12-09). What's kept stays as it was before it began.
+    if (reading.isOn || leading.isLeading) return;
     // Gone under, they're wherever it put them, which isn't yet where they'll come round.
     if (lost.isOn) return;
     // Hidden, they're where they got in from: the hiding place is inside what's in the way.
@@ -189,6 +197,9 @@ export class Keeping {
       log: world.log.keep(),
       claim: claim.keep(),
       notes: world.notebook.entries,
+      voices: world.calling.heard,
+      hides: world.hides.map((h) => h.known),
+      recorded: world.recorder.wordsHeard,
       found: lost.found,
       agitation: ghost.agitation,
       touches: ghost.touches,
@@ -233,6 +244,10 @@ export class Keeping {
     world.taken.restore(kept.taken);
     // A weight that's never skipped is no number once written down.
     for (const note of kept.notes) world.notebook.entries.push({ ...note, time: note.time - earlier, weight: note.weight ?? Infinity });
+    for (const voice of kept.voices ?? []) world.calling.heard.push({ ...voice, time: voice.time - earlier });
+    world.recorder.wordsHeard.push(...(kept.recorded ?? []));
+    // The places it had learned they hide in: quitting and coming back wiped them.
+    (kept.hides ?? []).forEach((known, i) => world.hides[i] && (world.hides[i].known = known));
     world.testimony.restore(kept.testimony, earlier);
     world.log.restore(kept.log, imitationNamed);
     world.claim.restore(kept.claim);

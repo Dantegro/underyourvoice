@@ -309,7 +309,8 @@ export class Child {
     this.heard = 0;
     this.hasComplained = this.hasAskedDown = false;
     this.asksUntil = this.world.clock.time + WAITS;
-    this.say("asks", ["You could be anybody. Get down here by me, and keep still. I want my ear on your heart.", "I won't come out for a voice. Crouch down close, and let me listen to your chest."], ["It can do voices. Get down by me and keep still. I want to hear your heart.", "Crouch down and don't talk. It hasn't got one. A heart."]);
+    // What they found out for themselves, said as a child would: never the rule dispatch goes by (2026-12-09).
+    this.say("asks", ["You could be anybody. Get down here by me, and keep still. I want to listen to you.", "I won't come out for a voice. Crouch down close, and let me put my ear on you."], ["It talks like people. Get down by me and keep still. I want to hear if you're a real one.", "Crouch down and don't talk. The other one's quiet inside. I listened."]);
   }
 
   /** "Stay where you are." */
