@@ -26,10 +26,10 @@ try {
   });
   // Beside the hallway's runner, where mud shows best.
   await game.place({ x: 0.45, z: -1.2, yaw: 0 });
-  await game.hold("w", 900);
+  await game.hold("w", 1070);
   await game.run(() => new Promise((done) => setTimeout(done, 1500)));
   const before = await game.run(() => window.world.tracks.of(window.world.player).length);
-  await game.hold("w", 4200);
+  await game.hold("w", 5000);
   const prints = await game.run(() => window.world.tracks.of(window.world.player).map((p) => ({ room: p.room.name, x: +p.at.x.toFixed(2), z: +p.at.z.toFixed(2), mud: +p.mud.toFixed(2), side: p.side })));
   console.log("prints:", JSON.stringify(prints));
   check(prints.length >= 4 && before <= 1, `walking in from the rain leaves bootprints (${before} on the porch, ${prints.length} in)`);

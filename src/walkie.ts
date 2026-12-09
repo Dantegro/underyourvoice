@@ -536,7 +536,7 @@ export class Walkie {
     clock.after(3, () =>
       this.isIntroSkipped ||
       this.receive({
-        line: `${CALL_SIGN}, ${this.dispatch.opening()}`,
+        line: this.beside ? this.dispatch.opening(true) : `${CALL_SIGN}, ${this.dispatch.opening()}`,
         ended: () => {
           this.isOpening = false;
           this.micCheck();

@@ -2,8 +2,7 @@ import { Matrix, Vector3, type Scene, type UniversalCamera } from "./babylon";
 import type { Lens } from "./lens";
 import type { World } from "./world";
 
-/** Metres walked for each step's dip. */
-const STRIDE = 1.0;
+/** Metres a second at a run. */
 const FULL_SPEED = 3;
 
 /**
@@ -15,7 +14,6 @@ export class ViewMotion {
   amount = 1;
   private last: Vector3;
   private lastYaw: number;
-  private walked = 0;
   private pace = 0;
   private strafe = 0;
   private turn = 0;
@@ -58,7 +56,8 @@ export class ViewMotion {
     const light = this.world.player.flashlight;
     if (light.parent === camera) Vector3.TransformCoordinatesToRef(light.position, camera.getWorldMatrix(), this.lightAt);
 
-    const step = (this.walked / STRIDE) * Math.PI;
+    // A dip for each step, as long as their stride is at the pace they're going, and so in time with what's heard of it.
+    const step = this.world.player.walk.step;
     const run = Math.min(1.5, this.pace / FULL_SPEED);
     const breath = Math.sin(time * (1.5 + 1.6 * fear)) * (0.5 + 0.9 * fear);
     const unsteady = lens.shake * (0.0011 + 0.002907 * fear + 0.0016 * run);
@@ -119,7 +118,6 @@ export class ViewMotion {
     const sideways = (x * Math.cos(yaw) - z * Math.sin(yaw)) / dt / FULL_SPEED;
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
     this.pace += (speed - this.pace) * ease(7);
-    this.walked += speed * dt;
     this.strafe += (Math.max(-1.3, Math.min(1.3, sideways)) - this.strafe) * ease(6);
     this.turn += (Math.max(-1, Math.min(1, turned / dt / 4)) - this.turn) * ease(5);
   }

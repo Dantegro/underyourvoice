@@ -59,8 +59,10 @@ const DROUGHT_NEARS = 2.5;
 /**
  * Seconds with nothing to notice before it does something they'd hear, near them, out of turn, and how long before it would again,
  * and what. Cutting the lull short and drawing it nearer wasn't enough for one who keeps to a room and hides: still two minutes.
+ * 65 s, from 80 (2026-12-09): the visit is held to 75 s at most with nothing, and 80 only ever broke a stretch after that. It
+ * showed once they walked at 1.6 m/s, not 1.9, and came across less a minute: a third of quick runs went 81 to 95 s.
  */
-const DROUGHT_NUDGE = 80;
+const DROUGHT_NUDGE = 65;
 const NUDGE_AGAIN = 25;
 /**
  * Seconds from going in by which, with nothing yet to notice, it nudges all the same (2026-12-08): 80 s from an opening that ends

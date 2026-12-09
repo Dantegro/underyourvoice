@@ -63,7 +63,7 @@ for (const way of ["walk", "run"]) {
     };
     const cam = world.player.camera;
     window.goRound = (seconds) => {
-      const speed = way === "run" ? 4.2 : 1.4;
+      const speed = way === "run" ? 3.0 : 1.6;
       const dt = 0.05;
       for (let t = 0; t < seconds; t += dt) {
         if (!legs.length) plan();

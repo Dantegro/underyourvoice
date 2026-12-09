@@ -1,5 +1,5 @@
 import { isMotel } from "./site";
-import { walkwayRoof } from "./motelSpots";
+import { POOL, walkwayRoof } from "./motelSpots";
 import {
   Color3,
   Constants,
@@ -12,6 +12,7 @@ import {
   StandardMaterial,
   Texture,
   Vector3,
+  Vector4,
   VertexData,
   type DirectionalLight,
   type HemisphericLight,
@@ -237,10 +238,17 @@ Effect.ShadersStore.rainVertexShader = `
   uniform float rain;
   uniform float pixel;
   uniform vec4 roofs[4];
+  uniform vec4 pool;
+  uniform vec4 poolFloor;
   varying vec2 vUv;
   varying float vAlpha;
   varying float vSplash;
   bool under(vec2 p, vec4 r) { return p.x > r.x && p.x < r.y && p.y > r.z && p.y < r.w; }
+  // How high the ground is there: the motel's drained pool goes down below it (poolFloor in motelSpots.ts, without its steps).
+  float ground(vec2 p) {
+    if (!under(p, pool)) return -0.15;
+    return -0.15 - mix(poolFloor.x, poolFloor.y, clamp((p.y - poolFloor.z) / (poolFloor.w - poolFloor.z), 0.0, 1.0));
+  }
   // Without sine, which the desktop app gets wrong far from zero (see the sky's).
   float hash(vec2 p) {
     vec3 q = fract(p.xyx * 0.1031);
@@ -273,7 +281,7 @@ Effect.ShadersStore.rainVertexShader = `
       vec2 jump = vec2(hash(vec2(floor(life), position.x * 977.0)), hash(vec2(floor(life) + 51.0, position.z * 977.0)));
       vec2 w = (position.xz + jump) * ${BOX}.0;
       p.xz = eye.xz + mod(w - eye.xz, ${BOX}.0) - ${BOX / 2}.0;
-      p.y = -0.145;
+      p.y = ground(p.xz) + 0.005;
       float t = fract(life);
       corner = vec3(uv.x - 0.5, 0.0, uv.y - 0.5) * (0.03 + 0.13 * t);
       vAlpha = (1.0 - t) * 0.6;
@@ -281,7 +289,7 @@ Effect.ShadersStore.rainVertexShader = `
     vAlpha *= step(uv2.y, rain);
     // Nothing falls through the roof or the porch, or into the ground.
     bool dry = under(p.xz, roofs[0]) || under(p.xz, roofs[1]) || under(p.xz, roofs[2]) || under(p.xz, roofs[3]);
-    if (dry || p.y < -0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    if (dry || p.y < ground(p.xz)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     else gl_Position = viewProjection * vec4(p + corner, 1.0);
   }`;
 Effect.ShadersStore.rainFragmentShader = `
@@ -482,7 +490,7 @@ export class Weather {
 
     this.drops = new ShaderMaterial("rain", scene, "rain", {
       attributes: ["position", "uv", "uv2"],
-      uniforms: ["viewProjection", "eye", "time", "wind", "rain", "pixel", "glow", "roofs"],
+      uniforms: ["viewProjection", "eye", "time", "wind", "rain", "pixel", "glow", "roofs", "pool", "poolFloor"],
       needAlphaBlending: true,
     });
     this.drops.backFaceCulling = false;
@@ -491,6 +499,14 @@ export class Weather {
     // The fourth is the porch roof, or the motel's walkway roof, as long as its units go.
     const porch = isMotel ? walkwayRoof(Math.min(...world.rooms.map((r) => r.minX))) : [-1.6, 1.6, -2.05, 0];
     this.drops.setArray4("roofs", [...Object.values(world.house.outline).flatMap((r) => [r.minX - EAVES, r.maxX + EAVES, r.minZ - EAVES, r.maxZ + EAVES]), ...porch]);
+    // Into the motel's drained pool it falls to the bottom: until 2026-12-09 it stopped, and splashed, level with the grass.
+    if (isMotel) {
+      this.drops.setVector4("pool", new Vector4(POOL.minX, POOL.maxX, POOL.minZ, POOL.maxZ));
+      this.drops.setVector4("poolFloor", new Vector4(POOL.shallow, POOL.deep, POOL.slope[0], POOL.slope[1]));
+    } else {
+      this.drops.setVector4("pool", new Vector4(0, 0, 0, 0));
+      this.drops.setVector4("poolFloor", new Vector4(0, 0, 0, 1));
+    }
     this.rainMesh = buildDrops(scene);
     this.rainMesh.material = this.drops;
 

@@ -85,7 +85,7 @@ const SAID: Partial<Record<Ending, string[]>> = {
   wrong: ["Second car's on its way. I hope you heard what you heard.", "They're sending two in. On your say."],
   closed: ["All on paper. Somebody else's night, next time.", "That's it filed. They'll send somebody out again. They always do."],
   open: ["We'll be back out here. We always are.", "Not much to file. I've had worse come out of there."],
-  left: ["We'll be back out here. We always are.", "You're sure about in there. ...All right. All right."],
+  left: ["Nobody in there. That's what I'm writing. ...I hope I've got that right.", "You're sure about in there. ...All right. All right."],
   signed: ["Don't look at the door, 12. Eyes front.", "I heard it too. We're going."],
 };
 
@@ -598,6 +598,9 @@ export class Ride {
     camera.rotation.set(0.04, HEADING + TO_THE_PLACE, 0);
     weather.isUnderRoof = true;
     walkie.beside = this.marshAt;
+    // Put away: the readback had its key (`Readback`, to say a line wasn't right), and with that still taken the set was
+    // held up in front of them all the way home.
+    walkie.giveBackKeys();
     this.fov = camera.fov;
     this.zoom = 1;
     audio.unrecorded(() => audio.doorShut(PARKED));

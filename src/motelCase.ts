@@ -140,14 +140,20 @@ export function dressRooms(world: World) {
       k.place([x0 + 0.95, 0, 2.75], 0.3, () => {
         k.box("cloth", [-0.45, 0, -0.3], [0.45, 0.07, 0.3], "#5b2f2a");
         k.box("cloth", [-0.4, 0.07, -0.14], [-0.05, 0.16, 0.14], "#b8b0a0");
+        k.solid("case", [-0.45, 0, -0.3], [0.45, 0.16, 0.3]);
       });
       k.cylinder("shiny", [x0 + 1.3, 0, 3.35], 0.22, 0.07, "#5f7f76");
       [[1.5, 3.45, "#b03a2e"], [1.62, 3.3, "#d4a017"], [1.2, 2.25, "#3d6fa8"]].forEach(([x, z, color]) => k.place([x0 + (x as number), 0, z as number], Math.random() * 3, () => k.box("matte", [-0.05, 0.001, -0.035], [0.05, 0.006, 0.035], color as string)));
-      k.place([x0 + 0.8, 0, 0.85], 0.2, () => k.box("cloth", [-0.15, 0, -0.1], [0.15, 0.34, 0.1], "#2e3b55"));
+      k.place([x0 + 0.8, 0, 0.85], 0.2, () => {
+        k.box("cloth", [-0.15, 0, -0.1], [0.15, 0.34, 0.1], "#2e3b55");
+        k.solid("bag", [-0.15, 0, -0.1], [0.15, 0.34, 0.1]);
+      });
     } else if (state === "kept") {
       k.place([x0 + 1.0, 0, 2.8], 0.2, () => {
         k.box("matte", [-0.32, 0, -0.11], [0.32, 0.46, 0.11], "#5a3b25");
         k.box("shiny", [-0.08, 0.46, -0.02], [0.08, 0.5, 0.02], "#2b2118");
+        // Stood on the floor at the foot of the bed, and walked through until 2026-12-09.
+        k.solid("case", [-0.32, 0, -0.11], [0.32, 0.46, 0.11]);
       });
       const stay = past.stays.find((s) => s.household === past.household);
       if (stay) {

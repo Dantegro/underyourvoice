@@ -98,10 +98,10 @@ await game.page.waitForTimeout(600);
 await game.shot(name("8-the-car"));
 await game.turn(Math.PI);
 // And in at the front door, on their own feet.
-await game.hold("w", 2600);
+await game.hold("w", 3100);
 await game.press("e");
 await game.page.waitForTimeout(900);
-await game.hold("w", 3000);
+await game.hold("w", 3560);
 const inside = await game.run(() => ({ entered: window.world.player.enteredAt !== null, room: window.world.roomAt(window.world.player.position)?.name, z: window.world.player.position.z }));
 await game.shot(name("9-inside"));
 expect(inside.entered, `walked in at the front door: ${JSON.stringify(inside)}`);

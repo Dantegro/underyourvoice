@@ -24,7 +24,8 @@ const row = (label: string, text: string) => `${label.padEnd(10)}${text}`.slice(
  * - that the power's on and the water's off;
  * - one thing seen from the road, a while ago, at one end of the place: right two times in three, and stale either way;
  * - how many calls the address has had in a year, which goes by how busy its ghost is;
- * - what the last officer with their number left on file, as data: the mic check says it in words.
+ * - what the last officer with their number left on file, as data: the mic check says it in words. Lines left standing
+ *   are UNVERIFIED, not "no heart" (2026-12-09): the screen said the rule to somebody who might never have caught a call.
  * Never who's in there, what happened or which room, and never why it's still here.
  */
 export function terminalRows(world: World, ghost: Ghost) {
@@ -52,7 +53,7 @@ export function terminalRows(world: World, ghost: Ghost) {
   if (!last) rows.push(row("PREV 12", "FILE SEALED"));
   // Whatever walked out as them signed off, and never logged off.
   else if (last.ending === "taken") rows.push(row("PREV 12", "SIGNED OFF. STILL"), row("", "LOGGED ON THIS MDT"));
-  else if (unsaid > 0) rows.push(row("PREV 12", "STATEMENT FILED"), row("", `${unsaid} LINE${unsaid === 1 ? "" : "S"}, NO HEART`));
+  else if (unsaid > 0) rows.push(row("PREV 12", "STATEMENT FILED"), row("", `${unsaid} LINE${unsaid === 1 ? "" : "S"} UNVERIFIED`));
   else rows.push(row("PREV 12", statement.isClean ? "STATEMENT CLEAN" : "STATEMENT FILED"));
   return rows;
 }

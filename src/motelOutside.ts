@@ -256,7 +256,12 @@ function pool(k: Kit) {
     k.solid("post", [x - 0.04, GROUND, z - 0.04], [x + 0.04, GROUND + 1.3, z + 0.04]);
     k.rod("shiny", [x, GROUND, z], [x, GROUND + 1.3, z], 0.05, "#4c4e4c");
   }
-  const rail = (a: [number, number], c: [number, number]) => k.rod("shiny", [a[0], GROUND + 1.25, a[1]], [c[0], GROUND + 1.25, c[1]], 0.035, "#4c4e4c");
+  const rail = (a: [number, number], c: [number, number]) => {
+    k.rod("shiny", [a[0], GROUND + 1.25, a[1]], [c[0], GROUND + 1.25, c[1]], 0.035, "#4c4e4c");
+    // Chest high, it stops them as the posts do, and nothing else: until 2026-12-09 only the posts did, and they walked
+    // through the rails between.
+    k.solid(BARRIER, [Math.min(a[0], c[0]) - 0.03, GROUND, Math.min(a[1], c[1]) - 0.03], [Math.max(a[0], c[0]) + 0.03, GROUND + 1.3, Math.max(a[1], c[1]) + 0.03]);
+  };
   const step = (fx2 - fx1) / 3;
   for (let i = 0; i < 3; i++) {
     rail([fx1 + i * step, fz2], [fx1 + (i + 1) * step, fz2]);

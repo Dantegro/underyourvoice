@@ -76,9 +76,23 @@ interface Gait {
   strength: number;
   noise: number;
 }
-const WALK: Gait = { speed: 0.29925, stride: 1.05, strength: 1, noise: 0.05 };
-const RUN: Gait = { speed: 0.4712, stride: 1.05, strength: 1.5, noise: 0.5 };
-const CREEP: Gait = { speed: 0.162, stride: 0.75, strength: 0.55, noise: 0.025 };
+/** Metres a second for each 1 of the camera's `speed`. */
+const PACE = 2 * Math.sqrt(10);
+// A walk through a dark house, a frightened run indoors and a creep (2026-12-09; 1.9, 3 and 1 before, a brisk walk outdoors
+// and a jog; 1.4 and 3.5 for an afternoon, which was a real careful walk and felt like wading). Strides go with them, so
+// that steps come as often as they did, for whatever's listening.
+const WALK: Gait = { speed: 1.6 / PACE, stride: 0.85, strength: 1, noise: 0.05 };
+const RUN: Gait = { speed: 3.0 / PACE, stride: 1.07, strength: 1.5, noise: 0.5 };
+const CREEP: Gait = { speed: 0.9 / PACE, stride: 0.66, strength: 0.55, noise: 0.025 };
+/**
+ * Metres a second each second it gets going at, and stops at, and how fast it gathers a run once it's past a walk. Only a
+ * trace of a body's weight: at what a real one takes (a quarter of a second to walk, a second to run, half of one to stop)
+ * the keys answered late, and it played worse for being truer. A walk is there in a twentieth of a second and gone in less,
+ * and a run in a fifth: felt as a lean, not waited for.
+ */
+const STARTS = 32;
+const STOPS = 45;
+const GATHERS_RUN = 9;
 /** Breathing slow on purpose: how much of their pace is left, seconds from one breath to the next, and how loud each is to them and to the house. */
 const STEADY_WALKS = 0.6;
 const STEADY_BREATH = 2.3;
@@ -180,8 +194,9 @@ interface Look {
 const blocksSight = (m: AbstractMesh) => m.checkCollisions && m.name !== BARRIER;
 /** How much of a step's noise carpet leaves for anything listening. */
 const ON_CARPET = 0.75;
-/** How much of their pace they keep going backwards. */
-const BACKS_AWAY = 0.65;
+/** How much of their pace they keep going backwards. Sideways they keep all of it: stepping round a doorway slower read as the keys dragging. */
+const BACKS_AWAY = 0.8;
+const SIDEWAYS = 1;
 /** How quickly the view follows a step up or down, per second. */
 const STEP_EASE = 9;
 
@@ -269,6 +284,9 @@ export class Player {
   /** Where they are in their walk, a half turn a step: added up step by step, so that a longer or shorter stride doesn't jump it. */
   private handStep = 0;
   private handPace = 0;
+  /** How fast they mean to be going along the floor, in metres a second, which their keys bring on and off (`walkLevel`), and the fastest a run has got to yet. */
+  private readonly going = new Vector3();
+  private gathered = 0;
 
   constructor(
     private world: World,
@@ -358,21 +376,33 @@ export class Player {
     const { camera } = this;
     const { keyboard } = camera.inputs.attached;
     keyboard.checkInputs = () => {
-      if (!this.active || this.isOut || this.isSeated) return;
+      if (!this.active || this.isOut || this.isSeated) return this.going.setAll(0);
       const { x, z } = controls.going;
       const dt = Math.min(0.1, this.world.scene.getEngine().getDeltaTime() / 1000);
       // Babylon adds what's left of the last frame's at half: given half, it settles at what's asked.
       if (!this.hiding && !this.peeping) camera.cameraDirection.addInPlace(this.collapse.shoved(dt).scaleInPlace(0.5));
       if (this.collapse.isActive) {
         camera.cameraDirection.addInPlace(this.collapse.crawl(z, dt).scaleInPlace(0.5));
+        this.going.setAll(0);
         return;
       }
-      // Babylon's own goes with the square root of the frame's time, so a slow frame lost half its walking. The same at a steady rate.
-      const speed = camera.speed * dt * Math.sqrt(10);
-      // Nobody backs away as fast as they go forward.
-      const ahead = z < 0 ? z * BACKS_AWAY : z;
+      // Worked out here in metres a second, not by Babylon: its own goes with the square root of the frame's time, so a slow
+      // frame lost half its walking, and it starts and stops at once.
+      const { going } = this;
+      const top = camera.speed * PACE;
+      // Nobody backs away or steps sideways as fast as they go forward.
+      const [ahead, aside] = [z < 0 ? z * BACKS_AWAY : z, x * SIDEWAYS];
       const [sin, cos] = [Math.sin(camera.rotation.y), Math.cos(camera.rotation.y)];
-      camera.cameraDirection.addInPlaceFromFloats((x * cos + ahead * sin) * speed, 0, (ahead * cos - x * sin) * speed);
+      const wish = new Vector3((aside * cos + ahead * sin) * top, 0, (ahead * cos - aside * sin) * top);
+      const now = going.length();
+      const gap = Vector3.Distance(wish, going);
+      if (gap > 1e-6) Vector3.LerpToRef(going, wish, Math.min(1, ((wish.length() > now ? STARTS : STOPS) * dt) / gap), going);
+      // Past a walk it gathers slowly, from however fast they were already going.
+      this.gathered = Math.min(top, Math.max(WALK.speed * PACE, Math.min(this.gathered, now) + GATHERS_RUN * dt));
+      const fast = going.length();
+      if (fast > this.gathered) going.scaleInPlace(this.gathered / fast);
+      // Babylon adds what's left of the last frame's at half, as above.
+      camera.cameraDirection.addInPlaceFromFloats(going.x * dt * 0.5, 0, going.z * dt * 0.5);
     };
     camera.inputs.rebuildInputCheck();
   }
@@ -414,7 +444,7 @@ export class Player {
 
   /** Where they are in their walk, a half turn for each step, and how much they're walking: 1 at a walk, more running. Both hands swing with it. */
   get walk() {
-    return { step: this.handStep, amount: Math.min(1.6, this.handPace / 1.4) };
+    return { step: this.handStep, amount: Math.min(1.6, this.handPace / (WALK.speed * PACE)) };
   }
 
   private get gait() {
@@ -913,7 +943,7 @@ export class Player {
     const hand = heart?.tremor(1) ?? { x: 0, y: 0 };
     const t = this.handTime;
     // Swung with the walk, once each way for two steps, a step behind the head, which the view's own dip already moves it with.
-    const speed = this.hiding || this.peeping || this.isOut ? 0 : Math.min(3, this.pace.length());
+    const speed = this.hiding || this.peeping || this.isOut ? 0 : Math.min(4, this.pace.length());
     this.handPace += (speed - this.handPace) * (1 - Math.exp(-dt * 6));
     this.handStep += ((speed * dt) / this.gait.stride) * Math.PI;
     const { step, amount: walking } = this.walk;

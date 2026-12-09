@@ -47,7 +47,7 @@ const MIDDLE_TO = 10;
 
 const OPENINGS = isMotel
   ? [
-      "a truck driver says there's a light on in one of the rooms at that motel. It's been shut for years. Take a look around. I'm in the car if you need me.",
+      "a truck driver says there's a light on in one of the rooms at that motel. It's been shut for years. Take a look around. I'll be in the car if you need me.",
       "got a noise complaint for that address. Nobody's supposed to be staying there. Have a look, and call me if you need me.",
       "third call tonight about that motel. Caller hung up each time. See what's going on. I'll be out front, on this channel.",
       "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
@@ -58,7 +58,7 @@ const OPENINGS = isMotel
       "that motel is meant to be locked up. A driver says it isn't, and says it isn't empty. Have a look for me.",
     ]
   : [
-  "neighbors say there's noise in that house and nobody's answering. Take a look around. I'm in the car if you need me.",
+  "neighbors say there's noise in that house and nobody's answering. Take a look around. I'll be in the car if you need me.",
   "got a noise complaint for that address. Nobody's supposed to be living there. Have a look, and call me if you need me.",
   "third call tonight about that house. Caller hung up each time. See what's going on. I'll be out front, on this channel.",
   "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
@@ -993,13 +993,16 @@ export class Dispatch {
   }
 
   /** Their name the first time, and once more the second, so that it sticks. */
-  opening() {
+  opening(beside = false) {
     // Nobody alive is in there the first time, so nothing's said of a child.
     const line = vary("opening", isFirstVisit ? OPENINGS.filter((o) => !/(kid|child)/.test(o)) : OPENINGS);
     const met = recall<string[]>(MET, []).length;
-    if (met >= 2) return line;
-    remember(MET, Array<string>(met + 1).fill("true"));
     const capital = `${line[0].toUpperCase()}${line.slice(1)}`;
+    // Sat next to them in the car (`Walkie.beside`), nobody says a call sign or "this is" (2026-12-09): it was radio talk from
+    // the next seat. Their name still comes first, and what they'll be to them once they're out of the car.
+    if (met >= 2) return beside ? capital : line;
+    remember(MET, Array<string>(met + 1).fill("true"));
+    if (beside) return met === 0 ? `I'm Marsh. I'll be the voice on your radio tonight. ${capital}` : `Marsh. We've done this before. ${capital}`;
     return met === 0 ? `this is Marsh. I'm your dispatch tonight. ${capital}` : `Marsh again. ${capital}`;
   }
 

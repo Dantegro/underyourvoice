@@ -87,7 +87,7 @@ function drive({ isHost, seed }) {
     const dx = to.x - cam.position.x;
     const dz = to.z - cam.position.z;
     const d = Math.hypot(dx, dz);
-    const step = 1.4 * 0.05;
+    const step = 1.2 * 0.05;
     if (d < step) {
       legs.shift();
       if (!legs.length) stayUntil = now + 4 + random() * 12;

@@ -1,9 +1,9 @@
-import { Matrix, Mesh, Quaternion, Scene, TransformNode, Vector2, Vector3 } from "./babylon";
+import { Matrix, Mesh, MeshBuilder, Quaternion, Scene, TransformNode, Vector2, Vector3 } from "./babylon";
 import { isMotel } from "./site";
 import { ROCKER } from "./motelSpots";
 import { Bells } from "./bells";
 import { chair } from "./furniture";
-import type { Room } from "./house";
+import { BARRIER, type Room } from "./house";
 import { Kit } from "./kit";
 import type { Player } from "./player";
 import type { Item } from "./props";
@@ -264,6 +264,14 @@ class Scarecrow {
       kit.cylinder("cloth", [0, 0.02, 0], 0.15, 0.27, "#17140f", 0.2, 14);
     }, 0.1, 0.2);
     for (const mesh of kit.build([])) mesh.parent = this.root;
+    // Its arms stop them as its post does (2026-12-09: they walked through them), and nothing else: not a look, a sound or
+    // anything thrown. It turns with it, which the player's bumping allows and nothing else that's solid may.
+    const arms = MeshBuilder.CreateBox(BARRIER, { width: 1.7, height: 0.45, depth: 0.2 }, scene);
+    arms.parent = this.root;
+    arms.position.y = 1.3;
+    arms.visibility = 0;
+    arms.isPickable = false;
+    arms.checkCollisions = true;
   }
 
   get head() {

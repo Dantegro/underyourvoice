@@ -4,6 +4,9 @@ is this a ghost thread / possibly sequence that can occur - a player rings the r
 
 
 
+bring more life to marshall, and really have ur relatinoship in both single nad mutlieplayer be somehow progressive dynamic and reactive
+
+
 ucan build relatinship wti hmarshall, after big connection, he gains more trust (but the more u fumble the more freuqent of setbacks there are to ur relationship and trust) after the relatinoship is great, he can sometiems come out of the car and tyr to save u if ur locked and becoems more interacctive
 
 \
