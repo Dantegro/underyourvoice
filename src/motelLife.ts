@@ -129,6 +129,8 @@ export class Television {
 
   turn(on: boolean) {
     if (on === this.isOn) return;
+    // Not on a circuit whose fuse is out (`fuses.ts`).
+    if (on && this.world.fuses?.isDark(this.room)) return;
     this.screen.setEnabled(on);
     this.glow.setEnabled(on);
     if (on) this.world.audio.click(this.at);

@@ -555,6 +555,7 @@ export class Reading {
       heart.settle();
       // Dispatch waits for the tune to come to rest before saying anything.
       const rests = audio.score.dawn();
+      this.world.fuses?.mend();
       const order = [past.place, ...shuffled(this.world.rooms.filter((r) => r !== past.place))];
       order.forEach((room, i) =>
         clock.after(1 + i * LAMP_GAP, () => {

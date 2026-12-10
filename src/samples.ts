@@ -794,6 +794,25 @@ export function servantBell() {
  * softer as it settles, and the fob tapping the board.
  */
 /**
+ * A fuse carrier in an old board, pulled or pushed: porcelain dragged out of its spring clips with a gritty scrape, the
+ * clips letting go with a snap, and the hollow box ringing a little. A spark's crack first, sometimes, as the circuit breaks.
+ */
+export function fuse() {
+  const out = blank(0.7);
+  if (Math.random() < 0.6) add(out, noise(0.012, 2500, 9000, fadeOut(4, 0.0005)), 0, 0.5);
+  const length = rand(0.07, 0.12);
+  const by = blank(length + 0.05);
+  stickSlip(by, 0, length, wander(500, 900, 400), swell(0.4));
+  add(out, level(ring(by, glass(rand(1900, 2600), 0.04))), 0.01, 0.35);
+  const snap = blank(0.4);
+  blow(snap, 0, 0.0006, 1);
+  blow(snap, rand(0.006, 0.014), 0.0008, 0.6);
+  add(out, ring(snap, iron(rand(1400, 2000), 0.05)), length, 0.8);
+  add(out, ring(snap, panel(rand(170, 240), 0.12)), length, 0.6);
+  return level(out);
+}
+
+/**
  * A small dry wheel turning a little way under something pushed or pulled along: a drip stand's castor, a pull toy's. The axle
  * catching and letting go fast enough to be a squeak, rising and falling with the push, over the roll on the boards.
  */

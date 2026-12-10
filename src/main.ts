@@ -90,6 +90,7 @@ import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { dressRooms, fileCards, MotelCase } from "./motelCase";
 import { Records } from "./records";
+import { Fuses } from "./fuses";
 import { Welfare } from "./welfare";
 import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
@@ -220,6 +221,8 @@ if (!isMotel) buildAtticPane(scene);
 leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
+// After the traces, which it keeps clear of, and before the papers, which keep clear of it.
+world.fuses = new Fuses(world);
 if (isMotel) world.motel = new MotelLife(world, ghost);
 world.finds.leave();
 // That takes more rolls the more earlier visits left standing.

@@ -26,6 +26,7 @@ import type { Movers } from "./movers";
 import type { MotelLife } from "./motelLife";
 import type { MotelCase } from "./motelCase";
 import type { NameRuns, Records } from "./records";
+import type { Fuses } from "./fuses";
 import type { Welfare } from "./welfare";
 import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
@@ -135,6 +136,8 @@ export class World {
   motelCase: MotelCase | null = null;
   /** The names on the house's notices, run on the car's terminal (`records.ts`). Only in the house. */
   records: Records | null = null;
+  /** The fuse board (`fuses.ts`). */
+  fuses: Fuses | null = null;
   /** Names to run, wherever this is. */
   get names(): NameRuns | null {
     return this.motelCase ?? this.records;

@@ -17,6 +17,7 @@
 //   npm run pacing -- --failed                      only what warned, failed or didn't finish last time, as it was run
 //   npm run pacing -- --finish new --bots investigator --seeds 3   played to the reading (`experienced` with --visit 3)
 //   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
+//   npm run pacing -- --quick --count fuse           also how many times each run the ghost did this action
 //
 // Play is seeded and nothing is drawn, so the same command gives the same runs until the game changes. Each kind of run (its
 // options) is held to the one kept in out/pacing/ (the first, or --baseline): the same is "pacing untouched"; more WARNs than
@@ -108,7 +109,7 @@ await Promise.all(
       results.push(r);
       const failed = TARGETS.filter((t) => (!t.who || t.who(bot)) && !t.check(r));
       for (const t of failed) warnings.push(`${bot} ${haunting} case ${caseNumber} play ${r.play}: ${t.name}${t.show ? ` (${t.show(r)})` : ""}`);
-      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}; claim peak ${r.claim.peak}, unsure ${r.claim.unsure.map((t) => (t / 60).toFixed(1)).join("/") || "-"}, signed off ${r.claim.began.map((b) => `${(b.t / 60).toFixed(1)} (level ${b.level}, ${b.standing} standing, lost ${b.lost})`).join(" ") || "-"}, contested ${r.claim.contested} (refused ${JSON.stringify(r.claim.refused)}), beaten ${r.claim.beaten.length}, taken ${r.claim.taken === null ? "-" : (r.claim.taken / 60).toFixed(1)}`);
+      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}; claim peak ${r.claim.peak}, unsure ${r.claim.unsure.map((t) => (t / 60).toFixed(1)).join("/") || "-"}, signed off ${r.claim.began.map((b) => `${(b.t / 60).toFixed(1)} (level ${b.level}, ${b.standing} standing, lost ${b.lost})`).join(" ") || "-"}, contested ${r.claim.contested} (refused ${JSON.stringify(r.claim.refused)}), beaten ${r.claim.beaten.length}, taken ${r.claim.taken === null ? "-" : (r.claim.taken / 60).toFixed(1)}${arg("count") ? `; ${arg("count")} ${r.acts?.[arg("count")] ?? 0}` : ""}`);
       if (!matrix) for (const f of r.finds) console.log(`        found at ${((f.t - 0) / 60).toFixed(1)}: ${f.hidden ? "hidden" : "in the open"}, by ${f.by}, ${f.d} m${f.sameRoom ? "" : " (other room)"}, light ${f.light ? "on" : "off"}, lamp ${f.lamp ? "on" : "off"}, heart ${f.heart}, it goes by ${f.sense}${f.hidden ? `, breath ${f.breath}${f.holding ? " held" : ""}${f.lookingIn ? ", looking in" : ""}, known ${f.known}` : ""}${f.taken ? ", has their heart" : ""}`);
     }
   }),
@@ -400,6 +401,8 @@ async function visit(bot, haunting, caseNumber, only = null) {
       return true;
     };
     let nextUndo = 0;
+    /** When a fuse was first seen out (`fuses.ts`): a player goes and puts it back, in about the time it takes to reach the board in the dark. */
+    let fuseOutAt = null;
     let [claimSeen, contestAt] = [false, Infinity];
     let [liveSeen, liveAt] = [0, Infinity];
 
@@ -818,6 +821,14 @@ async function visit(bot, haunting, caseNumber, only = null) {
             log.did.threw++;
           }
         }
+        if (world.fuses?.out.length && !isDown) {
+          fuseOutAt ??= now;
+          if (now - fuseOutAt > 40) {
+            [...world.player.byMesh.values()].find((i) => i.mesh.name === "fuse-board")?.interact();
+            log.did.mended = (log.did.mended ?? 0) + 1;
+            fuseOutAt = null;
+          }
+        } else fuseOutAt = null;
         // Undoing what it did near them, now and then, as a player shutting what came open.
         if (style.undoes && !isDown && now >= nextUndo) {
           nextUndo = now + 1;
@@ -877,6 +888,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
     claim: { ...log.claim, peak: +log.claim.peak.toFixed(2), unsure: log.claim.unsure.map(rel), began: log.claim.began.map((b) => ({ ...b, t: rel(b.t) })), beaten: log.claim.beaten.map(rel), taken: log.claim.taken === null ? null : rel(log.claim.taken) },
     takings: log.takings.map((t) => ({ ...t, at: rel(t.at) })),
     sightings: log.sightings,
+    acts: Object.fromEntries([...new Set(log.acts.map((a) => a.name))].map((n) => [n, log.acts.filter((a) => a.name === n).length])),
     did: log.did,
     finds: log.finds,
     errors: game.errors,

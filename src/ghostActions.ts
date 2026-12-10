@@ -25,6 +25,7 @@ import { floorAt } from "./rugs";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 import { EndDoor } from "./endRoom";
+import type { Circuit } from "./fuses";
 import type { Taking } from "./taken";
 import type { Carried, Smell } from "./person";
 import { SCENES, voicesOf } from "./thatNight";
@@ -36,7 +37,7 @@ const CARRIED_STEPS: Partial<Record<Carried, string[]>> = {
   wheels: ["Footsteps, and something small on wheels squeaking along with them", "Somebody walking, pushing or pulling something on little wheels"],
 };
 
-export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | "touch" | Signature;
+export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | "touch" | "fuse" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -703,6 +704,8 @@ function revive({ world }: Ghost, room: Room, isTried: () => boolean) {
   let goneFor = 0;
   const check = () => {
     if (!room.dead) return;
+    // On a circuit that's out, it stays dead till the fuse is back, whoever's tried it.
+    if (world.fuses?.isDark(room)) return clock.after(1, check);
     // At rest after the reading, it does nothing more to the house.
     if (world.reading.isDone) {
       room.dead = false;
@@ -1065,6 +1068,25 @@ let phoned = 0;
 
 const MAX_SCRAWLS = 4;
 let scrawls = 0;
+
+/** How many fuses it pulls in a visit, and how much likelier in a storm, which might have done it. */
+const MAX_FUSES = 2;
+const STORM_FUSES = 2;
+/** Seconds it has to get to the board, and how near it has to be. */
+const FUSE_WITHIN = 14;
+const FUSE_THERE = 0.6;
+
+/**
+ * The fuse for where they are, if it can pull it now: it's at the board, they're not in sight of it or there, and some of what
+ * goes dark is lit. Never with the reading on or done.
+ */
+function fusable(g: Ghost) {
+  const { fuses, player, reading } = g.world;
+  if (!fuses || fuses.pulls >= MAX_FUSES || fuses.out.length > 0 || reading.isOn || reading.isDone) return null;
+  if (g.room !== fuses.room || player.room === fuses.room || isInView(g, fuses.room) || !g.world.isIndoors(player.position)) return null;
+  const circuit = fuses.circuitOf(player.room);
+  return circuit && circuit.rooms.some((r) => r.lit) ? circuit : null;
+}
 
 const MAX_STANDS = 3;
 let stands = 0;
@@ -2630,6 +2652,52 @@ export const ACTIONS: Action[] = [
       revive(g, room, isTried);
       const heard = note(g, "deaden", "dead lamp", [`${The(room.name)} light won't come on`, `Tried ${the(room.name)} light. Nothing`, `${The(room.name)} switch does nothing. It worked before`], [`Now ${the(room.name)} light won't come on either`]);
       return { at: lamp.mesh.position, heard, sound: 1.8, sounding: isTried, lasts: () => room.dead, ending: { after: 0.6 } };
+    },
+  },
+  {
+    // At the board, it pulls the fuse for where they are: that whole stretch of the house goes dark at once, switches and all.
+    name: "fuse",
+    byStage: { 0: 0, 1: 0.4, 2: 1, 3: 1.2 },
+    cost: 0.35,
+    cooldown: 200,
+    score: (g) => (fusable(g) ? (g.world.weather.kind === "storm" ? STORM_FUSES : 1) : 0),
+    run: (g) => {
+      const { fuses, clock } = g.world;
+      if (!fuses || !fusable(g)) return null;
+      // To the board first, quietly: it pulls it where it is, and only if they're still away from it once it's there.
+      const since = clock.time;
+      let lit: Room[] = [];
+      let pulled: Circuit | null = null;
+      g.creepTo(fuses.room, fuses.at);
+      const watch = () => {
+        const circuit = fusable(g);
+        if (!circuit || clock.time - since > FUSE_WITHIN || g.isShowing) return void g.halt();
+        if (Math.hypot(g.position.x - fuses.at.x, g.position.z - fuses.at.z) > FUSE_THERE) return void clock.after(0.25, watch);
+        g.halt();
+        lit = circuit.rooms.filter((r) => r.lit);
+        fuses.pull(circuit);
+        pulled = circuit;
+      };
+      clock.after(0.25, watch);
+      const which = () => (lit.length > 1 ? `${the(lit[0].name)} and ${the(lit[1].name)}` : the(lit[0]?.name ?? "hallway"));
+      return {
+        at: g.world.player.position.clone(),
+        // Only heard once it's done, as `sounding` says.
+        heard: () =>
+          note(
+            g,
+            "fuse",
+            "fuse",
+            [`Every light went at once, ${which()}. Then something clinked, back at the fuse board`, `The lights went out together, ${which()}. A fuse. I didn't touch anything`, `${The(lit[0]?.name ?? "hallway")} went dark, and the rest on that side with it. The switches do nothing`],
+            ["The fuse again", "Another fuse. That whole side's dark", "Out again, all at once"],
+          )(),
+        sound: 0.9,
+        jolt: 0.5,
+        sounding: () => pulled !== null,
+        // Going on while it gets there, and then for as long as the fuse is out.
+        lasts: () => (pulled === null ? clock.time - since < FUSE_WITHIN + 0.5 : fuses.isOut(pulled)),
+        ending: { done: () => pulled !== null || clock.time - since > FUSE_WITHIN + 0.5, after: 1.2 },
+      };
     },
   },
   {

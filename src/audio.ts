@@ -173,7 +173,7 @@ const GAITS: Record<Gait, { base: number; spread: number; pitch: number; drag: n
 /** How many of its steps the keys it carries are heard on. */
 const KEYS_JINGLE = 0.55;
 
-const TAPED = ["ghostStep", "cough", "hum", "relived", "overheard", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "cough", "hum", "relived", "overheard", "fuse", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -1474,6 +1474,11 @@ export class GameAudio {
     const out = this.at(at, 0.3);
     // Not by the seeded stream play shares: a tick every half second would change everything else it rolls.
     this.burst(out, 0.005, isTock ? 4200 : 5600, 0.16, 0.0005, this.loose());
+  }
+
+  /** A fuse pulled from the board, or pushed back in (`fuses.ts`). */
+  fuse(at: Vector3) {
+    this.play("fuse", this.at(at));
   }
 
   /** A tongue, off the roof of a mouth. */
