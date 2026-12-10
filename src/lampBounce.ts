@@ -266,7 +266,7 @@ function bakeRoom(room: Room, all: AbstractMesh[]): Grid {
     let got = 0;
     if (facingLamp > 0) {
       point.copyFrom(p).addInPlace(normal.scale(0.02));
-      if (trace(point, toLamp, far - 0.15) >= far - 0.15) got = lampAttenuation(far) * facingLamp;
+      if (trace(point, toLamp, far - 0.15) >= far - 0.15) got = lampAttenuation(far) * facingLamp * room.gives(toLamp.negate());
     }
     direct.push(got);
     out.push(albedo[index * 3] * got, albedo[index * 3 + 1] * got, albedo[index * 3 + 2] * got);

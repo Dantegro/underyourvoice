@@ -290,6 +290,13 @@ const FIRM = 0.62;
  */
 const TAKES_PRESENCE = 0.0007;
 const TAKES_RIM = 2.2;
+/**
+ * How much of a face it has when it has them (2026-12-10), as `looks` gives it: up to three times the most it has anywhere
+ * else, and whatever it had before. Up close, the face is drawn at under a third of that (`shadowForm.ts`), so this is a pale
+ * smear with dark hollows round the eyes in their shaking light, not features. Without it, the catch was the same outline as
+ * every sighting with two red points in it.
+ */
+const TAKES_FACE = 2.6;
 const CALMS = 0.4;
 const LEARNS = 0.14;
 
@@ -1424,6 +1431,7 @@ export class Caught implements Glimpse {
   private side = 1;
   /** What its body and edge gave back before it came for them. */
   private readonly was: { presence: number; rim: number };
+  private readonly hadFace: number;
   /** Their eyes when it came, to bow to them as they go lower; and whose body it has hold of (`collapse.ts`). */
   private readonly eye: number;
   private readonly holds: Collapse;
@@ -1473,7 +1481,9 @@ export class Caught implements Glimpse {
     if (takes === "still" || takes === "lies") figure.eyesOpen = 0;
     // Right in front of them in a stuttering light, it can't be only the dark, or it's a sting and two red points.
     this.was = { presence: figure.presence, rim: figure.rim };
+    this.hadFace = figure.looks[3];
     figure.presence = TAKES_PRESENCE;
+    figure.looks = figure.looks.map((v, i) => (i === 3 ? TAKES_FACE : v));
     figure.rim = this.was.rim * TAKES_RIM;
     player.flicker.start(this.lasts, GONE_DARK);
     if (this.room.lit) this.room.flicker.start(this.lasts, GONE_DARK);
@@ -1602,6 +1612,7 @@ export class Caught implements Glimpse {
   /** Cut short or over, its body and edge go back to what they were, and it lets go of them. */
   stop() {
     Object.assign(this.figure, this.was);
+    this.figure.looks = this.figure.looks.map((v, i) => (i === 3 ? this.hadFace : v));
     this.holds.release(this.world.lost.isOn, HOLDS[this.takes].back >= 0.25);
   }
 }

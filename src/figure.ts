@@ -191,6 +191,8 @@ export class Figure {
   private filledOut = 1;
   presence = PRESENCE;
   rim = RIM;
+  /** What `fade` was last told. */
+  solidity = 1;
   private size = 1;
   private nextStep = 0;
   /** Testing: a cartoon of itself. */
@@ -424,6 +426,7 @@ export class Figure {
 
   /** 1 is as solid as it gets. */
   fade(level: number) {
+    this.solidity = level;
     this.form.mat.setFloat("fade", level);
     this.murk.visibility = level * MURK;
     this.form.fadeGetup(level);
@@ -506,7 +509,7 @@ export class Figure {
     return this.headToRef(new Vector3());
   }
 
-  private headToRef(ref: Vector3) {
+  headToRef(ref: Vector3) {
     const r = this.root.rotation;
     const x = this.bend.crane * CRANE_REACH;
     const { build } = this.form;

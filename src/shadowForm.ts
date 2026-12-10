@@ -262,7 +262,10 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     float mouth = blob(q, vec2(0.005, 1.576), vec2(0.016, 0.02));
     // The nearer it is, the less of one.
     float face = mix(0.3, 1.0, smoothstep(0.9, 3.2, distance(eye, vPosition))) * pale * max(0.0, 1.0 - 1.05 * hollow - 0.9 * mouth) * features.w * front;
-    tone += vec3(0.0078, 0.0071, 0.006) * face * (0.03 + 0.97 * lit) * (1.0 + 0.5 * speck);
+    // Past its usual most, when it has them (TAKES_FACE in search.ts), it's pale with no light on it: their beam stutters
+    // out as it comes, and the face is what's left to see.
+    float taken = clamp(features.w - 1.0, 0.0, 1.0);
+    tone += vec3(0.0078, 0.0071, 0.006) * face * max(0.03 + 0.97 * lit, 0.5 * taken) * (1.0 + 5.0 * taken) * (1.0 + 0.5 * speck);
 
     // Far off they're kept big enough to be seen at all.
     float size = max(features.z, 0.0011 * distance(eye, vPosition));

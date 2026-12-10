@@ -146,7 +146,8 @@ export class Trail {
     const { player, heart } = this.world;
     if (!this.world.isIndoors(player.position) || player.flashlightOn || heart.isStill || heart.isRunning) return false;
     const room = player.room;
-    if (!PASSAGES.includes(room.name) || room.shining < 0.7) return false;
+    // Thrown along the floor by a lamp above its head: one standing lower throws it up the walls instead.
+    if (!PASSAGES.includes(room.name) || room.shining < 0.7 || room.light.position.y < TALL + 0.3) return false;
     const bulb = room.light.position;
     const away = new Vector3(player.position.x - bulb.x, 0, player.position.z - bulb.z);
     const distance = away.length();

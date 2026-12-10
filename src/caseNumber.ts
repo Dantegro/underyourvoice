@@ -10,7 +10,7 @@ const OCCUPANTS = 8;
  * For a visit left in the middle (`kept.ts`, here so that the case can be had before the rest loads): raised when what's kept,
  * or the house a case number makes, changes. A visit kept by an older game is let go.
  */
-export const KEPT_VERSION = 14;
+export const KEPT_VERSION = 15;
 
 /** What a dev address can ask for besides the case and the site, each of which makes another house. */
 export const DEV_ASKS = ["weather", "rooms", "haunting"];

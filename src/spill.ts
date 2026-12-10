@@ -5,6 +5,9 @@ import type { Ghost } from "./ghost";
 import { DOOR_HEIGHT, lampAttenuation, type Link, type Room } from "./house";
 import type { World } from "./world";
 
+/** Scratch: from a lamp toward something. */
+const toward = new Vector3();
+
 /**
  * Walls don't stop a lamp here, so each lights only its own room, and a lit room used to end at its doorway as if cut with a
  * knife: the floor a hand past the threshold was black. Now each room has one more light, the lamp of the room next door that
@@ -315,7 +318,7 @@ export function buildSpills(scene: Scene, world: World, ghost: Ghost) {
         const open = share(link);
         // Its lamp, straight through.
         const { light: lamp } = next;
-        consider(into, link, next, false, lamp.position, open, BOUNCED * lamp.intensity * lampAttenuation(Vector3.Distance(lamp.position, link.point)));
+        consider(into, link, next, false, lamp.position, open, BOUNCED * lamp.intensity * lampAttenuation(Vector3.Distance(lamp.position, link.point)) * next.gives(link.point.subtractToRef(lamp.position, toward).addInPlaceFromFloats(0, 1, 0)));
         // What came into it through another doorway, going on through this one. Light from here coming back isn't worth a light.
         for (const s of spillsOf.get(next)!) {
           if (s.isOnward || !s.link || !s.lamp || s.link === link || s.lamp === into || s.level <= DIM) continue;
@@ -514,7 +517,7 @@ function buildUnderDoors(scene: Scene, world: World, ghost: Ghost) {
       const shut = shuts[i >> 1];
       const lamp = lit.light;
       // How lit the floor is just the other side, and its colour.
-      const behind = shut <= 0 || lamp.intensity <= DIM ? 0 : lamp.intensity * lampAttenuation(Vector3.Distance(lamp.position, door.spec.point)) * shut;
+      const behind = shut <= 0 || lamp.intensity <= DIM ? 0 : lamp.intensity * lampAttenuation(Vector3.Distance(lamp.position, door.spec.point)) * lit.gives(door.spec.point.subtractToRef(lamp.position, toward)) * shut;
       glow[4 * i] = lamp.diffuse.r * FLOOR[0] * behind;
       glow[4 * i + 1] = lamp.diffuse.g * FLOOR[1] * behind;
       glow[4 * i + 2] = lamp.diffuse.b * FLOOR[2] * behind;

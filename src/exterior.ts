@@ -24,7 +24,12 @@ export const FENCE = { minX: -18.15, maxX: 15.15, minZ: -8.65, maxZ: 22.65 };
 export const ATTIC = { x: 0, y: 3.32, z: -0.345, width: 0.86, height: 1.05 };
 
 /** The outside of the house, and what stands close to it. */
-export function buildExterior(k: Kit, outline: Outline, openings: { x: number; z: number; width: number }[], layout: YardLayout) {
+export function buildExterior(
+  k: Kit,
+  outline: Outline,
+  openings: { x: number; z: number; width: number; sill?: number; inward?: { x: number; z: number } }[],
+  layout: YardLayout,
+) {
   const { main, rear, wing } = outline;
   TRIM = layout.trim;
   /**
@@ -107,6 +112,15 @@ export function buildExterior(k: Kit, outline: Outline, openings: { x: number; z
     if (!isOnWall(x, z, size)) continue;
     k.place([x, 0, z], yaw, () => k.picture("mark", MARK.mold, [0, GROUND + size * 0.4, 0], size, size, rand(-0.4, 0.4)));
     i++;
+  }
+
+  // What ran off each sill down the boards under it, years of it (2026-12-10): with only the damp at the foot of them, the
+  // walls were one even paint from corner to corner.
+  for (const o of openings) {
+    if (o.sill === undefined || !o.inward || o.sill < 0.5) continue;
+    const drop = Math.min(o.sill - GROUND - 0.05, rand(0.7, 1.1));
+    const [x, z] = [o.x - o.inward.x * 0.105, o.z - o.inward.z * 0.105];
+    k.place([x, 0, z], Math.atan2(-o.inward.x, -o.inward.z), () => k.picture("mark", MARK.drips, [rand(-0.05, 0.05), o.sill! - 0.06 - drop / 2, 0], o.width * rand(0.8, 1), drop));
   }
 
   // Boards over the corners and along the eaves.

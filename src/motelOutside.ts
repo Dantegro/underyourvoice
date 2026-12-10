@@ -64,9 +64,15 @@ function roof(k: Kit, outline: Outline, west: number) {
   k.box("wood", [from - 0.12, EAVE - 0.18, -WALKWAY - 0.12], [to, EAVE + 0.14, -WALKWAY - 0.1], TRIM);
   for (let x = from + 0.1; x < to; x += 3.6) {
     k.solid("post", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14]);
-    k.box("shiny", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14], "#3a3c3d");
-    // Rust running down from the top.
+    // Painted once, a brown that was meant to go with the sign (2026-12-10): bare grey steel, each the same, read as sticks.
+    k.box("matte", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14], "#4f4232");
+    // Rust running down from the top, and up from the foot where the rain stands.
     k.box("matte", [x - 0.042, EAVE - rand(0.4, 1.2), -WALKWAY + 0.058], [x + 0.042, EAVE - 0.05, -WALKWAY + 0.142], "#4a3424");
+    k.box("matte", [x - 0.042, GROUND, -WALKWAY + 0.058], [x + 0.042, GROUND + rand(0.15, 0.45), -WALKWAY + 0.142], "#3b2a1d");
+    // Bolted down through a plate, and to the beam by a bracket.
+    k.box("shiny", [x - 0.09, GROUND, -WALKWAY + 0.01], [x + 0.09, GROUND + 0.012, -WALKWAY + 0.19], "#2e2a26");
+    for (const side of [-1, 1]) k.cylinder("shiny", [x + side * 0.065, GROUND + 0.012, -WALKWAY + 0.1], 0.016, 0.03, "#2a2622");
+    k.box("shiny", [x - 0.06, EAVE - 0.24, -WALKWAY + 0.04], [x + 0.06, EAVE - 0.18, -WALKWAY + 0.16], "#332d27");
   }
 }
 

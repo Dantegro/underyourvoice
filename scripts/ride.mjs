@@ -98,19 +98,22 @@ await game.page.waitForTimeout(600);
 await game.shot(name("8-the-car"));
 await game.turn(Math.PI);
 // And in at the front door, on their own feet.
-await game.hold("w", 3100);
+// Until the door's offered, not for a fixed time: how far a second's walking takes them changes with the walk.
+// The door's own "Open", not a window's beside it.
+const offered = () => game.run(() => !document.getElementById("prompt").hidden && /\] Open$/.test(document.getElementById("prompt").textContent.trim()));
+for (let i = 0; i < 20 && !(await offered()); i++) await game.hold("w", 400);
 // Pressed once it's offered, and walked through once it's open: at a slow frame rate either can come a frame or two late, and
 // a press before it or a walk into the door as it swings failed the check with nothing wrong (2026-12-10).
 await game.page.waitForFunction(() => !document.getElementById("prompt").hidden && /Open/.test(document.getElementById("prompt").textContent), null, { timeout: 5000 }).catch(() => {});
 const atDoor = await game.run(() => {
   const { player, frontDoor } = window.world;
-  return { z: +player.position.z.toFixed(2), prompt: document.getElementById("prompt").hidden ? null : document.getElementById("prompt").textContent, open: frontDoor.isOpen, locked: frontDoor.isLocked };
+  return { x: +player.position.x.toFixed(2), z: +player.position.z.toFixed(2), prompt: document.getElementById("prompt").hidden ? null : document.getElementById("prompt").textContent, open: frontDoor.isOpen, locked: frontDoor.isLocked };
 });
 await game.press("e");
 await game.page.waitForFunction(() => window.world.frontDoor.isOpen, null, { timeout: 5000 }).catch(() => {});
 await game.page.waitForTimeout(900);
-await game.hold("w", 3560);
-const inside = await game.run(() => ({ entered: window.world.player.enteredAt !== null, room: window.world.roomAt(window.world.player.position)?.name, z: window.world.player.position.z }));
+for (let i = 0; i < 20 && !(await game.run(() => window.world.player.enteredAt !== null)); i++) await game.hold("w", 400);
+const inside = await game.run(() => ({ entered: window.world.player.enteredAt !== null, room: window.world.roomAt(window.world.player.position)?.name, x: +window.world.player.position.x.toFixed(2), z: +window.world.player.position.z.toFixed(2), indoors: window.world.isIndoors(window.world.player.position), open: window.world.frontDoor.isOpen }));
 await game.shot(name("9-inside"));
 expect(inside.entered, `walked in at the front door: ${JSON.stringify(inside)}, at the door ${JSON.stringify(atDoor)}`);
 

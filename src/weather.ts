@@ -125,6 +125,81 @@ export function fogFollowsOutline(outline: Outline) {
   else console.warn("Babylon's shader has changed, so fog is as thick indoors as out");
 }
 
+/**
+ * How much more of the moon's light there is on what's under the roof than out in the yard (2026-12-10). A moonlit floor
+ * under a window was 3 in 255, so the dark in the house had no shape and a figure in it nothing to be seen against: what the
+ * eyes see of moonlight indoors, once used to the dark, is far more than a camera does. Outdoors is as it was.
+ */
+export const MOON_INDOORS = 5;
+/**
+ * Metres in from the outline's outside edge where it starts, and where it's all there: past the outside walls, their windows
+ * and what hangs at them, then over a hand's breadth or so, so that nothing near a window has a seam in it.
+ */
+const IN_FROM_WALLS: [number, number] = [0.3, 0.65];
+
+/**
+ * The parts of the pieces' edges that are the outline's outside: an edge, less where another piece lies against it. As
+ * segments, low end first.
+ */
+function outside(pieces: Rect[]) {
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
+  const less = (spans: [number, number][], [lo, hi]: [number, number]) =>
+    spans.flatMap(([a, b]): [number, number][] => (hi <= a || lo >= b ? [[a, b]] : ([[a, Math.min(b, lo)], [Math.max(a, hi), b]] as [number, number][]).filter(([c, d]) => d - c > 1e-4)));
+  const segments: [number, number, number, number][] = [];
+  for (const r of pieces) {
+    // Across x at a z, and across z at an x, each with what lies against it on the other side.
+    for (const [z, against] of [[r.minZ, "maxZ"], [r.maxZ, "minZ"]] as const) {
+      let spans: [number, number][] = [[r.minX, r.maxX]];
+      for (const o of pieces) if (o !== r && near(o[against], z)) spans = less(spans, [o.minX, o.maxX]);
+      for (const [a, b] of spans) segments.push([a, z, b, z]);
+    }
+    for (const [x, against] of [[r.minX, "maxX"], [r.maxX, "minX"]] as const) {
+      let spans: [number, number][] = [[r.minZ, r.maxZ]];
+      for (const o of pieces) if (o !== r && near(o[against], x)) spans = less(spans, [o.minZ, o.maxZ]);
+      for (const [a, b] of spans) segments.push([x, a, x, b]);
+    }
+  }
+  return segments;
+}
+/** The moon's light on a clear night, its colour's parts added up, past which it's lightning or the day (`MOONLIGHT`, `MOON`). */
+const MOON_DIFFUSE = MOONLIGHT * (MOON.r + MOON.g + MOON.b) + 0.05;
+
+/**
+ * Gives the moon's light `MOON_INDOORS` times over on anything under the roof, inside the outline and below the ceiling, by
+ * the standard material's light code. The moon is told from the other directional lights (the hand's own) by sending back
+ * nothing (`specular` black). Set once the outline is known, before anything is drawn.
+ */
+export function moonFollowsOutline(outline: Outline) {
+  const f = (n: number) => n.toFixed(3);
+  // Pulled in past the outside walls, their windows and what hangs at them: seen from the yard, a window's frame, glass and
+  // curtain given the moon five times over shone like a lit room. Only from the outside edge: where two pieces meet inside the
+  // house is no edge, and stepping there put a line across the moonlight on a floor.
+  const pieces = apart(Object.values(outline));
+  const rects = pieces.map((r) => `vec4(${f(r.minX)},${f(r.maxX)},${f(r.minZ)},${f(r.maxZ)})`);
+  const edges = outside(pieces).map(([x0, z0, x1, z1]) => `d=min(d,distance(p.xz,clamp(p.xz,vec2(${f(x0)},${f(z0)}),vec2(${f(x1)},${f(z1)}))));`);
+  const { IncludesShadersStore: includes } = Effect;
+  const LINE = "diffuseBase+=info.diffuse*shadow;";
+  const fragment = includes.lightFragment;
+  if (includes.lightsFragmentFunctions.includes("moonIndoors") || !fragment.includes(LINE)) {
+    if (!fragment.includes(LINE)) console.warn("Babylon's shader has changed, so the moon is as faint indoors as out");
+    return;
+  }
+  includes.lightsFragmentFunctions +=
+    `\nfloat moonIndoors(vec3 p){if(p.y>${f(HEIGHT)})return 1.;bool inside=false;` +
+    rects.map((r) => `inside=inside||(p.x>${r}.x&&p.x<${r}.y&&p.z>${r}.z&&p.z<${r}.w);`).join("") +
+    "if(!inside)return 1.;float d=1e3;" +
+    edges.join("") +
+    `return mix(1.,${MOON_INDOORS.toFixed(2)},smoothstep(${f(IN_FROM_WALLS[0])},${f(IN_FROM_WALLS[1])},d));}\n`;
+  const at = fragment.indexOf(LINE);
+  includes.lightFragment =
+    fragment.slice(0, at) +
+    // Moonlight only: lightning and the day breaking drive the same light far harder, and given five times over indoors they burnt
+    // the rooms out. So it goes back to 1 as the light gets past what a clear moon gives (`MOON_DIFFUSE`).
+    "\n#if defined(DIRLIGHT{X}) && !defined(PBR)\nif(dot(light{X}.vLightSpecular.rgb,vec3(1.))<0.0001)" +
+    `info.diffuse*=mix(moonIndoors(vPositionW),1.,clamp((dot(light{X}.vLightDiffuse.rgb,vec3(1.))-${f(MOON_DIFFUSE)})/${f(MOON_DIFFUSE / 2)},0.,1.));\n#endif\n` +
+    fragment.slice(at);
+}
+
 /** How much rain on windows is heard with none of them near, how near one has to be to be all that's heard, and how far off they count. */
 const FAR_PANES = 0.4;
 const BY_PANE = 1.6;

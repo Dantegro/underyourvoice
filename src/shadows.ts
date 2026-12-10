@@ -1,5 +1,5 @@
 import { ShadowGenerator, Vector3, type AbstractMesh, type DirectionalLight, type Scene, type SpotLight } from "./babylon";
-import { lightChanges, type Room } from "./house";
+import { lightChanges, THROUGH_SHADE, type Room } from "./house";
 import type { Sight } from "./sight";
 
 /** Flat against something or under everything, so the flashlight gets no shadow from them that could be told. */
@@ -181,8 +181,8 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
   const able = new Set(casters.filter((m) => !SHELL.includes(m.name) && !FLAT.includes(m.name) && !isSmall(m)));
   for (const room of rooms) {
     const { light } = room;
-    // Past the globe it hangs in, and as far as it reaches.
-    light.shadowMinZ = 0.15;
+    // Past the globe it hangs in, and as far as it reaches. A standing lamp's shade is nearer than that, and in its shadows.
+    light.shadowMinZ = room.hangs ? 0.15 : 0.03;
     light.shadowMaxZ = light.range;
     // Coarser than the others is plenty over eight metres, and it takes six of them.
     const shadows = new ShadowGenerator(size, light, false, null, true);
@@ -190,8 +190,8 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     shadows.blurScale = 1; // wider, its four samples show as separate edges
     shadows.bias = 0.0025;
     shadows.normalBias = 0.01;
-    // The room's walls would light these up a little.
-    shadows.darkness = 0.3;
+    // The room's walls would light these up a little. Under a lamp's shade it's what comes through the shade (`Room.gives`).
+    shadows.darkness = room.hangs ? 0.3 : THROUGH_SHADE;
     const map = shadows.getShadowMap()!;
     map.refreshRate = 0;
     // Each of the six sides only what's in its quarter of the view from the lamp: Babylon draws everything in every one, and
@@ -224,7 +224,7 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
       const { length } = light.includedOnlyMeshes;
       if (keptFor[0] === lightChanges() && keptFor[1] === length) return kept;
       keptFor = [lightChanges(), length];
-      kept = light.includedOnlyMeshes.filter((m) => able.has(m));
+      kept = [...light.includedOnlyMeshes.filter((m) => able.has(m)), ...room.casters];
       moving = kept.filter((m) => !m.isWorldMatrixFrozen);
       return kept;
     };

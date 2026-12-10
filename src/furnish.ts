@@ -21,6 +21,9 @@ const deal = <T>(options: T[]) => {
 const SHEET = "#b3ad9c";
 const DARK = "#3a281c";
 const OAK = "#57402c";
+/** Not all of it the same brown (2026-12-10): pale, yellowish deal in the kitchen and the sewing room, red mahogany in the dining room. */
+const PINE = "#7a5d3e";
+const MAHOGANY = "#3f1d15";
 const METAL = "#6d7073";
 const BRASS = "#6f5c33";
 const WHITE = "#a8a597";
@@ -240,8 +243,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         k.place([0, 0.2, -0.1], 0, () => k.picture("art", ART.typed, [0, 0, 0], 0.2, 0.22), -0.2);
       });
       k.lathe("shiny", [0.65, 0.75, 0.2], [[0, 0.17], [0.012, 0.175], [0.02, 0.13], [0.03, 0.05], [0.05, 0.03], [0.1, 0.022], [0.115, 0.04], [0.13, 0.022], [0.24, 0.018], [0.28, 0.034], [0.3, 0.02]], BRASS, 18);
-      k.rod("shiny", [0.53, 1.06, 0.22], [0.77, 1.06, 0.22], 0.11, "#1f3a2c");
-      for (const x of [0.525, 0.765]) k.rod("shiny", [x, 1.06, 0.22], [x + 0.012, 1.06, 0.22], 0.118, BRASS, 0.118, 16);
+      // Its green glass and bulb are the room's lamp (`Room.standAt`): the study is lit from the desk.
+      room.standAt(k.toWorld([0.65, 1.06, 0.22]), Math.PI / 2);
       k.flat("art", ART.typed, [0.28, 0.757, 0.55], 0.2, 0.26, 0.5);
       k.flat("art", pick(ART.papers), [-0.6, 0.757, 0.5], 0.2, 0.28, -0.3);
     });
@@ -378,13 +381,13 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     north(5.6, () => piano(k, "#241811"));
     k.place([5.6, 0, 4.2], Math.PI, () => stool(k, 0.5, "#241811"));
     k.place([3.42, 0, 0.36], 0, () => {
-      k.solid("lamp", [-0.14, 0, -0.14], [0.14, 1.6, 0.14]);
+      // Its shade and bulb are the room's lamp (`Room.standAt`): the room is lit from here. The solid stops below the shade, and
+      // the shade has none on purpose: a box round it would hold the bulb, and every trace to the lamp (the bake, a shadow's
+      // line to the bulb) would end in it. What's seen through a lampshade's width at head height is the price.
+      k.solid("lamp", [-0.14, 0, -0.14], [0.14, 1.3, 0.14]);
       k.lathe("shiny", [0, 0, 0], [[0, 0.28], [0.014, 0.29], [0.024, 0.22], [0.04, 0.1], [0.07, 0.05], [0.12, 0.034], [0.5, 0.03], [0.53, 0.06], [0.56, 0.03], [0.9, 0.028], [0.93, 0.056], [0.96, 0.028], [1.36, 0.026]], BRASS, 20);
-      k.place([0, 1.34, 0], 0, () => {
-        k.lathe("cloth", [0, 0, 0], [[0, 0.46], [0.02, 0.45], [0.1, 0.36], [0.2, 0.28], [0.28, 0.2], [0.3, 0.2]], "#7a6c50", 24);
-        for (let i = 0; i < 12; i++) k.rod("cloth", [Math.sin(i * 0.5236) * 0.226, 0.01, Math.cos(i * 0.5236) * 0.226], [Math.sin(i * 0.5236) * 0.1, 0.29, Math.cos(i * 0.5236) * 0.1], 0.009, "#5a4a34", 0.007, 5);
-        for (let i = 0; i < 44; i++) if (Math.random() > 0.15) k.rod("cloth", [Math.sin(i * 0.1428) * 0.228, 0.004, Math.cos(i * 0.1428) * 0.228], [Math.sin(i * 0.1428) * 0.23, -rand(0.04, 0.07), Math.cos(i * 0.1428) * 0.23], 0.008, "#6a5a3a", 0.003, 4);
-      }, 0, 0.12);
+      // Knocked a little crooked.
+      k.place([0, 1.34, 0], 0, () => room.standAt(k.toWorld([0, 0.12, 0]), 0, 0.12), 0, 0.12);
     });
     east(4.15, () => radiator(k, 0.8));
     north(5.4, () => framed(k, print(), -0.45, 1.68, 0.36, 0.4));
@@ -430,7 +433,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       // Dishes nobody washed.
       for (let i = 0; i < 5; i++) plate(k, [0.65 + rand(-0.01, 0.01), 0.9 + i * 0.014, 0.3 + rand(-0.02, 0.02)], 0.23, WHITE);
       cup(k, [0.86, 0.9, 0.35], "#8a8676");
-      k.box("wood", [1.15, 0.9, 0.15], [1.55, 0.92, 0.45], OAK);
+      k.box("wood", [1.15, 0.9, 0.15], [1.55, 0.92, 0.45], PINE);
       k.place([1.35, 0.925, 0.3], 0.6, () => {
         k.box("shiny", [-0.015, 0, -0.02], [0.02, 0.004, 0.2], "#9a9c9c");
         k.box("wood", [-0.013, -0.003, -0.14], [0.013, 0.014, -0.02], "#1a120c");
@@ -492,7 +495,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     // Kept to the middle, smaller than the room could take, so that there's a way round it on both sides to the back doors.
     k.place([4.0, 0, 7.5], 0, () => {
-      table(k, "table", 1.2, 1.0, 0.75, OAK, 0.07);
+      table(k, "table", 1.2, 1.0, 0.75, PINE, 0.07);
       // One place is laid.
       plate(k, [0.3, 0.75, 0.1], 0.25, WHITE);
       k.cylinder("shiny", [0.3, 0.757, 0.1], 0.008, 0.11, "#1c130d", 0.05);
@@ -501,10 +504,10 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.flat("mark", MARK.stain, [0.15, 0.754, -0.25], 0.5, 0.4);
       k.cylinder("matte", [-0.2, 0.75, -0.2], 0.07, 0.05, "#8d8464", 0.045);
     });
-    k.place([3.15, 0, 7.45], Math.PI / 2 + 0.2, () => chair(k, DARK));
-    k.place([4.85, 0, 7.6], -Math.PI / 2, () => chair(k, DARK));
-    k.place([3.75, 0, 6.6], -0.5, () => chair(k, DARK));
-    k.place([4.05, 0, 8.25], Math.PI, () => chair(k, DARK));
+    k.place([3.15, 0, 7.45], Math.PI / 2 + 0.2, () => chair(k, PINE));
+    k.place([4.85, 0, 7.6], -Math.PI / 2, () => chair(k, PINE));
+    k.place([3.75, 0, 6.6], -0.5, () => chair(k, PINE));
+    k.place([4.05, 0, 8.25], Math.PI, () => chair(k, PINE));
     west(8.5, () => range(k));
     south(5.65, () => framed(k, print(), 0, 1.62, 0.42, 0.42));
     // Chopping block, and what it was used with: against the back wall between the two doors, out of the way past the range
@@ -670,13 +673,13 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       for (let i = 0; i < 12; i++) k.place([rand(-0.4, 0.4), 0.758, rand(-0.95, 0.95)], rand(0, 3), () => k.box("matte", [-0.0035, 0, -0.0025], [0.0035, 0.004, 0.0025], "#0a0908"));
     });
     for (const z of [12.15, 13.15]) {
-      k.place([4.5, 0, z], Math.PI / 2, () => chair(k, "#2f2018"));
-      k.place([5.3, 0, z], -Math.PI / 2, () => chair(k, "#2f2018"));
+      k.place([4.5, 0, z], Math.PI / 2, () => chair(k, MAHOGANY));
+      k.place([5.3, 0, z], -Math.PI / 2, () => chair(k, MAHOGANY));
     }
-    k.place([6.24, 0, 10.66], 0, () => chair(k, "#2f2018"));
+    k.place([6.24, 0, 10.66], 0, () => chair(k, MAHOGANY));
     // The one at the head of it is taken.
     k.place([4.9, 0, 14.05], Math.PI, () => {
-      chair(k, "#2f2018");
+      chair(k, MAHOGANY);
       k.place([0, 0.475, 0], 0, () => doll(k, 0.52, "#26221f"));
     });
     west(12.6, () => {
@@ -738,7 +741,7 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     k.place([-8.5, 0, 12.25], 0, () => stool(k, 0.48, DARK));
     // With room to get around the end of the door when it's open.
     k.place([-7.55, 0, 12.75], 0, () => {
-      table(k, "cutting-table", 1.4, 0.8, 0.82, OAK, 0.07);
+      table(k, "cutting-table", 1.4, 0.8, 0.82, PINE, 0.07);
       // Cut half way across, and never finished.
       k.surface("cloth", Array.from({ length: 9 }, (_, r) => Array.from({ length: 11 }, (_, i): [number, number, number] => [0.64 - i * 0.07 + rand(-0.008, 0.008), 0.826 + rand(0, 0.012), -0.3 + r * 0.088 + rand(-0.008, 0.008)])), "#57242a");
       k.place([0.36, 0, 0.405], 0, () => k.pleats(-0.2, 0.2, 0.84, 0.36, "#57242a", 0.022));
@@ -869,7 +872,13 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     west(7.4, () => {
       bed(k, 1.8, 2, 0.5);
     });
-    west(8.65, () => chest(k, "nightstand", 0.5, 0.5, 0.55, DARK, 1, 2));
+    west(8.65, () => {
+      chest(k, "nightstand", 0.5, 0.5, 0.55, DARK, 1, 2);
+      // A china lamp at the corner toward the bed. Its shade and bulb are the room's lamp (`Room.standAt`): the bedroom is lit
+      // from beside the bed, and the wardrobe's end of it is left to the dark.
+      k.lathe("shiny", [0.17, 0.55, 0.15], [[0, 0.09], [0.012, 0.1], [0.05, 0.125], [0.12, 0.13], [0.17, 0.09], [0.2, 0.035], [0.225, 0.028]], "#9a8a6e", 18);
+      room.standAt(k.toWorld([0.17, 0.85, 0.15]));
+    });
     k.place([-7.6, 0, 5.175], Math.PI / 2, () => {
       k.solid("wardrobe", [-0.575, 0, 0], [0.575, 2, 0.6]);
       // Its door that isn't quite shut.

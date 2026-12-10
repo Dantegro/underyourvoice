@@ -1,7 +1,10 @@
 // Every room of a place photographed the same way, for a pass over how things look: from one corner with its lamp lit, from
 // the opposite one by flashlight alone, and the ceiling from the middle; then the outside from each side. Frames in out/tour/,
 // and sheets of six (sheet-N.jpg) to look through. Needs the dev server.
-//   node scripts/tour.mjs [--site motel] [--weather clear] [--case 12345] [--rooms 12] [--overlaps] [--title]
+//   node scripts/tour.mjs [--site motel] [--weather clear] [--case 12345] [--rooms 12] [--only study,bedroom] [--overlaps] [--title]
+// `--only` photographs only those rooms, and not the outside, into out/tour/<site>-only/.
+// `--moon`: each room with a window by the moon alone, no lamp and no flashlight, from across the room looking at its
+// window and the floor under it, and how bright each frame is, into out/tour/<site>-moon/.
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { open } from "./drive.mjs";
@@ -11,7 +14,7 @@ const arg = (name, otherwise) => {
   return i < 0 ? otherwise : process.argv[i + 1];
 };
 const site = arg("site", "house");
-const out = `out/tour/${site}`;
+const out = `out/tour/${site}${process.argv.includes("--moon") ? "-moon" : arg("only", null) ? "-only" : ""}`;
 
 // `--title`: the title after it walked out as them, their flashlight still going about in the house: twelve frames of it,
 // to see that its light comes out at the windows and nowhere else. In out/tour/title/.
@@ -91,7 +94,8 @@ if (process.argv.includes("--overlaps")) {
 }
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-const rooms = await game.run(() => window.world.rooms.map((r) => r.name));
+const only = arg("only", null)?.split(",");
+const rooms = (await game.run(() => window.world.rooms.map((r) => r.name))).filter((r) => !only || only.includes(r));
 let n = 0;
 const shot = async (what) => game.shot(`${out}/${String(++n).padStart(2, "0")}-${what.replace(/\W+/g, "-")}.jpg`);
 const lamp = (room, on) => game.run(({ room, on }) => window.world.rooms.find((r) => r.name === room).setLit(on), { room, on });
@@ -99,6 +103,24 @@ const lamp = (room, on) => game.run(({ room, on }) => window.world.rooms.find((r
 const torch = async (on) => {
   if ((await game.run(() => window.world.player.flashlightOn)) !== on) await game.press("f");
 };
+if (process.argv.includes("--moon")) {
+  await torch(false);
+  const windows = await game.run(() => window.world.house.windows.map((w) => ({ room: w.room.name, x: w.x, z: w.z })));
+  const done = new Set();
+  for (const w of windows) {
+    if (done.has(w.room) || !rooms.includes(w.room)) continue;
+    done.add(w.room);
+    const r = await game.room(w.room);
+    const [cx, cz] = [(r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2];
+    const [x, z] = [cx - (w.x - cx) * 0.6, cz - (w.z - cz) * 0.6];
+    await game.place({ x, z, yaw: Math.atan2(w.x - x, w.z - z), pitch: 0.3 });
+    await game.page.waitForTimeout(5000);
+    const { brightness, exposure } = await game.sample();
+    console.log(`${w.room.padEnd(14)} brightness ${brightness.toFixed(4)}  exposure ${exposure.toFixed(2)}`);
+    await shot(`${w.room}-moon`);
+  }
+  rooms.length = 0;
+}
 for (const room of rooms) {
   await lamp(room, true);
   await torch(false);
@@ -121,7 +143,7 @@ const box = await game.run(() => {
 });
 const [cx, cz] = [(box.x1 + box.x2) / 2, (box.z1 + box.z2) / 2];
 await torch(false);
-for (const [name, x, z] of [["front", cx, box.z1 - 9], ["back", cx, box.z2 + 9], ["west", box.x1 - 9, cz], ["east", box.x2 + 9, cz], ["front-near", cx - 3, box.z1 - 3.5]]) {
+for (const [name, x, z] of only || process.argv.includes("--moon") ? [] : [["front", cx, box.z1 - 9], ["back", cx, box.z2 + 9], ["west", box.x1 - 9, cz], ["east", box.x2 + 9, cz], ["front-near", cx - 3, box.z1 - 3.5]]) {
   await game.place({ x, z, yaw: Math.atan2(cx - x, cz - z), pitch: -0.08 });
   await game.page.waitForTimeout(2500);
   await shot(`outside-${name}`);

@@ -1,4 +1,5 @@
 import { TransformNode, Vector3, type PointLight, type SpotLight } from "./babylon";
+import type { Figure } from "./figure";
 import type { Room } from "./house";
 import { BALLS, occlude, type Occluder } from "./occluder";
 import { together } from "./together";
@@ -48,6 +49,18 @@ const RADII = [0.2, 0.25, 0.27, 0.22, 0.15];
 const TRAILS = [0.17, 0.11, 0.05, 0, -0.03];
 /** How much of the lamp's light it takes, standing, going, and gone past. */
 const DARKNESS = { stands: 0.9, drifts: 0.95, darts: 0.9 };
+/**
+ * The figure's own shadow: how far up from its feet to its head each ball is, and how big. Lighter than a shadow alone, since
+ * the figure is smoke at its edges and the shadow is what's in front of it, not the sighting.
+ */
+const FIGURE_BALLS: [number, number][] = [
+  [0.12, 0.13],
+  [0.35, 0.17],
+  [0.58, 0.18],
+  [0.8, 0.15],
+  [0.98, 0.11],
+];
+const FIGURE_DARKNESS = 0.75;
 /**
  * In their beam: metres to the wall it's on, how far short of that wall it stands, how near them it may be, how high the middle of
  * the beam has to pass where it stands, and seconds it's there, to come and to go. It doesn't mind being looked at: it's there to be.
@@ -120,6 +133,9 @@ export class Shade {
   private readonly occluder: Occluder = { balls: new Float32Array(BALLS * 4), strength: 0 };
   private light: PointLight | SpotLight | null = null;
   private by: By = "lamp";
+  private readonly figureOccluder: Occluder = { balls: new Float32Array(BALLS * 4), strength: 0 };
+  private figureLight: PointLight | null = null;
+  private readonly figureHead = new Vector3();
 
   private run: Run | null = null;
   /** How much of it there is while it's looking for them, 0..1, and the room it's in. */
@@ -276,6 +292,8 @@ export class Shade {
     const bulb = room.light.position;
     const dx = at.x - bulb.x, dz = at.z - bulb.z;
     const drop = bulb.y - CHEST;
+    // A lamp standing lower than its chest throws its shadow up the walls and ceiling, not onto the floor: none to aim for.
+    if (drop < 0.3) return null;
     const toFloor = bulb.y / drop;
     const toX = dx > 0 ? (room.maxX - bulb.x) / dx : dx < 0 ? (room.minX - bulb.x) / dx : Infinity;
     const toZ = dz > 0 ? (room.maxZ - bulb.z) / dz : dz < 0 ? (room.minZ - bulb.z) / dz : Infinity;
@@ -518,6 +536,35 @@ export class Shade {
       this.occluder.balls[i * 4 + 2] = part.position.z;
       this.occluder.balls[i * 4 + 3] = part.scaling.x;
     });
+  }
+
+  /**
+   * The figure's own shadow in the lamp of the room it's in (2026-12-10), by the same balls up its body from its feet to its
+   * head. Stood in a lit doorway without one it was a person in a black robe pasted on the picture; with it, it's standing in
+   * that light. Not while its shadow alone has that lamp, and not where the figure isn't drawn (put on for another officer).
+   * From what both games have of the figure, so a guest's lamps get it too.
+   */
+  castFigure(figure: Figure) {
+    const { root } = figure;
+    const shown = root.isEnabled() && figure.solidity > 0.05 && figure.meshes.some((m) => m.layerMask !== 0 && m.isEnabled());
+    const at = root.position;
+    const room = shown && this.world.isIndoors(at) ? this.world.roomAt(at) : null;
+    const lamp = room && room.shining > 0.02 && room.light !== this.light ? room.light : null;
+    const was = this.figureLight;
+    if (was && was !== lamp && was !== this.light) occlude(was, null);
+    if (lamp && was !== lamp) occlude(lamp, this.figureOccluder);
+    this.figureLight = lamp;
+    if (!lamp) return;
+    const head = figure.headToRef(this.figureHead);
+    const balls = this.figureOccluder.balls;
+    const size = root.scaling.x;
+    FIGURE_BALLS.forEach(([up, radius], i) => {
+      balls[i * 4] = at.x + (head.x - at.x) * up;
+      balls[i * 4 + 1] = at.y + (head.y - at.y) * up;
+      balls[i * 4 + 2] = at.z + (head.z - at.z) * up;
+      balls[i * 4 + 3] = radius * size;
+    });
+    this.figureOccluder.strength = FIGURE_DARKNESS * Math.min(1, figure.solidity);
   }
 
   private walls(room: Room) {

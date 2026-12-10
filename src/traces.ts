@@ -358,7 +358,8 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
   elderly: (s, where) => {
     corner(s, where, wheelchair);
     nightstand(s, where, (k) => {
-      for (const x of [-0.2, -0.15, 0.2]) pills(k, x, 0, rand(0.1, 0.16));
+      // Clear of the lamp, at the corner toward the bed.
+      for (const [x, z] of [[-0.2, rand(0.1, 0.16)], [-0.15, rand(0.1, 0.16)], [-0.21, rand(0.3, 0.38)]]) pills(k, x, 0, z);
       // Teeth in a glass.
       k.cylinder("shiny", [0.16, 0, 0.32], 0.09, 0.06, "#8f9a98", 0.07);
       k.box("shiny", [0.14, 0.09, 0.305], [0.18, 0.1, 0.335], "#b5aa96");
@@ -380,7 +381,7 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
   nurse: (s, where) => {
     corner(s, where, trolley);
     nightstand(s, where, (k) => {
-      for (const x of [-0.2, -0.16, -0.11, 0.19]) pills(k, x, 0, rand(0.1, 0.2));
+      for (const [x, z] of [[-0.2, rand(0.1, 0.2)], [-0.16, rand(0.1, 0.2)], [-0.11, rand(0.1, 0.2)], [0.19, rand(0.32, 0.4)]]) pills(k, x, 0, z);
     });
     // Charts of something, kept daily.
     overCorner(s, where, (k) => {

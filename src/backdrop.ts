@@ -14,7 +14,7 @@ export function lightAt(world: World, at: Vector3, patches: (room: Room) => Patc
   const beam = player.isLighting(at) ? Math.min(1, player.flicker.level) * player.beamReaching(at) : 0;
   if (!world.isIndoors(at)) return Math.max(beam, Math.min(1, MOON_OUTSIDE * weather.moonlight));
   const room = world.roomAt(at);
-  const lamp = room.shining * Math.min(1, lampReaching(Vector3.Distance(at, room.light.position)));
+  const lamp = room.shining * Math.min(1, lampReaching(Vector3.Distance(at, room.light.position)) * room.sends(at.subtract(room.light.position)));
   let spill = 0;
   for (const { link, level } of patches(room)) spill += SPILL * level * fades(Math.hypot(at.x - link.point.x, at.z - link.point.z), SPILL_OVER);
   let windows = 0;

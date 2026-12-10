@@ -93,7 +93,7 @@ import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
 import { ViewMotion } from "./viewMotion";
 import { Walkie } from "./walkie";
-import { fogFollowsOutline, Weather, type Sky } from "./weather";
+import { fogFollowsOutline, moonFollowsOutline, Weather, type Sky } from "./weather";
 import { Tracks } from "./tracks";
 import { HouseWindow } from "./window";
 import { World } from "./world";
@@ -141,6 +141,7 @@ rollFromCase(1);
 const clock = new Clock();
 const house = buildHouse(scene, clock);
 fogFollowsOutline(house.outline);
+moonFollowsOutline(house.outline);
 const notebook = new Notebook(clock, document.getElementById("note")!);
 const world = new World(scene, clock, audio, house, notebook);
 world.doors = house.doors.map((spec) => (spec.name === END_DOOR_NAME ? new EndDoor(world, spec) : new Door(world, spec)));
@@ -406,7 +407,7 @@ function lampLight(at: Vector3) {
     let open = room === here ? 1 : 0;
     if (here && room !== here)
       for (const { link, door } of ways) if (link.rooms.includes(room) && link.rooms.includes(here)) open = Math.max(open, door ? Math.min(1, door.gap * 1.5) : 1);
-    if (open > 0) most = Math.max(most, open * room.shining * lampReaching(Vector3.Distance(at, room.light.position)));
+    if (open > 0) most = Math.max(most, open * room.shining * lampReaching(Vector3.Distance(at, room.light.position)) * room.sends(at.subtract(room.light.position)));
   }
   return Math.min(1.5, most);
 }
@@ -978,6 +979,7 @@ scene.onBeforeRenderObservable.add(() => {
   if (playing || (together.hasCompany && hasGoneIn && !ended)) simulate(Math.min(0.25, Math.max(0.001, engine.getDeltaTime() / 1000)));
   // Its shadow with nothing to cast it, posed this frame: read back after the frame's moving, not a frame behind.
   ghost.shade.cast();
+  ghost.shade.castFigure(figure);
 });
 // A lit room's light through its doorways and under its doors, after doors and lamps have moved for the frame.
 buildSpills(scene, world, ghost);

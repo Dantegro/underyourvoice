@@ -2661,7 +2661,7 @@ export class Ghost {
     const at = this.figure.head;
     // A lamp lights it as it does the room: fully under it, and less the further into a corner it stands.
     const room = this.world.isIndoors(at) ? this.world.roomAt(at) : null;
-    const lamp = room ? room.shining * 0.7 * Math.min(1, lampReaching(Vector3.Distance(at, room.light.position))) : Math.min(1, 0.35 + this.world.weather.flash);
+    const lamp = room ? room.shining * 0.7 * Math.min(1, lampReaching(Vector3.Distance(at, room.light.position)) * room.sends(at.subtract(room.light.position))) : Math.min(1, 0.35 + this.world.weather.flash);
     // Far down the beam it's only partly lit, a shape more than somebody.
     const beam = player.isLighting(at) ? Math.min(1, player.flicker.level) * player.beamReaching(at) : 0;
     this.figure.lit = Math.max(beam, lamp, Math.min(1, 2 * camera.light));

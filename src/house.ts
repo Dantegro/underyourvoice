@@ -86,6 +86,20 @@ const BRASS_LIT = new Color3(0.3, 0.22, 0.11);
 const GLASS = "#57534a";
 const GLOW = new Color3(0.72, 0.6, 0.45);
 const LIGHT = new Color3(1, 0.85, 0.67);
+/**
+ * Bulbs that aren't the usual one (2026-12-10): a whiter, harder light where nobody chose it for comfort, and warmer through
+ * the shades of the rooms that were lived in. With every lamp the same amber, every room was one colour under its walls.
+ */
+const BULBS: Partial<Record<RoomName, Color3>> = {
+  kitchen: new Color3(0.93, 0.92, 0.8),
+  "utility room": new Color3(0.96, 0.9, 0.8),
+  bathroom: new Color3(0.9, 0.92, 0.88),
+  washroom: new Color3(0.9, 0.92, 0.88),
+  laundry: new Color3(0.96, 0.9, 0.8),
+  office: new Color3(0.93, 0.92, 0.82),
+  "living room": new Color3(1, 0.78, 0.55),
+  bedroom: new Color3(1, 0.76, 0.6),
+};
 /** A flashbulb: bluer than any lamp, and at its brightest well over twice as bright as the room's. */
 const FLASHED = new Color3(0.86, 0.92, 1);
 const FLASH_LAMP = 1.8;
@@ -174,7 +188,88 @@ function rollLayout() {
 }
 
 type Lamp = "bare" | "globe" | "arms";
-const LAMPS: Partial<Record<RoomName, Lamp>> = { "utility room": "bare", study: "arms", "living room": "arms", "dining room": "arms", bedroom: "arms", "sewing room": "arms" };
+const LAMPS: Partial<Record<RoomName, Lamp>> = { "utility room": "bare", "dining room": "arms", "sewing room": "arms" };
+
+/**
+ * Rooms lit by a lamp standing in them, low and to one side, instead of one hanging in the middle of the ceiling (2026-12-10):
+ * with every room lit from the middle of its ceiling the house was evenly lit to its corners, a doll's house. A shade round
+ * the bulb lets most of its light out only below and above it (`Room.gives`), and is in its own lamp's shadows, so the room
+ * gets a pool under it, a splash on the ceiling and the rest from the side, with the far corners left dark. The house's only:
+ * the motel's are its own (`motel.ts`).
+ */
+type Standing = "standard" | "desk" | "bedside";
+const STANDS: Partial<Record<RoomName, Standing>> = { "living room": "standard", study: "desk", bedroom: "bedside" };
+/**
+ * How much of a shaded lamp's light comes through the shade itself, as its shadows have it (`castLampShadows`). Light that's
+ * been round the shade and the room is what fills the rest, which is why it isn't less.
+ */
+export const THROUGH_SHADE = 0.4;
+/** A standing lamp is a brighter bulb than one up in the ceiling, which most of its light has to get round a shade to leave. */
+const STAND_GAIN = 1.75;
+const smooth = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+/**
+ * Each shade's openings, as how far from straight down and straight up the light gets out, as cosines: what comes out at a
+ * steeper angle than these isn't through the shade. And how much it gives off when the lamp's on, being lit from inside.
+ */
+const SHADES: Record<Standing, { down: number; up: number; glow: Color3; cloth: string }> = {
+  standard: { down: 0.46, up: 0.87, glow: new Color3(0.3, 0.21, 0.11), cloth: "#7a6c50" },
+  bedside: { down: 0.54, up: 0.76, glow: new Color3(0.34, 0.24, 0.15), cloth: "#8a7a62" },
+  // A banker's lamp: green glass, open underneath only.
+  desk: { down: 0.15, up: 2, glow: new Color3(0.04, 0.16, 0.08), cloth: "#1f3a2c" },
+};
+
+/** A shade round a bulb at y = 0, and what holds them. */
+function standingParts(scene: Scene, kind: Standing) {
+  const turned = (points: [number, number][], tessellation = 24) =>
+    MeshBuilder.CreateLathe("lamp-part", { shape: points.map(([r, y]) => new Vector3(r, y, 0)), tessellation, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  const bulb = MeshBuilder.CreateSphere("lamp-part", { diameterX: 0.05, diameterY: 0.075, diameterZ: 0.05, segments: 8 }, scene);
+  if (kind === "desk") {
+    // Long, under a half-round of glass with its ends closed, the bulb off to the side of the stem it stands on.
+    bulb.scaling.set(0.8, 0.8, 0.8);
+    bulb.position.set(0.06, -0.012, 0);
+    bulb.bakeCurrentTransformIntoVertices();
+    // Babylon's half cylinder is the half at z <= 0, cut along its axis. Laid along x, then turned about it so that half is
+    // above the cut: open underneath, and only there (no `enclose`), as `SHADES.desk` and its shadows have it.
+    const hood = MeshBuilder.CreateCylinder("lamp-part", { height: 0.24, diameter: 0.11, arc: 0.5, tessellation: 20, cap: Mesh.CAP_ALL, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    hood.rotation.set(0, 0, Math.PI / 2);
+    hood.bakeCurrentTransformIntoVertices();
+    hood.rotation.set(Math.PI / 2, 0, 0);
+    hood.bakeCurrentTransformIntoVertices();
+    const caps = [-0.125, 0.125].map((x) => {
+      const cap = MeshBuilder.CreateCylinder("lamp-part", { height: 0.012, diameter: 0.118, tessellation: 16 }, scene);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = x;
+      cap.bakeCurrentTransformIntoVertices();
+      return cap;
+    });
+    return { glass: [bulb], shade: [hood], metal: caps };
+  }
+  bulb.position.y = -0.02;
+  bulb.bakeCurrentTransformIntoVertices();
+  const socket = turned([[0.012, -0.2], [0.012, -0.07], [0.018, -0.065], [0.018, -0.045], [0.002, -0.045]], 10);
+  if (kind === "bedside") {
+    // A pleated drum, a little narrower at the top.
+    const shade = turned([[0.14, -0.09], [0.135, -0.04], [0.115, 0.04], [0.085, 0.1]], 28);
+    return { glass: [bulb], shade: [shade], metal: [socket] };
+  }
+  // An empire shade with a fringe whose ends are uneven, so its edge breaks up where it's thrown on the wall.
+  const shade = turned([[0.23, -0.12], [0.225, -0.1], [0.18, -0.02], [0.14, 0.08], [0.1, 0.16], [0.1, 0.18]], 28);
+  const fringe: Mesh[] = [];
+  for (let i = 0; i < 40; i++) {
+    if (Math.random() < 0.12) continue;
+    const a = (i / 40) * Math.PI * 2;
+    const long = 0.035 + Math.random() * 0.03;
+    const strand = MeshBuilder.CreateBox("lamp-part", { width: 0.008, height: long, depth: 0.004 }, scene);
+    strand.rotation.y = a;
+    strand.position.set(Math.sin(a) * 0.232, -0.12 - long / 2, Math.cos(a) * 0.232);
+    strand.bakeCurrentTransformIntoVertices();
+    fringe.push(strand);
+  }
+  return { glass: [bulb], shade: [shade, ...fringe], metal: [socket] };
+}
 
 /** Hung from y = 0, its light coming from as far down as they all do. */
 function lampParts(scene: Scene, kind: Lamp) {
@@ -255,6 +350,13 @@ export class Room {
   private readonly hook: TransformNode;
   /** The lamp itself. Its own light doesn't light it. */
   readonly fittings: Mesh[];
+  /** A standing lamp's shade, which is in its own lamp's shadows. None for one that hangs. */
+  readonly casters: Mesh[] = [];
+  /** It hangs from the ceiling, so it swings. One that stands doesn't (`STANDS`). */
+  readonly hangs: boolean;
+  private readonly bulbColor: Color3;
+  private readonly standing: Standing | undefined;
+  private shadeMat: StandardMaterial | null = null;
   /** How far its lamp is swinging, in radians, and which way. */
   private swing = 0;
   private swingTo = 0;
@@ -280,7 +382,8 @@ export class Room {
     readonly maxZ: number,
   ) {
     this.light = new PointLight(`${name}-light`, new Vector3((minX + maxX) / 2, HEIGHT - HANGS, (minZ + maxZ) / 2), scene);
-    this.light.diffuse = LIGHT.clone();
+    this.bulbColor = BULBS[name] ?? LIGHT;
+    this.light.diffuse = this.bulbColor.clone();
     this.light.specular = this.light.diffuse;
     this.light.range = LAMP_REACH;
     this.bulb = new StandardMaterial("bulb", scene);
@@ -294,7 +397,9 @@ export class Room {
     this.brass.specularPower = sharpness(0.55);
     this.hook = new TransformNode("lamp-hook", scene);
     this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
-    const { glass, metal } = lampParts(scene, LAMPS[name] ?? "globe");
+    this.standing = STANDS[name];
+    this.hangs = !this.standing;
+    const { glass, metal } = this.standing ? { glass: [], metal: [] } : lampParts(scene, LAMPS[name] ?? "globe");
     const join = (parts: Mesh[], name: string, material: StandardMaterial) => {
       const mesh = Mesh.MergeMeshes(parts)!;
       mesh.name = name;
@@ -305,9 +410,52 @@ export class Room {
       mesh.parent = this.hook;
       return mesh;
     };
-    this.fittings = [join(glass, "bulb", this.bulb), join(metal, "lamp-rod", this.brass)];
+    this.fittings = this.standing ? [] : [join(glass, "bulb", this.bulb), join(metal, "lamp-rod", this.brass)];
+    if (this.standing) {
+      const parts = standingParts(scene, this.standing);
+      const { cloth } = SHADES[this.standing];
+      this.shadeMat = new StandardMaterial("lampshade", scene);
+      this.shadeMat.diffuseColor = Color3.FromHexString(cloth);
+      this.shadeMat.specularColor.setAll(this.standing === "desk" ? 0.04 : 0);
+      this.shadeMat.specularPower = sharpness(this.standing === "desk" ? 0.25 : 0.9);
+      const shade = join(parts.shade, "lampshade", this.shadeMat);
+      this.fittings.push(join(parts.glass, "bulb", this.bulb), join(parts.metal, "lamp-rod", this.brass), shade);
+      this.casters.push(shade);
+    }
     this.flicker = new Flicker(clock, () => this.applyLight());
     this.applyLight();
+  }
+
+  /**
+   * Puts its standing lamp's bulb here, turned and tipped as the lamp is drawn (`furnish.ts`). Only before the house is built
+   * round it, and only for a room that has one (`STANDS`).
+   */
+  standAt(at: Vector3, turn = 0, tip = 0) {
+    if (!this.standing) throw new Error(`${this.name} has no standing lamp`);
+    this.hook.position.copyFrom(at);
+    this.hook.rotation.set(0, turn, tip);
+    this.light.position.copyFrom(at);
+  }
+
+  /**
+   * How much of its light goes out this way (a direction away from it), 0..1: all of it from a lamp that hangs, and from one
+   * that stands, all below and above its shade and `THROUGH_SHADE` through it, softened over the shade's edge.
+   */
+  gives(way: Vector3) {
+    if (!this.standing) return 1;
+    const { down, up } = SHADES[this.standing];
+    const length = way.length() || 1;
+    const y = way.y / length;
+    const open = Math.max(smooth((-y - down + 0.08) / 0.16), smooth((y - up + 0.08) / 0.16));
+    return THROUGH_SHADE + (1 - THROUGH_SHADE) * open;
+  }
+
+  /**
+   * How bright its lamp is this way next to one that hangs, for estimates of what it lights that don't go by its intensity:
+   * `gives`, and a standing lamp's brighter bulb (`STAND_GAIN`).
+   */
+  sends(way: Vector3) {
+    return this.gives(way) * (this.hangs ? 1 : STAND_GAIN);
   }
 
   setLit(lit: boolean) {
@@ -339,9 +487,9 @@ export class Room {
     this.applyLight();
   }
 
-  /** Sets its lamp swinging. A slam nearby is about 0.15. */
+  /** Sets its lamp swinging. A slam nearby is about 0.15. A lamp that stands doesn't. */
   sway(radians: number) {
-    if (radians <= this.swingTo) return;
+    if (!this.hangs || radians <= this.swingTo) return;
     this.swingTo = radians;
     // One that's already swinging only swings harder.
     if (this.swing > 0) return;
@@ -405,12 +553,14 @@ export class Room {
     const level = this.glow + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
     const isOn = this.lit || this.glow > this.beat;
     // Redder while it's cooler.
-    Color3.LerpToRef(WARMING, LIGHT, Math.min(1, level), this.light.diffuse);
+    Color3.LerpToRef(WARMING, this.bulbColor, Math.min(1, level), this.light.diffuse);
     if (!isOn) this.light.diffuse.copyFrom(EMBER);
-    this.light.intensity = LAMP_INTENSITY * level;
+    this.light.intensity = LAMP_INTENSITY * (this.hangs ? 1 : STAND_GAIN) * level;
     (isOn ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
     // Its own lamp doesn't light it.
     (isOn ? BRASS_LIT : EMBER).scaleToRef(0.35 * level, this.brass.emissiveColor);
+    // A shade lit from inside: the light through it is what's seen of it.
+    if (this.shadeMat && this.standing) (isOn ? SHADES[this.standing].glow : EMBER).scaleToRef(isOn ? level : 0.3 * level, this.shadeMat.emissiveColor);
     if (this.flashed === 0) return;
     Color3.LerpToRef(this.light.diffuse, FLASHED, this.flashed / (this.flashed + level), this.light.diffuse);
     this.light.intensity += FLASH_LAMP * this.flashed;
@@ -479,13 +629,13 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
   passage: { walls: "stripes", color: "#5d5b4b", trim: "#2e2219", floor: "dark planks", wainscot: "#38291b" },
   study: { walls: "paint", color: "#5f6a56", trim: "#35261b", floor: "dark planks", wainscot: "#3d2c1f" },
   "living room": { walls: "damask", color: "#85684f", trim: "#4a3828", floor: "planks" },
-  kitchen: { walls: "paint", color: "#938a66", trim: "#7d7863", floor: "lino" },
+  kitchen: { walls: "paint", color: "#86917a", trim: "#7d7863", floor: "lino" },
   "dining room": { walls: "damask", color: "#6b3f38", trim: "#2f2018", floor: "dark planks", wainscot: "#35241a" },
   "utility room": { walls: "plaster", color: "#7d7a72", trim: "#57534b", floor: "concrete" },
-  bathroom: { walls: "tile", color: "#858877", trim: "#6f7068", floor: "tiles" },
+  bathroom: { walls: "tile", color: "#7d8d88", trim: "#6f7068", floor: "tiles" },
   bedroom: { walls: "floral", color: "#8c7c76", trim: "#6e6659", floor: "planks" },
   "spare room": { walls: "floral", color: "#6b7678", trim: "#57544b", floor: "planks" },
-  "sewing room": { walls: "damask", color: "#767560", trim: "#4b4234", floor: "planks" },
+  "sewing room": { walls: "damask", color: "#5f716b", trim: "#4b4234", floor: "planks" },
   reception: { walls: "paint", color: "#7a7462", trim: "#3f3326", floor: "lino", wainscot: "#4a3a2a" },
   office: { walls: "paint", color: "#6c6f60", trim: "#3a3128", floor: "lino" },
   corridor: { walls: "stripes", color: "#6f6a58", trim: "#3b3024", floor: "carpet" },
@@ -708,7 +858,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     mapFlat(floor, 2);
     mapFlat(ceiling, 3);
     const { x, z } = r.light.position;
-    ceilingRose(kits.get(r)!, x, z, LAMPS[r.name] === "arms");
+    if (r.hangs) ceilingRose(kits.get(r)!, x, z, LAMPS[r.name] === "arms");
   }
 
   const links: Link[] = [];
