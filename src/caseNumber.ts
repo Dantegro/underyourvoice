@@ -77,6 +77,18 @@ export const caseNumber = (() => {
   return number;
 })();
 
+/**
+ * This week's call: the same case number for everybody, from Monday to Monday by the world's
+ * clock, so a house and whoever's in it can be talked about. Offered from a third visit, after the first two to the house.
+ */
+const WEEK = 7 * 24 * 3600 * 1000;
+const FIRST_WEEK = Date.UTC(2026, 0, 5);
+export function weeklyCase(at = Date.now()) {
+  const week = Math.floor((at - FIRST_WEEK) / WEEK);
+  return LOWEST + Math.floor(rollOf((week * 2654435761) >>> 0)() * (HIGHEST - LOWEST + 1));
+}
+export const isWeekly = caseNumber === weeklyCase();
+
 /** There's somebody alive in the house this visit, hiding. Never announced. */
 export const hasChild = childIn(caseNumber);
 

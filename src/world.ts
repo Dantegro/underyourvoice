@@ -30,6 +30,7 @@ import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
 import type { Openable, Piano, Tap } from "./openables";
 import type { Past } from "./past";
+import type { Person } from "./person";
 import type { Pictures } from "./pictures";
 import type { Player } from "./player";
 import type { Floor } from "./samples";
@@ -139,6 +140,8 @@ export class World {
   radio!: Radio;
   frontDoor!: FrontDoor;
   past!: Past;
+  /** Who it was, and so how it does things (`person.ts`). */
+  person!: Person;
   finds!: Finds;
   lesson!: Lesson;
   lost!: LostTime;

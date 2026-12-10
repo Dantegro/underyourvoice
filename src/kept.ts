@@ -66,6 +66,8 @@ export interface KeptVisit {
   /** Null if it never has: JSON has no -Infinity. */
   touchedAt?: number | null;
   dens?: number;
+  /** How much of that night had been heard (`thatNight.ts`). */
+  relived?: number;
   longing: number;
   /** A lamp it had killed isn't kept dead: what brings it back (`revive` in `ghostActions.ts`) goes with the visit. */
   rooms: Partial<Record<RoomName, { lit: boolean }>>;
@@ -205,6 +207,7 @@ export class Keeping {
       touches: ghost.touches,
       touchedAt: ghost.touchedAt,
       dens: ghost.dens,
+      relived: world.person.relived,
       longing: ghost.longing,
       rooms: Object.fromEntries(world.rooms.map((r) => [r.name, { lit: r.lit }])),
       doors: world.doors.map((d) => d.isOpen),
@@ -255,6 +258,7 @@ export class Keeping {
     ghost.touches = kept.touches ?? 0;
     ghost.touchedAt = kept.touchedAt != null ? kept.touchedAt - earlier : -Infinity;
     ghost.dens = kept.dens ?? 0;
+    world.person.relived = kept.relived ?? 0;
     ghost.longing = kept.longing;
     world.calling.hasTurned = kept.turned ?? false;
     for (const room of world.rooms) {

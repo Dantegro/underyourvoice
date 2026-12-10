@@ -1,7 +1,10 @@
 import { Color3, Constants, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer } from "./babylon";
 import { buildCabin, DIM, MARSH, TERMINAL, unlit, type Vec } from "./cabin";
 import { PARKED } from "./car";
-import type { Ending } from "./endings";
+import { canBeLeftAs, type Ending } from "./endings";
+import { speakingTime } from "./nerves";
+import { slipsFor } from "./speech";
+import { CALL_SIGN } from "./walkie";
 import { vary } from "./vary";
 import { rollOf, seedOf } from "./caseNumber";
 import { controls } from "./controls";
@@ -73,6 +76,18 @@ const PULLS = 1.5;
 const TOP = 9;
 /** When what the place does behind them is done, from the engine starting, and how far round they're looking as they sit down. */
 const SHOWS_AT = 1.5;
+/**
+ * Seconds into pulling away that the radio, put away, keys once more with them in the car:
+ * a call left standing, in their voice, from the house behind them. Only before it can leave as them (visits one and two),
+ * so the first that's heard of what a call left standing means is this, and nothing explains it. Marsh doesn't answer.
+ */
+const LAST_WORD_AT = 2.6;
+const LAST_WORDS = ["Still inside.", "I'm still in here.", "Still in the house."];
+/**
+ * Endings it doesn't come after: what was in it is gone or in the car. A call left standing is what makes a night "signed", so
+ * that's where it's mostly heard, with the front door coming open behind them.
+ */
+const NO_LAST_WORD: Ending[] = ["rest", "brought", "followed"];
 const TO_THE_PLACE = 0.85;
 /**
  * What dispatch says with them in the car, by how the night came out. One thing, and nothing that says what the page is
@@ -119,7 +134,7 @@ export class Ride {
   /** Whoever's small and in the back as they're driven home. */
   private readonly small: Mesh;
   /** Going home: how the night came out, what's to be done once they're gone, and how far along it is. */
-  private away: { ending: Ending; done: () => void; waited: number; isNear: boolean; said: boolean; heard: boolean; shown: boolean } | null = null;
+  private away: { ending: Ending; done: () => void; waited: number; isNear: boolean; said: boolean; heard: boolean; shown: boolean; lastWord?: boolean } | null = null;
   private readonly road: { mesh: Mesh; picture: Texture };
   private readonly woods: Mesh[] = [];
   private readonly things: { mesh: Mesh; material: StandardMaterial; color: Color3; x: number; z: number; every: number }[] = [];
@@ -638,6 +653,10 @@ export class Ride {
         away.shown = true;
         this.lookBack(away.ending);
       }
+      if (!away.lastWord && this.since > LAST_WORD_AT) {
+        away.lastWord = true;
+        this.lastWord(away.ending);
+      }
       this.dip.style.opacity = String(Math.min(1, Math.max(0, (this.since - (GOES_FOR - GOES_DARK)) / GOES_DARK)));
       if (this.since > GOES_FOR) {
         this.engine?.stop();
@@ -670,6 +689,16 @@ export class Ride {
     if (!nearest) return;
     if (ending === "left") return nearest.curtain.toggleSilently();
     nearest.spec.room.setLit(!nearest.spec.room.lit);
+  }
+
+  /** Their voice on the radio from the house, if a call of its own is still on their log and it can't yet leave as them. */
+  private lastWord(ending: Ending) {
+    const { world } = this;
+    if (canBeLeftAs || NO_LAST_WORD.includes(ending) || !world.log.isSignedForIt) return;
+    const said = vary("last word", LAST_WORDS);
+    const words = `${CALL_SIGN}. ${said}`;
+    const slips = slipsFor(0.5);
+    world.walkie.say({ line: said, speaker: CALL_SIGN, softly: true, voice: () => world.audio.tapeVoice(words, speakingTime(words), 0, slips) });
   }
 
   private say(text: string) {

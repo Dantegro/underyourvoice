@@ -810,6 +810,53 @@ export function hookKeys() {
   return level(out);
 }
 
+/**
+ * A cough from a bad chest: the throat catching shut and the air forced out past it, two or three times, each shorter. A
+ * voiced edge at the start of each, through a throat's resonances, under the rush of air.
+ */
+export function cough() {
+  const times = Math.random() < 0.6 ? 2 : 3;
+  const out = blank(1.5);
+  let when = 0.01;
+  for (let i = 0; i < times; i++) {
+    const length = rand(0.16, 0.26) * (1 - 0.15 * i);
+    const by = blank(length + 0.05);
+    const f0 = rand(95, 130);
+    for (let t = 0; t < length; t += 1 / (f0 * rand(0.9, 1.1))) blow(by, t, 0.0015, (1 - t / length) ** 2 * rand(0.6, 1));
+    const voice = ring(by, [
+      [rand(450, 620), 0.03, 1],
+      [rand(1100, 1500), 0.02, 0.6],
+      [rand(2300, 2800), 0.015, 0.3],
+    ]);
+    add(out, voice, when, 0.45);
+    add(out, noise(length, 350, 3600, fadeOut(2.5, 0.008)), when, 1);
+    when += length + rand(0.1, 0.22);
+  }
+  return level(out);
+}
+
+/**
+ * One note hummed with the mouth shut, about 150 Hz before it's played higher or lower (`GameAudio.hum`): the pulse of a throat
+ * coming out through the nose, with a slow wobble in it and a little breath.
+ */
+export function humNote() {
+  const seconds = 0.62;
+  const by = blank(seconds + 0.05);
+  const f0 = 150;
+  let t = 0;
+  while (t < seconds) {
+    blow(by, t, 0.0012, Math.sin((Math.PI * t) / seconds) ** 0.6 * rand(0.85, 1));
+    t += 1 / (f0 * (1 + 0.012 * Math.sin(2 * Math.PI * 5.2 * t)));
+  }
+  const out = ring(by, [
+    [about(250, 0.04), 0.06, 1],
+    [about(1000, 0.05), 0.02, 0.18],
+    [about(2300, 0.05), 0.015, 0.08],
+  ]);
+  add(out, noise(seconds, 200, 1200, swell(1)), 0, 0.04);
+  return level(out);
+}
+
 /** A runner of a chair, or a rope, taking a weight. */
 export function rock() {
   const by = blank(0.5);

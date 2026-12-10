@@ -2,14 +2,16 @@
 // objects, then the visit is ended the way play ends it (out of the front door, or taken), and run fast until the page at the
 // end is up. Fails if the page doesn't come, says another ending, has no stamp, or anything logs an error or breaks an
 // invariant on the way. It's the end that's checked, not how a player gets there: the reading itself is `climax.mjs`.
-// Needs the dev server. About two minutes, four at a time.
+// Needs the dev server. About two minutes, four at a time. Signed also keeps its tape (out/endings/tape-signed.wav) and fails if
+// it's not a WAV of at least 8 s.
 //
 //   npm run endings                    all ten
 //   npm run endings -- rest taken      only these
 //   npm run endings -- signed --drive  with the drive home (`Ride.leave`): walked to the car and got into, in real time, and
 //                                      fails if they're never sat in it or it never pulls away. Frames of sitting there and of
-//                                      the place behind them in out/ride/home-<ending>-*.jpg. A minute each.
-import { mkdirSync } from "node:fs";
+//                                      the place behind them in out/ride/home-<ending>-*.jpg. A minute each. Also fails if,
+//                                      with a call of its own on the log, no word in their voice comes on the radio after.
+import { mkdirSync, readFileSync } from "node:fs";
 import { open } from "./drive.mjs";
 
 const isDriven = process.argv.includes("--drive");
@@ -96,6 +98,19 @@ async function visit(ending) {
         await game.shot(`out/ride/home-${ending}-2-behind.jpg`);
         await game.turn(-1.6, { up: -0.25 });
         await game.page.waitForFunction(() => window.ride.state === "off" && window.ride.since > 3.6, null, { timeout: 30000 }).then(() => (rode.off = true), () => {});
+        // Their voice from the house once they're away, if a call of its own were still on the log (a first visit, so it can't
+        // yet leave as them). Signed has one of its own; otherwise one is put there only for this and taken out again, as it
+        // would change the ending if left.
+        if (rode.off && !["rest", "brought", "followed"].includes(ending)) {
+          if (ending !== "signed") await game.run((ending) => {
+            const { log } = window.world;
+            log.lines.push({ time: 0, text: "", from: "player", pulse: null, weight: 0, call: {}, struck: false, passed: true, heard: true, imitated: null });
+            window.ride.lastWord(ending);
+            log.lines.pop();
+          }, ending);
+          const heard = await game.page.waitForFunction(() => /Still/.test(document.getElementById("comms").textContent), null, { timeout: 6000 }).then(() => true, () => false);
+          if (!heard) problems.push("no word from the house on the radio with a call of its own left standing");
+        }
         await game.turn(0.75);
         await game.page.waitForTimeout(250);
         await game.shot(`out/ride/home-${ending}-3-the-place.jpg`);
@@ -124,6 +139,18 @@ async function visit(ending) {
       if (shown.ending !== ending) problems.push(`the page says ${shown.ending}`);
       if (!shown.stamp) problems.push("no stamp on the page");
       if (shown.words < 120) problems.push(`only ${shown.words} characters on the page`);
+      // The tape to keep, on a night with a call of its own on it, so both voices are in it: a WAV that's longer than the
+      // reading of the case alone. Kept in out/endings/ to be listened to.
+      if (ending === "signed") {
+        const button = game.page.locator("#report button", { hasText: "Keep the tape" });
+        const [download] = await Promise.all([game.page.waitForEvent("download", { timeout: 30000 }), button.click()]);
+        mkdirSync("out/endings", { recursive: true });
+        const path = `out/endings/tape-${ending}.wav`;
+        await download.saveAs(path);
+        const bytes = readFileSync(path);
+        const seconds = (bytes.length - 44) / 2 / bytes.readUInt32LE(24);
+        if (bytes.toString("ascii", 0, 4) !== "RIFF" || seconds < 8) problems.push(`the tape kept is ${seconds.toFixed(1)} s`);
+      }
     }
   } catch (error) {
     problems.push(String(error).split("\n")[0]);

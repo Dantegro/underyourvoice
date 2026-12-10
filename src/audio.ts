@@ -4,6 +4,7 @@ import * as samples from "./samples";
 import type { Floor, Material } from "./samples";
 import { aim, Score } from "./score";
 import type { MadeSound, SoundOrder } from "./soundMaker";
+import type { Gait, Who } from "./person";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
 import { slipsFor, speak, SPOKEN_RATE, takes, utter, type Slips, type Throat, type Utterance } from "./speech";
 
@@ -109,6 +110,20 @@ const THROATS = {
  * The ghost in the player's voice: close, with some of their unevenness, but never all of it, and something always
  * wrong (`slipsFor`). `tell` 0..1 is how much: mostly slight, now and then plain.
  */
+/**
+ * The people of the house as they were, alive, for that night kept in its room (`thatNight.ts`): each a voice of its own,
+ * fuller than anything the ghost does now, since this is them and not it.
+ */
+const ALIVE: Record<Who, Throat> = {
+  child: { size: 1.24, pitch: 262, voiced: 0.6, uneven: 0.6 },
+  "old man": { size: 1.06, pitch: 96, voiced: 0.55, uneven: 0.5, rough: 0.45, slow: 1.2 },
+  lodger: { size: 1, pitch: 108, voiced: 0.7, uneven: 0.4, rough: 0.2 },
+  patient: { size: 1.02, pitch: 104, voiced: 0.35, uneven: 0.6, rough: 0.4, slow: 1.3 },
+  father: { size: 1.08, pitch: 94, voiced: 0.85, uneven: 0.25, rough: 0.3 },
+  "old woman": { size: 0.92, pitch: 176, voiced: 0.6, uneven: 0.45, rough: 0.3, slow: 1.15 },
+  landlord: { size: 1.07, pitch: 98, voiced: 0.85, uneven: 0.2, rough: 0.35 },
+  nurse: { size: 0.9, pitch: 196, voiced: 0.8, uneven: 0.15, rough: 0.05 },
+};
 function mimicked(officer: Throat, tell = Math.min(1, rand01(0.15, 0.55) + (Math.random() < 0.25 ? rand01(0.25, 0.5) : 0))): Throat {
   return { ...officer, uneven: rand01(0.12, 0.3), rough: 0.24, fillers: 0.05, slips: slipsFor(tell) };
 }
@@ -137,7 +152,19 @@ const VARIANTS = 7;
 const ENOUGH = 3;
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
-const TAPED = ["ghostStep", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
+/**
+ * How its steps go, by who it was (`person.ts`): how hard against its usual and how much that varies, how high, and how much
+ * of a scuff comes after. Shuffling, a foot drags; heavy, every step lands; light, they're quick and small; even, all alike.
+ */
+const GAITS: Record<Gait, { base: number; spread: number; pitch: number; drag: number }> = {
+  // All about as loud on the whole as the one step it had before (0.79 of full), so it's heard about as often.
+  shuffle: { base: 0.48, spread: 0.3, pitch: 0.9, drag: 0.3 },
+  heavy: { base: 0.62, spread: 0.4, pitch: 0.82, drag: 0 },
+  light: { base: 0.48, spread: 0.35, pitch: 1.12, drag: 0 },
+  even: { base: 0.74, spread: 0.08, pitch: 0.96, drag: 0 },
+};
+
+const TAPED = ["ghostStep", "cough", "hum", "relived", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -478,7 +505,8 @@ export class GameAudio {
   }
 
   /** One of its variants, at a slightly different pitch and strength every time. Returns how long until it's over, from now. */
-  private play(name: string, out: AudioNode, { strength = 1, pitch = 1, wait = 0 } = {}) {
+  /** `steady`: at exactly this pitch, for notes that have to stay in tune with each other. */
+  private play(name: string, out: AudioNode, { strength = 1, pitch = 1, wait = 0, steady = false } = {}) {
     const { make, volume, rate: made } = SOUNDS[name];
     const kept = this.kept(name);
     if (kept.buffers.length < (this.maker ? 1 : ENOUGH)) {
@@ -490,7 +518,7 @@ export class GameAudio {
       kept.last = others[Math.floor(Math.random() * others.length)];
     }
     const buffer = kept.buffers[kept.last];
-    const rate = pitch * (0.96 + 0.08 * Math.random());
+    const rate = pitch * (steady ? 1 : 0.96 + 0.08 * Math.random());
     const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate });
     source.connect(new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * Math.random()) })).connect(out);
     source.start(this.ctx.currentTime + wait);
@@ -731,7 +759,28 @@ export class GameAudio {
   /** Slower and heavier than the player's, and softer: some of them hardly there at all. */
   /** `loudness` against its usual: softer as a search starts (`Search.loudness`). */
   ghostStep(at: Vector3, loudness = 1) {
-    this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: 3 * (0.45 + 0.55 * Math.random() ** 0.6) * loudness, pitch: 0.94 });
+    // Its tread is who it was (`person.ts`), set the same in a guest's game from the same case.
+    const { base, spread, pitch, drag } = GAITS[this.gait];
+    const name = `unseen ${this.floorAt(at)}`;
+    const out = this.at(at);
+    this.play(name, out, { strength: 3 * (base + spread * Math.random() ** 0.6) * loudness, pitch });
+    // A foot not quite lifted, scuffed along after the step.
+    if (drag) this.play(name, out, { strength: 3 * drag * loudness, pitch: 0.7 * pitch, wait: 0.07 + 0.05 * Math.random() });
+  }
+
+  /** How its steps go, by who it was. */
+  gait: Gait = "even";
+
+  /** A cough from a bad chest, at its own pitch. */
+  cough(at: Vector3, pitch: number) {
+    this.play("cough", this.at(at), { strength: 0.8 + 0.3 * Math.random(), pitch });
+  }
+
+  /** Three notes hummed with the mouth shut, the same three every time: `tune` is each one's pitch. */
+  hum(at: Vector3, tune: number[]) {
+    const out = this.at(at);
+    let wait = 0;
+    for (const [i, pitch] of tune.entries()) wait += this.play("humNote", out, { strength: i === tune.length - 1 ? 0.75 : 1, pitch, wait, steady: true }) - wait - 0.08;
   }
 
   /**
@@ -847,6 +896,14 @@ export class GameAudio {
   /** The ghost, in the player's voice, in another room or in this one. */
   mutter(at: Vector3, duration: number, line: string) {
     return this.sayAt(at, line, mimicked(this.copied), 0.62, duration);
+  }
+
+  /**
+   * One of the people of the house, alive, on that night (`thatNight.ts`): heard where it happened, through whatever's
+   * between, with the top taken off as if from a long way back.
+   */
+  relived(at: Vector3, duration: number, line: string, who: Who) {
+    return this.sayAt(at, line, ALIVE[who], 0.5, duration, [new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 2300, Q: 0.5 })]);
   }
 
   /** Dispatch beside them in the car (`ride.ts`): their own voice in the air, with no radio in it. */
@@ -1244,6 +1301,82 @@ export class GameAudio {
     const spoken = this.sayUntilCut(line, theirs, DISPATCH_VOLUME, duration, sent.input);
     sent.stopAfter(spoken.seconds + 0.2);
     return spoken;
+  }
+
+  /**
+   * The night's tape as a file to keep: dispatch reading out the case, then each line as
+   * the tape has it, the time and place by dispatch and the words in their voice, or the ghost's copy of it with its slips.
+   * Made away from the game and mixed offline, through a telephone's band with hiss and the clunk of the machine.
+   */
+  async tapeFile(header: string, lines: { stamp: string; words: string; uneven: number; slips?: Slips }[]): Promise<Blob> {
+    const made = (line: string, throat: Throat) => {
+      const said = utter(line, throat);
+      return new Promise<Float32Array<ArrayBuffer>>((ok) => this.order({ said }, () => speak(said), ok));
+    };
+    const parts: { data: Float32Array<ArrayBuffer>; gap: number; click: boolean }[] = [{ data: await made(header, THROATS.dispatch), gap: 0.9, click: false }];
+    for (const { stamp, words, uneven, slips } of lines) {
+      parts.push({ data: await made(stamp, THROATS.dispatch), gap: 0.5, click: false });
+      parts.push({ data: await made(words, slips ? { ...mimicked(this.copied), slips } : { ...this.copied, uneven }), gap: 1.1, click: true });
+    }
+    const rate = SPOKEN_RATE;
+    const lead = 0.6;
+    const length = Math.ceil(rate * (lead + parts.reduce((all, p) => all + p.data.length / rate + p.gap + (p.click ? 0.25 : 0), 0) + 0.8));
+    const offline = new OfflineAudioContext(1, length, rate);
+    const band = new BiquadFilterNode(offline, { type: "highpass", frequency: 280, Q: 0.6 });
+    band.connect(new BiquadFilterNode(offline, { type: "lowpass", frequency: 3600, Q: 0.6 })).connect(offline.destination);
+    // The tape's own hiss under all of it.
+    const hiss = offline.createBuffer(1, length, rate);
+    const noise = hiss.getChannelData(0);
+    let low = 0;
+    for (let i = 0; i < length; i++) noise[i] = low += ((Math.random() * 2 - 1) * 0.5 - low) * 0.35;
+    const hissing = new AudioBufferSourceNode(offline, { buffer: hiss });
+    hissing.connect(new GainNode(offline, { gain: 0.024 })).connect(offline.destination);
+    hissing.start(0);
+    const clunk = (at: number, strength: number) => {
+      const n = Math.round(rate * 0.06);
+      const buffer = offline.createBuffer(1, n, rate);
+      const d = buffer.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (rate * 0.008)) * strength;
+      const source = new AudioBufferSourceNode(offline, { buffer });
+      source.connect(offline.destination);
+      source.start(at);
+    };
+    clunk(0.05, 0.5);
+    let at = lead;
+    for (const { data, gap, click } of parts) {
+      if (click) {
+        clunk(at, 0.25);
+        at += 0.25;
+      }
+      const buffer = offline.createBuffer(1, data.length, rate);
+      buffer.copyToChannel(data, 0);
+      const source = new AudioBufferSourceNode(offline, { buffer });
+      source.connect(band);
+      source.start(at);
+      at += data.length / rate + gap;
+    }
+    clunk(at + 0.3, 0.6);
+    const out = (await offline.startRendering()).getChannelData(0);
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    const scale = peak > 0 ? 0.9 / peak : 1;
+    // 16-bit mono WAV, which anything plays.
+    const bytes = new DataView(new ArrayBuffer(44 + out.length * 2));
+    const text = (offset: number, s: string) => [...s].forEach((c, i) => bytes.setUint8(offset + i, c.charCodeAt(0)));
+    text(0, "RIFF");
+    bytes.setUint32(4, 36 + out.length * 2, true);
+    text(8, "WAVEfmt ");
+    bytes.setUint32(16, 16, true);
+    bytes.setUint16(20, 1, true);
+    bytes.setUint16(22, 1, true);
+    bytes.setUint32(24, rate, true);
+    bytes.setUint32(28, rate * 2, true);
+    bytes.setUint16(32, 2, true);
+    bytes.setUint16(34, 16, true);
+    text(36, "data");
+    bytes.setUint32(40, out.length * 2, true);
+    out.forEach((v, i) => bytes.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v * scale)) * 32767, true));
+    return new Blob([bytes.buffer], { type: "audio/wav" });
   }
 
   /** A line on a tape in the player's voice: theirs, how unevenly they said it, or with `slips` the ghost's copy of it. */

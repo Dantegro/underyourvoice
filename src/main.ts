@@ -55,6 +55,7 @@ import { Notebook } from "./notebook";
 import { buildOpenables } from "./openables";
 import { buildOutside } from "./outside";
 import { rollPast } from "./past";
+import { Person } from "./person";
 import { Player } from "./player";
 import { buildProps, physicsOf } from "./props";
 import { Readback } from "./readback";
@@ -168,6 +169,8 @@ const ghost = new Ghost(world, figure);
 player.collapse.figureSeen = () => figure.root.isEnabled() && player.canSee(figure.head);
 world.past = rollPast(ghost, filedName());
 figure.cast(world.past, ghost.haunting.name, hasChild);
+// Who it was, from a part of the case of its own, so the house's rolls are untouched. A guest's game makes the same.
+world.person = new Person(world, ghost, world.past);
 world.seep = new Seep(world);
 // A visit taken up again is built from the statement it was built from.
 world.statement = new Statement(keptVisit()?.built);
@@ -319,7 +322,8 @@ const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
 lens.samples = hasCorners ? 1 : 2;
 lens.fxaaEnabled = hasCorners;
 lens.grainEnabled = true;
-const GRAIN = 14.3; // of 255, so 5.6%
+// Of 255: 9% since 2026-12-10, for the tape the picture is. It was 14.3, 5.6%.
+const GRAIN = 23;
 lens.grain.intensity = GRAIN;
 lens.grain.animated = true;
 let hasGrain = true;
@@ -438,6 +442,9 @@ function updateEyes(dt: number) {
 }
 
 function updateGrade(dt: number) {
+  // The picture takes the radio's interference: what gets into the one gets into the other.
+  view.interference = world.walkie.interference;
+  view.isGentle = Flicker.isGentle;
   const target = world.hold.stage === 3 ? 1 : 0.8 * world.hold.level;
   const before = grade;
   grade += (target - grade) * (1 - Math.exp(-dt / 12));
@@ -591,6 +598,7 @@ function simulate(dt: number) {
   world.pictures.update();
   world.heart.update(dt);
   world.habits.update(dt);
+  world.person.update();
   world.claim.update(dt);
   world.seep.update(dt);
   world.finds.update();

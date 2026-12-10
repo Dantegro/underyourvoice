@@ -41,6 +41,15 @@ Effect.ShadersStore.bentLensFragmentShader = `
   uniform float seed;
   // Half a pixel of what's bent, so the fringe never reads past the edge.
   uniform vec2 inside;
+  // A tape's faults: colour that runs on past an edge to the right, a pixel of it as a share of the
+  // width, and how much a bright thing smears after it. Both always, faintly.
+  uniform float bleed;
+  uniform float smear;
+  // The ghost getting into the signal, as it gets into the radio (Walkie.interference), 0..1: lines of the picture pulled
+  // sideways and the colour slipping off them. Never a meter of where it is: it's the radio's own number.
+  uniform float wobble;
+  // 0..1 and round again: kept small, as the desktop app's sine is only good near nothing.
+  uniform float phase;
   vec2 through(vec2 p, float r, float size) {
     float bent = mix(r, tan(r * corner) / tan(corner), bend) * size;
     return clamp(0.5 + p * (bent / max(r, 0.0001)) * 0.5 / vec2(aspect, 1.0), inside, 1.0 - inside);
@@ -56,7 +65,27 @@ Effect.ShadersStore.bentLensFragmentShader = `
     vec2 p = (vUV - 0.5) * 2.0 * vec2(aspect, 1.0);
     float diagonal = length(vec2(aspect, 1.0));
     float r = length(p) / diagonal;
+    // Interference: a band or two of lines pulled sideways, drifting up the picture.
+    float band = fract(vUV.y * 2.3 - phase * 3.0);
+    float pulled = wobble * (smoothstep(0.0, 0.05, band) - smoothstep(0.08, 0.2, band));
+    // And every few lines a little off the next, new each sixtieth of the round: tape's tracking, not a wave through it.
+    vec2 h = fract(vec2(floor(gl_FragCoord.y / 3.0), floor(phase * 60.0)) * vec2(0.1031, 0.1030));
+    h += dot(h, h.yx + 33.33);
+    float jitter = fract((h.x + h.y) * h.x) * 2.0 - 1.0;
+    float shift = (0.012 * pulled + 0.0015 * wobble * jitter) * 2.0 * aspect;
+    p.x += shift;
     vec3 color = at(p, r);
+    // To the left of here, on the same line: what runs on into this pixel, and what's left of a bright thing gone past.
+    float step1 = bleed * 2.0 * aspect * (1.0 + 4.0 * wobble);
+    vec3 left1 = at(p - vec2(step1, 0.0), r);
+    vec3 left2 = at(p - vec2(3.0 * step1, 0.0), r);
+    const vec3 Y = vec3(0.299, 0.587, 0.114);
+    float luma = dot(color, Y);
+    // Colour is carried at a third of the sharpness of brightness, as on tape, so it runs to the right of edges.
+    vec3 chroma = (color - luma) * 0.4 + (left1 - dot(left1, Y)) * 0.35 + (left2 - dot(left2, Y)) * 0.25;
+    color = luma + chroma;
+    float trail = max(dot(left1, Y) - 0.62, 0.0) * 0.6 + max(dot(left2, Y) - 0.62, 0.0) * 0.4;
+    color += smear * trail * vec3(1.0, 0.92, 0.78);
     // As Babylon's grain has it: most in the middle tones, none in black or white.
     float lum = clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
     // Hashed without sine, which the desktop app gets flat far from zero (see the sky's).
@@ -121,6 +150,18 @@ if (before.startsWith(START) && before.trimEnd().endsWith("#endif")) {
   IncludesShadersStore.lightFragment = `${START}${unlessDark("if (light{X}.vLightDiffuse.r+light{X}.vLightDiffuse.g+light{X}.vLightDiffuse.b>0.0001) {")}${body}${unlessDark("}")}#endif\n`;
 } else console.warn("Babylon's shader has changed, so lights that are out will cost as much as any");
 
+/**
+ * On tape (2026-12-10): pixels of the window, at its drawn size, that colour runs on to the right of an edge; how much
+ * of a bright thing smears after it; seconds for the interference's bands to go round; and how much of it is left with less
+ * flashing asked for.
+ */
+const BLEED_PIXELS = 1.6;
+const SMEAR = 0.35;
+const WOBBLE_ROUND = 7;
+const GENTLE_WOBBLE = 0.3;
+/** Of the radio's interference: at its worst, with it standing there whole, the picture tears but is still a picture. */
+const PULLS = 0.7;
+
 /** What the picture is seen through. */
 export class Lens {
   /** How much of the unbent picture is left at the middle of the sides and of the top, 0..1. */
@@ -131,6 +172,10 @@ export class Lens {
   pulse = 0;
   /** How much grain there is, of 255. Only put on here while the picture is bent, which is after everything else. */
   grain = 0;
+  /** How badly the ghost is getting into the signal just now, 0..1: the radio's own (`Walkie.interference`). */
+  interference = 0;
+  /** Less flashing asked for: the lines are hardly pulled. */
+  isGentle = false;
   /** Told when the picture starts and stops being bent, before it does, so that the grain can be put on before it or here. */
   onBend: (isBent: boolean) => void = () => {};
   private look: Look = "bodycam";
@@ -225,7 +270,7 @@ export class Lens {
   }
 
   private build() {
-    const post = new PostProcess("bentLens", "bentLens", ["aspect", "corner", "bend", "fringe", "dark", "pulse", "grain", "seed", "inside"], null, 1, this.camera, Texture.BILINEAR_SAMPLINGMODE);
+    const post = new PostProcess("bentLens", "bentLens", ["aspect", "corner", "bend", "fringe", "dark", "pulse", "grain", "seed", "inside", "bleed", "smear", "wobble", "phase"], null, 1, this.camera, Texture.BILINEAR_SAMPLINGMODE);
     const inside = new Vector2();
     post.onApply = (effect) => {
       const aspect = this.camera.getEngine().getAspectRatio(this.camera);
@@ -239,6 +284,10 @@ export class Lens {
       effect.setFloat("grain", this.grain);
       effect.setFloat("seed", Math.random() + 1);
       effect.setVector2("inside", inside.set(0.5 / post.width, 0.5 / post.height));
+      effect.setFloat("bleed", BLEED_PIXELS / Math.max(1, post.width));
+      effect.setFloat("smear", SMEAR);
+      effect.setFloat("wobble", PULLS * Math.min(1, this.interference) * (this.isGentle ? GENTLE_WOBBLE : 1));
+      effect.setFloat("phase", (performance.now() / 1000 / WOBBLE_ROUND) % 1);
     };
     return post;
   }

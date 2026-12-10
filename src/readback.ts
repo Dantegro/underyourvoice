@@ -1,13 +1,13 @@
-import { caseNumber } from "./caseNumber";
+import { caseNumber, isWeekly } from "./caseNumber";
 import { controls } from "./controls";
 import { desktop } from "./desktop";
 import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
-import { Tape } from "./tape";
+import { sentence, slipsOf, Tape, UNEVEN } from "./tape";
 import { endingOf, ENDINGS, isFirstVisit, keep, laidAs, lastWords, outcome, VERDICTS, type Ending } from "./endings";
 import { isMotel } from "./site";
 import { CULPRITS } from "./past";
-import { vary } from "./vary";
+import { the, vary } from "./vary";
 import { CALL_SIGN, NOT_RIGHT, type Walkie } from "./walkie";
 import type { World } from "./world";
 
@@ -162,6 +162,19 @@ export class Readback {
     return [...calls, ...own.slice(0, Math.max(2, SHOWN - calls.length))].sort((a, b) => a.time - b.time);
   }
 
+  /** What's on the page, as it was on the tape. */
+  private tapeFile() {
+    const { clock, audio } = this.world;
+    const [calm, scared] = UNEVEN;
+    const lines = this.worthReading().map((line) => ({
+      stamp: `${clock.timeOfNight(line.time)}, from ${the(line.from)}.`,
+      words: sentence(line.text),
+      uneven: line.pulse ? calm + (scared - calm) * line.pulse.strength : 0,
+      ...(!line.pulse && { slips: slipsOf(line, this.world) }),
+    }));
+    return audio.tapeFile(`Case ${caseNumber}. Statement of ${CALL_SIGN}.`, lines);
+  }
+
   private end() {
     this.world.clock.after(1.5, this.finish);
   }
@@ -197,7 +210,7 @@ export class Readback {
     add(page, "div", ENDINGS[ending].stamp).className = "stamp";
     add(page, "h1", `Statement of ${CALL_SIGN}`);
     const time = this.taken ? `signed off at ${this.world.clock.timeOfNight(left)}. You are still inside` : `in at ${this.world.clock.timeOfNight(player.enteredAt ?? left)}, out at ${this.world.clock.timeOfNight(left)}`;
-    add(page, "p", `Case ${caseNumber}, ${time}.`).className = "case";
+    add(page, "p", `Case ${caseNumber}${isWeekly ? ", this week's call" : ""}, ${time}.`).className = "case";
 
     const list = add(page, "ul", "");
     for (const { time, text, call, struck } of this.worthReading()) {
@@ -226,6 +239,34 @@ export class Readback {
     const buttons = add(page, "nav", "");
     add(buttons, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.assign(location.pathname));
     add(buttons, "button", isMotel ? "The same motel again" : "The same house again").addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
+    // To give somebody the same house, ghost and past: a link on the web, the number in the app, which takes one in its Record.
+    const share = add(buttons, "button", "Copy the case");
+    share.addEventListener("click", () => {
+      const text = desktop ? `Under Your Voice, case ${caseNumber}` : `${location.origin}${location.pathname}?case=${caseNumber}`;
+      navigator.clipboard.writeText(text).then(
+        () => (share.textContent = "Copied"),
+        () => (share.textContent = `Case ${caseNumber}`),
+      );
+    });
+    // The tape as dispatch has it, to keep: whose voice is whose on it is left to them, as on the page.
+    const keepTape = add(buttons, "button", "Keep the tape") as HTMLButtonElement;
+    keepTape.addEventListener("click", () => {
+      if (keepTape.disabled) return;
+      keepTape.disabled = true;
+      keepTape.textContent = "Copying the tape…";
+      this.tapeFile().then(
+        (blob) => {
+          const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `case-${caseNumber}.wav` });
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+          keepTape.textContent = "Kept";
+        },
+        () => {
+          keepTape.disabled = false;
+          keepTape.textContent = "Keep the tape";
+        },
+      );
+    });
     if (desktop) add(buttons, "button", "Quit").addEventListener("click", () => desktop!.quit());
     element.hidden = false;
     buttons.querySelector("button")!.focus({ preventScroll: true });

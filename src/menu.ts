@@ -8,7 +8,7 @@ import { forget, read, recall, write } from "./storage";
 import { HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings, the } from "./vary";
 import { isMotel, site } from "./site";
-import { chosenPlace, CHOSEN, unlocked, BEATEN, type Site } from "./caseNumber";
+import { chosenPlace, CHOSEN, unlocked, BEATEN, weeklyCase, type Site } from "./caseNumber";
 import { together } from "./together";
 
 /** What's kept of their visits. Settings and keys stay. */
@@ -283,6 +283,28 @@ export class Menu {
     byId("trouble").textContent = text;
   }
 
+  /**
+   * This week's call, the same for everybody, and a case somebody gave them: from the third
+   * visit, as the first two are to the house.
+   */
+  private takeACase() {
+    const row = document.createElement("div");
+    row.className = "row take";
+    const week = weeklyCase();
+    const weekly = Object.assign(document.createElement("a"), { href: `?case=${week}`, textContent: `This week's call: case ${week}` });
+    const number = Object.assign(document.createElement("input"), { type: "text", inputMode: "numeric", maxLength: 5, placeholder: "Case number", ariaLabel: "Case number" });
+    const take = Object.assign(document.createElement("button"), { textContent: "Take it" });
+    const go = () => {
+      const asked = Number(number.value.trim());
+      if (Number.isInteger(asked) && asked >= 10000 && asked <= 99999) location.assign(`${location.pathname}?case=${asked}`);
+      else number.value = "";
+    };
+    take.addEventListener("click", go);
+    number.addEventListener("keydown", (e) => e.key === "Enter" && go());
+    row.append(weekly, number, take);
+    return row;
+  }
+
   /** Every visit that came to an end, the latest first. */
   private listRecord() {
     const visits = record().reverse();
@@ -315,6 +337,7 @@ export class Menu {
     list.replaceChildren(
       learned,
       endings,
+      ...(visits.length >= 2 ? [this.takeACase()] : []),
       ...visits.map(({ number, ending, minutes, found, of, laid }) => {
         const row = document.createElement("a");
         row.href = `?case=${number}`;

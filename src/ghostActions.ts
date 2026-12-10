@@ -27,8 +27,10 @@ import { speakingTime } from "./nerves";
 import { EndDoor } from "./endRoom";
 import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
+import type { Smell } from "./person";
+import { SCENES, voicesOf } from "./thatNight";
 
-export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | Signature;
+export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -3011,7 +3013,8 @@ export const ACTIONS: Action[] = [
     cost: 0.2,
     cooldown: 300,
     // Half as ready each time: a visit has one, or two, and a long one a third.
-    score: (g) => (0.4 * (g.planDen()?.worth ?? 0)) / 2 ** g.dens,
+    // Whoever hid as a child or kept out of sight in life (`person.ts`) is twice as ready to.
+    score: (g) => ((0.4 * (g.planDen()?.worth ?? 0)) / 2 ** g.dens) * (g.world.person.has("hides") ? 2 : 1),
     run: (g) => {
       const spot = g.den();
       if (!spot || Math.random() > 0.6) return null;
@@ -3627,7 +3630,182 @@ export const ACTIONS: Action[] = [
       return null;
     },
   },
+  // Who it was (`person.ts`): what's on the air near it, and what it does with its hands.
+  {
+    // Near them, unseen, for a moment the air smells of whoever it was. As people say a house does: pipe smoke, a sickroom.
+    name: "smell",
+    cost: 0.08,
+    cooldown: 220,
+    score: (g) => {
+      const { player } = g.world;
+      if (player.hiding || player.peeping || !g.world.isIndoors(player.position) || g.world.heart.isRunning) return 0;
+      const near = Vector3.Distance(g.position, player.position);
+      return near < SMELT_WITHIN && (g.room === player.room || near < SMELT_THROUGH) ? 1 : 0;
+    },
+    run: (g) => {
+      const { smell } = g.world.person;
+      const [first, again] = SMELLS[smell];
+      // Where they are: it's on the air they breathe, and only what's loud enough to take their mind off it hides it.
+      return { at: g.world.player.position.clone(), heard: note(g, "smell", `smell ${smell}`, first, again), sound: 0.4, ending: { after: 4 } };
+    },
+  },
+  {
+    // What whoever it was did, the way they did it: on its hour every hour (`Person.update`), and now and then besides.
+    name: "habit",
+    byStage: { 0: 0.8, 1: 1, 2: 0.8, 3: 0.5 },
+    cost: 0.15,
+    cooldown: 150,
+    score: (g) => {
+      const { person } = g.world;
+      if (habitsOf(g).length === 0) return 0;
+      if (person.isHour) return 1;
+      return g.playerInRoom ? 0.2 : 0.5;
+    },
+    run: (g) => {
+      const { person, audio, clock } = g.world;
+      const habits = habitsOf(g);
+      const habit = person.isHour ? habits[0] : habits[Math.floor(Math.random() * habits.length)];
+      if (!habit) return null;
+      const at = g.head.clone();
+      if (habit === "hums") {
+        audio.hum(at, person.tune);
+        const heard = note(g, "habit", "hums", ["Somebody humming. Three notes", "Humming, somewhere in the house. Three notes, low", "I heard humming. Like somebody busy with something"], ["The humming again. The same three notes", "Those three notes again"]);
+        return { at, heard, sound: 0.8, sounding: () => true, ending: { after: 2 } };
+      }
+      if (habit === "coughs") {
+        audio.cough(at, person.voice);
+        const heard = note(g, "habit", "coughs", ["Somebody coughed", "A cough, from another room", "Coughing. A bad chest, by the sound of it"], ["That cough again", "Coughing again. The same cough"]);
+        return { at, heard, sound: 1.1, jolt: 0.1, sounding: () => true, ending: { after: 1.2 } };
+      }
+      if (habit === "counts") {
+        // On the wall, counting up: one, then two, then three.
+        const wall = nearestWall(g.room, g.head);
+        let wait = 0;
+        for (const count of [1, 2, 3]) {
+          for (let i = 0; i < count; i++) clock.after(wait + i * COUNT_TAP, () => audio.knock(wall));
+          wait += count * COUNT_TAP + COUNT_PAUSE;
+        }
+        const heard = note(g, "habit", "counts", ["Knocking in the wall. One, then two, then three. Like counting", "Something knocked, counting up. One. Two. Three", "Knocks in the wall, one more each time"], ["Counting again. One, two, three", "It counted again"]);
+        return { at: wall, heard, sound: 1.1, jolt: 0.1, sounding: () => true, ending: { after: wait } };
+      }
+      const door = nearestDoor(g);
+      if (habit === "rounds") {
+        // Going round the doors, keys in hand, as whoever had the keys did.
+        audio.hookKeys(at);
+        if (door && !door.isOpen && !door.isHeld) clock.after(0.6, () => !door.isOpen && door.tryHandle(1.2));
+        const heard = note(g, "habit", "rounds", ["Keys, and then somebody tried a door", "I heard keys. A handle rattled", "Somebody going round with keys, trying the doors"], ["Keys again. Somebody trying the doors", "Those keys again"]);
+        return { at: door?.center ?? at, heard, sound: 1, jolt: 0.1, sounding: () => true, ending: { after: 2.2 } };
+      }
+      // Knocks first: on a door, softly, twice, as somebody does who's asking to come in. Nobody comes in.
+      const on = door?.center ?? nearestWall(g.room, g.head);
+      audio.knock(on);
+      clock.after(0.45, () => audio.knock(on));
+      const heard = note(g, "habit", "knocks", ["Two soft knocks on a door. As if somebody wanted to come in", "Somebody knocked, softly. Twice", "Two knocks. Polite, almost"], ["Those two soft knocks again", "The same two knocks"]);
+      return { at: on, heard, sound: 1, jolt: 0.1, sounding: () => true, ending: { after: 1 } };
+    },
+  },
+  {
+    // That night, kept (`thatNight.ts`): where it happened, with it in there, the two of them as they were, through the wall.
+    // The next piece each time. Never in front of anybody: come in, and it stops in the middle of a word.
+    name: "relive",
+    byStage: { 0: 0.5, 1: 1, 2: 1, 3: 0.6 },
+    cost: 0.15,
+    cooldown: 200,
+    score: (g) => {
+      const { past, player, person } = g.world;
+      if (g.room !== past.place || anyoneIn(g, past.place) || player.hiding) return 0;
+      if (!g.world.canHear(g.head, RELIVED_LOUD, false) && !recorderIn(g, past.place)) return 0;
+      return person.isHour ? 1.5 : 1;
+    },
+    run: (g) => {
+      const { past, person, audio, clock } = g.world;
+      const pieces = SCENES[past.happening];
+      // Once it's all been heard, any of it again.
+      const piece = person.relived < pieces.length ? pieces[person.relived] : pieces[Math.floor(Math.random() * pieces.length)];
+      person.relived++;
+      const voices = voicesOf(past);
+      const at = g.head.clone();
+      const place = past.place;
+      let cut: (() => void) | null = null;
+      let isOver = false;
+      // Stops when they come in, in the middle of whatever it was.
+      const stop = () => {
+        if (isOver) return;
+        isOver = true;
+        cut?.();
+      };
+      const watch = () => {
+        if (isOver) return;
+        if (anyoneIn(g, place)) stop();
+        else clock.after(0.2, watch);
+      };
+      watch();
+      let wait = 0.4;
+      for (const { who, line } of piece.said) {
+        const seconds = speakingTime(line) * 1.1;
+        clock.after(wait, () => {
+          if (isOver) return;
+          cut = audio.relived(at, seconds, line, voices[who]).cut;
+        });
+        wait += seconds + RELIVED_GAP;
+      }
+      clock.after(wait, () => {
+        if (isOver) return;
+        if (piece.then === "bolt") audio.bolt(at);
+        if (piece.then === "fall") audio.bodyFall(at);
+        if (piece.then === "door") audio.doorShut(at);
+        isOver = true;
+      });
+      const heard = note(
+        g,
+        "relive",
+        "voices",
+        ["Voices through the wall. Two people. I couldn't make out what they said", "Somebody talking in another room. Two of them", "Two voices, low, like an argument somebody's trying to keep down. Then nothing"],
+        ["Those two voices again", "The two of them again, through the wall", "Talking again. The same two"],
+      );
+      return { at, heard, sound: RELIVED_LOUD, sounding: () => !isOver, ending: { after: wait + 0.5 } };
+    },
+  },
 ];
+
+/** How loud that night is to be heard from where they are, and seconds between one of them and the other. */
+const RELIVED_LOUD = 1.1;
+const RELIVED_GAP = 0.6;
+/** Any officer in that room: the host, or, playing together, any of the others. */
+const anyoneIn = (g: Ghost, room: Room) => g.world.officers().some((o) => o.room === room);
+/** Their recorder running in that room, which keeps it whether or not anybody's near. */
+const recorderIn = (g: Ghost, room: Room) => {
+  const { recorder } = g.world;
+  return recorder.isRecording && g.world.roomAt(recorder.mesh.position) === room;
+};
+
+/** What whoever it was does with their hands that it can do on its own: hiding isn't done, it's a place it goes. */
+const habitsOf = (g: Ghost) => g.world.person.habits.filter((h) => h !== "hides");
+/** Metres from them it's smelt, and through a doorway. */
+const SMELT_WITHIN = 4.5;
+const SMELT_THROUGH = 2.5;
+/** Seconds between knocks of one count, and between counts. */
+const COUNT_TAP = 0.42;
+const COUNT_PAUSE = 1.1;
+/** What's on the air near it, the first time and again. Only ever what's smelt, never what it means. */
+const SMELLS: Record<Smell, [string[], string[]]> = {
+  pipe: [
+    ["Pipe smoke. Sweet, like old tobacco. Nobody's smoked in here for years", "Smelled pipe tobacco. Just for a moment", "Somebody's pipe. Then nothing"],
+    ["That pipe smoke again", "Pipe tobacco again. The same as before"],
+  ],
+  cigarettes: [
+    ["Cigarette smoke. Stale. There's nobody smoking", "Smelled a cigarette, just for a second", "Smoke. Cigarettes. Gone as soon as I noticed it"],
+    ["Cigarettes again", "That smoke again"],
+  ],
+  antiseptic: [
+    ["A hospital smell. Disinfectant, sharp", "Smelled something like a sickroom. Carbolic", "Antiseptic. Clean and sharp, and then gone"],
+    ["That sickroom smell again", "Disinfectant again"],
+  ],
+  sweet: [
+    ["Something sweet on the air. Like boiled sweets, or scent", "Smelled lavender. Just for a second", "Sweet, like sugar. Then gone"],
+    ["That sweet smell again", "Sweet again. The same as before"],
+  ],
+};
 
 /** Metres apart the two have to be, and from it, for there to be no way it was both. */
 const BOTH_APART = 7;

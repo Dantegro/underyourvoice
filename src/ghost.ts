@@ -262,6 +262,8 @@ const USES_DOOR = 0.75;
 const USES_DOOR_RANGE = [0.15, 0.85];
 const SHUT_ON_IT = { within: 90, likelier: 0.15, longer: 1.6 };
 const DOOR_TRIES = [1.2, 2];
+/** Seconds of two soft knocks before the handle, for one that knocked first in life (`person.ts`). */
+const KNOCKS_FIRST = 0.9;
 const DOOR_CRACKED = [0.5, 2.2];
 const DOOR_STRUGGLE = [2.5, 5];
 const DOOR_RATTLES = [0.45, 0.9];
@@ -1521,6 +1523,8 @@ export class Ghost {
     const farthest = (room: Room) => (away(room) / furthest) ** 2;
     const weights = this.world.rooms.map((room) => {
       if (room === here) return 0;
+      // The room whoever it was kept out of (`person.ts`): it doesn't wander in. What it's after takes it anywhere.
+      if (room === this.world.person?.shuns) return 0;
       // Its own room, and where it goes about its routine if that's elsewhere.
       let w = room === this.favorite ? 3 : room === this.routinePlace?.room ? 2 : 1;
       const tempted = this.temptationIn(room) !== null;
@@ -1672,7 +1676,7 @@ export class Ghost {
    */
   planRoutine() {
     if (this.routinePlace === undefined) {
-      const others = shuffled(this.world.rooms.filter((r) => r !== this.favorite && !PASSAGES.includes(r.name)));
+      const others = shuffled(this.world.rooms.filter((r) => r !== this.favorite && r !== this.world.person?.shuns && !PASSAGES.includes(r.name)));
       this.routinePlace = null;
       for (const room of [this.favorite, ...others]) if ((this.routinePlace = chooseRoutinePlace(this.world, room))) break;
     }
@@ -3377,7 +3381,16 @@ export class Ghost {
     if (Math.random() > Math.min(most, Math.max(least, uses))) return false;
     // Already ajar, there's no handle to try.
     if (door.isOpen) this.atDoor = { door, phase: "open", until: now + between(DOOR_CRACKED), struggleEnds: 0, slow: shutOnIt };
-    else {
+    else if (this.world.person?.has("knocks first")) {
+      // Whoever it was knocked before going into a room (`person.ts`): twice, softly, and then the handle.
+      const { audio, clock } = world;
+      audio.knock(door.center);
+      clock.after(KNOCKS_FIRST / 2, () => audio.knock(door.center));
+      const until = now + KNOCKS_FIRST + between(DOOR_TRIES);
+      clock.after(KNOCKS_FIRST, () => this.atDoor?.door === door && door.tryHandle(until - world.clock.time + 0.6));
+      this.heardAt(door.center);
+      this.atDoor = { door, phase: "try", until, struggleEnds: 0, slow: shutOnIt };
+    } else {
       const until = now + between(DOOR_TRIES);
       door.tryHandle(until - now + 0.6);
       this.heardAt(door.center);

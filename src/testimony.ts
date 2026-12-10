@@ -3,6 +3,7 @@ import { isFirstVisit } from "./endings";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import type { Happening, Household } from "./past";
+import { LEAKS } from "./person";
 import type { Standing } from "./statement";
 import { isMotel } from "./site";
 import { shuffled, vary, The, the } from "./vary";
@@ -192,8 +193,15 @@ export class Testimony {
     const clears = how === "over the radio" ? this.toClear(ghost) : null;
     const { welfare } = this.world;
     const finds = how === "over the radio" && !clears && welfare !== null && !welfare.foundCall && Math.random() < FIND_CHANCE;
-    const text = whileListening ? vary("log listening", LISTENING) : clears ? vary("log clear", CLEARS(clears.name)) : finds ? welfare!.found() : this.passingFor(piece, ghost);
-    const forged = how === "over the radio" && !clears && !finds ? this.forge(ghost) : null;
+    const said = whileListening ? vary("log listening", LISTENING) : clears ? vary("log clear", CLEARS(clears.name)) : finds ? welfare!.found() : this.passingFor(piece, ghost);
+    const copied = how === "over the radio" && !clears && !finds ? this.forge(ghost) : null;
+    // Now and then a word of whoever it was gets into its copy of them (`person.ts`): never on the first call anybody hears,
+    // which teaches the voice, and kept with the line so it says the same every time it's played.
+    const { person } = this.world;
+    const leaks = !isFirstVisit && !this.isFirst && Math.random() < LEAKS;
+    const text = leaks ? person.leak(said) : said;
+    // Not a line carried from an earlier visit, which is known by its words when it's caught.
+    const forged = copied && leaks && !copied.carried ? { ...copied, text: person.leak(copied.text) } : copied;
     const call: Call = { time: this.world.clock.time, text, forged, words: this.words(piece), piece, room: ghost.room, ...(clears && { clears }), ...(finds && { finds }) };
     this.calls.push(call);
     this.interrupted ||= whileListening;

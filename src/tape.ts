@@ -102,7 +102,7 @@ function tellOf({ call, imitated }: LogLine, world: World) {
 
 const IMITATED_STRENGTH = 0.75;
 /** How unevenly they're heard talking, calm and frightened. What isn't alive is never uneven at all. */
-const UNEVEN = [0.4, 0.9];
+export const UNEVEN = [0.4, 0.9];
 /** Seconds of their own heart alone, after a mistake. */
 const HEART_ALONE = 4.2;
 const ANSWERS_FOR = 7;
