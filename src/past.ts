@@ -131,7 +131,7 @@ const IN_THEIR_UNIT = 0.55;
  * Whose things these were: the ball the child's, the piano the old couple's. It answers only with its own household's, so what
  * answers says which of them is still there. The dispatcher's file may say whose they were, and never which is still there.
  */
-const OWNS = { ball: "family", piano: "elderly" } as const satisfies Record<string, Household>;
+const OWNS = { ball: "family", piano: "elderly", radio: "lodger", bell: "nurse" } as const satisfies Record<string, Household>;
 export const isItsOwn = (past: Past, thing: keyof typeof OWNS) => past.household === OWNS[thing];
 
 /** All of them, for when it was never one of them. */

@@ -128,7 +128,7 @@ const HAUNTINGS: Haunting[] = [
     // Not below 1: under that it keeps out of the beam and away from what it hears, and this one comes to see who's there.
     approach: 1,
     aggression: 0.4,
-    likes: { den: 1.5, cast: 1.3, routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, search: 0.8, appear: 0.7 },
+    likes: { den: 1.5, cast: 1.3, routine: 2, rummage: 1.7, play: 1.6, water: 1.6, rock: 1.5, ring: 1.5, lights: 1.4, radio: 1.4, footsteps: 1.4, phone: 1.4, reply: 1.4, roll: 1.3, overhear: 1.4, toll: 1.3, turn: 1.3, curtain: 1.3, afar: 1.3, cross: 1.3, call: 0.8, search: 0.8, appear: 0.7 },
     never: ["sob", "parrot", "mimic", "echo", "contrary", "scrawl"],
   },
   {
@@ -138,7 +138,7 @@ const HAUNTINGS: Haunting[] = [
     activity: 1.05,
     approach: 2.5,
     aggression: 0.75,
-    likes: { cast: 1.3, trail: 1.3, door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, reply: 0.5, roll: 0.5, sob: 0.5 },
+    likes: { cast: 1.3, trail: 1.3, door: 1.7, tend: 1.8, knock: 1.5, walkie: 1.4, stand: 1.4, appear: 1.4, scrawl: 1.4, gape: 1.4, cross: 1.3, peek: 1.3, pane: 1.3, flashlight: 1.3, call: 1.3, print: 1.3, ring: 1.3, reply: 0.5, roll: 0.5, overhear: 0.5, toll: 0.5, sob: 0.5 },
     never: ["mimic", "parrot", "echo", "contrary", "routine", "play", "rock"],
   },
   {
@@ -149,13 +149,13 @@ const HAUNTINGS: Haunting[] = [
     activity: 1.1,
     approach: 1.8,
     aggression: 0.8,
-    likes: { cast: 1.2, trail: 1.4, call: 2, "sign off": 1.8, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, tend: 0.4, reply: 0.6, roll: 0.5 },
+    likes: { cast: 1.2, trail: 1.4, call: 2, "sign off": 1.8, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, tend: 0.4, reply: 0.6, roll: 0.5, overhear: 0.6, toll: 0.5 },
     never: ["sob", "routine", "play", "rock", "water"],
   },
 ];
 
 /** Things it does to the player, who'd know whether they happened. */
-const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "parrot", "snap", "contrary", "roll", "reply", "taunt"]);
+const DONE_TO_PLAYER = new Set<ActionName>(["flashlight", "walkie", "call", "beckon", "latch", "undo", "deaden", "stand", "mimic", "bare", "sign off", "tend", "parrot", "snap", "contrary", "roll", "reply", "overhear", "toll", "taunt"]);
 
 /** How near it has to be to a frightened heart to learn from it, and how many seconds right beside one would teach it all. */
 const HEARS_HEART = 8;

@@ -155,6 +155,8 @@ export class Habits {
   emboldened = 0;
   /** The last time they threw the ball, noticed or not, for it to answer. */
   thrownBall: { item: Item; time: number } | null = null;
+  /** The last time they rang the hand bell, for it to answer (`toll`). */
+  rungBell: { item: Item; time: number; answered: boolean } | null = null;
   /** The last thing they threw that it noticed. */
   lastThrow: { item: Item; time: number } | null = null;
   /** The last thing they did themselves, for it to say back to them (`answers.ts`). */

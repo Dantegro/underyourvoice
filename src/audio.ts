@@ -164,7 +164,7 @@ const GAITS: Record<Gait, { base: number; spread: number; pitch: number; drag: n
   even: { base: 0.74, spread: 0.08, pitch: 0.96, drag: 0 },
 };
 
-const TAPED = ["ghostStep", "cough", "hum", "relived", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
+const TAPED = ["ghostStep", "cough", "hum", "relived", "overheard", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
 const JOLT_APART = 100;
@@ -904,6 +904,14 @@ export class GameAudio {
    */
   relived(at: Vector3, duration: number, line: string, who: Who) {
     return this.sayAt(at, line, ALIVE[who], 0.5, duration, [new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 2300, Q: 0.5 })]);
+  }
+
+  /**
+   * What they said on the air, out of the lodger's wireless (`overhear`): in their voice, the ghost's copy of it, as a set
+   * tuned between stations gives a voice, thin and boxed in.
+   */
+  overheard(at: Vector3, duration: number, line: string, tell: number) {
+    return this.sayAt(at, line, { ...mimicked(this.copied, tell), rough: 0.35 }, 0.7, duration, [new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1400, Q: 1.1 })]);
   }
 
   /** Dispatch beside them in the car (`ride.ts`): their own voice in the air, with no radio in it. */

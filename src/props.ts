@@ -100,6 +100,8 @@ export class LightSwitch implements Interactable {
 export class Radio implements Interactable {
   readonly mesh: Mesh;
   on = false;
+  /** How many times it's been switched, for what's on it to know it's been switched since. */
+  switches = 0;
   private sound;
 
   constructor(
@@ -138,6 +140,7 @@ export class Radio implements Interactable {
 
   setOn(on: boolean) {
     this.on = on;
+    this.switches++;
     this.world.audio.click(this.mesh.position);
     this.sound.setOn(on);
     const mat = this.mesh.material as StandardMaterial;
@@ -578,12 +581,19 @@ export class Item implements Interactable {
     return "";
   }
 
-  /** What using it does, with it in their hand. Nothing, for most. */
-  useLabel() {
-    return "";
+  /** What using it does, with it in their hand. Nothing, for most: a bell is rung. */
+  useLabel(): string {
+    return this.mesh.name === "bell" ? "Ring the bell" : "";
   }
 
-  use() {}
+  use() {
+    if (this.mesh.name !== "bell") return;
+    const { world } = this;
+    world.audio.servantBell(this.mesh.position);
+    world.makeNoise(this.mesh.position, 0.9);
+    // Rung for somebody, once: that's for it to answer, if it was rung for it (`toll`).
+    world.habits.rungBell = { item: this, time: world.clock.time, answered: false };
+  }
 
   /** Let go of, or thrown: light things go faster. */
   letGo(throwing: Vector3 | null) {

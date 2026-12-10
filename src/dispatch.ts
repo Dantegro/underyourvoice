@@ -370,6 +370,9 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
   reply: ["Your notes? ...Then play something else. See what it does with that.", "That piano came with the old couple. Nobody ever moved it out."],
   roll: ["It rolled it back. ...Somebody liked that game, once.", "That'll be the kid's ball. From the family. ...Don't throw it again."],
+  overhear: ["Your own voice. ...Then whatever's in there is listening to this channel. Watch what you say.", "That set was the lodger's. He kept it on all night, they said."],
+  toll: ["A bell. ...Don't ring it again, 12. Whoever it's for isn't you.", "That'll be the bell from the sickroom. From when there was a nurse in the house."],
+  relive: ["Voices. ...Copy. There's nobody else on the property, 12. I'd know.", "Two of them. ...Don't go in, 12. Not yet. Just listen."],
   parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
   voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
@@ -599,6 +602,8 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   smell: ["Two callers mentioned a smell in there. They didn't agree on what.", "Somebody's written: you smell it before anything else. Then it's close."],
   habit: ["A neighbour says you could set your watch by it. Same time, every hour.", "Somebody's written: it still does what it did. Like it never stopped."],
   relive: ["The last owners wouldn't sleep in the house. Said they heard the people before them, talking, in one room.", "Somebody's written: they're still having it out. The same night, over and over."],
+  overhear: ["The landlord had a lodger who kept to himself. Listened to his wireless all night, they say. Through the wall.", "Somebody's written: don't say anything on the radio you don't want said back."],
+  toll: ["There was somebody sick in there once. Rang for the nurse at all hours. A neighbour still hears it.", "Somebody's written: if you hear a bell, it isn't for you."],
   den: ["A child who stayed the night said somebody was under the bed. The mother looked. She wouldn't say what she saw.", "Somebody's written: it hides. Like it's the one that's scared. Don't go putting your hand in anywhere."],
   static: ["A guest complained the set in his room came on in the night. The owner said it wasn't plugged in.", "Somebody's written: the televisions. All of them, the last week it was open."],
   housekeeping: ["The last maid quit in 'seventy-four. Three guests after that said she'd knocked.", "A caller says if it says housekeeping, don't say come in."],
@@ -744,7 +749,7 @@ const AREA_CLUES = (area: string) => [
   `The last owners stopped using ${area}.`,
 ];
 
-type Warning = Exclude<ActionName, "sit" | "sill" | "den" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "smell" | "habit" | "relive" | Signature>;
+type Warning = Exclude<ActionName, "sit" | "sill" | "den" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "walkie" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "uniform" | "tread" | "fixate" | "call" | "lure" | "search" | "rock" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "smell" | "habit" | "relive" | "overhear" | "toll" | Signature>;
 
 /** What to look out for in a room, never whether the ghost keeps to it. Every room gets one, so none can be ruled out. */
 const WARNINGS: Record<Warning, string[]> = {
@@ -943,8 +948,9 @@ export class Dispatch {
     private ghost: Ghost,
   ) {
     const { haunting, favorite } = ghost;
-    // Not what it never gets to do in this house: the piano and the ball are only ever its own household's.
-    const likes = (Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][]).filter(([name]) => (name !== "reply" || isItsOwn(world.past, "piano")) && (name !== "roll" || isItsOwn(world.past, "ball")));
+    // Not what it never gets to do in this house: the piano, the ball, the wireless and the bell are only ever its own household's,
+    // and a small house has no bell.
+    const likes = (Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][]).filter(([name]) => (name !== "reply" || isItsOwn(world.past, "piano")) && (name !== "roll" || isItsOwn(world.past, "ball")) && (name !== "overhear" || isItsOwn(world.past, "radio")) && (name !== "toll" || (isItsOwn(world.past, "bell") && world.items.some((i) => i.mesh.name === "bell"))));
     // What it likes more than most do, and likelier what it likes best.
     const habit = pick(likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)));
     // The motel has nobody's account on file (2026-12-07): it was shut, and the county only ever had the building. Who stayed

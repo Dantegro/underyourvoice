@@ -30,7 +30,7 @@ import type { Taking } from "./taken";
 import type { Smell } from "./person";
 import { SCENES, voicesOf } from "./thatNight";
 
-export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | Signature;
+export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -875,6 +875,50 @@ function rollable(g: Ghost) {
     }
   }
   return g.room === lies && g.world.canHear(ball.mesh.position, ROLL_SOUND, false) ? { ball, from: null, lies } : null;
+}
+
+/**
+ * The lodger's wireless: seconds after it went out on the air before it's played back, by stage (the first is never), and how
+ * long it'll still be. Seconds of hiss before the words, and how far it carries.
+ */
+const OVERHEAR_FROM = [Infinity, 15, 6, 6];
+const OVERHEAR_WITHIN = 150;
+const OVERHEARD_AFTER = 1.2;
+const OVERHEARD_SOUND = 1.4;
+
+/** What they last said on the air, if the lodger's wireless will play it back to them just now. */
+function overhearable(g: Ghost) {
+  const { walkie, radio, clock, player, hold, past } = g.world;
+  const sent = walkie.lastSent;
+  if (!sent || sent.answered || !isItsOwn(past, "radio")) return null;
+  const since = clock.time - sent.time;
+  const room = g.world.roomAt(radio.mesh.position);
+  if (since < OVERHEAR_FROM[hold.stage] || since > OVERHEAR_WITHIN || g.room !== room || player.room === room) return null;
+  if (player.canSee(radio.mesh.position) || !g.world.canHear(radio.mesh.position, OVERHEARD_SOUND, false)) return null;
+  return sent;
+}
+
+/**
+ * The patient's hand bell: seconds after they rang it before it's rung back for, by stage, and how long it'll still be. In the
+ * last stage, held, it rings in their hand if it's within this of them. Seconds between the two rings, and how far they carry.
+ */
+const TOLL_FROM = [Infinity, 10, 4, 4];
+const TOLL_WITHIN = 150;
+const TOLL_BESIDE = 1.4;
+const TOLL_AGAIN = 0.55;
+const TOLL_SOUND = 1.6;
+
+/** Whether the bell they rang will be rung back just now, and how: where it lies, or in their hand. */
+function tollable(g: Ghost): "back" | "in hand" | null {
+  const { habits, clock, player, hold, past } = g.world;
+  const rung = habits.rungBell;
+  if (!rung || rung.answered || !isItsOwn(past, "bell")) return null;
+  const since = clock.time - rung.time;
+  if (since < TOLL_FROM[hold.stage] || since > TOLL_WITHIN) return null;
+  const bell = rung.item;
+  if (bell.held) return hold.stage === 3 && player.holding === bell && Math.hypot(g.position.x - player.position.x, g.position.z - player.position.z) < TOLL_BESIDE ? "in hand" : null;
+  if (!bell.isResting || !g.world.isIndoors(bell.mesh.position) || g.room !== g.world.roomAt(bell.mesh.position)) return null;
+  return !player.canSee(bell.mesh.position) && g.world.canHear(bell.mesh.position, TOLL_SOUND, false) ? "back" : null;
 }
 
 /** How many things have to be shut in a room for it to be worth opening all of them, and how many it leaves at least this visit. */
@@ -1832,6 +1876,95 @@ export const ACTIONS: Action[] = [
         sounding: () => !ball.isDone,
         lasts: () => clock.time - since < 3 || !ball.isDone,
         ending: { done: () => ball.isDone, after: 0.4 },
+      };
+    },
+  },
+  {
+    // The lodger kept to his room and listened through the wall. What they've just said on the air comes out of his wireless,
+    // switched on by itself, in their voice: later, out of sight, then sooner, and at the end with the words not quite theirs.
+    name: "overhear",
+    byStage: NOTICING,
+    opportune: true,
+    fleeting: true,
+    cost: 0.25,
+    cooldown: 60,
+    score: (g) => (overhearable(g) ? 0.7 : 0),
+    run: (g) => {
+      const sent = overhearable(g);
+      if (!sent) return null;
+      const { radio, clock, hold, audio } = g.world;
+      sent.answered = true;
+      const wasOn = radio.on;
+      if (!wasOn) radio.setOn(true);
+      const at = radio.mesh.position.clone();
+      const line = hold.stage === 3 ? g.world.person.leak(sent.text) : sent.text;
+      const isWrong = line !== sent.text;
+      const seconds = speakingTime(line) * 1.1;
+      const switches = radio.switches;
+      clock.after(OVERHEARD_AFTER, () => {
+        // Switched off in the hiss before it, or while it's said: it goes with the set, as anything on it does.
+        if (radio.switches !== switches) return;
+        const { cut } = audio.overheard(at, seconds, line, isWrong ? 0.85 : 0.35);
+        const until = clock.time + seconds;
+        const watch = () => {
+          if (radio.switches !== switches) cut();
+          else if (clock.time < until) clock.after(0.2, watch);
+        };
+        watch();
+      });
+      // Left on, after: to be found hissing, unless it came on early on, when it goes off again as if it never had, unless
+      // somebody's switched it since.
+      if (!wasOn && hold.stage === 1) clock.after(OVERHEARD_AFTER + seconds + 1.5, () => radio.switches === switches && radio.setOn(false));
+      const words = ["The radio came on by itself. It was me. What I'd just said to dispatch", "My own voice, on the radio. What I'd said on the walkie", "The radio in there played me back. Word for word"];
+      return {
+        at,
+        seen: note(g, "overhear", "overhear seen", ["The radio switched itself on, and it was my voice", ...words]),
+        heard: note(g, "overhear", isWrong ? "overhear wrong" : "overhear", isWrong ? ["My voice on the radio. What I'd said. Not quite", "The radio had me saying it. Not the way I said it"] : words, ["The radio again. Me again", "Me on the radio again"]),
+        sound: OVERHEARD_SOUND,
+        jolt: 0.3,
+        sounding: () => true,
+        ending: { after: OVERHEARD_AFTER + seconds + 0.5 },
+      };
+    },
+  },
+  {
+    // The patient's hand bell, rung for the nurse. Ring it, and it's rung back for: from where it lies, out of their sight, and
+    // at the end in their hand, with it right beside them.
+    name: "toll",
+    byStage: NOTICING,
+    opportune: true,
+    fleeting: true,
+    cost: 0.25,
+    cooldown: 40,
+    score: (g) => (tollable(g) ? 0.7 : 0),
+    run: (g) => {
+      const how = tollable(g);
+      if (!how) return null;
+      const { habits, audio, clock } = g.world;
+      const rung = habits.rungBell!;
+      rung.answered = true;
+      const at = rung.item.mesh.position;
+      if (how === "in hand") {
+        audio.servantBell(at);
+        return {
+          at,
+          seen: note(g, "toll", "toll in hand", ["The bell rang in my hand. I wasn't moving it", "The bell I was holding rang. Once", "It rang the bell. In my hand"]),
+          sound: 1,
+          sight: 1,
+          jolt: 0.6,
+          ending: { after: 1 },
+        };
+      }
+      audio.servantBell(at);
+      clock.after(TOLL_AGAIN, () => audio.servantBell(at));
+      return {
+        at,
+        seen: note(g, "toll", "toll seen", ["The bell rang where I'd left it. Nobody near it", "The hand bell rang by itself"]),
+        heard: note(g, "toll", "toll heard", ["The hand bell rang. Twice, the way you'd ring for somebody", "Somebody rang the bell. For me?", "The bell I'd rung, rung back"], ["The bell again", "Ringing for somebody again"]),
+        sound: TOLL_SOUND,
+        jolt: 0.25,
+        sounding: () => true,
+        ending: { after: TOLL_AGAIN + 1 },
       };
     },
   },

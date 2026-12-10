@@ -2263,6 +2263,9 @@ export class Walkie {
     this.receive(reply);
   }
 
+  /** The last thing they said that went out over the air, and whether the lodger's wireless has played it back. */
+  lastSent: { text: string; time: number; answered: boolean } | null = null;
+
   tapeBeat(strength: number) {
     this.world.audio.tapeBeat(strength);
     this.beatUntil = this.now + 0.1;
@@ -2308,6 +2311,8 @@ export class Walkie {
   private utter(words: string, isSent = false) {
     const delivery = Delivery.aloud(words, this.world.heart.nerves);
     if (isSent) this.world.audio.officerVoice(delivery.text, delivery.seconds, 0, false);
+    // What went out on the air, for whoever listened in on it (`overhear`).
+    if (isSent) this.lastSent = { text: words, time: this.world.clock.time, answered: false };
     this.sendingUntil = this.now + delivery.seconds;
     this.show("", delivery.seconds + STAYS_UP);
     this.talk = { delivery, began: this.now };
