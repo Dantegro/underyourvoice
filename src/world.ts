@@ -1,6 +1,6 @@
 import { Observable, Vector3, type AbstractMesh, type Scene } from "./babylon";
 import { Acoustics } from "./acoustics";
-import type { GameAudio, Space } from "./audio";
+import { shutOutBy, type GameAudio, type Space } from "./audio";
 import type { Calling } from "./calling";
 import type { Car } from "./car";
 import type { Child, Sheet } from "./child";
@@ -12,7 +12,7 @@ import type { FlashCamera } from "./flashCamera";
 import type { Guises } from "./guise";
 import type { Habits } from "./habits";
 import type { Heart } from "./heart";
-import type { HideSpot } from "./hide";
+import { feltAs, type HideSpot } from "./hide";
 import type { Hold } from "./hold";
 import type { Taken } from "./taken";
 import { BARRIER, DECOR, type House, type Room, type RoomName } from "./house";
@@ -59,9 +59,13 @@ const LOUD_FADES = 0.4;
 const RADIO_DIN = 0.5;
 const DRAFT_DIN = 0.5;
 const WATER_DIN = 0.35;
-/** How much more than other sounds a thin one loses to whatever muffles it, past an open doorway or two. */
+/**
+ * How much more than other sounds a thin one loses to whatever takes its top off (`SoundPath.dull`), past an open doorway or two.
+ * Through a shut door a thin sound loses no more than anything else (2026-12-10): it gets by the gaps round it and under it.
+ * Measured by octave (`scripts/levels.mjs`), a door took 1 to 3 dB off a telephone or a tap on glass, and a wall 16 to 25.
+ */
 const THIN_LOSS = 2.5;
-const THIN_FROM = 0.5;
+const THIN_FROM = 0.65;
 const HEART_DIN = 0.3;
 /** Sounds this near each other, in metres, are the same one. */
 const SAME_PLACE = 0.3;
@@ -237,7 +241,7 @@ export class World {
     audio.floorAt = (at) => this.floorAt(at);
     audio.spaceAt = (at) => (this.isIndoors(at) ? SPACES[this.roomAt(at).name] : null);
     // The radio is built before the player.
-    audio.tracePath = (at, ear) => (this.player ? acoustics.pathFrom(at, ear) : { from: at, distance: 1, loss: 0 });
+    audio.tracePath = (at, ear) => (this.player ? acoustics.pathFrom(at, ear) : { from: at, distance: 1, loss: 0, dull: 0 });
   }
 
   /** Everything that could be in the way of a look or a sound, if not just now: doors let go of people they swing into. */
@@ -286,9 +290,17 @@ export class World {
     return this.rooms.some((r) => r.contains(p));
   }
 
-  /** The player would notice something this loud here, over whatever else they're hearing. 1 is ordinary. */
+  /**
+   * The player would notice something this loud here, over whatever else they're hearing. 1 is ordinary. Hidden, or with an ear
+   * to something, it's through that (2026-12-10): in the wardrobe a whisper or a tap on glass is all but gone, as it sounds.
+   * Whoever's the player just now: while it's after another officer, it's their hiding place, not this game's.
+   */
   canHear(at: Vector3, loudness: number, thin: boolean) {
-    return loudness * this.carries(at, thin) > NOTICEABLE + DROWNED_OUT * this.dinExcept(at);
+    const { hiding } = this.player;
+    // The stethoscope is only ever the host's own (`Stethoscope.use`), so its ear is only for the host's turn.
+    const { share, dull } = shutOutBy(hiding ? feltAs(hiding.spot.kind) : this.isHostsTurn && this.audio.shutBy === "ear" ? "ear" : null);
+    const through = share * (thin ? Math.exp(-THIN_LOSS * dull) : 1);
+    return loudness * through * this.carries(at, thin) > NOTICEABLE + DROWNED_OUT * this.dinExcept(at);
   }
 
   /** How much everything else covers a sound: 0.5 is running, or a radio next to the player. */
@@ -324,8 +336,8 @@ export class World {
 
   /** 0..1, how well a sound made here reaches the player. Thin ones hardly get through a wall or a shut door. */
   carries(at: Vector3, thin = false) {
-    const { distance, loss } = this.audio.tracePath(at);
-    const muffled = thin ? THIN_LOSS * Math.max(0, loss - THIN_FROM) : 0;
+    const { distance, loss, dull } = this.audio.tracePath(at);
+    const muffled = thin ? THIN_LOSS * Math.max(0, dull - THIN_FROM) : 0;
     return Math.exp(-0.45 * loss - muffled) * Math.min(1, 2 / distance);
   }
 

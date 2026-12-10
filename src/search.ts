@@ -191,6 +191,8 @@ const SITS_LEAST = 4;
 const SITS_SPARE = 0.8;
 /** Now and then (`gags.ts`), sat down, it sighs, long, like somebody at the end of a shift: this many seconds after. */
 const SIGHS_AFTER = 1.8;
+/** The top of a bed, as `bed` in furniture.ts is called. */
+const BED_TOP = 0.5;
 
 /**
  * How it looks for them goes by why it's still here (2026-12-05): what it's after, what gives them away, and how it ends, so that
@@ -920,6 +922,8 @@ export class Search {
     checking.leaks = (sits ? SITTING : LEAKS * (1 + LEAKS_KNOWN * spot.known)) * (this.way === "grieving" && spot.kind === "bed" ? IN_ITS_BED : 1);
     // Over them.
     if (sits) this.ghost.position.set(spot.eye.x - 0.2, 0, spot.eye.z);
+    // The mattress goes down under it (`weight.ts`), and comes back when it's gone.
+    if (sits && spot.place.solid !== "table") this.ghost.weight.press(new Vector3(spot.eye.x - 0.2, BED_TOP, spot.eye.z));
     // Never longer over them than a breath they could hold through it: frightened, that's six seconds, and it sat for up to nine,
     // so they gasped right under it whatever they did (2026-12-08).
     const isUnder = this.world.player.hiding?.spot === spot;

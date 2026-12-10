@@ -6,6 +6,8 @@
 //   npm run together -- --only night,radio   joining, then only these parts (SECTIONS), each about a minute or two
 //   npm run together -- --failed      only the parts that failed last time (out/together/failed.json), after a fix
 //   npm run together -- --site motel --only motel   the motel's own things, as a guest sees them (skipped in the house)
+//   npm run together -- --lag 200 --jitter 60 --stall 40,4   the guest far away: each message to or from the relay held
+//                                     200 ms plus up to 60, in order, and the line frozen 4 s about every 40 s
 // It fails on console errors in either window and on each check below. Screenshots of both views go in out/together/.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -57,6 +59,14 @@ async function officer(name) {
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(`${m.text()} @ ${m.location().url}:${m.location().lineNumber}`));
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e).slice(0, 600)));
+  if (name === "guest") await farAway(context);
+  // On a long line, a set wait for something to have come across waits the way there and back too, and a freeze on it.
+  if (roundTrip) {
+    const wait = page.waitForTimeout.bind(page);
+    page.waitForTimeout = (ms) => wait(ms + roundTrip);
+    const until = page.waitForFunction.bind(page);
+    page.waitForFunction = (f, a, options) => until(f, a, options?.timeout ? { ...options, timeout: options.timeout + roundTrip } : options);
+  }
   // What goes over the line, for what playing together costs in bandwidth.
   const wire = { sent: 0, got: 0, sends: 0, gets: 0, largest: 0 };
   page.on("websocket", (ws) => {
@@ -88,6 +98,62 @@ async function officer(name) {
   return { name, page, errors, wire };
 }
 
+// The guest on a line of its own: `--lag` ms each way, plus up to `--jitter`, and with `--stall every,seconds` nothing at all
+// for a few seconds now and then, the way wifi goes. Messages stay in order, as they do over a real WebSocket: a late one
+// holds up the rest, which then come in a bunch. Done between the page and the relay, so neither knows.
+const lag = Number(arg("lag", 0));
+const jitter = Number(arg("jitter", 0));
+const [every, length] = (arg("stall", "") || "0,0").split(",").map(Number);
+/** How much later the guest can hear of something than the host does: waits on what reaches the guest add it. */
+const late = lag + jitter;
+/** The most a wait for an answer from the guest's game can take: there and back, and a freeze on the way. */
+const roundTrip = 2 * late + length * 1000;
+/** No freezes while it's set, for a check of how smooth something is over a second or two. */
+let calm = false;
+async function farAway(context) {
+  if (!lag && !jitter && !every) return;
+  let stalledUntil = 0;
+  if (every) {
+    const next = () =>
+      setTimeout(() => {
+        if (calm) return next();
+        stalledUntil = Date.now() + length * 1000;
+        console.log(`(the guest's line freezes for ${length} s)`);
+        next();
+      }, every * 1000 * (0.6 + Math.random() * 0.8)).unref();
+    next();
+  }
+  await context.routeWebSocket(/\/relay/, (ws) => {
+    const server = ws.connectToServer();
+    // One queue each way, let out in order: a timer per message isn't, since Node fires timers of different lengths that
+    // come due in the same millisecond in no set order, which once had the welcome reach the guest before the joining.
+    const held = (send) => {
+      const queue = [];
+      let last = 0;
+      let timer = null;
+      const drain = () => {
+        timer = null;
+        while (queue.length && queue[0].at <= Date.now()) {
+          try {
+            send(queue.shift().message);
+          } catch {
+            // The line closed with this still on it.
+          }
+        }
+        if (queue.length) timer = setTimeout(drain, Math.max(0, queue[0].at - Date.now()));
+      };
+      return (message) => {
+        const now = Date.now();
+        last = Math.max(now + lag + Math.random() * jitter, last, stalledUntil > now ? stalledUntil + lag : 0);
+        queue.push({ at: last, message });
+        if (!timer) timer = setTimeout(drain, Math.max(0, last - now));
+      };
+    };
+    ws.onMessage(held((m) => server.send(m)));
+    server.onMessage(held((m) => ws.send(m)));
+  });
+}
+
 const ready = (page) => page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
 const status = (page) => page.evaluate(() => document.getElementById("together-status").textContent);
 
@@ -109,7 +175,7 @@ try {
   console.log(`visit ${code}`);
   await guest.page.fill("#join-code", code);
   await guest.page.click("#join");
-  await guest.page.waitForURL(/join=/, { timeout: 15000 });
+  await guest.page.waitForURL(/join=/, { timeout: 15000 + roundTrip });
   check(guest.page.url().includes(`case=${caseNumber}`), "the guest loads the host's case");
   await ready(guest.page);
   await host.page.waitForFunction(() => /at the car/.test(document.getElementById("together-status").textContent), null, { timeout: 30000 });
@@ -251,7 +317,9 @@ try {
   check(figure.on && Math.abs(figure.x - (hall.x + 0.6)) < 0.05, "a crossing is shown to both, where it is");
   await guest.page.screenshot({ path: `${out}/guest-sees-figure.png` });
   // Walking, it walks in the guest's game too: led there smoothly, not put there fifteen times a second, which its walk read as
-  // steps taken unseen with standing still between.
+  // steps taken unseen with standing still between. Not through a freeze, which would stop it for anyone: any under way is let end.
+  calm = true;
+  if (every) await new Promise((done) => setTimeout(done, length * 1000 + late));
   await host.page.evaluate(
     ([x, z]) =>
       void new Promise((done) => {
@@ -266,6 +334,8 @@ try {
       }),
     [hall.x, hall.z],
   );
+  // Not until it's had time to come down the guest's line, and the guest's game plays it a moment behind (`FIGURE_BEHIND`).
+  await new Promise((done) => setTimeout(done, late + 200));
   const walk = await guest.page.evaluate(
     () =>
       new Promise((done) => {
@@ -282,6 +352,7 @@ try {
         sample();
       }),
   );
+  calm = false;
   const moves = walk.xs.slice(1).map((x, i) => Math.abs(x - walk.xs[i]));
   const still = moves.filter((d) => d < 1e-5).length / moves.length;
   const stride = walk.strides.slice(walk.strides.length / 3).reduce((a, b) => a + b, 0) / (walk.strides.length - Math.floor(walk.strides.length / 3));
@@ -476,13 +547,26 @@ try {
   await host.page.evaluate((i) => {
     window.pursuit.seat = 1;
     window.pursuit.until = Infinity;
+    // Nothing left over from before (a search from the night, still going, walks it off the next frame): its own lying in
+    // wait only ever comes when it's doing nothing else.
+    window.ghost.leaveOff();
     window.ghost.lieInWait(window.world.hides[i]);
   }, coats);
   await guest.page.evaluate((i) => window.world.player.hide(window.world.hides[i]), coats);
-  await guest.page.waitForTimeout(3000);
+  await guest.page.waitForFunction(() => window.world.player.hiding === null, null, { timeout: 3000 + roundTrip }).catch(() => {});
   const putOut = await guest.page.evaluate(() => window.world.player.hiding === null);
-  check(putOut, "a guest who hides where it's waiting is found there, and put out of it");
+  // What each side made of it, when it wasn't.
+  const why = putOut
+    ? ""
+    : ` (host: ${await host.page.evaluate(() => {
+        const g = window.ghost;
+        const s = window.pursuit.standIns.get(1)?.player;
+        return JSON.stringify({ waiting: g.waiting?.spot.kind ?? null, search: !!g.search, glimpse: g.glimpse?.constructor.name ?? null, seat: window.pursuit.seat, standInHiding: s?.hiding ? { isIn: s.hiding.isIn, age: s.hiding.age } : null, putOut: [...window.pursuit.putOut.keys()] });
+      })}; guest: ${await guest.page.evaluate(() => JSON.stringify({ isIn: window.world.player.hiding?.isIn, age: window.world.player.hiding?.age }))})`;
+  check(putOut, `a guest who hides where it's waiting is found there, and put out of it${why}`);
   await host.page.evaluate(() => window.ghost.halt());
+  // A moment out first, as a player has: the host knows a hiding from the one it put them out of by a word of them out between.
+  await guest.page.waitForTimeout(1000);
   await guest.page.evaluate((i) => window.world.player.hide(window.world.hides[i]), coats);
   await guest.page.waitForTimeout(6000);
   const hidden = await host.page.evaluate((i) => {
@@ -490,8 +574,9 @@ try {
     window.pursuit.until = Infinity;
     window.pursuit.asTarget(() => {}, 0);
     const hiding = window.pursuit.standInFor(1).hiding;
-    return { seat: window.pursuit.seat, spot: hiding && window.world.hides.indexOf(hiding.spot) === i, isIn: hiding?.isIn, breathed: hiding?.breathedAt > 0, shown: window.mirror.officers.find((o) => o.pose)?.root?.isEnabled() };
+    return { seat: window.pursuit.seat, spot: hiding && window.world.hides.indexOf(hiding.spot) === i, isIn: hiding?.isIn, breathed: hiding?.breathedAt > 0, shown: window.mirror.officers.find((o) => o.pose)?.root?.isEnabled(), putOut: [...window.pursuit.putOut.values()].map((o) => o.age), h: window.mirror.poseOf(1)?.h ?? null };
   }, coats);
+  hidden.guest = await guest.page.evaluate(() => ({ hiding: window.world.player.hiding?.spot.kind ?? null, isIn: window.world.player.hiding?.isIn }));
   check(hidden.seat === 1 && hidden.spot && hidden.isIn && hidden.breathed && !hidden.shown, `a hidden guest is still the one it's after, hidden where they are, breathing, and not to be seen (${JSON.stringify(hidden)})`);
   // Hiding switched their set off and left it in hand, as the host's does: back on, and put away, before the radio checks.
   const offInHiding = await guest.page.evaluate(() => window.guestRadio.isOff);

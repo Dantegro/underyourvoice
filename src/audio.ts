@@ -50,6 +50,14 @@ const LIMITED = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(1.8 * (i
 const DISPATCH_VOLUME = 2.08;
 /** The ghost as dispatch, which goes through no limiter: at `DISPATCH_VOLUME` it was far louder than dispatch, and clipped. */
 const IMPOSTOR_VOLUME = 0.8;
+/**
+ * A tape's voice, and how much of the static an open line has while one plays (2026-12-10). Measured at the output
+ * (`scripts/levels.mjs`), the voice at 0.8 was under 1 dB over its static, where dispatch is 11 dB over theirs, and 3 dB
+ * under dispatch: what's wrong with a copy is in the voice, and it couldn't be made out. Now level with dispatch and about
+ * 7 dB over the static, which is still a worse line than theirs. A heart on the tape clears it by as much.
+ */
+const TAPE_VOLUME = 1.5;
+const OPEN_LINE = 0.45;
 /** Lower than this, something knocked is on the floor, or near enough, and the floor is heard too. */
 const LANDS_BELOW = 0.25;
 /** Output gain at full volume. */
@@ -111,6 +119,16 @@ const MUMBLED = ["and in the early hours, rain, and after that nothing at all", 
 /** How a place to hide shuts out the rest: what gets in, in hertz, and how much of it. */
 /** And an ear pressed to something, listening through a stethoscope. */
 const COVERS = { wardrobe: [1250, 0.72], bed: [3400, 0.86], coats: [4800, 0.92], ear: [320, 0.3] } as const;
+export type Shut = keyof typeof COVERS;
+/**
+ * What something they're in, or have an ear pressed to, lets by of the rest: how much, and how much of its top is taken off, on
+ * the scale of a sound path's `dull`. What's noted goes by it as what's heard does (`World.canHear`).
+ */
+export function shutOutBy(kind: Shut | null) {
+  if (!kind) return { share: 1, dull: 0 };
+  const [frequency, share] = COVERS[kind];
+  return { share, dull: Math.log(19700 / Math.max(1, frequency - 300)) / DULLS };
+}
 /** Semitones. */
 const STINGS = [[0, 1, 7, 8, 25, 26], [0, 1, 6, 13, 24, 25], [0, 6, 11, 12, 23, 29], [0, 1, 2, 8, 27, 28]];
 /** How many of each are kept. The same one is never played twice running. */
@@ -183,7 +201,7 @@ export class GameAudio {
   private walkieOut: { pan: StereoPannerNode; body: BiquadFilterNode; chest: BiquadFilterNode; level: GainNode; wet: GainNode; echo: Space | null; held: boolean } | null = null;
   /** How a sound made at a point reaches the player. */
   /** From `at` to whoever's the player just now, or to `ear`: what's heard here is traced to this machine's own listener. */
-  tracePath: (at: Vector3, ear?: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0 });
+  tracePath: (at: Vector3, ear?: Vector3) => SoundPath = (at) => ({ from: at, distance: 1, loss: 0, dull: 0 });
   /** Told of sounds loud enough to cover others, on the scale of `World.din`, and how long they last. Returns how to end one early. */
   onLoud: (at: Vector3, loudness: number, seconds: number) => void | (() => void) = () => {};
   /** Everything playing at a place, updated every frame as the player moves and doors open. */
@@ -713,7 +731,7 @@ export class GameAudio {
   /** Slower and heavier than the player's, and softer: some of them hardly there at all. */
   /** `loudness` against its usual: softer as a search starts (`Search.loudness`). */
   ghostStep(at: Vector3, loudness = 1) {
-    this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: (0.45 + 0.55 * Math.random() ** 0.6) * loudness, pitch: 0.94 });
+    this.play(`unseen ${this.floorAt(at)}`, this.at(at), { strength: 3 * (0.45 + 0.55 * Math.random() ** 0.6) * loudness, pitch: 0.94 });
   }
 
   /**
@@ -721,7 +739,7 @@ export class GameAudio {
    * officer's and isn't sent to guests: this is the host's ghost, and everyone hears it.
    */
   searcherStep(at: Vector3) {
-    this.play(`boot ${this.floorAt(at)}`, this.at(at), { strength: 0.7 + 0.15 * Math.random(), pitch: 0.99 });
+    this.play(`boot ${this.floorAt(at)}`, this.at(at), { strength: 0.9 + 0.15 * Math.random(), pitch: 0.99 });
   }
 
   /** A child's, hurrying. */
@@ -731,7 +749,7 @@ export class GameAudio {
 
   /** Somebody small saying something, hardly out loud. The same voice whoever it is: only somebody alive says it unevenly. */
   smallVoice(at: Vector3, duration: number, line: string, isLiving: boolean, isGrown = false) {
-    return this.sayAt(at, line, isGrown ? THROATS.asGrown : isLiving ? THROATS.child : THROATS.asChild, 1.2, duration);
+    return this.sayAt(at, line, isGrown ? THROATS.asGrown : isLiving ? THROATS.child : THROATS.asChild, 0.8, duration);
   }
 
   /** Said at a place, and can be stopped there. `tone` is what it goes through on the way, first to last. */
@@ -779,10 +797,14 @@ export class GameAudio {
     if (voice) voice.expires = Math.max(voice.expires, this.ctx.currentTime + seconds + LINGERS);
   }
 
+  /** What they're in, or have an ear pressed to, as it's heard here (`hideIn`). */
+  shutBy: Shut | null = null;
+
   /** The player has got into something, or out of it. */
-  hideIn(kind: keyof typeof COVERS | null) {
+  hideIn(kind: Shut | null) {
     const t = this.ctx.currentTime;
     const [frequency, share] = kind ? COVERS[kind] : [20000, 1];
+    this.shutBy = kind;
     for (const { tone, out } of [this.cover, this.bedCover]) {
       tone.frequency.setTargetAtTime(frequency, t, 0.16);
       out.gain.setTargetAtTime(share, t, 0.16);
@@ -930,7 +952,7 @@ export class GameAudio {
   scurry(at: Vector3) {
     const through = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 650 + 300 * Math.random(), Q: 0.6 });
     const out = this.at(at);
-    through.connect(new GainNode(this.ctx, { gain: 2.2 })).connect(out);
+    through.connect(new GainNode(this.ctx, { gain: 3.5 })).connect(out);
     this.follow(out, this.play("impact wood", through, { strength: 0.07, pitch: 1.15 + 0.2 * Math.random() }));
   }
 
@@ -1140,7 +1162,7 @@ export class GameAudio {
   openLine() {
     const { hiss, level } = this.lineStatic();
     return {
-      waver: (interference: number) => level.setTargetAtTime(staticLevel(interference), this.ctx.currentTime, 0.04),
+      waver: (interference: number) => level.setTargetAtTime(OPEN_LINE * staticLevel(interference), this.ctx.currentTime, 0.04),
       close: () => {
         level.setTargetAtTime(0, this.ctx.currentTime, 0.04);
         hiss.stop(this.ctx.currentTime + 0.3);
@@ -1226,7 +1248,7 @@ export class GameAudio {
 
   /** A line on a tape in the player's voice: theirs, how unevenly they said it, or with `slips` the ghost's copy of it. */
   tapeVoice(line: string, duration: number, uneven: number, slips?: Slips): Spoken {
-    return this.sayUntilCut(line, slips ? { ...mimicked(this.copied), slips } : { ...this.copied, uneven }, 0.8, duration);
+    return this.sayUntilCut(line, slips ? { ...mimicked(this.copied), slips } : { ...this.copied, uneven }, TAPE_VOLUME, duration);
   }
 
   /** Whoever rang dispatch, on dispatch's tape: an old neighbour, or somebody at a payphone. Nothing like the officer. */
@@ -1928,11 +1950,11 @@ export class GameAudio {
     const voice: Voice = {
       at: p.clone(),
       expires: this.ctx.currentTime + lifetime,
-      apply: ({ from, loss, distance }, pan, smoothing, behind) => {
+      apply: ({ from, loss, dull, distance }, pan, smoothing, behind) => {
         answerFrom(this.earSpace);
         set(wet.gain, (space ? ECHOES[space].wet : COMES_IN) / (1 + WET_FADES * Math.max(0, distance - 1)), smoothing);
         // The head is in the way of what's behind: duller and a little quieter, which carries on speakers too.
-        set(filter.frequency, (300 + 19700 * Math.exp(-DULLS * loss)) * Math.exp(-AIR * Math.max(0, distance - 2)) * (1 - BEHIND_DULLS * behind), smoothing);
+        set(filter.frequency, (300 + 19700 * Math.exp(-DULLS * dull)) * Math.exp(-AIR * Math.max(0, distance - 2)) * (1 - BEHIND_DULLS * behind), smoothing);
         set(volume.gain, Math.exp(-0.45 * loss) * (1 - BEHIND_QUIETER * behind), smoothing);
         set(panner.positionX, from.x, smoothing);
         set(panner.positionY, from.y, smoothing);
@@ -1949,6 +1971,19 @@ export class GameAudio {
     this.voices.add(voice);
     this.following.set(filter, voice);
     return { input: filter, voice };
+  }
+
+  /**
+   * The car was put somewhere else (`ride.ts`) while somebody in it was talking: what's said there goes with it. A voice is
+   * placed where it began, so left alone it would go on being said back on the road, and be gone from the cabin mid-sentence.
+   */
+  carried(from: Vector3, to: Vector3) {
+    const by = to.subtract(from);
+    for (const voice of this.voices) {
+      if (Vector3.DistanceSquared(voice.at, from) > 9) continue;
+      voice.at.addInPlace(by);
+      this.place(voice, 0);
+    }
   }
 
   /** Placed at once, it's worked out again. Otherwise only now and then, but the way it's turned to them every time. */

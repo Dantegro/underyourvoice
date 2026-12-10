@@ -618,7 +618,7 @@ export class Spin {
  * How well one carries, sniff, sob, shifting or small running feet: as far as they really are heard, about 4.5 m in a quiet
  * room (measured, 2026-11-29). At 0.75 they were noted from 7.5 m, where they were already under the house's own sound.
  */
-export const SMALL_SOUND = 0.45;
+export const SMALL_SOUND = 0.7;
 
 /** Somebody small being somewhere, and how it's noted, if it's anything to note. The ghost makes the same ones. */
 export function makeSmallSound({ audio }: World, at: Vector3) {

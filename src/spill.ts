@@ -520,9 +520,10 @@ function buildUnderDoors(scene: Scene, world: World, ghost: Ghost) {
       glow[4 * i + 2] = lamp.diffuse.b * FLOOR[2] * behind;
       glow[4 * i + 3] = behind > 0 ? 1 : 0;
       feet[4 * i + 1] = 0;
-      if (behind <= DIM || ghost.isAtRest) return;
+      const stands = behind <= DIM ? null : ghost.feet();
+      if (!stands) return;
       // Standing just the other side, on the lit side, within the door's width.
-      ghost.position.subtractToRef(hinges[i >> 1], toGhost);
+      stands.subtractToRef(hinges[i >> 1], toGhost);
       const out = -(toGhost.x * normal.x + toGhost.z * normal.z);
       const t = toGhost.x * Math.sin(door.spec.shutAngle) + toGhost.z * Math.cos(door.spec.shutAngle);
       if (out < 0.05 || out > FEET_NEAR || t < -0.1 || t > 1.1) return;

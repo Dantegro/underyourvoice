@@ -99,12 +99,20 @@ await game.shot(name("8-the-car"));
 await game.turn(Math.PI);
 // And in at the front door, on their own feet.
 await game.hold("w", 3100);
+// Pressed once it's offered, and walked through once it's open: at a slow frame rate either can come a frame or two late, and
+// a press before it or a walk into the door as it swings failed the check with nothing wrong (2026-12-10).
+await game.page.waitForFunction(() => !document.getElementById("prompt").hidden && /Open/.test(document.getElementById("prompt").textContent), null, { timeout: 5000 }).catch(() => {});
+const atDoor = await game.run(() => {
+  const { player, frontDoor } = window.world;
+  return { z: +player.position.z.toFixed(2), prompt: document.getElementById("prompt").hidden ? null : document.getElementById("prompt").textContent, open: frontDoor.isOpen, locked: frontDoor.isLocked };
+});
 await game.press("e");
+await game.page.waitForFunction(() => window.world.frontDoor.isOpen, null, { timeout: 5000 }).catch(() => {});
 await game.page.waitForTimeout(900);
 await game.hold("w", 3560);
 const inside = await game.run(() => ({ entered: window.world.player.enteredAt !== null, room: window.world.roomAt(window.world.player.position)?.name, z: window.world.player.position.z }));
 await game.shot(name("9-inside"));
-expect(inside.entered, `walked in at the front door: ${JSON.stringify(inside)}`);
+expect(inside.entered, `walked in at the front door: ${JSON.stringify(inside)}, at the door ${JSON.stringify(atDoor)}`);
 
 for (const problem of await game.problems()) failed.push(problem);
 await game.close();

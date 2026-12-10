@@ -331,11 +331,14 @@ export class Ride {
   }
 
   private put(at: Vector3) {
+    const was = this.marshAt.clone();
     this.root.position.copyFrom(at);
     this.root.rotation.y = HEADING;
     this.root.computeWorldMatrix(true);
     Vector3.TransformCoordinatesToRef(new Vector3(...TERMINAL), this.root.getWorldMatrix(), this.screenAt);
     Vector3.TransformCoordinatesToRef(new Vector3(...MARSH), this.root.getWorldMatrix(), this.marshAt);
+    // Said as the car was moved: it goes on being said in it.
+    if (was.lengthSquared() > 0) this.world.audio.carried(was, this.marshAt);
   }
 
   /** In the car: the game goes no further than what's said in it. */

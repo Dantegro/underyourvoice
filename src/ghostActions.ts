@@ -28,7 +28,7 @@ import { EndDoor } from "./endRoom";
 import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 
-export type ActionName = "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | Signature;
+export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -62,6 +62,10 @@ export interface Action {
   /** Does it, and reports what there was to notice. Null when there's nothing, or it's reported later. */
   run(g: Ghost): Omen | null;
 }
+
+/** The last seat and the last door found for it (`sit`, `sill`), between weighing it and doing it. */
+let plannedSeat: ReturnType<Ghost["planSeat"]> = null;
+let plannedSill: ReturnType<Ghost["planSill"]> = null;
 
 /** A note worded one of several ways, with extra wordings for when it isn't the first time. Only what was really noticed. */
 const note = (g: Ghost, kind: EntryKind, what: string, options: string[], again: string[] = []) => () =>
@@ -177,7 +181,7 @@ const LETS_BE = 2.5;
 
 /**
  * What it put off for a moment isn't done once its time is over: the reading has begun, or it's at rest. Its own sounds may
- * finish, but nothing more is done to the house (CLAUDE.md, the reading).
+ * finish, but nothing more is done to the house once the reading has begun.
  */
 export const isFinished = (g: Ghost) => g.isAtRest || g.world.reading.isOn || g.world.reading.isDone;
 
@@ -281,6 +285,15 @@ const keyAt = (semitone: number) => semitone / 24;
 /** The toilet's only flushed with them this far off at least: it's heard from another room, never seen. */
 const FLUSH_FURTHER = 5;
 const FLUSH_SOUND = 1.4;
+/**
+ * How far its steps are noted from, walking about (2026-12-10): they were noted from 12 m, where they measure 17 dB under the
+ * house's own sound (`scripts/levels.mjs`), so notes came of steps nobody heard. Looking for them it's as it was: those are
+ * how a search is known.
+ */
+const FOOTSTEPS_HEARD = 0.7;
+/** A door opened or shut, not slammed, and a drawer or a cupboard: as far as each was measured to be picked out (2026-12-10). */
+const DOOR_HEARD = 1;
+const RUMMAGE_HEARD = 0.5;
 
 /** Its cistern, where it's heard from. */
 function toilet(g: Ghost) {
@@ -989,7 +1002,7 @@ export const ACTIONS: Action[] = [
         isMotel ? ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the building"] : ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
         ["Footsteps again", "It was walking around again", "More footsteps"],
       );
-      return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+      return { at: g.position, heard, sound: FOOTSTEPS_HEARD, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
     },
   },
   {
@@ -1061,7 +1074,7 @@ export const ACTIONS: Action[] = [
           at,
           seen: note(g, "door", "door open seen", [`Saw ${the(name)} open by itself`, `${The(name)} opened. Nobody there`, `Watched ${the(name)} swing open`]),
           heard: note(g, "door", "door open heard", ["Heard a door creak open", "A door opened somewhere"], ["Another door opening", "Hinges again"]),
-          sound: 1.2,
+          sound: DOOR_HEARD,
           jolt: 0.1 + 0.25 * strength,
           ending,
         };
@@ -1072,7 +1085,7 @@ export const ACTIONS: Action[] = [
           at,
           seen: note(g, "door", "door close seen", [`Saw ${the(name)} close by itself`, `${The(name)} shut on its own`, `Watched ${the(name)} swing shut`]),
           heard: note(g, "door", "door close heard", ["Heard a door creak shut", "A door closed somewhere"], ["Another door closing", "A door again. Closing this time"]),
-          sound: 1.2,
+          sound: DOOR_HEARD,
           jolt: 0.15,
           ending,
         };
@@ -1655,6 +1668,8 @@ export const ACTIONS: Action[] = [
           ? note(g, "ring", "key heard", ["Keys jingled. Somewhere in the building", "Heard keys on a hook, like somebody checking in", "Somebody wanted a room"], ["Those keys again", "The keys again"])
           : note(g, "ring", "bell heard", ["A bell rang. Somewhere in the house", "Heard a small bell, like for a servant", "Somebody rang for someone"], ["That bell again", "It rang again"]),
         sound: 1.1,
+        // A bell is all top: a wall takes 20 dB and more off one.
+        thin: true,
         jolt: 0.25,
         sounding: () => bells.isSwinging(room),
         ending: { done: () => !bells.isSwinging(room), after: 0.5 },
@@ -1683,7 +1698,7 @@ export const ACTIONS: Action[] = [
         at: it.center,
         seen: note(g, "rummage", `rummage ${verb}`, [`Saw ${a} ${it.name} ${verb} by itself`, `In ${the(g.room.name)}, ${a} ${it.name} ${came}. Nobody there`, `Watched ${a} ${it.name} ${verb} on its own`]),
         heard: note(g, "rummage", "rummage heard", ["Heard something being opened. A drawer, maybe", "Somebody was going through things", "Wood on wood, like a drawer"], ["It was going through things again", "Another drawer"]),
-        sound: 0.8,
+        sound: RUMMAGE_HEARD,
         jolt: 0.1,
         ending: { done: () => !it.isMoving, after: 0.5 },
       };
@@ -2291,7 +2306,7 @@ export const ACTIONS: Action[] = [
       const { name } = room;
       if (way === "steps" && g.stepIn(door, room)) {
         const heard = note(g, "footsteps", "steps in", [`Something came in through ${the(door.spec.name)}. I heard it stop`, `Steps, into ${the(name)}. Nobody`, `Footsteps came in the door and stopped. I was the only one in ${the(name)}`], ["It came in again. Footsteps, then nothing"]);
-        return { at: g.position, heard, sound: 1.2, jolt: 0.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+        return { at: g.position, heard, sound: FOOTSTEPS_HEARD, jolt: 0.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
       }
       if (way === "lamp") {
         g.lingerFor(between(6, 12));
@@ -2305,7 +2320,7 @@ export const ACTIONS: Action[] = [
           g.walkTo(elsewhere[Math.floor(Math.random() * elsewhere.length)], true);
           g.stepsLeft = Math.round(between(3, 5));
           const heard = note(g, "footsteps", "steps away", ["Footsteps, going away from the door", `Steps, past ${the(door.spec.name)} and away`, "Something walked off. Away from me"]);
-          return { at: g.position, heard, sound: 1.2, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
+          return { at: g.position, heard, sound: FOOTSTEPS_HEARD, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
         }
       }
       // It stays just the other side of the door, and nothing comes in.
@@ -2420,11 +2435,11 @@ export const ACTIONS: Action[] = [
       if (theirs) {
         theirs.ring(g.room);
         const rang = note(g, "phone", "room phone", ["The telephone by the bed rang", `The telephone in ${the(theirs.room.name)} is ringing. Nobody has this number`, "The room telephone. There's nobody on the switchboard"], ["The room telephone again", "It's ringing my room again"]);
-        return { at: theirs.at, heard: rang, sound: 1.8, jolt: 0.3, sounding: () => theirs.isRinging, ending: { done: () => !theirs.isRinging, after: 0.6 } };
+        return { at: theirs.at, heard: rang, sound: 1.8, thin: true, jolt: 0.3, sounding: () => theirs.isRinging, ending: { done: () => !theirs.isRinging, after: 0.6 } };
       }
       telephone.ring(undefined, g.room);
       const heard = note(g, "phone", "phone", isMotel ? ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the front desk"] : ["The telephone rang. It's off the hook", "The telephone's ringing. That line's been dead for years", "Somebody rang the house"], ["The telephone again", "It rang again. I know it's off the hook"]);
-      return { at: telephone.at, heard, sound: 1.8, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
+      return { at: telephone.at, heard, sound: 1.8, thin: true, jolt: 0.3, sounding: () => telephone.isRinging, ending: { done: () => !telephone.isRinging, after: 0.6 } };
     },
   },
   {
@@ -3194,6 +3209,43 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const { plannedDart } = g.shade;
       if (plannedDart) g.shadeNow(plannedDart); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // It sits down on a bed or the sofa where they can see it: the springs, and the mattress or the cushion going down under
+    // nobody. It stays, and gets up when they come over, and the hollow comes back slowly. Its weight, never the look of it.
+    name: "sit",
+    byStage: NOTICING,
+    cost: 0.3,
+    cooldown: 200,
+    score: (g) => {
+      if (g.playerDistance > 12 || g.shade.isShowing || !g.world.isIndoors(g.world.player.position)) return 0;
+      const seat = (plannedSeat = g.planSeat());
+      if (!seat) return 0;
+      return g.world.player.isFacing(seat.at, 0.8) ? 0.9 : 0.6;
+    },
+    run: (g) => {
+      if (plannedSeat) g.sitNow(plannedSeat); // noted if and when the player sees it
+      return null;
+    },
+  },
+  {
+    // Stood just the other side of a shut door of the room they're in, with the lamp on behind it and little light on their
+    // side: two gaps in the line of light under the door, where feet are. Opened, or walked up to, nobody's there.
+    name: "sill",
+    byStage: NOTICING,
+    opportune: true,
+    cost: 0.3,
+    cooldown: 180,
+    score: (g) => {
+      if (g.playerDistance > 12 || g.shade.isShowing) return 0;
+      const plan = (plannedSill = g.planSill());
+      if (!plan) return 0;
+      return g.world.player.isFacing(plan.foot, 0.7) ? 0.7 : 0.45;
+    },
+    run: (g) => {
+      if (plannedSill) g.sillNow(plannedSill); // noted if and when the player sees it
       return null;
     },
   },

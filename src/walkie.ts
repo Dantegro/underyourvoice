@@ -46,6 +46,12 @@ const SPEAKER_NOISE = 0.2;
 const STAPLER_NEAR = 8;
 /** While it's looking for them there's nothing else to hear. */
 const SPEAKER_IN_SILENCE = 0.45;
+/**
+ * How much the speaker covers other sounds for as long as it's talking (`audio.onLoud`). `SPEAKER_NOISE` is what the house
+ * hears of it, once, and as cover that was gone a second and a half into a line of five: things far off were noted that
+ * nobody could have heard under a voice in their hand.
+ */
+const SPEAKER_COVERS = 0.4;
 
 /**
  * The rest of the county on the same channel, heard and not shown: which car (-1 is dispatch calling one), what they say,
@@ -2503,8 +2509,11 @@ export class Walkie {
     }
     // A real carrier keeps the static down. What the ghost puts on the air has none.
     const noise = inHouse || beside ? () => {} : audio.dispatchNoise(duration, interference, !impostor || as("carrier"), 0.79);
+    // Only what comes out of the set in their hand: what's said in the house, or beside them, covers where it's said (`sayAt`).
+    const uncover = !inHouse && !reply.from && !beside ? audio.onLoud(player.position, SPEAKER_COVERS, duration) : undefined;
     const cutStatic = () => {
       noise();
+      uncover?.();
       spoken?.cut();
       placed?.cut();
     };

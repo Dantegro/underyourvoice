@@ -10,7 +10,7 @@ import type { World } from "./world";
 /** How loud it is, out loud, and how well an answer carries. */
 const SPOKEN = 0.42;
 // About 5 m in a quiet room, as far as their voice is really heard. At 1.2 it was 12 m, and noted where nobody heard it.
-const ANSWERED = 0.5;
+const ANSWERED = 0.8;
 /** Seconds from calling out to an answer, and before they can again. */
 const ANSWERS_IN = [1.7, 3.6];
 const AGAIN = 4;

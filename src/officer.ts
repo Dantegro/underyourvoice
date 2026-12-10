@@ -136,7 +136,7 @@ Effect.ShadersStore.officerMurkFragmentShader = `
     gl_FragColor = vec4(vec3(0.0), clamp(murk * rim * (0.25 + 0.95 * broken), 0.0, 1.0));
   }`;
 
-/** Only when it changes: setting a position, rotation or scaling counts as moving it, and has shadows drawn again (CLAUDE.md). */
+/** Only when it changes: setting a position, rotation or scaling counts as moving it, and has shadows drawn again. */
 function set<T extends object, K extends keyof T>(on: T, key: K, value: T[K]) {
   if (on[key] !== value) on[key] = value;
 }

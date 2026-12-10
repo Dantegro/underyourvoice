@@ -11,6 +11,11 @@ const SHOW_FOR = 3;
  * Something that stood out more only waits for the last note to be gone.
  */
 const TOO_SOON = 5;
+/**
+ * Seconds a note waits for its turn before it's given up. It used to be dropped at once, and what the ghost does in a run
+ * is 2 to 5 s apart: the second and third things of a run, plainly heard, were hardly ever written.
+ */
+const WAITS = 9;
 
 /** When something has finished happening: once `done`, plus `after` seconds. */
 export interface Ending {
@@ -23,8 +28,13 @@ export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross
 /** A note of how a room is, not of anything that happened: nothing that counts what's been noticed counts it. */
 export const isActivity = (e: { kind: EntryKind }) => e.kind !== "searched";
 
-/** Nobody needs telling that they saw it. */
-const PLAIN = new Set<EntryKind>(["figure", "glimpse", "shadow", "search", "lure", "exit", "hold", "shut in"]);
+/**
+ * Kept on file but not written out on screen: what the house does to them rather than what they notice of it. Sightings used to
+ * be here, as nobody needs telling that they saw it, and a sure sighting then looked on screen just as one they'd half seen,
+ * which is the doubt that's meant to be kept for the half seen (2026-12-10). Written after it's over, shakily, it's what they
+ * swear to.
+ */
+const PLAIN = new Set<EntryKind>(["search", "lure", "exit", "hold", "shut in"]);
 
 /**
  * The officer gets tired of writing the same thing the long way (2026-12-01): only once it's happened this many times, only while
@@ -124,7 +134,9 @@ export class Notebook {
     this.pending = this.pending.filter((p) => {
       if (p.doneAt === undefined && (p.ending.done?.() ?? true)) p.doneAt = now;
       if (p.doneAt === undefined || now < p.doneAt + (p.ending.after ?? 0)) return true;
-      if (!this.isCrowded(p.event)) this.add(p.event);
+      // Too much at once: it's written when the last has been read, if that's soon enough to still be about this.
+      if (this.isCrowded(p.event)) return now < p.doneAt + (p.ending.after ?? 0) + WAITS;
+      this.add(p.event);
       return false;
     });
   }

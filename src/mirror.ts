@@ -1,5 +1,5 @@
 import { Quaternion, Vector3, type AbstractMesh, type Node as SceneNode, type TransformNode } from "./babylon";
-import { Door, LEADS } from "./door";
+import { Door } from "./door";
 import { EndDoor } from "./endRoom";
 import { RoomPhone } from "./roomPhones";
 import { Telephone } from "./telephone";
@@ -38,6 +38,16 @@ const SHARED_USE = [Door, HouseWindow, Curtain, LightSwitch, Openable, Tap, Pian
 
 /** Metres within which a guest's figure is led to where the host's is, rather than put there: further is a step it took unseen. */
 const FIGURE_LED_WITHIN = 1.5;
+/**
+ * Seconds behind the host's time a guest's figure is played back, between the places it was sent at. Chasing the latest,
+ * it caught up and stood whenever the next came late, then lunged when two came at once, which a far line's do (2026-12-10:
+ * its stride read 0.27 of a walk's): this far behind, the next is nearly always in.
+ */
+const FIGURE_BEHIND = 0.15;
+/** Further off where it should be playing than this, it's put there: the host's clock jumped, or the line was down a while. */
+const FIGURE_SLIPS = 0.5;
+/** Metres from a door's middle within which where the ghost stands is sent: its feet show under a door from 0.75 m off. */
+const FEET_SENT_WITHIN = 1.4;
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
@@ -134,7 +144,12 @@ export class Mirror {
    * A guest's game: where the host's figure is, which this one is led to each frame. Put there fifteen times a second, it
    * stepped, and its walk read each step as one it took unseen and stood still between them.
    */
-  private figureAt: Vector3 | null = null;
+  private figureTrack: { t: number; at: Vector3 }[] = [];
+  /** The host's time the figure is being played back at. */
+  private figurePlay = 0;
+  /** The host's ghost's feet, as last sent, and in a guest's game where they're taken to be. */
+  private feetSent = "";
+  private ghostFeet: Vector3 | null = null;
 
   constructor(
     private world: World,
@@ -406,7 +421,7 @@ export class Mirror {
     const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, this.figureFor()].map(round);
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${world.walkie.isSayingFalsely ? 1 : 0}|${comms.innerHTML}` : "";
-    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt() };
+    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt(), ts: round(world.clock.time) };
     // What's on a door that its hinge would leave out, and the car's light, which is in its colours: only when changed.
     const extras = this.extras();
     const extrasSent = JSON.stringify(extras);
@@ -429,6 +444,14 @@ export class Mirror {
     if (csSent !== this.casterSent || this.fresh) {
       this.casterSent = csSent;
       message.cs = cs;
+    }
+    // Where it stands, while it's by a door, for its feet in the light under it (`spill.ts`): the guest's own ghost is nowhere.
+    const by = this.ghost.feet();
+    const gf: number[] | 0 = by && world.doors.some((d) => Math.hypot(d.center.x - by.x, d.center.z - by.z) < FEET_SENT_WITHIN) ? [round(by.x), round(by.z)] : 0;
+    const gfSent = JSON.stringify(gf);
+    if (gfSent !== this.feetSent || this.fresh) {
+      this.feetSent = gfSent;
+      message.gf = gf;
     }
     if (words !== this.comms || this.fresh) {
       this.comms = words;
@@ -566,9 +589,15 @@ export class Mirror {
     }
     const at = new Vector3(f[1], f[2], f[3]);
     // Only once it's in sight: shown again, it's where it is at once, not walking there from where it was last.
-    if (shown && wasShown && Vector3.DistanceSquared(root.position, at) < FIGURE_LED_WITHIN * FIGURE_LED_WITHIN) this.figureAt = root.position.equals(at) ? null : at;
+    // When the host's game had it there: from an older host, as if sent on time.
+    const track = this.figureTrack;
+    const t = typeof m.ts === "number" ? m.ts : (track.at(-1)?.t ?? 0) + 1 / SENDS;
+    if (shown && wasShown && Vector3.DistanceSquared(root.position, at) < FIGURE_LED_WITHIN * FIGURE_LED_WITHIN) track.push({ t, at });
     else {
-      this.figureAt = null;
+      track.length = 0;
+      if (shown) track.push({ t, at });
+      // As far behind as it's played from now on, or it runs out of places and stands until the next.
+      this.figurePlay = t - FIGURE_BEHIND;
       if (!root.position.equals(at)) root.position.copyFrom(at);
     }
     if (root.rotation.y !== f[4]) root.rotation.y = f[4];
@@ -582,6 +611,11 @@ export class Mirror {
       if (!cs || !lamp) cast.caster = null;
       else if (cast.caster?.lamp === lamp) Object.assign(cast.caster, { strength: cs[3], isShape: cs[4] === 1 }).at.set(cs[1], 0, cs[2]);
       else cast.caster = { lamp, at: new Vector3(cs[1], 0, cs[2]), strength: cs[3], isShape: cs[4] === 1 };
+    }
+    if (m.gf !== undefined) {
+      const gf = m.gf as number[] | 0;
+      this.ghostFeet = gf ? new Vector3(gf[0], 0, gf[1]) : null;
+      this.ghost.feet = () => this.ghostFeet;
     }
     const [level, stage] = m.h as [number, number];
     world.hold.level = level;
@@ -601,15 +635,21 @@ export class Mirror {
     }
   }
 
-  /** A guest's game, each frame: the figure toward where the host's is (see `Door.lead`). */
+  /** A guest's game, each frame: the figure where the host's was a moment ago, between the places it was sent at. */
   private leadFigure(dt: number) {
-    const to = this.figureAt;
-    if (!to) return;
+    const track = this.figureTrack;
+    if (!track.length) return;
+    // On at its own pace, and eased toward just behind the latest, so a late one or a bunch doesn't jolt it.
+    const want = track[track.length - 1].t - FIGURE_BEHIND;
+    this.figurePlay += dt;
+    if (Math.abs(this.figurePlay - want) > FIGURE_SLIPS) this.figurePlay = want;
+    else this.figurePlay += (want - this.figurePlay) * (1 - Math.exp(-dt));
+    while (track.length > 1 && track[1].t <= this.figurePlay) track.shift();
+    const [a, b] = track;
+    const k = b ? Math.min(1, Math.max(0, (this.figurePlay - a.t) / Math.max(1e-3, b.t - a.t))) : 1;
     const { position } = this.figure.root;
-    if (Vector3.DistanceSquared(position, to) < 1e-8) {
-      position.copyFrom(to);
-      this.figureAt = null;
-    } else Vector3.LerpToRef(position, to, 1 - Math.exp(-dt * LEADS), position);
+    const [x, y, z] = b ? [a.at.x + (b.at.x - a.at.x) * k, a.at.y + (b.at.y - a.at.y) * k, a.at.z + (b.at.z - a.at.z) * k] : [a.at.x, a.at.y, a.at.z];
+    if (position.x !== x || position.y !== y || position.z !== z) position.set(x, y, z);
   }
 
   /** What the ghost did to this officer in particular, while it was after them. */

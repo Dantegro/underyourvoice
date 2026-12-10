@@ -35,6 +35,7 @@ import { isFromCase } from "./caseNumber";
 import { chooseRoutinePlace, planRoutine, Routine, type RoutinePlace, type RoutinePlan } from "./routine";
 import { Caught, drawToThem, inFrontOf, Search, SENSES } from "./search";
 import { Shade, type Run } from "./shade";
+import { Weight, type Seat } from "./weight";
 import { Cast } from "./cast";
 import { Trail } from "./trail";
 import { Threads } from "./thread";
@@ -228,9 +229,11 @@ const BED_EDGE = 0.32;
 const NOT_ALONE = 0.1;
 /** How often it answers when they call and dispatch isn't there. */
 const ANSWERS = 0.6;
-/** Something sudden, in plain sight or right by them, isn't written out for them as well. */
-const PLAIN_FROM = 0.3;
-const PLAIN_WITHIN = 4;
+/**
+ * How long anything has to be looked at to be sure of it, at the least (2026-12-10): one frame within sight of the middle of the
+ * view was enough, and notes said they'd seen what they'd only had in front of them.
+ */
+const SURE_LOOK = 0.25;
 /** How much of an action's cost counts toward pressure when the player missed it. */
 const MISSED = 0.4;
 
@@ -326,6 +329,24 @@ const AT_WINDOW = 0.22;
 /** Seconds of a steady look before the lights near it start to fail, and of darkness as it goes. */
 const STEADY_LOOK = 0.16;
 const GONE_DARK = 0.45;
+/**
+ * How often, looked at, it walks out of sight instead: behind the frame of the doorway it's seen through, with the lights left
+ * alone. How far off that has to be within, how fast it goes, and the longest it takes before the lights go after all.
+ */
+const WALKS_OFF = 0.4;
+const OFF_WITHIN = 2.2;
+const OFF_PACE = 1.15;
+const OFF_AT_MOST = 2.6;
+/** Sat down where they can see: seconds it stays, how near they come before it gets up, and how long a look at it takes. */
+const SITS_THERE = [9, 20];
+const GETS_UP = 1.4;
+const SEAT_SEEN = 0.5;
+/** Stood the other side of a shut door, in the light that comes under it: the same. */
+const STANDS_AT_DOOR = [7, 16];
+const STEPS_ASIDE = 1.3;
+const FEET_SEEN = 0.6;
+/** How far behind the door it stands. */
+export const BEHIND_DOOR = 0.3;
 /** Seconds after the lights it put out come back that what was read while they were out may still be coming back. */
 const GUTTER_READ = 0.1;
 /** How often it looks for the chance to half show itself, and how likely it is to take one. */
@@ -652,6 +673,23 @@ export class Ghost {
   private misheardStop = -Infinity;
   private nextSettleCheck = 0;
   readonly shade: Shade;
+  /** Its weight on what it sits on (`weight.ts`). */
+  readonly weight: Weight;
+  /** Sat on a bed or the sofa, unseen (`sit`). */
+  private sitting: { seat: Seat; until: number; seenFor: number; noted: boolean } | null = null;
+  /** Stood behind a shut door with the light on behind it (`sill`). */
+  private atSill: { door: Door; foot: Vector3; until: number; seenFor: number; noted: boolean } | null = null;
+  /** Walking out of their sight, in place of the lights failing. */
+  private walkingOff: { to: Vector3; since: number } | null = null;
+  /** Something else has it, which a sit or a stand at a door gives way to. */
+  private get isCalledAway() {
+    return !!(this.search || this.goingOut || this.hand || this.lure || this.waiting || this.settled);
+  }
+  /**
+   * Where its feet are, for the light under a door (`spill.ts`), or nowhere. A guest's game is sent it while it's by a door
+   * (`mirror.ts`), since the guest's own ghost isn't where the host's is.
+   */
+  feet: () => Vector3 | null = () => (this.isAtRest ? null : this.position);
   /** Its shadow thrown through a lit doorway, and on the floor ahead of them from behind. */
   readonly cast: Cast;
   readonly trail: Trail;
@@ -698,6 +736,7 @@ export class Ghost {
     this.favorite = choices[Math.floor(Math.random() * choices.length)];
     this.position.copyFrom(this.favorite.randomPoint());
     this.shade = new Shade(world);
+    this.weight = new Weight(world);
     this.cast = new Cast(world);
     this.onScreen = new OnScreen(world);
     this.trail = new Trail(world);
@@ -840,6 +879,143 @@ export class Ghost {
     this.halt();
     this.trail.show();
     this.position.copyFrom(this.trail.at);
+  }
+
+  /** Where it could sit and be seen to: a bed or the sofa they have in sight, not right by them, with light enough on it. */
+  planSeat() {
+    const { player } = this.world;
+    const seats = this.weight.seats.filter((seat) => {
+      const far = Vector3.Distance(player.position, seat.at);
+      if (far < 2.2 || far > 8 || !this.couldBeAt(seat.at)) return false;
+      if (seat.room.shining < 0.15 && !(player.flashlightOn && player.room === seat.room)) return false;
+      return player.hasLineOfSight(seat.at.add(new Vector3(0, 0.12, 0)));
+    });
+    return seats.length ? seats[Math.floor(Math.random() * seats.length)] : null;
+  }
+
+  /** It sits down there: nothing to see but what's under it going down. */
+  sitNow(seat: Seat) {
+    const { audio, clock } = this.world;
+    this.halt();
+    this.position.set(seat.at.x, 0, seat.at.z);
+    this.weight.press(seat.at);
+    audio.groan(seat.at);
+    clock.after(0.4, () => audio.rock(seat.at, 0.8));
+    const until = clock.time + SITS_THERE[0] + Math.random() * (SITS_THERE[1] - SITS_THERE[0]);
+    this.sitting = { seat, until, seenFor: 0, noted: false };
+    this.nextDecision = Math.max(this.nextDecision, until);
+  }
+
+  private updateSitting(dt: number) {
+    const { sitting } = this;
+    if (!sitting) return;
+    const { player, clock, audio, notebook, heart, hold } = this.world;
+    const { seat } = sitting;
+    // Something else took it off.
+    if (Math.hypot(this.position.x - seat.at.x, this.position.z - seat.at.z) > 0.3) {
+      this.sitting = null;
+      return;
+    }
+    const far = Vector3.Distance(player.position, seat.at);
+    const lit = seat.room.shining > 0.15 || player.isLighting(seat.at);
+    if (!sitting.noted && this.weight.depth > 0.5 && lit && far < 8 && player.isFacing(seat.at, 0.9) && player.canSee(seat.at.add(new Vector3(0, 0.12, 0)))) {
+      sitting.seenFor += dt;
+      if (sitting.seenFor > SEAT_SEEN) {
+        sitting.noted = true;
+        const on = seat.kind === "bed" ? "the bed" : "the sofa";
+        const room = seat.room.name;
+        const text = vary("note sit", [
+          `${on[0].toUpperCase()}${on.slice(1)} in ${the(room)} went down on one side. As if somebody had sat on it`,
+          `Something sat down on ${on} in ${the(room)}. I watched it give. Nobody there`,
+          `There's a hollow in ${on} in ${the(room)}, the size of somebody sitting. It wasn't there before`,
+        ]);
+        notebook.addOnceOver({ text, kind: "sit", room, weight: 2.5 }, { after: 0.8 });
+        heart.frighten(0.5);
+        hold.add("noticed");
+      }
+    }
+    if (clock.time < sitting.until && far > GETS_UP && !this.isCalledAway) return;
+    // It gets up: the springs, and the hollow comes back slowly with nobody to have left it.
+    this.sitting = null;
+    this.weight.lift();
+    audio.rock(seat.at, 0.5);
+    // Left in front of it, not in its solid, whatever it's getting up for.
+    this.position.set(seat.front.x, 0, seat.front.z);
+    if (!this.search) this.nextDecision = clock.time + 1.5;
+  }
+
+  /**
+   * A shut door of the room they're in with a lamp on behind it and less light on their side, near enough and in their sight
+   * down at its foot, where the light comes under: it could stand just behind it, in that light.
+   */
+  planSill() {
+    const { player, doors } = this.world;
+    for (const door of doors) {
+      if (door.isOpen || door.gap > 0.01 || door.isWide || !door.rooms.includes(player.room)) continue;
+      const lit = door.rooms.find((r) => r !== player.room);
+      if (!lit || lit.shining < 0.3 || player.room.shining > 0.35) continue;
+      const { shutAngle, point } = door.spec;
+      const across = new Vector3(Math.cos(shutAngle), 0, -Math.sin(shutAngle));
+      if (((lit.minX + lit.maxX) / 2 - point.x) * across.x + ((lit.minZ + lit.maxZ) / 2 - point.z) * across.z < 0) across.scaleInPlace(-1);
+      const at = new Vector3(door.center.x + across.x * BEHIND_DOOR, 0, door.center.z + across.z * BEHIND_DOOR);
+      const foot = new Vector3(door.center.x - across.x * 0.1, 0.02, door.center.z - across.z * 0.1);
+      const far = Vector3.Distance(player.position, foot);
+      if (far < 1.8 || far > 6.5 || !this.couldBeAt(at) || !player.hasLineOfSight(foot)) continue;
+      return { door, at, foot, aside: new Vector3(Math.sin(shutAngle), 0, Math.cos(shutAngle)) };
+    }
+    return null;
+  }
+
+  /** It stands there, and its feet are in the light under the door (`spill.ts`). */
+  sillNow(plan: NonNullable<ReturnType<Ghost["planSill"]>>) {
+    const { clock } = this.world;
+    this.halt();
+    this.position.copyFrom(plan.at);
+    const until = clock.time + STANDS_AT_DOOR[0] + Math.random() * (STANDS_AT_DOOR[1] - STANDS_AT_DOOR[0]);
+    this.atSill = { door: plan.door, foot: plan.foot, until, seenFor: 0, noted: false };
+    this.sillAside = plan.aside;
+    this.nextDecision = Math.max(this.nextDecision, until);
+  }
+  private sillAside = new Vector3();
+
+  private updateSill(dt: number) {
+    const sill = this.atSill;
+    if (!sill) return;
+    const { player, clock, notebook, heart, hold } = this.world;
+    const { door, foot } = sill;
+    const behind = Math.hypot(this.position.x - door.center.x, this.position.z - door.center.z);
+    if (behind > 0.6) {
+      this.atSill = null;
+      return;
+    }
+    const far = Vector3.Distance(player.position, foot);
+    if (!sill.noted && far < 6.5 && player.isFacing(foot, 0.92) && player.hasLineOfSight(foot)) {
+      sill.seenFor += dt;
+      if (sill.seenFor > FEET_SEEN) {
+        sill.noted = true;
+        const other = door.rooms.find((r) => r !== player.room) ?? door.rooms[0];
+        const text = vary("note sill", [
+          `Light under the door to ${the(other.name)}. Two gaps in it, where feet would be`,
+          `Somebody was standing the other side of the door to ${the(other.name)}. I could see where their feet cut the light under it`,
+          `The light under the door to ${the(other.name)} was broken in two places. Somebody stood right behind it`,
+        ]);
+        notebook.addOnceOver({ text, kind: "sill", room: player.room.name, weight: 2.5 }, { after: 0.8 });
+        heart.frighten(0.55);
+        hold.add("noticed");
+      }
+    }
+    const lit = door.rooms.find((r) => r !== player.room);
+    if (clock.time < sill.until && far > STEPS_ASIDE && !door.isOpen && !this.isCalledAway && (lit?.shining ?? 0) > 0.1) return;
+    // It steps out of the doorway's line, along the wall: the light under the door is whole again, and opened, nobody's there.
+    this.atSill = null;
+    if (this.isCalledAway) return;
+    for (const sign of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+      const to = this.position.add(this.sillAside.scale(sign * 1.1));
+      if (!this.room.contains(to) || !this.room.isClear(to, 0.2)) continue;
+      this.position.copyFrom(to);
+      break;
+    }
+    this.nextDecision = clock.time + 1.5;
   }
 
   private updateCast(dt: number) {
@@ -1013,6 +1189,9 @@ export class Ghost {
     this.shade.follow(this.search && !this.hasFigure ? this.position : null, this.room, dt);
     this.updateCast(dt);
     this.updateTrail(dt);
+    this.updateSitting(dt);
+    this.updateSill(dt);
+    this.weight.update(dt, this.position);
     if (!showing && !player.isOut) {
       this.mistake();
       this.mishear();
@@ -1028,6 +1207,11 @@ export class Ghost {
     }
     // Its shadow is where it is, so it's there, and does nothing else meanwhile.
     if (this.cast.isShowing || this.trail.isShowing) {
+      this.isStepping = false;
+      return;
+    }
+    // Sat down, or stood at a door: it stays there, whatever it hears, until it gets up.
+    if ((this.sitting || this.atSill) && !this.isCalledAway) {
       this.isStepping = false;
       return;
     }
@@ -1104,7 +1288,11 @@ export class Ghost {
     this.cast.hide();
     this.trail.hide();
     this.castNoted = this.trailNoted = false;
-    if (this.manifested) this.vanish();
+    // Up, or away from the door, on its next frame.
+    if (this.sitting) this.sitting.until = 0;
+    if (this.atSill) this.atSill.until = 0;
+    // Gone at once: walking off out of sight is something it would still be in the middle of.
+    if (this.manifested) this.vanish(true);
   }
 
   /** Stands wherever it's put while it's being told, and does nothing else. With nothing to see of it, it only stays there. */
@@ -2946,7 +3134,7 @@ export class Ghost {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
     if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "flit" || kind === "beamshadow" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "beyond" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
-    const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = 0 } = omen;
+    const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = SURE_LOOK } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;
     const seen = looking && this.world.clock.time - happening.watchedFrom! >= steady;
@@ -2957,13 +3145,14 @@ export class Ghost {
       if (happening.heard >= enough) this.world.walkie.overhear(kind, omen.at, sound, thin);
     }
     if (seen) this.perceive(omen.at);
+    // Still being looked at, and not for long enough yet: it's what they see that's written, not that they heard it.
+    if (looking && !seen) return false;
     if (!seen && happening.heard < enough) return false;
     if (!seen) this.world.habits.heardFrom(room);
 
     const text = seen ? omen.seen!() : omen.heard!();
-    // What's left to be found wasn't sudden, however much of a jolt it is.
-    const isPlain = jolt >= PLAIN_FROM && !omen.lasts && (seen || Vector3.Distance(this.world.player.position, omen.at) < PLAIN_WITHIN);
-    this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound, isPlain }, omen.ending);
+    // Written however sudden it was: what's noticed is written, and only what's half noticed isn't (2026-12-10).
+    this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound }, omen.ending);
     this.pressure += cost * (1 - MISSED);
     this.world.heart.startle(cost, omen.at, jolt, !!seen, kind);
     this.world.hold.add("noticed");
@@ -2995,6 +3184,7 @@ export class Ghost {
   private updateManifestation(dt: number) {
     const { player, audio } = this.world;
     this.manifestAge += dt;
+    if (this.walkingOff) return this.walkOff(dt);
     if (!this.backTurned) this.facePlayer();
 
     const { watching } = this;
@@ -3086,7 +3276,63 @@ export class Ghost {
     this.figure.root.position.copyFrom(to);
   }
 
-  private vanish() {
+  /**
+   * Somewhere a couple of steps off that they can't see, in its room: behind the frame of the doorway it's seen through, mostly.
+   * Only sideways to their line of sight, so it's a walk out of view and not toward or away from them.
+   */
+  private wayOff() {
+    const { player } = this.world;
+    const from = this.position;
+    const toThem = new Vector3(player.position.x - from.x, 0, player.position.z - from.z).normalize();
+    const side = new Vector3(toThem.z, 0, -toThem.x);
+    const eye = new Vector3();
+    for (const sign of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+      for (let far = 0.9; far <= OFF_WITHIN; far += 0.3) {
+        const to = from.add(side.scale(sign * far));
+        if (!this.room.contains(to) || !this.room.isClear(to, 0.25)) break;
+        eye.set(to.x, HEAD_HEIGHT, to.z);
+        const low = new Vector3(to.x, 0.5, to.z);
+        // Clear of the opening by a little more, so it's all of it that's gone.
+        const past = from.add(side.scale(sign * (far - 0.35)));
+        if (!player.hasLineOfSight(eye) && !player.hasLineOfSight(low) && !player.hasLineOfSight(new Vector3(past.x, HEAD_HEIGHT, past.z))) return to;
+      }
+    }
+    return null;
+  }
+
+  /** It turns and walks out of sight. If they can still see it at the end of that, the lights go as they would have. */
+  private walkOff(dt: number) {
+    const off = this.walkingOff!;
+    const { clock, player } = this.world;
+    const left = new Vector3(off.to.x - this.position.x, 0, off.to.z - this.position.z);
+    const distance = left.length();
+    if (distance < 0.05 || clock.time - off.since > OFF_AT_MOST) {
+      this.walkingOff = null;
+      const seen = player.canSee(this.head);
+      if (seen) return this.vanish(true);
+      this.manifested = false;
+      this.figure.hide();
+      this.agitation = Math.max(0, this.agitation - 0.35);
+      // It's round the corner, and stays a moment: gone to look, there's nobody. Unless it's been sent somewhere meanwhile.
+      if (!this.goingOut) this.halt();
+      this.nextDecision = Math.max(this.nextDecision, clock.time + 1.5);
+      return;
+    }
+    const step = Math.min(distance, OFF_PACE * dt);
+    this.position.addInPlace(left.scaleInPlace(step / distance));
+    this.figure.root.position.copyFrom(this.position);
+    this.figure.face(left);
+  }
+
+  private vanish(lightsGo = false) {
+    const walks = !lightsGo && this.seenFor > 0 && !this.watching && this.playerDistance > TOO_NEAR + 0.5 && Math.random() < WALKS_OFF ? this.wayOff() : null;
+    if (walks) {
+      this.walkingOff = { to: walks, since: this.world.clock.time };
+      this.figure.pose(0, 0);
+      this.figure.reach(0, 0);
+      return;
+    }
+    this.walkingOff = null;
     if (this.seenFor > 0) {
       // Gone by the time there's light to see by.
       this.world.player.flicker.start(0.1, GONE_DARK);

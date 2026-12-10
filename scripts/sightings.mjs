@@ -266,7 +266,7 @@ async function stage({ name, stage, lit, torch, seed }) {
         const at = link.point.add(out.scale(1.2 + Math.random() * 2.5)).multiplyByFloats(1, 0, 1);
         return other.contains(at) ? { at, yaw: Math.atan2(place.at.x - at.x, place.at.z - at.z) } : null;
       },
-      ghost: () => g.routineRoom.randomPoint(),
+      ghost: () => g.routinePlace.room.randomPoint(),
       plan: () => g.planRoutine(), show: () => g.routine(), why: () => {
         const p = g.routinePlace;
         if (p === null) return "no room in the house has anywhere for a routine";

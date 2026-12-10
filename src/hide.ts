@@ -8,7 +8,7 @@ import type { Interactable, World } from "./world";
 /** What it's like to be in: shut in, under something, or behind something hanging. */
 type HideKind = "wardrobe" | "bed" | "coats" | "curtain";
 /** A curtain looks and sounds like coats from behind, but the ghost can only stand among the coats. */
-const feltAs = (kind: HideKind) => (kind === "curtain" ? "coats" : kind);
+export const feltAs = (kind: HideKind) => (kind === "curtain" ? "coats" : kind);
 
 /** Where they are while they're in it, and what they can see from there. */
 interface Place {

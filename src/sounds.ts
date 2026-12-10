@@ -85,6 +85,6 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   gasp: { make: () => breathe(true, 0.42, 1.05, 0.15), volume: 0.4, rate: SPOKEN_RATE },
   // The throat pushing against a held breath: short, low and closed.
   strain: { make: () => breathe(false, 0.17, 0.72, 0.7), volume: 0.2, rate: SPOKEN_RATE },
-  sniff: { make: sniffle, volume: 0.9, rate: SPOKEN_RATE },
-  sob: { make: sob, volume: 0.85, rate: SPOKEN_RATE },
+  sniff: { make: sniffle, volume: 0.55, rate: SPOKEN_RATE },
+  sob: { make: sob, volume: 0.45, rate: SPOKEN_RATE },
 };

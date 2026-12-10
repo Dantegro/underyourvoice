@@ -29,7 +29,7 @@ const LINING: Vec = [0.3, 0.29, 0.26];
 const STEEL: Vec = [0.09, 0.1, 0.12];
 const CLOTH: Vec = [0.11, 0.12, 0.17];
 
-/** Gives off what it's told to and takes no light: there's no room on a material for one more (CLAUDE.md). */
+/** Gives off what it's told to and takes no light: there's no room on a material for one more. */
 export function unlit(scene: Scene, name: string) {
   const m = new StandardMaterial(name, scene);
   m.disableLighting = true;
