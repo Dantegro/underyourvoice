@@ -4,6 +4,7 @@ import { MINUTE } from "./clock";
 import { EndDoor } from "./endRoom";
 import type { UnitDoor } from "./unitDoors";
 import type { MotelCase } from "./motelCase";
+import type { Records } from "./records";
 import type { Welfare } from "./welfare";
 import type { Ghost } from "./ghost";
 import { Hiding } from "./hide";
@@ -82,6 +83,8 @@ export interface KeptVisit {
   cards?: { out: boolean; face: UnitDoor["showing"]; theirs: boolean; chained?: boolean; renumbered?: boolean }[];
   /** The motel's sheet of rooms called clear, and the names run (`motelCase.ts`). */
   motelCase?: ReturnType<MotelCase["keep"]>;
+  /** The house's names run (`records.ts`). */
+  records?: ReturnType<Records["keep"]>;
   /** The house's welfare check: what they've asked and said (`welfare.ts`). */
   welfare?: ReturnType<Welfare["keep"]>;
   /** How often the reading has gone wrong, and when it's offered again (`reading.ts`). */
@@ -218,6 +221,7 @@ export class Keeping {
       endKey: { taken: world.movers.bells.hasKey, unlocked: world.doors.some((d) => d instanceof EndDoor && !d.isLocked), keyIn: world.doors.some((d) => d instanceof EndDoor && d.hasKeyIn) },
       cards: world.unitDoors.map((u) => ({ out: u.isOut, face: u.showing, theirs: u.isTheirs, chained: u.isChained, renumbered: u.isRenumbered })),
       motelCase: world.motelCase?.keep(),
+      records: world.records?.keep(),
       welfare: world.welfare?.keep(),
       reading: reading.keep(),
       endSetOff: world.motel?.sets.some((s) => s.isLeftOn && !s.isOn) ?? false,
@@ -281,6 +285,7 @@ export class Keeping {
       if (c.renumbered) unit.renumber(true);
     });
     if (kept.motelCase) world.motelCase?.restore(kept.motelCase, earlier);
+    if (kept.records) world.records?.restore(kept.records);
     if (kept.welfare) world.welfare?.restore(kept.welfare);
     if (kept.reading) world.reading.restore(kept.reading, earlier);
     if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();

@@ -25,6 +25,7 @@ import type { Shift } from "./shift";
 import type { Movers } from "./movers";
 import type { MotelLife } from "./motelLife";
 import type { MotelCase } from "./motelCase";
+import type { NameRuns, Records } from "./records";
 import type { Welfare } from "./welfare";
 import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
@@ -132,6 +133,12 @@ export class World {
   motel: MotelLife | null = null;
   /** The rooms called clear and the names run (`motelCase.ts`). Only in the motel. */
   motelCase: MotelCase | null = null;
+  /** The names on the house's notices, run on the car's terminal (`records.ts`). Only in the house. */
+  records: Records | null = null;
+  /** Names to run, wherever this is. */
+  get names(): NameRuns | null {
+    return this.motelCase ?? this.records;
+  }
   /** Who the welfare check is on (`welfare.ts`). Only in the house, and not on a first visit. */
   welfare: Welfare | null = null;
   openables: Openable[] = [];

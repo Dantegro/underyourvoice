@@ -25,7 +25,6 @@ import { floorAt } from "./rugs";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 import { EndDoor } from "./endRoom";
-import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 import type { Carried, Smell } from "./person";
 import { SCENES, voicesOf } from "./thatNight";
@@ -3870,15 +3869,16 @@ export const ACTIONS: Action[] = [
     cost: 0.2,
     cooldown: 60,
     score: (g) => {
-      const { walkie, motelCase, player } = g.world;
-      const running = motelCase?.running;
+      const { walkie, names, player } = g.world;
+      const running = names?.running;
       if (!running || running.misread || !walkie.isAway || walkie.isOff || !walkie.canCallIn || g.lure || !g.world.isIndoors(player.position)) return 0;
       return 2 * (0.5 + g.agitation);
     },
     run: (g) => {
-      const running = g.world.motelCase?.running;
-      if (!running) return null;
-      running.misread = falseAnswer(running.stay);
+      const { names } = g.world;
+      const running = names?.running;
+      if (!names || !running) return null;
+      running.misread = names.falseAnswer(running.stay);
       g.world.walkie.impersonate(running.misread, false);
       return null;
     },

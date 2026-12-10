@@ -124,7 +124,7 @@ export class CaseFile {
       add("p", left.length > 0 ? `Still on the sheet: ${left.map((r, i) => (i === 0 ? The : the)(r.name)).join(", ")}.` : "Nothing left on the sheet.");
     }
     // Both answers, as they were heard: which was dispatch is for them to say.
-    const heard = motelCase?.runs.flatMap((r) => [r.misread, r.answer].filter((a): a is string => !!a)) ?? [];
+    const heard = this.world.names?.runs.flatMap((r) => [r.misread, r.answer].filter((a): a is string => !!a)) ?? [];
     if (heard.length > 0) add("h3", "Names run");
     for (const answer of heard) add("p", answer, "told");
     if (finds.found.length > 0) add("h3", isMotel ? "Read in the motel" : "Read in the house");

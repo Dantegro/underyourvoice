@@ -8,6 +8,7 @@ import { hasChild, rollOf, seedOf } from "./caseNumber";
 import { Sheet } from "./child";
 import { controls } from "./controls";
 import { HideSpot } from "./hide";
+import type { NameRuns } from "./records";
 import { The, the, vary } from "./vary";
 import type { World } from "./world";
 
@@ -220,7 +221,8 @@ export function falseAnswer({ surname, household, happening }: Stay) {
 const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** The sheet of rooms called clear, and the names run, for the visit. Only in the motel. */
-export class MotelCase {
+export class MotelCase implements NameRuns {
+  readonly readOn = "Off a registration card.";
   readonly cleared: Cleared[] = [];
   readonly runs: Run[] = [];
   /** Where somebody could be that they've looked. */
@@ -472,6 +474,11 @@ export class MotelCase {
   dropRunning() {
     const { running } = this;
     if (running) this.runs.splice(this.runs.indexOf(running), 1);
+  }
+
+  /** What the ghost says came back, in dispatch's voice, while they look. */
+  falseAnswer(stay: Stay) {
+    return falseAnswer(stay);
   }
 
   /** Dispatch has it, and reads it out. */

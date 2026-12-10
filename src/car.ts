@@ -61,6 +61,9 @@ const BAKED = 2.5;
 /** How lit the far side of it is, of the light in there: what they're seen against, and no brighter than they are. */
 const FAR_SIDE = 0.55;
 const TERMINAL_LIT = 0.5;
+/** How much brighter the terminal's face is with a name being run on it, rows coming up and going, and how fast. */
+const SEARCHING = 2.2;
+const ROWS_EVERY = 0.35;
 /** The cabin of the drive is roomier than this body: across, up and along, and where its middle goes. */
 const FITS: Vec = [0.88, 0.93, 0.9];
 const INSIDE_AT = -0.09;
@@ -89,6 +92,8 @@ export class Car {
   private terminal!: StandardMaterial;
   /** 0..1, how far the glass has cleared: while they talk, and with the light left on. */
   private talk = 0;
+  /** 0..1, how far the terminal is working: dispatch at it running a name (`records.ts`). */
+  private screen = 0;
   /** How lit each is now. */
   private cabin = 0;
   private marked = 0;
@@ -312,8 +317,11 @@ export class Car {
     const isTalking = walkie.isMarshTalking;
     const voice = isTalking ? TALKING * (0.6 + 0.4 * Math.sin(clock.time * 13) * Math.sin(clock.time * 7.3)) : 0;
     const { isAway } = walkie;
+    // Off the radio running a name, they're still in the seat, bent to the screen, and it's the screen that's lit.
+    const isLooking = isAway && !isOut && this.world.names?.running != null;
     const isLeaving = this.leavesAt !== null;
-    this.cabin += ((isOut ? 0 : isLeaving ? LEAVING : isAway ? DOME : IDLE + voice) - this.cabin) * ease;
+    this.cabin += ((isOut ? 0 : isLeaving ? LEAVING : isLooking ? IDLE : isAway ? DOME : IDLE + voice) - this.cabin) * ease;
+    this.screen += ((isLooking ? 1 : 0) - this.screen) * (1 - Math.exp(-dt * 3));
     const clears = isOut ? 0 : isTalking || isLeaving ? 1 : isAway ? AWAY_CLEARS : 0;
     this.talk += (clears - this.talk) * (1 - Math.exp(-dt * 4));
     this.glass.alpha = GLASS - CLEARS * this.talk;
@@ -326,7 +334,8 @@ export class Car {
     this.lit += ((on ? HEADLIGHTS : 0) - this.lit) * (isFlashing ? 1 - Math.exp(-dt * FLASH_FOLLOWS) : ease);
     this.light();
     // Out of the car they're not in it, and talking they move a little.
-    if (this.driver.isEnabled(false) === isAway) this.driver.setEnabled(!isAway);
+    const isIn = !isAway || isLooking;
+    if (this.driver.isEnabled(false) !== isIn) this.driver.setEnabled(isIn);
     const sway = isTalking ? 0.012 * Math.sin(clock.time * 2.3) + 0.006 * Math.sin(clock.time * 5.1) : 0;
     if (Math.abs(sway - this.sway) > 0.001) {
       this.driver.position.z += sway - this.sway;
@@ -383,11 +392,11 @@ export class Car {
 
   /** How lit it is, for a guest's game, which doesn't run `update` (`Mirror.extras`). */
   get lighting() {
-    return [this.cabin, this.marked, this.lit, this.talk];
+    return [this.cabin, this.marked, this.lit, this.talk, this.screen];
   }
 
-  showLighting([cabin, marked, lit, talk]: number[]) {
-    [this.cabin, this.marked, this.lit, this.talk] = [cabin ?? 0, marked ?? 0, lit ?? 0, talk ?? 0];
+  showLighting([cabin, marked, lit, talk, screen]: number[]) {
+    [this.cabin, this.marked, this.lit, this.talk, this.screen] = [cabin ?? 0, marked ?? 0, lit ?? 0, talk ?? 0, screen ?? 0];
     this.glass.alpha = GLASS - CLEARS * this.talk;
     this.light();
   }
@@ -397,7 +406,10 @@ export class Car {
     this.backdrop.emissiveColor.set(1.3 * this.cabin * FAR_SIDE, this.cabin * FAR_SIDE, 0.55 * this.cabin * FAR_SIDE);
     this.inside.emissiveColor.setAll(Math.min(1, INSIDE_LIT * this.cabin));
     // The terminal's on whatever the light is, and out only when the house has every light.
-    const tube = TERMINAL_LIT * Math.min(1, this.cabin / IDLE);
+    // Working, it steps brighter and back as each screen of rows comes up.
+    const rows = Math.floor(this.world.clock.time / ROWS_EVERY);
+    const working = 1 + this.screen * SEARCHING * (0.55 + 0.45 * ((rows * 0.618034) % 1));
+    const tube = TERMINAL_LIT * Math.min(1, this.cabin / IDLE) * working;
     this.terminal.emissiveColor.set(tube, 0.62 * tube, 0.2 * tube);
     for (const { material, color } of this.markers) color.scaleToRef(this.marked, material.emissiveColor);
     for (const { glow, material, color } of this.headlights) {

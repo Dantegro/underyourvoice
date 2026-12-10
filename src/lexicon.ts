@@ -174,7 +174,7 @@ roughly:r.ah1.f.l.iy store:s.t.ao1.r
 chain:ch.ey1.n files:f.ay1.l.z premises:p.r.eh1.m.ih.s.ih.z records:r.eh1.k.er.d.z registration:r.eh.j.ih.s.t.r.ey1.sh.ax.n
 ruth:r.uw1.th ellen:eh1.l.ax.n walter:w.ao1.l.t.er arthur:aa1.r.th.er tom:t.aa1.m leonard:l.eh1.n.er.d edith:iy1.d.ih.th irene:ay.r.iy1.n boy:b.oy1 funny:f.ah1.n.iy worried:w.er1.iy.d forget:f.er.g.eh1.t mrs:m.ih1.s.ih.z rung:r.ah1.ng payphone:p.ey1.f.ow.n vacant:v.ey1.k.ax.n.t cash:k.ae1.sh issued:ih1.sh.uw.d summer:s.ah1.m.er
 ashby:ae1.sh.b.iy dobbs:d.aa1.b.z harlan:hh.aa1.r.l.ax.n keough:k.iy1.ow lindqvist:l.ih1.n.d.k.w.ih.s.t mercer:m.er1.s.er ostrander:aa1.s.t.r.ae.n.d.er
-business:b.ih1.z.n.ax.s dear:d.ih1.r property:p.r.aa1.p.er.t.iy hush:hh.ah1.sh lie:l.ay1 promise:p.r.aa1.m.ih.s sickroom:s.ih1.k.r.uw.m marsh:m.aa1.r.sh marsh's:m.aa1.r.sh.ih.z air:eh1.r neighbour:n.ey1.b.er wireless:w.ay1.er.l.ih.s wheels:w.iy1.l.z squeaking:s.k.w.iy1.k.ih.ng
+business:b.ih1.z.n.ax.s dear:d.ih1.r property:p.r.aa1.p.er.t.iy hush:hh.ah1.sh lie:l.ay1 promise:p.r.aa1.m.ih.s sickroom:s.ih1.k.r.uw.m marsh:m.aa1.r.sh marsh's:m.aa1.r.sh.ih.z air:eh1.r neighbour:n.ey1.b.er wireless:w.ay1.er.l.ih.s wheels:w.iy1.l.z squeaking:s.k.w.iy1.k.ih.ng owing:ow1.ih.ng
 pruitt:p.r.uw1.ih.t quarles:k.w.ao1.r.l.z renner:r.eh1.n.er szabo:s.aa1.b.ow tolliver:t.aa1.l.ih.v.er vance:v.ae1.n.s whitlock:w.ih1.t.l.aa.k
 `;
 

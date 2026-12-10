@@ -1228,7 +1228,7 @@ export class Walkie {
       // Back, with nobody to tell. A name they were running can be asked for again.
       if (this.now >= this.awayUntil) {
         this.awayUntil = 0;
-        this.world.motelCase?.dropRunning();
+        this.world.names?.dropRunning();
       }
       return;
     }
@@ -1258,8 +1258,9 @@ export class Walkie {
       this.wasImpostor = false;
     };
     // Back from running a name, with it.
-    const running = this.world.motelCase?.running;
-    if (running) return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.world.motelCase!.answer(running)}`), heard, linger: 2 });
+    const { names } = this.world;
+    const running = names?.running;
+    if (names && running) return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${names.answer(running)}`), heard, linger: 2 });
     this.receive({ line: this.unprompted(this.dispatch.back(isNeeded, hasMessage)), heard });
   }
 
@@ -1391,22 +1392,26 @@ export class Walkie {
     }));
   }
 
-  /** In the motel, a name off a card they've read, for dispatch to look up. They go off the radio while they do. */
+  /**
+   * A name off a card or a notice they've read, for dispatch to run on the terminal in the car. They're off the radio while
+   * they do, at the screen, which is when the ghost can answer for them.
+   */
   private runName(): Choice | null {
-    const { motelCase } = this.world;
-    const stay = motelCase && !motelCase.running ? motelCase.toRun[0] : undefined;
-    if (!motelCase || !stay) return null;
+    const { names } = this.world;
+    const stay = names && !names.running ? names.toRun[0] : undefined;
+    if (!names || !stay) return null;
     const { surname } = stay;
+    const when = names === this.world.motelCase ? `Stayed here in ${stay.year}.` : `Lived here in ${stay.year}.`;
     return {
       label: `run the name ${surname}`,
       wantsProof: true,
-      say: () => this.speak("ask run", [`Can you run a name for me? ${surname}. Off a registration card.`, `Run ${surname} for me. Stayed here in ${stay.year}.`, `I've got a name. ${surname}. What've you got on it?`], [`Run ${surname}. Please. Now.`, `${surname}. Who were they? Run it.`]),
+      say: () => this.speak("ask run", [`Can you run a name for me? ${surname}. ${names.readOn}`, `Run ${surname} for me. ${when}`, `I've got a name. ${surname}. What've you got on it?`], [`Run ${surname}. Please. Now.`, `${surname}. Who were they? Run it.`]),
       send: () => {
         const line = vary("run stand by", [`${surname}. Stand by, I'll have to pull it. Give me a minute.`, `Copy, ${surname}. Going to the records. Stay off the air till I'm back.`, `${surname}. Hold on, that's in the old files.`]);
         this.receive({
           line,
           heard: () => {
-            motelCase.run(stay);
+            names.run(stay);
             this.awayUntil = this.now + RUN_FOR[0] + Math.random() * (RUN_FOR[1] - RUN_FOR[0]);
             this.awayReady = this.awayUntil + CALLED_AWAY_GAP;
             this.hasMessage = false;

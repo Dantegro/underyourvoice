@@ -89,6 +89,7 @@ import { Telephone } from "./telephone";
 import { Testimony } from "./testimony";
 import { leaveTraces } from "./traces";
 import { dressRooms, fileCards, MotelCase } from "./motelCase";
+import { Records } from "./records";
 import { Welfare } from "./welfare";
 import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
@@ -209,7 +210,10 @@ if (isMotel) {
   world.motelCase = new MotelCase(world);
   fileCards(world);
   dressRooms(world);
-} else if (!isFirstVisit) world.welfare = new Welfare(world);
+} else {
+  world.records = new Records(world);
+  if (!isFirstVisit) world.welfare = new Welfare(world);
+}
 rollFromCase(4);
 // The motel's roof is flat, with no attic in it.
 if (!isMotel) buildAtticPane(scene);
