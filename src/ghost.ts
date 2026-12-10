@@ -149,7 +149,7 @@ const HAUNTINGS: Haunting[] = [
     activity: 1.1,
     approach: 1.8,
     aggression: 0.8,
-    likes: { cast: 1.2, trail: 1.4, call: 2, "sign off": 1.8, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, tend: 0.4, reply: 0.6, roll: 0.5, overhear: 0.6, toll: 0.5 },
+    likes: { cast: 1.2, trail: 1.4, call: 2, "sign off": 1.8, touch: 1.5, lure: 1.8, taunt: 2, contrary: 2, pocket: 1.5, mimic: 1.6, parrot: 1.4, whisper: 1.4, watch: 1.6, appear: 1.5, loom: 1.4, stand: 1.4, guise: 1.3, door: 1.5, flashlight: 1.3, echo: 1.2, undo: 1.5, peek: 0.6, dash: 0.6, tend: 0.4, reply: 0.6, roll: 0.5, overhear: 0.6, toll: 0.5 },
     never: ["sob", "routine", "play", "rock", "water"],
   },
 ];
@@ -537,6 +537,8 @@ export class Ghost {
   /** What it's waiting for the player to do, having told them to as dispatch. */
   lure: Lure | null = null;
   lures = 0;
+  /** Times it has touched them from behind or where they hid this visit (`touch`). */
+  felt = 0;
   /** It has hold of the player's coat, as somebody alive would. */
   hand: Hand | null = null;
   /** It's going through the house for them. */

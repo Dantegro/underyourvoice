@@ -75,6 +75,15 @@ export class ViewMotion {
     const { collapse } = this.world.player;
     camera.rotation.x += collapse.pitch * size;
     camera.rotation.z += collapse.roll * size;
+    // Touched from behind (`touch.ts`): the head comes up at a breath, a shove at the shoulder, a weight leaned on them.
+    const touched = this.world.player.touch.view;
+    if (touched) {
+      camera.rotation.x += touched.pitch * size;
+      camera.rotation.y += touched.turn * size;
+      camera.rotation.z += touched.roll * size;
+      camera.position.x += Math.sin(yaw) * touched.forward * size;
+      camera.position.z += Math.cos(yaw) * touched.forward * size;
+    }
     this.holdLight();
   }
 

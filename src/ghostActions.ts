@@ -29,8 +29,9 @@ import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
 import type { Smell } from "./person";
 import { SCENES, voicesOf } from "./thatNight";
+import type { TouchKind } from "./touch";
 
-export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | Signature;
+export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | "touch" | Signature;
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -920,6 +921,77 @@ function tollable(g: Ghost): "back" | "in hand" | null {
   if (!bell.isResting || !g.world.isIndoors(bell.mesh.position) || g.room !== g.world.roomAt(bell.mesh.position)) return null;
   return !player.canSee(bell.mesh.position) && g.world.canHear(bell.mesh.position, TOLL_SOUND, false) ? "back" : null;
 }
+
+/**
+ * Being touched: how many times a visit at most, how near it has to be to start creeping up, how long they've to have kept
+ * still, how far behind them it stops and how near that is near enough, and how long it gives itself to get there.
+ */
+const MAX_TOUCHES = 2;
+const TOUCH_NEAR = 3.5;
+const STILL_FOR = 3;
+const TOUCH_FROM = 0.5;
+const TOUCH_THERE = 0.3;
+const CREEPS_FOR = 9;
+
+/** Whether it'll touch them just now: from behind, kept still in the dark or with only their light, or leaning on where they hide. */
+function touchable(g: Ghost): "behind" | "lean" | null {
+  const { player, heart, clock, hold } = g.world;
+  if (!onHostsSet(g) || g.felt >= MAX_TOUCHES || hold.stage < 2 || g.isShowing || g.lure || player.peeping || player.collapse.isActive || player.touch.kind) return null;
+  const near = (x: number, z: number) => Math.hypot(g.position.x - x, g.position.z - z);
+  if (player.hiding) return near(player.hiding.spot.front.x, player.hiding.spot.front.z) < TOUCH_NEAR ? "lean" : null;
+  if (!g.world.isIndoors(player.position) || player.room.lit || !heart.isStill || clock.time - heart.stoppedAt < STILL_FOR) return null;
+  if (g.room !== player.room || near(player.position.x, player.position.z) > TOUCH_NEAR) return null;
+  // Not coming at them from where they're looking.
+  const to = new Vector3(g.position.x - player.position.x, 0, g.position.z - player.position.z).normalize();
+  const facing = new Vector3(player.forward.x, 0, player.forward.z).normalize();
+  return Vector3.Dot(to, facing) < 0.2 ? "behind" : null;
+}
+
+/** A point this far behind them, kept inside their room. */
+function behindOf(world: Ghost["world"], far: number) {
+  const { room, position, forward } = world.player;
+  const back = new Vector3(forward.x, 0, forward.z).normalize().scale(-far);
+  const inside = (v: number, min: number, max: number) => Math.min(max - 0.2, Math.max(min + 0.2, v));
+  return new Vector3(inside(position.x + back.x, room.minX, room.maxX), 0, inside(position.z + back.z, room.minZ, room.maxZ));
+}
+
+/** What touching them does: to the view and the light in their hand (`touch.ts`), and what's heard right at them. */
+function touchThem(g: Ghost, kind: TouchKind) {
+  const { player, audio, clock } = g.world;
+  const facing = new Vector3(player.forward.x, 0, player.forward.z).normalize();
+  const to = new Vector3(g.position.x - player.position.x, 0, g.position.z - player.position.z);
+  // Which shoulder: the side of them it's on.
+  const side = facing.x * to.z - facing.z * to.x > 0 ? -1 : 1;
+  player.touch.start(kind, side);
+  const nape = player.position.subtract(facing.scale(0.2));
+  if (kind === "breath") {
+    audio.breath(nape, false, 1.3);
+    clock.after(1.5, () => audio.breath(nape, true, 0.8));
+  } else if (kind === "light") {
+    audio.swish(player.position);
+    clock.after(0.6, () => audio.breath(nape, false, 0.9));
+  } else if (kind === "shoulder") {
+    audio.swish(nape);
+  } else {
+    audio.rustle(player.hiding?.spot.front ?? nape);
+    clock.after(0.9, () => audio.breath(player.hiding?.spot.front ?? nape, false, 0.8));
+  }
+  // It's had what it came for, and goes, as it does after breathing on them.
+  clock.after(3, () => {
+    // Unless it's been given somewhere to go since.
+    if (!g.isShowing && !g.lure && !g.isMoving) g.walkTo(g.pickDestination(), false);
+  });
+}
+
+const TOUCH_NOTES: Record<TouchKind, (g: Ghost) => string> = {
+  breath: (g) => note(g, "touch", "touch breath", ["Something breathed on the back of my neck", "Breath, on my neck. Cold. Nobody there", "I felt it breathe on me, from right behind"])(),
+  light: (g) => note(g, "touch", "touch light", ["Something pushed my flashlight down. I felt it on the light", "The light was pulled down, nearly out of my hand", "Something took hold of the flashlight and pushed it at the floor"])(),
+  shoulder: (g) => note(g, "touch", "touch shoulder", ["Something touched my shoulder", "A hand on my shoulder. Then nothing there", "Something pushed me, from behind"])(),
+  lean: (g) => {
+    const where = g.world.player.hiding?.spot.place.where ?? "where I was hiding";
+    return note(g, "touch", "touch lean", [`Something leaned in on me, ${where}`, `I was ${where}, and something pressed against me from outside`])();
+  },
+};
 
 /** How many things have to be shut in a room for it to be worth opening all of them, and how many it leaves at least this visit. */
 const ENOUGH_TO_OPEN = 4;
@@ -1876,6 +1948,46 @@ export const ACTIONS: Action[] = [
         sounding: () => !ball.isDone,
         lasts: () => clock.time - since < 3 || !ball.isDone,
         ending: { done: () => ball.isDone, after: 0.4 },
+      };
+    },
+  },
+  {
+    // It touches them. Only from the second stage, at most twice a visit, and only with it really there: they've kept still a
+    // while, in the dark or hidden, and it's near, so it creeps up the last of the way and they're touched from behind. Moving
+    // stops it coming. Hidden, it leans on what they're hidden in.
+    name: "touch",
+    byStage: { 0: 0, 1: 0, 2: 0.8, 3: 1 },
+    opportune: true,
+    cost: 0.35,
+    cooldown: 150,
+    score: (g) => (touchable(g) ? 1.4 : 0),
+    run: (g) => {
+      const how = touchable(g);
+      if (!how) return null;
+      g.felt++;
+      const { clock, player, heart } = g.world;
+      const since = clock.time;
+      let done: TouchKind | null = null;
+      const goal = how === "lean" ? player.hiding!.spot.front.clone() : behindOf(g.world, TOUCH_FROM);
+      g.creepTo(how === "lean" ? player.hiding!.spot.room : player.room, goal);
+      const watch = () => {
+        if (done) return;
+        const moved = how === "lean" ? !player.hiding : !heart.isStill;
+        if (moved || clock.time - since > CREEPS_FOR || g.isShowing) return void g.halt();
+        if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) > TOUCH_THERE) return void clock.after(0.25, watch);
+        done = how === "lean" ? "lean" : player.flashlightOn ? "light" : g.world.hold.stage === 3 && Math.random() < 0.5 ? "shoulder" : "breath";
+        g.halt();
+        touchThem(g, done);
+      };
+      clock.after(0.25, watch);
+      return {
+        at: player.position,
+        // Only heard once it's done, as `sounding` says.
+        heard: () => TOUCH_NOTES[done ?? "breath"](g),
+        sound: 0.6,
+        jolt: 0.8,
+        sounding: () => done !== null,
+        ending: { done: () => done !== null || clock.time - since > CREEPS_FOR + 0.5, after: 1.6 },
       };
     },
   },

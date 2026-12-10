@@ -6,6 +6,7 @@ import { firstMet, met } from "./acoustics";
 import { bounceOf, landingOn, PLAIN_SURFACE, surfaceColor, type Bounce } from "./bounce";
 import { Flicker } from "./clock";
 import { Collapse } from "./collapse";
+import { Touch } from "./touch";
 import { Door } from "./door";
 import { drawTexture } from "./drawn";
 import { HideSpot, Hiding, type Hidden } from "./hide";
@@ -232,6 +233,8 @@ export class Player {
   isOut = false;
   /** Their legs going, when it's too much (`collapse.ts`). */
   readonly collapse: Collapse;
+  /** What the ghost does to them, right behind them (`touch`). */
+  readonly touch: Touch;
   /** Where they're hidden, if they are. */
   hiding: Hidden | null = null;
   /** Their eye's to something (`Peeping`), and they stand where they are until they step back. */
@@ -309,6 +312,7 @@ export class Player {
     camera.inputs.removeByType("FreeCameraTouchInput");
     this.camera = camera;
     this.collapse = new Collapse(world, this);
+    this.touch = new Touch(world);
     this.walkLevel();
     this.lastStep = camera.position.clone();
 
@@ -948,7 +952,7 @@ export class Player {
     this.handStep += ((speed * dt) / this.gait.stride) * Math.PI;
     const { step, amount: walking } = this.walk;
     const aside = this.handYaw + shake * (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 3.7 + 1)) + TREMBLES * hand.x + SWINGS * walking * Math.sin(step - 0.6) + this.collapse.lightAside;
-    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y + DIPS * walking * (Math.abs(Math.sin(step - 0.4)) - 0.5) + this.collapse.lightDown;
+    const down = this.handPitch + shake * (Math.sin(t * 1.7 + 2) + 0.5 * Math.sin(t * 4.3)) - TREMBLES * hand.y + DIPS * walking * (Math.abs(Math.sin(step - 0.4)) - 0.5) + this.collapse.lightDown + this.touch.lightDown;
     const direction = new Vector3(-position.x + Math.sin(aside) * BEAM_MEETS, -position.y - Math.sin(down) * BEAM_MEETS, BEAM_MEETS - position.z);
     // Assigned rather than changed in place, which is how the light knows to move its pattern too.
     this.flashlight.position = position;

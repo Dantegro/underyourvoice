@@ -63,6 +63,8 @@ export interface KeptVisit {
   agitation: number;
   /** Times it has taken hold of them from where it was hidden (`den.ts`). Not in visits kept before 2026-12-08. */
   touches?: number;
+  /** Times it has touched them from behind or where they hid (`touch`). */
+  felt?: number;
   /** Null if it never has: JSON has no -Infinity. */
   touchedAt?: number | null;
   dens?: number;
@@ -205,6 +207,7 @@ export class Keeping {
       found: lost.found,
       agitation: ghost.agitation,
       touches: ghost.touches,
+      felt: ghost.felt,
       touchedAt: ghost.touchedAt,
       dens: ghost.dens,
       relived: world.person.relived,
@@ -256,6 +259,7 @@ export class Keeping {
     world.claim.restore(kept.claim);
     ghost.agitation = kept.agitation;
     ghost.touches = kept.touches ?? 0;
+    ghost.felt = kept.felt ?? 0;
     ghost.touchedAt = kept.touchedAt != null ? kept.touchedAt - earlier : -Infinity;
     ghost.dens = kept.dens ?? 0;
     world.person.relived = kept.relived ?? 0;
