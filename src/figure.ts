@@ -1,4 +1,5 @@
-import { Color3, Matrix, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
+import { Color3, Constants, Matrix, Mesh, MeshBuilder, Scene, ShaderMaterial, StandardMaterial, TransformNode, Vector2, Vector3 } from "./babylon";
+import type { Carried } from "./person";
 import { bowedForward, bowedHeight, CRANE_REACH, TALLER } from "./bend";
 import { rollOf, seedOf } from "./caseNumber";
 import type { Clock } from "./clock";
@@ -123,6 +124,12 @@ export const FRAMES: Record<string, Frame> = {
 /** Who it was, if it stayed for what was done to it, and if it stayed for what it did. */
 const VICTIMS: Record<Household, string> = { family: "gaunt", elderly: "stooped", lodger: "crooked", nurse: "gaunt" };
 const CULPRITS: Record<Household, string> = { family: "heavy", elderly: "slight", lodger: "heavy", nurse: "upright" };
+/** Where on its grown shape what it has with it is, from its feet: keys at the right hip, a watch on the left wrist, a cigarette in the right hand. */
+const BELONGINGS: Record<"keys" | "watch" | "ember", [number, number, number]> = { keys: [0.24, 0.92, 0.03], watch: [-0.27, 0.86, 0.05], ember: [0.27, 0.98, 0.1] };
+/** How bright a glint is, with the flashlight full on it, and how fast a cigarette is drawn on. */
+const GLINT = 0.5;
+const EMBER_DRAWN = 0.7;
+
 /** How often the build is who it was, and not any. */
 const TRUE_FRAME = 0.7;
 /**
@@ -143,6 +150,14 @@ const SMALL_CADENCE = 12;
 export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
+  /**
+   * What it has with it that can be seen (`person.ts`): keys at the hip, a watch at the wrist, a lit cigarette in the hand. The
+   * only real things about it. Not lit by the lamps, like the rest of it: the keys and the watch show only as the flashlight
+   * catches them, and the cigarette by its own glow, brighter as it's drawn on. Only on its grown shape.
+   */
+  private belonging: { mesh: Mesh; mat: StandardMaterial; kind: Carried } | null = null;
+  /** How much of the flashlight falls on a point, 0 to 1: given by the game, which has the light. */
+  glint: (at: Vector3) => number = () => 0;
   /** What it nearly always is, and somebody small. Only one is shown. */
   private readonly grown: ShadowForm;
   private readonly smallForm: ShadowForm;
@@ -241,6 +256,7 @@ export class Figure {
       const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
       this.updateGaze(dt);
       this.updateWalk(dt);
+      this.updateBelonging();
       if (this.goofy) this.form.jiggle(clock.time, this.stride);
     });
 
@@ -296,6 +312,53 @@ export class Figure {
       if (params.has("small")) this.smallChance = 1;
     }
     this.setFrame(frame);
+  }
+
+  /** What it has with it, from who it was. Made as the visit loads, so its shader is worked out then (`rehearsal.ts`). */
+  carry(kind: Carried) {
+    // Heard, never seen: low down in the dark, and a child's toy shouldn't show on a grown shape.
+    if (kind === "wheels") return;
+    const mat = new StandardMaterial("figure-belonging", this.scene);
+    mat.disableLighting = true;
+    mat.diffuseColor = Color3.Black();
+    mat.specularColor = Color3.Black();
+    mat.emissiveColor = Color3.Black();
+    // Added to what's behind it, so that unlit it's nothing at all, not a black speck.
+    mat.alpha = 0.99;
+    mat.alphaMode = Constants.ALPHA_ADD;
+    const [mesh, at] =
+      kind === "keys"
+        ? [MeshBuilder.CreateBox("figure-belonging", { width: 0.03, height: 0.05, depth: 0.015 }, this.scene), BELONGINGS.keys]
+        : kind === "watch"
+          ? [MeshBuilder.CreateCylinder("figure-belonging", { diameter: 0.034, height: 0.008, tessellation: 12 }, this.scene), BELONGINGS.watch]
+          : [MeshBuilder.CreateSphere("figure-belonging", { diameter: 0.026, segments: 6 }, this.scene), BELONGINGS.ember];
+    mesh.parent = this.grown.node;
+    mesh.position.set(...at);
+    if (kind === "watch") mesh.rotation.z = Math.PI / 2;
+    mesh.material = mat;
+    mesh.isPickable = false;
+    // One of its meshes, so that whatever hides it from one officer (`mirror.ts`) or looks past it hides and passes this too.
+    this.meshes.push(mesh);
+    this.belonging = { mesh, mat, kind };
+  }
+
+  private updateBelonging() {
+    const { belonging } = this;
+    if (!belonging || this.isSmall) return;
+    const { mesh, mat, kind } = belonging;
+    const shown = Math.max(0, Math.min(1, this.solidity));
+    const t = this.clock.time;
+    if (kind === "ember") {
+      // Drawn on now and then, and fading back.
+      const drawn = 0.45 + 0.55 * Math.max(0, Math.sin(t * EMBER_DRAWN)) ** 6;
+      mat.emissiveColor.set(1.6 * drawn * shown, 0.45 * drawn * shown, 0.08 * drawn * shown);
+      return;
+    }
+    // Caught by the light: keys swinging with its walk, so they flash and go; a watch's face steadier.
+    const caught = this.glint(mesh.getAbsolutePosition()) * shown;
+    const swing = kind === "keys" ? 0.35 + 0.65 * Math.abs(Math.sin(t * 7 + this.walked * 4)) ** 3 : 1;
+    const v = GLINT * caught * swing;
+    mat.emissiveColor.set(v, 0.92 * v, 0.75 * v);
   }
 
   /** Its build from now on. While it's hidden. */

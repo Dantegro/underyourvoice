@@ -171,6 +171,19 @@ world.past = rollPast(ghost, filedName());
 figure.cast(world.past, ghost.haunting.name, hasChild);
 // Who it was, from a part of the case of its own, so the house's rolls are untouched. A guest's game makes the same.
 world.person = new Person(world, ghost, world.past);
+figure.carry(world.person.carries);
+// How much of the flashlight is on a point: inside its cone, nearer brighter, and nothing with it off or stuttered out.
+figure.glint = (at) => {
+  const { player } = world;
+  if (!player.flashlightOn) return 0;
+  const light = player.flashlight;
+  const to = at.subtract(light.getAbsolutePosition());
+  const far = to.length();
+  const along = Vector3.Dot(to.scaleInPlace(1 / far), light.transformedDirection ?? light.direction);
+  const edge = Math.cos(light.angle / 2);
+  const inside = Math.max(0, Math.min(1, (along - edge) / (1 - edge) * 3));
+  return inside * player.flicker.level / (1 + 0.06 * far * far);
+};
 world.seep = new Seep(world);
 // A visit taken up again is built from the statement it was built from.
 world.statement = new Statement(keptVisit()?.built);

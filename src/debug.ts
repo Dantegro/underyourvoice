@@ -121,7 +121,7 @@ export class DebugOverlay {
       `  calendar stopped at ${past.stopped}`,
       `  truth    ${past.truth}`,
       `  done by  ${past.by}${past.by === past.household ? "" : " (the other household's)"}`,
-      `  it was   ${this.world.person.who}: ${this.world.person.gait}, ${this.world.person.smell}, ${this.world.person.habits.join(" and ")}, ${this.world.person.down}, at :${String(this.world.person.hour).padStart(2, "0")}${this.world.person.shuns ? `, never ${this.world.person.shuns.name}` : ""}`,
+      `  it was   ${this.world.person.who}: ${this.world.person.gait}, ${this.world.person.smell}, ${this.world.person.habits.join(" and ")}, ${this.world.person.down}, ${this.world.person.carries}, at :${String(this.world.person.hour).padStart(2, "0")}${this.world.person.shuns ? `, never ${this.world.person.shuns.name}` : ""}`,
       `  on file  ${past.lived}`,
       `           ${past.happened}`,
       ...past.cuttings.map((c) => `  cutting  ${c.year}  ${c.headline}`),

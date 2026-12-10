@@ -793,6 +793,20 @@ export function servantBell() {
  * A key on a ring knocked swinging on its hook: the key against the ring and the fob, quick and bright at first, then slower and
  * softer as it settles, and the fob tapping the board.
  */
+/**
+ * A small dry wheel turning a little way under something pushed or pulled along: a drip stand's castor, a pull toy's. The axle
+ * catching and letting go fast enough to be a squeak, rising and falling with the push, over the roll on the boards.
+ */
+export function castor() {
+  const out = blank(0.6);
+  const length = rand(0.16, 0.3);
+  const by = blank(length + 0.05);
+  stickSlip(by, 0, length, wander(rand(700, 1000), rand(1100, 1500), rand(800, 1100)), swell(0.6));
+  add(out, level(ring(by, iron(rand(1700, 2300), 0.03))), 0, 0.55);
+  add(out, noise(length + 0.08, 70, 420, swell(0.5)), 0, 0.3);
+  return level(out);
+}
+
 export function hookKeys() {
   const by = blank(1.6);
   const pitch = rand(2600, 3400);

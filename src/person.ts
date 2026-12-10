@@ -12,6 +12,8 @@ import type { World } from "./world";
  * and the words that slip into its copy of their voice. Every trait is shared by two people at least, and three times in ten
  * it's anybody's, so it leans toward who it was and never settles it, like the build it's given (`figure.ts`).
  */
+/** What it has with it, seen or heard (`figure.ts`, `audio.ts`): each is two people's, as every trait is. */
+export type Carried = "keys" | "watch" | "ember" | "wheels";
 export type Who = "child" | "old man" | "lodger" | "patient" | "father" | "old woman" | "landlord" | "nurse";
 export type Gait = "shuffle" | "heavy" | "light" | "even";
 export type Smell = "pipe" | "cigarettes" | "antiseptic" | "sweet";
@@ -37,23 +39,25 @@ interface Profile {
   smell: Smell;
   habits: [Habit, Habit];
   down: Down;
+  carries: Carried;
   /** Lower or higher than the hum and cough are made at. */
   voice: number;
   leaks: Leak[];
 }
 const PROFILES: Record<Who, Profile> = {
-  child: { gait: "light", smell: "sweet", habits: ["counts", "hides"], down: "waits by", voice: 1.5, leaks: [after("Don't tell."), swap(/\bthe (house|building)\b/, "our $1")] },
-  "old man": { gait: "shuffle", smell: "pipe", habits: ["hums", "coughs"], down: "keeps off", voice: 0.82, leaks: [before("Now then."), after("Mind how you go.")] },
-  lodger: { gait: "even", smell: "cigarettes", habits: ["coughs", "hides"], down: "keeps off", voice: 1, leaks: [after("Not my business."), after("I keep to my room.")] },
-  patient: { gait: "shuffle", smell: "antiseptic", habits: ["coughs", "counts"], down: "keeps off", voice: 1.05, leaks: [after("I'm so tired."), after("Is it time?")] },
-  father: { gait: "heavy", smell: "cigarettes", habits: ["rounds", "coughs"], down: "stands over", voice: 0.9, leaks: [before("Right."), after("Nobody goes in there.")] },
-  "old woman": { gait: "light", smell: "sweet", habits: ["hums", "knocks first"], down: "waits by", voice: 1.35, leaks: [before("Oh dear."), after("Mind your feet, dear.")] },
-  landlord: { gait: "heavy", smell: "pipe", habits: ["rounds", "knocks first"], down: "stands over", voice: 0.92, leaks: [swap(/\bthe (house|building)\b/, "the property"), after("I've the keys.")] },
-  nurse: { gait: "even", smell: "antiseptic", habits: ["knocks first", "hums"], down: "waits by", voice: 1.3, leaks: [WE, after("There we are.")] },
+  child: { gait: "light", smell: "sweet", carries: "wheels", habits: ["counts", "hides"], down: "waits by", voice: 1.5, leaks: [after("Don't tell."), swap(/\bthe (house|building)\b/, "our $1")] },
+  "old man": { gait: "shuffle", smell: "pipe", carries: "watch", habits: ["hums", "coughs"], down: "keeps off", voice: 0.82, leaks: [before("Now then."), after("Mind how you go.")] },
+  lodger: { gait: "even", smell: "cigarettes", carries: "ember", habits: ["coughs", "hides"], down: "keeps off", voice: 1, leaks: [after("Not my business."), after("I keep to my room.")] },
+  patient: { gait: "shuffle", smell: "antiseptic", carries: "wheels", habits: ["coughs", "counts"], down: "keeps off", voice: 1.05, leaks: [after("I'm so tired."), after("Is it time?")] },
+  father: { gait: "heavy", smell: "cigarettes", carries: "ember", habits: ["rounds", "coughs"], down: "stands over", voice: 0.9, leaks: [before("Right."), after("Nobody goes in there.")] },
+  "old woman": { gait: "light", smell: "sweet", carries: "watch", habits: ["hums", "knocks first"], down: "waits by", voice: 1.35, leaks: [before("Oh dear."), after("Mind your feet, dear.")] },
+  landlord: { gait: "heavy", smell: "pipe", carries: "keys", habits: ["rounds", "knocks first"], down: "stands over", voice: 0.92, leaks: [swap(/\bthe (house|building)\b/, "the property"), after("I've the keys.")] },
+  nurse: { gait: "even", smell: "antiseptic", carries: "keys", habits: ["knocks first", "hums"], down: "waits by", voice: 1.3, leaks: [WE, after("There we are.")] },
 };
 const ALL_GAITS: Gait[] = ["shuffle", "heavy", "light", "even"];
 const ALL_SMELLS: Smell[] = ["pipe", "cigarettes", "antiseptic", "sweet"];
 const ALL_HABITS: Habit[] = ["knocks first", "rounds", "hums", "coughs", "counts"];
+const ALL_CARRIED: Carried[] = ["keys", "watch", "ember", "wheels"];
 const ALL_DOWNS: Down[] = ["waits by", "stands over", "keeps off"];
 
 /** How often a trait is who it was, and not anybody's. */
@@ -72,6 +76,9 @@ const COMES_FROM = 16;
 const BREATHES = [4, 6.5];
 /** The part of the case number that's who it was: apart from the rolls that build the house, so the house stays the same. */
 const PERSON_PART = 431;
+/** Metres from it its watch is heard ticking, and where on it the watch is, from its head. */
+const WATCH_HEARD = 2.2;
+const WRIST = new Vector3(0, 0.6, 0);
 
 export class Person {
   readonly who: Who;
@@ -79,6 +86,11 @@ export class Person {
   readonly smell: Smell;
   readonly habits: Habit[];
   readonly down: Down;
+  /**
+   * What it has with it: a child's pull toy or a drip stand on castors, a bunch of keys, a watch, or a lit cigarette. Heard with its
+   * steps or, the watch, ticking when it's near and still; the keys, watch and cigarette seen on the figure.
+   */
+  readonly carries: Carried;
   /** Minutes past the hour on the radio's clock when it does its own small thing, every hour it's there. */
   readonly hour: number;
   /** Its three hummed notes, as how much higher than the sample each is. */
@@ -92,6 +104,9 @@ export class Person {
   /** How many pieces of that night have been heard so far (`thatNight.ts`), so the next is the one after. */
   relived = 0;
   private lastHour = -1;
+  /** When its watch ticks next, and whether it's the tock. */
+  private nextTick = 0;
+  private isTock = false;
   private wasDown = false;
   private waiting: { until: number; nextBreath: number; at: Vector3 } | null = null;
 
@@ -117,6 +132,9 @@ export class Person {
     const shunned = world.rooms.filter((r) => !PASSAGES.includes(r.name) && !APART.includes(r.name) && r !== ghost.favorite && r !== past.place && r !== past.other.place);
     const shuns = roll() < SHUNS && shunned.length > 0 ? shunned[Math.floor(roll() * shunned.length)] : null;
     this.shuns = shuns;
+    // Rolled last, so that every case's other traits stay what they were.
+    this.carries = pick(profile.carries, ALL_CARRIED);
+    world.audio.belongings = this.carries;
     world.audio.gait = this.gait;
     if (import.meta.env.DEV) {
       const asked = new URLSearchParams(location.search).get("who");
@@ -125,6 +143,7 @@ export class Person {
         Object.assign(this, { who: asked as Who, ...chosen, habits: chosen.habits, tune: this.tune.map((t) => (t / profile.voice) * chosen.voice) });
       }
       world.audio.gait = this.gait;
+      world.audio.belongings = this.carries;
     }
   }
 
@@ -146,6 +165,13 @@ export class Person {
     const { world, ghost } = this;
     const { clock, player } = world;
     if (ghost.isAtRest || world.reading.isOn || world.reading.isDone || player.enteredAt === null) return;
+    // Its watch, heard only right beside it while it keeps still: in the dark, or from inside where they hide.
+    if (this.carries === "watch" && clock.time >= this.nextTick) {
+      this.nextTick = clock.time + 0.5;
+      this.isTock = !this.isTock;
+      const near = Math.hypot(ghost.position.x - player.position.x, ghost.position.z - player.position.z);
+      if (!ghost.isMoving && near < WATCH_HEARD) world.audio.watchTick(ghost.head.subtract(WRIST), this.isTock);
+    }
     // Its hour, on the radio's clock, which is the only one that goes: once an hour, if it's free to.
     const minutes = clock.minutesAt();
     if (minutes % 60 === this.hour && minutes !== this.lastHour && world.isIndoors(player.position)) {

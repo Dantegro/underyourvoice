@@ -4,7 +4,7 @@ import * as samples from "./samples";
 import type { Floor, Material } from "./samples";
 import { aim, Score } from "./score";
 import type { MadeSound, SoundOrder } from "./soundMaker";
-import type { Gait, Who } from "./person";
+import type { Carried, Gait, Who } from "./person";
 import type { Desk } from "./relief";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
 import { slipsFor, speak, SPOKEN_RATE, takes, utter, type Slips, type Throat, type Utterance } from "./speech";
@@ -170,6 +170,9 @@ const GAITS: Record<Gait, { base: number; spread: number; pitch: number; drag: n
   even: { base: 0.74, spread: 0.08, pitch: 0.96, drag: 0 },
 };
 
+/** How many of its steps the keys it carries are heard on. */
+const KEYS_JINGLE = 0.55;
+
 const TAPED = ["ghostStep", "cough", "hum", "relived", "overheard", "searcherStep", "breath", "mutter", "impact", "shatter", "click", "deadClick", "drawer", "cupboard", "cupboardShut", "telephone", "overhead", "paper", "pipes", "piano", "rattle", "knock", "doorOpen", "doorClose", "doorShut", "slam", "doorCrack", "doorThud", "groan", "rock", "timber", "paneRattle", "struck", "bodyFall", "whisper", "scratch", "slide", "sashShut", "sashSlam", "tap", "servantBell", "hookKeys", "shutter", "tick", "surge", "drip", "bolt", "swish", "rustle", "flush", "sigh", "rehearsal", "smallVoice", "sniff", "whimper", "smallStep", "houseBeat", "scurry", "startWater", "startDraft", "startDrone", "carPass", "iceDrop", "radioHiss", "radioTalk", "phoneVoice", "strangerVoice"] as const satisfies readonly (keyof GameAudio)[];
 export type Taped = (typeof TAPED)[number] | "footstep";
 /** Seconds between one jolt and the last, or a sting: about two a visit's worth of builds. */
@@ -192,7 +195,8 @@ const UNMADE = Object.assign(() => {}, { seconds: 0, cut: () => {} });
 /** What a guest hears of the host's game (`share`): sounds at places, and the radio, which everyone hears. */
 const SHARED = [
   ...TAPED.filter((name) => !["startWater", "startDraft", "startDrone", "radioHiss"].includes(name)),
-  ...(["chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice", "callerVoice", "besideVoice"] as const),
+  // A watch on it ticks twice a second: too faint for a recorder, and taped it would fill the tape and leave out the rest.
+  ...(["watchTick", "chatter", "chatterReply", "officerVoice", "dispatchVoice", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineVoice", "lineStep", "lineBreath", "tapeBeat", "tapeVoice", "callerVoice", "besideVoice"] as const),
 ] satisfies readonly (keyof GameAudio)[];
 /** Seconds of something that goes on till it's stopped (water, a draft, the radio's static) that a tape plays back. */
 const REPLAYED = 3;
@@ -512,7 +516,8 @@ export class GameAudio {
 
   /** One of its variants, at a slightly different pitch and strength every time. Returns how long until it's over, from now. */
   /** `steady`: at exactly this pitch, for notes that have to stay in tune with each other. */
-  private play(name: string, out: AudioNode, { strength = 1, pitch = 1, wait = 0, steady = false } = {}) {
+  /** `chance` varies it: the seeded stream by default, or one of its own for what mustn't move seeded play. */
+  private play(name: string, out: AudioNode, { strength = 1, pitch = 1, wait = 0, steady = false, chance = Math.random } = {}) {
     const { make, volume, rate: made } = SOUNDS[name];
     const kept = this.kept(name);
     if (kept.buffers.length < (this.maker ? 1 : ENOUGH)) {
@@ -521,12 +526,12 @@ export class GameAudio {
     } else if (kept.buffers.length === 1) kept.last = 0;
     else {
       const others = kept.buffers.map((_, i) => i).filter((i) => i !== kept.last);
-      kept.last = others[Math.floor(Math.random() * others.length)];
+      kept.last = others[Math.floor(chance() * others.length)];
     }
     const buffer = kept.buffers[kept.last];
-    const rate = pitch * (steady ? 1 : 0.96 + 0.08 * Math.random());
+    const rate = pitch * (steady ? 1 : 0.96 + 0.08 * chance());
     const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate });
-    source.connect(new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * Math.random()) })).connect(out);
+    source.connect(new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * chance()) })).connect(out);
     source.start(this.ctx.currentTime + wait);
     this.follow(out, wait + buffer.duration / rate);
     return wait + buffer.duration / rate;
@@ -772,10 +777,22 @@ export class GameAudio {
     this.play(name, out, { strength: 3 * (base + spread * Math.random() ** 0.6) * loudness, pitch });
     // A foot not quite lifted, scuffed along after the step.
     if (drag) this.play(name, out, { strength: 3 * drag * loudness, pitch: 0.7 * pitch, wait: 0.07 + 0.05 * Math.random() });
+    // What it has with it, heard as it goes: keys at the hip on most steps, a castor turning on every one. Varied by a stream of
+    // their own, not the seeded one play shares: these mustn't change what else it rolls.
+    const { loose: chance } = this;
+    if (this.belongings === "keys" && chance() < KEYS_JINGLE) this.play("hookKeys", out, { strength: 0.3 * loudness * (0.6 + 0.4 * chance()), pitch: 1.1 + 0.2 * chance(), wait: 0.04, chance });
+    if (this.belongings === "wheels") this.play("castor", out, { strength: 0.45 * loudness * (0.7 + 0.3 * chance()), pitch: 0.9 + 0.2 * chance(), wait: 0.06 + 0.06 * chance(), chance });
   }
 
   /** How its steps go, by who it was. */
   gait: Gait = "even";
+  /** What it carries, by who it was (`person.ts`). */
+  belongings: Carried | null = null;
+  /** Chance for what it carries, apart from the seeded stream. */
+  private readonly loose = (() => {
+    let state = 20261210;
+    return () => (state = (state * 16807) % 2147483647) / 2147483647;
+  })();
 
   /** A cough from a bad chest, at its own pitch. */
   cough(at: Vector3, pitch: number) {
@@ -1447,6 +1464,16 @@ export class GameAudio {
   rattle(at: Vector3) {
     this.play("doorRattle", this.at(at), { pitch: this.voiceOf(at) });
     this.onLoud(at, 0.6, 0.4);
+  }
+
+  /**
+   * A watch on it, ticking (`person.ts`): only heard close to, a tiny bright click, the tock a little duller than the tick, and
+   * so quiet that the player's own breathing hides it.
+   */
+  watchTick(at: Vector3, isTock: boolean) {
+    const out = this.at(at, 0.3);
+    // Not by the seeded stream play shares: a tick every half second would change everything else it rolls.
+    this.burst(out, 0.005, isTock ? 4200 : 5600, 0.16, 0.0005, this.loose());
   }
 
   /** A tongue, off the roof of a mouth. */
@@ -2163,13 +2190,14 @@ export class GameAudio {
     return g;
   }
 
-  private burst(out: AudioNode, duration: number, cutoff: number, volume: number, attack = 0.005) {
+  /** `from` is where in the noise it starts: chance by default, given for what mustn't draw on the seeded stream. */
+  private burst(out: AudioNode, duration: number, cutoff: number, volume: number, attack = 0.005, from = Math.random()) {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const filter = this.ctx.createBiquadFilter();
     filter.frequency.value = cutoff;
     src.connect(filter).connect(this.fade(volume, duration, attack)).connect(out);
-    src.start(0, Math.random());
+    src.start(0, from);
     src.stop(this.ctx.currentTime + duration);
   }
 

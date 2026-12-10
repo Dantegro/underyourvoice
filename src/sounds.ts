@@ -52,6 +52,7 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   servantBell: { make: samples.servantBell, volume: 0.95 },
   // The motel's board: keys, quieter than a bell, but carrying.
   hookKeys: { make: samples.hookKeys, volume: 0.7 },
+  castor: { make: samples.castor, volume: 0.5 },
   // Who it was (`person.ts`): a cough about as loud as a knock, and humming under it, as somebody does to themselves.
   cough: { make: samples.cough, volume: 0.6 },
   humNote: { make: samples.humNote, volume: 0.32 },

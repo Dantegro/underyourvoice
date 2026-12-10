@@ -27,9 +27,15 @@ import { speakingTime } from "./nerves";
 import { EndDoor } from "./endRoom";
 import { falseAnswer } from "./motelCase";
 import type { Taking } from "./taken";
-import type { Smell } from "./person";
+import type { Carried, Smell } from "./person";
 import { SCENES, voicesOf } from "./thatNight";
 import type { TouchKind } from "./touch";
+
+/** The first footsteps written down, when what it carries is heard with them. */
+const CARRIED_STEPS: Partial<Record<Carried, string[]>> = {
+  keys: ["Footsteps, and keys on a ring with them", "Somebody walking, keys jingling at every other step"],
+  wheels: ["Footsteps, and something small on wheels squeaking along with them", "Somebody walking, pushing or pulling something on little wheels"],
+};
 
 export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | "touch" | Signature;
 
@@ -1117,7 +1123,9 @@ export const ACTIONS: Action[] = [
         g,
         "footsteps",
         "footsteps",
-        isMotel ? ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the building"] : ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"],
+        // What it carries goes with its steps (`audio.ts`), and is written down with them, as a clue to who it was.
+        CARRIED_STEPS[g.world.person.carries] ??
+          (isMotel ? ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the building"] : ["Heard footsteps that weren't mine", "Someone was walking. Not me", "Footsteps, somewhere in the house"]),
         ["Footsteps again", "It was walking around again", "More footsteps"],
       );
       return { at: g.position, heard, sound: FOOTSTEPS_HEARD, sounding: () => g.isStepping, enough: 2, ending: { done: () => !g.isWalkingAloud, after: 0.3 } };
