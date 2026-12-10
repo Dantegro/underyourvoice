@@ -308,7 +308,8 @@ export class Car {
     // They think they're about to be off home.
     const isGoing = this.leavesAt !== null || claim.isOpen || walkie.isSignedOff;
     const ease = 1 - Math.exp(-dt * FOLLOWS);
-    const isTalking = walkie.isDispatchTalking;
+    // Only Marsh is out here: the county desk talking lights nothing.
+    const isTalking = walkie.isMarshTalking;
     const voice = isTalking ? TALKING * (0.6 + 0.4 * Math.sin(clock.time * 13) * Math.sin(clock.time * 7.3)) : 0;
     const { isAway } = walkie;
     const isLeaving = this.leavesAt !== null;

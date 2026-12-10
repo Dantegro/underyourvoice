@@ -843,6 +843,9 @@ const COMPANY = [
   "You'll laugh about this one. Maybe.",
 ];
 
+/** The county desk keeping them company: not Marsh, and doesn't pretend to be. */
+const COUNTY_COMPANY = ["Still here, twelve.", "Take your time. I've got nothing else on.", "I'm writing down everything you tell me.", "Marsh said you'd be fine. I believe them.", "It's quiet at the desk. Talk if you want."];
+
 /** What the weather's doing to them, out in the car. */
 const COMPANY_WEATHER: Record<string, string[]> = {
   clear: ["Cold one tonight. I can see my breath in here.", "There's a lot of stars out here. Wasted on me."],
@@ -1384,6 +1387,8 @@ export class Dispatch {
     if (this.isUneasy() && Math.random() < UNEASY_COMPANY_CHANCE) {
       return vary("company uneasy", ["Your log's running long tonight, 12.", "Sarge came by asking about you. I told him you've got it.", "If you need to walk out, 12, I'll back you on it."]);
     }
+    // The county desk is in town, with nothing of Marsh's to tell and no weather on its roof.
+    if (this.world.walkie.relief.isCounty) return vary("company county", COUNTY_COMPANY);
     const self = this.self();
     if (self) return self;
     if (Math.random() < WEATHER_CHANCE) return vary("company weather", COMPANY_WEATHER[this.world.weather.kind]);
@@ -1410,6 +1415,8 @@ export class Dispatch {
 
   companyEnd() {
     if (this.world.heart.isScared) return vary("company end scared", ["I have to take this. Keep breathing, and call me.", "I don't want to, but I've got to go. Call me right back."]);
+    // County doesn't go anywhere: there's nobody else on her desk tonight.
+    if (this.world.walkie.relief.isCounty) return vary("company end county", ["I'll let you get on. I'm here if you call.", "That's me, twelve. Call if you need me."]);
     return vary("company end", ["I've got another call. Give me a minute.", "I have to take this one. I won't be long.", "Got to go for a minute. You're all right."]);
   }
 

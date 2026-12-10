@@ -24,6 +24,7 @@ import { isFirstVisit } from "./endings";
 import { happened, may } from "./gags";
 import type { Call } from "./testimony";
 import { isMotel } from "./site";
+import { BACK, HANDING, NOT_MARSH, RELAYED, Relief, STAYED, TAKING } from "./relief";
 import { vary, The, the } from "./vary";
 import type { World } from "./world";
 
@@ -236,6 +237,8 @@ const RUN_FOR = [25, 40];
 const BACK_WITHIN = 7;
 /** How often a call of theirs is to say that they're going, not before this long in, and how many seconds apart. */
 const CALLED_AWAY_CHANCE = 0.3;
+/** Seconds between Marsh going off the air, handing them to county, and county keying up. */
+const COUNTY_AFTER = 1.4;
 const CALLED_AWAY_FROM = 150;
 const CALLED_AWAY_GAP = 240;
 /** Seconds of nothing but static for calling them meanwhile. */
@@ -374,6 +377,10 @@ const RECHOOSE = 0.25;
 
 export class Walkie {
   readonly dispatch: Dispatch;
+  /** Who has the channel: Marsh, or for a while on some nights the county desk. */
+  readonly relief = new Relief();
+  /** Marsh handing them over, while it's being said. */
+  private handing: Reply | null = null;
   private open = false;
   private choices: Choice[] = [];
   private busyUntil = 0;
@@ -595,6 +602,7 @@ export class Walkie {
       cluesAllowed: this.cluesAllowed,
       told: [...this.told],
       powerUsed: this.powerUsed,
+      relief: this.relief.keep(this.now),
       dispatch: this.dispatch.keep(this.world.notebook.entries),
     };
   }
@@ -610,6 +618,7 @@ export class Walkie {
     this.cluesAllowed = Math.max(this.cluesAllowed, kept.cluesAllowed ?? 0);
     this.told.push(...(kept.told ?? []).filter((t) => typeof t === "string"));
     this.powerUsed = kept.powerUsed === true;
+    this.relief.restore(kept.relief, this.now);
     if (kept.dispatch) this.dispatch.restore(kept.dispatch, this.world.notebook.entries);
   }
 
@@ -818,6 +827,7 @@ export class Walkie {
     this.updateCompany();
     this.updateLife();
     this.updateAway();
+    this.updateRelief();
     this.updateOff(dt);
     this.updateWondering();
     this.updateStapler();
@@ -1045,6 +1055,11 @@ export class Walkie {
     return this.speech !== null && !this.speech.reply.impostor && !this.speech.reply.speaker;
   }
 
+  /** It's really Marsh talking, out in the car, and not the county desk. */
+  get isMarshTalking() {
+    return this.isDispatchTalking && !this.relief.isCounty;
+  }
+
   private get isAsked() {
     return this.now < this.askedUntil;
   }
@@ -1071,7 +1086,7 @@ export class Walkie {
       // Away from the radio, nobody answers them either.
       // Nor when dispatch talked over them (`receiveNow` lets go of it).
       if (!answer || id !== this.callId || (call && !this.chatter) || this.isOff || this.isAway || this.speech || this.talk) return void (this.chatter = null);
-      this.chatter = audio.chatterReply(answer);
+      this.chatter = audio.chatterReply(answer, this.relief.desk);
       if (this.chatter) this.chatterUntil = this.now + this.chatter.seconds + 1;
     };
     if (unit < 0 || !call) return reply();
@@ -1246,6 +1261,48 @@ export class Walkie {
     const running = this.world.motelCase?.running;
     if (running) return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.world.motelCase!.answer(running)}`), heard, linger: 2 });
     this.receive({ line: this.unprompted(this.dispatch.back(isNeeded, hasMessage)), heard });
+  }
+
+  /**
+   * County taking the channel from Marsh, once, on the nights it does: when it's quiet, never with the house holding them. Marsh
+   * says so first, in their own voice, then the county desk comes on. Marsh is back when county's time is up, or at once when
+   * the house takes hold, with nothing else going on.
+   */
+  private updateRelief() {
+    const { relief } = this;
+    const { player, hold } = this.world;
+    if (relief.stage === "before") {
+      if (relief.after === null || player.enteredAt === null || this.now - player.enteredAt < relief.after) return;
+      if (hold.stage === 3 || !this.isCalm || this.speech || this.talk || this.signedOff) return;
+      relief.stage = "handing";
+      // Once Marsh has said it all: `heard` is as it starts, and county coming on then would cut them off.
+      const handing: Reply = { line: this.unprompted(vary("marsh hands", HANDING)) };
+      handing.ended = () => {
+        this.handing = null;
+        this.world.clock.after(COUNTY_AFTER, () => this.countyTakes());
+      };
+      this.handing = handing;
+      this.receive(this.handing);
+      return;
+    }
+    // Cut off by something else, or never heard with the set off: county's on all the same.
+    if (relief.stage === "handing" && this.handing && this.speech?.reply !== this.handing) this.countyTakes();
+    if (relief.stage !== "county" || (this.now < relief.backAt && hold.stage < 3)) return;
+    if (this.speech || this.talk || this.isBusy || this.listening || this.isAway || this.isOff || this.now < this.impostorUntil || this.signedOff || this.world.claim.isOpen) return;
+    relief.stage = "back";
+    relief.desk = "marsh";
+    relief.asMarsh = false;
+    this.receive({ line: this.unprompted(vary("marsh back", BACK)) });
+  }
+
+  private countyTakes() {
+    const { relief } = this;
+    if (relief.stage !== "handing") return;
+    this.handing = null;
+    relief.stage = "county";
+    relief.desk = "county";
+    relief.backAt = this.now + Relief.keeps();
+    this.receive({ line: this.unprompted(vary("county takes", TAKING)) });
   }
 
   /** Anything dispatch starts saying themselves. Once the ghost has been caught as them, it opens with the time, as they promised. */
@@ -1475,7 +1532,7 @@ export class Walkie {
       send: () => {
         this.flashReady = this.now + FLASH_AGAIN;
         this.world.car.flash();
-        this.receive({ line: this.dispatch.flashing() });
+        this.receive({ line: this.relief.isCounty ? vary("relayed", RELAYED) : this.dispatch.flashing() });
       },
     };
   }
@@ -1761,7 +1818,8 @@ export class Walkie {
     const { clock } = this.world;
     // In the same minute, the time would say nothing.
     const since = clock.timeOfNight(this.silentSince);
-    const line = this.dispatch.thatWasNotMe(since === clock.timeOfNight() ? null : since, this.givesTime, this.lastSpoke > this.impostorAt);
+    const notMe = this.dispatch.thatWasNotMe(since === clock.timeOfNight() ? null : since, this.givesTime, this.lastSpoke > this.impostorAt);
+    const line = this.relief.isCounty && this.relief.asMarsh ? `${notMe} ${vary("not marsh", NOT_MARSH)}` : notMe;
     const heard = () => {
       this.givesTime = true;
       // It knows it's been found out, and what gave it away.
@@ -1778,7 +1836,11 @@ export class Walkie {
     const sign = !this.givesTime && Math.random() < WRONG_SIGN_CHANCE ? vary("wrong sign", WRONG_SIGNS) : CALL_SIGN;
     const time = this.givesTime ? `${clock.timeOfNight(this.now + MINUTE * this.wrongBy)}. ` : "";
     const echo = echoes ? this.heardByGhost[Math.floor(Math.random() * this.heardByGhost.length)] : undefined;
-    this.receive({ line: `${time}${sign}. ${echo ? `${echo} ` : ""}${ask}`, impostor: true });
+    // With county on, it can only be Marsh, whose voice it has: so it says it is, and that it stayed.
+    const { relief } = this;
+    relief.asMarsh = relief.isCounty;
+    const stayed = relief.asMarsh ? `${vary("stayed", STAYED)} ` : "";
+    this.receive({ line: `${time}${sign}. ${stayed}${echo ? `${echo} ` : ""}${ask}`, impostor: true });
     this.doubtUntil = this.now + DOUBT_WITHIN;
     this.wasImpostor = true;
     this.silentSince = this.lastSpoke;
@@ -1802,7 +1864,8 @@ export class Walkie {
       this.doubtUntil = this.now + DOUBT_WITHIN;
       this.wasImpostor = false;
     };
-    const canGo = this.now > this.awayReady && this.now - (this.world.player.enteredAt ?? Infinity) > CALLED_AWAY_FROM;
+    // Called away from the car, which the county desk isn't in.
+    const canGo = this.now > this.awayReady && this.now - (this.world.player.enteredAt ?? Infinity) > CALLED_AWAY_FROM && !this.relief.isCounty;
     if (canGo && Math.random() < CALLED_AWAY_CHANCE) return this.receive({ line: `${opening} ${this.dispatch.calledAway()}`, ended: () => this.goAway() });
     const order = this.ordersGiven < MAX_ORDERS && !this.order && Math.random() < ORDER_CHANCE ? this.dispatch.order() : null;
     if (order) {
@@ -2342,6 +2405,8 @@ export class Walkie {
   private updateLife() {
     if (this.now < this.nextLife || this.now >= this.companyUntil || this.speech || this.talk || this.listening || this.isBusy) return;
     if (this.nextCompany - this.now < LIFE_ROOM || this.incoming >= CANT_HEAR || this.now < this.impostorUntil) return;
+    // A desk in town has none of the car's: the sips and the seat were Marsh's.
+    if (this.relief.isCounty) return;
     // Nobody hums to somebody frightened.
     const kinds = ["sip", "seat", "pen", "cup", ...(this.world.heart.isScared ? [] : ["hum" as const])] as const;
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
@@ -2360,7 +2425,7 @@ export class Walkie {
       this.companyUntil = 0;
       // They only leave somebody who'll be all right without them.
       const { isScared } = this.world.heart;
-      this.receive({ line: this.unprompted(this.dispatch.companyEnd()), ended: () => isScared || this.isNeeded || this.world.claim.isOpen || this.goAway() });
+      this.receive({ line: this.unprompted(this.dispatch.companyEnd()), ended: () => isScared || this.isNeeded || this.world.claim.isOpen || this.relief.isCounty || this.goAway() });
     } else if (onLine && this.now >= this.nextCompany) {
       this.nextCompany = this.now + 7 + Math.random() * 3;
       if (!this.hasConfided && this.confide()) this.hasConfided = true;
@@ -2494,7 +2559,7 @@ export class Walkie {
     const isDispatch = !inHouse && !reply.speaker && !lost;
     // Beside them in the car there's no radio in it: no click, no carrier, no static.
     const beside = isDispatch && !impostor ? this.beside : null;
-    const spoken = lost ? null : (reply.voice?.() ?? (beside ? audio.besideVoice(beside, takes, reply.line, DISPATCH_UNEVEN) : isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease, interference) : null));
+    const spoken = lost ? null : (reply.voice?.() ?? (beside ? audio.besideVoice(beside, takes, reply.line, DISPATCH_UNEVEN) : isDispatch ? audio.dispatchVoice(reply.line, takes, impostor ? 0 : DISPATCH_UNEVEN + 0.4 * this.dispatch.unease, interference, this.relief.desk) : null));
     // Said in the house, where it is, and broken off with the rest of it.
     const placed = inHouse && reply.speaker === IN_THE_HOUSE ? audio.mutter(this.ghost.head, takes, reply.line) : reply.from ? audio.smallVoice(reply.from, takes, reply.line, reply.isLiving ?? false, reply.isGrown) : null;
     const duration = Math.max(takes, spoken?.seconds ?? 0, placed?.seconds ?? 0);

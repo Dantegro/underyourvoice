@@ -1286,8 +1286,8 @@ export const ACTIONS: Action[] = [
       // Not on the first visit, which teaches the log alone.
       if (!onHostsSet(g) || isFirstVisit || g.lure || g.lures >= MAX_LURES || g.agitation < 0.3 || walkie.isOff || !walkie.canCallIn || walkie.heardByGhost.length < ENOUGH_HEARD) return 0;
       if (clock.time - (player.enteredAt ?? Infinity) < FIRST_LURE || !g.world.isIndoors(player.position)) return 0;
-      // With nobody there to say it wasn't them.
-      return (0.6 + g.agitation) * (walkie.isAway ? 2.5 : 1);
+      // With nobody there to say it wasn't them, or with somebody new there, and Marsh's voice its to use.
+      return (0.6 + g.agitation) * (walkie.isAway || walkie.relief.isCounty ? 2.5 : 1);
     },
     run: (g) => {
       const options = Lure.options(g);

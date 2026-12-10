@@ -84,9 +84,9 @@ const changedFor = (name, watches) => {
 };
 
 {
-  try {
-    await fetch("http://localhost:5173/");
-  } catch {
+  // The dev server may be on either of localhost's addresses, and fetch tries only one.
+  const up = async (host) => fetch(`http://${host}:5173/`).then(() => true, () => false);
+  if (!(await up("127.0.0.1")) && !(await up("[::1]"))) {
     console.error("Nothing at localhost:5173. Start it with npm run dev.");
     process.exit(1);
   }

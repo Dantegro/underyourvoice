@@ -5,6 +5,7 @@ import type { Floor, Material } from "./samples";
 import { aim, Score } from "./score";
 import type { MadeSound, SoundOrder } from "./soundMaker";
 import type { Gait, Who } from "./person";
+import type { Desk } from "./relief";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
 import { slipsFor, speak, SPOKEN_RATE, takes, utter, type Slips, type Throat, type Utterance } from "./speech";
 
@@ -88,6 +89,11 @@ const THROATS = {
    * key up, the ends of lines sinking into a creak, the breath let go after. What the ghost does of them is never tired.
    */
   dispatch: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.4, rough: 0.1, fillers: 0.3, tired: 0.6 },
+  /**
+   * The county desk, when it takes the channel from Marsh (`relief.ts`): a woman, a shorter mouth and nearly an octave up, brisk
+   * and clear, hardly an "uh", and not worn out, since her night's just started. Never mistaken for Marsh.
+   */
+  county: { size: 0.86, pitch: 196, voiced: 0.88, uneven: 0.25, rough: 0.04, fillers: 0.06, tired: 0.1 },
   /** Over the air. */
   line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
   radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
@@ -1171,14 +1177,14 @@ export class GameAudio {
   }
 
   /** Dispatch answering another car, if dispatch is heard at all: their click, the line, and the carrier dropping. */
-  chatterReply(line: string): Spoken | null {
+  chatterReply(line: string, desk: Desk = "marsh"): Spoken | null {
     if (!this.hearsDispatch) return null;
     const t = this.ctx.currentTime;
     const level = new GainNode(this.ctx);
     level.connect(this.walkie);
     this.play("key", level);
     const sent = this.transmitter(0, 1, level);
-    const seconds = this.say(sent.input, line, { ...THROATS.dispatch, uneven: 0.4 }, DISPATCH_VOLUME, undefined, 0.08);
+    const seconds = this.say(sent.input, line, { ...THROATS[desk === "county" ? "county" : "dispatch"], uneven: 0.4 }, DISPATCH_VOLUME, undefined, 0.08);
     sent.stopAfter(seconds + 0.1);
     const { hiss, level: noise } = this.lineStatic(level);
     for (let s = 0.05; s < seconds; s += 0.1 + Math.random() * 0.2) noise.setTargetAtTime(0.4 * staticLevel(0), t + s, 0.04);
@@ -1269,13 +1275,16 @@ export class GameAudio {
   /** Player setting: dispatch is heard talking, and not only read. */
   hearsDispatch = true;
 
-  /** Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them. */
-  dispatchVoice(line: string, duration: number, uneven: number, interference = 0): Spoken | null {
+  /**
+   * Dispatch, over the radio, if they're heard. `uneven` is 0 if it isn't them: then it's in Marsh's voice whoever has the
+   * channel, since that's the one the ghost has. `desk` is who has it.
+   */
+  dispatchVoice(line: string, duration: number, uneven: number, interference = 0, desk: Desk = "marsh"): Spoken | null {
     if (!this.hearsDispatch) return null;
     // What the ghost does as dispatch isn't sent from anywhere: no desk, no mic, nothing in the signal.
     if (uneven === 0) return this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, IMPOSTOR_VOLUME, duration);
     const sent = this.transmitter(interference);
-    const spoken = this.sayUntilCut(line, { ...THROATS.dispatch, uneven }, DISPATCH_VOLUME, duration, sent.input);
+    const spoken = this.sayUntilCut(line, { ...THROATS[desk === "county" ? "county" : "dispatch"], uneven }, DISPATCH_VOLUME, duration, sent.input);
     sent.stopAfter(spoken.seconds + 0.2);
     return spoken;
   }
