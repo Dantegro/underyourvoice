@@ -205,6 +205,9 @@ export type AddSolid = (name: string, from: Vec, to: Vec) => void;
  * Collects the small shapes of one room, and makes one mesh per material out of them. They're only for show: use `solid`
  * for anything that should be in the way.
  */
+/** Every mark drawn, where and which way it faces and at what step off its surface, for those drawn over it later. */
+const marks: { min: Vector3; max: Vector3; facing: Vector3; step: number }[] = [];
+
 export class Kit {
   /** Playing together, in the host's game: told of what's built once play has begun, with what it's made of (`mirror.ts`). */
   static onBuilt: ((built: { mesh: Mesh; finish: Finish; batch: Batch; rooms: Room[] }[]) => void) | null = null;
@@ -460,13 +463,30 @@ export class Kit {
     const mirror = Math.sign(width) || 1;
     width = Math.abs(width);
     const [c, s] = [Math.cos(spin), Math.sin(spin)];
-    data.positions = corners.flatMap(([x, y]) => [x * width * c - y * height * s, x * width * s + y * height * c, 0]);
+    // Marks that cross each at its own height off what they're on, half a millimetre apart: they all have the same pull toward
+    // the eye (`zOffset`), and two crossing at one depth flickered through each other.
+    const lift = finish === "mark" ? this.markLift(center, width, height) : 0;
+    data.positions = corners.flatMap(([x, y]) => [x * width * c - y * height * s, x * width * s + y * height * c, lift]);
     data.normals = corners.flatMap(() => [0, 0, 1]);
     // Seen from +z, +x is on the left.
     const inset = 0.004;
     data.uvs = corners.flatMap(([x, y]) => [u + (0.5 - mirror * x * (1 - inset * 2)) / grid.columns, v + (0.5 + y * (1 - inset * 2)) / grid.rows]);
     data.indices = [0, 2, 1, 0, 3, 2];
     this.add(finish, data, center, color, 0);
+  }
+
+  /** The lowest step off its surface that no mark it crosses, facing the same way, is at. */
+  private markLift(center: Vec, width: number, height: number) {
+    const to = Matrix.Translation(...center).multiply(this.base);
+    const r = Math.hypot(width, height) / 2 + 0.01;
+    const at = Vector3.TransformCoordinates(Vector3.Zero(), to);
+    const facing = Vector3.TransformNormal(new Vector3(0, 0, 1), to).normalize();
+    const [min, max] = [at.subtractFromFloats(r, r, r), at.addInPlaceFromFloats(r, r, r)];
+    const taken = new Set(marks.filter((m) => Vector3.Dot(m.facing, facing) > 0.99 && m.min.x <= max.x && m.max.x >= min.x && m.min.y <= max.y && m.max.y >= min.y && m.min.z <= max.z && m.max.z >= min.z).map((m) => m.step));
+    let step = 0;
+    while (taken.has(step) && step < 12) step++;
+    marks.push({ min, max, facing, step });
+    return step * 0.0005;
   }
 
   /** Lies flat, face up, with some of a texture on it. */

@@ -1,5 +1,6 @@
 import { Color3, DirectionalLight, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, VertexData } from "./babylon";
 import { HIGHWAY, isOverPool, POOL } from "./motelSpots";
+import { PIT } from "./stationSpots";
 import { isMotel, isRoadside, isStation } from "./site";
 import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
@@ -26,15 +27,17 @@ const SQUARES = 40;
 const FINE = 0.5;
 
 /**
- * The motel's pool is a hole in the ground: the squares of it the pool's in are taken out, and drawn again finer round it with
- * the hole left open, textured and shaded as the rest so no seam shows. Returns that patch.
+ * The motel's pool and the garage's pit are holes in the ground: the squares of it the hole's in are taken out, and drawn
+ * again finer round it with the hole left open, textured and shaded as the rest so no seam shows. Returns that patch. The
+ * pit's under the workshop's floor, so only what shows down it matters: across it, the ground a hand under the floor was a
+ * lid over the pit that went when they were down in it.
  */
-function openPool(scene: Scene, ground: Mesh, shadeOf: (x: number, z: number) => number) {
+function openHole(scene: Scene, ground: Mesh, shadeOf: (x: number, z: number) => number, hole: typeof POOL | typeof PIT, isOver: (x: number, z: number) => boolean) {
   const cell = GROUND_SIZE / SQUARES;
   const [left, back] = [CENTER.x - GROUND_SIZE / 2, CENTER.z - GROUND_SIZE / 2];
   // The squares the hole touches, in world metres.
-  const from = [Math.floor((POOL.minX - left) / cell) * cell + left, Math.floor((POOL.minZ - back) / cell) * cell + back];
-  const to = [Math.ceil((POOL.maxX - left) / cell) * cell + left, Math.ceil((POOL.maxZ - back) / cell) * cell + back];
+  const from = [Math.floor((hole.minX - left) / cell) * cell + left, Math.floor((hole.minZ - back) / cell) * cell + back];
+  const to = [Math.ceil((hole.maxX - left) / cell) * cell + left, Math.ceil((hole.maxZ - back) / cell) * cell + back];
   const isTaken = (x: number, z: number) => x > from[0] && x < to[0] && z > from[1] && z < to[1];
   const at = ground.getVerticesData("position")!;
   const kept: number[] = [];
@@ -53,7 +56,7 @@ function openPool(scene: Scene, ground: Mesh, shadeOf: (x: number, z: number) =>
   const tris: number[] = [];
   for (let x = from[0]; x < to[0] - 0.001; x += FINE) {
     for (let z = from[1]; z < to[1] - 0.001; z += FINE) {
-      if (isOverPool(x + FINE / 2, z + FINE / 2)) continue;
+      if (isOver(x + FINE / 2, z + FINE / 2)) continue;
       const first = positions.length / 3;
       for (const [px, pz] of [[x, z], [x + FINE, z], [x + FINE, z + FINE], [x, z + FINE]]) {
         positions.push(px, -0.15, pz);
@@ -91,7 +94,9 @@ export function buildOutside(scene: Scene, outline: Outline) {
   }
   ground.setVerticesData("color", shades);
   const grass = material("ground", "#ffffff");
-  const patch = isMotel ? openPool(scene, ground, tone) : null;
+  // The pit's cells are left out if any of them is over it: they're under the floor.
+  const overPit = (x: number, z: number) => x + FINE / 2 > PIT.minX && x - FINE / 2 < PIT.maxX && z + FINE / 2 > PIT.minZ && z - FINE / 2 < PIT.maxZ;
+  const patch = isMotel ? openHole(scene, ground, tone, POOL, isOverPool) : isStation ? openHole(scene, ground, tone, PIT, overPit) : null;
   const blades = paintTexture(scene, "grass", 1024, 1024, ["grass", "#3c4436"]);
   blades.uScale = blades.vScale = 32; // 5 m to the tile
   grass.diffuseTexture = blades;

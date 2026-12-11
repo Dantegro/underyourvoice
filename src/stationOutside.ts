@@ -75,7 +75,7 @@ export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, 
   for (let x = SHOP.minX + 0.6; x < SHOP.maxX + 0.4; x += 0.42) k.box("matte", [x, HEIGHT + 0.12, face - 0.004], [x + 0.3, HEIGHT + 0.44, face], shade(RED, 1.3));
   k.picture("mark", MARK.scratches, [SHOP.minX + 2.6, HEIGHT + 0.28, face - 0.006], 4.4, 0.45);
   // A step up to the shop's door, the width of its front.
-  visibleBox("porch", [SHOP.minX - 0.1, -THICK, -0.9], [SHOP.maxX + 0.1, -0.06, -THICK / 2], porch, []);
+  visibleBox("porch", [SHOP.minX - 0.1, -THICK, -0.9], [SHOP.maxX + 0.1, -0.06, -THICK / 2 - 0.004], porch, []);
 
   // The forecourt: concrete in slabs, the joints between them, oil where the cars stood at the pumps.
   const [west, east] = [WORKSHOP.minX - 3, 19];
@@ -98,7 +98,9 @@ export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, 
   });
   fence.place([island.maxX - 0.4, GROUND + 0.16, PUMPS.z], 0, () => {
     fence.solid("rack", [-0.25, 0, -0.2], [0.25, 1.1, 0.2]);
-    for (const y of [0.3, 0.7, 1.05]) fence.box("shiny", [-0.25, y, -0.2], [0.25, y + 0.02, 0.2], STEEL);
+    // Angle iron at the corners, the shelves bolted between them.
+    for (const x of [-0.25, 0.22]) for (const z of [-0.2, 0.17]) fence.box("shiny", [x, 0, z], [x + 0.03, 1.1, z + 0.03], shade(STEEL, 0.8));
+    for (const y of [0.3, 0.7, 1.05]) fence.box("shiny", [-0.22, y, -0.2], [0.22, y + 0.02, 0.2], STEEL);
     for (let i = 0; i < 3; i++) fence.cylinder("shiny", [-0.15 + i * 0.15, 0.72, rand(-0.1, 0.1)], 0.2, 0.1, shade(RED, rand(0.8, 1.1)));
   });
 
@@ -111,10 +113,22 @@ export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, 
       fence.box("matte", [x - 0.125, GROUND, z - 0.125], [x + 0.125, GROUND + rand(0.3, 0.7), z + 0.125], "#4a3a2a");
     }
   }
-  fence.box("matte", [minX, top, minZ], [maxX, top + 0.06, maxZ], "#2a2826");
-  for (const [x1, z1, x2, z2] of [[minX, minZ, maxX, minZ + 0.03], [minX, maxZ - 0.03, maxX, maxZ], [minX, minZ, minX + 0.03, maxZ], [maxX - 0.03, minZ, maxX, maxZ]] as const) {
+  // The roof inside its red edge, the edges along x running past the ends of those along z, and the cream band standing
+  // proud of the red: drawn face on face, roof, red and cream had flickered through each other from all over the forecourt.
+  const edge = 0.03;
+  fence.box("matte", [minX + edge, top, minZ + edge], [maxX - edge, top + 0.06, maxZ - edge], "#2a2826");
+  for (const [x1, z1, x2, z2, out] of [
+    [minX, minZ, maxX, minZ + edge, [0, -1]],
+    [minX, maxZ - edge, maxX, maxZ, [0, 1]],
+    [minX, minZ + edge, minX + edge, maxZ - edge, [-1, 0]],
+    [maxX - edge, minZ + edge, maxX, maxZ - edge, [1, 0]],
+  ] as const) {
     fence.box("shiny", [x1, top - 0.1, z1], [x2, top + 0.55, z2], RED);
-    fence.box("matte", [x1, top + 0.45, z1], [x2, top + 0.52, z2], CREAM);
+    // The band only on the outside, a sliver set into the red: through it, its inner face was the red's too.
+    const band = (lo: number, hi: number, o: number) => (o < 0 ? [lo - 0.004, lo + 0.01] : o > 0 ? [hi - 0.01, hi + 0.004] : [lo, hi]);
+    const [bx1, bx2] = band(x1, x2, out[0]);
+    const [bz1, bz2] = band(z1, z2, out[1]);
+    fence.box("matte", [bx1, top + 0.45, bz1], [bx2, top + 0.52, bz2], CREAM);
   }
   for (const x of [minX + 2, (minX + maxX) / 2, maxX - 2]) {
     fence.box("shiny", [x - 0.6, top - 0.06, PUMPS.z - 0.08], [x + 0.6, top, PUMPS.z + 0.08], "#4a4a44");
@@ -126,12 +140,14 @@ export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, 
     fence.solid("pole", [-0.12, 0, -0.12], [0.12, 6.4, 0.12]);
     fence.rod("shiny", [0, 0, 0], [0, 6.4, 0], 0.24, "#3c3a36");
     fence.box("shiny", [-1.3, 4.4, -0.22], [1.3, 6.6, 0.22], RED);
+    // Panels a centimetre proud of the red, seen from the road: at a few millimetres, from there, they flickered with it.
     for (const side of [-1, 1]) {
-      fence.box("matte", [-1.2, 5.5, side * 0.222], [1.2, 6.5, side * 0.226], CREAM);
-      fence.picture("mark", MARK.scratches, [0, 6.0, side * 0.228], 2.2, 0.9, side < 0 ? 0 : Math.PI);
-      for (let row = 0; row < 3; row++) fence.box("matte", [-1.15, 4.55 + row * 0.32, side * 0.222], [1.15, 4.8 + row * 0.32, side * 0.226], "#1c1a18");
+      const [near, far] = side > 0 ? [0.215, 0.23] : [-0.23, -0.215];
+      fence.box("matte", [-1.2, 5.5, near], [1.2, 6.5, far], CREAM);
+      fence.picture("mark", MARK.scratches, [0, 6.0, side * 0.236], 2.2, 0.9, side < 0 ? 0 : Math.PI);
+      for (let row = 0; row < 3; row++) fence.box("matte", [-1.15, 4.55 + row * 0.32, near], [1.15, 4.8 + row * 0.32, far], "#1c1a18");
     }
-    fence.box("matte", [0.3, 4.87, -0.23], [0.5, 5.1, -0.226], CREAM);
+    fence.box("matte", [0.3, 4.87, -0.24], [0.5, 5.1, -0.228], CREAM);
   });
   // An air line on its post by the shop, and a tyre leaning on the wall by the roller door.
   fence.place([SHOP.maxX + 0.6, GROUND, -1.0], 0, () => {

@@ -155,17 +155,20 @@ function pit(k: Kit, room: Room) {
   const FLOOR = "#2a2926";
   const t = 0.12;
   k.box("matte", [minX - t, -deep - t, minZ - t], [maxX + t, -deep, maxZ], FLOOR);
-  k.box("matte", [minX - t, -deep, minZ - t], [minX, 0, maxZ], WALL);
-  k.box("matte", [maxX, -deep, minZ - t], [maxX + t, 0, maxZ], WALL);
-  k.box("matte", [minX, -deep, minZ - t], [maxX, 0, minZ], WALL);
+  // The walls stop under the floor and its timber, and the timber stands a little proud of them: level with either, they
+  // flickered through each other.
+  const under = -0.01;
+  k.box("matte", [minX - t, -deep, minZ - t], [minX, under, maxZ], WALL);
+  k.box("matte", [maxX, -deep, minZ - t], [maxX + t, under, maxZ], WALL);
+  k.box("matte", [minX, -deep, minZ - t], [maxX, under, minZ], WALL);
   for (let i = 0; i < steps; i++) {
     const top = -((i + 1) * deep) / (steps + 1);
     k.box("matte", [minX, -deep, maxZ - (i + 1) * tread], [maxX, top, maxZ - i * tread], shade(WALL, 1.08 - i * 0.04));
     k.box("wood", [minX, top - 0.004, maxZ - (i + 1) * tread], [maxX, top + 0.002, maxZ - (i + 1) * tread + 0.05], "#4a3b28");
   }
   // The rims, edged with timber, black with handling.
-  for (const x of [minX - 0.07, maxX]) k.box("wood", [x, -0.06, minZ - 0.07], [x + 0.07, 0.004, maxZ], "#2c241a");
-  k.box("wood", [minX - 0.07, -0.06, minZ - 0.07], [maxX + 0.07, 0.004, minZ], "#2c241a");
+  for (const [x1, x2] of [[minX - 0.07, minX + 0.006], [maxX - 0.006, maxX + 0.07]]) k.box("wood", [x1, -0.06, minZ - 0.07], [x2, 0.004, maxZ], "#2c241a");
+  k.box("wood", [minX - 0.07, -0.06, minZ - 0.07], [maxX + 0.07, 0.004, minZ + 0.006], "#2c241a");
   // The tide of oil up the walls, the drain, the tray, a lamp on its hook and its lead.
   for (const [x, yaw] of [[minX + 0.002, -Math.PI / 2], [maxX - 0.002, Math.PI / 2]]) {
     k.place([x, -deep + 0.4, (minZ + maxZ) / 2 - 0.6], yaw, () => k.picture("mark", MARK.stain, [0, 0, 0], maxZ - minZ - 1.4, 0.7));

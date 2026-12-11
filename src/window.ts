@@ -101,12 +101,14 @@ export class HouseWindow implements Interactable {
         box.position.set(x, at, 0);
         return box;
       };
+      // The uprights only between the rails: run through them, their faces were drawn where the rails' are, and flickered.
+      const between = h - 2 * RAIL;
       const frame = Mesh.MergeMeshes([
         bar(width, RAIL, 0, (h - RAIL) / 2),
         bar(width, RAIL, 0, (RAIL - h) / 2),
-        bar(RAIL, h, (width - RAIL) / 2, 0),
-        bar(RAIL, h, (RAIL - width) / 2, 0),
-        bar(RAIL / 2, h, 0, 0),
+        bar(RAIL, between, (width - RAIL) / 2, 0),
+        bar(RAIL, between, (RAIL - width) / 2, 0),
+        bar(RAIL / 2, between, 0, 0),
       ])!;
       frame.material = paint;
       frame.receiveShadows = true;

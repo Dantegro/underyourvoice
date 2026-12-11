@@ -796,8 +796,10 @@ export function buildHouse(scene: Scene, clock: Clock): House {
         return [corner(along, a, bottom, q1), corner(along, b, top, q2)];
       };
       if (!room) {
-        // Down to the ground, and up to the roof.
-        outdoors.wall("siding", ...slab(from, to, y1 === 0 ? -THICK : y1, y2 === HEIGHT ? HEIGHT + THICK : y2, THICK / 2, 0));
+        // Down to the ground, and up to the roof. At a corner each wall's siding runs on to the outside of the other's, and the
+        // end of one was drawn where the face of the other is: those along x stand 2 mm proud and those along z 1 mm, so every
+        // face at a corner is in front of the end it meets.
+        outdoors.wall("siding", ...slab(from, to, y1 === 0 ? -THICK : y1, y2 === HEIGHT ? HEIGHT + THICK : y2, THICK / 2, along === "x" ? 0.002 : 0.001));
         continue;
       }
       const kit = kits.get(room)!;
@@ -877,14 +879,17 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   for (const r of Object.values(rooms)) {
     const m = THICK / 2;
-    // The garage's workshop has the pit in its floor (`PIT`): the floor goes round it, in four.
+    // The garage's workshop has the pit in its floor (`PIT`): the floor goes round it, in four. Its edges stop short inside
+    // the pit's walls, under their timber, where they were level with the walls' faces and flickered with them. Not at the
+    // steps' end, where its edge is the only one.
     const hole = isStation && r.name === "workshop" ? PIT : null;
+    const short = 0.005;
     const pieces: [number, number, number, number][] = hole
       ? [
-          [r.minX - m, hole.minX, r.minZ - m, r.maxZ + m],
-          [hole.maxX, r.maxX + m, r.minZ - m, r.maxZ + m],
-          [hole.minX, hole.maxX, r.minZ - m, hole.minZ],
-          [hole.minX, hole.maxX, hole.maxZ, r.maxZ + m],
+          [r.minX - m, hole.minX - short, r.minZ - m, r.maxZ + m],
+          [hole.maxX + short, r.maxX + m, r.minZ - m, r.maxZ + m],
+          [hole.minX - short, hole.maxX + short, r.minZ - m, hole.minZ - short],
+          [hole.minX - short, hole.maxX + short, hole.maxZ, r.maxZ + m],
         ]
       : [[r.minX - m, r.maxX + m, r.minZ - m, r.maxZ + m]];
     for (const [x1, x2, z1, z2] of pieces) mapFlat(visibleBox("floor", [x1, -THICK, z1], [x2, 0, z2], floors[DECOR[r.name].floor], [r]), 2);
@@ -1102,7 +1107,8 @@ function housePlan(scene: Scene, clock: Clock, extras: Extra[]): Plan {
       // Opens inward. Outdoors counts as the hallway, so that's on both sides of it.
       const doorway = new Vector3(0, 0, -THICK / 2);
       const frontDoor: DoorSpec = { name: "front door", rooms: [hall, hall], point: doorway, width: 1, x: -0.5, z: doorway.z, shutAngle: Math.PI / 2, turn: -1 };
-      visibleBox("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2], porchMat, []);
+      // Its back a little short of the middle of the wall, where the siding's back is.
+      visibleBox("porch", [-1.3, -THICK, -1.7], [1.3, 0, -THICK / 2 - 0.004], porchMat, []);
       visibleBox("porch", [-0.8, -THICK, -2], [0.8, -0.075, -1.7], porchMat, []); // a step up from the yard
       return frontDoor;
     },

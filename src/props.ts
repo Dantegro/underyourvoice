@@ -7,6 +7,7 @@ import { isPhysicsRunning } from "./physics";
 import { Door, LEADS } from "./door";
 import { FENCE } from "./exterior";
 import { BARRIER, lightIn, type Room } from "./house";
+import { PARKED } from "./car";
 import { bevelled, Kit, type Finish } from "./kit";
 import { RUG_TOP, RUGS } from "./rugs";
 import type { Material } from "./samples";
@@ -390,6 +391,12 @@ export function physicsOf(world: World) {
     // Not solids of their own: those would also stop the player walking onto them.
     ...RUGS.map((r) => ({ min: new Vector3(r.minX, 0, r.minZ), max: new Vector3(r.maxX, RUG_TOP, r.maxZ) })),
     ...groundSolids(),
+    // The car at the gate, past where they can walk but not past where they can throw: its body and its cabin, where it's
+    // parked. The box stays when it drives off, at the end, with them in it.
+    ...[
+      [-2.36, 0.26, -0.9, 2.36, 0.88, 0.9],
+      [-1.0, 0.88, -0.8, 1.4, 1.41, 0.8],
+    ].map(([x1, y1, z1, x2, y2, z2]) => ({ min: PARKED.add(new Vector3(x1, y1, z1)), max: PARKED.add(new Vector3(x2, y2, z2)) })),
   ];
   const moving: (() => Obstacle | null)[] = [...world.doors, world.frontDoor].map((door) => () => door.obstacle);
   for (const openable of world.openables) {

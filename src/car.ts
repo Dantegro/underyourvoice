@@ -129,7 +129,9 @@ export class Car {
       };
       panel(-0.95, 0.08, 0.36, 0.75, 0.88, 0.895, DOORS);
       panel(0.11, 1.1, 0.36, 0.75, 0.88, 0.895, DOORS);
+      // The mirror, on its arm up from the door's top.
       panel(-0.95, -0.78, 0.93, 1.04, 0.86, 0.98, BODY);
+      panel(-0.9, -0.83, 0.75, 0.93, 0.8, 0.9, BODY);
       for (const x of [-1.5, 1.5]) {
         k.rod("matte", [x, 0.33, side * 0.7], [x, 0.33, side * 0.91], 0.66, "#0a0a0b", 0.66, 20);
         k.rod("shiny", [x, 0.33, side * 0.9], [x, 0.33, side * 0.92], 0.34, "#3d4043", 0.34, 14);

@@ -78,13 +78,16 @@ const STICKS_OPEN = 0.07;
 export const UNDER_DOOR = 0.012;
 /** The door itself, hanging from its hinge. */
 const LEAF_MIN = new Vector3(-0.035, 0, 0);
-const LEAF_MAX = new Vector3(0.035, 2.1, 1);
+/** Between the leaf's free edge and the frame, shut. */
+const AT_FRAME = 0.01;
 
 /** How fast something follows where the host's game has it, per second (`lead`, here and in what else opens). */
 export const LEADS = 22;
 
 export class Door implements Interactable {
   readonly mesh;
+  /** From the hinge to the free edge. */
+  private readonly long: number;
   readonly center: Vector3;
   readonly rooms: [Room, Room];
   private hinge;
@@ -135,8 +138,11 @@ export class Door implements Interactable {
     mat.specularPower = world.house.finishes.wood.specularPower;
     this.mesh = MeshBuilder.CreateBox("door", { width: 0.05, height: 2.1, depth: 1 }, scene);
     this.mesh.parent = this.hinge;
-    // Raised by the gap under it. Its top goes as far into the wall over the doorway.
-    this.mesh.position.set(0, 1.05 + UNDER_DOOR, 0.5);
+    // Made a metre wide and narrowed to its doorway, panels, knob and all: a metre in a doorway of 0.9 went on into the wall at
+    // its free edge, and the knob with it. Raised by the gap under it. Its top goes as far into the wall over the doorway.
+    this.long = spec.width - AT_FRAME;
+    this.mesh.scaling.z = this.long;
+    this.mesh.position.set(0, 1.05 + UNDER_DOOR, this.long / 2);
     // Metres across each face, with the grain along its longer side, as `Kit` maps wood.
     const size = [0.05, 2.1, 1];
     const positions = this.mesh.getVerticesData(VertexBuffer.PositionKind)!;
@@ -247,13 +253,13 @@ export class Door implements Interactable {
 
   /** What loose things bump into. */
   get obstacle(): Obstacle {
-    return { min: LEAF_MIN, max: LEAF_MAX, hinge: { at: this.hinge.position, angle: this.hinge.rotation.y, turning: this.turning } };
+    return { min: LEAF_MIN, max: new Vector3(0.035, 2.1, this.long), hinge: { at: this.hinge.position, angle: this.hinge.rotation.y, turning: this.turning } };
   }
 
   /** Where some of it shows, or of the way it swings, if any does. */
   get outline() {
     const { x, z, shutAngle, turn } = this.spec;
-    const end = (angle: number) => new Vector3(x + Math.sin(angle), this.center.y, z + Math.cos(angle));
+    const end = (angle: number) => new Vector3(x + this.long * Math.sin(angle), this.center.y, z + this.long * Math.cos(angle));
     // A little in from the frame, which would hide them.
     const jambs = [new Vector3(x, this.center.y, z), end(shutAngle)].map((p) => Vector3.Lerp(this.center, p, 0.7));
     return [this.center, ...jambs, end(shutAngle + OPEN_ANGLE * turn)];
@@ -500,7 +506,7 @@ export class Door implements Interactable {
     const [x, z] = [position.x - this.spec.x, position.z - this.spec.z];
     const along = x * Math.sin(a) + z * Math.cos(a);
     const across = Math.abs(x * Math.cos(a) - z * Math.sin(a));
-    const out = Math.hypot(Math.max(0, across - HALF_THICK), Math.max(0, -along, along - 1));
+    const out = Math.hypot(Math.max(0, across - HALF_THICK), Math.max(0, -along, along - this.long));
     const isInside = Math.abs(x) < 1.5 && Math.abs(z) < 1.5 && out < camera.ellipsoid.x - IN_BY;
     if (this.mesh.checkCollisions === isInside) this.mesh.checkCollisions = !isInside;
   }
@@ -642,7 +648,7 @@ export class Door implements Interactable {
     const p = this.world.player.position;
     const x = p.x - this.spec.x;
     const z = p.z - this.spec.z;
-    const along = Math.min(1, Math.max(0, x * Math.sin(angle) + z * Math.cos(angle)));
+    const along = Math.min(this.long, Math.max(0, x * Math.sin(angle) + z * Math.cos(angle)));
     return new Vector3(x - along * Math.sin(angle), 0, z - along * Math.cos(angle));
   }
 

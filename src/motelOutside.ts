@@ -53,18 +53,26 @@ export function flatRoof(k: Kit, outline: Outline, open?: [number, number]) {
   // The fascia, round the outside of all of it and not through the middle, which is what's seen of it from the ground. Not
   // along the walkway's roof either, which it hung down through.
   const [low, high] = [HEIGHT + THICK - 0.2, HEIGHT + THICK + edge - 0.2];
+  // Each line of fascia drawn once: two parts with an edge in common each drew it, in the same place.
+  const laid = new Map<string, [number, number][]>();
+  const once = (line: string, from: number, to: number, inside: [number, number][]) => {
+    const done = laid.get(line) ?? [];
+    const spans = left(from, to, [...inside, ...done]);
+    laid.set(line, [...done, ...spans]);
+    return spans;
+  };
   for (const r of parts) {
     const others = parts.filter((o) => o !== r);
     for (const z of [r.z1, r.z2]) {
       const inside: [number, number][] = others.filter((o) => o.z1 < z - 0.001 && o.z2 > z + 0.001).map((o) => [o.x1, o.x2]);
       if (open && z === r.z1 && Math.abs(z + THICK + 0.25) < 0.01) inside.push([open[0] - 0.1, open[1]]);
       const [z1, z2] = z === r.z1 ? [z - 0.02, z] : [z, z + 0.02];
-      for (const [x1, x2] of left(r.x1 - 0.02, r.x2 + 0.02, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
+      for (const [x1, x2] of once(`z${z1}`, r.x1 - 0.02, r.x2 + 0.02, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
     }
     for (const x of [r.x1, r.x2]) {
       const inside: [number, number][] = others.filter((o) => o.x1 < x - 0.001 && o.x2 > x + 0.001).map((o) => [o.z1, o.z2]);
       const [x1, x2] = x === r.x1 ? [x - 0.02, x] : [x, x + 0.02];
-      for (const [z1, z2] of left(r.z1, r.z2, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
+      for (const [z1, z2] of once(`x${x1}`, r.z1, r.z2, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
     }
   }
 }
@@ -129,15 +137,16 @@ export function highway(k: Kit, west: number, east = 11, wire: [number, number, 
   k.box("matte", [from, GROUND, far - 0.9], [to, GROUND + 0.008, far], GRAVEL);
   for (let i = 0; i < 40; i++) {
     const [x, z] = [rand(west - 4, east), rand(near + 0.1, -9.1)];
-    k.box("matte", [x, GROUND + 0.008, z], [x + rand(0.2, 0.9), GROUND + 0.01, z + rand(0.1, 0.4)], shade(GRAVEL, rand(0.75, 1.2)));
+    // Each a hair higher than the last few: laid at one height, those that overlapped flickered through each other.
+    k.box("matte", [x, GROUND + 0.008, z], [x + rand(0.2, 0.9), GROUND + 0.01 + (i % 8) * 0.0003, z + rand(0.1, 0.4)], shade(GRAVEL, rand(0.75, 1.2)));
   }
   k.box("matte", [from, GROUND, far], [to, GROUND + 0.012, near], "#262625");
   // Patched, in darker squares, and the patches cracked again.
   for (let i = 0; i < 18; i++) {
     const [x, z, w, d] = [rand(PATCHED[0] + 10, PATCHED[1] - 10), rand(far + 0.3, near - 1.5), rand(0.8, 3), rand(0.6, 1.4)];
-    k.box("matte", [x, GROUND + 0.012, z], [x + w, GROUND + 0.014, z + d], shade("#262625", rand(0.7, 0.85)));
+    k.box("matte", [x, GROUND + 0.012, z], [x + w, GROUND + 0.014 + (i % 5) * 0.0003, z + d], shade("#262625", rand(0.7, 0.85)));
   }
-  for (let i = 0; i < 24; i++) k.flat("mark", MARK.crack, [rand(west - 12, 20), GROUND + 0.015, rand(far + 0.4, near - 0.4)], rand(1.2, 3), rand(1.2, 3), rand(0, 6));
+  for (let i = 0; i < 24; i++) k.flat("mark", MARK.crack, [rand(west - 12, 20), GROUND + 0.0165, rand(far + 0.4, near - 0.4)], rand(1.2, 3), rand(1.2, 3), rand(0, 6));
   // A dashed line down the middle, yellow gone to mustard, and white along the edges where it hasn't worn off.
   for (let x = from; x < to; x += 9) if (Math.random() > 0.08) k.box("matte", [x, GROUND + 0.012, middle - 0.05], [x + 3, GROUND + 0.016, middle + 0.05], shade("#7a6a3a", rand(0.75, 1)));
   for (const z of [near - 0.2, far + 0.2]) {
@@ -336,7 +345,7 @@ export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, wi
   const west = units.at(-1)!.minX;
   roof(k, outline, west);
   // The walkway, a step's worth over the lot, the length of the units and reception.
-  visibleBox("porch", [west - THICK, -THICK, -WALKWAY], [2.7, 0, -THICK / 2], porch, []);
+  visibleBox("porch", [west - THICK, -THICK, -WALKWAY], [2.7, 0, -THICK / 2 - 0.004], porch, []);
   visibleBox("porch", [-0.8, -THICK, -WALKWAY - 0.3], [0.8, -0.075, -WALKWAY], porch, []);
   for (const u of units) {
     // Its door onto the walkway, its number, and the board nailed over it.
