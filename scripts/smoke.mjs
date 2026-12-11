@@ -435,7 +435,11 @@ function checks(visit) {
   // Last: a minute of play goes by in it. Breathing slow brings a fright down sooner than waiting it out (`Heart`, the breath key held). Measured on 2026-12-08:
   // 91 to 60 beats in 18 s against 91 to 71.
   check("breathing slow", () => {
-    const { heart, player } = world;
+    const { heart, player, clock } = world;
+    // The ghost kept from choosing anything meanwhile: whatever it did in one of the two minutes frightened them again, and the
+    // garage's visit failed now and then with nothing wrong with the breathing.
+    const g = window.ghost ?? world.ghost;
+    if (g) g.nextDecision = g.nextChance = g.nextMistake = g.nextMishear = clock.time + 1e6;
     const press = (down) => window.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code: "Space", key: " " }));
     const after = (breathe) => {
       heart.frighten(1);

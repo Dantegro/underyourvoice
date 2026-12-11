@@ -20,3 +20,11 @@ export const isRoadside = isMotel || isStation;
 /** What the place is called in passing, and its name. */
 export const PLACE = isMotel ? "motel" : isStation ? "garage" : "house";
 export const PLACE_NAME = isMotel ? "The Lane Motel" : isStation ? "Lane's Garage" : "The Lane house";
+
+/** Whose hands a room was finished by: the house's parlour, the motel's builder, or the garage's working rooms. */
+const WORKING = new Set<string>(["shop", "workshop", "parts room", "back corridor", "restroom", "cold room", "stockroom"]);
+export function madeAs(room: { name: string }): "parlour" | "builder" | "working" {
+  if (isMotel) return "builder";
+  if (isStation && WORKING.has(room.name)) return "working";
+  return "parlour";
+}

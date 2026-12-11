@@ -11,7 +11,7 @@ import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
 import { wear } from "./wear";
 import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
-import { isMotel, isStation } from "./site";
+import { isMotel, isRoadside, isStation, madeAs } from "./site";
 import { stationPlan } from "./station";
 import { PIT } from "./stationSpots";
 import { motelPlan } from "./motel";
@@ -204,7 +204,7 @@ function rollLayout() {
   return options.find((l) => (left -= l.odds) <= 0) ?? options[0];
 }
 
-type Lamp = "bare" | "globe" | "arms";
+type Lamp = "bare" | "globe" | "arms" | "tube" | "drum";
 const LAMPS: Partial<Record<RoomName, Lamp>> = { "utility room": "bare", "dining room": "arms", "sewing room": "arms" };
 
 /**
@@ -306,6 +306,32 @@ function lampParts(scene: Scene, kind: Lamp) {
     globe.bakeCurrentTransformIntoVertices();
     return { glass: [globe], metal: [turned([[0.008, 0], [0.008, -HANGS + 0.06], [0.022, -HANGS + 0.055], [0.024, -HANGS + 0.03], [0.01, -HANGS + 0.03]])] };
   }
+  if (kind === "tube") {
+    // A batten up against the ceiling on two short drops, and the tube under it.
+    const box = (w: number, h: number, d: number, y: number) => {
+      const mesh = MeshBuilder.CreateBox("lamp-part", { width: w, height: h, depth: d }, scene);
+      mesh.position.y = y;
+      mesh.bakeCurrentTransformIntoVertices();
+      return mesh;
+    };
+    const glow = MeshBuilder.CreateCylinder("lamp-part", { diameter: 0.032, height: 1.16, tessellation: 10 }, scene);
+    glow.rotation.z = Math.PI / 2;
+    glow.position.y = -0.105;
+    glow.bakeCurrentTransformIntoVertices();
+    return { glass: [glow], metal: [box(1.24, 0.045, 0.07, -0.06), box(0.03, 0.04, 0.03, -0.02).clone("lamp-part"), box(0.03, 0.04, 0.03, -0.02)].map((m, i) => {
+      if (i > 0) {
+        m.position.x = i === 1 ? -0.5 : 0.5;
+        m.bakeCurrentTransformIntoVertices();
+      }
+      return m;
+    }) };
+  }
+  if (kind === "drum") {
+    const glow = MeshBuilder.CreateCylinder("lamp-part", { diameter: 0.3, height: 0.07, tessellation: 24 }, scene);
+    glow.position.y = -0.055;
+    glow.bakeCurrentTransformIntoVertices();
+    return { glass: [glow], metal: [turned([[0.16, 0], [0.16, -0.02], [0.152, -0.024], [0.152, -0.016], [0.002, -0.016]], [0, 0, 0], 24)] };
+  }
   const canopy: [number, number][] = [[0.085, 0], [0.085, -0.012], [0.06, -0.026], [0.03, -0.034], [0.012, -0.044]];
   if (kind === "globe") {
     const y = -HANGS;
@@ -371,6 +397,8 @@ export class Room {
   readonly casters: Mesh[] = [];
   /** It hangs from the ceiling, so it swings. One that stands doesn't (`STANDS`). */
   readonly hangs: boolean;
+  /** Hung on a flex, so it can swing: not a batten or a drum fixed to the ceiling. */
+  readonly swings: boolean;
   private readonly bulbColor: Color3;
   private readonly standing: Standing | undefined;
   private shadeMat: StandardMaterial | null = null;
@@ -416,7 +444,17 @@ export class Room {
     this.hook.position.set(this.light.position.x, HEIGHT, this.light.position.z);
     this.standing = STANDS[name];
     this.hangs = !this.standing;
-    const { glass, metal } = this.standing ? { glass: [], metal: [] } : lampParts(scene, LAMPS[name] ?? "globe");
+    // By trade too: a tube on a batten in the garage's working rooms, as their light's colour already said, and a flat opal drum
+    // close up to a motel ceiling, instead of the house's glass globe on a rose everywhere.
+    const made = madeAs({ name });
+    const kind: Lamp = made === "working" ? "tube" : made === "builder" ? "drum" : (LAMPS[name] ?? "globe");
+    const { glass, metal } = this.standing ? { glass: [], metal: [] } : lampParts(scene, kind);
+    this.swings = this.hangs && kind !== "tube" && kind !== "drum";
+    // A batten or a drum's rim is enamelled steel, not brass.
+    if (!this.swings && this.hangs) {
+      this.brass.diffuseColor = Color3.FromHexString("#8c8a82");
+      this.brass.specularColor.setAll(0.04);
+    }
     const join = (parts: Mesh[], name: string, material: StandardMaterial) => {
       const mesh = Mesh.MergeMeshes(parts)!;
       mesh.name = name;
@@ -506,7 +544,7 @@ export class Room {
 
   /** Sets its lamp swinging. A slam nearby is about 0.15. A lamp that stands doesn't. */
   sway(radians: number) {
-    if (!this.hangs || radians <= this.swingTo) return;
+    if (!this.swings || radians <= this.swingTo) return;
     this.swingTo = radians;
     // One that's already swinging only swings harder.
     if (this.swing > 0) return;
@@ -819,8 +857,14 @@ export function buildHouse(scene: Scene, clock: Clock): House {
         if (end - start > 0.005) kit.box("wood", ...slab(start, end, bottom - proud, top + proud, 0, depth), color);
       };
       const { trim, wainscot } = DECOR[room.name];
-      if (y1 === 0) for (const [bottom, top, depth] of [[0, 0.112, 0.02], [0.108, 0.128, 0.015], [0.124, 0.14, 0.009]]) board(trim, from, to, bottom, top, depth);
-      if (y2 === HEIGHT) for (const [bottom, top, depth] of [[0.08, 0.054, 0.014], [0.058, 0.026, 0.036], [0.03, 0, 0.062]]) board(trim, from, to, HEIGHT - bottom, HEIGHT - top, depth);
+      // Each place by its own trade: a parlour's stepped skirting and crown in the house, a builder's plain board and small
+      // cove in the motel, and in the garage's working rooms a dark base and nothing at the ceiling.
+      const made = madeAs(room);
+      const skirting = made === "parlour" ? [[0, 0.112, 0.02], [0.108, 0.128, 0.015], [0.124, 0.14, 0.009]] : made === "builder" ? [[0, 0.09, 0.016]] : [[0, 0.1, 0.006]];
+      const crown = made === "parlour" ? [[0.08, 0.054, 0.014], [0.058, 0.026, 0.036], [0.03, 0, 0.062]] : made === "builder" ? [[0.035, 0, 0.022]] : [];
+      const base = made === "working" ? "#2a2826" : trim;
+      if (y1 === 0) for (const [bottom, top, depth] of skirting) board(base, from, to, bottom, top, depth);
+      if (y2 === HEIGHT) for (const [bottom, top, depth] of crown) board(trim, from, to, HEIGHT - bottom, HEIGHT - top, depth);
       if (wainscot && y1 === 0) {
         const top = Math.min(y2 - 0.002, WAINSCOT);
         board(wainscot, from, to, 0.1, top - 0.02, 0.008);
@@ -848,22 +892,27 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     board(from - CASING, from, sill, DOOR_HEIGHT + CASING);
     board(to, to + CASING, sill, DOOR_HEIGHT + CASING);
     board(from, to, DOOR_HEIGHT, DOOR_HEIGHT + CASING);
-    // Raised down the middle, with a block at each corner and at each foot, and a shelf over it all.
-    const tint = shade(color, 1.14);
-    const raised = (a: number, b: number, bottom: number, top: number, depth: number, color = tint) => {
-      const [q1, q2] = dir > 0 ? [face, face + depth] : [face - depth, face];
-      kit.box("wood", corner(along, a, bottom, q1), corner(along, b, top, q2), color);
-    };
-    for (const [a, b] of [[from - CASING, from], [to, to + CASING]]) {
-      raised(a + 0.026, b - 0.026, sill + (sill > 0 ? 0 : 0.2), DOOR_HEIGHT, CASING_DEPTH + 0.008);
-      raised(a - 0.004, b + 0.004, DOOR_HEIGHT - 0.004, DOOR_HEIGHT + CASING + 0.004, CASING_DEPTH + 0.01, color);
-      const [middle, size] = [(a + b) / 2, dir * (CASING_DEPTH + 0.01)];
-      kit.ball("wood", corner(along, middle, DOOR_HEIGHT + CASING / 2, face + size), along === "x" ? [0.06, 0.06, 0.018] : [0.018, 0.06, 0.06], tint);
-      if (sill === 0) raised(a - 0.006, b + 0.002, 0, 0.2, CASING_DEPTH + 0.01, color);
+    // Flat boards and the lining alone, away from the house: rosettes and a head over every door made the motel and the
+    // garage the same parlour again.
+    const fancy = kit === outdoors ? !isRoadside : [...kits].every(([room, k]) => k !== kit || madeAs(room) === "parlour");
+    if (fancy) {
+      // Raised down the middle, with a block at each corner and at each foot, and a shelf over it all.
+      const tint = shade(color, 1.14);
+      const raised = (a: number, b: number, bottom: number, top: number, depth: number, color = tint) => {
+        const [q1, q2] = dir > 0 ? [face, face + depth] : [face - depth, face];
+        kit.box("wood", corner(along, a, bottom, q1), corner(along, b, top, q2), color);
+      };
+      for (const [a, b] of [[from - CASING, from], [to, to + CASING]]) {
+        raised(a + 0.026, b - 0.026, sill + (sill > 0 ? 0 : 0.2), DOOR_HEIGHT, CASING_DEPTH + 0.008);
+        raised(a - 0.004, b + 0.004, DOOR_HEIGHT - 0.004, DOOR_HEIGHT + CASING + 0.004, CASING_DEPTH + 0.01, color);
+        const [middle, size] = [(a + b) / 2, dir * (CASING_DEPTH + 0.01)];
+        kit.ball("wood", corner(along, middle, DOOR_HEIGHT + CASING / 2, face + size), along === "x" ? [0.06, 0.06, 0.018] : [0.018, 0.06, 0.06], tint);
+        if (sill === 0) raised(a - 0.006, b + 0.002, 0, 0.2, CASING_DEPTH + 0.01, color);
+      }
+      raised(from, to, DOOR_HEIGHT + 0.026, DOOR_HEIGHT + CASING - 0.026, CASING_DEPTH + 0.008);
+      raised(from - CASING - 0.012, to + CASING + 0.012, DOOR_HEIGHT + CASING, DOOR_HEIGHT + CASING + 0.018, CASING_DEPTH + 0.014, color);
+      raised(from - CASING - 0.028, to + CASING + 0.028, DOOR_HEIGHT + CASING + 0.018, DOOR_HEIGHT + CASING + 0.036, CASING_DEPTH + 0.032);
     }
-    raised(from, to, DOOR_HEIGHT + 0.026, DOOR_HEIGHT + CASING - 0.026, CASING_DEPTH + 0.008);
-    raised(from - CASING - 0.012, to + CASING + 0.012, DOOR_HEIGHT + CASING, DOOR_HEIGHT + CASING + 0.018, CASING_DEPTH + 0.014, color);
-    raised(from - CASING - 0.028, to + CASING + 0.028, DOOR_HEIGHT + CASING + 0.018, DOOR_HEIGHT + CASING + 0.036, CASING_DEPTH + 0.032);
     // Lines its half of the opening.
     const lining = (a: number, b: number, bottom: number, top: number) => {
       const [q1, q2] = dir > 0 ? [face - THICK / 2, face] : [face, face + THICK / 2];

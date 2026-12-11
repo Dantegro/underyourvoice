@@ -2,6 +2,7 @@ import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBu
 import type { Obstacle } from "./body";
 import type { DoorSpec, Room } from "./house";
 import { Kit } from "./kit";
+import { madeAs } from "./site";
 import type { Interactable, World } from "./world";
 
 const OPEN_ANGLE = 1.75;
@@ -132,7 +133,9 @@ export class Door implements Interactable {
     this.hinge.rotation.y = spec.shutAngle;
 
     const mat = new StandardMaterial("door", scene);
-    mat.diffuseColor = Color3.FromHexString("#4f3d2e");
+    const working = spec.rooms.some((room) => madeAs(room) === "working");
+    const builder = spec.rooms.some((room) => madeAs(room) === "builder");
+    mat.diffuseColor = Color3.FromHexString(working ? "#46514a" : builder ? "#6a553d" : "#4f3d2e");
     // As shiny as the rails drawn over it.
     mat.specularColor = world.house.finishes.wood.specularColor;
     mat.specularPower = world.house.finishes.wood.specularPower;
@@ -166,7 +169,15 @@ export class Door implements Interactable {
   private addDetail() {
     const color = "#5c4836";
     const kit = new Kit(this.world.scene, this.world.house.finishes);
+    // Flush, away from the house's own rooms: a veneered slab in the motel, a painted one in the garage's working half.
+    const flush = this.spec.rooms.some((room) => madeAs(room) !== "parlour");
     for (const side of [1, -1]) {
+      if (flush) {
+        kit.box("shiny", [side > 0 ? 0.03 : -0.038, -0.15, 0.418], [side > 0 ? 0.038 : -0.03, 0.07, 0.472], "#5c4d2c");
+        kit.rod("shiny", [side * 0.036, -0.01, 0.445], [side * 0.06, -0.01, 0.445], 0.026, "#6a5730", 0.022, 12);
+        kit.ball("shiny", [side * 0.075, -0.01, 0.445], [0.04, 0.056, 0.056], "#7a6538");
+        continue;
+      }
       const strip = (z1: number, z2: number, y1: number, y2: number) =>
         kit.box("wood", [side > 0 ? 0.02 : -0.032, y1, z1], [side > 0 ? 0.032 : -0.02, y2, z2], color);
       for (const z of [-0.5, -0.055, 0.39]) strip(z, z + 0.11, -1.05, 1.05);

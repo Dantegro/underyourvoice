@@ -2370,8 +2370,8 @@ export const ACTIONS: Action[] = [
     cost: 0.15,
     cooldown: 50,
     score: (g) => {
-      // A lamp that stands doesn't swing.
-      if (g.room.isSwaying || !g.room.hangs) return 0;
+      // A lamp that stands doesn't swing, nor one fixed to the ceiling.
+      if (g.room.isSwaying || !g.room.swings) return 0;
       return g.room.lit ? (g.playerInRoom ? 1.3 : 0.7) : 0.15;
     },
     run: (g) => {
