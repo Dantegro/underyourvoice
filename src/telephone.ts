@@ -4,12 +4,14 @@ import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Room } from "./house";
 import { happened, may } from "./gags";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
+import { PHONE_AT } from "./stationSpots";
 import { vary } from "./vary";
 import type { Interactable, World } from "./world";
 
 /** On the chest in the hallway, off the hook. */
-const AT = new Vector3(0.8, 0.98, 3.86);
+// On the hall table, the motel's counter in the same place, or the garage's counter.
+const AT = isStation ? new Vector3(...PHONE_AT) : new Vector3(0.8, 0.98, 3.86);
 const RING_GAP = 2.6;
 const RINGS_FOR = [17, 25];
 /** Minutes from now that what it says hasn't happened yet, and seconds it goes on trying to make it true. */
@@ -28,17 +30,17 @@ const LAMPS_IN_ROW = 6;
 
 /** Things it could do, as they'd write them down. */
 const TO_COME: Partial<Record<ActionName, string[]>> = {
-  knock: isMotel ? ["Something's knocking.", "Heard knocking. Inside the building."] : ["Something's knocking.", "Heard knocking. Inside the house."],
+  knock: isRoadside ? ["Something's knocking.", "Heard knocking. Inside the building."] : ["Something's knocking.", "Heard knocking. Inside the house."],
   door: ["A door, by itself.", "Heard a door. I didn't touch it."],
   footsteps: ["Somebody's walking about. It isn't me.", "Footsteps. Not mine."],
   lights: ["The light's going.", "The lights are stuttering."],
   window: ["One of the windows is open.", "Heard a window go up."],
-  ring: isMotel ? ["One of the keys. For nobody.", "Somebody's at the keys."] : ["A bell. For nobody.", "Somebody rang one of the bells."],
+  ring: isRoadside ? ["One of the keys. For nobody.", "Somebody's at the keys."] : ["A bell. For nobody.", "Somebody rang one of the bells."],
   scratch: ["There's scratching in the wall."],
   flashlight: ["My flashlight's gone out.", "I've lost my light."],
 };
 const ITS_OWN = [
-  isMotel ? "I'd like to report somebody in my room. They've got a flashlight." : "I'd like to report somebody in my house. They've got a flashlight.",
+  isMotel ? "I'd like to report somebody in my room. They've got a flashlight." : isStation ? "I'd like to report somebody in my shop. They've got a flashlight." : "I'd like to report somebody in my house. They've got a flashlight.",
   "It's for you. ...It's always for you.",
   "There's a police officer in here. I can see the light moving about. Please send somebody.",
   "Don't hang up. They go away when I hang up.",

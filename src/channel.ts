@@ -8,7 +8,7 @@ import type { Pursuit } from "./pursuit";
 import { together, type Message } from "./together";
 import { vary, the } from "./vary";
 import type { Choice, Reply, Walkie } from "./walkie";
-import { isMotel } from "./site";
+import { isRoadside } from "./site";
 import type { World } from "./world";
 
 /**
@@ -42,7 +42,7 @@ const FAKES_FROM = 180;
 const MOST_FAKES = 3;
 
 const CHECKING_IN = (s: string) => [`${s}. Checking in. Nothing yet.`, `${s}, still walking it. Quiet so far.`, `${s}. I'm all right. Just checking in.`];
-const CHECKING_IN_SCARED = (s: string) => [`${s}. Something's wrong in here.`, `${s}... I don't like this ${isMotel ? "place" : "house"}.`, `${s}. Checking in. Answer me.`];
+const CHECKING_IN_SCARED = (s: string) => [`${s}. Something's wrong in here.`, `${s}... I don't like this ${isRoadside ? "place" : "house"}.`, `${s}. Checking in. Answer me.`];
 const COPY = (s: string) => [`Copy, ${s}.`, `Copy that, ${s}. Keep talking to me.`, `${s}, copy.`, "Copy. 12, you getting all this?"];
 const COPY_NOTE = (s: string) => [`Copy, ${s}. I've got that down.`, "Copy that. 12, stay sharp.", `Logged. ${s}, don't go looking for it alone.`, `Copy, ${s}. ...Same as 12 had.`];
 const COMPANY_START = (s: string) => [`${s}, I'm here. Stay on with me.`, `I've got you, ${s}. Breathe. I'm not going anywhere.`, `${s}, I'm staying on. Talk if you want. Or just listen.`];

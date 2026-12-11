@@ -2,7 +2,7 @@ import type { Ghost } from "./ghost";
 import type { ActionName } from "./ghostActions";
 import type { Happening } from "./past";
 import { vary } from "./vary";
-import { isMotel } from "./site";
+import { isRoadside } from "./site";
 import type { World } from "./world";
 
 /** How far it has to be given it or kept from it, for how many seconds, and how long before it'd show it again. */
@@ -28,7 +28,7 @@ const EASED: Record<Happening, string[]> = {
   drowned: ["The window was open, and something drew a long breath by it", "Something breathed in, by the open window, as if it hadn't for years"],
   "shut away": ["I was shut in, and something sighed on the other side of the door", "With every door shut, it went quiet. It sounded content"],
   vanished: ["I looked right at nothing, and it sighed", "Something breathed out where I was looking. It went quiet"],
-  killed: isMotel ? ["I said what it did, and it let its breath go", "Dispatch had it from me, and the place went quiet"] : ["I said what it did, and it let its breath go", "Dispatch had it from me, and the house went quiet"],
+  killed: isRoadside ? ["I said what it did, and it let its breath go", "Dispatch had it from me, and the place went quiet"] : ["I said what it did, and it let its breath go", "Dispatch had it from me, and the house went quiet"],
   left: ["I stood still, and something sighed, like somebody sitting down", "It went quiet when I stopped. It sounded pleased"],
 };
 

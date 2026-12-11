@@ -1,7 +1,7 @@
 import type { Ghost } from "./ghost";
 import { APART, PASSAGES, type Room } from "./house";
 import { seedOf } from "./caseNumber";
-import { isMotel } from "./site";
+import { isMotel, isStation, PLACE, PLACE_NAME } from "./site";
 import { shuffled, vary, the } from "./vary";
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -189,14 +189,14 @@ const ANY = Object.keys(ACCOUNTS) as Happening[];
 /** None of these says which of several things it was, or where, so that they've to be put together with what's in the rooms. */
 const HEADLINES: { fits: Happening[]; text: string }[] = [
   { fits: ANY, text: isMotel ? "GUESTS HEARD NOTHING ALL NIGHT" : "NEIGHBORS HEARD NOTHING ALL NIGHT" },
-  { fits: ANY, text: isMotel ? "ONE FEWER AT THE LANE MOTEL" : "ONE FEWER AT THE LANE HOUSE" },
+  { fits: ANY, text: `ONE FEWER AT ${isStation ? "LANE'S GARAGE" : PLACE_NAME.toUpperCase()}` },
   { fits: ANY, text: isMotel ? "POLICE SATISFIED. COUNTY IS NOT" : "POLICE SATISFIED. STREET IS NOT" },
   { fits: DEATHS, text: "NO CAUSE GIVEN IN LANE DEATH" },
   { fits: ["fire", "drowned"], text: "CORONER: 'I CANNOT ACCOUNT FOR IT'" },
   { fits: ["fire", "killed", "drowned"], text: "ONE ROOM SEALED, REST 'FIT TO LIVE IN'" },
   { fits: ["shut away", "vanished", "left"], text: "LIGHTS SEEN. DOOR NEVER ANSWERED" },
   { fits: ["shut away", "vanished"], text: "'WE THOUGHT THERE WERE ONLY TWO OF THEM'" },
-  { fits: ["vanished", "left"], text: isMotel ? "MOTEL SEARCHED AGAIN. TABLE STILL LAID" : "HOUSE SEARCHED AGAIN. TABLE STILL LAID" },
+  { fits: ["vanished", "left"], text: `${PLACE.toUpperCase()} SEARCHED AGAIN. TABLE STILL LAID` },
   { fits: ["killed", "vanished", "left"], text: "NOTHING TAKEN, NOTHING PACKED" },
 ];
 
@@ -278,7 +278,7 @@ export function rollPast(ghost: Ghost, filed: string | null = null): Past {
     pages: [...distinct(events, PAGES, (p) => p.lines, "page"), vary("page house", HOUSE_PAGES)],
     stopped: pick(homes).year,
     stays,
-    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened in the ${isMotel ? "motel" : "house"} in ${other.year} happened to somebody else, and it's over.`,
+    truth: `In ${mine.year} it was ${HOMES[mine.household].people}. ${account.truth(HOMES[mine.household].victim, place.name)} What happened in the ${PLACE} in ${other.year} happened to somebody else, and it's over.`,
   };
 }
 
@@ -298,7 +298,7 @@ const LIVED = ([a, b, c]: string[][]) => [
   `County has ${a[0]} in there to ${a[1]}, ${b[0]} to ${b[1]}, and ${c[0]} to ${c[1]}. Nobody since.`,
 ];
 const HAPPENED = ([a, b]: string[]) => [
-  `There's two reports on that ${isMotel ? "motel" : "house"}, years apart. One's ${a}. The other's ${b}. Somebody's torn the dates off.`,
+  `There's two reports on that ${PLACE}, years apart. One's ${a}. The other's ${b}. Somebody's torn the dates off.`,
   `Two things on file. ${cap(a)}. And ${b}. It doesn't say which of them's still in there. ...It wouldn't, would it.`,
   `It's down for ${a}, and for ${b}. Different years, different people. Don't ask me which is yours.`,
 ];

@@ -1,7 +1,7 @@
 import { caseNumber, rollOf, seedOf } from "./caseNumber";
 import { record } from "./endings";
 import type { Ghost } from "./ghost";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
 import type { World } from "./world";
 
 /** Characters across the car's terminal (`ride.ts`). */
@@ -31,17 +31,17 @@ const row = (label: string, text: string) => `${label.padEnd(10)}${text}`.slice(
 export function terminalRows(world: World, ghost: Ghost) {
   const roll = rollOf(seedOf(PART));
   const { clock, rooms, statement } = world;
-  const rows = [`CASE ${caseNumber}  ${isMotel ? "PREMISES CHECK" : "WELFARE CHECK"}`, isMotel ? "LANE MOTEL  COUNTY RD" : "LANE HOUSE  COUNTY RD", "-".repeat(ACROSS)];
+  const rows = [`CASE ${caseNumber}  ${isMotel ? "PREMISES CHECK" : "WELFARE CHECK"}`, isMotel ? "LANE MOTEL  COUNTY RD" : isStation ? "LANES GARAGE  COUNTY RD" : "LANE HOUSE  COUNTY RD", "-".repeat(ACROSS)];
 
-  rows.push(row("ASSESSOR", `1 FLOOR ${rooms.length} ROOMS`), row("", isMotel ? "CLOSED. NO KEYHOLDER" : "ATTIC SEALED"));
+  rows.push(row("ASSESSOR", `1 FLOOR ${rooms.length} ROOMS`), row("", isMotel ? "CLOSED. NO KEYHOLDER" : isStation ? "CLOSED. FLAT AT REAR" : "ATTIC SEALED"));
   rows.push(row("UTILITY", "POWER LIVE WATER OFF"));
 
   // Where it keeps to, as somebody driving past would put it: an end of the motel, the front or the back of the house.
-  const middle = (r: { minX: number; maxX: number; minZ: number; maxZ: number }) => (isMotel ? (r.minX + r.maxX) / 2 : (r.minZ + r.maxZ) / 2);
+  const middle = (r: { minX: number; maxX: number; minZ: number; maxZ: number }) => (isRoadside ? (r.minX + r.maxX) / 2 : (r.minZ + r.maxZ) / 2);
   const middles = rooms.map(middle).sort((a, b) => a - b);
   const isFar = middle(ghost.favorite) > middles[Math.floor(middles.length / 2)];
   const said = roll() < SEEN_RIGHT ? isFar : !isFar;
-  const where = isMotel ? (said ? "EAST END" : "WEST END") : said ? "REAR WINDOW" : "FRONT WINDOW";
+  const where = isRoadside ? (said ? "EAST END" : "WEST END") : said ? "REAR WINDOW" : "FRONT WINDOW";
   const ago = Math.round(SEEN_AGO[0] + roll() * (SEEN_AGO[1] - SEEN_AGO[0]));
   rows.push(row(clockFace(clock.minutesAt() - ago), "MOTORIST: MOVEMENT"), row("", `${where}. UNCONF.`));
 

@@ -1,5 +1,6 @@
 import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
+import { PLAN_X as STATION_PLAN_X, SHOP } from "./stationSpots";
 import { PLAN_X, REGISTER } from "./motelSpots";
 import { drawTexture } from "./drawn";
 import { APART, type Room } from "./house";
@@ -237,16 +238,17 @@ function hangPlan(s: Scene, past: Past) {
   const { study } = rooms;
   const missing = Math.random() < LEFT_OUT ? past.place : past.other.place;
   const k = s.kit(study);
-  k.place([isMotel ? PLAN_X : -4.2, 1.5, study.minZ], 0, () => {
+  k.place([isMotel ? PLAN_X : isStation ? STATION_PLAN_X : -4.2, 1.5, study.minZ], 0, () => {
     for (const x of [-0.3, 0.27]) k.box("wood", [x, -0.37, 0], [x + 0.03, 0.37, 0.02], DARK);
     // Between the uprights, not across them, so no two faces are drawn in the same place.
     for (const y of [-0.37, 0.34]) k.box("wood", [-0.27, y, 0], [0.27, y + 0.03, 0.02], DARK);
     addSheet(s, study, k, 0.54, 0.68, (c) => {
       paper(c, "#8f9088");
-      // The motel is longer: fitted across the sheet.
-      const scale = isMotel ? (SHEET.width - 50) / (6.4 - s.world.rooms.reduce((west, r) => Math.min(west, r.minX), 0) + 0.2) : 28;
+      // The motel and the garage are longer: fitted across the sheet.
+      const east = Math.max(...s.world.rooms.map((r) => r.maxX)) + 0.2;
+      const scale = isRoadside ? (SHEET.width - 50) / (east - s.world.rooms.reduce((west, r) => Math.min(west, r.minX), 0) + 0.2) : 28;
       // Looking down, with the front door at the bottom.
-      const [left, bottom] = isMotel ? [SHEET.width - 25 - 6.4 * scale, 360] : [SHEET.width / 2 + 1.45 * scale, 500];
+      const [left, bottom] = isRoadside ? [SHEET.width - 25 - east * scale, 360] : [SHEET.width / 2 + 1.45 * scale, 500];
       c.strokeStyle = c.fillStyle = "#1f2a3a";
       c.textAlign = "center";
       for (const room of s.world.rooms) {
@@ -265,6 +267,14 @@ function hangPlan(s: Scene, past: Past) {
         c.font = "italic 17px Georgia, serif";
         c.fillText("as built, 1957. Units numbered from the office.", SHEET.width / 2, 590);
         c.fillText("A key for every room, and one spare. Keys behind the desk.", SHEET.width / 2, 614, SHEET.width - 40);
+        return;
+      }
+      if (isStation) {
+        c.font = "bold 24px Georgia, serif";
+        c.fillText("PLAN OF THE GARAGE AND FLAT", SHEET.width / 2, 562);
+        c.font = "italic 17px Georgia, serif";
+        c.fillText("as built, 1951. Pit five feet, boarded when not in use.", SHEET.width / 2, 590);
+        c.fillText("Cold room door to be kept shut. It does not open from inside.", SHEET.width / 2, 614, SHEET.width - 40);
         return;
       }
       const { passage } = rooms;
@@ -305,7 +315,9 @@ function shoes(s: Scene, pairs: [size: number, color: string][]) {
  */
 function corner(s: Scene, room: Room, draw: (k: Kit) => void) {
   const put = (k: Kit, at: Vec, yaw: number) => k.place(at, yaw, () => draw(k));
-  if (room.name === "bedroom") put(s.kit(room), [-8.75, 0, 9.65], 0);
+  // The house's are by hand; the garage's go wherever there's room, as the other rooms' do.
+  if (isStation) s.onFloor(room, 0.75, (k, p) => put(k, [p.x, 0, p.z], pick([0, 1, 2, 3]) * (Math.PI / 2)), (p) => s.clearOfDoors(p, 0.65));
+  else if (room.name === "bedroom") put(s.kit(room), [-8.75, 0, 9.65], 0);
   else if (room.name === "spare room") put(s.kit(room), [-4.62, 0, 12.42], Math.PI / 2);
   else s.onFloor(room, 0.75, (k, p) => put(k, [p.x, 0, p.z], pick([0, 1, 2, 3]) * (Math.PI / 2)), (p) => s.clearOfDoors(p, 0.65));
 }
@@ -313,7 +325,8 @@ function corner(s: Scene, room: Room, draw: (k: Kit) => void) {
 /** On the wall over that. */
 function overCorner(s: Scene, room: Room, draw: (k: Kit) => void) {
   const k = s.kit(room);
-  if (room.name === "bedroom") k.place([-8.8, 0, room.maxZ], Math.PI, () => draw(k));
+  if (isStation) s.onWall(room, 0.9, 0.6, 1.7, draw);
+  else if (room.name === "bedroom") k.place([-8.8, 0, room.maxZ], Math.PI, () => draw(k));
   else if (room.name === "spare room") k.place([room.minX, 0, 12.42], Math.PI / 2, () => draw(k));
   else s.onWall(room, 0.9, 0.6, 1.7, draw);
 }
@@ -330,7 +343,9 @@ function onFridge(s: Scene, door: "fridge" | "freezer", draw: (k: Kit) => void) 
 function nightstand(s: Scene, room: Room, draw: (k: Kit) => void) {
   if (room.name !== "bedroom") return;
   const k = s.kit(room);
-  k.place([room.minX, 0.55, 8.65], Math.PI / 2, () => draw(k));
+  // The garage's stands against the bedroom's front wall, by the bed (`stationFurnish.ts`), its lamp at the back of it.
+  if (isStation) k.place([16.0, 0.6, SHOP.maxZ], Math.PI, () => draw(k));
+  else k.place([room.minX, 0.55, 8.65], Math.PI / 2, () => draw(k));
 }
 
 const pills = (k: Kit, x: number, y: number, z: number) => {
@@ -374,7 +389,7 @@ const HOMES: Record<Household, (s: Scene, where: Room) => void> = {
       suitcase(k, 0.04, 0.28, 0.02, 0.8, 0.24, "#33302a");
       suitcase(k, -0.06, 0.52, -0.02, 0.6, 0.2, "#5a4026");
     });
-    if (where.name === "living room" || isMotel) s.onFloor(where, 0.3, (k, p) => bottles(k, 6, [p.x, p.z], 0.2));
+    if (where.name === "living room" || isRoadside) s.onFloor(where, 0.3, (k, p) => bottles(k, 6, [p.x, p.z], 0.2));
     else bottles(s.kit(where), 6, where.name === "bedroom" ? [-8.25, 9.08] : [-3.9, 12.75], 0.2);
     nightstand(s, where, (k) => k.flat("art", ART.typed, [-0.12, 0.004, 0.36], 0.14, 0.18, 0.3));
   },

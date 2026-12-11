@@ -1,6 +1,6 @@
 import { BEATEN, caseNumber, ENDING_NAMES, seedOf } from "./caseNumber";
 import { established } from "./past";
-import { isMotel, site } from "./site";
+import { isMotel, isStation, site } from "./site";
 import { recall, remember } from "./storage";
 import { vary, the } from "./vary";
 import type { World } from "./world";
@@ -119,7 +119,7 @@ export function outcome(world: World, left: number) {
   }
   if (child && log.verdict === "living") return vary("outcome sent", [`The second car found a child of ${age} ${child.where}. They asked to hear the officer's heart first.`, `A child of ${age} was found ${child.where}. They wouldn't come out until the officer stood still and let them listen.`]);
   if (child) return vary("outcome left", [`A child of ${age} was still in there, ${child.where}. They'd been told to wait for a voice, and one came.`, `There was a child of ${age} ${child.where} the whole time. They heard you leave.`]);
-  if (log.verdict === "living" && reading.isDone) return isMotel ? "The second car went in after a voice. Two officers. Two came out, and said it was only an old motel." : "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
+  if (log.verdict === "living" && reading.isDone) return isMotel ? "The second car went in after a voice. Two officers. Two came out, and said it was only an old motel." : isStation ? "The second car went in after a voice. Two officers. Two came out, and said it was only an old garage." : "The second car went in after a voice. Two officers. Two came out, and said it was only a house.";
   if (log.verdict === "living") return "The second car went in after a voice. Two officers. One came out, and said there was nobody.";
   return null;
 }

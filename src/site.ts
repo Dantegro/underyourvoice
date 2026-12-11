@@ -10,6 +10,13 @@ export type { Site };
 
 const asked = import.meta.env.DEV ? new URLSearchParams(location.search).get("site") : null;
 
-export const site: Site = asked === "house" || asked === "motel" ? asked : placeOf(caseNumber);
+export const site: Site = asked === "house" || asked === "motel" || asked === "station" ? asked : placeOf(caseNumber);
 
 export const isMotel = site === "motel";
+/** Lane's Garage, the closed filling station with the owner's flat behind it (`station.ts`). */
+export const isStation = site === "station";
+/** On the highway, with its lot or forecourt in front, rather than the house's lane and garden. */
+export const isRoadside = isMotel || isStation;
+/** What the place is called in passing, and its name. */
+export const PLACE = isMotel ? "motel" : isStation ? "garage" : "house";
+export const PLACE_NAME = isMotel ? "The Lane Motel" : isStation ? "Lane's Garage" : "The Lane house";

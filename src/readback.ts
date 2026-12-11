@@ -5,7 +5,7 @@ import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
 import { sentence, slipsOf, Tape, UNEVEN } from "./tape";
 import { endingOf, ENDINGS, isFirstVisit, keep, laidAs, lastWords, outcome, VERDICTS, type Ending } from "./endings";
-import { isMotel } from "./site";
+import { isMotel, PLACE } from "./site";
 import { CULPRITS } from "./past";
 import { the, vary } from "./vary";
 import { CALL_SIGN, NOT_RIGHT, type Walkie } from "./walkie";
@@ -238,7 +238,7 @@ export class Readback {
     // Reloading is the simplest clean slate: new ghost, house put back as it was.
     const buttons = add(page, "nav", "");
     add(buttons, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.assign(location.pathname));
-    add(buttons, "button", isMotel ? "The same motel again" : "The same house again").addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
+    add(buttons, "button", `The same ${PLACE} again`).addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
     // To give somebody the same house, ghost and past: a link on the web, the number in the app, which takes one in its Record.
     const share = add(buttons, "button", "Copy the case");
     share.addEventListener("click", () => {

@@ -23,7 +23,7 @@ import { ASK_CALLER_AFTER, NO_SIGN_AFTER, NO_SIGN_STIRS } from "./welfare";
 import { isFirstVisit } from "./endings";
 import { happened, may } from "./gags";
 import type { Call } from "./testimony";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, PLACE } from "./site";
 import { BACK, HANDING, NOT_MARSH, RELAYED, Relief, STAYED, TAKING } from "./relief";
 import { vary, The, the } from "./vary";
 import type { World } from "./world";
@@ -70,7 +70,7 @@ const CHATTER: [number, string | null, string | null][] = [
   [3, "Twenty two, ten minutes out.", "Ten four."],
   [0, "Fourteen. Kids on the bridge again. Sent them home.", "Copy that."],
   [1, "Dispatch, seven. Quiet out here tonight.", "Don't say that, seven."],
-  [2, isMotel ? "Nine. Is twelve still at that motel?" : "Nine. Is twelve still at that house?", "Still there."],
+  [2, `Nine. Is twelve still at that ${PLACE}?`, "Still there."],
   [3, "Twenty two. Can't read you, dispatch. Say again?", null],
   [-1, null, "Nine, call in when you can."],
   [0, "Fourteen. Going for coffee. Anybody want one?", "Not tonight, fourteen."],
@@ -252,7 +252,7 @@ const SAYS_WHERE = 0.35;
 const MISSED_THEM = 18;
 /** How well its voice in the house carries. */
 const VOICE_CARRIES = 1.3;
-const IN_THE_HOUSE = isMotel ? "Your voice, in the building" : "Your voice, in the house";
+const IN_THE_HOUSE = isRoadside ? "Your voice, in the building" : "Your voice, in the house";
 /** How unevenly a frightened child talks, 0..1, and how much slower. */
 const FALTERS = 0.85;
 const FALTERS_BY = 1.25;

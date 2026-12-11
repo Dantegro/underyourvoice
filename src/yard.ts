@@ -1,5 +1,5 @@
 import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, StandardMaterial, Texture, Vector3, VertexData, type Scene } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
 import { drawTexture } from "./drawn";
 import { FENCE } from "./exterior";
 import type { Outline, WindowSpec } from "./house";
@@ -21,12 +21,14 @@ const BARE = [
   [-0.75, 0.75, -10, -2],
   [-30, 30, -13, -9.1],
   // The motel's lot and walkway, and the highway past it with its shoulders.
+  // The garage's forecourt, and its highway.
+  ...(isStation ? [[-13, 20, -9.1, 0], [-90, 80, HIGHWAY.far - 1, -9.1]] : []),
   ...(isMotel ? [[-24, 12, -9.1, 0], [-90, 80, HIGHWAY.far - 1, -9.1], [POOL.minX - POOL.deck - 0.3, POOL.maxX + POOL.deck + 0.3, POOL.minZ - POOL.deck - 0.3, POOL.maxZ + POOL.deck + 0.3]] : []),
 ];
 /** The road past the gate, where the car is (`car.ts`). At the motel, the highway and the gravel in front of the lot. */
-const ROAD = isMotel ? { z: (HIGHWAY.far - 0.8 - 9) / 2, halfWidth: (-9 - (HIGHWAY.far - 0.8)) / 2 } : { z: -10.9, halfWidth: 1.9 };
+const ROAD = isRoadside ? { z: (HIGHWAY.far - 0.8 - 9) / 2, halfWidth: (-9 - (HIGHWAY.far - 0.8)) / 2 } : { z: -10.9, halfWidth: 1.9 };
 /** Telephone poles along the far side of the road. */
-const POLES = isMotel ? { z: HIGHWAY.far - 1.6, xs: Array.from({ length: 21 }, (_, i) => -301 + i * 30) } : { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
+const POLES = isRoadside ? { z: HIGHWAY.far - 1.6, xs: Array.from({ length: 21 }, (_, i) => -301 + i * 30) } : { z: ROAD.z - 2.8, xs: [-52.5, -22.5, 7.5, 37.5] };
 const byPole = (x: number, z: number) => Math.abs(z - POLES.z) < 2 && POLES.xs.some((p) => Math.abs(x - p) < 2);
 /** Where the title looks at the house from, among the trees. */
 export const TITLE_FROM = new Vector3(0.6, 1.45, -13.4);
@@ -186,7 +188,7 @@ export function telephonePoles(k: Kit) {
     }, rand(-0.03, 0.03), rand(-0.03, 0.03));
   }
   // Past the last ones, into the trees.
-  const ends = isMotel ? [-HIGHWAY_RUNS, ...poles, HIGHWAY_RUNS] : [-70, ...poles, 70];
+  const ends = isRoadside ? [-HIGHWAY_RUNS, ...poles, HIGHWAY_RUNS] : [-70, ...poles, 70];
   for (const side of [-0.75, 0.75]) {
     for (let i = 0; i < ends.length - 1; i++) line(k, [ends[i], GROUND + TOP + 0.2, Z + side], [ends[i + 1], GROUND + TOP + 0.2, Z + side], rand(0.8, 1));
   }
@@ -329,7 +331,7 @@ export function buildDistance(scene: Scene, center: Vector3) {
   const sides = [CUTTING.z - CUTTING.half, CUTTING.z + CUTTING.half];
   // Where each side of the cutting meets the ring, as the angle round it (east; west is the same from the other side).
   const [far, near] = sides.map((z) => Math.asin(Math.min(1, (center.z - z) / TREELINE.z)));
-  const rings = isMotel ? [arc(far - 0.02, Math.PI - far + 0.02), arc(Math.PI - near - 0.02, Math.PI * 2 + near + 0.02)] : [arc(0, Math.PI * 2)];
+  const rings = isRoadside ? [arc(far - 0.02, Math.PI - far + 0.02), arc(Math.PI - near - 0.02, Math.PI * 2 + near + 0.02)] : [arc(0, Math.PI * 2)];
   const woods = new StandardMaterial("treeline", scene);
   const outline = drawTexture(scene, "treeline", 2048, 256, drawTreeline, true);
   // Round and round, though a texture with see-through parts is otherwise clamped (`drawn.ts`).
@@ -342,7 +344,7 @@ export function buildDistance(scene: Scene, center: Vector3) {
   woods.emissiveColor = new Color3(0.016, 0.02, 0.026);
   woods.disableLighting = true;
   woods.backFaceCulling = false;
-  if (isMotel) {
+  if (isRoadside) {
     // The walls of the cutting, from just inside the ring out to the end of the road, lower than the firs in front of them so
     // that seen along it, where it's foreshortened to nothing, the sky is met by trees. Nothing across the far end: by there
     // it's all fog, and a wall would stand up in it as a pale block against the darker sky above the horizon.
@@ -434,7 +436,7 @@ const OFF_FENCE = 0.5;
  * What's walkable round the place, kept clear of near trees and edged with long grass: the house's fence, or at the motel,
  * which has none, its yard as `outside.ts` bounds it (`CENTER` ± `YARD_X`, `YARD_Z`).
  */
-const GROUNDS = isMotel ? { minX: -25, maxX: 15, minZ: -9, maxZ: 23 } : FENCE;
+const GROUNDS = isMotel ? { minX: -25, maxX: 15, minZ: -9, maxZ: 23 } : isStation ? { minX: -16, maxX: 24, minZ: -9, maxZ: 23 } : FENCE;
 
 /** Firs, dead trees and long grass, as thin instances of a few meshes each. */
 export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
@@ -476,7 +478,7 @@ export function buildPlants(scene: Scene, center: Vector3, outline: Outline) {
     plant(pick(isDead ? dead : far), x, z, size);
   }
   // At the motel, along the highway where it goes out through the treeline: firs both sides, thinning into the fog.
-  if (isMotel) {
+  if (isRoadside) {
     for (const way of [-1, 1]) {
       for (let along = 40; along < HIGHWAY_RUNS - 5; along += rand(0.7, 1.5)) {
         const side = Math.random() < 0.5 ? -1 : 1;

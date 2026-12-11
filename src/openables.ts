@@ -1,5 +1,6 @@
 import { LEADS } from "./door";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
+import * as station from "./stationSpots";
 import * as motel from "./motelSpots";
 import { Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, TransformNode, Vector3, type Ray } from "./babylon";
 import { sharpness } from "./surface";
@@ -465,6 +466,11 @@ export function buildOpenables(world: World) {
   if (isMotel) {
     for (const { room, at, width } of motel.TAPS) world.taps.push(new Tap(world, world.roomNamed(room)!, new Vector3(...at), width));
     world.piano = new Piano(world, rooms["living room"], new Vector3(...motel.PIANO));
+    return;
+  }
+  if (isStation) {
+    for (const { room, at, width } of station.TAPS) world.taps.push(new Tap(world, world.roomNamed(room)!, new Vector3(...at), width));
+    world.piano = new Piano(world, rooms["living room"], new Vector3(...station.PIANO));
     return;
   }
   world.taps.push(

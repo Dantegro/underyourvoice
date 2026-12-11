@@ -10,7 +10,7 @@ import { rollOf, seedOf } from "./caseNumber";
 import { controls } from "./controls";
 import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
-import { isMotel } from "./site";
+import { isRoadside } from "./site";
 import { ACROSS, clockFace, terminalRows } from "./terminal";
 import type { World } from "./world";
 
@@ -30,14 +30,14 @@ const LOOKS_AT_IT = 0.8;
 const TURNS = 2.5;
 const NODS = [-0.95, 0.8];
 /** Metres a second: a lane to the house, the highway to the motel. */
-const SPEED = isMotel ? 19 : 12.5;
+const SPEED = isRoadside ? 19 : 12.5;
 /** Where the road's middle is from the car's: they keep to the left of a highway, and to the middle of a lane. */
-const LANE = isMotel ? 1.7 : 0;
+const LANE = isRoadside ? 1.7 : 0;
 /** Metres of road to one go of its picture, and of trees to one of theirs. */
 const ROAD_TILE = 12;
 const WOODS_TILE = 75;
 /** How far the trees stand off the road. */
-const WOODS_OFF = isMotel ? 13 : 8.5;
+const WOODS_OFF = isRoadside ? 13 : 8.5;
 /** Seconds: the opening and the mic check are the drive, and this is only if neither was said. */
 const SKIPPED_WITHIN = 2;
 /** Seconds to slow down, into black, in it, and out of it again, as they pull up. */
@@ -227,7 +227,7 @@ export class Ride {
     }
 
     // The road, as their headlights leave it: lit most a little way out, and nothing to either side.
-    const lane = isMotel ? drawHighway : drawLane;
+    const lane = isRoadside ? drawHighway : drawLane;
     const picture = drawTexture(scene, "ride-road", 512, 256, lane);
     picture.wrapU = Texture.CLAMP_ADDRESSMODE;
     picture.wrapV = Texture.WRAP_ADDRESSMODE;
@@ -293,13 +293,13 @@ export class Ride {
       });
       return Mesh.MergeMeshes([trunk, ...tiers], true)!;
     })();
-    const polesAt = LANE - (isMotel ? 6.4 : 3.4);
+    const polesAt = LANE - (isRoadside ? 6.4 : 3.4);
     for (let i = 0; i < 5; i++) stands(i === 0 ? pole : pole.clone("ride-pole"), [0.3, 0.26, 0.2], polesAt, -20 + i * 34, 170);
     for (let i = 0; i < 9; i++) {
       const tree = i === 0 ? fir : fir.clone("ride-fir");
       const side = i % 2 ? 1 : -1;
       tree.scaling.setAll(0.8 + 0.7 * this.roll());
-      stands(tree, [0.1, 0.16, 0.1], LANE + side * (WOODS_OFF - 1.5 - 3 * this.roll() ** 2 * (isMotel ? 2 : 1)), -30 + i * 21 + 9 * this.roll(), 189);
+      stands(tree, [0.1, 0.16, 0.1], LANE + side * (WOODS_OFF - 1.5 - 3 * this.roll() ** 2 * (isRoadside ? 2 : 1)), -30 + i * 21 + 9 * this.roll(), 189);
     }
 
     // Somebody coming the other way, on the highway, now and then: two lamps, and their light through the cabin as they go by.
@@ -329,7 +329,7 @@ export class Ride {
       lamp.isPickable = false;
     }
     oncoming.setEnabled(false);
-    this.lamps = { node: oncoming, material: beams, z: 0, next: isMotel ? 9 + 10 * this.roll() : Infinity };
+    this.lamps = { node: oncoming, material: beams, z: 0, next: isRoadside ? 9 + 10 * this.roll() : Infinity };
 
     // To black and back, as they pull up and as they get out.
     this.dip = document.createElement("div");
@@ -467,8 +467,8 @@ export class Ride {
     // A hole in the lane now and then.
     this.nextBump -= dt;
     if (this.nextBump < 0) {
-      this.nextBump = (isMotel ? 9 : 3.5) + 7 * this.roll();
-      this.bump = (isMotel ? 0.004 : 0.011) * (0.5 + this.roll());
+      this.nextBump = (isRoadside ? 9 : 3.5) + 7 * this.roll();
+      this.bump = (isRoadside ? 0.004 : 0.011) * (0.5 + this.roll());
     }
     this.bump *= Math.exp(-dt * 7);
     const { lamps } = this;

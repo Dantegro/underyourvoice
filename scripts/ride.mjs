@@ -3,7 +3,7 @@
 // thing looked at), if the keys for walking about do anything in the car, if pulling up doesn't put them at the gate with the
 // door theirs, if getting out doesn't put them at the door with their light on, or if they can't then walk in. Frames of each part go in out/ride/, to be looked at.
 //
-//   node scripts/ride.mjs [--site motel] [--weather rain] [--case 12345] [--look]
+//   node scripts/ride.mjs [--site motel|station] [--weather rain] [--case 12345] [--look]
 import { mkdirSync } from "node:fs";
 import { open } from "./drive.mjs";
 
@@ -100,6 +100,15 @@ await game.turn(Math.PI);
 // And in at the front door, on their own feet.
 // Until the door's offered, not for a fixed time: how far a second's walking takes them changes with the walk.
 // The door's own "Open", not a window's beside it.
+// Turned to face it, as a player would: the garage's isn't straight ahead of the car as the house's and the motel's are.
+const toDoor = await game.run(() => {
+  const { player, frontDoor } = window.world;
+  const { x, z } = frontDoor.mesh.getAbsolutePosition();
+  const want = Math.atan2(x - player.position.x, z - player.position.z);
+  const turn = want - player.camera.rotation.y;
+  return Math.atan2(Math.sin(turn), Math.cos(turn));
+});
+if (Math.abs(toDoor) > 0.05) await game.turn(toDoor);
 const offered = () => game.run(() => !document.getElementById("prompt").hidden && /\] Open$/.test(document.getElementById("prompt").textContent.trim()));
 for (let i = 0; i < 20 && !(await offered()); i++) await game.hold("w", 400);
 // Pressed once it's offered, and walked through once it's open: at a slow frame rate either can come a frame or two late, and

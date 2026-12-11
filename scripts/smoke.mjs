@@ -1,13 +1,13 @@
 // A quick check that the game still runs, after changes. Needs the dev server (`npm run dev`).
-//   npm run smoke                      four visits to the house, every weather, haunting and number of rooms once, and two to the motel
+//   npm run smoke                      four visits to the house, every weather, haunting and number of rooms once, two to the motel, one to the garage
 //   npm run smoke -- --port 5174       another folder's server
 //   npm run smoke -- --case 777        other houses (each visit adds 1 to it)
 //   npm run smoke -- --minutes 10      longer in each house, simulated
 //   npm run smoke -- --headless        no window, though the graphics may then be the processor's
 //   npm run smoke -- --desktop         in the desktop app instead of the browser
 //   npm run smoke -- --jobs 1          one visit at a time (four at once otherwise)
-//   npm run smoke -- --site motel      the four on the motel instead, and none to the house (notes/maps.md)
-//   npm run smoke -- --quick           two visits, the biggest house and the smallest motel: for while working
+//   npm run smoke -- --site motel      the four on the motel (or `station`, the garage) instead, and none to the house (notes/maps.md)
+//   npm run smoke -- --quick           three visits, the biggest house, the smallest motel and the garage: for while working
 // Each visit goes in, stands in every room for a few real frames, then lets the night run fast. It fails on any error in the
 // console, and on the checks below, each for something that once went wrong. Add one when a bug is worth not seeing again.
 import { launch } from "./launch.mjs";
@@ -36,8 +36,9 @@ const VISITS = [
   { haunting: "spiteful", weather: "storm", rooms: 12 },
 // The motel has its room with no number as well: ten to thirteen.
 ].map((visit) => ({ ...visit, rooms: visit.rooms + (site === "motel" ? 1 : 0), site: site ?? "house" }));
-// Half the cases are the motel (`site.ts`): two of its own, the fewest and most rooms, unless one place was asked for.
-if (!site) VISITS.push({ haunting: "unaware", weather: "fog", rooms: 10, site: "motel" }, { haunting: "spiteful", weather: "storm", rooms: 13, site: "motel" });
+// A third of the cases are the motel and a third the garage (`site.ts`): two of the motel's own, the fewest and most rooms,
+// and one of the garage's, all its rooms, unless one place was asked for.
+if (!site) VISITS.push({ haunting: "unaware", weather: "fog", rooms: 10, site: "motel" }, { haunting: "spiteful", weather: "storm", rooms: 13, site: "motel" }, { haunting: "grieving", weather: "rain", rooms: 12, site: "station" });
 
 try {
   await fetch(`http://localhost:${port}/`);
@@ -53,9 +54,9 @@ let failed = 0;
 // staggered so the graphics card isn't asked for four houses in the same second.
 // The app has one window, so there it is one visit at a time.
 const jobs = has("desktop") ? 1 : Number(arg("jobs", "4"));
-// `--quick`: one of each place, which is most of what breaks: the last house (spiteful, storm, every room) and the first motel,
-// as the same cases they are in the whole run.
-const queue = [...VISITS.entries()].filter(([i]) => !has("quick") || i === 3 || (!site && i === 4));
+// `--quick`: one of each place, which is most of what breaks: the last house (spiteful, storm, every room), the first motel
+// and the garage, as the same cases they are in the whole run.
+const queue = [...VISITS.entries()].filter(([i]) => !has("quick") || i === 3 || (!site && (i === 4 || i === 6)));
 const visits = queue.length;
 await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_, lane) => {
   await new Promise((ok) => setTimeout(ok, lane * 1500));

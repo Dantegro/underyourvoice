@@ -1,15 +1,15 @@
 import { Color3, DirectionalLight, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, VertexData } from "./babylon";
 import { HIGHWAY, isOverPool, POOL } from "./motelSpots";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
 import { emboss, paintTexture } from "./drawn";
 import type { Outline } from "./house";
 import { buildDistance, buildPlants, HIGHWAY_RUNS, TREELINE } from "./yard";
 
-/** Roughly the middle of the house, or of the motel, which is longer and goes on west. */
-const CENTER = new Vector3(isMotel ? -5 : -1.5, 0, 7);
+/** Roughly the middle of the house, or of the motel, which is longer and goes on west, or of the garage and its flat. */
+export const CENTER = new Vector3(isMotel ? -5 : isStation ? 3.9 : -1.5, 0, 7);
 
 /** How far from the middle the player can walk, short of the trees. */
-const YARD_X = isMotel ? 20 : 17;
+const YARD_X = isRoadside ? 20 : 17;
 const YARD_Z = 16;
 
 /** Darker toward the treeline, by where a point of the ground is from its middle. */
@@ -99,7 +99,7 @@ export function buildOutside(scene: Scene, outline: Outline) {
   // At the motel the highway runs on out of the square both ways, between its walls of trees (`buildDistance`): ground
   // under it, as dark as under the trees, the grass the same size. Edge to edge with the square: overlapping it, at the same
   // height, the two flickered through each other.
-  const strips = isMotel
+  const strips = isRoadside
     ? [[-HIGHWAY_RUNS, CENTER.x - GROUND_SIZE / 2], [CENTER.x + GROUND_SIZE / 2, HIGHWAY_RUNS]].map(([from, to]) => {
         const strip = MeshBuilder.CreateGround("ground", { width: to - from, height: 30, subdivisions: 1 }, scene);
         strip.position.set((from + to) / 2, -0.15, HIGHWAY.middle);

@@ -4,12 +4,12 @@ import { sharpness } from "./surface";
 import { drawTexture } from "./drawn";
 import { Kit, type Vec } from "./kit";
 import type { World } from "./world";
-import { isMotel } from "./site";
+import { isRoadside } from "./site";
 import { HIGHWAY } from "./motelSpots";
 
 const GROUND = -0.15;
 /** Beyond the fence, a little along from the gate, and the way it drives off. At the motel, on the gravel in front of the chain. */
-export const PARKED = new Vector3(4.7, GROUND, isMotel ? HIGHWAY.parked : -10.9);
+export const PARKED = new Vector3(4.7, GROUND, isRoadside ? HIGHWAY.parked : -10.9);
 const OFF = new Vector3(-1, 0, 0);
 const BODY = "#16191f";
 const DOORS = "#85877f";

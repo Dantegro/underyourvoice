@@ -12,7 +12,7 @@ import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
 import { sentence } from "./tape";
 import { happened, may } from "./gags";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
 import { shuffled, vary, The, the } from "./vary";
 import type { World } from "./world";
 
@@ -45,7 +45,19 @@ const HELD_HEAR_CHANCE = 0.5;
 const FRONT_TO = 4;
 const MIDDLE_TO = 10;
 
-const OPENINGS = isMotel
+const OPENINGS = isStation
+  ? [
+      "a driver pulled in for gas and says somebody waved from the shop. That place closed when the old man died. Take a look around. I'll be in the car if you need me.",
+      "got a noise complaint for that address. Nobody's supposed to be living there. Have a look, and call me if you need me.",
+      "third call tonight about that garage. Caller hung up each time. See what's going on. I'll be out front, on this channel.",
+      "someone reported lights on in there, and the place is empty. Walk it through for me. I'm here if you need anything.",
+      "a trucker heard screaming from the workshop, then nothing. Probably kids. Check it out, and I'll be right here in the car.",
+      "we had a call from the garage's own line. That line was disconnected years ago. Go and see who's in there.",
+      "there's a kid not home tonight, a few miles up the road, and somebody saw that door open. Might be nothing. Go and see.",
+      "somebody stopped on the forecourt to sleep and heard a child in there. Or a cat. Walk it through, and tell me which.",
+      "that garage is meant to be locked up. A driver says it isn't, and says it isn't empty. Have a look for me.",
+    ]
+  : isMotel
   ? [
       "a truck driver says there's a light on in one of the rooms at that motel. It's been shut for years. Take a look around. I'll be in the car if you need me.",
       "got a noise complaint for that address. Nobody's supposed to be staying there. Have a look, and call me if you need me.",
@@ -178,7 +190,7 @@ const QUESTIONS = [
   "Still with me? What's going on?",
   "Haven't heard from you. Everything okay?",
   "Give me an update when you can. What have you seen?",
-  isMotel ? "Run me through it. What's the place like?" : "Run me through it. What's the house like?",
+  isRoadside ? "Run me through it. What's the place like?" : "Run me through it. What's the house like?",
   "Anyone in there with you?",
   "Status check. Anything for me?",
   "Where are you at in there? Anything?",
@@ -256,11 +268,11 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   flashlight: "your flashlight",
   phone: "that telephone",
   scrawl: "what's written on the walls",
-  attic: isMotel ? "whoever's on the roof" : "whoever's in the attic",
+  attic: isRoadside ? "whoever's on the roof" : "whoever's in the attic",
   window: "the windows",
   curtain: "the curtains",
   rock: "that chair",
-  ring: isMotel ? "the keys" : "the bells",
+  ring: isRoadside ? "the keys" : "the bells",
   static: "the televisions",
   housekeeping: "whoever's knocking",
   disturb: "that card",
@@ -288,7 +300,7 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   parrot: "your own voice calling",
   voice: "somebody small in there",
   hand: "a hand on your coat",
-  settle: isMotel ? "the building creaking" : "the house creaking",
+  settle: isRoadside ? "the building creaking" : "the house creaking",
   eased: "it going quiet",
   sob: "somebody crying",
   snap: "that camera",
@@ -322,7 +334,7 @@ const CONNECTIONS: { kinds: [EntryKind, EntryKind]; line: string }[] = [
   { kinds: ["footsteps", "door"], line: "Copy. Footsteps, and now doors. Sounds like it's moving room to room, 12." },
   { kinds: ["footsteps", "knock"], line: "Footsteps and knocking. Treat that as one subject till you know different." },
   { kinds: ["footsteps", "figure"], line: "Copy. Then I'm putting the footsteps down to your subject." },
-  { kinds: ["lights", "flashlight"], line: isMotel ? "The lights in there, and now yours. Have you got a spare on you, 12?" : "House lights, and now yours. Have you got a spare on you, 12?" },
+  { kinds: ["lights", "flashlight"], line: isRoadside ? "The lights in there, and now yours. Have you got a spare on you, 12?" : "House lights, and now yours. Have you got a spare on you, 12?" },
   { kinds: ["radio", "walkie"], line: "The radio in there, and now this channel. I'm logging both as unknown voice." },
   { kinds: ["window", "curtain"], line: "Windows and curtains. Stay out of view of the glass, 12." },
   { kinds: ["knock", "window"], line: "Knocking, now the windows. Check your points of entry, 12." },
@@ -371,14 +383,14 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   reply: ["Your notes? ...Then play something else. See what it does with that.", "That piano came with the old couple. Nobody ever moved it out."],
   roll: ["It rolled it back. ...Somebody liked that game, once.", "That'll be the kid's ball. From the family. ...Don't throw it again."],
   overhear: ["Your own voice. ...Then whatever's in there is listening to this channel. Watch what you say.", "That set was the lodger's. He kept it on all night, they said."],
-  fuse: [`Half the house gone dark? ...The board's ${isMotel ? "behind the desk" : "in the passage"}. Go and look at it, and take your light. Don't run.`, "All at once? That's the fuse, 12. Find the board. Whatever pulled it might still be by it."],
+  fuse: [`Half the house gone dark? ...The board's ${isMotel ? "behind the desk" : isStation ? "over the bench in the workshop" : "in the passage"}. Go and look at it, and take your light. Don't run.`, "All at once? That's the fuse, 12. Find the board. Whatever pulled it might still be by it."],
   touch: ["Touched you? ...Move. Don't stand still for it again. Keep walking, and keep talking to me.", "Where are you standing? ...Get your back to a wall, 12."],
   toll: ["A bell. ...Don't ring it again, 12. Whoever it's for isn't you.", "That'll be the bell from the sickroom. From when there was a nurse in the house."],
   relive: ["Voices. ...Copy. There's nobody else on the property, 12. I'd know.", "Two of them. ...Don't go in, 12. Not yet. Just listen."],
   parrot: ["I heard you call that. Just now. I thought it was you.", "Then it's got your voice, and what you call out. Call out less."],
   voice: ["How small? ...Get near it, and have me listen in.", "Could be somebody. Could be it knows what you'd come to.", "Stand by it and ask me to listen. If there's a heart, I'll hear it."],
   hand: ["Don't turn round. Ask me to listen.", "Whose? ...Stand still. Let me count.", "Can you hear them walking? ...Listen for that."],
-  settle: isMotel ? ["Old building. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."] : ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
+  settle: isRoadside ? ["Old building. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."] : ["Old house. It does that.", "Copy. That could be anything.", "Could be the pipes. Could be."],
   snap: ["Leave it where it is.", "There's no film in that. The last 12 used all of it."],
   eased: ["Quiet isn't the same as gone.", "It let you be? ...Copy. Don't thank it.", "It went quiet? ...I don't like that either."],
   "sign off": ["I heard you say it. I'd have sworn to it.", "I'd have let it walk. I'd have said good night to it."],
@@ -498,9 +510,9 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
   latch: ["Copy. Nobody out here touched it.", "It locked itself? Stay where I can hear you.", "Give it a moment. Step back from it, maybe."],
   phone: isMotel ? ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that place. Nobody has.", "Copy. If it says a time, write it down."] : ["That line was cut off years ago, officer. ...Did you answer it?", "I've got no number for that house. Nobody has.", "Copy. If it says a time, write it down."],
   scrawl: ["Word for word? ...You told that to me. Nobody else was on here.", "Don't read it out.", "Is it what you said, or what's on the log? Think about it."],
-  attic: isMotel ? ["There's no way up on that roof from inside. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since it closed."] : ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since they built it."],
+  attic: isRoadside ? ["There's no way up on that roof from inside. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since it closed."] : ["That hatch is nailed. Both sides, it says here. Copy.", "Stop walking. ...Did it stop?", "Nobody's been up there since they built it."],
   rock: ["Don't sit in it.", "Is it still going? ...Don't put a hand on it to stop it.", "Leave it. Let it stop by itself."],
-  ring: isMotel
+  ring: isRoadside
     ? ["The keys? Nobody's handed one of those out since it closed.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."]
     : ["Bells? Nobody's answered those since they were put in.", "Copy. Which one? ...Then that's where it was. Was.", "Don't go because you're called."],
   rummage: ["Is anything missing?", "Looking for something, then. I wouldn't help.", "Copy. Leave it how it is."],
@@ -677,7 +689,7 @@ const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   lintel: ["One caller asked us to check above the doors. Nobody knew what they meant.", "A kid out there said it was taller than the doors. They wouldn't say how they knew."],
   watch: isMotel ? ["A driver reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."] : ["A neighbor reported a face at the glass. From the outside.", "Someone out there keeps reporting a prowler. Never any footprints."],
   rock: ["Caller said somebody sits up with them at night. They could hear the chair.", "They took a rocking chair out of there three times. It's on the inventory again."],
-  ring: isMotel ? ["One caller took every key off the board. Next night they were all back on it, one of them swinging.", "It says there's a key board behind the desk. Somebody's written: go and see which."] : ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
+  ring: isStation ? ["One caller took every key off the hooks in that shop. Next night they were all back on them, one of them swinging.", "It says there's a board of keys behind the counter. Somebody's written: go and see which."] : isMotel ? ["One caller took every key off the board. Next night they were all back on it, one of them swinging.", "It says there's a key board behind the desk. Somebody's written: go and see which."] : ["One caller cut the wires to the bells. Then asked us who was ringing.", "It says there's a board in the passage. Somebody's written: go and see which."],
   rummage: ["Nothing was ever taken from there. Just gone through.", "One caller kept finding the drawers open. Nailed them shut. Kept finding them open."],
   ransack: ["Last unit came back to a room and everything in it was open. Took them a while to write that down.", "There's a photo here. Every cupboard in the place. They'd only gone to answer the door."],
   water: ["Water company's been out twice about somebody using it. There's no supply.", "One of these says not to wash in there. Doesn't say what with."],
@@ -727,7 +739,17 @@ const SENSE_CLUES: Record<Sense, string[]> = {
 };
 
 /** About the house and not who's in it. It doesn't add up, and nobody says why. */
-const HOUSE_CLUES = isMotel
+const HOUSE_CLUES = isStation
+  ? [
+      "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
+      "Man who ran it hung a key for every room behind the counter. Then one more key. Nobody knows what for.",
+      "Power company reads that meter as occupied. All night, every night. It's the cold room.",
+      "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
+      "Driver says the bell on the forecourt went as he passed. Twice. Nobody at the pumps.",
+      "There was a pit under that car when it was built. It says here it was filled in. It says that twice, different years.",
+      "Old man's car is still on the ramp. It's on the list of what was taken away.",
+    ]
+  : isMotel
   ? [
       "There's a plan on file. It's a room short. It's been a different room every time I've pulled it.",
       "Man who built it ran it alone and had a key cut for every room. Then one more key.",
@@ -774,7 +796,7 @@ const WARNINGS: Record<Warning, string[]> = {
 
 /** Someone across the street, who can only see what's at a window. */
 const SIGHTINGS = (when: string) =>
-  isMotel
+  isRoadside
     ? [
         `Got a driver on the other line. Says something crossed that window ${when}.`,
         `Somebody parked out by the road saw a shape in there ${when}. It wasn't you.`,
@@ -902,7 +924,7 @@ const OVERHEARD: Partial<Record<ActionName, string[]>> = {
   gape: ["Is that a door? It's still going.", "What's that creaking? It hasn't stopped."],
   water: ["Is that water?", "Hold on. Have you got a tap on?"],
   play: ["Was that a piano?", "Wait. Is that you playing?"],
-  ring: isMotel ? ["Were those keys?", "Hold on. What was that jingle?", "What was that? Keys?"] : ["Was that a bell?", "Hold on. Did something ring?", "What was that? A telephone? A bell?"],
+  ring: isRoadside ? ["Were those keys?", "Hold on. What was that jingle?", "What was that? Keys?"] : ["Was that a bell?", "Hold on. Did something ring?", "What was that? A telephone? A bell?"],
   whisper: ["Who's that? Who's with you?", "Wait. Somebody else is talking."],
   beckon: ["What's that tapping?", "Hold on. Is that you, tapping?"],
   fall: ["What was that? Did you fall?", "Wait. Somebody went down. Was that you?"],

@@ -5,7 +5,7 @@ import type { Glimpse } from "./glimpse";
 import { PASSAGES, type Room } from "./house";
 import { CULPRITS, type Household } from "./past";
 import { replayOf } from "./residual";
-import { isMotel } from "./site";
+import { isMotel, PLACE_NAME } from "./site";
 import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
 
@@ -265,20 +265,20 @@ export class Reading {
         "That's the truth of it, and somebody stood in there and said it to you. You can go.",
       ],
       return: [
-        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}.`,
+        `This is for the record. ${PLACE_NAME}, ${the(this.place.name)}.`,
         ...said.slice(1),
         "What was theirs is back where it was left. Nobody's going to move it again.",
         "Whatever it was waiting on has been seen to, and somebody stood there and saw it done. You can stop.",
       ],
       charge: [
-        `This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}, ${past.year}.`,
+        `This is for the record. ${PLACE_NAME}, ${the(this.place.name)}, ${past.year}.`,
         ...said.slice(1),
         `It was ${CULPRITS[past.by]} that did it${past.by === past.household ? "" : ", with a key that never came back"}. That's the name that goes on it. Not ours. Not the officer's.`,
         "It's on file now, in its own name, and it stays there. Nobody else is signing for it.",
         "That's the charge, read out in there with you standing in it. It's yours. You're done.",
       ],
     };
-    this.lines = this.isWrong ? [`This is for the record. ${isMotel ? "The Lane Motel" : "The Lane house"}, ${the(this.place.name)}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
+    this.lines = this.isWrong ? [`This is for the record. ${PLACE_NAME}, ${the(this.place.name)}.`, "Something happened to somebody in here, and nobody has put their own name to it."] : right[act];
     this.at = 0;
     this.leftFor = 0;
     this.beats = this.drawBeats();

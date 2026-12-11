@@ -11,7 +11,8 @@ import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
 import { wear } from "./wear";
 import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
+import { stationPlan } from "./station";
 import { motelPlan } from "./motel";
 
 export const HEIGHT = 2.7;
@@ -97,6 +98,13 @@ const BULBS: Partial<Record<RoomName, Color3>> = {
   washroom: new Color3(0.9, 0.92, 0.88),
   laundry: new Color3(0.96, 0.9, 0.8),
   office: new Color3(0.93, 0.92, 0.82),
+  // The garage's tubes: hard and green-white, as nobody would light a home.
+  shop: new Color3(0.86, 0.95, 0.88),
+  workshop: new Color3(0.88, 0.94, 0.9),
+  restroom: new Color3(0.88, 0.94, 0.9),
+  stockroom: new Color3(0.9, 0.93, 0.86),
+  "cold room": new Color3(0.84, 0.92, 0.96),
+  "parts room": new Color3(0.9, 0.93, 0.86),
   "living room": new Color3(1, 0.78, 0.55),
   bedroom: new Color3(1, 0.76, 0.6),
 };
@@ -151,6 +159,14 @@ export type RoomName =
   | "room 3"
   | "room 4"
   | "room 5"
+  // Lane's Garage (`station.ts`). Its office, kitchen, living room and bedrooms go by the names the others have.
+  | "shop"
+  | "workshop"
+  | "back corridor"
+  | "restroom"
+  | "stockroom"
+  | "cold room"
+  | "parts room"
   // The one past the last number, at the end of the corridor, locked (`endRoom.ts`).
   | "end room";
 
@@ -332,7 +348,7 @@ export interface Outline {
 }
 
 /** Ways from one room to another, where nobody would stay. */
-export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage", "reception", "corridor"];
+export const PASSAGES: RoomName[] = ["hallway", "back hall", "passage", "reception", "corridor", "back corridor"];
 /**
  * Never where the visit's about: the room with no number (`endRoom.ts`) explains nothing, so nothing happened in it, it isn't
  * the ghost's own and nothing to find is put in it.
@@ -648,6 +664,13 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
   "room 4": { walls: "floral", color: "#6c6f74", trim: "#4f4536", floor: "carpet" },
   "room 5": { walls: "floral", color: "#7a7560", trim: "#4f4536", floor: "carpet" },
   "end room": { walls: "damask", color: "#58614f", trim: "#3a3127", floor: "carpet" },
+  shop: { walls: "paint", color: "#7f7a66", trim: "#5a2a22", floor: "lino" },
+  workshop: { walls: "plaster", color: "#6a675e", trim: "#4a4842", floor: "concrete" },
+  "back corridor": { walls: "paint", color: "#6f6d60", trim: "#4a3f30", floor: "lino" },
+  restroom: { walls: "tile", color: "#7a7f74", trim: "#5f615a", floor: "tiles" },
+  stockroom: { walls: "plaster", color: "#73716a", trim: "#55524a", floor: "concrete" },
+  "cold room": { walls: "plaster", color: "#80847f", trim: "#6a6e6a", floor: "concrete" },
+  "parts room": { walls: "plaster", color: "#66645c", trim: "#4a4842", floor: "concrete" },
 };
 
 /**
@@ -672,7 +695,7 @@ export const DECOR: Record<RoomName, { walls: WallStyle; color: string; trim: st
  */
 export function buildHouse(scene: Scene, clock: Clock): House {
   // The motel rolls its own (`motel.ts`), and the house's isn't rolled at all there.
-  const extras = isMotel ? [] : rollLayout().extras;
+  const extras = isMotel || isStation ? [] : rollLayout().extras;
   const grounds = rollYard();
   const material = (name: string, color: string) => {
     const m = new StandardMaterial(name, scene);
@@ -703,7 +726,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const porchMat = material("porch", "#6e6a62");
   const finishes = buildFinishes(scene);
 
-  const plan = isMotel ? motelPlan(scene, clock) : housePlan(scene, clock, extras);
+  const plan = isMotel ? motelPlan(scene, clock) : isStation ? stationPlan(scene, clock) : housePlan(scene, clock, extras);
   const { rooms, outline } = plan;
 
   const meshes: Mesh[] = [];

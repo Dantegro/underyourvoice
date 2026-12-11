@@ -11,7 +11,7 @@ import type { Room } from "./house";
 import { happened, may } from "./gags";
 import { speakingTime } from "./nerves";
 import { floorAt } from "./rugs";
-import { isMotel } from "./site";
+import { isRoadside } from "./site";
 import { shuffled, vary, the } from "./vary";
 import type { World } from "./world";
 
@@ -1183,7 +1183,7 @@ export class Search {
     const room = player.room;
     let lines = ["It found me. It looked at me, and it let me be", "It was right in front of me. Then it wasn't. It took something", "It had me. It didn't do anything. That's worse"];
     if (this.way === "unaware") {
-      lines = ["It found me, and it was frightened. Of me. It ran", isMotel ? "It saw me and it ran, like I was what's wrong with this place" : "It saw me and it ran, like I was what's wrong with this house", "It was right in front of me. It backed away from me and it ran"];
+      lines = ["It found me, and it was frightened. Of me. It ran", isRoadside ? "It saw me and it ran, like I was what's wrong with this place" : "It saw me and it ran, like I was what's wrong with this house", "It was right in front of me. It backed away from me and it ran"];
       // Away, every step heard, as far from them as the house goes.
       const far = world.rooms.filter((r) => r !== room).sort((a, b) => Vector3.DistanceSquared(b.light.position, player.position) - Vector3.DistanceSquared(a.light.position, player.position))[0];
       if (far) clock.after(1.1, () => !ghost.search && ghost.walkTo(far, true));

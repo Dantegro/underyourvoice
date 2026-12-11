@@ -27,6 +27,7 @@ import type { MotelLife } from "./motelLife";
 import type { MotelCase } from "./motelCase";
 import type { NameRuns, Records } from "./records";
 import type { Fuses } from "./fuses";
+import type { ShopBell } from "./shopBell";
 import type { Welfare } from "./welfare";
 import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
@@ -47,8 +48,9 @@ import type { Testimony } from "./testimony";
 import type { Fog } from "./fog";
 import type { Walkie } from "./walkie";
 import type { Weather } from "./weather";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
 import { POOL, walkwayRoof } from "./motelSpots";
+import { SHOP } from "./stationSpots";
 import type { Tracks } from "./tracks";
 import type { HouseWindow } from "./window";
 
@@ -101,6 +103,13 @@ const SPACES: Record<RoomName, Space> = {
   "room 4": "soft",
   "room 5": "soft",
   "end room": "soft",
+  shop: "hard",
+  workshop: "hard",
+  "back corridor": "hall",
+  restroom: "tiled",
+  stockroom: "hard",
+  "cold room": "tiled",
+  "parts room": "hard",
 };
 
 /** Something the player can use with E. */
@@ -138,6 +147,8 @@ export class World {
   records: Records | null = null;
   /** The fuse board (`fuses.ts`). */
   fuses: Fuses | null = null;
+  /** The bell over the garage's workshop door (`shopBell.ts`): null anywhere else. */
+  shopBell: ShopBell | null = null;
   /** Names to run, wherever this is. */
   get names(): NameRuns | null {
     return this.motelCase ?? this.records;
@@ -285,6 +296,8 @@ export class World {
 
   /** Outside the motel: boards along the walkway, tarmac across the lot (`motelOutside.ts`), weeds past it. */
   private lotAt(p: Vector3): Floor {
+    // The garage's: the step at the shop, and the forecourt's concrete out to the road (`stationOutside.ts`).
+    if (isStation) return p.x > SHOP.minX - 0.1 && p.x < SHOP.maxX + 0.1 && p.z > -0.9 ? "porch" : p.x > -11.6 && p.x < 19 && p.z > -9 ? "concrete" : "grass";
     const west = Math.min(...this.rooms.map((r) => r.minX));
     const [minX, maxX, minZ] = walkwayRoof(west);
     if (p.x > minX && p.x < maxX && p.z > minZ) return "porch";
@@ -294,7 +307,7 @@ export class World {
   }
 
   private floorAt(p: Vector3): Floor {
-    if (!this.isIndoors(p)) return isMotel ? this.lotAt(p) : Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
+    if (!this.isIndoors(p)) return isRoadside ? this.lotAt(p) : Math.abs(p.x) < PORCH.halfWidth && p.z > PORCH.from ? "porch" : "grass";
     const { floor } = DECOR[this.roomAt(p).name];
     return floor === "dark planks" ? "planks" : floor;
   }

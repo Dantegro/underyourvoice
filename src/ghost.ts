@@ -42,7 +42,7 @@ import { Threads } from "./thread";
 import { Fixation } from "./fixation";
 import { Answers } from "./answers";
 import type { HouseWindow } from "./window";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
 import { shuffled, vary, The, the } from "./vary";
 import { Vigil } from "./vigil";
 import { WANTS } from "./wants";
@@ -2485,7 +2485,7 @@ export class Ghost {
       this.noteSight(vary(`note ${what}`, kind === "lintel" ? atDoorway : way === "above" ? upsideDown : kind === "pane" ? atWindow : behind), "glimpse", 2, 0.4);
     } else if (glimpse instanceof Guise) {
       const options = {
-        coat: [isMotel ? "One of the coats in there had a head" : "One of the coats in the hallway had a head", "There was somebody hanging with the coats", "One of the coats looked at me"],
+        coat: isStation ? ["One of the overalls in the workshop had a head", "There was somebody hanging with the overalls", "One of the overalls looked at me"] : [isMotel ? "One of the coats in there had a head" : "One of the coats in the hallway had a head", "There was somebody hanging with the coats", "One of the coats looked at me"],
         gown: ["Someone was in the nightgown. They weren't touching the floor", "There was somebody hanging from the line", "The nightgown had a head"],
         covered: ["Someone stood where the sheet was", "There was no sheet. Somebody was standing there", "What was under the sheet wasn't under it"],
         form: ["One of the dressmaker's forms had a head", "There was one too many of those forms", "The dress had somebody in it"],

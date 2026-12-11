@@ -10,7 +10,7 @@ const OCCUPANTS = 8;
  * For a visit left in the middle (`kept.ts`, here so that the case can be had before the rest loads): raised when what's kept,
  * or the house a case number makes, changes. A visit kept by an older game is let go.
  */
-export const KEPT_VERSION = 15;
+export const KEPT_VERSION = 16;
 
 /** What a dev address can ask for besides the case and the site, each of which makes another house. */
 export const DEV_ASKS = ["weather", "rooms", "haunting"];
@@ -33,18 +33,22 @@ export function keptCase(): number | null {
   return kept.version === KEPT_VERSION && kept.asked === asked() && isCase ? left : null;
 }
 
-/** The two places a case can be in (`site.ts`, notes/maps.md). */
-export type Site = "house" | "motel";
-export const SITES: Site[] = ["house", "motel"];
-/** The part of the case number that picks the place, and how many are the motel. */
+/** The places a case can be in (`site.ts`, notes/maps.md). */
+export type Site = "house" | "motel" | "station";
+export const SITES: Site[] = ["house", "motel", "station"];
+/** The part of the case number that picks the place: a third each the motel, the garage and the house. */
 const PLACE = 5113;
-const MOTELS = 0.5;
+const MOTELS = 1 / 3;
+const STATIONS = 2 / 3;
 /** How many visits are to the house before a call may be to the motel. */
 const FIRST_HOUSES = 2;
 /** How a visit can end (`endings.ts`, which goes by this list): here so that the visits on record can be counted below. */
 export const ENDING_NAMES = ["rest", "brought", "sent", "closed", "open", "wrong", "signed", "left", "followed", "taken"] as const;
 
-export const placeOf = (number: number): Site => (rollOf(seedOf(PLACE, number))() < MOTELS ? "motel" : "house");
+export const placeOf = (number: number): Site => {
+  const roll = rollOf(seedOf(PLACE, number))();
+  return roll < MOTELS ? "motel" : roll < STATIONS ? "station" : "house";
+};
 
 /** Places where it's been laid to rest with nobody left behind (`endings.ts`). */
 export const BEATEN = "beaten";

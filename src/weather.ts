@@ -1,5 +1,6 @@
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
 import { POOL, walkwayRoof } from "./motelSpots";
+import { CANOPY } from "./stationSpots";
 import {
   Color3,
   Constants,
@@ -217,7 +218,7 @@ const DROP_WIDTH = 0.009;
 /** Ground mist: thin sheets this high, over this much of the yard around the house's middle. */
 const MIST_AT = [0.06, 0.18, 0.32, 0.5, 0.72];
 const MIST_SIZE = 76;
-const MIST_CENTER = new Vector3(isMotel ? -5 : -1.5, 0, 7);
+const MIST_CENTER = new Vector3(isMotel ? -5 : isStation ? 3.9 : -1.5, 0, 7);
 
 /**
  * 0..1 for a whole-numbered point, for value noise. In whole numbers, because the noise needs a corner's value to come out the
@@ -571,8 +572,8 @@ export class Weather {
     this.drops.backFaceCulling = false;
     this.drops.alphaMode = Constants.ALPHA_ONEONE;
     this.drops.disableDepthWrite = true;
-    // The fourth is the porch roof, or the motel's walkway roof, as long as its units go.
-    const porch = isMotel ? walkwayRoof(Math.min(...world.rooms.map((r) => r.minX))) : [-1.6, 1.6, -2.05, 0];
+    // The fourth is the porch roof, or the motel's walkway roof, as long as its units go, or the garage's canopy.
+    const porch = isMotel ? walkwayRoof(Math.min(...world.rooms.map((r) => r.minX))) : isStation ? [CANOPY.minX, CANOPY.maxX, CANOPY.minZ, CANOPY.maxZ] : [-1.6, 1.6, -2.05, 0];
     this.drops.setArray4("roofs", [...Object.values(world.house.outline).flatMap((r) => [r.minX - EAVES, r.maxX + EAVES, r.minZ - EAVES, r.maxZ + EAVES]), ...porch]);
     // Into the motel's drained pool it falls to the bottom: until 2026-12-09 it stopped, and splashed, level with the grass.
     if (isMotel) {

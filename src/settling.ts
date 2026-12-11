@@ -2,7 +2,7 @@ import { Vector3 } from "./babylon";
 import type { Ghost } from "./ghost";
 import { PASSAGES, type Room } from "./house";
 import { vary, The, the } from "./vary";
-import { isMotel } from "./site";
+import { isRoadside } from "./site";
 import type { World } from "./world";
 
 /** Seconds between one and the next. */
@@ -136,7 +136,7 @@ export class Settling {
       const at = new Vector3(p.x, 0.1, p.z);
       audio.rock(at, 0.5);
       if (Math.random() < 0.4) clock.after(0.7, () => audio.rock(at, 0.25));
-      return { at, text: vary("note creak", isMotel ? ["A board creaked, in another room", "The building creaked", "Something creaked. It might be the boards"] : ["A board creaked, in another room", "The house creaked", "Something creaked. It might be the boards"]) };
+      return { at, text: vary("note creak", isRoadside ? ["A board creaked, in another room", "The building creaked", "Something creaked. It might be the boards"] : ["A board creaked, in another room", "The house creaked", "Something creaked. It might be the boards"]) };
     }
     if (roll < 0.76) {
       const at = new Vector3(room.minX + 0.15, 0.6, p.z);

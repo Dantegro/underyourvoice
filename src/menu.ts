@@ -7,7 +7,7 @@ import { desktop } from "./desktop";
 import { forget, read, recall, write } from "./storage";
 import { HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, type Imitation } from "./tape";
 import { forgetWordings, the } from "./vary";
-import { isMotel, site } from "./site";
+import { isRoadside, PLACE, site } from "./site";
 import { chosenPlace, CHOSEN, unlocked, BEATEN, weeklyCase, type Site } from "./caseNumber";
 import { together } from "./together";
 
@@ -20,11 +20,11 @@ const KEPT = ["statement", "visit", "cases", BEATEN, CHOSEN, "hinted", "hintedVi
 const KNOWN: [has: () => boolean, text: string][] = [
   [() => recall<string[]>("taught", []).length > 0, "It calls dispatch in my voice, and that goes down as me. Under my own lines there's my heart."],
   [() => recall<string[]>(HEARD_IMITATION, []).length > 0, "It's started putting a heart under its own. Never quite right."],
-  [() => recall<{ level: number }>("searchTaught", { level: 0 }).level > 0, isMotel ? "When the place goes quiet, it's looking. Light out, and keep still." : "When the house goes quiet, it's looking. Light out, and keep still."],
+  [() => recall<{ level: number }>("searchTaught", { level: 0 }).level > 0, isRoadside ? "When the place goes quiet, it's looking. Light out, and keep still." : "When the house goes quiet, it's looking. Light out, and keep still."],
   [() => recall<string[]>("dispatchWarnedOff", []).length > 0, "With my radio off, it answers for me."],
 ];
 /** What each place is called where it's asked for. */
-const PLACE_NAMES: Record<Site, string> = { house: "The house", motel: "The motel" };
+const PLACE_NAMES: Record<Site, string> = { house: "The house", motel: "The motel", station: "The garage" };
 /** The opening has been seen since the browser was opened. */
 const OPENED = "opened";
 /** How well the ghost does the player's heart in the title, for each line left standing. */
@@ -83,9 +83,9 @@ export class Menu {
     this.listKeys();
     this.listRecord();
     this.listPlaces();
-    if (isMotel) {
-      for (const word of this.root.querySelectorAll(".leave-word")) word.textContent = "Leave the motel";
-      byId("quit-keeps").textContent = "The motel keeps your place. You'll come round where you were.";
+    if (isRoadside) {
+      for (const word of this.root.querySelectorAll(".leave-word")) word.textContent = `Leave the ${PLACE}`;
+      byId("quit-keeps").textContent = `The ${PLACE} keeps your place. You'll come round where you were.`;
     }
     this.forgetting(byId("forget") as HTMLButtonElement);
     byId("reset-keys").addEventListener("click", () => {

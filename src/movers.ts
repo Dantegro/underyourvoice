@@ -1,5 +1,6 @@
 import { Matrix, Mesh, MeshBuilder, Quaternion, Scene, TransformNode, Vector2, Vector3 } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
+import { ROCKER as STATION_ROCKER } from "./stationSpots";
 import { ROCKER } from "./motelSpots";
 import { Bells } from "./bells";
 import { chair } from "./furniture";
@@ -294,7 +295,7 @@ export class Movers {
   constructor(private world: World) {
     const { scene, house, audio } = world;
     const kit = () => new Kit(scene, house.finishes);
-    const [rockerAt, rockerYaw] = isMotel ? [new Vector3(...ROCKER.at), ROCKER.yaw] : [new Vector3(-8.55, 0, 5.4), 0.15];
+    const [rockerAt, rockerYaw] = isMotel ? [new Vector3(...ROCKER.at), ROCKER.yaw] : isStation ? [new Vector3(...STATION_ROCKER.at), STATION_ROCKER.yaw] : [new Vector3(-8.55, 0, 5.4), 0.15];
     this.rocker = new Rocker(scene, "rocking chair", house.rooms.bedroom, rockerAt, rockerYaw, { seconds: 1.9, settles: 5, widest: 0.13 }, kit(), (k) => {
       chair(k, OAK, false);
       for (const x of [-0.23, 0.2]) {
@@ -308,8 +309,8 @@ export class Movers {
 
     this.bells = new Bells(world);
 
-    // The motel has no tree to hang one from, and nobody to stand in a field.
-    if (isMotel) {
+    // The motel and the garage have no tree to hang one from, and nobody to stand in a field.
+    if (isMotel || isStation) {
       this.swing = null;
       this.scarecrow = null;
       return;

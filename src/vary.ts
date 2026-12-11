@@ -1,5 +1,6 @@
 import { isFromCase } from "./caseNumber";
 import { forget, recall, remember } from "./storage";
+import { isStation } from "./site";
 
 const STORED = "wordings";
 /** Kept between visits, so that a new one doesn't start on the same lines. */
@@ -38,7 +39,7 @@ export function shuffled<T>(options: readonly T[]) {
  * running. `key` names what's being said, since the wording itself may have names filled in.
  */
 export function vary<T>(key: string, options: T[]) {
-  if (isFromCase) return options[Math.floor(Math.random() * options.length)];
+  if (isFromCase) return garage(options[Math.floor(Math.random() * options.length)]);
   const bag = bags.get(key) ?? { left: [], last: -1 };
   bags.set(key, bag);
   // The list can be shorter than last time, if some options depend on the situation.
@@ -49,7 +50,27 @@ export function vary<T>(key: string, options: T[]) {
   const [index] = bag.left.splice(Math.floor(Math.random() * bag.left.length), 1);
   bag.last = index;
   keepSoon();
-  return options[index];
+  return garage(options[index]);
+}
+
+/**
+ * The garage is spoken of in the house's lines, with its own words for the house's parts: the place itself, its front room
+ * (the shop), and the roof that has no attic under it. Its own lines are written as they are and come through unchanged.
+ */
+const GARAGE_WORDS: [RegExp, string][] = [
+  [/\b[Tt]he Lane house\b/g, "Lane's Garage"],
+  [/\bin the attic\b/g, "on the roof"],
+  [/\battic\b/g, "roof"],
+  [/\bhouse\b/g, "garage"],
+  [/\bHouse\b/g, "Garage"],
+  [/\bhallway\b/g, "shop"],
+  [/\bHallway\b/g, "Shop"],
+  [/\bthe passage\b/g, "the corridor"],
+  [/\bporch\b/g, "step"],
+];
+function garage<T>(option: T): T {
+  if (!isStation || typeof option !== "string") return option;
+  return GARAGE_WORDS.reduce((text, [word, said]) => text.replace(word, said), option as string) as T;
 }
 
 /** A unit in the motel goes by its number ("room 3"), and isn't "the room 3": anywhere else, "the" before its name. */

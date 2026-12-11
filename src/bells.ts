@@ -1,6 +1,11 @@
 import { Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Mesh } from "./babylon";
-import { isMotel } from "./site";
-import { KEYS } from "./motelSpots";
+import { isMotel, isStation } from "./site";
+import { KEYS as MOTEL_KEYS } from "./motelSpots";
+import { KEYS as STATION_KEYS } from "./stationSpots";
+
+/** The motel's and the garage's board is keys on hooks, where the house's is bells. */
+const ON_HOOKS = isMotel || isStation;
+const KEYS = isStation ? STATION_KEYS : MOTEL_KEYS;
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit } from "./kit";
@@ -44,8 +49,8 @@ export class Bells {
   private taken = false;
 
   constructor(private world: World) {
-    this.room = isMotel ? world.house.rooms.hallway : world.house.rooms.passage;
-    this.bells = isMotel ? this.hangKeys() : this.hangBells();
+    this.room = ON_HOOKS ? world.house.rooms.hallway : world.house.rooms.passage;
+    this.bells = ON_HOOKS ? this.hangKeys() : this.hangBells();
   }
 
   /**
@@ -117,7 +122,8 @@ export class Bells {
         mesh.parent = node;
         this.meshes.push(mesh);
       }
-      if (!room) this.offer(node);
+      // Only the motel's opens anything: its room at the end of the corridor (`endRoom.ts`).
+      if (!room && isMotel) this.offer(node);
       return { room, node, swing: 0, time: 0 };
     });
   }
@@ -248,7 +254,7 @@ export class Bells {
   }
 
   at(room: Room | null) {
-    return this.bellOf(room).node.position.add(isMotel ? new Vector3(0, -0.08, -0.03) : new Vector3(0.05, -0.1, 0));
+    return this.bellOf(room).node.position.add(ON_HOOKS ? new Vector3(0, -0.08, -0.03) : new Vector3(0.05, -0.1, 0));
   }
 
   isSwinging(room: Room | null) {
@@ -259,7 +265,7 @@ export class Bells {
     const bell = this.bellOf(room);
     bell.swing = 1;
     bell.time = 0;
-    if (isMotel) this.world.audio.hookKeys(this.at(room));
+    if (ON_HOOKS) this.world.audio.hookKeys(this.at(room));
     else this.world.audio.servantBell(this.at(room));
   }
 
@@ -271,7 +277,7 @@ export class Bells {
       if (bell.swing < STILL) bell.swing = 0;
       // Along the wall it hangs on: the bells' runs along z, the keys' along x.
       const angle = SWINGS * bell.swing * Math.sin(bell.time * SWING_SPEED);
-      if (isMotel) bell.node.rotation.z = angle;
+      if (ON_HOOKS) bell.node.rotation.z = angle;
       else bell.node.rotation.x = angle;
     }
   }

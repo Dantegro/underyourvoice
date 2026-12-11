@@ -7,7 +7,7 @@ import { floorIn, surfaceIn } from "./keepsakes";
 import { drawCarried, Item } from "./props";
 import { APART, type Room } from "./house";
 import { together } from "./together";
-import { isMotel } from "./site";
+import { isMotel, PLACE } from "./site";
 import { vary, the } from "./vary";
 import type { World } from "./world";
 
@@ -113,7 +113,7 @@ export class Stethoscope extends Item {
       if (!tell) return;
       world.walkie.tellWhenQuiet(
         vary("stethoscope", [
-          `The last call-out to this ${isMotel ? "motel" : "house"} was a doctor's. She says she left her stethoscope in ${the(room.name)}. Don't take my word for what's in there tonight. Listen for yourself.`,
+          `The last call-out to this ${PLACE} was a doctor's. She says she left her stethoscope in ${the(room.name)}. Don't take my word for what's in there tonight. Listen for yourself.`,
           `I've had the family doctor on. There's a stethoscope of hers in ${the(room.name)}. If you can't trust what you hear on here, use that.`,
         ]),
       );

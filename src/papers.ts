@@ -1,7 +1,7 @@
 import { caseNumber, rollOf } from "./caseNumber";
 import type { Event, Happening, Household, Past } from "./past";
 import { CULPRITS, OF, VICTIMS } from "./past";
-import { isMotel } from "./site";
+import { isMotel, isStation, PLACE_NAME } from "./site";
 import type { Standing } from "./statement";
 import { sentence } from "./tape";
 import { shuffled, The, the } from "./vary";
@@ -94,7 +94,7 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
   ],
   drowned: (year) => [
     { name: "coroner's slip", hand: "typed", lines: [String(year), "", "Lungs:   full", "Clothes: dry", "Floor:   dry", "", "Nearest water: a tap,", "which was off."], gist: `A drowning in ${year}, with no water.` },
-    { name: "plumber's bill", hand: "printed", lines: [isMotel ? `LANE MOTEL, ${year}` : `LANE HOUSE, ${year}`, "", "To finding the leak      nil", "To looking again         nil", "", "To the wet feet on my own", "stairs, since          no charge"], gist: `A plumber found no leak here in ${year}. Something followed him home.` },
+    { name: "plumber's bill", hand: "printed", lines: [`${isMotel ? "LANE MOTEL" : isStation ? "LANE'S GARAGE" : "LANE HOUSE"}, ${year}`, "", "To finding the leak      nil", "To looking again         nil", "", "To the wet feet on my own", "stairs, since          no charge"], gist: `A plumber found no leak here in ${year}. Something followed him home.` },
   ],
   "shut away": (year) => [
     { name: "locksmith's bill", hand: "printed", lines: [String(year), "", "Two bolts, fitted to the", "OUTSIDE, as instructed.", "", "I did not like the job.", "I did not ask."], gist: `Two bolts, on the outside of a door, ${year}.` },
@@ -122,7 +122,7 @@ const WHAT: Record<Happening, (year: number) => Paper[]> = {
 const NOTICE = ({ household, happening, year }: Event, surname: string): Paper => ({
   name: "notice",
   hand: "printed",
-  lines: [isMotel ? "THE LANE MOTEL" : "THE LANE HOUSE", String(year), "", `${surname}.`, ...(happening === "left" ? [...wrap(`${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}.`, 24), "", ...wrap("One room is not to be shown.", 24)] : [...wrap(`${cap(VICTIMS[household])}, ${isMotel ? "a guest here." : "at home."}`, 24), "", ...wrap("The room is kept shut.", 24), "", "No flowers.", "No callers."])],
+  lines: [PLACE_NAME.toUpperCase(), String(year), "", `${surname}.`, ...(happening === "left" ? [...wrap(`${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}.`, 24), "", ...wrap("One room is not to be shown.", 24)] : [...wrap(`${cap(VICTIMS[household])}, ${isMotel ? "a guest here." : "at home."}`, 24), "", ...wrap("The room is kept shut.", 24), "", "No flowers.", "No callers."])],
   gist: happening === "left" ? `${surname}. ${isMotel ? "Last booked by" : "Last let to"} ${OF[household]}, ${year}. One room wasn't to be shown.` : `${surname}. ${cap(VICTIMS[household])}, ${year}. It doesn't say which room.`,
 });
 
@@ -148,7 +148,7 @@ const KEYS = (past: Past): Paper => {
   return {
     name: "key book",
     hand: "typed",
-    lines: [isMotel ? "LANE MOTEL. PASS KEYS." : "LANE HOUSE. KEYS OUT.", "", ...keys.flatMap(({ year, holder, isBack }) => [`${year}  ${CULPRITS[holder]}`, isBack ? "      returned, signed" : "      NOT RETURNED", ""]), "Locks not changed."],
+    lines: [isMotel ? "LANE MOTEL. PASS KEYS." : isStation ? "LANE'S GARAGE. KEYS OUT." : "LANE HOUSE. KEYS OUT.", "", ...keys.flatMap(({ year, holder, isBack }) => [`${year}  ${CULPRITS[holder]}`, isBack ? "      returned, signed" : "      NOT RETURNED", ""]), "Locks not changed."],
     gist: `Keys lent out: ${said(keys[0])}; ${said(keys[1])}.`,
     of: { keys: true },
   };

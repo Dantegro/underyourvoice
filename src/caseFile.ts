@@ -5,7 +5,7 @@ import { established } from "./past";
 import { recall, remember } from "./storage";
 import { PIECES, type Piece } from "./testimony";
 import { WONDER } from "./vigil";
-import { isMotel } from "./site";
+import { isMotel, PLACE, PLACE_NAME } from "./site";
 import { together } from "./together";
 import { the, The, vary } from "./vary";
 import type { World } from "./world";
@@ -71,8 +71,8 @@ export class CaseFile {
     if (reading.isDone) return child && !child.isOut ? "It's over. If there's somebody alive in here, bring them out." : "It's over. Come out by the front door.";
     if (walkie.hasToldEnd) return "Find out who they were, and what was done to them. Then something of theirs, to the room it happened in, and ask dispatch there.";
     if (log.caught.length > 0) return "Is anybody alive in here? And who is it that has your voice?";
-    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. Report what's in each room." : "The Lane house, a welfare check. Find out what's in there.";
-    return isMotel ? "The Lane Motel, a premises check. Report what's in each room. Is anybody alive in there?" : "The Lane house, a welfare check. Is anybody alive in there?";
+    if (isFirstVisit && !child) return isMotel ? "The Lane Motel, a premises check. Report what's in each room." : `${PLACE_NAME}, a welfare check. Find out what's in there.`;
+    return isMotel ? "The Lane Motel, a premises check. Report what's in each room. Is anybody alive in there?" : `${PLACE_NAME}, a welfare check. Is anybody alive in there?`;
   }
 
   private render() {
@@ -127,7 +127,7 @@ export class CaseFile {
     const heard = this.world.names?.runs.flatMap((r) => [r.misread, r.answer].filter((a): a is string => !!a)) ?? [];
     if (heard.length > 0) add("h3", "Names run");
     for (const answer of heard) add("p", answer, "told");
-    if (finds.found.length > 0) add("h3", isMotel ? "Read in the motel" : "Read in the house");
+    if (finds.found.length > 0) add("h3", `Read in the ${PLACE}`);
     for (const { paper, added } of finds.found) add("p", `${paper.gist}${added ? " There's more on it now." : ""}`, "found");
     const kept = keepsakes.all.filter((k) => k.isFound);
     if (kept.length > 0) add("h3", "Left behind");

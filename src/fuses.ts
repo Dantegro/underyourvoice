@@ -2,7 +2,11 @@ import { Color3, MeshBuilder, StandardMaterial, Vector3, type Mesh } from "./bab
 import { drawTexture } from "./drawn";
 import type { Room } from "./house";
 import { Kit } from "./kit";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
+import { FUSE_AT } from "./stationSpots";
+
+/** On a wall facing south, as the motel's and the garage's are, rather than the house's, facing east. */
+const ON_NORTH = isMotel || isStation;
 import { The, vary } from "./vary";
 import type { Television } from "./motelLife";
 import type { Interactable, World } from "./world";
@@ -49,34 +53,35 @@ export class Fuses {
 
   constructor(private world: World) {
     const { house, rooms, scene } = world;
-    this.room = isMotel ? house.rooms.hallway : house.rooms.passage;
+    // Behind the motel's desk, over the garage's bench, in the house's passage.
+    this.room = isMotel ? house.rooms.hallway : isStation ? house.rooms["back hall"] : house.rooms.passage;
     const room = this.room;
     // Along the house, the way the terminal tells its ends.
-    const along = (r: Room) => (isMotel ? (r.minX + r.maxX) / 2 : (r.minZ + r.maxZ) / 2);
+    const along = (r: Room) => (ON_NORTH ? (r.minX + r.maxX) / 2 : (r.minZ + r.maxZ) / 2);
     const sorted = [...rooms].sort((a, b) => along(a) - along(b));
     const groups = Array.from({ length: CIRCUITS }, (_, i) => sorted.slice(Math.round((i * sorted.length) / CIRCUITS), Math.round(((i + 1) * sorted.length) / CIRCUITS)));
 
     // Local x across the board, y up, z out of the wall.
     const kit = house.kits.get(room)!;
-    const wall = isMotel ? new Vector3(MOTEL_AT, HEIGHT, room.maxZ) : new Vector3(room.minX, HEIGHT, HOUSE_AT);
-    const toWorld = (x: number, y: number, z: number) => (isMotel ? new Vector3(wall.x - x, wall.y + y, wall.z - z) : new Vector3(wall.x + z, wall.y + y, wall.z - x));
+    const wall = ON_NORTH ? new Vector3(isStation ? FUSE_AT : MOTEL_AT, HEIGHT, room.maxZ) : new Vector3(room.minX, HEIGHT, HOUSE_AT);
+    const toWorld = (x: number, y: number, z: number) => (ON_NORTH ? new Vector3(wall.x - x, wall.y + y, wall.z - z) : new Vector3(wall.x + z, wall.y + y, wall.z - x));
     // Clear of whatever's already up on that wall, a notice or a picture: along it or up or down a little, as it was wired.
     const isTaken = () => {
       const [a, b] = [toWorld(-0.19, -0.22, 0.003), toWorld(0.19, 0.23, 0.12)];
       return kit.shapes.some((sh) => [0, 1, 2].every((n) => sh.max[n] > Math.min(a.asArray()[n], b.asArray()[n]) && sh.min[n] < Math.max(a.asArray()[n], b.asArray()[n])));
     };
     const base = wall.clone();
-    const shifts = isMotel ? [0, 0.06, -0.06] : [0, -0.45, 0.45, -0.9, 0.9];
+    const shifts = ON_NORTH ? [0, 0.06, -0.06] : [0, -0.45, 0.45, -0.9, 0.9];
     found: for (const lift of [0, -0.25, 0.25])
       for (const shift of shifts) {
         wall.copyFrom(base);
         wall.y += lift;
-        if (isMotel) wall.x -= shift;
+        if (ON_NORTH) wall.x -= shift;
         else wall.z -= shift;
         if (!isTaken()) break found;
       }
     if (isTaken()) wall.copyFrom(base);
-    kit.place([wall.x, wall.y, wall.z], isMotel ? Math.PI : Math.PI / 2, () => {
+    kit.place([wall.x, wall.y, wall.z], ON_NORTH ? Math.PI : Math.PI / 2, () => {
       kit.box("matte", [-0.17, -0.2, 0], [0.17, 0.21, 0.07], "#4c4b45");
       kit.box("matte", [-0.15, -0.17, 0.07], [0.15, 0.05, 0.08], "#2b2a27");
       // The cable in, from the ceiling.
@@ -90,7 +95,7 @@ export class Fuses {
     porcelain.specularColor = new Color3(0.04, 0.04, 0.04);
     this.circuits = groups.map((rooms, i) => {
       const x = (i - (CIRCUITS - 1) / 2) * APART;
-      const carrier = MeshBuilder.CreateBox("fuse-carrier", isMotel ? { width: 0.05, height: 0.1, depth: OUT } : { width: OUT, height: 0.1, depth: 0.05 }, scene);
+      const carrier = MeshBuilder.CreateBox("fuse-carrier", ON_NORTH ? { width: 0.05, height: 0.1, depth: OUT } : { width: OUT, height: 0.1, depth: 0.05 }, scene);
       carrier.material = porcelain;
       carrier.isPickable = false;
       carrier.receiveShadows = true;
@@ -134,11 +139,11 @@ export class Fuses {
     labels.isPickable = false;
     labels.receiveShadows = true;
     labels.position.copyFrom(toWorld(0, 0.13, 0.0715));
-    if (!isMotel) labels.rotation.y = -Math.PI / 2;
+    if (!ON_NORTH) labels.rotation.y = -Math.PI / 2;
     room.light.includedOnlyMeshes.push(labels);
 
     // Aimed at by a box in front of it, out past the wall's solid.
-    const pick = MeshBuilder.CreateBox("fuse-board", isMotel ? { width: 0.42, height: 0.5, depth: 0.5 } : { width: 0.5, height: 0.5, depth: 0.42 }, scene);
+    const pick = MeshBuilder.CreateBox("fuse-board", ON_NORTH ? { width: 0.42, height: 0.5, depth: 0.5 } : { width: 0.5, height: 0.5, depth: 0.42 }, scene);
     pick.position.copyFrom(toWorld(0, 0, 0.25));
     pick.visibility = 0;
     // Never drawn, so nothing else works out where it is.
@@ -184,7 +189,7 @@ export class Fuses {
   /** Out, on the floor under the board, and its rooms dead. */
   private takeOut(circuit: Circuit) {
     circuit.carrier.position.copyFrom(circuit.dropped);
-    circuit.carrier.rotation.set(isMotel ? Math.PI / 2 : 0, 0, isMotel ? 0 : Math.PI / 2);
+    circuit.carrier.rotation.set(ON_NORTH ? Math.PI / 2 : 0, 0, ON_NORTH ? 0 : Math.PI / 2);
     for (const room of circuit.rooms) {
       if (room.lit) room.setLit(false);
       room.dead = true;

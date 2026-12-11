@@ -25,8 +25,17 @@ function left(from: number, to: number, taken: [number, number][]) {
 
 /** The roof is flat, with a deep edge round it, and comes out over a walkway along the front, on posts. */
 function roof(k: Kit, outline: Outline, west: number) {
-  const edge = 0.45;
   const [from, to] = [west - THICK, 2.7];
+  flatRoof(k, outline, [from, to]);
+  walkway(k, from, to);
+}
+
+/**
+ * A flat roof over every part of the outline with a deep edge round the outside of it, as the motel's and the garage's are.
+ * `open` is where along the front something else comes out from under it (the motel's walkway), and no edge hangs there.
+ */
+export function flatRoof(k: Kit, outline: Outline, open?: [number, number]) {
+  const edge = 0.45;
   // Each part of the building's, a little past its walls. They lie over one another, and two slabs in one place flicker
   // (2026-12-09): the roof is laid in strips, each drawn once.
   const parts = Object.values(outline).map((r) => ({ x1: r.minX - 0.25, x2: r.maxX + 0.25, z1: r.minZ - 0.25, z2: r.maxZ + 0.25 }));
@@ -48,7 +57,7 @@ function roof(k: Kit, outline: Outline, west: number) {
     const others = parts.filter((o) => o !== r);
     for (const z of [r.z1, r.z2]) {
       const inside: [number, number][] = others.filter((o) => o.z1 < z - 0.001 && o.z2 > z + 0.001).map((o) => [o.x1, o.x2]);
-      if (z === r.z1 && Math.abs(z + THICK + 0.25) < 0.01) inside.push([from - 0.1, to]);
+      if (open && z === r.z1 && Math.abs(z + THICK + 0.25) < 0.01) inside.push([open[0] - 0.1, open[1]]);
       const [z1, z2] = z === r.z1 ? [z - 0.02, z] : [z, z + 0.02];
       for (const [x1, x2] of left(r.x1 - 0.02, r.x2 + 0.02, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
     }
@@ -58,6 +67,9 @@ function roof(k: Kit, outline: Outline, west: number) {
       for (const [z1, z2] of left(r.z1, r.z2, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
     }
   }
+}
+
+function walkway(k: Kit, from: number, to: number) {
   // Over the walkway, the length of the units and reception: thin, on steel posts.
   // Its top is the underside of the roof it comes out from: 2 cm higher, the two ran through each other.
   k.box("matte", [from - 0.1, EAVE, -WALKWAY - 0.1], [to, HEIGHT + THICK, -THICK], "#4c4943");
@@ -107,16 +119,16 @@ const PATCHED = [-88, 78];
  * The highway past the lot: two lanes of old asphalt, worn lines, gravel either side, and the poles along the far side with a
  * line across to the office. Nothing here casts the moon's shadow (the yard's kit), so it can run as far as it likes.
  */
-function highway(k: Kit, west: number) {
+export function highway(k: Kit, west: number, east = 11, wire: [number, number, number] = [2.7, EAVE + 0.1, -WALKWAY - 0.12]) {
   const { near, far, middle } = HIGHWAY;
   const [from, to] = ROAD_X;
   const GRAVEL = "#3a3731";
   // Gravel on both sides, and wide in front of the lot, where cars pulled off: the police car is on it.
   k.box("matte", [from, GROUND, near], [to, GROUND + 0.008, near + 0.9], GRAVEL);
-  k.box("matte", [west - 4, GROUND, near + 0.9], [11, GROUND + 0.008, -9], GRAVEL);
+  k.box("matte", [west - 4, GROUND, near + 0.9], [east, GROUND + 0.008, -9], GRAVEL);
   k.box("matte", [from, GROUND, far - 0.9], [to, GROUND + 0.008, far], GRAVEL);
   for (let i = 0; i < 40; i++) {
-    const [x, z] = [rand(west - 4, 11), rand(near + 0.1, -9.1)];
+    const [x, z] = [rand(west - 4, east), rand(near + 0.1, -9.1)];
     k.box("matte", [x, GROUND + 0.008, z], [x + rand(0.2, 0.9), GROUND + 0.01, z + rand(0.1, 0.4)], shade(GRAVEL, rand(0.75, 1.2)));
   }
   k.box("matte", [from, GROUND, far], [to, GROUND + 0.012, near], "#262625");
@@ -136,7 +148,7 @@ function highway(k: Kit, west: number) {
   }
   telephonePoles(k);
   // The one across from the office, and its line over the road to the corner of the roof.
-  line(k, [-1, GROUND + 6.75, far - 1.6], [2.7, EAVE + 0.1, -WALKWAY - 0.12], 1.2);
+  line(k, [wire[0] - 3.7, GROUND + 6.75, far - 1.6], wire, 1.2);
 }
 
 /** Where the lot's one lamp is, on its pole at the front of the lot: the glass under its head (`motelLife.ts` lights it). */

@@ -1,5 +1,5 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, AbstractEngine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
-import { isMotel, site } from "./site";
+import { isMotel, isRoadside, isStation, site } from "./site";
 import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
@@ -91,6 +91,7 @@ import { leaveTraces } from "./traces";
 import { dressRooms, fileCards, MotelCase } from "./motelCase";
 import { Records } from "./records";
 import { Fuses } from "./fuses";
+import { ShopBell } from "./shopBell";
 import { Welfare } from "./welfare";
 import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
@@ -216,13 +217,14 @@ if (isMotel) {
   if (!isFirstVisit) world.welfare = new Welfare(world);
 }
 rollFromCase(4);
-// The motel's roof is flat, with no attic in it.
-if (!isMotel) buildAtticPane(scene);
+// The motel's and the garage's roofs are flat, with no attic in them.
+if (!isRoadside) buildAtticPane(scene);
 leaveSigns(world, ghost);
 const movers = new Movers(world);
 world.movers = movers;
 // After the traces, which it keeps clear of, and before the papers, which keep clear of it.
 world.fuses = new Fuses(world);
+if (isStation) world.shopBell = new ShopBell(world);
 if (isMotel) world.motel = new MotelLife(world, ghost);
 world.finds.leave();
 // That takes more rolls the more earlier visits left standing.
@@ -521,6 +523,7 @@ function simulateGuest(dt: number) {
   for (const lamp of world.switches) lamp.update(dt);
   for (const door of world.unitDoors) door.update();
   world.motel?.show();
+  world.shopBell?.update(dt, false);
   // A lamp's filament warms and cools with the frames: without this every lamp was on and none gave any light.
   for (const room of world.rooms) room.updateGlow(dt);
   weather.update(dt);
@@ -601,6 +604,7 @@ function simulate(dt: number) {
   world.motelCase?.update(dt);
   for (const phone of world.roomPhones) phone.update();
   world.motel?.show();
+  world.shopBell?.update(dt, true);
   // A guest is sent where the coats are, like anything else that moves.
   world.guises.update(dt);
   // Together, the ghost is after one officer at a time, and for it they're the player.

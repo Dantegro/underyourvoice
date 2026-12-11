@@ -1,6 +1,7 @@
 import { MeshBuilder, Vector3, type AbstractMesh } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
 import * as motel from "./motelSpots";
+import * as station from "./stationSpots";
 import type { Ghost } from "./ghost";
 import type { Thing } from "./guise";
 import type { HideSpot } from "./hide";
@@ -139,7 +140,7 @@ export class Sheet implements Interactable {
 
 /** The covers that could have somebody under them. There in every house, whoever's in it. */
 export function buildSheets(world: World) {
-  return (isMotel ? motel.SHEETS : SHEETS).flatMap(({ room: name, at: [x, y, z], solid }) => {
+  return (isMotel ? motel.SHEETS : isStation ? station.SHEETS : SHEETS).flatMap(({ room: name, at: [x, y, z], solid }) => {
     const room = world.roomNamed(name);
     // All of what's under it: a chair is solid in pieces, seat, back and arms.
     const bodies = world.house.solids

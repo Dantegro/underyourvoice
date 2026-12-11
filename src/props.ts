@@ -1,6 +1,7 @@
 import { BoundingBox, Color3, Mesh, MeshBuilder, Quaternion, StandardMaterial, Vector3 } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, isRoadside, isStation } from "./site";
 import * as motel from "./motelSpots";
+import * as station from "./stationSpots";
 import { Body, type Make, type Obstacle } from "./body";
 import { isPhysicsRunning } from "./physics";
 import { Door, LEADS } from "./door";
@@ -178,7 +179,7 @@ export class FrontDoor extends Door {
 
   override label() {
     if (this.isOpen || this.left) return "";
-    if (this.playerIsIndoors) return isMotel ? "Leave the motel" : "Leave the house";
+    if (this.playerIsIndoors) return isMotel ? "Leave the motel" : isStation ? "Leave the garage" : "Leave the house";
     return this.unlocked ? "Open" : "Open (wait for dispatch)";
   }
 
@@ -860,7 +861,7 @@ export class Item implements Interactable {
     if (y < FALLEN) return true;
     // Outdoors once they're in: the only way out again is the front door, which ends the visit.
     const isOutside = this.world.player.enteredAt !== null && !this.world.isIndoors(this.mesh.position);
-    return this.resting && (y > OUT_OF_REACH || (!isMotel && (x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ)) || isOutside || this.isUnderneath);
+    return this.resting && (y > OUT_OF_REACH || (!isRoadside && (x < FENCE.minX || x > FENCE.maxX || z < FENCE.minZ || z > FENCE.maxZ)) || isOutside || this.isUnderneath);
   }
 
   /** Under a bed or a low table, too far in to be reached or kicked out. Only asked as it comes to rest. */
@@ -904,9 +905,9 @@ export function buildProps(world: World) {
     // The room with no number's, inside its door, which is wherever the units end.
     const end = rooms["end room"];
     if (end) addSwitch(end, end.maxX - 0.02, motel.END_SWITCH_Z);
-  }
+  } else if (isStation) for (const { room, x, z } of station.SWITCHES) addSwitch(world.roomNamed(room), x, z);
   else addSwitch(rooms.hallway, -0.98, 1.1);
-  if (!isMotel) {
+  if (!isMotel && !isStation) {
     addSwitch(rooms["back hall"], -1.5, 5.22);
     addSwitch(rooms.passage, -0.98, 7.45);
     addSwitch(rooms.study, -1.22, 2.75);
@@ -921,11 +922,11 @@ export function buildProps(world: World) {
   }
 
   world.frontDoor = new FrontDoor(world);
-  world.radio = new Radio(world, isMotel ? new Vector3(...motel.RADIO) : new Vector3(2.4, 0.92, 4.8));
+  world.radio = new Radio(world, isMotel ? new Vector3(...motel.RADIO) : isStation ? new Vector3(...station.RADIO) : new Vector3(2.4, 0.92, 4.8));
 
   const add = (name: string, finish: Finish, x: number, surface: number, z: number, draw: (k: Kit, finish: Finish) => void) => {
-    // In the motel each is somewhere else of its own (`motelSpots.ts`).
-    const at = isMotel ? new Vector3(...motel.ITEMS[name]) : new Vector3(x, surface, z);
+    // In the motel and the garage each is somewhere else of its own (`motelSpots.ts`, `stationSpots.ts`).
+    const at = isMotel ? new Vector3(...motel.ITEMS[name]) : isStation ? new Vector3(...station.ITEMS[name]) : new Vector3(x, surface, z);
     world.items.push(new Item(world, drawCarried(world, name, finish, draw), at));
   };
 
