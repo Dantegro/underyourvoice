@@ -36,8 +36,11 @@ export const CAR = { x: -3.55, minZ: 0.95, maxZ: 5.35, wide: 1.72 };
  * so the view is down under its sills before it's under the car.
  */
 export const PIT = { minX: CAR.x - 0.42, maxX: CAR.x + 0.42, minZ: 1.1, maxZ: 6.15, deep: 1.5, steps: 4, tread: 0.2 };
-/** The bench along the workshop's back wall, west of the pit's steps. */
-export const BENCH_X = -4.95;
+/**
+ * The bench along the workshop's back wall, west of the pit's steps: a metre long and hard to the west wall, so that a person gets
+ * between its end and the pit's rail along the back (at 1.6 m there was 0.13 m of it, `solids.mjs`).
+ */
+export const BENCH_X = -5.25;
 export const isOverPit = (x: number, z: number) => x > PIT.minX && x < PIT.maxX && z > PIT.minZ && z < PIT.maxZ;
 /** How high the pit's floor, or a step, is at a point over it: what the view follows down (`Player.followGround`). */
 export function pitFloor(z: number) {
@@ -95,7 +98,7 @@ export const ITEMS: Record<string, [number, number, number]> = {
   jar: [9.5, 0.9, 10.3],
   "music box": [8.85, 0.8, 1.4],
   "photo frame": [7.45, 0.76, 4.75],
-  "paint tin": [-4.7, 0, 6.4],
+  "paint tin": [-5.4, 0.9, 6.45],
   "thimble tin": [10.9, 0.74, 7.6],
   goblet: [8.85, 0.8, 2.1],
   bell: [3.3, 0.9, 1.75],
