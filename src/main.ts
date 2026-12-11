@@ -399,14 +399,16 @@ const curves = new ColorCurves();
 // Warmer than it was (2026-11-28: saturation -8, blue in the dark 14, middle tones 44 at 11): the user's yellow-green is kept
 // in the light, and the middle has more of a lamp's amber.
 const SATURATION = -2;
-const DARK_BLUE = 9;
+const DARK_BLUE = 5;
 curves.globalSaturation = SATURATION;
 curves.shadowsHue = 215;
 curves.shadowsDensity = DARK_BLUE;
+// Near neutral above the dark (2026-12-11, was 8 and 21): the colour is the lights' own, warm bulbs against a cold moon, not
+// the lens's. A yellow over every highlight read as the tape filter half the genre wears.
 curves.midtonesHue = 38;
-curves.midtonesDensity = 8;
-curves.highlightsHue = 56;
-curves.highlightsDensity = 21;
+curves.midtonesDensity = 3;
+curves.highlightsHue = 50;
+curves.highlightsDensity = 5;
 lens.imageProcessing.colorCurves = curves;
 
 /** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */

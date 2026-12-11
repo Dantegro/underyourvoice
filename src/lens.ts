@@ -67,12 +67,13 @@ Effect.ShadersStore.bentLensFragmentShader = `
     float r = length(p) / diagonal;
     // Interference: a band or two of lines pulled sideways, drifting up the picture.
     float band = fract(vUV.y * 2.3 - phase * 3.0);
-    float pulled = wobble * (smoothstep(0.0, 0.05, band) - smoothstep(0.08, 0.2, band));
+    // Only when it's bad: below that, door frames and window bars went wavy with nothing on screen to say why.
+    float pulled = wobble * smoothstep(0.35, 0.8, wobble) * (smoothstep(0.0, 0.05, band) - smoothstep(0.08, 0.2, band));
     // And every few lines a little off the next, new each sixtieth of the round: tape's tracking, not a wave through it.
     vec2 h = fract(vec2(floor(gl_FragCoord.y / 3.0), floor(phase * 60.0)) * vec2(0.1031, 0.1030));
     h += dot(h, h.yx + 33.33);
     float jitter = fract((h.x + h.y) * h.x) * 2.0 - 1.0;
-    float shift = (0.012 * pulled + 0.0015 * wobble * jitter) * 2.0 * aspect;
+    float shift = (0.012 * pulled + 0.0004 * pulled * jitter) * 2.0 * aspect;
     p.x += shift;
     vec3 color = at(p, r);
     // To the left of here, on the same line: what runs on into this pixel, and what's left of a bright thing gone past.
@@ -160,7 +161,7 @@ const SMEAR = 0.35;
 const WOBBLE_ROUND = 7;
 const GENTLE_WOBBLE = 0.3;
 /** Of the radio's interference: at its worst, with it standing there whole, the picture tears but is still a picture. */
-const PULLS = 0.7;
+const PULLS = 0.45;
 
 /** What the picture is seen through. */
 export class Lens {

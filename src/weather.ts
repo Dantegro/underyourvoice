@@ -37,7 +37,8 @@ const SKIES: Record<Sky, { odds: number; cloud: number; fog: number; rain: numbe
 };
 
 const MOONLIGHT = 1.4;
-const MOON = new Color3(0.6, 0.72, 1);
+// A moon's light is near white to the eye, a little cold: at (0.6, 0.72, 1) the yard was a day-for-night blue card.
+const MOON = new Color3(0.78, 0.84, 0.95);
 const SUN = new Color3(1, 0.82, 0.62);
 const DAYLIGHT = 1.9;
 const DAY_BREAKS_IN = 75;
@@ -53,7 +54,7 @@ const WHITE = Color3.White();
  * the moon; less under cloud. Undersides get `SKY_BELOW` of it, from the ground.
  */
 const SKY_FILL = 0.2;
-const SKY = new Color3(0.5, 0.6, 0.85);
+const SKY = new Color3(0.55, 0.6, 0.72);
 const SKY_BELOW = new Color3(0.16, 0.18, 0.18);
 /** Seconds between bolts at a storm's height. */
 const BOLTS = { min: 9, max: 38 };

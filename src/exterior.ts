@@ -36,7 +36,7 @@ export function buildExterior(
    * Gabled roof over a middle point, its ridge along local x. `gables` are the ends that show, as 1 and -1, and `eaves` the sides
    * that hang over, with +z first. One that meets another roof mustn't, or it would come through the ceiling there.
    */
-  const roof = (x: number, z: number, yaw: number, length: number, half: number, eave: number, rise: number, gables: number[], eaves = [true, true], over = OVERHANG) => {
+  const roof = (x: number, z: number, yaw: number, length: number, half: number, eave: number, rise: number, gables: number[], eaves = [true, true], over = OVERHANG, dressed = { ridge: false, lace: false }) => {
     const slope = Math.atan2(rise, half);
     const end = (side: number) => side * (length / 2 + (gables.includes(side) ? over : 0));
     k.place([x, eave, z], yaw, () => {
@@ -52,7 +52,10 @@ export function buildExterior(
         }, slope);
       }
       for (const side of gables) k.place([side * (length / 2 - 0.005), 0, 0], Math.PI / 2, () => k.polygon("siding", [[-half, 0], [half, 0], [0, rise]], "#ffffff"));
-      for (const side of gables) if (half > 1) bargeboards(k, end(side) - side * 0.02, side, half + 0.1, rise, slope);
+      // Lace on the front gable and spikes on the main ridge alone: on every roof, with the graves and the scarecrow, the house
+      // was a cartoon's haunted house.
+      for (const side of gables) if (half > 1 && dressed.lace) bargeboards(k, end(side) - side * 0.02, side, half + 0.1, rise, slope);
+      if (!dressed.ridge) return;
       // Along the top of it. Some of the spikes have rusted through.
       for (let x = end(-1) + 0.12; x < end(1) - 0.1; x += 0.17) {
         if (Math.random() < 0.16) continue;
@@ -63,7 +66,7 @@ export function buildExterior(
       k.rod("shiny", [end(-1) + 0.05, rise + 0.1, 0], [end(1) - 0.05, rise + 0.1, 0], 0.022, "#17171a", 0.022, 5);
     });
   };
-  roof(0.75, 5.1, 0, main.maxX - main.minX, HALF, EAVE, RISE, [1, -1], [false, true]);
+  roof(0.75, 5.1, 0, main.maxX - main.minX, HALF, EAVE, RISE, [1, -1], [false, true], OVERHANG, { ridge: true, lace: false });
   // Its back edge hangs over where there's yard behind it.
   const hang = (x1: number, x2: number) => {
     if (x2 - x1 < 0.5) return;
@@ -88,7 +91,7 @@ export function buildExterior(
   behind(main.maxZ - under, main.maxZ, [], [false, false], 0.3);
   roof((wing.minX + wing.maxX) / 2, (wing.minZ + wing.maxZ) / 2, Math.PI / 2, wing.maxZ - wing.minZ, 2.2, EAVE, 1.7, [1, -1], [false, true]);
   // A gable over the front door, with the attic window in it.
-  roof(0, 2.05, Math.PI / 2, 4.8, 1.75, EAVE, 2.6, [1], [false, false], 0.22);
+  roof(0, 2.05, Math.PI / 2, 4.8, 1.75, EAVE, 2.6, [1], [false, false], 0.22, { ridge: false, lace: true });
 
   k.box("wood", [-1.75, EAVE - 0.06, -0.36], [1.75, EAVE + 0.04, -0.2], TRIM);
   // What's behind it is `attic.ts`.

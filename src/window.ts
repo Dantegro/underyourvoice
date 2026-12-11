@@ -1,5 +1,5 @@
 import { LEADS } from "./door";
-import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Texture } from "./babylon";
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type Texture } from "./babylon";
 import { sharpness } from "./surface";
 import { paintTexture } from "./drawn";
 import type { WindowSpec } from "./house";
@@ -38,6 +38,23 @@ const FLUTTER_RISES = 0.35;
 const FLUTTER_SETTLES = 1.8;
 /** How much the cloth ripples as it swings, per radian a second. */
 const SWING_RIPPLES = 0.12;
+/** What a lit room's window shows from outside: lamplight through old curtains, dimmer than the lamp. */
+const GLOWS = new Color3(0.17, 0.125, 0.08);
+const glows = new WeakMap<Scene, StandardMaterial>();
+function glowOf(scene: Scene) {
+  let m = glows.get(scene);
+  if (!m) {
+    m = new StandardMaterial("window-glow", scene);
+    m.disableLighting = true;
+    m.diffuseColor = Color3.Black();
+    m.specularColor = Color3.Black();
+    m.emissiveColor = GLOWS;
+    m.alpha = 0.8;
+    glows.set(scene, m);
+  }
+  return m;
+}
+
 /** How far outside the glass someone looking in would stand. */
 const STANDOFF = 0.9;
 
@@ -57,6 +74,7 @@ export class HouseWindow implements Interactable {
   /** The ghost opened it, and hasn't shown itself there since. Until it's shut. */
   openedByGhost = false;
   private lower: Mesh;
+  private readonly glow: Mesh;
   private travel = 0;
   private restY: number;
   private openHeight: number;
@@ -135,6 +153,16 @@ export class HouseWindow implements Interactable {
     this.mesh.computeWorldMatrix(true);
 
     this.curtain = new Curtain(world, spec, root);
+
+    // Its room's lamp on, seen from outside: a warm square behind the bars, a glowing surface rather than a light. From the yard
+    // through glass with nothing lit near it, a lit room's window was as dark as an empty one's, and the house dead from outside.
+    // A plane faces away from the room, so from inside it isn't there.
+    this.glow = MeshBuilder.CreatePlane("window-glow", { width: width - 0.04, height: height - 0.04 }, scene);
+    this.glow.material = glowOf(scene);
+    this.glow.parent = root;
+    this.glow.position.z = 0.07;
+    this.glow.isPickable = false;
+    this.glow.setEnabled(false);
   }
 
   get isOpen() {
@@ -217,6 +245,8 @@ export class HouseWindow implements Interactable {
   }
 
   update(dt: number) {
+    const lit = this.spec.room.lit;
+    if (this.glow.isEnabled(false) !== lit) this.glow.setEnabled(lit);
     this.curtain.update(dt, this.travel / this.openHeight);
     // A guest's game: led to where the host's has it (see `Door.lead`), with none of its own sliding or sounds.
     if (this.led !== null) {
