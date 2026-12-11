@@ -37,10 +37,10 @@ export const CAR = { x: -3.55, minZ: 0.95, maxZ: 5.35, wide: 1.72 };
  */
 export const PIT = { minX: CAR.x - 0.42, maxX: CAR.x + 0.42, minZ: 1.1, maxZ: 6.15, deep: 1.5, steps: 4, tread: 0.2 };
 /**
- * The bench along the workshop's back wall, west of the pit's steps: a metre long and hard to the west wall, so that a person gets
- * between its end and the pit's rail along the back (at 1.6 m there was 0.13 m of it, `solids.mjs`).
+ * The east end of the bench along the workshop's back wall, west of the pit's steps: far enough off the pit's rail that a person
+ * gets between them along the back (0.73 m; it was 0.13, `solids.mjs`). It runs west from here, as far as there's room.
  */
-export const BENCH_X = -5.25;
+export const BENCH_EAST = -4.75;
 export const isOverPit = (x: number, z: number) => x > PIT.minX && x < PIT.maxX && z > PIT.minZ && z < PIT.maxZ;
 /** How high the pit's floor, or a step, is at a point over it: what the view follows down (`Player.followGround`). */
 export function pitFloor(z: number) {

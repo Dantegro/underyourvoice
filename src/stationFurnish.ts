@@ -6,7 +6,7 @@ import type { Kit } from "./kit";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
-import { BACK, BED_X, BENCH_X, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PARTS_EDGE, PIANO, PIT, SAFE_X, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
+import { BACK, BED_X, BENCH_EAST, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PARTS_EDGE, PIANO, PIT, SAFE_X, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const deal = <T>(options: T[]) => {
@@ -267,21 +267,26 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     k.place([CAR.x, 0, CAR.minZ], 0, () => car(k));
     // The bench, with a vice, and the tools on the board over it, their outlines painted on where they go. West of the pit's
     // steps, which come up at the back wall.
-    k.place([BENCH_X, 0, CORRIDOR.maxZ], Math.PI, () => {
-      k.solid("bench", [-0.5, 0, 0], [0.5, 0.9, 0.65]);
-      k.box("wood", [-0.5, 0.84, 0], [0.5, 0.9, 0.65], "#4a3a28");
-      for (const x of [-0.46, 0.42]) for (const z of [0.04, 0.58]) k.box("shiny", [x, 0, z], [x + 0.04, 0.84, z + 0.04], STEEL);
-      k.box("wood", [-0.48, 0.2, 0.04], [0.48, 0.23, 0.62], "#3a2e20");
-      cartons(k, -0.45, 0.4, 0.23, 0.55, 0.5);
-      k.place([-0.3, 0.9, 0.55], 0, () => {
+    // A metre and a half long where the room goes on west, a metre where the parts room's wall is: any longer there and it shuts
+    // the way round the back of the pit (`BENCH_EAST`). Built from its east end, local +x running west.
+    const long = room.minX < PARTS_EDGE ? 1.5 : 1.0;
+    k.place([BENCH_EAST, 0, CORRIDOR.maxZ], Math.PI, () => {
+      k.solid("bench", [0, 0, 0], [long, 0.9, 0.65]);
+      k.box("wood", [0, 0.84, 0], [long, 0.9, 0.65], "#4a3a28");
+      for (const x of [0.04, long - 0.08]) for (const z of [0.04, 0.58]) k.box("shiny", [x, 0, z], [x + 0.04, 0.84, z + 0.04], STEEL);
+      k.box("wood", [0.02, 0.2, 0.04], [long - 0.02, 0.23, 0.62], "#3a2e20");
+      cartons(k, 0.05, long - 0.1, 0.23, 0.55, 0.5);
+      k.place([0.2, 0.9, 0.55], 0, () => {
         k.box("shiny", [-0.06, 0, -0.06], [0.06, 0.1, 0.06], "#3a4048");
         k.box("shiny", [-0.1, 0.1, -0.05], [0.1, 0.16, 0.05], "#3a4048");
         k.rod("shiny", [-0.15, 0.13, 0], [0.15, 0.13, 0], 0.015, METAL);
       });
-      // The board's on the far half from the pit.
-      k.box("wood", [-0.12, 1.1, 0], [0.46, 1.9, 0.02], "#6a5a40");
-      for (let i = 0; i < 6; i++) {
-        const [x, y] = [-0.02 + (i % 3) * 0.19, 1.3 + Math.floor(i / 3) * 0.35];
+      // The board's on the far half from the pit, its tools across it.
+      const board = Math.min(0.9, long - 0.5);
+      k.box("wood", [long - 0.08 - board, 1.1, 0], [long - 0.08, 1.9, 0.02], "#6a5a40");
+      const across = Math.floor(board / 0.19);
+      for (let i = 0; i < across * 2; i++) {
+        const [x, y] = [long - 0.08 - board + 0.1 + (i % across) * 0.19, 1.3 + Math.floor(i / across) * 0.35];
         k.box("matte", [x - 0.02, y - 0.12, 0.021], [x + 0.02, y + 0.12, 0.023], "#2a2418");
         if (Math.random() < 0.6) k.box("shiny", [x - 0.015, y - 0.11, 0.023], [x + 0.015, y + 0.11, 0.04], "#5a5c5e");
       }
