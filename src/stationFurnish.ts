@@ -132,9 +132,9 @@ function car(k: Kit) {
     k.solid("stand", [-0.12, -0.33, -0.12], [0.12, 0.0, 0.12]);
     k.box("shiny", [-0.1, -0.33, -0.1], [0.1, -0.12, 0.1], "#7a3020");
   });
-  // The wheel that came off, leaning on the front of the bench end of the room.
-  k.place([w + 0.45, 0.33, 0.35], 0.2, () => k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20), 0, 0.15);
-  k.solid("wheel", [w + 0.3, 0, 0.02], [w + 0.6, 0.62, 0.68]);
+  // The wheel that came off, leaning on the car's flank just behind the bare hub, out of the way past its nose.
+  k.place([w + 0.15, 0.33, 1.33], 0, () => k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20), 0, -0.15);
+  k.solid("wheel", [w + 0.01, 0, 1.0], [w + 0.3, 0.62, 1.66]);
 }
 
 /**
@@ -293,12 +293,14 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
       coat(k, 0.05, 1.6, 1.3, "#30302a");
       coat(k, 0.45, 1.6, 1.2, "#2a3340");
     });
-    // Tyres stacked in the front corner, oil drums by the roller door.
-    k.place([-1.7, 0, 0.55], 0, () => {
+    // Tyres stacked tight in the front corner, the oil drum by the roller door where the parts room's wall is or would be (the
+    // sheeted shape has the far corner when there's none): anywhere nearer the car, with its nose, they shut the one way to the
+    // west side and the parts room (`CAR` in `stationSpots.ts`).
+    k.place([room.maxX - 0.34, 0, 0.37], 0, () => {
       for (let i = 0; i < 4; i++) k.place([rand(-0.03, 0.03), 0.11 + i * 0.21, 0], 0, () => k.rod("matte", [0, -0.1, 0], [0, 0.1, 0], 0.66, "#121212", 0.66, 18));
       k.solid("tyres", [-0.33, 0, -0.33], [0.33, 0.85, 0.33]);
     });
-    k.place([-2.35, 0, 0.4], 0, () => {
+    k.place([Math.max(room.minX, -5.8) + 0.32, 0, 0.36], 0, () => {
       k.solid("drum", [-0.29, 0, -0.29], [0.29, 0.88, 0.29]);
       k.cylinder("shiny", [0, 0, 0], 0.88, 0.58, "#2e4a3a");
       for (const y of [0.3, 0.6]) k.cylinder("shiny", [0, y, 0], 0.025, 0.6, "#263e30");
@@ -313,8 +315,8 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
       west(5.4, () => shelves(k, "shelves", 1.6, 0.45, 2.0, "#4a4a44", 4, (y, gap) => cartons(k, -0.75, 0.75, y, 0.42, gap)));
     }
     // The light down over the car on its lead, hooked to the bonnet.
-    k.rod("cloth", [CAR.x + 0.4, HEIGHT, 1.2], [CAR.x + 0.5, 1.05, 0.95], 0.012, "#151515", 0.012, 5);
-    k.place([CAR.x + 0.5, 1.0, 0.95], 0, () => k.cylinder("shiny", [0, 0, 0], 0.22, 0.07, "#3a3a32", 0.05));
+    k.rod("cloth", [CAR.x + 0.4, HEIGHT, CAR.minZ + 0.5], [CAR.x + 0.5, 1.05, CAR.minZ + 0.25], 0.012, "#151515", 0.012, 5);
+    k.place([CAR.x + 0.5, 1.0, CAR.minZ + 0.25], 0, () => k.cylinder("shiny", [0, 0, 0], 0.22, 0.07, "#3a3a32", 0.05));
     // Oil on the floor either side of the pit where the car's been standing, and more by the drums.
     for (const side of [-1, 1]) k.flat("mark", MARK.stain, [CAR.x + side * 0.72, 0.004, 3.0], 0.55, 3.4, 0.02 * side);
     k.flat("mark", MARK.puddle, [-1.9, 0.004, 1.6], 0.9, 0.7);

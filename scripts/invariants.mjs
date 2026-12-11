@@ -37,6 +37,8 @@ function install({ solids }) {
     // (2026-12-08). Their eyes are never more than standing height over what they stand on, crouched or down less again.
     else if (!world.player.hiding && !world.player.isOut && !world.player.peeping && cam.y - (world.player.standing ?? 0) + world.player.lowered > 2.05) fail("player lifted", `eyes at ${cam.y.toFixed(2)} m, ${world.player.lowered.toFixed(2)} down, in the ${world.player.room.name} at ${cam.x.toFixed(1)}, ${cam.z.toFixed(1)} (${window.__doing ?? "the night"}; ${ghost.glimpse?.kind ?? "no sighting"}${ghost.search ? ", searching" : ""}${world.player.collapse.isActive ? ", down" : ""}, the ghost ${Math.hypot(ghost.position.x - cam.x, ghost.position.z - cam.z).toFixed(1)} m off)`);
     if (!finite(ghost.position)) fail("ghost position", "isn't a number");
+    // A word the lexicon hasn't got is said by its spelling, and comes out wrong: each wants an entry in src/lexicon.ts.
+    for (const word of window.spelledOut ?? []) fail(`said by its spelling: ${word}`, "not in the lexicon");
     for (const item of world.items) {
       const p = item.mesh.position;
       // The motel's drained pool (`POOL` in motelSpots.ts) goes 2.35 m down, and the garage's pit (`PIT` in stationSpots.ts) 1.5.

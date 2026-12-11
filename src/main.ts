@@ -3,6 +3,7 @@ import { isMotel, isRoadside, isStation, site } from "./site";
 import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
+import { spelledOut } from "./speech";
 import { Calling } from "./calling";
 import { Car } from "./car";
 import { CaseFile } from "./caseFile";
@@ -1438,4 +1439,4 @@ const perf = import.meta.env.DEV
   : null;
 
 // Dev-console access.
-if (import.meta.env.DEV) Object.assign(window, { ride, scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio, creaks, keeping });
+if (import.meta.env.DEV) Object.assign(window, { spelledOut, ride, scene, sight, pace, weather, view, motion, audio, world, ghost, walkie, figure, simulate, devTools, perf, mirror, together, pursuit, channel, guestRadio, creaks, keeping });

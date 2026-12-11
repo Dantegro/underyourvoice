@@ -24,8 +24,12 @@ export const FLAT = { minX: 8.6, split: 12.6, maxX: 16.4 };
 export const PUMPS = { xs: [1.8, 5.0], z: -5.3 };
 export const CANOPY = { minX: -0.8, maxX: 7.6, minZ: -7.6, maxZ: -3.0, top: 4.3 };
 
-/** The car over the pit, its nose to the roller door, wherever the workshop's west wall is. */
-export const CAR = { x: -3.55, minZ: 0.7, maxZ: 5.1, wide: 1.72 };
+/**
+ * The car over the pit, its nose to the roller door, wherever the workshop's west wall is. Far enough off the door for a person
+ * to get past its nose: the pit's rails and the bench behind leave that the only way to the west side and the parts room, and at
+ * 0.7 m off it nobody fitted (`solids.mjs`, 2026-12-11). Its tail is over the top of the pit's steps.
+ */
+export const CAR = { x: -3.55, minZ: 0.95, maxZ: 5.35, wide: 1.72 };
 /**
  * The pit under it, open at the back where the steps go down (`pit` in `stationFurnish.ts`): the one place in any of them below
  * the floor. Stood in, the eyes are just over its rim; crouched, under it. Its steps are steep, a ladder's, and end behind the car,

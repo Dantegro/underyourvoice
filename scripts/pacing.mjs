@@ -18,6 +18,10 @@
 //   npm run pacing -- --finish new --bots investigator --seeds 3   played to the reading (`experienced` with --visit 3)
 //   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
 //   npm run pacing -- --quick --count fuse           also how many times each run the ghost did this action
+//   npm run pacing -- --bot investigator --minutes 10 --watch out/polish/before
+//                                                    played in real time and drawn, to be watched: a .webm of each visit and a
+//                                                    frame every 10 s (<bot>-<haunting>-<site>-NNNN.jpg) with its notes so far in
+//                                                    <...>.json, into that folder. Held to runs kept for watching, not the rest
 //
 // Play is seeded and nothing is drawn, so the same command gives the same runs until the game changes. Each kind of run (its
 // options) is held to the one kept in out/pacing/ (the first, or --baseline): the same is "pacing untouched"; more WARNs than
@@ -74,6 +78,9 @@ const jobs = Number(arg("jobs", 6));
 // Visible, on the graphics card: headless, eight loading at once never got as far as the door. One loads at a time (`loading`),
 // since that's the graphics card's work; the visits themselves are only script, and run side by side.
 const headless = args.includes("--headless");
+// `--watch <folder>`: real time, drawn, recorded. The same bots, at the speed a person would see them.
+const watch = arg("watch", null);
+if (watch) mkdirSync(watch, { recursive: true });
 // How many load at once (`--loads`): the simulating is quick now, so loading the house is most of a run. One at a time made a quick
 // run three minutes; eight headless at once never got in.
 const loads = Number(arg("loads", 3));
@@ -189,13 +196,17 @@ async function visit(bot, haunting, caseNumber, only = null) {
   await loadSlot();
   let game;
   try {
-    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw"), query: `site=${site}&haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false, kept: keptBefore });
+    game = await open({ caseNumber, play: playOf(bot, caseNumber), frozen: !args.includes("--draw") && !watch, query: `site=${site}&haunting=${haunting}&weather=clear`, headless, lights: "keep", calm: false, kept: keptBefore, video: watch });
   } finally {
     loadDone();
   }
   const { page } = game;
-  await page.evaluate(({ style, before, finish }) => {
+  await page.evaluate(({ style, before, finish, watch }) => {
     const { world, ghost: g } = window;
+    // Fast, the bots step the game themselves; watched, the game goes at its own pace, drawn, and they act on each frame.
+    const advance = watch
+      ? () => new Promise((next) => requestAnimationFrame(() => next(Math.min(0.1, window.scene.getEngine().getDeltaTime() / 1000))))
+      : (dt) => (window.simulate(dt), dt);
     const log = (window.pacing = { entered: world.player.enteredAt ?? world.clock.time, acts: [], threads: [], stages: [], notes: [], undone: 0 });
     if (before) {
       // As it was: 12 s of grace, lulls the same length at every stage, no threads, no runs of things, no answers.
@@ -472,8 +483,8 @@ async function visit(bot, haunting, caseNumber, only = null) {
         return was(reply, cue);
       };
     }
-    window.goRound = (seconds) => {
-      const dt = 0.05;
+    window.goRound = async (seconds) => {
+      let dt = 0.05;
       for (let t = 0; t < seconds; t += dt) {
         const now = world.clock.time;
         // Out, on their feet or carried (`shift.ts`), or it went as them: the visit's over, and so is the run.
@@ -547,7 +558,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
           if (fin.stuck) Object.assign(fin.stuck, { on: Math.round(now), scared: world.heart.isScared, rate: Math.round(world.heart.rate ?? -1), busy: world.walkie.isBusy, waiting: world.reading.isWaiting, at: world.reading.at, lines: world.reading.lines.length, act: guess.act, inRoom: player.room.name, signedOff: world.walkie.isSignedOff });
           legs = [];
           reactAt = Infinity;
-          window.simulate(dt);
+          dt = await advance(dt);
           continue;
         }
         // The motel never tells them (notes/maps.md): there it's on once they've found out who and what for it.
@@ -845,16 +856,29 @@ async function visit(bot, haunting, caseNumber, only = null) {
             break;
           }
         }
-        window.simulate(dt);
+        dt = await advance(dt);
       }
     };
-  }, { style, before, finish: finishing });
+  }, { style, before, finish: finishing, watch: !!watch });
   // Nothing drawn while it runs (`--draw` to keep it): a pacing visit is script, and six windows drawing the house fought over the
   // graphics card for nothing. Simulated in two-minute pieces, which is all the page is asked for.
+  // Watched, a frame every 10 s and what's been noticed so far, to judge from beside the video.
+  const name = `${bot}-${haunting}-${site}`;
+  let frames = 0;
+  const framing = watch
+    ? setInterval(() => {
+        page.screenshot({ path: `${watch}/${name}-${String(frames++).padStart(4, "0")}.jpg`, type: "jpeg", quality: 75 }).catch(() => {});
+      }, 10000)
+    : null;
   for (let done = 0; done < length; done += 120) {
     await page.evaluate((s) => window.goRound(s), Math.min(120, length - done));
     if (finishing && (await page.evaluate(() => window.pacing.finish?.done !== null && window.pacing.finish?.done !== undefined))) break;
     if (await page.evaluate(() => window.pacing.over !== undefined)) break;
+  }
+  if (framing) {
+    clearInterval(framing);
+    const seen = await page.evaluate(() => ({ entered: window.world.player.enteredAt, notes: window.world.notebook.entries.map((e) => ({ t: Math.round(e.time), kind: e.kind, room: e.room, text: e.text })), acts: window.pacing.acts }));
+    writeFileSync(`${watch}/${name}.json`, JSON.stringify(seen, null, 1));
   }
   await game.problems();
   const log = await page.evaluate(() => ({ ...window.pacing, entered: window.world.player.enteredAt ?? window.pacing.entered, trace: [...window.ghost.threads.trace], holdLevel: window.world.hold.level, found: window.world.taken.found, ended: window.world.clock.time, sense: window.ghost.sense, complete: window.world.hold.isComplete, fixation: { steps: window.ghost.fixation.step, item: window.ghost.fixation.item?.mesh.name ?? null } }));
@@ -947,7 +971,7 @@ function report(log, rel, bot, haunting, length) {
 
 /** What kind of run this is, by its options. */
 function kind() {
-  return [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(site !== "house" ? [site] : []), ...(visitNumber > 1 ? [`v${visitNumber}`] : []), ...(finishing ? [`f${finishing}`] : [])].join("-");
+  return [quick ? "quick" : matrix ? "matrix" : "single", bots.join("+"), hauntings.join("+"), `s${seeds}`, `m${minutes}`, `p${playBase}`, firstCase, ...(site !== "house" ? [site] : []), ...(visitNumber > 1 ? [`v${visitNumber}`] : []), ...(finishing ? [`f${finishing}`] : []), ...(watch ? ["watch"] : [])].join("-");
 }
 
 /** Held to the run kept for the same options. True if it's worse by more than chance between seeds would make it. */

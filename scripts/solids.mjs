@@ -2,6 +2,8 @@
 // the player, on a grid over the whole place. Prints what can be walked through (drawn, with nothing solid there) and what
 // stops them with nothing to see (solid, with nothing drawn), each as a patch with where it is and which mesh it's of.
 //   node scripts/solids.mjs [--site motel] [--rooms 12] [--case 12345] [--cell 0.05] [--all]
+// Then, room by room, floor a person fits on that can't be got to from the front door (2026-12-11), and any doorway that
+// can't be reached: what would stop a player walking where they should.
 // Doors, curtains, loose things and whatever's hidden are left out, and whatever they can't get to from where they stand. A patch smaller than `--least` cells (4) isn't printed
 // unless `--all`. Not a pass or fail: what it prints is read, and what's meant (a hedge to push through) left.
 import { open } from "./drive.mjs";
@@ -181,7 +183,53 @@ try {
         return list.sort((a, b) => b.cells - a.cells);
       };
       const open = edge.cells ? { x: [minX + edge.minX * cell, minX + edge.maxX * cell], z: [minZ + edge.minZ * cell, minZ + edge.maxZ * cell], cells: edge.cells } : null;
-      return { through: patches(drawn, near(solid, 0.25), names), unseen: patches(solid, near(drawn, 0.3), solidNames), open };
+      // Whether they can get everywhere they should: in each room, floor a person fits on that they can't get to from the
+      // door (a pocket at least `POCKET` square metres, behind furniture or shut in by it), and each doorway reached or not.
+      const POCKET = 0.5;
+      const rooms = world.rooms.map((room) => {
+        const seen = new Uint8Array(w * h);
+        const pockets = [];
+        let free = 0;
+        let got = 0;
+        const [i0, i1, j0, j1] = [Math.ceil((room.minX - minX) / cell), Math.floor((room.maxX - minX) / cell), Math.ceil((room.minZ - minZ) / cell), Math.floor((room.maxZ - minZ) / cell)];
+        const inside = (i, j) => i >= i0 && i < i1 && j >= j0 && j < j1;
+        for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+          const k = j * w + i;
+          if (shut[k]) continue;
+          free++;
+          if (reached[k]) got++;
+          if (reached[k] || seen[k]) continue;
+          const stack = [k];
+          seen[k] = 1;
+          const pocket = { cells: 0, minX: i, maxX: i, minZ: j, maxZ: j };
+          while (stack.length) {
+            const c = stack.pop();
+            const [ci, cj] = [c % w, Math.floor(c / w)];
+            pocket.cells++;
+            [pocket.minX, pocket.maxX, pocket.minZ, pocket.maxZ] = [Math.min(pocket.minX, ci), Math.max(pocket.maxX, ci), Math.min(pocket.minZ, cj), Math.max(pocket.maxZ, cj)];
+            for (const [ni, nj] of [[ci + 1, cj], [ci - 1, cj], [ci, cj + 1], [ci, cj - 1]]) {
+              const n = nj * w + ni;
+              if (!inside(ni, nj) || shut[n] || reached[n] || seen[n]) continue;
+              seen[n] = 1;
+              stack.push(n);
+            }
+          }
+          const area = pocket.cells * cell * cell;
+          if (area >= POCKET) pockets.push({ area: +area.toFixed(2), x: [+(minX + pocket.minX * cell).toFixed(2), +(minX + (pocket.maxX + 1) * cell).toFixed(2)], z: [+(minZ + pocket.minZ * cell).toFixed(2), +(minZ + (pocket.maxZ + 1) * cell).toFixed(2)] });
+        }
+        return { name: room.name, free: +(free * cell * cell).toFixed(1), share: free ? got / free : 1, pockets };
+      });
+      const nearReached = (x, z, by) => {
+        const r = Math.round(by / cell);
+        const [ci, cj] = [Math.floor((x - minX) / cell), Math.floor((z - minZ) / cell)];
+        for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+          const [i, j] = [ci + di, cj + dj];
+          if (i >= 0 && i < w && j >= 0 && j < h && reached[j * w + i]) return true;
+        }
+        return false;
+      };
+      const doorways = world.house.links.map((l) => ({ between: l.rooms.map((r) => r.name).join(" / "), reached: nearReached(l.point.x, l.point.z, 0.3) }));
+      return { through: patches(drawn, near(solid, 0.25), names), unseen: patches(solid, near(drawn, 0.3), solidNames), open, rooms, doorways };
     },
     { cell: Number(arg("cell", 0.05)), least: args.includes("--all") ? 1 : Number(arg("least", 4)) },
   );
@@ -191,6 +239,14 @@ try {
   };
   print("drawn, and walked through", found.through, true);
   print("solid, with nothing to see", found.unseen, false);
+  // Floor they can't get to, room by room: not a fail by itself (a gap behind a bed is meant), but anything the size of a
+  // person standing, or a doorway never reached, is to be looked at.
+  const cut = found.rooms.filter((r) => r.pockets.length || r.share < 0.75);
+  console.log(`
+floor they can't get to (pockets of ${0.5} m2 or more): ${cut.length} of ${found.rooms.length} rooms`);
+  for (const r of cut) console.log(`  ${r.name.padEnd(16)} ${(r.share * 100).toFixed(0)}% of ${r.free} m2 reached${r.pockets.map((p) => `; ${p.area} m2 at x ${p.x[0]}..${p.x[1]} z ${p.z[0]}..${p.z[1]}`).join("")}`);
+  const missed = found.doorways.filter((d) => !d.reached);
+  console.log(missed.length ? `doorways never reached: ${missed.map((d) => d.between).join("; ")}` : `every doorway reached (${found.doorways.length})`);
   console.log("");
   console.log(found.open ? `Nothing stops them walking out to the edge of what was looked at: x ${found.open.x.map((v) => v.toFixed(1))}, z ${found.open.z.map((v) => v.toFixed(1))} (${found.open.cells} cells)` : "Shut in on every side.");
 } finally {

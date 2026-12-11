@@ -202,7 +202,10 @@ async function stage({ name, stage, lit, torch, seed }) {
   const neighbours = (room) => rooms.filter((r) => r === room || world.house.links.some((l) => l.rooms.includes(r) && l.rooms.includes(room)));
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const place = (at, yaw) => {
-    cam.position.set(at.x, 1.6, at.z);
+    // Left down on the floor by something earlier in the run, they're got up; the eyes start where they are and rise with
+    // the getting up, as the game has them (at standing height at once, they were 1.2 m over a body still on the floor).
+    player.collapse.drop();
+    cam.position.set(at.x, 1.6 - player.lowered, at.z);
     cam.rotation.set(0.05, yaw, 0);
     cam.cameraRotation?.set(0, 0);
     scene.render();

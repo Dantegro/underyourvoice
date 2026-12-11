@@ -151,8 +151,11 @@ interface Sound {
   isTail: boolean;
 }
 
+/** Every word said so far by its spelling because the lexicon hasn't got it: those come out wrong, and the checks look here. */
+export const spelledOut = new Set<string>();
+
 function soundsOf(word: string): Sound[] {
-  const said = lookUp(word) ?? withEnding(word) ?? spelled(word);
+  const said = lookUp(word) ?? withEnding(word) ?? (spelledOut.add(word), spelled(word));
   return said
     .flatMap((s) => {
       const name = plain(s);

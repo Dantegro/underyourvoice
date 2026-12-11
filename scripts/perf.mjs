@@ -6,6 +6,9 @@
 //   npm run perf -- --igpu             on the laptop's integrated graphics, which a browser gets unless told otherwise
 //   npm run perf -- --desktop          in the desktop app, whose screen is the real one (--screen is left out)
 //   npm run perf -- --baseline         keep this run as what later runs on this graphics card are held to
+//   npm run perf -- --weather storm    a weather (rain and lightning cost most)
+// `p99` is the slowest frame in a hundred, start to start, which is what's felt as a stutter: the medians hide it. Each room's
+// has to be under 11.1 ms, 90 a second, the least the game is held to; the line after the rooms says which aren't.
 // It fails on console errors, and on the mean over the rooms costing much more than the kept run on the same graphics card
 // (out/perf/, kept by the first run on a card or with --baseline): BUDGET says how much more.
 // Times are milliseconds a frame, medians: cpu is scene.render(), sim the game's own update inside it, gpu from a timer
@@ -20,7 +23,7 @@ const arg = (name, fallback) => {
 };
 const has = (name) => args.includes(`--${name}`);
 const port = arg("port", "5173");
-const url = `http://localhost:${port}/?case=${arg("case", "12345")}&site=${arg("site", "house")}`;
+const url = `http://localhost:${port}/?case=${arg("case", "12345")}&site=${arg("site", "house")}${arg("weather", null) ? `&weather=${arg("weather")}` : ""}`;
 const quality = arg("quality", "balanced");
 // Sharpness is worked out from the screen, which Playwright says is 1280x720 unless told. The user's is 2560x1440.
 const [screenWidth, screenHeight] = arg("screen", "2560x1440").split("x").map(Number);
@@ -82,7 +85,10 @@ const setup = await page.evaluate(() => {
   const gl = engine._gl;
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   const stats = (window.__stats = {});
-  window.__reset = () => Object.assign(stats, { frames: 0, cpu: [], sim: [], gpu: [], draws: [], active: [], from: performance.now() });
+  // `gaps`: from one frame's start to the next, which is what the player sees as smooth or not, all of a frame's work and the
+  // wait for the screen together. The slowest of them is what the bar's 99th percentile is about, not the median.
+  let last = 0;
+  window.__reset = () => ((last = 0), Object.assign(stats, { frames: 0, cpu: [], sim: [], gpu: [], draws: [], active: [], gaps: [], from: performance.now() }));
   window.__reset();
   let simFrom = 0;
   scene.onBeforeRenderObservable.add(() => (simFrom = performance.now()), -1, true);
@@ -96,6 +102,8 @@ const setup = await page.evaluate(() => {
     const query = timer && n++ % 3 === 0 ? gl.createQuery() : null;
     if (query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
     const from = performance.now();
+    if (last) stats.gaps.push(from - last);
+    last = from;
     render(...a);
     stats.cpu.push(performance.now() - from);
     if (query) {
@@ -123,13 +131,14 @@ const setup = await page.evaluate(() => {
   return { rooms: world.rooms.map((r) => r.name), renderer: engine.getGlInfo().renderer, size: `${engine.getRenderWidth()}x${engine.getRenderHeight()}`, timer: !!timer };
 });
 
-const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : NaN);
+const percentile = (a, p) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : NaN);
+const median = (a) => percentile(a, 0.5);
 const fixed = (x) => (Number.isFinite(x) ? x.toFixed(2) : "-");
 async function measure(ms = 1500) {
   await page.evaluate(() => window.__reset());
   await page.waitForTimeout(ms);
   const s = await page.evaluate(() => ({ ...window.__stats, took: performance.now() - window.__stats.from }));
-  return { fps: (s.frames / s.took) * 1000, cpu: median(s.cpu), sim: median(s.sim), gpu: median(s.gpu), draws: median(s.draws), active: median(s.active) };
+  return { fps: (s.frames / s.took) * 1000, cpu: median(s.cpu), sim: median(s.sim), gpu: median(s.gpu), draws: median(s.draws), active: median(s.active), p99: percentile(s.gaps, 0.99) };
 }
 /**
  * Waits until what a frame draws has stopped changing. Switching a part off or on (the corners above all, which take the
@@ -143,13 +152,14 @@ async function settle(most = 15000) {
     await page.evaluate(() => window.__reset());
     await page.waitForTimeout(400);
     const draws = await page.evaluate(() => [...window.__stats.draws].sort((a, b) => a - b)[Math.floor(window.__stats.draws.length / 2)]);
-    if (draws === last) return;
+    // No frame drawn at all in the while is a frame held up (shaders being worked out), not one that's settled.
+    if (draws !== undefined && draws === last) return;
     last = draws;
   }
   console.log("(still settling)");
 }
-const row = (name, r) => `${name.padEnd(26)}${fixed(r.cpu).padStart(7)}${fixed(r.sim).padStart(7)}${fixed(r.gpu).padStart(7)}${String(r.draws).padStart(7)}${String(r.active).padStart(8)}${r.fps.toFixed(0).padStart(6)}`;
-const HEAD = `${"".padEnd(26)}${"cpu".padStart(7)}${"sim".padStart(7)}${"gpu".padStart(7)}${"draws".padStart(7)}${"meshes".padStart(8)}${"fps".padStart(6)}`;
+const row = (name, r) => `${name.padEnd(26)}${fixed(r.cpu).padStart(7)}${fixed(r.sim).padStart(7)}${fixed(r.gpu).padStart(7)}${String(r.draws).padStart(7)}${String(r.active).padStart(8)}${r.fps.toFixed(0).padStart(6)}${fixed(r.p99).padStart(7)}`;
+const HEAD = `${"".padEnd(26)}${"cpu".padStart(7)}${"sim".padStart(7)}${"gpu".padStart(7)}${"draws".padStart(7)}${"meshes".padStart(8)}${"fps".padStart(6)}${"p99".padStart(7)}`;
 
 console.log(`${setup.renderer}\nDrawn at ${setup.size}, quality ${quality}. Loaded in ${loading.toFixed(0)} s.${setup.timer ? "" : " No GPU timer here."}\n`);
 
@@ -169,7 +179,11 @@ for (const room of rooms) {
   console.log(row(room, r));
 }
 const mean = (key) => all.reduce((sum, r) => sum + r[key], 0) / all.length;
-console.log(row("mean", { cpu: mean("cpu"), sim: mean("sim"), gpu: mean("gpu"), draws: Math.round(mean("draws")), active: Math.round(mean("active")), fps: mean("fps") }));
+console.log(row("mean", { cpu: mean("cpu"), sim: mean("sim"), gpu: mean("gpu"), draws: Math.round(mean("draws")), active: Math.round(mean("active")), fps: mean("fps"), p99: mean("p99") }));
+// 90 a second at the slowest: one frame in a hundred may take longer than this, and no more.
+const SMOOTH = 1000 / 90;
+const rough = rooms.filter((_, i) => all[i].p99 > SMOOTH);
+console.log(`slowest frames (p99, ms from one frame to the next): worst ${Math.max(...all.map((r) => r.p99)).toFixed(1)}${rough.length ? `, over ${SMOOTH.toFixed(1)} in ${rough.join(", ")}` : `, all under ${SMOOTH.toFixed(1)}`}`);
 
 // Each part off on its own, against the same view with everything on.
 const there = setup.rooms.includes("living room") ? "living room" : setup.rooms[0];

@@ -44,6 +44,10 @@ const anySrc = (f) => f.startsWith("src/") || f.startsWith("server/");
 const play = (f) => f.startsWith("src/") && !NOT_PLAY.some((n) => f === `src/${n}.ts`);
 const scripts = (...names) => (f) => names.some((n) => f === `scripts/${n}`);
 
+// Run by itself, after the rest: what it measures is timing, which another step's windows beside it change. Two at a
+// time, a minimised host's window sent 8 times in 3 s rather than 11 (`together`), pacing together's windows timed out
+// loading, and speed was measured with another check drawing beside it.
+const ALONE = "alone";
 const steps = [
   ["types", "npx", ["tsc", "--noEmit"], [(f) => f.startsWith("src/") || f === "tsconfig.json"]],
   ["smoke", "node", ["scripts/smoke.mjs"], [anySrc, scripts("smoke.mjs")]],
@@ -52,15 +56,15 @@ const steps = [
   ["the drive there", "node", ["scripts/ride.mjs"], [src(["ride", "terminal", "car", "walkie", "weather", "main", "cabin", "seated", "player", "audio", "mirror"]), scripts("ride.mjs", "drive.mjs")]],
   ["a visit left and taken up", "node", ["scripts/resume.mjs"], [src(KEPT), scripts("resume.mjs")]],
   deep < 1 && ["pacing (quick)", "node", ["scripts/pacing.mjs", "--quick"], [src(PACED), scripts("pacing.mjs", "targets.mjs")]],
-  deep >= 1 && ["together", "node", ["scripts/together.mjs"], [src(TOGETHER), scripts("together.mjs")]],
+  deep >= 1 && ["together", "node", ["scripts/together.mjs"], [src(TOGETHER), scripts("together.mjs")], ALONE],
   deep >= 1 && ["doorway walk", "node", ["scripts/walk.mjs"], [src(LOOKS), scripts("walk.mjs")]],
   deep === 1 && ["pacing (every playstyle once)", "node", ["scripts/pacing.mjs", "--matrix", "--seeds", "1"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 2 && ["pacing (matrix)", "node", ["scripts/pacing.mjs", "--matrix"], [play, scripts("pacing.mjs", "targets.mjs")]],
   deep >= 2 && ["pacing (somebody who's been before)", "node", ["scripts/pacing.mjs", "--matrix", "--visit", "3", "--seeds", "2"], [play, scripts("pacing.mjs", "targets.mjs")]],
-  deep >= 2 && ["pacing together (real time)", "node", ["scripts/pacing-together.mjs"], [src(TOGETHER), play, scripts("pacing-together.mjs")]],
+  deep >= 2 && ["pacing together (real time)", "node", ["scripts/pacing-together.mjs"], [src(TOGETHER), play, scripts("pacing-together.mjs")], ALONE],
   deep >= 2 && ["smoke in the desktop app", "node", ["scripts/smoke.mjs", "--desktop", "--jobs", "1"], [anySrc, (f) => f.startsWith("desktop/"), scripts("smoke.mjs")]],
-  deep >= 2 && ["speed", "node", ["scripts/perf.mjs"], [src(LOOKS), anySrc, scripts("perf.mjs")]],
-  deep >= 2 && ["speed, integrated graphics", "node", ["scripts/perf.mjs", "--igpu"], [anySrc, scripts("perf.mjs")]],
+  deep >= 2 && ["speed", "node", ["scripts/perf.mjs"], [src(LOOKS), anySrc, scripts("perf.mjs")], ALONE],
+  deep >= 2 && ["speed, integrated graphics", "node", ["scripts/perf.mjs", "--igpu"], [anySrc, scripts("perf.mjs")], ALONE],
   deep >= 2 && ["doorway walk, integrated graphics", "node", ["scripts/walk.mjs", "--igpu"], [src(LOOKS), scripts("walk.mjs")]],
   deep >= 2 && existsSync("release") && ["packaged app", "node", ["scripts/packaged.mjs"], [() => true]],
 ].filter(Boolean);
@@ -166,13 +170,15 @@ const run = async ([name, command, args, watches], together) => {
   }
 };
 // Types by themselves first: nothing else is worth starting if they fail.
-const queue = [...steps];
+const queue = steps.filter((s) => s[4] !== ALONE);
+const alone = steps.filter((s) => s[4] === ALONE);
 await run(queue.shift(), false);
 await Promise.all(
   Array.from({ length: Math.max(1, Math.min(lanes, queue.length)) }, async () => {
     for (let step = queue.shift(); step; step = queue.shift()) await run(step, lanes > 1);
   }),
 );
+for (const step of alone) await run(step, false);
 results.sort((a, b) => steps.findIndex((s) => s[0] === a.name) - steps.findIndex((s) => s[0] === b.name));
 
 console.log(`\n=== ${level} check, ${((Date.now() - began) / 60000).toFixed(1)} min`);

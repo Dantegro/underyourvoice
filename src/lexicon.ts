@@ -177,6 +177,32 @@ ashby:ae1.sh.b.iy dobbs:d.aa1.b.z harlan:hh.aa1.r.l.ax.n keough:k.iy1.ow lindqvi
 business:b.ih1.z.n.ax.s dear:d.ih1.r property:p.r.aa1.p.er.t.iy hush:hh.ah1.sh lie:l.ay1 promise:p.r.aa1.m.ih.s sickroom:s.ih1.k.r.uw.m marsh:m.aa1.r.sh marsh's:m.aa1.r.sh.ih.z air:eh1.r neighbour:n.ey1.b.er wireless:w.ay1.er.l.ih.s wheels:w.iy1.l.z squeaking:s.k.w.iy1.k.ih.ng owing:ow1.ih.ng fuse:f.y.uw1.z worth:w.er1.th electrician:ih.l.eh.k.t.r.ih1.sh.ax.n
 pruitt:p.r.uw1.ih.t quarles:k.w.ao1.r.l.z renner:r.eh1.n.er szabo:s.aa1.b.ow tolliver:t.aa1.l.ih.v.er vance:v.ae1.n.s whitlock:w.ih1.t.l.aa.k
 garage:g.ax.r.aa1.zh garage's:g.ax.r.aa1.zh.ih.z workshop:w.er1.k.sh.aa.p forecourt:f.ao1.r.k.ao.r.t bench:b.eh1.n.ch pumps:p.ah1.m.p.s pump:p.ah1.m.p pit:p.ih1.t ramp:r.ae1.m.p waved:w.ey1.v.d shop:sh.aa1.p overalls:ow1.v.er.ao.l.z battery:b.ae1.t.er.iy battery's:b.ae1.t.er.iy.z gallons:g.ae1.l.ax.n.z horn:hh.ao1.r.n mechanic's:m.ax.k.ae1.n.ih.k.s prop:p.r.aa1.p release:r.ih.l.iy1.s rim:r.ih1.m sticks:s.t.ih1.k.s brakes:b.r.ey1.k.s collected:k.ax.l.eh1.k.t.ih.d dial:d.ay1.ax.l drain:d.r.ey1.n estate:ih.s.t.ey1.t leaf:l.iy1.f lift:l.ih1.f.t motorcycle:m.ow1.t.er.s.ay.k.ax.l saloon:s.ax.l.uw1.n stock:s.t.aa1.k tyres:t.ay1.er.z
+vacancy:v.ey1.k.ax.n.s.iy confirm:k.ax.n.f.er1.m stockroom:s.t.aa1.k.r.uw.m wasted:w.ey1.s.t.ih.d stars:s.t.aa1.r.z register:r.eh1.j.ih.s.t.er register's:r.eh1.j.ih.s.t.er.z
+what've:w.ah1.t.ax.v restroom:r.eh1.s.t.r.uw.m restricted:r.ih.s.t.r.ih1.k.t.ih.d position:p.ax.z.ih1.sh.ax.n guessed:g.eh1.s.t folder:f.ow1.l.d.er
+folder's:f.ow1.l.d.er.z flat:f.l.ae1.t finish:f.ih1.n.ih.sh decides:d.ih.s.ay1.d.z coughing:k.ao1.f.ih.ng antiseptic:ae.n.t.ih.s.eh1.p.t.ih.k
+agree:ax.g.r.iy1 bottom:b.aa1.t.ax.m cab:k.ae1.b cushions:k.uh1.sh.ax.n.z drink:d.r.ih1.ng.k fetched:f.eh1.ch.t fog:f.ao1.g fog's:f.ao1.g.z
+fresh:f.r.eh1.sh gun:g.ah1.n herself:hh.er.s.eh1.l.f join:j.oy1.n lesson:l.eh1.s.ax.n lucky:l.ah1.k.iy maid:m.ey1.d miss:m.ih1.s money:m.ah1.n.iy
+mud:m.ah1.d partner:p.aa1.r.t.n.er partner's:p.aa1.r.t.n.er.z peepholes:p.iy1.p.hh.ow.l.z piece:p.iy1.s pretend:p.r.ih.t.eh1.n.d
+reminder:r.ih.m.ay1.n.d.er riveting:r.ih1.v.ih.t.ih.ng sake:s.ey1.k salesman:s.ey1.l.z.m.ax.n screwed:s.k.r.uw1.d screws:s.k.r.uw1.z sofa:s.ow1.f.ax
+sold:s.ow1.l.d solid:s.aa1.l.ih.d squeak:s.k.w.iy1.k suppose:s.ax.p.ow1.z television:t.eh1.l.ax.v.ih.zh.ax.n televisions:t.eh1.l.ax.v.ih.zh.ax.n.z
+television's:t.eh1.l.ax.v.ih.zh.ax.n.z thick:th.ih1.k argument:aa1.r.g.y.ax.m.ax.n.t carbolic:k.aa.r.b.aa1.l.ih.k cigarette:s.ih.g.er.eh1.t
+cough:k.ao1.f coughed:k.ao1.f.t disinfectant:d.ih.s.ih.n.f.eh1.k.t.ax.n.t disturb:d.ih.s.t.er1.b flushed:f.l.ah1.sh.t handle:hh.ae1.n.d.ax.l
+humming:hh.ah1.m.ih.ng lavender:l.ae1.v.ax.n.d.er overhear:ow.v.er.hh.iy1.r practising:p.r.ae1.k.t.ih.s.ih.ng rustle:r.ah1.s.ax.l scent:s.eh1.n.t
+soft:s.ao1.f.t softly:s.ao1.f.t.l.iy sour:s.aw1.er stale:s.t.ey1.l sugar:sh.uh1.g.er swayed:s.w.ey1.d sweet:s.w.iy1.t sweets:s.w.iy1.t.s
+switchboard:s.w.ih1.ch.b.ao.r.d tobacco:t.ax.b.ae1.k.ow toll:t.ow1.l adults:ax.d.ah1.l.t.s bedding:b.eh1.d.ih.ng bedding's:b.eh1.d.ih.ng.z
+bent:b.eh1.n.t cellar:s.eh1.l.er cuttings:k.ah1.t.ih.ng.z dust:d.ah1.s.t elderly:eh1.l.d.er.l.iy false:f.ao1.l.s folded:f.ow1.l.d.ih.d
+forced:f.ao1.r.s.t freezing:f.r.iy1.z.ih.ng headline:hh.eh1.d.l.ay.n items:ay1.t.ax.m.z label:l.ey1.b.ax.l partial:p.aa1.r.sh.ax.l pillow:p.ih1.l.ow
+rate:r.ey1.t unpaid:ah.n.p.ey1.d wrappers:r.ae1.p.er.z brandt:b.r.ae1.n.t dunmore:d.ah1.n.m.ao.r farrow:f.ae1.r.ow haig:hh.ey1.g
+kowalski:k.ax.w.aa1.l.s.k.iy lund:l.ah1.n.d moss:m.aa1.s okafor:ow.k.aa1.f.ao.r ostrow:aa1.s.t.r.ow pike:p.ay1.k reyes:r.ey1.ax.s vail:v.ey1.l
+mr:m.ih1.s.t.er gist:j.ih1.s.t kin:k.ih1.n ankle:ae1.ng.k.ax.l sigh:s.ay1 wrist:r.ih1.s.t den:d.eh1.n deny:d.ih.n.ay1 unanswered:ah.n.ae1.n.s.er.d
+yourself:y.er.s.eh1.l.f unlock:ah.n.l.aa1.k unlocked:ah.n.l.aa1.k.t swept:s.w.eh1.p.t unguarded:ah.n.g.aa1.r.d.ih.d grown:g.r.ow1.n traced:t.r.ey1.s.t
+intro:ih1.n.t.r.ow reach:r.iy1.ch beam:b.iy1.m beyond:b.ih.y.aa1.n.d sill:s.ih1.l uniform:y.uw1.n.ih.f.ao.r.m vanished:v.ae1.n.ih.sh.t
+clinic:k.l.ih1.n.ih.k course:k.ao1.r.s crest:k.r.eh1.s.t fixation:f.ih.k.s.ey1.sh.ax.n driving:d.r.ay1.v.ih.ng headlights:hh.eh1.d.l.ay.t.s
+tubes:t.uw1.b.z bedside:b.eh1.d.s.ay.d caddy:k.ae1.d.iy cotton:k.aa1.t.ax.n reel:r.iy1.l tea:t.iy1 cabinet:k.ae1.b.ax.n.ax.t ice:ay1.s
+machine:m.ax.sh.iy1.n post:p.ow1.s.t shiny:sh.ay1.n.iy stall:s.t.ao1.l hum:hh.ah1.m sip:s.ih1.p row:r.ow1 stamped:s.t.ae1.m.p.t unsaid:ah.n.s.eh1.d
+sentence:s.eh1.n.t.ax.n.s wrap:r.ae1.p idle:ay1.d.ax.l receive:r.ih.s.iy1.v location:l.ow.k.ey1.sh.ax.n pattern:p.ae1.t.er.n prompt:p.r.aa1.m.p.t
+range:r.ey1.n.j shine:sh.ay1.n collapse:k.ax.l.ae1.p.s peeping:p.iy1.p.ih.ng world:w.er1.l.d direction:d.er.eh1.k.sh.ax.n length:l.eh1.ng.k.th
+aside:ax.s.ay1.d vary:v.eh1.r.iy plain:p.l.ey1.n replace:r.ih.p.l.ey1.s pad:p.ae1.d seat:s.iy1.t shade:sh.ey1.d drive:d.r.ay1.v china:ch.ay1.n.ax clock:k.l.aa1.k
 `;
 
 const LEXICON = new Map(
