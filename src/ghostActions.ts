@@ -3876,7 +3876,8 @@ export const ACTIONS: Action[] = [
     startles: true,
     cost: 0.35,
     cooldown: 90,
-    score: (g) => (g.planRim() ? 1 : 0),
+    // Likelier when they've just had the drain up: they were crouched over it, not looking.
+    score: (g) => (g.planRim() ? (g.world.drain?.isJustLifted ? 1.8 : 1) : 0),
     run: (g) => {
       g.standRim(); // noted if they see it
       return null;
@@ -3892,18 +3893,23 @@ export const ACTIONS: Action[] = [
       const { pumps, player } = g.world;
       if (!pumps || pumps.isRunning) return 0;
       const near = pumps.pumps.some((p) => Vector3.Distance(p.at, player.position) < 5);
-      // Once, and again only if they've turned it back.
-      return near ? 0 : pumps.pumps.some((p) => p.shown > 0) ? 0.1 : 0.7;
+      // Once on each dial, the second to a year of its own choosing (`run`), and seldom again after.
+      return near ? 0 : pumps.pumps.every((p) => p.shown === 0) ? 0.7 : pumps.pumps.some((p) => p.shown === 0) ? 0.35 : 0.1;
     },
     run: (g) => {
       const { pumps, past } = g.world;
       if (!pumps) return null;
       const pump = pumps.pumps.reduce((a, b) => (b.shown < a.shown ? b : a));
-      pumps.run(pump, past.year);
-      const reading = (past.year / 100).toFixed(2);
+      // Its own year, and once that's up on a dial, the other's, so the two dials disagree: what it'd sooner they believed.
+      // Out of spite, sometimes the other's first. Nobody did anything, if they left: only the one year.
+      const trueShown = pumps.pumps.some((p) => p !== pump && p.shown === past.year % 10000);
+      const decoy = past.happening !== "left" && (trueShown || (g.haunting.name === "spiteful" && Math.random() < 0.35));
+      const year = decoy ? past.other.year : past.year;
+      pumps.run(pump, year);
+      const reading = (year / 100).toFixed(2);
       return {
         at: pump.globe.position.clone(),
-        seen: note(g, "pump", "pump seen", [`The pump outside came on by itself. The light on top, the bell going. It stopped at ${reading}`, `One of the pumps lit up and ran, nobody at it. The dial stopped on ${reading}`], [`The pump again. ${reading} again`]),
+        seen: note(g, "pump", "pump seen", [`The pump outside came on by itself. The light on top, the bell going. It stopped at ${reading}`, `One of the pumps lit up and ran, nobody at it. The dial stopped on ${reading}`], [`The pump again. ${reading} this time`]),
         heard: note(g, "pump", "pump heard", ["A bell outside, over and over, slow. Like one of the pumps was running", "The bell on the pumps was going. Counting gallons. Nobody out there"], ["The pump bell again"]),
         sound: 1.2,
         jolt: 0.2,
@@ -3922,7 +3928,8 @@ export const ACTIONS: Action[] = [
     score: (g) => {
       const door = coldDoor(g);
       if (!door) return 0;
-      return g.room !== door.latchRoom && Vector3.Distance(g.position, door.door.center) < 10 ? 0.6 : 0;
+      // Most of all while they're reading what's kept in there.
+      return g.room !== door.latchRoom && Vector3.Distance(g.position, door.door.center) < 10 ? (g.world.finds.isReading ? 1.4 : 0.6) : 0;
     },
     run: (g) => {
       const found = coldDoor(g);

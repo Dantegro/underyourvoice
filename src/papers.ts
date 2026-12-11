@@ -24,6 +24,8 @@ export interface Paper {
   seed?: number;
   /** Whose it was, or what it's about: what reading it has found out, for the reading at the end (`reading.ts`). */
   of?: { household?: Household; happening?: Happening; keys?: boolean };
+  /** Surnames on it that can be run on the car's terminal, besides a notice's (`records.ts`): the garage's work book names all three. */
+  names?: Household[];
 }
 
 /** Who lived there, for somebody to put together. */

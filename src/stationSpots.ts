@@ -55,6 +55,8 @@ export const FUSE_AT = -2.4;
 export const PLAN_X = 7.8;
 /** The office desk, against its back wall: its middle along it, and how far its middle is out from it. */
 export const OFFICE_DESK = 6.9;
+/** The safe in the office's front corner, with the work book on it (`garageFinds.ts`). */
+export const SAFE_X = 7.8;
 export const OFFICE_DESK_OUT = 0.37;
 
 /** Light switches, a hand in from the door, as in `buildProps`. */

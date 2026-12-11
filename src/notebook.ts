@@ -23,7 +23,7 @@ export interface Ending {
   after?: number;
 }
 
-export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "corner" | "flit" | "beamshadow" | "dash" | "lintel" | "hang" | "uniform" | "outside" | "beyond" | "rim"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle" | "residual" | "stuck" | "sigh" | "listened" | "key" | "searched";
+export type EntryKind = Exclude<ActionName, "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "afar" | "gap" | "end" | "behind" | "pass" | "corner" | "flit" | "beamshadow" | "dash" | "lintel" | "hang" | "uniform" | "outside" | "beyond" | "rim"> | "figure" | "glimpse" | "exit" | "hold" | "attic" | "answer" | "eased" | "voice" | "hand" | "settle" | "residual" | "stuck" | "sigh" | "listened" | "key" | "searched" | "dial";
 
 /** A note of how a room is, not of anything that happened: nothing that counts what's been noticed counts it. */
 export const isActivity = (e: { kind: EntryKind }) => e.kind !== "searched";

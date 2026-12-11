@@ -751,7 +751,7 @@ const HOUSE_CLUES = isStation
       "Three lots of people, and they all say the same thing about it. It's quieter when you're asleep.",
       "Driver says the bell on the forecourt went as he passed. Twice. Nobody at the pumps.",
       "There was a pit under that car when it was built. It says here it was filled in. It says that twice, different years.",
-      "Old man's car is still on the ramp. It's on the list of what was taken away.",
+      "There's a car still on the ramp. Nobody ever came for it. The owner wrote every job in a work book. Should be in the office.",
     ]
   : isMotel
   ? [

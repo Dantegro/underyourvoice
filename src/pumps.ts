@@ -34,6 +34,8 @@ interface Pump {
  */
 export class Pumps {
   readonly pumps: Pump[];
+  /** The numbers already written down. */
+  private noted = new Set<string>();
   private running: { pump: Pump; to: number; from: number; t: number; rung: number; doneAt: number | null } | null = null;
 
   constructor(private world: World) {
@@ -102,6 +104,16 @@ export class Pumps {
         interact: () => this.reset(pump),
       };
       world.player.knowOf(handle);
+      // The dial, read up close from either side: written down, once for each number it's stopped on.
+      const dial = MeshBuilder.CreateBox("pump-dial", { width: 0.4, height: 0.3, depth: 0.6 }, scene);
+      dial.position.set(x, FOOT + WINDOW, PUMPS.z);
+      dial.visibility = 0;
+      dial.computeWorldMatrix(true);
+      world.player.knowOf({
+        mesh: dial,
+        label: () => (this.dialOf(pump) > 0 && !pump.globe.isEnabled() ? "Read the dial" : ""),
+        interact: () => this.read(pump),
+      });
       return pump;
     });
   }
@@ -158,6 +170,23 @@ export class Pumps {
   /** Whether it's running or the globe is still lit. */
   isOn(pump: Pump) {
     return this.running?.pump === pump;
+  }
+
+  /**
+   * What its drums say, read back off them: a guest's game is sent only where they've turned to, and never has `shown` set.
+   */
+  private dialOf(pump: Pump) {
+    return pump.drums[0].reduce((sum, spin, n) => sum + (((Math.round((spin.rotation.x - ZERO) / STEP) % 10) + 10) % 10) * 10 ** (DRUMS - 1 - n), 0);
+  }
+
+  /** What it says goes in the notebook, as evidence: once for each number, a visit taken up again included. */
+  private read(pump: Pump) {
+    const reading = (this.dialOf(pump) / 100).toFixed(2);
+    const { notebook } = this.world;
+    if (this.noted.has(reading) || notebook.entries.some((e) => e.kind === "dial" && e.text.includes(reading))) return;
+    this.noted.add(reading);
+    const text = `The pump's dial stopped at ${reading}. Gallons. Or a year`;
+    notebook.addOnceOver({ text, kind: "dial", room: this.world.player.room.name, weight: Infinity }, { after: 0.3 });
   }
 
   private reset(pump: Pump) {

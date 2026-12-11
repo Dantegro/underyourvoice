@@ -94,6 +94,7 @@ import { Fuses } from "./fuses";
 import { ShopBell } from "./shopBell";
 import { Pumps } from "./pumps";
 import { GarageCar } from "./garageCar";
+import { leaveGarageFinds } from "./garageFinds";
 import { Welfare } from "./welfare";
 import { buildRoomPhones } from "./roomPhones";
 import { vary } from "./vary";
@@ -233,6 +234,8 @@ if (isStation) {
 }
 if (isMotel) world.motel = new MotelLife(world, ghost);
 world.finds.leave();
+// After the papers, so that what's kept of them by their place in the list stays where it was.
+if (isStation) leaveGarageFinds(world);
 // That takes more rolls the more earlier visits left standing.
 rollFromCase(6);
 addFlaws(world);

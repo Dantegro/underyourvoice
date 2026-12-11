@@ -6,7 +6,7 @@ import type { Kit } from "./kit";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
-import { BACK, BED_X, BENCH_X, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PIANO, PIT, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
+import { BACK, BED_X, BENCH_X, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PIANO, PIT, SAFE_X, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const deal = <T>(options: T[]) => {
@@ -165,7 +165,7 @@ function pit(k: Kit, room: Room) {
   }
   k.flat("mark", MARK.puddle, [(minX + maxX) / 2, -deep + 0.004, 2.4], 0.7, 1.6, 0.3);
   k.flat("mark", MARK.stain, [(minX + maxX) / 2, -deep + 0.004, 3.6], 0.7, 1.4, 1.2);
-  k.box("shiny", [-0.13 + (minX + maxX) / 2, -deep, 1.6], [0.13 + (minX + maxX) / 2, -deep + 0.012, 1.86], "#1a1a18");
+  // The drain, its cover and what's under it, are `Drain`'s (`garageFinds.ts`).
   k.box("shiny", [minX + 0.05, -deep, 3.1], [minX + 0.5, -deep + 0.08, 3.6], "#33302a");
   k.box("matte", [minX + 0.07, -deep + 0.075, 3.12], [minX + 0.48, -deep + 0.078, 3.58], "#0c0b0a");
   k.place([maxX - 0.02, -0.55, 2.2], -Math.PI / 2, () => {
@@ -372,7 +372,7 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     k.place([OFFICE_SHEET[0], 0, OFFICE_SHEET[2]], Math.PI * 0.15, () => coveredChair(k, 0.8, 0.8, SHEET));
     east(1.5, () => chest(k, "filing cabinet", 0.5, 0.6, 1.3, METAL, 1, 4, "shiny"));
     // The safe, in the corner under the plan (`traces.ts`).
-    south(7.8, () => {
+    south(SAFE_X, () => {
       k.solid("safe", [-0.3, 0, 0], [0.3, 0.75, 0.5]);
       k.box("shiny", [-0.3, 0, 0], [0.3, 0.75, 0.5], "#2f3330");
       k.box("shiny", [-0.24, 0.08, 0.5], [0.24, 0.68, 0.52], "#383d39");

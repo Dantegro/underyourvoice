@@ -91,6 +91,8 @@ export interface KeptVisit {
   fuses?: ReturnType<Fuses["keep"]>;
   /** What the garage's pump dials say (`pumps.ts`). */
   pumps?: ReturnType<Pumps["keep"]>;
+  /** Whether the drain in the garage's pit is open (`garageFinds.ts`). */
+  drain?: boolean;
   /** The house's welfare check: what they've asked and said (`welfare.ts`). */
   welfare?: ReturnType<Welfare["keep"]>;
   /** How often the reading has gone wrong, and when it's offered again (`reading.ts`). */
@@ -230,6 +232,7 @@ export class Keeping {
       records: world.records?.keep(),
       fuses: world.fuses?.keep(),
       pumps: world.pumps?.keep(),
+      drain: world.drain?.keep(),
       welfare: world.welfare?.keep(),
       reading: reading.keep(),
       endSetOff: world.motel?.sets.some((s) => s.isLeftOn && !s.isOn) ?? false,
@@ -296,6 +299,7 @@ export class Keeping {
     if (kept.records) world.records?.restore(kept.records);
     if (kept.fuses) world.fuses?.restore(kept.fuses);
     if (kept.pumps) world.pumps?.restore(kept.pumps);
+    if (kept.drain) world.drain?.restore(kept.drain);
     if (kept.welfare) world.welfare?.restore(kept.welfare);
     if (kept.reading) world.reading.restore(kept.reading, earlier);
     if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();

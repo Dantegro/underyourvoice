@@ -30,6 +30,7 @@ import type { Fuses } from "./fuses";
 import type { ShopBell } from "./shopBell";
 import type { Pumps } from "./pumps";
 import type { GarageCar } from "./garageCar";
+import type { Drain } from "./garageFinds";
 import type { Welfare } from "./welfare";
 import type { UnitDoor } from "./unitDoors";
 import type { Notebook } from "./notebook";
@@ -154,6 +155,8 @@ export class World {
   /** The garage's pumps (`pumps.ts`) and the car on its ramp (`garageCar.ts`): null anywhere else. */
   pumps: Pumps | null = null;
   garageCar: GarageCar | null = null;
+  /** The drain in the garage's pit (`garageFinds.ts`). */
+  drain: Drain | null = null;
   /** Names to run, wherever this is. */
   get names(): NameRuns | null {
     return this.motelCase ?? this.records;

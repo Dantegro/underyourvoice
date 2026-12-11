@@ -1,6 +1,7 @@
 import { rollOf, seedOf } from "./caseNumber";
 import type { Paper } from "./papers";
 import { listedAs, type Happening, type Household, type Past } from "./past";
+import { isStation } from "./site";
 import { vary } from "./vary";
 import type { World } from "./world";
 
@@ -69,23 +70,28 @@ function callFor(past: Past, named: Named) {
  */
 export class Records implements NameRuns {
   readonly runs: NameRun[] = [];
-  readonly readOn = "Off a notice in there.";
+  readonly readOn = isStation ? "Off a notice in there, or the work book." : "Off a notice in there.";
 
   constructor(private world: World) {}
 
   /** The notices they've read, not yet run. */
   get toRun(): Named[] {
     const { finds, past } = this.world;
-    const named = finds.found.map((f) => this.namedOn(f.paper)).filter((n): n is Named => n !== null);
-    return named.filter((n) => !this.runs.some((r) => r.stay.surname === n.surname));
+    const named = finds.found.flatMap((f) => this.namedOn(f.paper));
+    return named.filter((n, i) => !this.runs.some((r) => r.stay.surname === n.surname) && named.findIndex((m) => m.surname === n.surname) === i);
   }
 
-  private namedOn(paper: Paper): Named | null {
+  private namedOn(paper: Paper): Named[] {
+    const households = paper.names ?? (paper.name === "notice" && paper.of?.household ? [paper.of.household] : []);
+    return households.map((h) => this.named(h)).filter((n): n is Named => n !== null);
+  }
+
+  /** Whose name it is, the year they were here, and what happened to them: nothing, for the third. */
+  private named(household: Household): Named | null {
     const { past } = this.world;
-    const household = paper.of?.household;
-    if (paper.name !== "notice" || !household) return null;
     const event = [past, past.other].find((e) => e.household === household);
-    return event ? { household, surname: past.surnames[household], year: event.year, happening: event.happening } : null;
+    if (event) return { household, surname: past.surnames[household], year: event.year, happening: event.happening };
+    return past.third.household === household ? { household, surname: past.surnames[household], year: past.third.year, happening: null } : null;
   }
 
   get running() {
@@ -108,7 +114,9 @@ export class Records implements NameRuns {
     const before = past.kin === household ? vary("run kin", [" Same name as the one before, at this address.", " And it's that name again. The one I told you about."]) : "";
     // Never both opened: two records side by side would say which happening was whose, which the house never says outright.
     const flagged = rollOf(seedOf(FLAGGED_PART))() < 0.5 ? past.household : past.other.household;
-    if (household === flagged)
+    if (happening === null)
+      run.answer = vary("run nothing", [`${surname}. ${who}, ${yy(year)}. Nothing on file. No calls to the address under that name. ${gone(happening)}${before}`, `${surname}, ${yy(year)}. Clean. Never a call. ${gone(happening)}${before}`]);
+    else if (household === flagged)
       run.answer = vary("run flagged", [`${surname}. ${who}, ${yy(year)}. There's a file, but it's flagged. I can't open it from the car. ${gone(happening)}${before}`, `Got ${surname}. ${who}, ${yy(year)}. Folder's restricted, it won't come up. ${gone(happening)}${before}`]);
     else {
       const call = callFor(past, run.stay);
@@ -132,8 +140,8 @@ export class Records implements NameRuns {
     const { past } = this.world;
     for (const { surname, answer, misread } of kept) {
       const household = (Object.keys(past.surnames) as Household[]).find((h) => past.surnames[h] === surname);
-      const event = [past, past.other].find((e) => e.household === household);
-      if (household && event) this.runs.push({ stay: { household, surname, year: event.year, happening: event.happening }, answer, misread });
+      const stay = household ? this.named(household) : null;
+      if (stay) this.runs.push({ stay, answer, misread });
     }
   }
 }
