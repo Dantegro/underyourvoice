@@ -26,8 +26,20 @@ export const CANOPY = { minX: -0.8, maxX: 7.6, minZ: -7.6, maxZ: -3.0, top: 4.3 
 
 /** The car over the pit, its nose to the roller door, wherever the workshop's west wall is. */
 export const CAR = { x: -3.55, minZ: 0.7, maxZ: 5.1, wide: 1.72 };
-/** The pit under it, open at the back where the steps go down (`stationFurnish.ts`). */
-export const PIT = { minX: CAR.x - 0.42, maxX: CAR.x + 0.42, minZ: 1.1, maxZ: 6.0, deep: 1.45 };
+/**
+ * The pit under it, open at the back where the steps go down (`pit` in `stationFurnish.ts`): the one place in any of them below
+ * the floor. Stood in, the eyes are just over its rim; crouched, under it. Its steps are steep, a ladder's, and end behind the car,
+ * so the view is down under its sills before it's under the car.
+ */
+export const PIT = { minX: CAR.x - 0.42, maxX: CAR.x + 0.42, minZ: 1.1, maxZ: 6.15, deep: 1.5, steps: 4, tread: 0.2 };
+/** The bench along the workshop's back wall, west of the pit's steps. */
+export const BENCH_X = -4.95;
+export const isOverPit = (x: number, z: number) => x > PIT.minX && x < PIT.maxX && z > PIT.minZ && z < PIT.maxZ;
+/** How high the pit's floor, or a step, is at a point over it: what the view follows down (`Player.followGround`). */
+export function pitFloor(z: number) {
+  const fromTop = Math.floor((PIT.maxZ - z) / PIT.tread);
+  return fromTop < PIT.steps ? -((fromTop + 1) * PIT.deep) / (PIT.steps + 1) : -PIT.deep;
+}
 
 /** The counter, along the shop's east side, the till's side facing west. Its top is at the house's hall table's. */
 export const COUNTER = { minX: 3.0, maxX: 3.6, minZ: 1.0, maxZ: 3.3, top: 0.9 };

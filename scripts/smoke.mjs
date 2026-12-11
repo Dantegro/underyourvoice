@@ -111,7 +111,11 @@ await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async (_,
       const wasLit = await page.evaluate((name) => {
         const room = window.world.rooms.find((r) => r.name === name);
         const { camera } = window.world.player;
-        camera.position.set((room.minX + room.maxX) / 2, 1.6, (room.minZ + room.maxZ) / 2);
+        // Off whatever's in the middle, if anything is: the garage's workshop has its pit there, and its car.
+        const middle = [(room.minX + room.maxX) / 2, (room.minZ + room.maxZ) / 2];
+        const clear = [[0, 0], [-1.2, 0], [1.2, 0], [0, -1.2], [0, 1.2]].map(([dx, dz]) => [middle[0] + dx, middle[1] + dz]).find(([x, z]) => room.isClear({ x, y: 0, z }, 0.3)) ?? middle;
+        // The view is set from where it's standing now, which a step or the pit it was last over has moved (`followGround`).
+        camera.position.set(clear[0], 1.6 + (window.world.player.standing ?? 0), clear[1]);
         camera.setTarget(camera.position.clone().set(room.maxX, 1, room.maxZ));
         const was = room.lit;
         room.setLit(true);

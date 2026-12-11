@@ -1,6 +1,7 @@
 import { Color3, Effect, Matrix, Ray, SpotLight, Texture, UniversalCamera, Vector2, Vector3, type AbstractMesh } from "./babylon";
-import { isMotel } from "./site";
+import { isMotel, isStation } from "./site";
 import { isOverPool, poolFloor } from "./motelSpots";
+import { isOverPit, pitFloor } from "./stationSpots";
 import { controls } from "./controls";
 import { firstMet, met } from "./acoustics";
 import { bounceOf, landingOn, PLAIN_SURFACE, surfaceColor, type Bounce } from "./bounce";
@@ -729,7 +730,8 @@ export class Player {
     if (this.grounds.length === 0) this.grounds = this.world.scene.meshes.filter((m) => m.name === "ground" || m.name === "porch" || m.name === "floor");
     const { x, z } = camera.position;
     // In the motel's drained pool there's no ground: the floor, the steps and the slope to the deep end.
-    const height = isMotel && isOverPool(x, z) ? poolFloor(x, z) : this.grounds.reduce((highest, m) => Math.max(highest, groundAt(down, m)), -Infinity);
+    // And down the garage's pit, its steps and its floor.
+    const height = isMotel && isOverPool(x, z) ? poolFloor(x, z) : isStation && isOverPit(x, z) ? pitFloor(z) : this.grounds.reduce((highest, m) => Math.max(highest, groundAt(down, m)), -Infinity);
     if (height === -Infinity) return;
     const before = this.standing ?? 0;
     this.standing = this.standing === null ? height : before + (height - before) * (1 - Math.exp(-STEP_EASE * dt));
@@ -798,7 +800,7 @@ export class Player {
 
   private canEase(thing: Interactable): thing is Door {
     // Not a guest's yet: easing and leaning on a door are done to their own copy of it, which the host's then puts back.
-    return thing instanceof Door && !(thing instanceof FrontDoor) && !thing.isHeld && together.role !== "guest";
+    return thing instanceof Door && !(thing instanceof FrontDoor) && !thing.isHeld && !thing.isLatchedOn && together.role !== "guest";
   }
 
   /** A door may only be wanted open a little, so it waits to see how long the key is held. */

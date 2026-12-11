@@ -13,6 +13,7 @@ import { type WallStyle } from "./wallpaper";
 import { shade } from "./textures";
 import { isMotel, isStation } from "./site";
 import { stationPlan } from "./station";
+import { PIT } from "./stationSpots";
 import { motelPlan } from "./motel";
 
 export const HEIGHT = 2.7;
@@ -876,9 +877,18 @@ export function buildHouse(scene: Scene, clock: Clock): House {
 
   for (const r of Object.values(rooms)) {
     const m = THICK / 2;
-    const floor = visibleBox("floor", [r.minX - m, -THICK, r.minZ - m], [r.maxX + m, 0, r.maxZ + m], floors[DECOR[r.name].floor], [r]);
+    // The garage's workshop has the pit in its floor (`PIT`): the floor goes round it, in four.
+    const hole = isStation && r.name === "workshop" ? PIT : null;
+    const pieces: [number, number, number, number][] = hole
+      ? [
+          [r.minX - m, hole.minX, r.minZ - m, r.maxZ + m],
+          [hole.maxX, r.maxX + m, r.minZ - m, r.maxZ + m],
+          [hole.minX, hole.maxX, r.minZ - m, hole.minZ],
+          [hole.minX, hole.maxX, hole.maxZ, r.maxZ + m],
+        ]
+      : [[r.minX - m, r.maxX + m, r.minZ - m, r.maxZ + m]];
+    for (const [x1, x2, z1, z2] of pieces) mapFlat(visibleBox("floor", [x1, -THICK, z1], [x2, 0, z2], floors[DECOR[r.name].floor], [r]), 2);
     const ceiling = visibleBox("ceiling", [r.minX - m, HEIGHT, r.minZ - m], [r.maxX + m, HEIGHT + THICK, r.maxZ + m], ceilingMat, [r]);
-    mapFlat(floor, 2);
     mapFlat(ceiling, 3);
     const { x, z } = r.light.position;
     if (r.hangs) ceilingRose(kits.get(r)!, x, z, LAMPS[r.name] === "arms");

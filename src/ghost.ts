@@ -25,6 +25,7 @@ import { planUniform, Uniform, type UniformPlan } from "./uniform";
 import { planAhead, planBehindDoor, planEntry, planHere, Waiting, type WaitingPlan, type WaitingWay } from "./waiting";
 import { Outside, Peep, type UnitDoor } from "./unitDoors";
 import { Beyond } from "./beyond";
+import { isInPit, Rim } from "./rim";
 import { HideSpot } from "./hide";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
@@ -625,6 +626,7 @@ export class Ghost {
   private uniformPlan: UniformPlan | null = null;
   private outsidePlan: UnitDoor | null = null;
   private beyondPlan: { bed: HideSpot; feet: Vector3 } | null = null;
+  private rimPlan: Vector3 | null = null;
   /** Another officer's shape, for it to stand in a doorway as them (`uniform.ts`). Made by `mirror.ts`. */
   decoy: Officer | null = null;
   private presentPlan: WaitingPlan | null = null;
@@ -1974,6 +1976,21 @@ export class Ghost {
     this.startGlimpse(new Beyond(this.world, this.figure, plan.bed, plan.feet));
   }
 
+  /** Beside the garage's car, at the pit's edge, for somebody down in it (`rim.ts`), from near enough. */
+  planRim() {
+    const { player } = this.world;
+    if (!isInPit(this.world) || player.hiding || player.isCrouched) return (this.rimPlan = null);
+    const feet = Rim.feetFor(this.world, player.room);
+    return (this.rimPlan = feet && Vector3.Distance(feet, this.position) < OUTSIDE_REACH ? feet : null);
+  }
+
+  standRim() {
+    const feet = this.rimPlan;
+    if (!feet) return;
+    this.position.set(feet.x, 0, feet.z);
+    this.startGlimpse(new Rim(this.world, this.figure, this.world.player.room, feet));
+  }
+
   planFarEnd() {
     return (this.farEndPlan = this.reachable(planFarEnd(this.world, this.position, { haunt: this.seenAt, nearer: this.walkedAt }), (p) => p.peek?.feet ?? p.at));
   }
@@ -2521,6 +2538,10 @@ export class Ghost {
       this.pressure += 0.4;
     } else if (glimpse instanceof Beyond) {
       const text = vary("note beyond", [`Nothing under the bed in ${the(name)}. I stood up and somebody was on the other side of it`, `Got up from looking under the bed. Somebody was standing right up against the far side`, `Looked under the bed. Nobody. Stood up. Somebody, across it from me. Then nobody`]);
+      this.noteSight(text, "figure", Infinity, 0.5);
+      this.pressure += 0.3;
+    } else if (glimpse instanceof Rim) {
+      const text = vary("note rim", ["I was down in the pit under the car. Somebody was standing beside it. I saw their boots", "From down in the pit you see the floor under the car. There were feet at the edge. Then there weren't", "Somebody stood at the edge of the pit while I was in it. Right by my head"]);
       this.noteSight(text, "figure", Infinity, 0.5);
       this.pressure += 0.3;
     } else if (glimpse.kind === "loom") {
@@ -3139,7 +3160,7 @@ export class Ghost {
   private witness(happening: Happening, starting: boolean) {
     const { kind, omen, room, cost } = happening;
     // Showing itself is written down by updateManifestation, if the player sees it.
-    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "flit" || kind === "beamshadow" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "beyond" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
+    if (kind === "appear" || kind === "watch" || kind === "peek" || kind === "cross" || kind === "dash" || kind === "lintel" || kind === "hang" || kind === "corner" || kind === "flit" || kind === "beamshadow" || kind === "pane" || kind === "lurk" || kind === "guise" || kind === "loom" || kind === "uniform" || kind === "present" || kind === "within" || kind === "afar" || kind === "gap" || kind === "end" || kind === "outside" || kind === "beyond" || kind === "rim" || kind === "behind" || kind === "pass" || kind === "shadow" || kind === "cast" || kind === "trail") return false;
     const { sight = 1, sound = 1, thin = false, enough = 1, jolt = 0, steady = SURE_LOOK } = omen;
     const looking = !!omen.seen && this.isSeenClearly(omen.at, sight, omen.facing);
     happening.watchedFrom = looking ? (happening.watchedFrom ?? this.world.clock.time) : null;

@@ -243,12 +243,35 @@ export class FrontDoor extends Door {
 const WAITS_FOR_THEM = 8;
 const LETS_IN = 5;
 const DARK_WOOD = "#2a1d14";
+/** Under the floors, all one slab, but for the garage's pit, which it goes round (`PIT`). */
+function floorAround(r: { minX: number; maxX: number; minZ: number; maxZ: number }) {
+  const box = (x1: number, x2: number, z1: number, z2: number) => ({ min: new Vector3(x1, -0.6, z1), max: new Vector3(x2, 0, z2) });
+  const p = station.PIT;
+  if (!isStation || p.minX < r.minX || p.maxX > r.maxX || p.minZ < r.minZ || p.maxZ > r.maxZ) return [box(r.minX, r.maxX, r.minZ, r.maxZ)];
+  return [box(r.minX, p.minX, r.minZ, r.maxZ), box(p.maxX, r.maxX, r.minZ, r.maxZ), box(p.minX, p.maxX, r.minZ, p.minZ), box(p.minX, p.maxX, p.maxZ, r.maxZ)];
+}
+
+/** The garage's pit to what's dropped in it: its floor and its steps. Its walls are the slab's edges round it. */
+function pitSolids() {
+  const { minX, maxX, minZ, maxZ, deep, steps, tread } = station.PIT;
+  return [
+    { min: new Vector3(minX, -deep - 0.3, minZ), max: new Vector3(maxX, -deep, maxZ) },
+    ...Array.from({ length: steps }, (_, i) => ({ min: new Vector3(minX, -deep, maxZ - (i + 1) * tread), max: new Vector3(maxX, -((i + 1) * deep) / (steps + 1), maxZ - i * tread) })),
+  ];
+}
+
 /**
  * The ground for what's thrown or dropped: the lawn, and at the motel with the drained pool cut out of it, its walls, floor,
- * slope and steps as `motelOutside.ts` draws them, so that what goes in lands on the bottom.
+ * slope and steps as `motelOutside.ts` draws them, so that what goes in lands on the bottom. At the
+ * garage, round its pit.
  */
 function groundSolids() {
   const box = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => ({ min: new Vector3(x1, y1, z1), max: new Vector3(x2, y2, z2) });
+  if (isStation) {
+    // Round the garage's pit, which goes down past it.
+    const { minX, maxX, minZ, maxZ } = station.PIT;
+    return [box(-60, -1.15, -60, minX, -0.15, 60), box(maxX, -1.15, -60, 60, -0.15, 60), box(minX, -1.15, -60, maxX, -0.15, minZ), box(minX, -1.15, maxZ, maxX, -0.15, 60)];
+  }
   if (!isMotel) return [box(-60, -1.15, -60, 60, -0.15, 60)];
   const { minX, maxX, minZ, maxZ, shallow, deep, slope, steps } = motel.POOL;
   const [top, bottom] = [-0.15, -0.15 - deep - 0.1];
@@ -362,7 +385,8 @@ export function physicsOf(world: World) {
   const solids = [
     // Not what only stops the player: the motel's pool rim and the chain across its lot were walls to what was thrown.
     ...world.house.solids.filter((m) => m.name !== "floor" && m.name !== BARRIER).map((m) => box(m.getBoundingInfo().boundingBox)),
-    ...Object.values(world.house.outline).map((r) => ({ min: new Vector3(r.minX, -0.6, r.minZ), max: new Vector3(r.maxX, 0, r.maxZ) })),
+    ...Object.values(world.house.outline).flatMap((r) => floorAround(r)),
+    ...(isStation ? pitSolids() : []),
     // Not solids of their own: those would also stop the player walking onto them.
     ...RUGS.map((r) => ({ min: new Vector3(r.minX, 0, r.minZ), max: new Vector3(r.maxX, RUG_TOP, r.maxZ) })),
     ...groundSolids(),

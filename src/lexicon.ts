@@ -176,7 +176,7 @@ ruth:r.uw1.th ellen:eh1.l.ax.n walter:w.ao1.l.t.er arthur:aa1.r.th.er tom:t.aa1.
 ashby:ae1.sh.b.iy dobbs:d.aa1.b.z harlan:hh.aa1.r.l.ax.n keough:k.iy1.ow lindqvist:l.ih1.n.d.k.w.ih.s.t mercer:m.er1.s.er ostrander:aa1.s.t.r.ae.n.d.er
 business:b.ih1.z.n.ax.s dear:d.ih1.r property:p.r.aa1.p.er.t.iy hush:hh.ah1.sh lie:l.ay1 promise:p.r.aa1.m.ih.s sickroom:s.ih1.k.r.uw.m marsh:m.aa1.r.sh marsh's:m.aa1.r.sh.ih.z air:eh1.r neighbour:n.ey1.b.er wireless:w.ay1.er.l.ih.s wheels:w.iy1.l.z squeaking:s.k.w.iy1.k.ih.ng owing:ow1.ih.ng fuse:f.y.uw1.z worth:w.er1.th electrician:ih.l.eh.k.t.r.ih1.sh.ax.n
 pruitt:p.r.uw1.ih.t quarles:k.w.ao1.r.l.z renner:r.eh1.n.er szabo:s.aa1.b.ow tolliver:t.aa1.l.ih.v.er vance:v.ae1.n.s whitlock:w.ih1.t.l.aa.k
-garage:g.ax.r.aa1.zh garage's:g.ax.r.aa1.zh.ih.z workshop:w.er1.k.sh.aa.p forecourt:f.ao1.r.k.ao.r.t bench:b.eh1.n.ch pumps:p.ah1.m.p.s pump:p.ah1.m.p pit:p.ih1.t ramp:r.ae1.m.p waved:w.ey1.v.d shop:sh.aa1.p overalls:ow1.v.er.ao.l.z
+garage:g.ax.r.aa1.zh garage's:g.ax.r.aa1.zh.ih.z workshop:w.er1.k.sh.aa.p forecourt:f.ao1.r.k.ao.r.t bench:b.eh1.n.ch pumps:p.ah1.m.p.s pump:p.ah1.m.p pit:p.ih1.t ramp:r.ae1.m.p waved:w.ey1.v.d shop:sh.aa1.p overalls:ow1.v.er.ao.l.z battery:b.ae1.t.er.iy battery's:b.ae1.t.er.iy.z gallons:g.ae1.l.ax.n.z horn:hh.ao1.r.n mechanic's:m.ax.k.ae1.n.ih.k.s prop:p.r.aa1.p release:r.ih.l.iy1.s rim:r.ih1.m sticks:s.t.ih1.k.s
 `;
 
 const LEXICON = new Map(

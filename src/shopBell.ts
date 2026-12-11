@@ -47,19 +47,17 @@ export class ShopBell {
     return Math.abs(this.door.angle - this.door.spec.shutAngle) > LEVER;
   }
 
-  /** `rings` in the game that makes the sound, which a guest's is sent; the bell swings in both. */
-  update(dt: number, rings: boolean) {
+  /** In the host's game: a guest's is sent the sound, and the bell's swing as any node's (`mirror.ts`). */
+  update(dt: number) {
     const { world } = this;
     const isPast = this.isPast();
     if (isPast !== this.wasPast) {
       this.wasPast = isPast;
       this.since = 0;
-      if (rings) {
-        const at = this.node.position;
-        world.audio.servantBell(at);
-        const by = world.officers().find((officer) => officer.hasUsed(this.door, world.clock.time - THEIRS));
-        if (by) world.makeNoise(at, LOUD, by);
-      }
+      const at = this.node.position;
+      world.audio.servantBell(at);
+      const by = world.officers().find((officer) => officer.hasUsed(this.door, world.clock.time - THEIRS));
+      if (by) world.makeNoise(at, LOUD, by);
     }
     if (this.since === Infinity) return;
     this.since += dt;

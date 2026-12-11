@@ -110,6 +110,11 @@ export class Door implements Interactable {
   asks = 0;
   /** Somebody's eye is at its peephole, so what's beyond it is seen though it's shut (`sight.ts`). */
   isSeenThrough = false;
+  /**
+   * The garage's cold room's, shut on somebody by the ghost (`coldroom` in `ghostActions.ts`): from inside it doesn't open but by
+   * working the release, which takes a few goes, each heard. From outside the handle opens it as ever, and that's the end of it.
+   */
+  latch: { room: Room; tries: number } | null = null;
 
   constructor(
     protected world: World,
@@ -230,6 +235,11 @@ export class Door implements Interactable {
     return false;
   }
 
+  /** Latched, and whoever's at it is inside. */
+  get isLatchedOn() {
+    return !!this.latch && !this.isOpen && this.world.roomAt(this.world.player.position) === this.latch.room;
+  }
+
   /** It's being held shut, and only rattles. */
   get isHeld() {
     return this.world.clock.time < this.heldUntil;
@@ -251,6 +261,7 @@ export class Door implements Interactable {
 
   label(): string {
     if (this.onChain) return "Slip the chain";
+    if (this.isLatchedOn) return "Work the release";
     return (this.isOpen && !this.isHalfOpen) || (this.isMoving && this.canSlam) ? "Close" : "Open";
   }
 
@@ -287,6 +298,18 @@ export class Door implements Interactable {
     const hard = this.canSlam;
     // Still swinging shut, it was never closed: opening it again isn't opening a shut door.
     const wasShut = !this.isOpen && !this.isMoving;
+    if (this.latch && this.isLatchedOn) {
+      this.world.audio.rattle(this.center);
+      this.world.makeNoise(this.center, 0.5);
+      this.world.onRattled.notifyObservers(this);
+      if (--this.latch.tries > 0) return;
+      this.latch = null;
+      this.world.audio.bolt(this.center);
+      this.open();
+      return;
+    }
+    // From outside, or once it's open: it's only a door.
+    this.latch = null;
     if (this.onChain) {
       // A hand through the gap from the corridor, or from inside: either way it comes off.
       this.chained = false;

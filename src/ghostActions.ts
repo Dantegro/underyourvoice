@@ -37,7 +37,19 @@ const CARRIED_STEPS: Partial<Record<Carried, string[]>> = {
   wheels: ["Footsteps, and something small on wheels squeaking along with them", "Somebody walking, pushing or pulling something on little wheels"],
 };
 
-export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | "touch" | "fuse" | Signature;
+/** The garage's cold room door, open and still, with them in the cold room away from it, so it can be swung shut on them. */
+function coldDoor(g: Ghost) {
+  const room = isStation ? g.world.house.rooms["dining room"] : undefined;
+  if (!room || g.world.player.room !== room || g.world.player.hiding) return null;
+  const door = g.world.doors.find((d) => d.rooms.includes(room));
+  // Latched once, and opened since by something other than a hand: that's over.
+  if (door?.latch && door.isOpen) door.latch = null;
+  if (!door || door.latch || !door.isOpen || door.isMoving) return null;
+  if (Vector3.Distance(door.center, g.world.player.position) < 1.4) return null;
+  return { door, latchRoom: room };
+}
+
+export type ActionName = "sit" | "sill" | "footsteps" | "knock" | "door" | "lights" | "radio" | "walkie" | "throw" | "flashlight" | "window" | "curtain" | "brush" | "flush" | "rehearse" | "bits" | "appear" | "watch" | "peek" | "cross" | "pane" | "lurk" | "guise" | "loom" | "present" | "within" | "afar" | "gap" | "end" | "behind" | "pass" | "shadow" | "corner" | "flit" | "beamshadow" | "cast" | "trail" | "dash" | "lintel" | "hang" | "call" | "lure" | "search" | "rock" | "creep" | "whisper" | "scratch" | "sway" | "print" | "turn" | "alter" | "ring" | "echo" | "undo" | "deaden" | "stand" | "mimic" | "bare" | "veil" | "rummage" | "ransack" | "water" | "play" | "crack" | "gape" | "phone" | "scrawl" | "sign off" | "tend" | "parrot" | "snap" | "sob" | "routine" | "reply" | "roll" | "unsettle" | "usurp" | "near" | "follow" | "contrary" | "pocket" | "taunt" | "thread" | "answer" | "both" | "as other" | "uniform" | "tread" | "fixate" | "static" | "housekeeping" | "disturb" | "outside" | "beyond" | "unlock" | "renumber" | "chain" | "misread" | "den" | "smell" | "habit" | "relive" | "overhear" | "toll" | "touch" | "fuse" | Signature | "rim" | "pump" | "coldroom" | "horn";
 
 /** Not among what any of them favors: only done by one that wants something in particular, or over where somebody hides. */
 export type Signature = "flare" | "drip" | "shut in" | "beckon" | "fall" | "latch" | "alone" | "wait";
@@ -3852,6 +3864,101 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       g.standBeyond(); // noted if and when they've seen it there
       return null;
+    },
+  },
+  {
+    // Down in the garage's pit, they turn, and somebody's standing beside the car, at the edge (`rim.ts`).
+    name: "rim",
+    byStage: { 0: 0, 1: 0.8, 2: 1.3, 3: 1.4 },
+    visible: true,
+    opportune: true,
+    fleeting: true,
+    startles: true,
+    cost: 0.35,
+    cooldown: 90,
+    score: (g) => (g.planRim() ? 1 : 0),
+    run: (g) => {
+      g.standRim(); // noted if they see it
+      return null;
+    },
+  },
+  {
+    // One of the garage's pumps runs for nobody: its globe, its bell a gallon at a time, its drums stopping on the year (`pumps.ts`).
+    name: "pump",
+    byStage: { 0: 0, 1: 0.6, 2: 0.9, 3: 0.7 },
+    cost: 0.3,
+    cooldown: 240,
+    score: (g) => {
+      const { pumps, player } = g.world;
+      if (!pumps || pumps.isRunning) return 0;
+      const near = pumps.pumps.some((p) => Vector3.Distance(p.at, player.position) < 5);
+      // Once, and again only if they've turned it back.
+      return near ? 0 : pumps.pumps.some((p) => p.shown > 0) ? 0.1 : 0.7;
+    },
+    run: (g) => {
+      const { pumps, past } = g.world;
+      if (!pumps) return null;
+      const pump = pumps.pumps.reduce((a, b) => (b.shown < a.shown ? b : a));
+      pumps.run(pump, past.year);
+      const reading = (past.year / 100).toFixed(2);
+      return {
+        at: pump.globe.position.clone(),
+        seen: note(g, "pump", "pump seen", [`The pump outside came on by itself. The light on top, the bell going. It stopped at ${reading}`, `One of the pumps lit up and ran, nobody at it. The dial stopped on ${reading}`], [`The pump again. ${reading} again`]),
+        heard: note(g, "pump", "pump heard", ["A bell outside, over and over, slow. Like one of the pumps was running", "The bell on the pumps was going. Counting gallons. Nobody out there"], ["The pump bell again"]),
+        sound: 1.2,
+        jolt: 0.2,
+        sounding: () => pumps.isOn(pump),
+        lasts: () => pumps.isOn(pump),
+        ending: { done: () => !pumps.isOn(pump), after: 0.5 },
+      };
+    },
+  },
+  {
+    // The garage's cold room door, swung shut on them while they're in there: from inside it only opens by its release (`door.ts`).
+    name: "coldroom",
+    byStage: { 0: 0, 1: 0.3, 2: 0.8, 3: 1 },
+    cost: 0.4,
+    cooldown: 200,
+    score: (g) => {
+      const door = coldDoor(g);
+      if (!door) return 0;
+      return g.room !== door.latchRoom && Vector3.Distance(g.position, door.door.center) < 10 ? 0.6 : 0;
+    },
+    run: (g) => {
+      const found = coldDoor(g);
+      if (!found) return null;
+      const { door, latchRoom } = found;
+      door.slam();
+      door.latch = { room: latchRoom, tries: 3 + Math.floor(Math.random() * 3) };
+      g.world.audio.bolt(door.center);
+      const heard = note(g, "coldroom", "coldroom", ["The cold room door swung shut on me and latched. It doesn't open from in here", "Shut in the cold room. The door closed by itself. There's only the release on this side", "The door of the cold room slammed. I heard the latch drop"], ["Shut in the cold room again"]);
+      return { at: door.center, heard, sound: 1.5, jolt: 0.6, sounding: () => door.isMoving, lasts: () => !!door.latch && !door.isOpen, ending: { done: () => !door.isMoving, after: 0.6 } };
+    },
+  },
+  {
+    // The car on the garage's ramp: its horn held down by nobody, its headlamps coming up with it (`garageCar.ts`).
+    name: "horn",
+    byStage: { 0: 0, 1: 0.4, 2: 0.9, 3: 1.1 },
+    cost: 0.35,
+    cooldown: 180,
+    score: (g) => {
+      const car = g.world.garageCar;
+      return car && !car.isSounding && Vector3.Distance(g.position, car.at) < 12 ? 0.6 : 0;
+    },
+    run: (g) => {
+      const car = g.world.garageCar;
+      if (!car) return null;
+      car.lean();
+      return {
+        at: car.at.clone(),
+        seen: note(g, "horn", "horn seen", ["The car's horn went off by itself, and its lamps came on, looking at me. There's no battery in it", "The old car's lights came up and the horn held. Nobody in it"], ["The car again. Lights and horn"]),
+        heard: note(g, "horn", "horn heard", ["A car horn, in the workshop. Held down. Then it stopped", "The horn on the car in the workshop went. Long. Nobody's in it"], ["The horn again"]),
+        sound: 2,
+        jolt: 0.8,
+        sounding: () => car.isSounding,
+        lasts: () => car.isSounding,
+        ending: { done: () => !car.isSounding, after: 0.5 },
+      };
     },
   },
   {

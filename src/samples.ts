@@ -790,6 +790,36 @@ export function servantBell() {
 }
 
 /**
+ * An old car's horn: two notes a third apart, each a diaphragm slapping its pole, so a narrow pulse rich in what's over it,
+ * through the trumpet's throat. Flat for a moment as it catches, wavering a little on a weak battery, choked off at the end.
+ */
+function hornOf(seconds: number) {
+  const out = blank(seconds + 0.12);
+  const low = rand(395, 420);
+  const notes = [low, low * rand(1.24, 1.27)];
+  const phases = [0, 0];
+  const held = at(seconds);
+  let smooth = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    const on = Math.min(1, t / 0.035) * (i < held ? 1 : Math.exp(-(t - seconds) / 0.025));
+    const sag = 1 - 0.07 * Math.exp(-t / 0.07) + 0.005 * Math.sin(t * 2 * Math.PI * 5.5);
+    let v = 0;
+    notes.forEach((f, k) => {
+      phases[k] = (phases[k] + (f * sag) / rate) % 1;
+      v += (phases[k] < 0.18 ? 1 : -0.22) * (k ? 0.8 : 1);
+    });
+    smooth += (v * on * rand(0.9, 1) - smooth) * 0.3;
+    out[i] = smooth;
+  }
+  return level(out);
+}
+
+/** A tap on the horn, and the horn held down by nobody. */
+export const horn = () => hornOf(rand(0.4, 0.65));
+export const hornLong = () => hornOf(rand(3.2, 4.2));
+
+/**
  * A key on a ring knocked swinging on its hook: the key against the ring and the fob, quick and bright at first, then slower and
  * softer as it settles, and the fob tapping the board.
  */

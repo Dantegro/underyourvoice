@@ -1,4 +1,4 @@
-import type { Room, Rooms } from "./house";
+import { BARRIER, type Room, type Rooms } from "./house";
 import { basin, telephone, toilet } from "./furnish";
 import { ironBed, piano, range } from "./fittings";
 import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
@@ -6,7 +6,7 @@ import type { Kit } from "./kit";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
-import { BACK, BED_X, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PIANO, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
+import { BACK, BED_X, BENCH_X, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PIANO, PIT, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const deal = <T>(options: T[]) => {
@@ -64,44 +64,69 @@ function car(k: Kit) {
   const { wide } = CAR;
   const long = CAR.maxZ - CAR.minZ;
   const w = wide / 2;
-  const PAINT = "#4a5a52";
+  const PAINT = "#7d3b31";
+  const ROOF = "#a89c80";
   const CHROME = "#9a9c98";
-  const GLASS = "#101416";
-  // What's in the way is the body, from the sills up: under it is the pit, and from in there its sills are a roof.
-  k.solid("car", [-w, 0.36, 0], [w, 0.98, long]);
-  k.solid("car", [-w + 0.16, 0.98, 1.45], [w - 0.16, 1.42, long - 1.35]);
-  // The body: deep sides, a bonnet sloping down to the grille, the boot to the tail.
-  k.box("shiny", [-w, 0.42, 0.35], [w, 0.95, long - 0.3], PAINT);
-  k.place([0, 0.95, 0.35], 0, () => k.box("shiny", [-w + 0.02, -0.08, -0.35], [w - 0.02, 0, 0.95], PAINT), -0.1);
-  k.place([0, 0.95, long - 0.3], 0, () => k.box("shiny", [-w + 0.02, -0.08, -0.7], [w - 0.02, 0, 0.3], PAINT), 0.08);
-  k.box("shiny", [-w + 0.03, 0.4, 0], [w - 0.03, 0.82, 0.36], PAINT);
-  k.box("shiny", [-w + 0.03, 0.4, long - 0.32], [w - 0.03, 0.86, long], PAINT);
-  // A stripe of chrome down each side, the bumpers, the grille, the lamps.
-  for (const x of [-w - 0.005, w - 0.003]) k.box("shiny", [x, 0.7, 0.4], [x + 0.008, 0.72, long - 0.35], CHROME);
-  for (const z of [-0.06, long]) k.box("shiny", [-w - 0.03, 0.36, z], [w + 0.03, 0.47, z + 0.06], CHROME);
-  k.box("shiny", [-0.45, 0.5, -0.01], [0.45, 0.74, 0.01], "#2a2c2a");
-  for (let x = -0.42; x < 0.43; x += 0.07) k.box("shiny", [x, 0.5, -0.015], [x + 0.025, 0.74, -0.005], CHROME);
-  for (const x of [-w + 0.2, w - 0.2]) {
-    k.place([x, 0.66, -0.005], 0, () => k.rod("shiny", [0, 0, 0], [0, 0, -0.04], 0.17, CHROME, 0.15, 14));
-    k.box("matte", [x - 0.09, 0.62, long + 0.001], [x + 0.09, 0.74, long + 0.01], "#4a1612");
+  const GLASS = "#222c31";
+  // What's in the way is the body, from the sills up, either side of the pit (`PIT`): over it nothing is, since whoever's down
+  // there walks under it, and the pit's own rims keep anybody up on the floor from walking in.
+  const gap = (PIT.maxX - PIT.minX) / 2;
+  for (const [a, b] of [[-w, -gap], [gap, w]]) {
+    k.solid("car", [a, 0.36, 0], [b, 0.98, long]);
+    k.solid("car", [Math.max(a, -w + 0.16), 0.98, 1.45], [Math.min(b, w - 0.16), 1.42, long - 1.35]);
   }
-  // The cabin: glass all round, the pillars, the roof.
-  k.place([0, 0.95, 1.45], 0, () => k.box("shiny", [-w + 0.18, 0, 0], [w - 0.18, 0.44, 0.06], GLASS), 0.5);
-  k.box("shiny", [-w + 0.17, 0.95, 1.65], [w - 0.17, 1.37, long - 1.45], GLASS);
-  k.box("shiny", [-w + 0.15, 1.37, 1.62], [w - 0.15, 1.42, long - 1.4], PAINT);
-  for (const z of [1.62, 2.45, long - 1.47]) for (const x of [-w + 0.15, w - 0.2]) k.box("shiny", [x, 0.95, z], [x + 0.05, 1.4, z + 0.06], PAINT);
-  // The bonnet's up a hand's width, as it was left, and the oil down the wing under it.
-  k.place([0, 0.96, 0.34], 0, () => k.box("shiny", [-w + 0.06, 0, 0], [w - 0.06, 0.02, 0.9], shade(PAINT, 1.05)), -0.07);
-  k.flat("mark", MARK.stain, [w + 0.002, 0.62, 0.9], 0.5, 0.4, 0);
+  // Its underside, seen from the pit: the sump, the gearbox, the prop shaft back to the axle, the exhaust, the springs.
+  const UNDER = "#1c1b19";
+  k.box("matte", [-w + 0.08, 0.4, 0.3], [w - 0.08, 0.42, long - 0.3], UNDER);
+  k.box("matte", [-0.22, 0.24, 0.55], [0.22, 0.4, 1.15], "#262420");
+  k.box("matte", [-0.16, 0.26, 1.15], [0.16, 0.4, 1.7], "#2a2824");
+  k.rod("matte", [0, 0.3, 1.7], [0, 0.3, long - 1.0], 0.07, "#2a2a26");
+  k.place([0, 0.3, long - 1.0], 0, () => k.rod("matte", [-w + 0.15, 0, 0], [w - 0.15, 0, 0], 0.1, "#242420"));
+  k.rod("matte", [0.3, 0.28, 0.9], [0.3, 0.28, long - 0.2], 0.05, "#3a2c22");
+  k.place([0.3, 0.27, 2.6], 0, () => k.rod("matte", [0, 0, -0.35], [0, 0, 0.35], 0.16, "#352a20"));
+  for (const x of [-w + 0.22, w - 0.22]) k.box("matte", [x - 0.03, 0.3, long - 1.6], [x + 0.03, 0.36, long - 0.4], "#222");
+  // The body: a deep tub, its shoulders rounded, wings swelling over the wheels, the bonnet and the boot sloping off it.
+  k.box("shiny", [-w, 0.42, 0.25], [w, 0.78, long - 0.25], PAINT);
+  for (const side of [-1, 1]) {
+    k.rod("shiny", [side * (w - 0.07), 0.78, 0.3], [side * (w - 0.07), 0.78, long - 0.3], 0.14, PAINT);
+    k.rod("shiny", [side * (w - 0.17), 0.7, 0.16], [side * (w - 0.17), 0.7, 1.6], 0.34, PAINT);
+    k.rod("shiny", [side * (w - 0.17), 0.7, long - 1.45], [side * (w - 0.17), 0.7, long - 0.12], 0.32, PAINT);
+    // Headlamps in the ends of the front wings, and the tail lamps in the back ones.
+    k.rod("shiny", [side * (w - 0.17), 0.7, 0.16], [side * (w - 0.17), 0.7, 0.12], 0.22, CHROME);
+    k.rod("shiny", [side * (w - 0.17), 0.7, 0.12], [side * (w - 0.17), 0.7, 0.115], 0.17, "#c8c2ae");
+    k.rod("shiny", [side * (w - 0.17), 0.7, long - 0.12], [side * (w - 0.17), 0.7, long - 0.1], 0.14, "#5a1410");
+    // A strip of chrome down the side, at the waist.
+    k.box("shiny", [side > 0 ? w : -w - 0.008, 0.6, 0.5], [side > 0 ? w + 0.008 : -w, 0.62, long - 0.5], CHROME);
+  }
+  k.place([0, 0.85, 0.2], 0, () => k.box("shiny", [-w + 0.24, -0.1, 0], [w - 0.24, 0, 1.4], PAINT), -0.06);
+  k.place([0, 0.84, long - 0.15], 0, () => k.box("shiny", [-w + 0.24, -0.1, -1.1], [w - 0.24, 0, 0], PAINT), 0.08);
+  // The grille, its bars, the bumpers round at the ends.
+  k.box("shiny", [-0.42, 0.46, 0.14], [0.42, 0.7, 0.2], "#1a1c1a");
+  for (let x = -0.38; x < 0.4; x += 0.076) k.box("shiny", [x, 0.47, 0.135], [x + 0.03, 0.69, 0.145], CHROME);
+  for (const z of [0.06, long - 0.06]) k.rod("shiny", [-w - 0.02, 0.42, z], [w + 0.02, 0.42, z], 0.13, CHROME);
+  // The glasshouse, set in from the shoulders: the screen leaning back, the back light, the side glass and the posts, and the
+  // roof over it in cream, as they did them.
+  const glassFrom = 1.65;
+  const glassTo = long - 1.5;
+  k.place([0, 0.85, glassFrom], 0, () => k.box("shiny", [-w + 0.2, 0, -0.03], [w - 0.2, 0.5, 0.01], GLASS), 0.55);
+  k.place([0, 0.85, glassTo], 0, () => k.box("shiny", [-w + 0.2, 0, -0.01], [w - 0.2, 0.48, 0.03], GLASS), -0.6);
+  k.box("shiny", [-w + 0.19, 0.85, glassFrom + 0.24], [w - 0.19, 1.29, glassTo - 0.24], GLASS);
+  for (const side of [-1, 1]) {
+    for (const z of [glassFrom + 0.24, (glassFrom + glassTo) / 2, glassTo - 0.27]) k.box("shiny", [side * (w - 0.19) - 0.03, 0.85, z], [side * (w - 0.19) + 0.03, 1.3, z + 0.05], ROOF);
+    k.rod("shiny", [side * (w - 0.22), 1.32, glassFrom + 0.2], [side * (w - 0.22), 1.32, glassTo - 0.2], 0.07, ROOF);
+  }
+  k.box("shiny", [-w + 0.22, 1.29, glassFrom + 0.2], [w - 0.22, 1.36, glassTo - 0.2], ROOF);
+  // The oil run down the wing from under the bonnet.
+  k.place([w + 0.01, 0.6, 1.0], -Math.PI / 2, () => k.picture("mark", MARK.stain, [0, 0, 0], 0.5, 0.35));
   // Wheels under the arches, the arches dark, and the off front one gone, its hub on a stand.
   for (const [x, z] of [[-w + 0.11, 0.85], [-w + 0.11, long - 0.85], [w - 0.11, long - 0.85]]) {
-    k.box("matte", [x - 0.13, 0.36, z - 0.42], [x + 0.13, 0.7, z + 0.42], "#0c0c0c");
+    k.box("matte", [x - 0.13, 0.36, z - 0.4], [x + 0.13, 0.66, z + 0.4], "#0c0c0c");
     k.place([x, 0.33, z], 0, () => {
       k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20);
       k.rod("shiny", [-0.115, 0, 0], [0.115, 0, 0], 0.32, "#8a8a84", 0.32, 16);
     });
   }
-  k.box("matte", [w - 0.24, 0.36, 0.43], [w + 0.001, 0.7, 1.27], "#0c0c0c");
+  k.box("matte", [w - 0.24, 0.36, 0.45], [w + 0.001, 0.66, 1.25], "#0c0c0c");
   k.place([w - 0.12, 0.33, 0.85], 0, () => {
     k.rod("shiny", [-0.05, 0, 0], [0.05, 0, 0], 0.22, "#5a5a54", 0.22, 12);
     k.solid("stand", [-0.12, -0.33, -0.12], [0.12, 0.0, 0.12]);
@@ -109,6 +134,50 @@ function car(k: Kit) {
   });
   // The wheel that came off, leaning on the front of the bench end of the room.
   k.place([w + 0.45, 0.33, 0.35], 0.2, () => k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20), 0, 0.15);
+  k.solid("wheel", [w + 0.3, 0, 0.02], [w + 0.6, 0.62, 0.68]);
+}
+
+/**
+ * The pit under the car (`PIT`): concrete gone black, steps down at the back, a drain and a tray of old oil at the bottom, a
+ * lamp left on its hook. Its rims are barriers: what stops whoever's on the floor walking in, and whoever's in it walking out
+ * anywhere but up the steps. Nothing over it stops sight: from the floor they see down into it, and from in it out over the rim.
+ */
+function pit(k: Kit, room: Room) {
+  const { minX, maxX, minZ, maxZ, deep, steps, tread } = PIT;
+  const WALL = "#3a3934";
+  const FLOOR = "#2a2926";
+  const t = 0.12;
+  k.box("matte", [minX - t, -deep - t, minZ - t], [maxX + t, -deep, maxZ], FLOOR);
+  k.box("matte", [minX - t, -deep, minZ - t], [minX, 0, maxZ], WALL);
+  k.box("matte", [maxX, -deep, minZ - t], [maxX + t, 0, maxZ], WALL);
+  k.box("matte", [minX, -deep, minZ - t], [maxX, 0, minZ], WALL);
+  for (let i = 0; i < steps; i++) {
+    const top = -((i + 1) * deep) / (steps + 1);
+    k.box("matte", [minX, -deep, maxZ - (i + 1) * tread], [maxX, top, maxZ - i * tread], shade(WALL, 1.08 - i * 0.04));
+    k.box("wood", [minX, top - 0.004, maxZ - (i + 1) * tread], [maxX, top + 0.002, maxZ - (i + 1) * tread + 0.05], "#4a3b28");
+  }
+  // The rims, edged with timber, black with handling.
+  for (const x of [minX - 0.07, maxX]) k.box("wood", [x, -0.06, minZ - 0.07], [x + 0.07, 0.004, maxZ], "#2c241a");
+  k.box("wood", [minX - 0.07, -0.06, minZ - 0.07], [maxX + 0.07, 0.004, minZ], "#2c241a");
+  // The tide of oil up the walls, the drain, the tray, a lamp on its hook and its lead.
+  for (const [x, yaw] of [[minX + 0.002, -Math.PI / 2], [maxX - 0.002, Math.PI / 2]]) {
+    k.place([x, -deep + 0.4, (minZ + maxZ) / 2 - 0.6], yaw, () => k.picture("mark", MARK.stain, [0, 0, 0], maxZ - minZ - 1.4, 0.7));
+  }
+  k.flat("mark", MARK.puddle, [(minX + maxX) / 2, -deep + 0.004, 2.4], 0.7, 1.6, 0.3);
+  k.flat("mark", MARK.stain, [(minX + maxX) / 2, -deep + 0.004, 3.6], 0.7, 1.4, 1.2);
+  k.box("shiny", [-0.13 + (minX + maxX) / 2, -deep, 1.6], [0.13 + (minX + maxX) / 2, -deep + 0.012, 1.86], "#1a1a18");
+  k.box("shiny", [minX + 0.05, -deep, 3.1], [minX + 0.5, -deep + 0.08, 3.6], "#33302a");
+  k.box("matte", [minX + 0.07, -deep + 0.075, 3.12], [minX + 0.48, -deep + 0.078, 3.58], "#0c0b0a");
+  k.place([maxX - 0.02, -0.55, 2.2], -Math.PI / 2, () => {
+    k.box("shiny", [-0.01, 0, 0], [0.01, 0.06, 0.04], STEEL);
+    k.cylinder("shiny", [0, -0.24, 0.05], 0.22, 0.07, "#3a3a32", 0.05);
+    k.box("shiny", [-0.04, -0.06, 0.01], [0.04, 0.0, 0.09], "#5a5a52");
+  });
+  k.rod("cloth", [maxX - 0.03, -0.5, 2.25], [maxX - 0.03, -deep + 0.02, 2.9], 0.012, "#151515", 0.012, 5);
+  for (const x of [minX - 0.05, maxX]) k.solid(BARRIER, [x, 0, minZ - 0.05], [x + 0.05, 1, maxZ]);
+  k.solid(BARRIER, [minX - 0.05, 0, minZ - 0.05], [maxX + 0.05, 1, minZ]);
+  // The ghost keeps off it as off furniture (`Room.isClear`): only ever at its rim.
+  room.obstacles.push({ minX, maxX, minZ, maxZ });
 }
 
 /** Fills every room at the garage. Anything solid keeps clear of the doors' swing, the switches and the windows. */
@@ -196,8 +265,9 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     const room = rooms["back hall"];
     const { k, east, north, west } = inside(room, kits);
     k.place([CAR.x, 0, CAR.minZ], 0, () => car(k));
-    // The bench, with a vice, and the tools on the board over it, their outlines painted on where they go.
-    k.place([-2.75, 0, CORRIDOR.maxZ], Math.PI, () => {
+    // The bench, with a vice, and the tools on the board over it, their outlines painted on where they go. West of the pit's
+    // steps, which come up at the back wall.
+    k.place([BENCH_X, 0, CORRIDOR.maxZ], Math.PI, () => {
       k.solid("bench", [-0.8, 0, 0], [0.8, 0.9, 0.65]);
       k.box("wood", [-0.8, 0.84, 0], [0.8, 0.9, 0.65], "#4a3a28");
       for (const x of [-0.76, 0.72]) for (const z of [0.04, 0.58]) k.box("shiny", [x, 0, z], [x + 0.04, 0.84, z + 0.04], STEEL);
@@ -208,7 +278,7 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
         k.box("shiny", [-0.1, 0.1, -0.05], [0.1, 0.16, 0.05], "#3a4048");
         k.rod("shiny", [-0.15, 0.13, 0], [0.15, 0.13, 0], 0.015, METAL);
       });
-      // The board's on the half away from the fuses (`fuses.ts`), which are over the other end.
+      // The board's on the far half from the pit.
       k.box("wood", [0.0, 1.1, 0], [0.62, 1.9, 0.02], "#6a5a40");
       for (let i = 0; i < 6; i++) {
         const [x, y] = [0.1 + (i % 3) * 0.2, 1.3 + Math.floor(i / 3) * 0.35];
@@ -245,10 +315,11 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     // The light down over the car on its lead, hooked to the bonnet.
     k.rod("cloth", [CAR.x + 0.4, HEIGHT, 1.2], [CAR.x + 0.5, 1.05, 0.95], 0.012, "#151515", 0.012, 5);
     k.place([CAR.x + 0.5, 1.0, 0.95], 0, () => k.cylinder("shiny", [0, 0, 0], 0.22, 0.07, "#3a3a32", 0.05));
-    // Oil on the floor in a black map where the car's been standing, and more by the drums.
-    k.flat("mark", MARK.stain, [CAR.x, 0.004, 3.0], 2.4, 3.6, 0.1);
+    // Oil on the floor either side of the pit where the car's been standing, and more by the drums.
+    for (const side of [-1, 1]) k.flat("mark", MARK.stain, [CAR.x + side * 0.72, 0.004, 3.0], 0.55, 3.4, 0.02 * side);
     k.flat("mark", MARK.puddle, [-1.9, 0.004, 1.6], 0.9, 0.7);
-    k.flat("mark", MARK.drag, [-2.4, 0.004, 5.4], 1.4, 0.6, 1.2);
+    k.flat("mark", MARK.drag, [-2.2, 0.004, 5.4], 1.2, 0.5, 1.2);
+    pit(k, room);
     overhead(room, MARK.stain, CAR.x + 0.5, 3.4, 1.8);
     web(room, "maxX", "minZ");
   }
