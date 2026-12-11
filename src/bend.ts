@@ -7,7 +7,7 @@ export const MODEL_HEAD = 1.57;
 /** How high its head is above its feet, standing. */
 export const HEAD_HEIGHT = MODEL_HEAD * TALLER;
 /** The top of its head. */
-export const CROWN = 1.768 * TALLER;
+export const CROWN = 1.755 * TALLER;
 /** How far its head hangs in front of its feet. */
 export const HEAD_FORWARD = 0.15;
 /** Where an ordinary body's neck starts to crane from. */

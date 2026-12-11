@@ -354,12 +354,13 @@ export function coveredChair(k: Kit, width: number, depth: number, sheet: string
   });
 }
 
-/** Something tall under a sheet: a coat stand or a mirror, presumably. */
+/**
+ * Something tall under a sheet: a standing mirror, presumably, its frame squaring the top. Narrowed over the top to a head and
+ * shoulders, it was the cartoon ghost in a sheet, in every place, more often than the real one was seen.
+ */
 export function coveredTall(k: Kit, height: number, sheet: string) {
-  // Narrowing as the sheet does over the top.
-  k.solid("covered", [-0.24, 0, -0.2], [0.24, height - 0.4, 0.2]);
-  k.solid("covered", [-0.12, height - 0.4, -0.11], [0.12, height - 0.02, 0.11]);
-  k.likeness("covered", height, (k) => k.drape([[height, 0.01, 0.01, 0], [height - 0.02, 0.07, 0.06, 0], [height - 0.14, 0.12, 0.11, 0.004], [height - 0.28, 0.12, 0.1, 0.01], [height - 0.4, 0.21, 0.13, 0.012], [height * 0.5, 0.21, 0.15, 0.02], [0.02, 0.25, 0.21, 0.04]], sheet, 9));
+  k.solid("covered", [-0.27, 0, -0.2], [0.27, height - 0.02, 0.2]);
+  k.likeness("covered", height, (k) => k.drape([[height, 0.2, 0.05, 0], [height - 0.03, 0.25, 0.08, 0], [height - 0.12, 0.26, 0.1, 0.004], [height * 0.6, 0.25, 0.12, 0.01], [height * 0.3, 0.26, 0.16, 0.02], [0.02, 0.28, 0.21, 0.04]], sheet, 9));
 }
 
 export function radiator(k: Kit, width: number) {

@@ -32,9 +32,11 @@ const RINGS: Ring[] = [
   [1.61, 0.084, 0.082, 0.11],
   [1.65, 0.083, 0.083, 0.112],
   [1.69, 0.078, 0.081, 0.11],
-  [1.728, 0.066, 0.07, 0.106],
-  [1.755, 0.042, 0.046, 0.104],
-  [1.768, 0.008, 0.01, 0.104],
+  // A crown as round as a head's: narrowing to a point over its last 4 cm, from the front it was a cowl, and a reaper.
+  [1.715, 0.068, 0.072, 0.108],
+  [1.735, 0.052, 0.056, 0.106],
+  [1.749, 0.03, 0.034, 0.105],
+  [1.755, 0.008, 0.01, 0.104],
 ];
 /**
  * Read in half a second as somebody, and as wrong (2026-12-08). The hood made the front a monk and the side a slug: its shoulders
