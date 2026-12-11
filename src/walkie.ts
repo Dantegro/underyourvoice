@@ -573,6 +573,25 @@ export class Walkie {
     });
   }
 
+  /** What of the goal is still to be said, driven there: why, once parked, and until when, once they're out. */
+  private goalWaits: "car" | "radio" | null = null;
+
+  /** Parked, and the picture's back: why they're there, said beside them. */
+  arrived() {
+    if (this.goalWaits !== "car") return;
+    this.goalWaits = "radio";
+    if (!this.isIntroSkipped) this.receive({ line: this.dispatch.goal("car"), linger: 1.5 });
+  }
+
+  /** Out of the car: until when, over the radio now, the first thing on it. */
+  gotOut() {
+    const waited = this.goalWaits;
+    if (waited === null) return;
+    this.goalWaits = null;
+    // Out before a word of it was said beside them: all of it on the radio.
+    this.world.clock.after(1.8, () => this.isIntroSkipped || this.receive({ line: `${CALL_SIGN}. ${this.dispatch.goal(waited === "car" ? "all" : "radio")}` }));
+  }
+
   /** The player hears their own heart, as dispatch does, and then the door can be opened. */
   private micCheck() {
     const { clock, frontDoor } = this.world;
@@ -580,6 +599,8 @@ export class Walkie {
     const heard = () => this.hearHeart((counted) => this.receive({ line: this.dispatch.micHeard(counted), softly: true, ended: () => {
       frontDoor.unlocked = true;
       this.busyUntil = this.now + CHECK_PAUSE + 0.1;
+      // Driven there, the rest waits till they've pulled up (`arrived`, `gotOut`).
+      if (this.beside) return void (this.goalWaits = "car");
       clock.after(CHECK_PAUSE, () => this.isIntroSkipped || this.receive({ line: this.dispatch.goal(), linger: 2.5 }));
     } }));
     this.busyUntil = this.now + CHECK_PAUSE + 0.1;

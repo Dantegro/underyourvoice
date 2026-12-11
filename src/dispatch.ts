@@ -1069,15 +1069,19 @@ export class Dispatch {
 
   /**
    * What they're there for. On their first few visits it's also why there's a gun on their hip that's never drawn (play.md,
-   * "No gun"): said once at the door by the one who'd know, so nobody goes looking for the key that draws it.
+   * "No gun"): said once at the door by the one who'd know, so nobody goes looking for the key that draws it. Driven there,
+   * it's said in two: why, beside them once parked, and until when, over the radio once they're out; said at once across the
+   * pull-up, it ran on through the black as if no time had passed.
    */
-  goal() {
+  goal(part: "all" | "car" | "radio" = "all") {
+    if (part === "radio") return this.onUntil(this.world.shift.ends);
     // The motel's shut and nobody lives there: there's nobody's welfare to check, only the premises.
     // Short, at the door: where to look is only said once there may be somebody to find (2026-12-09).
     const look = isFirstVisit && !this.world.child ? "" : "Look under things. ";
     const check = isMotel ? `It's a premises check. Call each room in as you clear it, and I'll keep the sheet. ${look}Leave it holstered. ` : "It's a welfare check. Leave it holstered. ";
     const welfare = this.world.welfare ? ` ${this.world.welfare.intro()}` : "";
-    return `${record().length < WELFARE_SAID ? check : ""}${this.motelStart()}${this.sentFor()}${welfare} ${this.onUntil(this.world.shift.ends)}`;
+    const why = `${record().length < WELFARE_SAID ? check : ""}${this.motelStart()}${this.sentFor()}${welfare}`;
+    return part === "car" ? why : `${why} ${this.onUntil(this.world.shift.ends)}`;
   }
 
   /**

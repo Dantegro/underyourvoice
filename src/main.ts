@@ -1,5 +1,6 @@
 import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, AbstractEngine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
 import { isMotel, isRoadside, isStation, site } from "./site";
+import { FRONT_DOOR, PUMPS } from "./stationSpots";
 import { buildAtticPane } from "./attic";
 import { Bumps } from "./bumps";
 import { GameAudio } from "./audio";
@@ -720,6 +721,10 @@ player.setActive(false);
 // The title looks at the house from the yard, with the flashlight off. What was left standing is still in there.
 drawNow(player.flashlight.projectionTexture as Texture);
 const doorstep = { position: player.camera.position.clone(), rotation: player.camera.rotation.clone() };
+// The garage's door is off to one side of its front, the pumps' island between it and the road, and a post of the canopy
+// straight out from the middle: put between the island and the shop, in line with the door, or the first thing seen there
+// is a post filling the view and the way in is round the back of it.
+if (isStation) doorstep.position.set((FRONT_DOOR.from + FRONT_DOOR.to) / 2, doorstep.position.y, PUMPS.z + 2.6);
 const TITLE_AT = new Vector3(-5, 2.9, 0);
 let titleBeat = 0;
 let titleGlow = 0;

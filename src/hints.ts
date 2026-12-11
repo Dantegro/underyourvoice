@@ -34,8 +34,9 @@ interface Hint {
 // A key and what it's for, never what the house will do or a list of what a menu holds (2026-12-09): the second flashlight hint
 // promised it comes back by itself, which took the fright out of it going, and the radio's read its own menu out.
 const HINTS: Hint[] = [
-  // First: it's now or never. Their voice on the radio, saying what they never said (`channel.ts`).
-  { control: "radio", id: "not me", text: "That wasn't you on the radio. Tell dispatch", again: "Not you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil, urgent: true },
+  // First: it's now or never. Their voice on the radio, saying what they never said (`channel.ts`). Only where to look, as a
+  // question: saying what it was explained the best moment of a first visit as it happened.
+  { control: "radio", id: "not me", text: "Your radio. Was that you?", again: "Was that you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil, urgent: true },
   { control: "flashlight", text: "Flashlight, off and on", again: "Flashlight", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
   { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. Tell them what you find", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "host" },
   { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: isRoadside ? "Check in. Everyone on the channel hears you, and so does the place" : "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "guest" },

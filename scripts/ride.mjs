@@ -77,7 +77,7 @@ await game.turn(1.25);
 await game.page.waitForTimeout(400);
 await game.shot(name("6-the-place"));
 // Offered once dispatch has said what they're there for.
-await game.page.waitForFunction(() => /Get out/.test(document.getElementById("prompt").textContent) && !document.getElementById("prompt").hidden, null, { timeout: 20000 }).catch(() => {});
+await game.page.waitForFunction(() => /Get out/.test(document.getElementById("prompt").textContent) && !document.getElementById("prompt").hidden, null, { timeout: 40000 }).catch(() => {});
 const prompt = await game.run(() => document.getElementById("prompt").textContent);
 expect(/Get out/.test(prompt), `asked whether to get out: "${prompt}"`);
 

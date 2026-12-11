@@ -43,13 +43,14 @@ const SKIPPED_WITHIN = 2;
 /** Seconds to slow down, into black, in it, and out of it again, as they pull up. */
 const SLOWS = 2.4;
 const DIP = 0.55;
-const DARK = 0.9;
+// Long enough in the dark, with the engine dropping, to be the last of the road.
+const DARK = 2.0;
 /**
  * Seconds parked before the door will open, and of black as they get out. Not while dispatch is still saying what they're
  * there for, beside them: the voice on the radio is first heard once they're out. No longer than `HEARD_OUT`, whatever's said.
  */
 const SETTLES = 1;
-const HEARD_OUT = 14;
+const HEARD_OUT = 20;
 const OUT_DARK = 1.1;
 /** How bright the road is in the headlights, and the terminal's face. */
 const ROAD = 1.05;
@@ -139,7 +140,7 @@ export class Ride {
   private readonly woods: Mesh[] = [];
   private readonly things: { mesh: Mesh; material: StandardMaterial; color: Color3; x: number; z: number; every: number }[] = [];
   private readonly wipers: Mesh[] = [];
-  private readonly lamps: { node: TransformNode; material: StandardMaterial; z: number; next: number };
+  private readonly lamps: { node: TransformNode; material: StandardMaterial; shell: StandardMaterial; z: number; next: number };
   private readonly dip: HTMLElement;
   private readonly screenAt = new Vector3();
   private readonly marshAt = new Vector3();
@@ -317,19 +318,35 @@ export class Ride {
     beams.opacityTexture = halo;
     halo.getAlphaFromRGB = true;
     beams.alphaMode = Constants.ALPHA_ADD;
+    // A car, not two lights: a dark body, seen by its own light on the road and by theirs as it nears, two small lamps with a
+    // flare no wider than a metre that the fog takes, and the patch they throw on the road ahead of it. Two lamps 2.6 m across
+    // with nothing behind them, and no fog on them, read as one glowing disc.
     const oncoming = new TransformNode("ride-lamps", scene);
     oncoming.parent = this.outside;
-    for (const x of [-0.65, 0.65]) {
-      const lamp = MeshBuilder.CreatePlane("ride-lamps", { size: 2.6 }, scene);
-      lamp.position.set(x, 0.65, 0);
+    const shell = unlitNamed("ride-oncoming");
+    shell.diffuseColor.setAll(0);
+    for (const [w, h, d, y, z] of [[1.78, 0.62, 4.6, 0.55, 0], [1.42, 0.46, 2.3, 1.09, 0.25]]) {
+      const box = MeshBuilder.CreateBox("ride-oncoming", { width: w, height: h, depth: d }, scene);
+      box.position.set(0, y, z);
+      box.material = shell;
+      box.parent = oncoming;
+      box.isPickable = false;
+    }
+    for (const x of [-0.62, 0.62]) {
+      const lamp = MeshBuilder.CreatePlane("ride-lamps", { size: 0.7 }, scene);
+      lamp.position.set(x, 0.62, -2.6);
       lamp.billboardMode = Mesh.BILLBOARDMODE_ALL;
       lamp.material = beams;
       lamp.parent = oncoming;
-      lamp.applyFog = false;
       lamp.isPickable = false;
     }
+    const thrown = MeshBuilder.CreateGround("ride-lamps", { width: 3.4, height: 9 }, scene);
+    thrown.position.set(0, 0.03, -7.2);
+    thrown.material = beams;
+    thrown.parent = oncoming;
+    thrown.isPickable = false;
     oncoming.setEnabled(false);
-    this.lamps = { node: oncoming, material: beams, z: 0, next: isRoadside ? 9 + 10 * this.roll() : Infinity };
+    this.lamps = { node: oncoming, material: beams, shell, z: 0, next: isRoadside ? 9 + 10 * this.roll() : Infinity };
 
     // To black and back, as they pull up and as they get out.
     this.dip = document.createElement("div");
@@ -423,6 +440,7 @@ export class Ride {
       if (this.since > SLOWS + DARK) this.go("parked");
     } else if (this.state === "parked") {
       this.dip.style.opacity = String(Math.max(0, 1 - this.since / (2 * DIP)));
+      if (this.since > 2 * DIP) walkie.arrived();
       this.say(this.canGetOut ? `[${controls.label("use")}] Get out` : "");
     } else if (this.state === "leaving") {
       this.dip.style.opacity = String(Math.min(1, this.since / DIP));
@@ -483,6 +501,9 @@ export class Ride {
       lamps.z -= 2 * SPEED * dt;
       lamps.node.position.set(2 * LANE, 0, lamps.z);
       lamps.material.emissiveColor.setAll(Math.min(1, 0.25 + 40 / Math.max(8, lamps.z)));
+      // Its body by what light reaches it: theirs as it comes into it, and the spill of its own.
+      const seen = 0.002 + 0.03 * pool(2 * LANE * 0.55, lamps.z - 2.3);
+      lamps.shell.emissiveColor.set(seen * 0.8, seen * 0.82, seen * 0.88);
       if (lamps.z < -30) lamps.node.setEnabled(false);
     }
     if (this.wipers.length > 0) {
@@ -523,6 +544,7 @@ export class Ride {
     world.car.show(true);
     weather.isUnderRoof = false;
     walkie.beside = null;
+    if (!wasRiding) walkie.gotOut();
     player.isSeated = false;
     const { camera } = player;
     if (camera.fov === this.fov) camera.fov /= this.zoom;
@@ -606,6 +628,8 @@ export class Ride {
     this.small.setEnabled(isIn);
     if (isIn) this.small.position.x = ending === "brought" ? 0.22 : 0.1;
     if (this.rows.length === 0) this.rows = terminalRows(world, this.ghost);
+    // How the night went down on the sheet, in its last line: the same cold words whether they were right or not.
+    this.rows = [...this.rows.slice(0, 9), `${clockFace(world.clock.minutesAt())}     ${CLEARED[ending]}`.slice(0, 30)];
     this.seat = 0;
     this.speed = 0;
     player.isSeated = true;
@@ -777,6 +801,20 @@ export class Ride {
     this.face.update();
   }
 }
+
+/** The terminal's last line on the way home, by how it ended: what the county has, not what happened. */
+const CLEARED: Record<Ending, string> = {
+  rest: "CLEARED. NO FURTHER",
+  brought: "CLEARED. 1 TRANSPORTED",
+  sent: "2ND UNIT REQUESTED",
+  closed: "CLEARED. FILE CLOSED",
+  open: "CLEARED. FILE OPEN",
+  wrong: "2ND UNIT REQUESTED",
+  left: "CLEARED. NO OCCUPANTS",
+  followed: "CLEARED. 2 TRANSPORTED",
+  signed: "12 STILL LOGGED ON",
+  taken: "12 STILL LOGGED ON",
+};
 
 /** A lane to a house: two worn tracks in dirt, grass up the middle and to either side. */
 function drawLane(c: CanvasRenderingContext2D, w: number, h: number) {
