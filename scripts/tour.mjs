@@ -121,15 +121,32 @@ if (process.argv.includes("--moon")) {
   }
   rooms.length = 0;
 }
+// A corner's spot moved toward the middle until nothing solid is within a body's width of it: put at a fixed share of the
+// room, one frame in six was from inside a wardrobe or with a rack against the lens.
+const clear = (room, at) =>
+  game.run(({ room, at }) => {
+    const r = window.world.rooms.find((r) => r.name === room);
+    const solids = window.world.house.solids;
+    for (let t = 0; t <= 1; t += 0.05) {
+      const [u, v] = [at[0] + (0.5 - at[0]) * t, at[1] + (0.5 - at[1]) * t];
+      const [x, z] = [r.minX + (r.maxX - r.minX) * u, r.minZ + (r.maxZ - r.minZ) * v];
+      const near = solids.some((m) => {
+        const { minimumWorld: lo, maximumWorld: hi } = m.getBoundingInfo().boundingBox;
+        return hi.y > 0.3 && lo.y < 1.7 && x > lo.x - 0.4 && x < hi.x + 0.4 && z > lo.z - 0.4 && z < hi.z + 0.4;
+      });
+      if (!near) return [u, v];
+    }
+    return at;
+  }, { room, at });
 for (const room of rooms) {
   await lamp(room, true);
   await torch(false);
-  await game.place({ room, at: [0.12, 0.12], face: [0.8, 0.8], pitch: 0.12 });
+  await game.place({ room, at: await clear(room, [0.12, 0.12]), face: [0.8, 0.8], pitch: 0.12 });
   await game.page.waitForTimeout(2200);
   await shot(`${room}-lamp`);
   await lamp(room, false);
   await torch(true);
-  await game.place({ room, at: [0.88, 0.88], face: [0.2, 0.2], pitch: 0.12 });
+  await game.place({ room, at: await clear(room, [0.88, 0.88]), face: [0.2, 0.2], pitch: 0.12 });
   await game.page.waitForTimeout(2500);
   await shot(`${room}-torch`);
   await game.place({ room, at: [0.5, 0.5], face: [0.9, 0.6], pitch: -1.05 });
