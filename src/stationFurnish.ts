@@ -137,6 +137,13 @@ function car(k: Kit) {
   k.solid("wheel", [w + 0.01, 0, 1.0], [w + 0.3, 0.62, 1.66]);
 }
 
+/** An oil drum, its rims standing proud. */
+function drum(k: Kit) {
+  k.solid("drum", [-0.29, 0, -0.29], [0.29, 0.88, 0.29]);
+  k.cylinder("shiny", [0, 0, 0], 0.88, 0.58, "#2e4a3a");
+  for (const y of [0.3, 0.6]) k.cylinder("shiny", [0, y, 0], 0.025, 0.6, "#263e30");
+}
+
 /**
  * The pit under the car (`PIT`): concrete gone black, steps down at the back, a drain and a tray of old oil at the bottom, a
  * lamp left on its hook. Its rims are barriers: what stops whoever's on the floor walking in, and whoever's in it walking out
@@ -298,18 +305,14 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
       coat(k, 0.05, 1.6, 1.3, "#30302a");
       coat(k, 0.45, 1.6, 1.2, "#2a3340");
     });
-    // Tyres stacked tight in the front corner, the oil drum by the roller door where the parts room's wall is or would be (the
-    // sheeted shape has the far corner when there's none): anywhere nearer the car, with its nose, they shut the one way to the
-    // west side and the parts room (`CAR` in `stationSpots.ts`).
+    // Tyres stacked tight in the front corner, and the oil drum in the far one by the roller door when the room goes on west.
+    // With the parts room's wall there instead, the drum's in the parts room: by the door it left 0.78 m to the car's nose, the
+    // one way to the west side but round the back (`CAR` in `stationSpots.ts`).
     k.place([room.maxX - 0.34, 0, 0.37], 0, () => {
       for (let i = 0; i < 4; i++) k.place([rand(-0.03, 0.03), 0.11 + i * 0.21, 0], 0, () => k.rod("matte", [0, -0.1, 0], [0, 0.1, 0], 0.66, "#121212", 0.66, 18));
       k.solid("tyres", [-0.33, 0, -0.33], [0.33, 0.85, 0.33]);
     });
-    k.place([Math.max(room.minX, PARTS_EDGE + 0.2) + 0.32, 0, 0.36], 0, () => {
-      k.solid("drum", [-0.29, 0, -0.29], [0.29, 0.88, 0.29]);
-      k.cylinder("shiny", [0, 0, 0], 0.88, 0.58, "#2e4a3a");
-      for (const y of [0.3, 0.6]) k.cylinder("shiny", [0, y, 0], 0.025, 0.6, "#263e30");
-    });
+    if (room.minX < PARTS_EDGE) k.place([room.minX + 0.32, 0, 0.36], 0, () => drum(k));
     // The west end: a second bench and a compressor, or the parts room's wall.
     if (room.minX < -6) {
       west(1.3, () => {
@@ -338,6 +341,8 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     west(3.3, () => shelves(k, "racks", 4.2, 0.5, 2.3, "#47483f", 5, (y, gap) => cartons(k, -2.05, 2.05, y, 0.48, gap)));
     east(1.8, () => shelves(k, "racks", 2.6, 0.4, 2.3, "#47483f", 5, (y, gap) => cartons(k, -1.25, 1.25, y, 0.38, gap)));
     k.place([WORKSHOP.minX + 0.45, 0, 0.5], 0.3, () => coveredTall(k, 1.6, SHEET));
+    // The workshop's oil drum, kept here when there's this room: past the end of the short racks, clear of the door.
+    k.place([PARTS_EDGE - 0.35, 0, 3.6], 0, () => drum(k));
     north(-7.3, () => {
       k.solid("exhausts", [-0.4, 0, 0], [0.4, 1.9, 0.25]);
       for (let i = 0; i < 6; i++) k.rod("shiny", [-0.35 + i * 0.14, 0.05, 0.12], [-0.33 + i * 0.14, 1.85, 0.12], 0.06, "#4a4440");
@@ -457,7 +462,7 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     k.place([10.6, 0, 2.3], 0, () => table(k, "table", 0.9, 0.5, 0.42, VENEER));
     k.place([12.15, 0, 0.45], Math.PI, () => coveredTall(k, 1.2, SHEET));
-    east(2.3, () => framed(k, landscape(), 0, 1.6, 0.6, 0.45));
+    east(1.7, () => framed(k, landscape(), 0, 1.6, 0.6, 0.45));
     k.flat("mark", MARK.drag, [10.2, 0.004, 3.4], 1.8, 1, -0.2);
     overhead(room, MARK.stain, 10.4, 2.4, 1.6);
     web(room, "minX", "maxZ");
@@ -548,7 +553,8 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     const room = rooms["spare room"];
     const { k, north, west } = inside(room, kits);
     k.place([SPARE_BED_X, 0, BACK.maxZ], Math.PI, () => ironBed(k, 0.95, 1.9));
-    k.place([15.9, 0, BACK.maxZ], Math.PI, () => chest(k, "nightstand", 0.4, 0.4, 0.6, OAK, 1, 2));
+    // Beside the bed, not in its corner post.
+    k.place([16.15, 0, BACK.maxZ], Math.PI, () => chest(k, "nightstand", 0.4, 0.4, 0.6, OAK, 1, 2));
     west(6.3, () => {
       k.place([0, 0, 0.35], 0, () => chair(k, "#4a3a2a"));
       k.box("cloth", [-0.2, 0.75, 0.55], [0.2, 0.95, 0.62], "#5a6a78");

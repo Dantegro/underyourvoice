@@ -1,9 +1,10 @@
 // What's drawn against what's in the way (2026-12-09): everything that shows at the height of a body, set beside what stops
 // the player, on a grid over the whole place. Prints what can be walked through (drawn, with nothing solid there) and what
 // stops them with nothing to see (solid, with nothing drawn), each as a patch with where it is and which mesh it's of.
-//   node scripts/solids.mjs [--site motel] [--rooms 12] [--case 12345] [--cell 0.05] [--all]
+//   node scripts/solids.mjs [--site motel] [--rooms 12] [--case 12345] [--cell 0.05] [--all] [--wide 0.8] [--map workshop]
 // Then, room by room, floor a person fits on that can't be got to from the front door (2026-12-11), and any doorway that
-// can't be reached: what would stop a player walking where they should.
+// can't be reached: what would stop a player walking where they should. `--wide 0.8` asks it of ways that wide instead of a
+// body's (0.56): floor and doorways only got to through something narrower, which a player feels as cramped.
 // Doors, curtains, loose things and whatever's hidden are left out, and whatever they can't get to from where they stand. A patch smaller than `--least` cells (4) isn't printed
 // unless `--all`. Not a pass or fail: what it prints is read, and what's meant (a hedge to push through) left.
 import { open } from "./drive.mjs";
@@ -15,7 +16,7 @@ const query = `site=${site}&weather=clear${args.includes("--rooms") ? `&rooms=${
 const game = await open({ query, caseNumber: Number(arg("case", 12345)), lights: "keep" });
 try {
   const found = await game.run(
-    ({ cell, least }) => {
+    ({ cell, least, half, mapOf }) => {
       const { world } = window;
       const { scene } = world;
       // The body's height, in the one level it walks on, and what's drawn of that.
@@ -117,7 +118,7 @@ try {
         return out;
       };
       // Where their feet can get to from where they stand: nowhere within their own half width of anything solid.
-      const shut = near(solid, 0.28);
+      const shut = near(solid, half);
       const reached = new Int8Array(w * h);
       const edge = { cells: 0, minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
       {
@@ -229,9 +230,26 @@ try {
         return false;
       };
       const doorways = world.house.links.map((l) => ({ between: l.rooms.map((r) => r.name).join(" / "), reached: nearReached(l.point.x, l.point.z, 0.3) }));
-      return { through: patches(drawn, near(solid, 0.25), names), unseen: patches(solid, near(drawn, 0.3), solidNames), open, rooms, doorways };
+      // A room drawn as text, a character per 0.1 m: # solid, . reached, space shut off by being too near what's solid, o floor
+      // that's free but not reached.
+      let map = null;
+      const mapped = mapOf && world.roomNamed(mapOf);
+      if (mapped) {
+        map = [];
+        const step = Math.max(1, Math.round(0.1 / cell));
+        for (let j = Math.floor((mapped.maxZ - minZ) / cell); j >= Math.floor((mapped.minZ - minZ) / cell); j -= step) {
+          let line = "";
+          for (let i = Math.floor((mapped.minX - minX) / cell); i <= Math.floor((mapped.maxX - minX) / cell); i += step) {
+            const c = j * w + i;
+            line += solid[c] >= 0 ? "#" : reached[c] ? "." : shut[c] ? " " : "o";
+          }
+          map.push(line);
+        }
+        map.push(`(x ${mapped.minX} to ${mapped.maxX} left to right, z ${mapped.maxZ} at the top)`);
+      }
+      return { through: patches(drawn, near(solid, 0.25), names), unseen: patches(solid, near(drawn, 0.3), solidNames), open, rooms, doorways, map };
     },
-    { cell: Number(arg("cell", 0.05)), least: args.includes("--all") ? 1 : Number(arg("least", 4)) },
+    { cell: Number(arg("cell", 0.05)), least: args.includes("--all") ? 1 : Number(arg("least", 4)), half: Number(arg("wide", 0.56)) / 2, mapOf: arg("map", null) },
   );
   const print = (title, list, tall) => {
     console.log(`\n${title}: ${list.length}`);
@@ -247,6 +265,7 @@ floor they can't get to (pockets of ${0.5} m2 or more): ${cut.length} of ${found
   for (const r of cut) console.log(`  ${r.name.padEnd(16)} ${(r.share * 100).toFixed(0)}% of ${r.free} m2 reached${r.pockets.map((p) => `; ${p.area} m2 at x ${p.x[0]}..${p.x[1]} z ${p.z[0]}..${p.z[1]}`).join("")}`);
   const missed = found.doorways.filter((d) => !d.reached);
   console.log(missed.length ? `doorways never reached: ${missed.map((d) => d.between).join("; ")}` : `every doorway reached (${found.doorways.length})`);
+  if (found.map) console.log(`\n${found.map.join("\n")}`);
   console.log("");
   console.log(found.open ? `Nothing stops them walking out to the edge of what was looked at: x ${found.open.x.map((v) => v.toFixed(1))}, z ${found.open.z.map((v) => v.toFixed(1))} (${found.open.cells} cells)` : "Shut in on every side.");
 } finally {

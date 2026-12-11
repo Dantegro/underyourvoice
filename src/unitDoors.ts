@@ -156,6 +156,8 @@ export class UnitDoor {
       interact: () => {
         const { player } = world;
         if (!this.canLook || player.peeping || player.hiding) return;
+        // Held, it was drawn in the middle of what's seen through the hole, and could be thrown from the door's face.
+        player.setAside();
         player.peeping = new Peep(world, this);
       },
     };

@@ -137,7 +137,8 @@ export function stationPlan(scene: Scene, clock: Clock): Plan {
       divider("z", FLAT.minX - THICK, CORRIDOR.minZ - 0.1, CORRIDOR.maxZ + 0.1, [corridor, kitchen], { from: 5.4, to: 6.3, door: { name: "kitchen door", turn: into("z", true) } });
       divider("z", FLAT.minX - THICK, BACK.minZ - 0.1, BACK.maxZ + 0.1, [stock.maxX > STOCK.maxX ? stock : cold!, kitchen]);
       divider("x", SHOP.maxZ, living.minX - 0.1, living.maxX + 0.1, [living, kitchen], { from: FLAT.minX + 1.0, to: FLAT.minX + 2.1 });
-      divider("z", FLAT.split, -0.1, SHOP.maxZ + 0.1, [living, bedroom], { from: 3.7, to: 4.6, door: { name: "bedroom door", turn: into("z", true) } });
+      // Toward the front, clear of the piano's corner: at 3.7 to 4.6 there was 0.76 m between them.
+      divider("z", FLAT.split, -0.1, SHOP.maxZ + 0.1, [living, bedroom], { from: 2.9, to: 3.8, door: { name: "bedroom door", turn: into("z", true) } });
       divider("x", SHOP.maxZ, bedroom.minX - 0.1, bedroom.maxX + 0.1, [bedroom, spare ?? kitchen]);
       if (spare) divider("z", FLAT.split, CORRIDOR.minZ - 0.1, BACK.maxZ + 0.1, [kitchen, spare], { from: 8.0, to: 8.9, door: { name: "spare room door", turn: into("z", true) } });
       outer("x", -THICK, living.minX - 0.1, living.maxX + 0.1, living, { from: living.minX + 1.3, to: living.minX + 2.7 });

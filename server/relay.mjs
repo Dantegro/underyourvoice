@@ -19,34 +19,75 @@ const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 /** What a host whose line is down is told once it's back: who came and went meanwhile. The rest is stale by then. */
 const KEPT_FOR_HOST = new Set(["peer", "left", "ready"]);
+/** What only the relay says, or the game says of itself: a guest sending one would have the host's game believe it. */
+const RELAY_SAYS = new Set(["hosted", "joined", "refused", "peer", "left", "waiting", "back", "gone", "lost"]);
+/**
+ * From one address at once: connections, visits it hosts, and codes it may get wrong in ten minutes. A household playing
+ * together is a few connections; somebody trying every code, or filling the machine so nobody else can play, is many.
+ */
+const MOST_FROM_ONE = 12;
+const MOST_HOSTED_FROM_ONE = 4;
+const MOST_WRONG_CODES = 20;
+const WRONG_CODES_FOR = 10 * 60_000;
+/** A connection's wrong codes before it's let go: each is a guess at somebody else's visit. */
+const MOST_WRONG_ON_ONE = 5;
+/** Messages a second from one connection: the house goes fifteen times a second, with sounds and the like on top. */
+const MOST_A_SECOND = 400;
 
 /** code → { host: { socket, send, token, goneAt }, guests: Map<seat, { socket, send, token, goneAt }>, isOpen } */
 const visits = new Map();
 let connections = 0;
+/** address → { connections, wrong: { count, since } } */
+const addresses = new Map();
+const from = (address) => {
+  let known = addresses.get(address);
+  if (!known) addresses.set(address, (known = { connections: 0, wrong: { count: 0, since: 0 } }));
+  return known;
+};
 
 /** Answers WebSocket upgrades to `/relay` on this server, and leaves every other upgrade to whoever else is listening. */
 export function attachRelay(server, key = process.env.RELAY_KEY ?? "") {
   server.on("upgrade", (req, socket) => {
     if (!req.url?.startsWith("/relay")) return;
     const asked = req.headers["sec-websocket-key"];
-    if (!asked || connections >= MOST_CONNECTIONS) return void socket.destroy();
+    // Behind Fly's proxy every connection comes from the proxy: it says who it's for.
+    const address = String(req.headers["fly-client-ip"] ?? req.socket.remoteAddress ?? "");
+    const known = from(address);
+    if (!asked || connections >= MOST_CONNECTIONS || known.connections >= MOST_FROM_ONE) return void socket.destroy();
     const accept = createHash("sha1").update(asked + GUID).digest("base64");
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     socket.setNoDelay(true);
     connections++;
-    const peer = connect(socket, key);
+    known.connections++;
+    const peer = connect(socket, key, address);
     socket.on("close", () => {
       connections--;
+      known.connections--;
       peer.gone();
     });
   });
   setInterval(sweep, 10_000).unref();
 }
 
-function connect(socket, key) {
+function connect(socket, key, address) {
   let visit = null;
   let seat = 0;
   let alive = true;
+  let wrongHere = 0;
+  /** A code that isn't a visit, or one that's full or started: too many and the connection, or the address, is let go. */
+  const wrong = (why) => {
+    const { wrong: tally } = from(address);
+    if (Date.now() - tally.since > WRONG_CODES_FOR) Object.assign(tally, { count: 0, since: Date.now() });
+    tally.count++;
+    send({ t: "refused", why });
+    if (++wrongHere >= MOST_WRONG_ON_ONE) socket.destroy();
+  };
+  const isGuessing = () => {
+    const { wrong: tally } = from(address);
+    return Date.now() - tally.since <= WRONG_CODES_FOR && tally.count >= MOST_WRONG_CODES;
+  };
+  let second = 0;
+  let thisSecond = 0;
   const send = (message) => frame(socket, typeof message === "string" ? message : JSON.stringify(message));
   const ping = setInterval(() => {
     if (!alive) return void socket.destroy();
@@ -69,7 +110,7 @@ function connect(socket, key) {
         // The host's line came back: same page, same house, so the visit goes on.
         const code = String(message.code);
         const found = visits.get(code);
-        if (!found || !message.token || found.host.token !== message.token) return send({ t: "refused", why: "none" });
+        if (!found || !message.token || found.host.token !== message.token) return wrong("none");
         if (found.host.socket !== socket && !found.host.socket.destroyed) found.host.socket.destroy();
         Object.assign(found.host, { socket, send, goneAt: 0 });
         visit = found;
@@ -81,24 +122,36 @@ function connect(socket, key) {
       }
       if (message.t === "host") {
         if (visits.size >= MOST_VISITS) return send({ t: "refused", why: "busy" });
+        if ([...visits.values()].filter((v) => v.address === address).length >= MOST_HOSTED_FROM_ONE) return send({ t: "refused", why: "busy" });
         let code;
         do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
         while (visits.has(code));
-        visit = { host: { socket, send, token: randomToken(), goneAt: 0 }, guests: new Map(), isOpen: true };
+        // How many may play is the host's to say, not a guest's.
+        // A game too old to say builds one other officer.
+        const most = Math.min(MOST, Math.max(2, Number(message.most) || 2));
+        visit = { host: { socket, send, token: randomToken(), goneAt: 0 }, guests: new Map(), isOpen: true, most, address };
         visits.set(code, visit);
         return send({ t: "hosted", code, token: visit.host.token });
       }
       if (message.t === "join") {
+        if (isGuessing()) return void socket.destroy();
         const found = visits.get(String(message.code ?? "").toUpperCase().trim());
-        if (!found) return send({ t: "refused", why: "none" });
+        if (!found) return wrong("none");
         const again = [...found.guests].find(([, g]) => message.token && g.token === message.token);
         if (again) {
           [seat] = again;
           if (again[1].socket && !again[1].socket.destroyed) again[1].socket.destroy();
           Object.assign(again[1], { socket, send, goneAt: 0 });
         } else {
-          if (!found.isOpen) return send({ t: "refused", why: "started" });
-          if (found.guests.size + 1 >= Math.min(MOST, Number(message.most) || MOST)) return send({ t: "refused", why: "full" });
+          if (!found.isOpen) return wrong("started");
+          // Before it's started, a place kept for somebody who closed their page goes to whoever comes: there's no house
+          // of theirs yet to come back to, and keeping it would have the visit full for a minute and a half.
+          for (const [s, g] of found.guests) {
+            if (!g.goneAt) continue;
+            found.guests.delete(s);
+            toHost(found, { t: "left", seat: s });
+          }
+          if (found.guests.size + 1 >= found.most) return wrong("full");
           seat = 1;
           while (found.guests.has(seat)) seat++;
           found.guests.set(seat, { socket, send, token: randomToken(), goneAt: 0 });
@@ -118,6 +171,7 @@ function connect(socket, key) {
       for (const [s, guest] of visit.guests) if ((to === undefined || to === s) && !guest.goneAt) guest.send(text);
       return;
     }
+    if (RELAY_SAYS.has(message.t)) return;
     message.from = seat;
     toHost(visit, message);
   };
@@ -142,17 +196,23 @@ function connect(socket, key) {
         length = Number(pending.readBigUInt64BE(2));
         at = 10;
       }
-      if (length > LARGEST || !masked) return void socket.destroy();
+      // A control frame (ping, close) is at most 125 bytes: anything longer is somebody making the relay write it back.
+      if (length > LARGEST || !masked || (op >= 0x8 && length > 125)) return void socket.destroy();
       if (pending.length < at + 4 + length) return;
       const mask = pending.subarray(at, at + 4);
       const body = Buffer.from(pending.subarray(at + 4, at + 4 + length));
       for (let i = 0; i < body.length; i++) body[i] ^= mask[i & 3];
       pending = pending.subarray(at + 4 + length);
       alive = true;
+      const now = Math.floor(Date.now() / 1000);
+      if (now !== second) [second, thisSecond] = [now, 0];
+      if (++thisSecond > MOST_A_SECOND) return void socket.destroy();
       if (op === 0x8) return void socket.end(Buffer.from([0x88, 0]));
       if (op === 0x9) socket.write(Buffer.concat([header(0x8a, body.length), body]));
       if (op === 0x1 || op === 0x0) {
         pieces.push(body);
+        // A message in pieces is held whole until its last: its size is the sum of them, not of one.
+        if (pieces.reduce((sum, p) => sum + p.length, 0) > LARGEST) return void socket.destroy();
         if (!fin) continue;
         const text = Buffer.concat(pieces).toString("utf8");
         pieces = [];
@@ -204,6 +264,7 @@ function end(visit) {
 
 function sweep() {
   const now = Date.now();
+  for (const [address, known] of addresses) if (!known.connections && now - known.wrong.since > WRONG_CODES_FOR) addresses.delete(address);
   for (const visit of [...visits.values()]) {
     if (visit.host.goneAt && now - visit.host.goneAt > HOST_KEPT_FOR * 1000) {
       end(visit);

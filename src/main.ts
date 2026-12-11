@@ -701,6 +701,7 @@ const menu = new Menu({
   timeOfNight: () => clock.timeOfNight(),
   onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
   left: () => (leftVisit && !together.isTogether ? leftAs(leftVisit) : null),
+  letGo: forgetVisit,
   play: () => (noLock ? setPlaying(true) : void resume()),
   leave: () => {
     // Walked away from, it isn't waiting for them.

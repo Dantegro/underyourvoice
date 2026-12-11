@@ -78,7 +78,7 @@ export const SWITCHES: { room: RoomName; x: number; z: number }[] = [
   { room: "cold room", x: 7.75, z: 7.02 },
   { room: "living room", x: 8.62, z: 3.15 },
   { room: "kitchen", x: 8.62, z: 6.55 },
-  { room: "bedroom", x: 12.82, z: 3.45 },
+  { room: "bedroom", x: 12.82, z: 2.65 },
   { room: "spare room", x: 12.82, z: 7.75 },
 ];
 

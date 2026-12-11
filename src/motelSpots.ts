@@ -66,7 +66,7 @@ export const ITEMS: Record<string, [number, number, number]> = {
   bottle: [5.9, 0.9, 9.7],
   book: [5.9, 0.76, 1.75],
   ball: [1.5, 0, 8.0],
-  mug: [4.8, 0.74, 7.05],
+  mug: [4.3, 0.74, 7.25],
   jar: [5.95, 0.9, 6.9],
   "music box": [unitX(0) + 0.25, 0.75, 2.05],
   // Clear of the black box on the office desk (`motelFurnish.ts`).

@@ -239,7 +239,8 @@ export function planLurk(world: World, room: Room): EmergePlan | null {
 export function canBeMadeOut(world: World, plan: EmergePlan) {
   const { player } = world;
   if (plan.kind === "pane") return true;
-  return world.roomAt(plan.out).lit || (player.flashlightOn && player.flicker.level > 0 && player.isFacing(plan.out, 0.8));
+  // Pointed at it isn't enough: the beam has to get there (over a far doorway it measured 0.0005 of the picture).
+  return world.roomAt(plan.out).lit || (player.flashlightOn && player.flicker.level > 0 && player.isFacing(plan.out, 0.8) && player.beamReaching(plan.out) >= 0.3);
 }
 
 /**

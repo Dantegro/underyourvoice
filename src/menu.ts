@@ -50,6 +50,8 @@ interface Hooks {
   leave(): void;
   /** A visit left in the middle that going in takes up again (`kept.ts`): what the title says of it. None once playing together. */
   left(): string[] | null;
+  /** Let that visit go, for another case. */
+  letGo(): void;
 }
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -88,6 +90,16 @@ export class Menu {
       byId("quit-keeps").textContent = `The ${PLACE} keeps your place. You'll come round where you were.`;
     }
     this.forgetting(byId("forget") as HTMLButtonElement);
+    // Another case from the title, with a visit left in the middle, took its place without a word, and the one left was gone
+    // when they came back for it. Asked first, as "Take another call" is.
+    this.root.addEventListener(
+      "click",
+      (e) => {
+        const link = (e.target as HTMLElement).closest?.<HTMLAnchorElement>("a[href*='case=']");
+        if (link && !this.mayLeaveTheCall()) e.preventDefault();
+      },
+      true,
+    );
     byId("reset-keys").addEventListener("click", () => {
       controls.reset();
       this.listKeys();
@@ -296,13 +308,21 @@ export class Menu {
     const take = Object.assign(document.createElement("button"), { textContent: "Take it" });
     const go = () => {
       const asked = Number(number.value.trim());
-      if (Number.isInteger(asked) && asked >= 10000 && asked <= 99999) location.assign(`${location.pathname}?case=${asked}`);
+      if (Number.isInteger(asked) && asked >= 10000 && asked <= 99999) this.mayLeaveTheCall() && location.assign(`${location.pathname}?case=${asked}`);
       else number.value = "";
     };
     take.addEventListener("click", go);
     number.addEventListener("keydown", (e) => e.key === "Enter" && go());
     row.append(weekly, number, take);
     return row;
+  }
+
+  /** With a visit left in the middle, whether they'll let it go for another case; it's let go if so. */
+  private mayLeaveTheCall() {
+    if (!this.hooks.left()) return true;
+    if (!confirm("You're still on a call. Taking another case lets that one go.")) return false;
+    this.hooks.letGo();
+    return true;
   }
 
   /** Every visit that came to an end, the latest first. */

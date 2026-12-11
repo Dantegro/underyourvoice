@@ -260,7 +260,8 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
         }, { lit: lit && [...lit], by: -1.9 });
       }
     });
-    k.place([4.8, 0, 7.2], 0, () => {
+    // Off the counter by more than a person: 0.3 m from it, the jar and kettle on it could hardly be got to.
+    k.place([4.3, 0, 7.4], 0, () => {
       table(k, "table", 1, 0.75, 0.74, "#6c5f4b", 0.04, "shiny");
       k.place([0, 0, -0.62], 0, () => chair(k, "#4a3a2a"));
       k.place([0, 0, 0.62], Math.PI, () => chair(k, "#4a3a2a"));

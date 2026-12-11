@@ -581,7 +581,8 @@ export class Player {
   }
 
   throwHeld() {
-    if (!this.held || this.world.finds.isReading) return;
+    // At a peephole the hand's at the door's face: nothing goes through it.
+    if (!this.held || this.world.finds.isReading || this.peeping) return;
     this.world.habits.threw(this.held);
     const thrown = this.held;
     this.held = null;
@@ -589,6 +590,11 @@ export class Player {
     thrown.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
     // It goes with them as well, whatever it weighs.
     thrown.velocity.addInPlace(this.pace);
+  }
+
+  /** Whatever they're holding, put down where they are: it doesn't go with them to a peephole, in hiding, or the like. */
+  setAside() {
+    this.putDown();
   }
 
   /** On a surface they're looking at, or else let go of. */

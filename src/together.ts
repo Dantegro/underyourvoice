@@ -120,7 +120,7 @@ class Together {
         if (why) fail(new Error(why));
       };
       try {
-        this.open(() => this.send({ t: "host", key: KEY }));
+        this.open(() => this.send({ t: "host", most: MOST_PLAYERS, key: KEY }));
       } catch {
         stop("no relay");
       }

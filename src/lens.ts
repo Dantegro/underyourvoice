@@ -170,6 +170,8 @@ export class Lens {
   shake = 1;
   /** How hard the heart is pounding, 0..1. */
   pulse = 0;
+  /** Frames drawn, for the grain's seed: `Math.random` is the play's seeded stream, and a roll a frame made what the ghost did depend on how fast the machine drew. */
+  private drawn = 0;
   /** How much grain there is, of 255. Only put on here while the picture is bent, which is after everything else. */
   grain = 0;
   /** How badly the ghost is getting into the signal just now, 0..1: the radio's own (`Walkie.interference`). */
@@ -282,7 +284,7 @@ export class Lens {
       effect.setFloat("dark", dark);
       effect.setFloat("pulse", this.pulse);
       effect.setFloat("grain", this.grain);
-      effect.setFloat("seed", Math.random() + 1);
+      effect.setFloat("seed", 1 + ((++this.drawn * 0.6180339887) % 1));
       effect.setVector2("inside", inside.set(0.5 / post.width, 0.5 / post.height));
       effect.setFloat("bleed", BLEED_PIXELS / Math.max(1, post.width));
       effect.setFloat("smear", SMEAR);

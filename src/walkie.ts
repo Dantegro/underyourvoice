@@ -2457,7 +2457,9 @@ export class Walkie {
   private updateTelling() {
     const { log, player } = this.world;
     const isOneLoop = isFirstVisit && !this.world.child;
-    const isDue = !isMotel && !isOneLoop && !this.hasToldEnd && log.known.length > 0 && (log.known.length >= ENDS_ON || this.world.hold.stage >= ENDS_AT_STAGE);
+    // Known from calls caught or from what they've read and heard there: a case worked out from its papers alone is as done.
+    const known = new Set<string>([...log.known, ...this.world.reading.foundOut]).size;
+    const isDue = !isMotel && !isOneLoop && !this.hasToldEnd && known > 0 && (known >= ENDS_ON || this.world.hold.stage >= ENDS_AT_STAGE);
     if (isDue) this.dueSince ??= this.now;
     // How it's ended doesn't wait for a quiet house for ever (2026-12-08): from the middle of a visit there were five calm
     // seconds in ten minutes, it was never said, and the visit went to whatever took them first. Said over what's going on, then.

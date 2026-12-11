@@ -1754,7 +1754,7 @@ export class Ghost {
   /** Over a doorway, hanging down into it (`hang.ts`), where there's light to make it out by. */
   planHang() {
     const { player } = this.world;
-    const isLit = (p: HangPlan) => p.room.lit || (player.flashlightOn && player.flicker.level > 0 && player.isFacing(p.out, 0.8));
+    const isLit = (p: HangPlan) => p.room.lit || (player.flashlightOn && player.flicker.level > 0 && player.isFacing(p.out, 0.8) && player.beamReaching(p.out) >= 0.3);
     return (this.hangPlan = this.openings().map((o) => planHang(this.world, o)).find((p) => p && isLit(p)) ?? null);
   }
 

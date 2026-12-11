@@ -506,7 +506,9 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     });
     k.place([3.15, 0, 7.45], Math.PI / 2 + 0.2, () => chair(k, PINE));
     k.place([4.85, 0, 7.6], -Math.PI / 2, () => chair(k, PINE));
-    k.place([3.75, 0, 6.6], -0.5, () => chair(k, PINE));
+    // Pushed in to the table, square: turned and pulled out, it left 0.77 m to the dresser's corner on the way in from the
+    // living room.
+    k.place([4.0, 0, 6.8], 0, () => chair(k, PINE));
     k.place([4.05, 0, 8.25], Math.PI, () => chair(k, PINE));
     west(8.5, () => range(k));
     south(5.65, () => framed(k, print(), 0, 1.62, 0.42, 0.42));
@@ -533,7 +535,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         }
       }),
     );
-    k.place([5, 0, 5.5], 0, () => {
+    // Beside the range, out of the way between the archway and the counter (0.73 m, and less with the oven open).
+    k.place([1.45, 0, 9.45], 0, () => {
       k.solid("bin", [-0.17, 0, -0.17], [0.17, 0.5, 0.17]);
       k.cylinder("shiny", [0, 0, 0], 0.5, 0.28, "#3c403c", 0.33);
     });

@@ -21,6 +21,13 @@ const HANG_IN = 0.32;
 /** How far the lowest of it, its crown, is kept above the top of the doorway while it waits. */
 const KEPT_ABOVE = 0.22;
 const NEAREST = 2.8;
+/**
+ * Metres off, at most, for it to come down where they can see it: from the end of a hall it fell, black into a black
+ * doorway, and the sting went off for nothing anybody saw.
+ */
+const SEEN_WITHIN = 6;
+/** How much of the beam has to reach it, in a dark room, for it to come down: a beam that's on and pointed isn't enough. */
+const LIT_ENOUGH = 0.3;
 /** Gone, if they come this near. */
 const TOO_NEAR = 2.3;
 
@@ -65,7 +72,8 @@ export interface HangPlan {
 export function planHang(world: World, opening: Opening): HangPlan | null {
   const { player } = world;
   const { link, room, inward, along } = opening;
-  if (Math.hypot(link.point.x - player.position.x, link.point.z - player.position.z) < NEAREST) return null;
+  const off = Math.hypot(link.point.x - player.position.x, link.point.z - player.position.z);
+  if (off < NEAREST || off > SEEN_WITHIN) return null;
   const facing = inward.scale(-1);
   const at = link.point.add(inward.scale(HANG_IN)).addInPlace(along.scale(between(-0.1, 0.1) * link.width));
   at.y = 0;
@@ -171,6 +179,9 @@ export class Hang implements Glimpse {
       return false;
     }
     if (!isComing || this.age < this.atOnce) return true;
+    // Too far, or nothing to see it by, and it goes on waiting: coming down then would be for nobody.
+    const isLit = this.plan.room.lit || (player.flashlightOn && player.flicker.level > 0 && player.beamReaching(this.plan.out) >= LIT_ENOUGH);
+    if (distance > SEEN_WITHIN || !isLit) return true;
     // Walking at it, it waits for them to be near. Stood looking, there's nothing to wait for.
     if (distance > this.dropsWithin && !this.world.heart.isStill && this.age < WAITS - 1) return true;
     this.phase = "down";

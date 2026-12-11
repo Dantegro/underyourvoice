@@ -198,6 +198,18 @@ export class Reading {
     return keepsakes.own.isAt(room) ? past.household : past.other.household;
   }
 
+  /**
+   * What they've found out about its own household without being told it on a call: who from a paper, what from a paper or
+   * from hearing it again. A case is as known from what's lying about the place as from calls caught.
+   */
+  get foundOut(): ("who" | "what")[] {
+    const { finds, notebook, past } = this.world;
+    const read = finds.found.map((f) => f.paper.of ?? {});
+    const who = read.some((o) => o.household === past.household);
+    const what = read.some((o) => o.happening === past.happening) || notebook.entries.some((e) => e.kind === "residual");
+    return [...(who ? ["who" as const] : []), ...(what ? ["what" as const] : [])];
+  }
+
   /** What they haven't found out about whoever it'd be read for there, if anything (`NOT_FOUND`). */
   private missing(room: Room): keyof typeof NOT_FOUND | null {
     const { finds, log, notebook, past } = this.world;
