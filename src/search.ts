@@ -1378,6 +1378,8 @@ const CROUCHING: Takes[] = ["leans", "rises"];
 /** Seconds each is there before the light goes. What's slow has to be seen happening, and still be over before it's believed. */
 const TAKES_FOR: Record<Takes, number> = { comes: 0.6, still: 0.95, rises: 0.85, turns: 0.9, leans: 0.8, lies: 0.95 };
 let tookLast: Takes | null = null;
+/** It has had them once already this visit, and shows its face from now on. */
+let hasTaken = false;
 /** Eyes lower than these, in metres, are crouched, and under something. */
 const LOW_BELOW = 1.3;
 const LIES_BELOW = 0.6;
@@ -1483,7 +1485,10 @@ export class Caught implements Glimpse {
     this.was = { presence: figure.presence, rim: figure.rim };
     this.hadFace = figure.looks[3];
     figure.presence = TAKES_PRESENCE;
-    figure.looks = figure.looks.map((v, i) => (i === 3 ? TAKES_FACE : v));
+    // Not the first time it has them in a visit: then it's the outline, near and dark, and the face is kept for the next, or
+    // it was spent minutes in before anything subtler had happened.
+    if (hasTaken) figure.looks = figure.looks.map((v, i) => (i === 3 ? TAKES_FACE : v));
+    hasTaken = true;
     figure.rim = this.was.rim * TAKES_RIM;
     player.flicker.start(this.lasts, GONE_DARK);
     if (this.room.lit) this.room.flicker.start(this.lasts, GONE_DARK);

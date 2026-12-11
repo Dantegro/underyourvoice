@@ -44,7 +44,7 @@ const HINTS: Hint[] = [
   { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. You're harder to hear", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
   { control: "file", text: "Your case file", again: "Case file. What you've found is kept in it", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "tool", text: "Use what you're holding", again: "What you're holding can be used", when: ({ player }) => Boolean(player.holding?.useLabel()) },
-  { control: "speak", text: "Call out. Something may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 45, only: "host" },
+  { control: "speak", text: "Call out. Something may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 240, only: "host" },
   { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", again: "Something of theirs, in this room. Call dispatch for the rest", when: ({ reading }) => reading.isOffered, only: "host" },
   { control: "breath", text: "Hold your breath. It listens for it", again: "Hold your breath while you hide", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5, urgent: true },
   // What there is to do about it, not what it is (2026-12-01): a frightened player kept asking dispatch for answers that never

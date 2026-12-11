@@ -3699,7 +3699,9 @@ export const ACTIONS: Action[] = [
     byStage: { 0: 1, 1: 1, 2: 1, 3: 1 },
     opportune: true,
     cost: 0.2,
-    cooldown: 0,
+    // The first is answered at once; after it, shutting a door that only opens again each time was a rule to learn, not a
+    // presence.
+    cooldown: 50,
     score: (g) => (g.answers.hasStep ? 1 : 0),
     run: (g) => g.answers.runStep(),
   },

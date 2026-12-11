@@ -1,6 +1,7 @@
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
 import { canSearchAgain, type Action, type ActionName } from "./ghostActions";
+import { isFirstVisit } from "./endings";
 import { Omen } from "./omen";
 import { recall, remember } from "./storage";
 import type { World } from "./world";
@@ -109,7 +110,8 @@ const SEARCH_AGAIN = [[0, 0], [0, 0], [140, 230], [22, 45]];
 const PRESSED = 0.5;
 const HUSH = [7, 14];
 /** Seconds from going in before it may look for them at all. */
-const FIRST_SEARCH_AFTER = 150;
+// Later on somebody's first visit, so the house has done something quieter first than come looking.
+const FIRST_SEARCH_AFTER = isFirstVisit ? 240 : 150;
 /** How often the silence is short, and how short. */
 const SHORT_HUSH = 0.12;
 const SHORT = [3, 4.5];

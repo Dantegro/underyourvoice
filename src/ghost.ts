@@ -9,7 +9,7 @@ import { Den, planDen, type DenPlan } from "./den";
 import { FarEnd, isFailing, PEEK_OUT, planFarEnd, type FarEndPlan } from "./farEnd";
 import { Behind, Pass, planBehind, planPass, type BehindPlan, type PassPlan } from "./atWindow";
 import { backdrop, lightAt, standsOut } from "./backdrop";
-import { OnScreen } from "./onScreen";
+import { OnScreen, PLAIN } from "./onScreen";
 import { Vector3 } from "./babylon";
 import { canBeMadeOut, Emerge, planLintel, planLurk, planPane, type EmergePlan } from "./emerge";
 import { ALL, AT_WINDOW_GIRTH, AT_WINDOW_STATURE, CROOKED, FROM_GROUND, HEAD_HEIGHT, type Figure } from "./figure";
@@ -173,6 +173,9 @@ const PROVOKED_IN_ITS_ROOMS = 0.012;
  */
 const EPISODE: Record<string, number> = { lull: 0, build: 0.5, peak: 0.65, hush: 0 };
 const EPISODE_GAP = [2, 5];
+/** At most so many things of its own choosing in so many seconds, before the last stage. */
+const BUDGET = 3;
+const BUDGET_FOR = 20;
 const EPISODE_FOR = 25;
 const EPISODE_REST = [10, 24];
 const SINGLE_REST = [7, 16];
@@ -360,6 +363,8 @@ const TAKE_CHANCE = 0.5;
 /** Seen running, a look this long is enough to be written down, unsurely, and these are what's written that way. */
 const SURE_RUNNING = 0.1;
 /** Seen against the sky, or by its own eyes. */
+/** Of `PLAIN`, how plain a shape has to be in the frame to be half seen at all: below it, it wasn't there to see. */
+const HALF_SEEN = 0.4;
 const NEEDS_LIGHT = new Set<Glimpse["kind"]>(["peek", "cross", "dash", "lurk", "lintel", "routine", "den"]);
 const RAN_PAST = new Set<Glimpse["kind"]>(["afar", "peek", "cross", "dash", "lurk", "lintel", "loom", "end", "routine", "waits", "uniform"]);
 /** In a lull, how much it's drawn to the rooms furthest from them, where it may be seen standing across the house. */
@@ -444,7 +449,7 @@ const SEEN_MORE = 1.1;
  * never as it comes, so it warns of nothing and is never heard for something missed. None where the quiet is the point: a
  * gap, the dark's far end, something in a thing's place. Their nerves get it as often as the ghost does, so it proves nothing.
  */
-const JOLTS: Partial<Record<Glimpse["kind"], number>> = { dash: 0.5, waits: 0.5, outside: 0.7, spot: 0.5, lintel: 0.45, pane: 0.4, end: 0.35, peek: 0.3, lurk: 0.3, pass: 0.3, cross: 0.25, afar: 0.25 };
+const JOLTS: Partial<Record<Glimpse["kind"], number>> = { dash: 0.5, waits: 0.5, outside: 0.7, spot: 0.5, lintel: 0.45, pane: 0.4, peek: 0.3, lurk: 0.3, pass: 0.3, cross: 0.25, afar: 0.25 };
 const AGAINST: Partial<Record<ActionName, true>> = { hang: true, peek: true, cross: true, dash: true, lintel: true, pane: true, lurk: true, afar: true, appear: true, routine: true, usurp: true };
 /** Where several places would do, how much what's behind each counts toward choosing it. */
 const BACKLIT = 4;
@@ -642,6 +647,8 @@ export class Ghost {
   private ranPast = false;
   /** Somebody small was looked at in this glimpse (`Figure.small`). */
   private seenSmall = false;
+  /** This sighting was made out plainly in the picture at some point, not only half. */
+  private seenPlain = false;
   /** A shut door in its way that it's using, and how far it has got. */
   private atDoor: { door: Door; phase: "try" | "struggle" | "open"; until: number; struggleEnds: number; slow: boolean } | null = null;
   /** The door it last decided about, so it decides once. */
@@ -721,6 +728,8 @@ export class Ghost {
   readonly fixation: Fixation;
   /** A few things done close together, as one, and then a while of nothing. */
   private episode: { left: number; until: number } | null = null;
+  /** When it last chose to do something, within `BUDGET_FOR`. */
+  private acted: number[] = [];
   /** Its own knock, and its own door, chosen the first time they're wanted, in play. */
   private knockGaps: number[] | null = null;
   /** How many times it has broken off what it was doing (`breakOff`): what was queued before is dropped. */
@@ -2404,6 +2413,7 @@ export class Ghost {
     this.glimpse = glimpse;
     this.ranPast = false;
     this.seenSmall = false;
+    this.seenPlain = false;
     this.inViewFor = 0;
     const red = this.seesRed();
     this.figure.redEyes = red;
@@ -2420,13 +2430,21 @@ export class Ghost {
     const { head } = glimpse;
     // Through a peephole the shut door still blocks line of sight: there, being at the hole is seeing it.
     const inView = glimpse instanceof Outside ? glimpse.isWatched : this.world.player.canSee(head);
-    const looking = isLookedAt(this.world, head, false, inView) && (!NEEDS_LIGHT.has(glimpse.kind) || this.onScreen.shows(head, "figure", glimpse));
+    // Seen means seen: what's lit is asked of the picture as before, and the rest (a shape against light, eyes in a corner) by
+    // how plain it is in the frame too, where the frame can say. Facing it with nothing in the way counted even when there was
+    // nothing on screen to make out, and the sting and the note said it was there.
+    const needsLight = NEEDS_LIGHT.has(glimpse.kind);
+    const plain = needsLight || glimpse.kind === "caught" ? null : this.onScreen.plainness(head, "figure", glimpse);
+    const shows = needsLight ? this.onScreen.shows(head, "figure", glimpse) : plain === null || (typeof plain === "number" && plain >= PLAIN * HALF_SEEN);
+    const looking = isLookedAt(this.world, head, false, inView) && shows;
+    this.seenPlain ||= looking && (typeof plain !== "number" || plain >= PLAIN);
     this.ranPast ||= looking && this.world.heart.isRunning;
     this.seenSmall ||= looking && this.figure.small;
     // Behind a curtain nobody pulled, or hidden with nothing showing, it wasn't there to be ignored.
     const waiting = (glimpse instanceof Hang || glimpse instanceof Beyond) && glimpse.isWaiting;
     if (inView && !(glimpse instanceof Behind && !glimpse.shown) && !(glimpse instanceof Den && !glimpse.shows) && !waiting) this.inViewFor += dt;
-    if (looking && this.joltFor !== glimpse && !waiting) {
+    // Only what's made out plainly has a sound with it: what's half seen is left to be doubted.
+    if (looking && this.seenPlain && this.joltFor !== glimpse && !waiting) {
       this.joltFor = glimpse;
       // Swinging in a doorway is looked at for longer than anything, so it nearly always has it.
       const chance = glimpse instanceof Hang ? 0.8 : (JOLTS[glimpse.kind] ?? 0);
@@ -2450,6 +2468,16 @@ export class Ghost {
     if (!this.world.isIndoors(this.world.player.position)) return this.world.heart.frighten(OUTSIDE_FRIGHT);
     const { name } = glimpse.room;
     if (this.seenSmall && !ranPast) return this.noteSmall(glimpse);
+    // Never made out plainly: something, perhaps, and nothing of what it was.
+    if (!this.seenPlain && !ranPast && !(glimpse instanceof Caught)) {
+      const text = vary("note half seen", [
+        `I thought there was something in ${the(name)}. I couldn't make it out`,
+        `Something in ${the(name)}, maybe. It was too dark to say`,
+        `There might have been somebody in ${the(name)}. Or a shape in the dark`,
+        `${The(name)}. Something there, or nothing. I couldn't tell`,
+      ]);
+      return this.noteSight(text, "glimpse", 1.5, 0.3);
+    }
     if (ranPast) {
       // Going past at a run, nobody's sure what they saw, and doesn't go back to look.
       const text = vary("note ran past", [
@@ -2913,7 +2941,8 @@ export class Ghost {
   noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name) {
     // Seeing somebody is always written.
     const event = { text, kind, room, weight: kind === "figure" ? Infinity : weight, moving };
-    this.world.notebook.addOnceOver(event, { done, after: 0.6 });
+    // What was seen is written a while after, not as it goes: words on screen at once explained it as it happened.
+    this.world.notebook.addOnceOver(event, { done, after: kind === "glimpse" || kind === "figure" ? 2.5 : 0.6 });
     this.world.heart.frighten(fright);
     if (kind !== "lure") this.world.hold.add("noticed");
     // Where it was seen, which a glimpse or a shadow may have put a way off from where it is.
@@ -3066,6 +3095,13 @@ export class Ghost {
     const interval = 9 - 4.5 * this.agitation;
     this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / (this.haunting.activity * this.world.wakefulness);
     if (this.quiet) return;
+    // One thing at a time, then room to hear it: no more than a few of its own choosing in any stretch, until the last stage.
+    // Runs of unrelated things, ten in fifteen seconds at a peak, played as weather, not as being studied.
+    this.acted = this.acted.filter((t) => now - t < BUDGET_FOR);
+    if (this.world.hold.stage < 3 && this.acted.length >= BUDGET) {
+      this.nextDecision = Math.max(this.nextDecision, this.acted[0] + BUDGET_FOR);
+      return;
+    }
 
     const temptation = this.temptationIn(this.room);
     const leans = this.want.leans(this);
@@ -3094,6 +3130,7 @@ export class Ghost {
   private act(action: Action) {
     const now = this.world.clock.time;
     this.perform(action);
+    this.acted.push(now);
     const { tempo, name: phase } = this.rhythm;
     const { episode } = this;
     if (episode) {
