@@ -1,4 +1,5 @@
 import type { Act } from "./reading";
+import { isMotel, isStation } from "./site";
 
 /** What the music follows. Never the ghost, so that nothing about where it is or what it's doing can be heard in it. */
 interface Mood {
@@ -222,6 +223,40 @@ export class Score {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     this.voices = CHORDS[0][0].map((semitones, i) => this.build(this.root * up(semitones), i));
     this.dread = this.buildDread();
+    this.placeIt();
+  }
+
+  /**
+   * Each place's own colour under the same chords, so that a motel night and a garage night don't sound like the house: the
+   * motel's as if off a worn tape, wavering; the garage's with sheet metal ringing somewhere under it, as if bowed. Fixed
+   * numbers, not the stream: this is made while the visit is.
+   */
+  private placeIt() {
+    const { ctx } = this;
+    if (isMotel) {
+      const wow = new OscillatorNode(ctx, { frequency: 0.43 });
+      const flutter = new OscillatorNode(ctx, { frequency: 5.7 });
+      const wowDepth = new GainNode(ctx, { gain: 11 });
+      const flutterDepth = new GainNode(ctx, { gain: 2.5 });
+      wow.connect(wowDepth);
+      flutter.connect(flutterDepth);
+      for (const { oscillators } of this.voices) for (const osc of oscillators) {
+        wowDepth.connect(osc.detune);
+        flutterDepth.connect(osc.detune);
+      }
+      wow.start();
+      flutter.start();
+    } else if (isStation) {
+      const metal = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
+      const swell = new OscillatorNode(ctx, { frequency: 0.023 });
+      const swellDepth = new GainNode(ctx, { gain: 0.5 });
+      const ring = new GainNode(ctx, { gain: 0.5 });
+      swell.connect(swellDepth).connect(ring.gain);
+      for (const [frequency, q] of [[311, 70], [467, 55], [933, 90]] as const) metal.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency, Q: q })).connect(ring);
+      ring.connect(new GainNode(ctx, { gain: 2.4 })).connect(this.space);
+      metal.start(0, 3.1);
+      swell.start();
+    }
   }
 
   /** Player setting, 0 to 1. */
@@ -472,7 +507,9 @@ export class Score {
   /** The tune of the thing. `astray` is how far off it has gone, in semitones. */
   motif(astray = 0, strength = 1, { notes = MOTIF.length, pace = 1, octave = 1 }: Telling = {}) {
     const at = this.ctx.currentTime + 0.1;
-    MOTIF.slice(0, notes).forEach((semitones, i) => this.glass(220 * octave * up(semitones + astray * rand(-0.6, 0.6)), at + i * NOTE * pace * rand(0.96, 1.06), strength * (i === MOTIF.length - 1 ? 1.15 : 1)));
+    // In the key of the chord under it, two octaves up from its root: at a fixed 220 it was off the chord three times in four,
+    // and its drifting astray couldn't be told from that.
+    MOTIF.slice(0, notes).forEach((semitones, i) => this.glass(this.root * 4 * octave * up(semitones + astray * rand(-0.6, 0.6)), at + i * NOTE * pace * rand(0.96, 1.06), strength * (i === MOTIF.length - 1 ? 1.15 : 1)));
   }
 
   /**

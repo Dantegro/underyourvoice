@@ -1210,18 +1210,22 @@ export function hum() {
   return level(out);
 }
 
-/** Crickets, for a night that's still all right. Loops. */
+/**
+ * Crickets, for a night that's still all right. Loops, but long enough, and each insect leaving off on a rhythm of its own that
+ * doesn't divide into the others', not to be heard going round: nine seconds of four, all pausing together, was.
+ */
 export function crickets() {
-  const seconds = 9;
+  const seconds = 37;
   const out = blank(seconds);
-  for (let who = 0; who < 4; who++) {
-    const pitch = rand(3900, 4900);
-    const every = rand(0.62, 0.98);
-    const pulses = Math.round(rand(3, 5));
-    const loud = rand(0.25, 1);
-    for (let t = rand(0, every); t < seconds - 0.3; t += about(every, 0.06)) {
-      // They leave off for a while.
-      if (Math.sin(t * 0.9 + who * 2.1) < -0.55) continue;
+  for (let who = 0; who < 5; who++) {
+    const pitch = rand(3700, 5000);
+    const every = rand(0.55, 1.05);
+    const pulses = Math.round(rand(2, 5));
+    const loud = rand(0.2, 1);
+    const rest = [0.53, 0.71, 0.37, 0.89, 0.61][who];
+    for (let t = rand(0, every); t < seconds - 0.3; t += about(every, 0.08) * (1 + 0.08 * Math.sin(t * 0.13 + who))) {
+      // They leave off for a while, each on its own.
+      if (Math.sin(t * rest + who * 2.1) + 0.4 * Math.sin(t * rest * 2.7 + who) < -0.6) continue;
       for (let p = 0; p < pulses; p++) {
         const start = at(t + p * 0.024);
         const length = at(0.016);

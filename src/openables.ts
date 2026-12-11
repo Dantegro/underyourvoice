@@ -449,13 +449,14 @@ export class Tap implements Interactable {
     this.world.makeNoise(this.at, 0.25);
   }
 
-  setRunning(on: boolean) {
+  /** `led`: a guest's game following the host's, whose pipes are heard already. */
+  setRunning(on: boolean, led = false) {
     if (on === this.isRunning) return;
     this.isRunning = on;
     this.stream.isVisible = on;
     this.stop();
     this.stop = on ? this.world.audio.startWater(this.at) : () => {};
-    if (!on) this.world.audio.pipes(this.at);
+    if (!on && !led) this.world.audio.pipes(this.at);
   }
 }
 

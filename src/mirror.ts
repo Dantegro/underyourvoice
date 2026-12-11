@@ -421,7 +421,7 @@ export class Mirror {
     const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, this.figureFor()].map(round);
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${world.walkie.isSayingFalsely ? 1 : 0}|${comms.innerHTML}` : "";
-    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt(), ts: round(world.clock.time) };
+    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt(), ts: round(world.clock.time), tp: world.taps.map((t) => (t.isRunning ? 1 : 0)) };
     // What's on a door that its hinge would leave out, and the car's light, which is in its colours: only when changed.
     const extras = this.extras();
     const extrasSent = JSON.stringify(extras);
@@ -567,6 +567,9 @@ export class Mirror {
     });
     const openables = m.o as number[];
     world.openables.forEach((o, i) => o.follow(openables[2 * i], openables[2 * i + 1] === 1));
+    // A tap left running: the water seen and heard in the guest's game too. Neither was sent, and it still offered to be tried.
+    const taps = (m.tp as number[] | undefined) ?? [];
+    world.taps.forEach((t, i) => t.setRunning(taps[i] === 1, true));
     for (const [index, s] of Object.entries(m.i as Record<string, number[]>)) {
       world.items[Number(index)]?.follow(new Vector3(s[0], s[1], s[2]), new Quaternion(s[3], s[4], s[5], s[6]), s[7] === 1);
     }

@@ -84,6 +84,8 @@ export class HouseWindow implements Interactable {
   private speed = SLIDE_SPEED;
   private slidFrom = 0;
   private stopWind = () => {};
+  /** A guest's game: its draft is being heard. */
+  private isDrafty = false;
 
   constructor(
     private world: World,
@@ -250,6 +252,13 @@ export class HouseWindow implements Interactable {
     this.curtain.update(dt, this.travel / this.openHeight);
     // A guest's game: led to where the host's has it (see `Door.lead`), with none of its own sliding or sounds.
     if (this.led !== null) {
+      // Its draft from where it is, in this game: the host's isn't sent, a sound that runs as long as it's open.
+      const drafty = this.led > 0.02;
+      if (drafty !== this.isDrafty) {
+        this.isDrafty = drafty;
+        this.stopWind();
+        this.stopWind = drafty ? this.world.audio.startDraft(this.center) : () => {};
+      }
       const left = this.led - this.travel;
       if (left === 0) return;
       this.travel = Math.abs(left) < 1e-3 ? this.led : this.travel + left * (1 - Math.exp(-dt * LEADS));

@@ -305,7 +305,8 @@ export class GameAudio {
   private toSound = new Vector3();
   /** Toward a value, and only told again when it's another. */
   private ease = (param: AudioParam, value: number, smoothing: number) => aim(this.ctx, param, value, smoothing);
-  private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+  // Nine seconds: two went round audibly under the radio's static, the room's air and the thunder's roll.
+  private noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 9, this.ctx.sampleRate);
   /** Two sides of it, too long to be heard going round. */
   private wide = this.ctx.createBuffer(2, this.ctx.sampleRate * 11, this.ctx.sampleRate);
 
@@ -324,11 +325,19 @@ export class GameAudio {
     this.bed.connect(this.bedCover.tone);
     this.outside.connect(this.bed);
     this.storm.connect(this.stormHushed).connect(this.cover.tone);
+    // From a generator of its own, not the visit's stream: a few hundred thousand draws there moved everything after them.
+    let x = 0x9e3779b9;
+    const noise = () => {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      return (x >>> 0) / 2147483648 - 1;
+    };
     const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < data.length; i++) data[i] = noise();
     for (const side of [0, 1]) {
       const wide = this.wide.getChannelData(side);
-      for (let i = 0; i < wide.length; i++) wide[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < wide.length; i++) wide[i] = noise();
     }
     samples.setRate(this.ctx.sampleRate);
     this.hire();
@@ -531,7 +540,11 @@ export class GameAudio {
     const buffer = kept.buffers[kept.last];
     const rate = pitch * (steady ? 1 : 0.96 + 0.08 * chance());
     const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate });
-    source.connect(new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * chance()) })).connect(out);
+    const gain = new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * chance()) });
+    // Soft is duller as well as quieter, as a light step or a tap is: only turned down, it was a loud one far off.
+    if (strength < 0.95) source.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 1500 + 12000 * Math.max(0, strength) ** 1.5, Q: 0.5 })).connect(gain);
+    else source.connect(gain);
+    gain.connect(out);
     source.start(this.ctx.currentTime + wait);
     this.follow(out, wait + buffer.duration / rate);
     return wait + buffer.duration / rate;
