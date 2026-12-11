@@ -187,10 +187,17 @@ export function buildExterior(
   // The house, and the porch and chimney in front of it.
   const inTheWay = [...Object.values(outline), { minX: -1.6, maxX: 2.7, minZ: -1.8, maxZ: 0 }];
   k.solid("tree-trunk", [root[0] - 0.22, GROUND, root[2] - 0.22], [root[0] + 0.22, 2.4, root[2] + 0.22]);
-  const limb = (from: Vec, direction: Vec, length: number, width: number) => {
-    const to = from.map((p, i) => p + direction[i] * length) as Vec;
-    // Not in through the walls.
-    if (inTheWay.some((r) => to[0] > r.minX - 0.4 && to[0] < r.maxX + 0.4 && to[2] > r.minZ - 0.4 && to[2] < r.maxZ + 0.4)) return;
+  const blocked = (to: Vec) => inTheWay.some((r) => to[0] > r.minX - 0.4 && to[0] < r.maxX + 0.4 && to[2] > r.minZ - 0.4 && to[2] < r.maxZ + 0.4);
+  const limb = (from: Vec, toward: Vec, length: number, width: number) => {
+    let direction = toward;
+    let to = from.map((p, i) => p + direction[i] * length) as Vec;
+    // Not in through the walls: grown the other way from them instead. Only dropped, most of its crown went where the house was,
+    // and what was left was a post with one arm out and a swing on it, a gallows.
+    if (blocked(to)) {
+      direction = [-direction[0], direction[1], -direction[2]];
+      to = from.map((p, i) => p + direction[i] * length) as Vec;
+      if (blocked(to)) return;
+    }
     k.rod("wood", from, to, width, BARK, width * 0.65, 7);
     if (width < 0.025) return;
     const forks = width > 0.15 ? 3 : 2;

@@ -250,8 +250,8 @@ export class Menu {
     open.hidden = places.length === 0 || this.hooks.left() !== null || together.role === "guest";
     if (open.hidden) return;
     const chosen = chosenPlace();
-    open.textContent = `Where: ${chosen ? PLACE_NAMES[chosen].toLowerCase() : "as the call comes"}`;
-    const choices: [Site | null, string][] = [[null, "As the call comes"], ...places.map((p): [Site, string] => [p, PLACE_NAMES[p]])];
+    open.textContent = `Where: ${chosen ? PLACE_NAMES[chosen].toLowerCase() : "wherever the call is"}`;
+    const choices: [Site | null, string][] = [[null, "Wherever the call is"], ...places.map((p): [Site, string] => [p, PLACE_NAMES[p]])];
     byId("places").replaceChildren(
       ...choices.map(([place, text]) => {
         const button = Object.assign(document.createElement("button"), { textContent: text });

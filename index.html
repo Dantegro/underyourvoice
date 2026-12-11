@@ -125,7 +125,7 @@
       @media (prefers-reduced-motion: reduce) { #menu *, #menu.title :is(h1, #trace, #below, #choices, #file) { animation-duration: 0.01s; animation-delay: 0s; } #cue { animation: none; } }
       #prompt {
         position: fixed; left: 0; right: 0; bottom: calc(30% + (var(--text) - 1) * 14vh); text-align: center;
-        color: var(--set); font: calc(15px * var(--text)) var(--said); text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
+        color: var(--set); font: calc(clamp(15px, 0.9vw + 3px, 19px) * var(--text)) var(--said); text-shadow: var(--lit), 0 1px 4px #000; pointer-events: none;
       }
       #debug {
         position: fixed; left: 12px; top: 12px; margin: 0;
@@ -148,8 +148,8 @@
         color: var(--set); font: calc(15px * var(--text))/1.5 monospace; text-shadow: var(--lit); pointer-events: none;
       }
       #comms {
-        position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); margin: 0; max-width: calc(640px * var(--text)); width: 64%;
-        text-align: center; text-wrap: balance; color: var(--paper); font: calc(15px * var(--text))/1.6 var(--said); text-shadow: 0 0 6px #dad6c233, 0 1px 3px #000, 0 0 14px #000c; pointer-events: none;
+        position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); margin: 0; max-width: calc(760px * var(--text)); width: 64%;
+        text-align: center; text-wrap: balance; color: var(--paper); font: calc(clamp(15px, 1.05vw + 3px, 21px) * var(--text))/1.55 var(--said); text-shadow: 0 0 6px #dad6c233, 0 1px 3px #000, 0 0 14px #000c; pointer-events: none;
         opacity: 0; transition: opacity 0.4s;
       }
       #comms.show { opacity: 1; }
@@ -281,7 +281,7 @@
           <button id="another" hidden>Take another call</button>
           <button id="place-open" data-open="place" hidden>Where</button>
           <button id="together-open" data-open="together">Together</button>
-          <button data-open="record">Record</button>
+          <button data-open="record">Past calls</button>
           <button data-open="settings">Settings</button>
           <button data-open="controls">Controls</button>
           <button data-open="credits">Credits</button>
@@ -367,7 +367,7 @@
         <div class="row"><button class="back" data-open="">Back</button></div>
       </section>
       <section id="panel-record" class="panel" hidden>
-        <h2>Record</h2>
+        <h2>Past calls</h2>
         <div id="record" class="list"></div>
         <div class="row"><button class="back" data-open="">Back</button><button id="forget">Forget all of it</button></div>
       </section>

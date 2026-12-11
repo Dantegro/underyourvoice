@@ -65,7 +65,9 @@ function car(k: Kit) {
   const long = CAR.maxZ - CAR.minZ;
   const w = wide / 2;
   const PAINT = "#7d3b31";
-  const ROOF = "#a89c80";
+  // The roof a shade darker than the body, as two-tone was done: in cream over the red, from the door it read as one crate on
+  // another.
+  const ROOF = "#5a2a23";
   const CHROME = "#9a9c98";
   const GLASS = "#222c31";
   // What's in the way is the body, from the sills up, either side of the pit (`PIT`): over it nothing is, since whoever's down
@@ -133,7 +135,12 @@ function car(k: Kit) {
     k.box("shiny", [-0.1, -0.33, -0.1], [0.1, -0.12, 0.1], "#7a3020");
   });
   // The wheel that came off, leaning on the car's flank just behind the bare hub, out of the way past its nose.
-  k.place([w + 0.15, 0.33, 1.33], 0, () => k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20), 0, -0.15);
+  // With its rim and hub: the tyre alone, face on, was a flat black disc.
+  k.place([w + 0.15, 0.33, 1.33], 0, () => {
+    k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20);
+    k.rod("shiny", [-0.115, 0, 0], [0.115, 0, 0], 0.32, "#8a8a84", 0.32, 16);
+    k.rod("shiny", [-0.125, 0, 0], [0.125, 0, 0], 0.1, "#6a6a64", 0.1, 10);
+  }, 0, -0.15);
   k.solid("wheel", [w + 0.01, 0, 1.0], [w + 0.3, 0.62, 1.66]);
 }
 

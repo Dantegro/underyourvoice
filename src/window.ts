@@ -347,10 +347,16 @@ export class Curtain implements Interactable {
     this.outline = [this.center, this.center.add(along), this.center.subtract(along)];
 
     // Pleats, hung from the top corner so it can be squashed sideways and swung.
+    // Uneven, as cloth hangs: the folds drift closer and further apart and some are deeper. Even, 16 cm apart and 3 cm deep, they
+    // were organ pipes. From where the window is, not the visit's stream, so nothing else built after it changes.
     const pleats = Math.round(width / 0.16);
+    const seed = spec.x * 1.7 + spec.z * 2.3;
     const hem: Vector3[] = [];
     for (let i = 0; i <= pleats * 6; i++) {
-      hem.push(new Vector3((i / (pleats * 6)) * width, 0, 0.03 * Math.sin((i / 6) * Math.PI * 2)));
+      const t = i / 6;
+      const phase = t + 0.22 * Math.sin(t * 0.83 + seed) + 0.1 * Math.sin(t * 2.1 + seed * 0.7);
+      const deep = 0.03 * (0.7 + 0.45 * Math.sin(t * 0.61 + seed * 1.3) ** 2);
+      hem.push(new Vector3((i / (pleats * 6)) * width, 0, deep * Math.sin(phase * Math.PI * 2)));
     }
     this.mesh = MeshBuilder.CreateRibbon(
       "curtain",

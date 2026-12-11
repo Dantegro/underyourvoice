@@ -158,7 +158,11 @@ export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, 
   });
   fence.place([workshop.maxX - 0.2, GROUND, -0.55], 0, () => {
     fence.solid("tyre", [-0.32, 0, -0.12], [0.32, 0.64, 0.12]);
-    fence.place([0, 0.32, 0], 0, () => fence.rod("matte", [0, 0, -0.1], [0, 0, 0.1], 0.64, "#141414", 0.64, 18), 0, 0.12);
+    // The hole through the middle, dark on both faces: without it, face on, it was a flat black disc.
+    fence.place([0, 0.32, 0], 0, () => {
+      fence.rod("matte", [0, 0, -0.1], [0, 0, 0.1], 0.64, "#141414", 0.64, 18);
+      for (const z of [-0.1, 0.1]) fence.rod("matte", [0, 0, z], [0, 0, z + Math.sign(z) * 0.004], 0.36, "#040404", 0.36, 16);
+    }, 0, 0.12);
   });
   highway(fence, west, east, [SHOP.maxX + 3.9, HEIGHT + 0.6, -THICK - 0.1]);
   void windows;
