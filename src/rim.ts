@@ -17,6 +17,8 @@ const FIRM = 0.9;
 const OUT = 1.08;
 /** Under the car's sills (`car` in `stationFurnish.ts`), from 0.36 up. */
 const SHINS = 0.25;
+/** How loud its one step is, as it comes: a boot set down, not a walk. */
+const STEP = 0.7;
 
 /** Down in the garage's pit, past its steps: where their eye is level with the floor. */
 export function isInPit(world: World) {
@@ -79,6 +81,8 @@ export class Rim implements Glimpse {
       return this.age < WAITS || this.end();
     }
     if (this.there === 0 && (this.turnedAway += dt) < 0.4) return true;
+    // A boot on the concrete as it comes, behind them: what turns them round to it.
+    if (this.there === 0) this.world.audio.ghostStep(this.feet, STEP);
     this.there = Math.min(1, this.there + dt / COMES);
     this.figure.fade(this.there * FIRM);
     if (looking) this.seenFor += dt;

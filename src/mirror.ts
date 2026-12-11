@@ -513,6 +513,9 @@ export class Mirror {
       // Sent on the next frame, not the next turn: what a guest has just used is what they're watching.
       this.nextSend = 0;
       if (thing instanceof FrontDoor) return this.guestsNoise(seat, () => thing.letIn());
+      // A latched door asks whether whoever's at it is inside (`Door.isLatchedOn`): the guest, not wherever the host is.
+      const latched = thing instanceof Door && thing.latch ? thing : null;
+      if (latched) return this.guestsNoise(seat, () => (this.pursuit ? this.pursuit.asOfficer(seat, () => latched.interact()) : latched.interact()));
       // A telephone answered is answered by them: where they are, and their heart that's frightened.
       if (thing instanceof RoomPhone || thing instanceof Telephone) return this.guestsNoise(seat, () => (this.pursuit ? this.pursuit.asOfficer(seat, () => thing.interact()) : thing.interact()));
       if (thing && (thing.shared || SHARED_USE.some((kind) => thing instanceof kind))) this.guestsNoise(seat, () => thing.interact());

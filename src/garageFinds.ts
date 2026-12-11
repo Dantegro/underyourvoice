@@ -103,7 +103,7 @@ function sheet(world: World, room: Room, paper: Paper, width: number, height: nu
 }
 
 /**
- * The drain's cover in the pit's floor, lifted by hand from down there, kneeling to it: the only way to it. Under it, the tag. Whether it's
+ * The drain's cover in the pit's floor, lifted by hand from down there: the only way to it. Under it, the tag. Whether it's
  * up is where the cover is, so a guest's game is sent it, and the tag shows with it.
  */
 export class Drain {
@@ -175,10 +175,6 @@ export class Drain {
     // Out of the way of the tag, which is aimed at under it: by being off, which a guest's game is sent, as it is the cover's place.
     this.pick.setEnabled(false);
     if (quiet) return;
-    // Knelt to, and they stay down there, low, with their back to the rim. Only the officer at it: a guest's lifting it is done
-    // by the host's game, whose officer may be anywhere.
-    const { player } = this.world;
-    if (isInPit(this.world) && Math.hypot(player.position.x - DRAIN.x, player.position.z - DRAIN.z) < 1) player.isCrouched = true;
     this.liftedAt = this.world.clock.time;
     this.world.audio.slide(this.cover.position);
     this.world.makeNoise(this.cover.position, 0.4);

@@ -39,10 +39,12 @@ function install({ solids }) {
     if (!finite(ghost.position)) fail("ghost position", "isn't a number");
     for (const item of world.items) {
       const p = item.mesh.position;
+      // The motel's drained pool (`POOL` in motelSpots.ts) goes 2.35 m down, and the garage's pit (`PIT` in stationSpots.ts) 1.5.
+      const inPool = world.motel && p.y > -2.6 && p.x > 9 && p.x < 13 && p.z > 0.5 && p.z < 8.5;
+      const inPit = world.pumps && p.y > -1.6 && p.x > -4.05 && p.x < -3.05 && p.z > 1.0 && p.z < 6.25;
       if (!finite(p)) fail(`item ${item.mesh.name}`, "position isn't a number");
       // Through the floor, or lost under the house.
-      // The motel's drained pool (`POOL` in motelSpots.ts) goes 2.35 m down.
-      else if (!item.held && p.y < -0.3 && !(world.motel && p.y > -2.6 && p.x > 9 && p.x < 13 && p.z > 0.5 && p.z < 8.5)) fail(`item ${item.mesh.name}`, `fell through the floor to ${at(p)}`);
+      else if (!item.held && p.y < -0.3 && !inPool && !inPit) fail(`item ${item.mesh.name}`, `fell through the floor to ${at(p)}`);
     }
     for (const door of world.doors) if (!Number.isFinite(door.angle)) fail("door angle", "isn't a number");
     if (!Number.isFinite(world.hold.level)) fail("hold", "level isn't a number");

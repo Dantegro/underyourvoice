@@ -99,6 +99,8 @@ const MIC_CHECKS_SECOND = [
 /** Once they know what it is. */
 const MIC_CHECKS_AGAIN = ["Chest mic. Quiet a second.", "Mic check. You know how this goes.", "Same as always. Not a word."];
 const MIC_CHECKED = "micChecked";
+/** Whether they've been told where to start in the motel: once, on their first visit there, whenever it comes. */
+const MOTEL_SHOWN = "motelShown";
 /** When the player once signed for calls that weren't theirs, and when they last signed for none. */
 const MIC_CHECKS_STANDING = [
   "The last 12 signed for things they never said. So, not a word. Let me hear you.",
@@ -1075,7 +1077,17 @@ export class Dispatch {
     const look = isFirstVisit && !this.world.child ? "" : "Look under things. ";
     const check = isMotel ? `It's a premises check. Call each room in as you clear it, and I'll keep the sheet. ${look}Leave it holstered. ` : "It's a welfare check. Leave it holstered. ";
     const welfare = this.world.welfare ? ` ${this.world.welfare.intro()}` : "";
-    return `${record().length < WELFARE_SAID ? check : ""}${this.sentFor()}${welfare} ${this.onUntil(this.world.shift.ends)}`;
+    return `${record().length < WELFARE_SAID ? check : ""}${this.motelStart()}${this.sentFor()}${welfare} ${this.onUntil(this.world.shift.ends)}`;
+  }
+
+  /**
+   * Their first time in the motel (2026-12-11), wherever it falls among their visits: where to start, since it's a dozen rooms
+   * alike. What the desk has, and nothing of what it says.
+   */
+  private motelStart() {
+    if (!isMotel || recall<string[]>(MOTEL_SHOWN, []).length > 0) return "";
+    remember(MOTEL_SHOWN, ["true"]);
+    return "You've not been in the Lane before. Start at the desk. There's a hook on the board behind it for every room, and the register's open at the last one to sign in. Then room by room, and tell me each. ";
   }
 
   private sentFor() {

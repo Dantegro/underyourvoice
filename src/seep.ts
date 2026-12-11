@@ -1,6 +1,7 @@
 import { Vector3 } from "./babylon";
 import type { Room } from "./house";
 import type { Happening } from "./past";
+import { Rising } from "./rising";
 import { keepIn, Scene } from "./signs";
 import { MARK } from "./textures";
 import type { World } from "./world";
@@ -48,10 +49,16 @@ export class Seep {
   grown = 0;
   private due = rand(FIRST[0], FIRST[1]);
 
-  constructor(private world: World) {}
+  /** What the place has of its own that gathers with it, if anything (`rising.ts`). */
+  private rising: Rising | null;
+
+  constructor(private world: World) {
+    this.rising = Rising.for(world, world.past.happening);
+  }
 
   update(dt: number) {
     const { past, player, hold, house, reading } = this.world;
+    this.rising?.update(dt, this.grown / MOST);
     if (player.enteredAt === null || this.grown >= MOST || reading.isDone) return;
     this.due -= dt * (1 + HURRIES * hold.stage);
     if (this.due > 0) return;
