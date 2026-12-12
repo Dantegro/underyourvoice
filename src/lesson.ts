@@ -65,7 +65,7 @@ export class Lesson {
     if (!call || clock.time < call.time + AFTER || !world.isIndoors(player.position)) return;
     if (ghost.isShowing || ghost.lure || ghost.playerDistance < CLEAR_OF || !walkie.canReadBack) return;
     this.isDone = true;
-    walkie.say({ line: walkie.dispatch.lessonReminder(), linger: 2, heard: () => remember(STORED, ["true", "true"]) });
+    walkie.say({ line: walkie.unprompted(walkie.dispatch.lessonReminder()), linger: 2, heard: () => remember(STORED, ["true", "true"]) });
   }
 
   /** Two of them again, if they let it by. */

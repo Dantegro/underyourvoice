@@ -6,6 +6,7 @@ import { MINUTE } from "./clock";
 import { controls } from "./controls";
 import { Dispatch, type Order } from "./dispatch";
 import { STEP_LENGTH, type Ghost } from "./ghost";
+import type { Lure } from "./lure";
 import type { ActionName } from "./ghostActions";
 import type { Handset } from "./handset";
 import type { Room } from "./house";
@@ -314,6 +315,8 @@ export interface Reply {
   speaker?: string;
   /** The ghost, as dispatch. It isn't on the air: it takes no click and no signal, and the radio doesn't know of it. */
   impostor?: boolean;
+  /** The lure this line asks for, at its end. */
+  lure?: Lure;
   /** Not over the radio at all, but by the ghost, where it is. */
   inHouse?: boolean;
   /** Somebody small, from there, and whether they're alive. */
@@ -379,8 +382,9 @@ export class Walkie {
   readonly dispatch: Dispatch;
   /** Who has the channel: Marsh, or for a while on some nights the county desk. */
   readonly relief = new Relief();
-  /** Marsh handing them over, while it's being said. */
+  /** Marsh handing them over, while it's being said, and when county keys up once it's over. */
   private handing: Reply | null = null;
+  private countyAt = Infinity;
   private open = false;
   private choices: Choice[] = [];
   private busyUntil = 0;
@@ -623,6 +627,8 @@ export class Walkie {
       cluesAllowed: this.cluesAllowed,
       told: [...this.told],
       powerUsed: this.powerUsed,
+      hasToldOut: this.hasToldOut,
+      ordersGiven: this.ordersGiven,
       relief: this.relief.keep(this.now),
       dispatch: this.dispatch.keep(this.world.notebook.entries),
     };
@@ -639,6 +645,8 @@ export class Walkie {
     this.cluesAllowed = Math.max(this.cluesAllowed, kept.cluesAllowed ?? 0);
     this.told.push(...(kept.told ?? []).filter((t) => typeof t === "string"));
     this.powerUsed = kept.powerUsed === true;
+    this.hasToldOut = kept.hasToldOut === true;
+    this.ordersGiven = kept.ordersGiven ?? 0;
     this.relief.restore(kept.relief, this.now);
     if (kept.dispatch) this.dispatch.restore(kept.dispatch, this.world.notebook.entries);
   }
@@ -987,7 +995,11 @@ export class Walkie {
     this.callId++;
     this.stopHearing();
     // What's said in the house, the telephone too, isn't theirs to switch off.
-    if (this.speech && !this.speech.reply.inHouse) this.cutOff(this.speech);
+    if (this.speech && !this.speech.reply.inHouse) {
+      // What it wants comes last, so they haven't heard it (as in `choose`).
+      this.forgetLure(this.speech.reply);
+      this.cutOff(this.speech);
+    }
     this.world.audio.cutWalkie();
     if (this.listening) this.stopListening(this.listening);
     this.reaction = this.unclear = this.watching = null;
@@ -1057,9 +1069,10 @@ export class Walkie {
     const { search } = this.ghost;
     const { player, heart, claim } = this.world;
     if (!search || search.scareIn !== null || this.ghost.playerDistance > STAPLER_NEAR || !(player.hiding?.isIn || heart.isStill)) return;
-    if (this.isOff || !this.isFree || this.isAway || claim.isOpen || this.now < this.impostorUntil || this.now < this.chatterUntil || !may("stapler")) return;
+    // Marsh's own business, in the car: county has none of it.
+    if (this.isOff || !this.isFree || this.isAway || this.relief.isCounty || claim.isOpen || this.now < this.impostorUntil || this.now < this.chatterUntil || !may("stapler")) return;
     happened("stapler");
-    this.receive({ line: this.dispatch.stapler() });
+    this.receive({ line: this.unprompted(this.dispatch.stapler()) });
   }
 
   /** Dispatch has left the radio. Nobody answers, or nobody who should. */
@@ -1077,6 +1090,11 @@ export class Walkie {
   /** It's really them talking. */
   get isDispatchTalking() {
     return this.speech !== null && !this.speech.reply.impostor && !this.speech.reply.speaker;
+  }
+
+  /** It's really them talking, and coming through: not lost to static. */
+  get isDispatchHeard() {
+    return this.isDispatchTalking && !this.speech!.lost;
   }
 
   /** It's really Marsh talking, out in the car, and not the county desk. */
@@ -1102,14 +1120,14 @@ export class Walkie {
     const stage = this.world.hold.stage;
     this.nextChatter = this.now + between(CHATTER_EVERY) * (1 + stage);
     const { audio, heart, reading } = this.world;
-    const isFree = !this.isBusy && !this.speech && !this.talk && !this.inCall && !this.signedOff && !this.isOff && !this.tape;
+    const isFree = !this.isBusy && !this.speech && !this.talk && !this.inCall && !this.signedOff && !this.isOff && !this.tape && this.now >= this.companyUntil && !this.isAsked && !this.world.claim.isOpen;
     if (stage === 3 || !isFree || reading.isOn || heart.isScared || this.ghost.manifested || this.now < this.impostorUntil + 5) return;
     const [unit, call, answer] = this.nextSaga() ?? this.anyChatter();
     const id = this.callId;
     const reply = () => {
       // Away from the radio, nobody answers them either.
       // Nor when dispatch talked over them (`receiveNow` lets go of it).
-      if (!answer || id !== this.callId || (call && !this.chatter) || this.isOff || this.isAway || this.speech || this.talk) return void (this.chatter = null);
+      if (!answer || id !== this.callId || (call && !this.chatter) || this.isOff || this.isAway || this.speech || this.talk || this.world.hold.stage === 3 || heart.isScared) return void (this.chatter = null);
       this.chatter = audio.chatterReply(answer, this.relief.desk);
       if (this.chatter) this.chatterUntil = this.now + this.chatter.seconds + 1;
     };
@@ -1304,14 +1322,22 @@ export class Walkie {
       const handing: Reply = { line: this.unprompted(vary("marsh hands", HANDING)) };
       handing.ended = () => {
         this.handing = null;
-        this.world.clock.after(COUNTY_AFTER, () => this.countyTakes());
+        this.countyAt = this.now + COUNTY_AFTER;
       };
       this.handing = handing;
       this.receive(this.handing);
       return;
     }
-    // Cut off by something else, or never heard with the set off: county's on all the same.
-    if (relief.stage === "handing" && this.handing && this.speech?.reply !== this.handing) this.countyTakes();
+    if (relief.stage === "handing") {
+      // Cut off by something else, or never heard with the set off: county's on all the same.
+      if (this.handing && this.speech?.reply !== this.handing) {
+        this.handing = null;
+        this.countyAt = this.now;
+      }
+      // Not over anything that started in the moment between: their call, or the ghost on the air.
+      if (!this.handing && this.now >= this.countyAt && !this.signedOff && (this.isOff || (this.isFree && !this.talk && !this.listening && this.now >= this.impostorUntil))) this.countyTakes();
+      return;
+    }
     if (relief.stage !== "county" || (this.now < relief.backAt && hold.stage < 3)) return;
     if (this.speech || this.talk || this.isBusy || this.listening || this.isAway || this.isOff || this.now < this.impostorUntil || this.signedOff || this.world.claim.isOpen) return;
     relief.stage = "back";
@@ -1331,7 +1357,7 @@ export class Walkie {
   }
 
   /** Anything dispatch starts saying themselves. Once the ghost has been caught as them, it opens with the time, as they promised. */
-  private unprompted(line: string) {
+  unprompted(line: string) {
     return this.givesTime ? `${this.world.clock.timeOfNight()}. ${line}` : line;
   }
 
@@ -1524,7 +1550,7 @@ export class Walkie {
           this.cluesTold = index + 1;
           this.told.push(line);
         };
-        this.receive({ line, ...this.heardOut(told) });
+        this.receive(this.heardOut({ line }, told));
       },
     };
   }
@@ -1592,16 +1618,7 @@ export class Walkie {
       ];
     }
 
-    if (this.now < this.doubtUntil) {
-      return [
-        {
-          label: "ask if that was them",
-          say: () => this.speak("doubt", ["Dispatch, was that you just now?", "Say again who that was. Was that you?", "Did you just call me?"], ["Was that you? Tell me that was you.", "Who was that? Dispatch, who was that?"]),
-          send: () => this.askIfReal(),
-        },
-      ];
-    }
-
+    // The call it's only just made as them comes first: it can only be caught as it's made, and asking can wait.
     const { live } = this;
     if (live && this.now < live.until && !world.log.lineFor(live.call).struck) {
       return [
@@ -1609,6 +1626,16 @@ export class Walkie {
           label: "say that wasn't me",
           say: () => this.speak("deny live", ["Dispatch, that wasn't me. I didn't key up.", "I haven't called. Whatever you just got, it isn't mine.", "That wasn't me on the air just now."], ["That wasn't me! I didn't touch it.", "I didn't say that. That wasn't me.", "Not me. That wasn't me, dispatch."]),
           send: () => this.checkLive(live),
+        },
+      ];
+    }
+
+    if (this.now < this.doubtUntil) {
+      return [
+        {
+          label: "ask if that was them",
+          say: () => this.speak("doubt", ["Dispatch, was that you just now?", "Say again who that was. Was that you?", "Did you just call me?"], ["Was that you? Tell me that was you.", "Who was that? Dispatch, who was that?"]),
+          send: () => this.askIfReal(),
         },
       ];
     }
@@ -1808,10 +1835,10 @@ export class Walkie {
     const { audio, clock, player } = this.world;
     this.toggle();
     if (this.speech?.reply.impostor) {
-      const { inHouse } = this.speech.reply;
+      const { reply } = this.speech;
       this.cutOff(this.speech);
       // What it wants comes last, so they haven't heard it. Unless it was the house talking, not their radio.
-      if (!inHouse) this.ghost.lure = null;
+      if (!reply.inHouse) this.forgetLure(reply);
     }
 
     this.inCall = true;
@@ -1869,11 +1896,16 @@ export class Walkie {
     const { relief } = this;
     relief.asMarsh = relief.isCounty;
     const stayed = relief.asMarsh ? `${vary("stayed", STAYED)} ` : "";
-    this.receive({ line: `${time}${sign}. ${stayed}${echo ? `${echo} ` : ""}${ask}`, impostor: true });
+    const line = `${time}${sign}. ${stayed}${echo ? `${echo} ` : ""}${ask}`;
+    // Only the lure's own line carries its ask: something else it says as dispatch, cut off, leaves the lure waiting.
+    const { lure } = this.ghost;
+    this.receive({ line, impostor: true, lure: lure?.line === ask ? lure : undefined });
     this.doubtUntil = this.now + DOUBT_WITHIN;
     this.wasImpostor = true;
     this.silentSince = this.lastSpoke;
     this.impostorAt = this.now;
+    // How long it takes to say, all of it at the one speed.
+    return speakingTime(line);
   }
 
   /** The sentences of it that could be said at any time. */
@@ -1989,7 +2021,8 @@ export class Walkie {
   private updateReaction() {
     const { reaction } = this;
     if (!reaction || this.now < reaction.at) return;
-    if (this.isBusy && !this.isMicOpen) {
+    // Nor over the ghost's voice or the house's, which don't make it busy.
+    if ((this.isBusy || this.speech) && !this.isMicOpen) {
       if (this.now > reaction.at + STILL_WORTH_SAYING) this.reaction = null;
       return;
     }
@@ -2095,7 +2128,8 @@ export class Walkie {
   /** The ghost takes its leave as the player, out loud, and dispatch lets it. */
   signOffAsThem(then: () => void) {
     const { clock, audio } = this.world;
-    this.askedUntil = this.awayUntil = 0;
+    this.backWithout();
+    this.askedUntil = 0;
     // Having failed to prove it over something else is no reason to be short with them.
     this.isUnsure = false;
     this.denyUntil = this.doubtUntil = 0;
@@ -2162,6 +2196,13 @@ export class Walkie {
     });
   }
 
+  /** Dispatch is back at the radio for something it does, without coming back on: a name they were running can be asked again. */
+  private backWithout() {
+    if (!this.isAway) return;
+    this.awayUntil = 0;
+    this.world.names?.dropRunning();
+  }
+
   /** They've lost hold of it. */
   drop() {
     this.callId++;
@@ -2172,6 +2213,7 @@ export class Walkie {
     if (this.listening) this.stopListening(this.listening);
     // What's said in the house, the telephone too, isn't on the radio they've let go of.
     if (this.speech && !this.speech.reply.inHouse) {
+      this.forgetLure(this.speech.reply);
       this.speech.reply.ended = undefined;
       this.cutOff(this.speech);
       // As when it's switched off: a sign-off it was saying as them has been heard, and isn't left waiting.
@@ -2187,7 +2229,7 @@ export class Walkie {
   callAsThem(text: string, then: () => void) {
     const { audio, clock } = this.world;
     if (this.isOff) return this.sayInHouse(text, { always: true, ended: then });
-    this.awayUntil = 0;
+    this.backWithout();
     this.keyItself();
     clock.after(KEYED_FOR, () => {
       if (this.signedOff) return;
@@ -2216,7 +2258,7 @@ export class Walkie {
   /** Low and slow, the once dispatch can tell them what to do when it goes quiet. False if it couldn't be said now. */
   warn(line: string) {
     if (this.isOff || this.isBusy || this.signedOff || this.isAway || this.world.claim.isOpen || this.now < this.impostorUntil) return false;
-    this.receive({ line, softly: true, pace: 1.3, linger: 1.5 });
+    this.receive({ line: this.unprompted(line), softly: true, pace: 1.3, linger: 1.5 });
     return true;
   }
 
@@ -2343,6 +2385,13 @@ export class Walkie {
     this.order = null;
     this.reaction = null;
     this.companyUntil = this.awayUntil = 0;
+    // Seeing them out is Marsh in the car, whoever had the channel.
+    this.handing = null;
+    if (this.relief.stage === "handing" || this.relief.isCounty) {
+      this.relief.stage = "back";
+      this.relief.desk = "marsh";
+      this.relief.asMarsh = false;
+    }
   }
 
   /** In place of the menu. */
@@ -2433,7 +2482,7 @@ export class Walkie {
   /** Between their words, their end of it: never over anything, and never through so much static that it's only noise. */
   private updateLife() {
     if (this.now < this.nextLife || this.now >= this.companyUntil || this.speech || this.talk || this.listening || this.isBusy) return;
-    if (this.nextCompany - this.now < LIFE_ROOM || this.incoming >= CANT_HEAR || this.now < this.impostorUntil) return;
+    if (this.nextCompany - this.now < LIFE_ROOM || this.incoming >= CANT_HEAR || this.now < this.impostorUntil || this.now < this.chatterUntil) return;
     // A desk in town has none of the car's: the sips and the seat were Marsh's.
     if (this.relief.isCounty) return;
     // Nobody hums to somebody frightened.
@@ -2466,9 +2515,8 @@ export class Walkie {
   private confide() {
     const line = this.dispatch.confidence();
     if (line === null) return false;
-    // Kept for later if it was lost, or if they broke off.
-    let cameThrough = false;
-    this.receive({ line, linger: 1.5, micOpen: true, heard: () => (cameThrough = true), ended: () => cameThrough && this.dispatch.confided(line) });
+    // Kept for later if it was lost, or if they broke off. Lost and asked again, it's told once the second time is through.
+    this.receive(this.heardOut({ line, linger: 1.5, micOpen: true }, () => this.dispatch.confided(line)));
     return true;
   }
 
@@ -2487,22 +2535,22 @@ export class Walkie {
     if (isDue) this.dueSince ??= this.now;
     // How it's ended doesn't wait for a quiet house for ever (2026-12-08): from the middle of a visit there were five calm
     // seconds in ten minutes, it was never said, and the visit went to whatever took them first. Said over what's going on, then.
-    const isPressed = isDue && this.now - (this.dueSince ?? this.now) > TELLS_ANYWAY && !this.isBusy && !this.isOff && !this.isAway && !this.world.claim.isOpen && !this.world.reading.isOn && !this.world.lost.isOn && !this.ghost.manifested;
+    const isPressed = isDue && this.now - (this.dueSince ?? this.now) > TELLS_ANYWAY && !this.isBusy && !this.speech && this.now >= this.impostorUntil && !this.isOff && !this.isAway && !this.world.claim.isOpen && !this.world.reading.isOn && !this.world.lost.isOn && !this.ghost.manifested;
     if (player.enteredAt === null || this.signedOff || (!this.isCalm && !isPressed) || !this.canSend || this.isAsked || !this.world.isIndoors(player.position)) return;
     if (this.toTell && !isPressed) {
       const line = this.toTell;
-      return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${line}`), linger: 2, ...this.heardOut(() => this.toTell === line && (this.toTell = null)) });
+      return this.receive(this.heardOut({ line: this.unprompted(`${CALL_SIGN}. ${line}`), linger: 2 }, () => this.toTell === line && (this.toTell = null)));
     }
     // Not on the first thing caught: told that early, somebody who knows the game was done before it was at its worst (2026-12-07).
     // Never in the motel: nobody there knows that it can be laid to rest (notes/maps.md).
     // The first visit ends with its calls caught: that there's more to it is the next one's (notes/play.md).
     if (isOneLoop && !this.hasToldOut && this.world.testimony.isOver && !log.isSignedForIt && log.caught.length > 0) {
-      return this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.dispatch.allCaught()}`), linger: 2.5, ...this.heardOut(() => (this.hasToldOut = true)) });
+      return this.receive(this.heardOut({ line: this.unprompted(`${CALL_SIGN}. ${this.dispatch.allCaught()}`), linger: 2.5 }, () => (this.hasToldOut = true)));
     }
     if (isDue) {
       if (this.now < this.tellsAt && !isPressed) return;
       if (this.tellsAt === 0 && !isPressed) return void (this.tellsAt = this.now + TELLS_AFTER);
-      return this.receive({ line: this.unprompted(this.dispatch.canEnd()), linger: 2.5, ...this.heardOut(() => (this.hasToldEnd = true)) });
+      return this.receive(this.heardOut({ line: this.unprompted(this.dispatch.canEnd()), linger: 2.5 }, () => (this.hasToldEnd = true)));
     }
     // One at a time, however far it's gone meanwhile. What nobody heard is said again, and at once.
     const next = this.isUnsureUnheard ? this.saidUnsure : this.saidUnsure + 1;
@@ -2512,26 +2560,17 @@ export class Walkie {
       this.unsureAt = this.now;
       this.isUnsureUnheard = false;
     };
-    this.receive({ line: this.unprompted(`${CALL_SIGN}. ${this.dispatch.unsure(next)}`), linger: 1.5, ...this.heardOut(told) });
+    this.receive(this.heardOut({ line: this.unprompted(`${CALL_SIGN}. ${this.dispatch.unsure(next)}`), linger: 1.5 }, told));
   }
 
   /**
    * `told` once the line has come through and been heard to the end: not when it's cut off by switching off, so it's said
-   * again later. Lost to static and asked again, it counts when the second time comes through.
+   * again later. Lost to static and asked again, it counts when the second time has been heard to the end.
    */
-  private heardOut(told: () => void) {
-    let cameThrough = false;
-    let isOver = false;
-    return {
-      heard: () => {
-        cameThrough = true;
-        if (isOver) told();
-      },
-      ended: () => {
-        isOver = true;
-        if (cameThrough) told();
-      },
-    };
+  private heardOut(reply: Reply, told: () => void): Reply {
+    // Only the playing that came through waits for its end: `ended` is let go after each one.
+    reply.heard = () => void (reply.ended = told);
+    return reply;
   }
 
   /** How far the claim has got with them, 0 to 2. */
@@ -2577,6 +2616,13 @@ export class Walkie {
     const { audio, clock, player } = this.world;
     const { impostor = false, inHouse = false } = reply;
     if (this.isOff && !impostor) return;
+    // Whatever was still being said on the radio is broken off, not left going on under it with nothing to show or end it.
+    // What's said in the house, the telephone too, isn't the radio's to cut.
+    if (this.speech && this.speech.reply !== reply && !this.speech.reply.inHouse) {
+      // What it wants comes last, so they haven't heard it (as in `choose`).
+      this.forgetLure(this.speech.reply);
+      this.cutOff(this.speech);
+    }
     // Nothing else on the channel while it's said, nor the end of what came before.
     this.chatter?.cut();
     this.chatter = null;
@@ -2685,6 +2731,11 @@ export class Walkie {
     rest.style.visibility = "hidden";
     rest.textContent = (said + toCome).slice(Math.max(from, said.length), to);
     this.line.replaceChildren(name, said.slice(from, to), rest);
+  }
+
+  /** The lure whose ask was in this line is given up when the line is cut off before it. */
+  private forgetLure(reply: Reply) {
+    if (reply.lure && this.ghost.lure === reply.lure) this.ghost.lure = null;
   }
 
   /** Dispatch stops in the middle of a sentence. */

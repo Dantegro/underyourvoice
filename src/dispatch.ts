@@ -34,6 +34,9 @@ export interface Order {
 }
 
 const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+/** "a minute", or so many: never "1 minutes". */
+const minutesOf = (minutes: number) => (minutes === 1 ? "a minute" : `${minutes} minutes`);
+const upper = (words: string) => `${words[0].toUpperCase()}${words.slice(1)}`;
 
 const NEXT_TO_YOU = 2.5;
 const NEARBY = 5.5;
@@ -313,6 +316,36 @@ const NAMES: Partial<Record<EntryKind, string>> = {
   contrary: "it undoing what you do",
   unsettle: "things at your back",
   residual: "those sounds that come back the same",
+  sit: "something sitting down",
+  sill: "feet behind a door",
+  brush: "something brushing past",
+  flush: "that toilet",
+  rehearse: "your call sign being practised",
+  bits: "knocks being finished",
+  reply: "the piano answering",
+  roll: "that ball",
+  thread: "footsteps going room to room",
+  both: "two at once",
+  tread: "footprints",
+  fixate: "things put where you stood",
+  den: "something hiding",
+  smell: "that smell",
+  habit: "the same thing again and again",
+  relive: "those voices",
+  overhear: "your voice on that set",
+  toll: "that bell",
+  touch: "being touched",
+  fuse: "the lights going at once",
+  pump: "the pump",
+  coldroom: "the cold room",
+  horn: "that car",
+  glimpse: "something half seen",
+  stuck: "doors that won't slam",
+  sigh: "it sitting over you",
+  listened: "what you heard through the walls",
+  dial: "the pump's dial",
+  key: "that key",
+  wait: "it waiting for you",
 };
 
 /**
@@ -382,7 +415,8 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "If it's the same to the second, it isn't happening now. Something did, though. Listen to it again.",
   ],
   tend: ["You're sure where you'd put it? ...Then somebody wants it somewhere else.", "Note which one it moved. And which one it didn't.", "Put it down again, somewhere else. See if it minds."],
-  answer: ["Did it have a heart? Get close, and have me listen.", "Answered how? ...No. Don't tell me the words. Let me listen.", "Anything in there can say it's somebody. Keep me on."],
+  // Calling out answered, and as much what they did answered back (`answers.ts`): a door, a light, a step, their own words.
+  answer: ["It answered you? ...Then it's listening to everything you do. Give it less.", "Whatever you do in there, it does something back. Don't answer it back.", "Copy. If it's a voice, get close and have me listen. If it's not, leave it."],
   reply: ["Your notes? ...Then play something else. See what it does with that.", "That piano came with the old couple. Nobody ever moved it out."],
   roll: ["It rolled it back. ...Somebody liked that game, once.", "That'll be the kid's ball. From the family. ...Don't throw it again."],
   overhear: ["Your own voice. ...Then whatever's in there is listening to this channel. Watch what you say.", "That set was the lodger's. He kept it on all night, they said."],
@@ -564,6 +598,37 @@ const REACTIONS: Partial<Record<EntryKind, string[]>> = {
     "It opened fine for you on the way in. Try again.",
     "The last unit waited it out. You can too.",
   ],
+  // Every other kind of note, each with its own (2026-12-12): until then most had only "Copy that."
+  sit: ["Went down like somebody sat? ...Don't sit there yourself, 12.", "Nobody sat on it. I'm writing down that nobody sat on it.", "Leave it be. Let it get up in its own time."],
+  sill: ["Feet, behind the door? ...Then don't open it. Not yet.", "Watch the light under it. If it changes, tell me.", "Copy. Stand back from that door. Let whoever it is go first."],
+  brush: ["Brushed past? ...Then something went by you close enough to touch.", "The coats. ...Copy. Don't stand by them.", "Something's going about in there like it lives there, 12."],
+  flush: ["There's no water to that house. ...I've got the bill.", "Copy. I'm not even going to ask.", "Don't go in to look. Somebody might be finishing up."],
+  rehearse: ["Your call sign? ...Then it's learning to be you. Don't talk near it.", "Copy. If I hear you, I'll ask you something only you'd know.", "It's practising. Keep it short on here, 12. Every word's a lesson."],
+  bits: ["It finished the knock? ...Don't start one again.", "Copy. Then it's keeping time with you.", "Half a knock, and it knew the rest. Don't give it the other halves."],
+  thread: ["Walking where? ...Don't follow it. Let it walk.", "Copy. Keep a wall between you and it.", "Count the steps if you can. If they stop, you stop."],
+  both: ["Both at once? ...Then it isn't only the one, or it's quicker than it should be.", "Two places, same moment. Copy. I'm logging both.", "Stay where you are. Don't go to either."],
+  "as other": ["That wasn't them. Whoever calls you anywhere, check with me first.", "Copy. From here on, nobody sends you into a room but me."],
+  tread: ["Prints? ...Whose, 12? Don't put your boot next to them.", "Copy. Mind where you walk. It's minding where you walk.", "Leave them. I want them there in the morning."],
+  fixate: ["Where you stood? ...Then it's keeping track of you.", "Copy. Don't stand there again.", "Leave it how it is. Don't pick it up."],
+  static: ["Snow on a set with no power. ...Copy. Don't stand in front of it.", "Leave it on. Switching it off won't help, and you'll be by it.", "The televisions. ...Turn your back to the screen, 12. Not to the room."],
+  housekeeping: ["Don't say come in. Whatever you do.", "There's no housekeeping. There's been no staff since it shut.", "Copy. If it knocks again, keep quiet. Let it think the room's empty."],
+  disturb: ["Turned over? ...Somebody wants in, then.", "Copy. You didn't hang it. I believe you.", "Leave the card. Don't touch it again."],
+  unlock: ["The end room? ...Nobody's had a key to it in years.", "Don't go in just because it opened.", "Copy. Is anybody in the doorway? ...Don't go and see."],
+  renumber: ["Write down what it says now. Then look again in a minute.", "Copy. Go by where the room is, not what it says.", "The numbers. ...Don't trust a door because of what's on it."],
+  chain: ["From inside? ...Then who's inside, 12?", "Don't reach in for it. Back off.", "Copy. Knock first. Then wait."],
+  misread: ["That's not what I've got. I never read you that.", "Whatever you were told on that, it wasn't from this desk."],
+  den: ["Don't put your hand in anywhere, 12.", "It's hiding? ...Then let it hide. You keep moving.", "Copy. Leave that one. Don't look in again."],
+  smell: ["What kind of smell? ...No. Don't go looking for where it comes from.", "Copy. If it gets stronger, it's closer. Tell me.", "The callers had that too. Keep breathing through your mouth."],
+  habit: ["Same as before? ...Then it's still doing what it did.", "Copy. Like it never stopped. Note when it comes.", "It's not doing it for you, 12. It's just doing it."],
+  pump: ["What did it stop at? ...Write it down. All of it.", "Copy. There's no power out there. There's been none in years.", "Note the number. Don't go out to it."],
+  coldroom: ["Shut in? ...Find the release. Slow. Your hands will go first.", "Copy. Prop it next time. With anything.", "Talk to me while you work it. Keep talking."],
+  horn: ["No battery in it. ...Copy. Get out of its lights.", "Don't stand in front of it.", "Copy. Leave the car alone, 12. It isn't anybody's now."],
+  wait: ["Was it waiting for you? ...Copy. Don't go where it's been waiting.", "It got there first. Copy."],
+  stuck: ["It couldn't shut it? ...Good. Leave it open.", "Something's slamming doors and they won't take. Stay out of the doorways.", "Copy. Don't go and help it."],
+  sigh: ["It sat over you? ...Don't move. Don't answer it.", "Tired of looking. ...Good. Let it be tired.", "Copy. Stay under till it's gone."],
+  listened: ["Copy. Write down how it went. Fast, slow, or nothing.", "What you hear through a wall's not proof. But it's something.", "Copy. If it was too steady, don't knock."],
+  key: ["The one with no number? ...Copy. Keep it on you.", "Copy. That key's not on the inventory. Never has been.", "Keep it in your pocket, 12. Not your hand."],
+  dial: ["Copy. Read it me again. ...Logged.", "Gallons, or a year. ...Write down both.", "Copy. I'll look it up when I can."],
 };
 const OTHER_REACTIONS = ["Copy that.", "Copy. Stay sharp in there.", "Copy. It's going in the log.", "Copy. Keep telling me."];
 
@@ -988,6 +1053,8 @@ export class Dispatch {
   private connected = new Set<string>();
   private lockedInBefore = false;
   private warnings = new Map<Room, Warning>();
+  /** When each report came in, which is what a log goes by: something can be told well after it was noticed. */
+  private toldAt = new Map<Entry, number>();
   /** True things about this visit's ghost, in the order they'll come up. */
   private clues: string[];
   /** What's still untold about the 12 before. */
@@ -1002,7 +1069,16 @@ export class Dispatch {
 
   /** What they'd told dispatch, by place on their notebook, and what's still untold of the 12 before (`Walkie.keep`). */
   keep(notes: readonly Entry[]) {
-    return { reports: this.reports.map((r) => notes.indexOf(r)).filter((i) => i >= 0), untold: this.untold.length };
+    const { rooms } = this.world;
+    return {
+      reports: this.reports.map((r) => notes.indexOf(r)).filter((i) => i >= 0),
+      untold: this.untold.length,
+      // What's said once a visit, and what each room was said to be like.
+      hasToldSelf: this.hasToldSelf,
+      connected: [...this.connected],
+      lockedInBefore: this.lockedInBefore,
+      warnings: [...this.warnings].map(([room, warning]) => [rooms.indexOf(room), warning] as [number, Warning]).filter(([i]) => i >= 0),
+    };
   }
 
   /** After the notebook is taken up again, so the reports are its own entries. */
@@ -1010,6 +1086,13 @@ export class Dispatch {
     for (const i of kept.reports ?? []) if (notes[i] && !this.reports.includes(notes[i])) this.reports.push(notes[i]);
     // Told from the front, in order: the wording may be another, but not which of them are left.
     if (typeof kept.untold === "number") this.untold.splice(0, Math.max(0, this.untold.length - kept.untold));
+    this.hasToldSelf = kept.hasToldSelf === true;
+    for (const line of kept.connected ?? []) if (typeof line === "string") this.connected.add(line);
+    this.lockedInBefore = kept.lockedInBefore === true;
+    for (const [i, warning] of kept.warnings ?? []) {
+      const room = this.world.rooms[i];
+      if (room && warning in WARNINGS) this.warnings.set(room, warning);
+    }
   }
   /** They've said something of themselves this visit. */
   private hasToldSelf = false;
@@ -1214,18 +1297,19 @@ export class Dispatch {
 
   /** They've come around, with no idea what they said meanwhile. */
   lostTime(minutes: number) {
+    const span = minutesOf(minutes);
     return vary("lost time", [
-      `You've been talkative, 12. ${minutes} minutes, I've hardly got a word in.`,
-      `That's better. You've been whispering for ${minutes} minutes.`,
-      `You're breathing hard again. You were so calm, the last ${minutes} minutes.`,
+      `You've been talkative, 12. ${upper(span)}, I've hardly got a word in.`,
+      `That's better. You've been whispering for ${span}.`,
+      `You're breathing hard again. You were so calm, the last ${minutes === 1 ? "minute" : span}.`,
     ]);
   }
 
   /** They've come around, and it used the time to put back a call they'd caught. */
   putBack(minutes: number, from: string) {
     return vary("put back", [
-      `${minutes} minutes, 12. And you had me put that line from ${the(from)} back on your log. You said it was yours after all. It stands.`,
-      `You called while you were gone, 12. ${minutes} minutes back. The one from ${the(from)}: you told me to leave it in. It's back on your log.`,
+      `${upper(minutesOf(minutes))}, 12. And you had me put that line from ${the(from)} back on your log. You said it was yours after all. It stands.`,
+      `You called while you were gone, 12. ${upper(minutesOf(minutes))} back. The one from ${the(from)}: you told me to leave it in. It's back on your log.`,
     ]);
   }
 
@@ -1249,7 +1333,7 @@ export class Dispatch {
 
   /** Not long left of it. `minutes` in the player's own. */
   shiftEnding(minutes: number, time: string) {
-    return vary("shift ending", [`12, the clock. I'm calling it at ${time}. That's about ${minutes} of your minutes. Finish what you can.`, `Heads up, 12. ${time} and you're out of there, done or not. Not long.`]);
+    return vary("shift ending", [`12, the clock. I'm calling it at ${time}. That's about ${minutes === 1 ? "one" : minutes} of your minutes. Finish what you can.`, `Heads up, 12. ${time} and you're out of there, done or not. Not long.`]);
   }
 
   /** The house has taken hold, and that leaves only a few minutes. */
@@ -1322,7 +1406,8 @@ export class Dispatch {
   confidence() {
     const trust = this.reports.length + 2 * this.world.log.caught.length;
     const needed = CONFIDES_AFTER[CONFIDES_AFTER.length - this.untold.length];
-    return this.world.heart.isScared || trust < needed || this.untold.length === 0 ? null : this.untold[0];
+    // What happened to the 12 before is Marsh's to tell, not county's.
+    return this.world.heart.isScared || this.world.walkie.relief.isCounty || trust < needed || this.untold.length === 0 ? null : this.untold[0];
   }
 
   /** Once, even if the player has them say it again. */
@@ -1348,13 +1433,15 @@ export class Dispatch {
     if (this.world.hold.stage === 3 && Math.random() < HELD_CHANCE) return vary("question held", HELD_QUESTIONS);
     const last = this.reports.at(-1);
     const what = last && NAMES[last.kind];
-    if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what, this.world.clock.timeOfNight(last.time)));
+    if (what && Math.random() < RECALL_CHANCE) return vary("question recall", RECALLING(what, this.toldTime(last)));
     return this.isUneasy() ? vary("question uneasy", UNEASY_QUESTIONS) : vary("question", QUESTIONS);
   }
 
   reactTo(entry: Entry) {
     this.lastTold = this.world.clock.time;
-    const line = this.remember(entry);
+    // Somebody seen is counted as every sighting is, however it's told.
+    const isSeenAgain = entry.kind === "figure" && this.timesTold("figure") > 0 && !this.reports.includes(entry);
+    const line = isSeenAgain ? this.aboutFigure(entry) : this.remember(entry);
     return this.world.heart.isScared && Math.random() < STEADY_CHANCE ? `${vary("steadying", STEADYING)} ${line}` : line;
   }
 
@@ -1362,15 +1449,15 @@ export class Dispatch {
   private remember(entry: Entry) {
     const { kind } = entry;
     if (this.reports.includes(entry)) {
-      const at = this.world.clock.timeOfNight(entry.time);
+      const at = this.toldTime(entry);
       return vary("told already", [`Already got that one, 12. It's in at ${at}.`, "Same one you gave me. It's logged.", `Copy, that's your ${at}. Nothing new?`]);
     }
     const connection = this.connect(kind);
     const times = this.timesTold(kind) + 1;
-    this.reports.push(entry);
+    this.logReport(entry);
     if (times > 1 && Math.random() < REMEMBER_CHANCE) {
       const what = NAMES[kind] ?? "that";
-      const told = this.reports.filter((r) => r.kind === kind).map((r) => this.world.clock.timeOfNight(r.time));
+      const told = this.reports.filter((r) => r.kind === kind).map((r) => this.toldTime(r));
       const [first, last] = [told[0], told[told.length - 2]];
       return times === 2 ? vary("told twice", TOLD_TWICE(what, first)) : vary("told often", TOLD_OFTEN(what, first, last, COUNTED[times]));
     }
@@ -1386,6 +1473,16 @@ export class Dispatch {
       if (!kinds.includes(kind) || this.connected.has(line)) return false;
       return this.timesTold(kinds[0] === kind ? kinds[1] : kinds[0]) > 0;
     });
+  }
+
+  private logReport(entry: Entry) {
+    this.reports.push(entry);
+    this.toldAt.set(entry, this.world.clock.time);
+  }
+
+  /** When it went on the log, or, for one kept from before a visit was taken up, when it was noticed. */
+  private toldTime(entry: Entry) {
+    return this.world.clock.timeOfNight(this.toldAt.get(entry) ?? entry.time);
   }
 
   private timesTold(kind: EntryKind) {
@@ -1452,7 +1549,10 @@ export class Dispatch {
       return "There you are. 12, while you were off, something answered me in your voice. I took it for you. Everything it tells me goes down as you. Switch me off if you have to hide, but not for long.";
     }
     if (hasAnswered) return vary("back on answered", ["There's the click. You were saying, 12? Something about staying put.", "Say again? You were telling me it's all fine in there. You broke off.", "You're clearer now. A minute ago you sounded closer to the mic."]);
-    return vary("back on", isMotel ? ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come across that lot."] : ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason.", "I lost you. I was about to come up that path."]);
+    const lines = ["There you are. You dropped right off. Everything all right?", "12. Don't turn me off in there. ...All right. You had a reason."];
+    // Only Marsh is out there to come in after them.
+    if (this.world.walkie.relief.isCounty) return vary("back on county", lines);
+    return vary("back on", [...lines, isMotel ? "I lost you. I was about to come across that lot." : "I lost you. I was about to come up that path."]);
   }
 
   /** What the ghost tells dispatch, in the player's voice, while the radio's off. `room` is where they're hiding, if it says so. */
@@ -1517,7 +1617,8 @@ export class Dispatch {
     const said = this.selfSaid;
     if (!said) return;
     const now = this.world.clock.time;
-    const isTalking = this.world.walkie.isDispatchTalking;
+    // Lost to static isn't heard: it's still to tell.
+    const isTalking = this.world.walkie.isDispatchHeard;
     if (said.since === null) {
       if (isTalking) said.since = now;
       else if (now - said.at > SELF_STARTS_WITHIN) this.selfSaid = null;
@@ -1541,7 +1642,8 @@ export class Dispatch {
   }
 
   companyEnd() {
-    if (this.world.heart.isScared) return vary("company end scared", ["I have to take this. Keep breathing, and call me.", "I don't want to, but I've got to go. Call me right back."]);
+    // Nobody leaves somebody frightened (`Walkie.updateCompany`): this isn't going, only off the line.
+    if (this.world.heart.isScared) return vary("company end scared", ["I'm letting you go, but I'm right here. Keep breathing, and call me.", "I'm not going anywhere. Call me the second you need me."]);
     // County doesn't go anywhere: there's nobody else on her desk tonight.
     if (this.world.walkie.relief.isCounty) return vary("company end county", ["I'll let you get on. I'm here if you call.", "That's me, twelve. Call if you need me."]);
     return vary("company end", ["I've got another call. Give me a minute.", "I have to take this one. I won't be long.", "Got to go for a minute. You're all right."]);
@@ -1719,7 +1821,8 @@ export class Dispatch {
   aboutRoom(room: Room) {
     const since = this.world.clock.time - (this.ghost.lastIn.get(room) ?? -Infinity);
     const overlooked = this.world.windows.some((w) => w.spec.room === room && w.curtain.isOpen);
-    if (overlooked && since < SIGHTING_WITHIN && Math.random() < SIGHTING_CHANCE) {
+    // Not while it's still in there: "just now" would say it's in the room with them.
+    if (overlooked && since < SIGHTING_WITHIN && this.ghost.room !== room && Math.random() < SIGHTING_CHANCE) {
       const minutes = this.world.clock.minutesIn(since);
       const when = minutes < 1 ? "just now" : minutes < 2.5 ? "a minute ago" : "a few minutes back";
       return { line: vary("sighting", SIGHTINGS(when)), warning: null };
@@ -1778,12 +1881,16 @@ export class Dispatch {
     const times = this.timesTold("figure");
     if (times > 0 && Math.random() < PAPERWORK_CHANCE && may("paperwork")) {
       happened("paperwork");
-      this.reports.push(entry);
-      return `${vary("seen again", SEEN_AGAIN)} ${line} ${vary("paperwork", PAPERWORK)}`;
+      this.logReport(entry);
+      return `${this.seenAgain(times)} ${line} ${vary("paperwork", PAPERWORK)}`;
     }
-    this.reports.push(entry);
-    if (times > 1) return `${vary("doubted", DOUBTED(COUNTS[times - 2] ?? "more than ten"))} ${line}`;
-    return times > 0 ? `${vary("seen again", SEEN_AGAIN)} ${line}` : line;
+    this.logReport(entry);
+    return times > 0 ? `${this.seenAgain(times)} ${line}` : line;
+  }
+
+  /** The second sighting, or doubt from the third. */
+  private seenAgain(times: number) {
+    return times > 1 ? vary("doubted", DOUBTED(COUNTS[times - 2] ?? "more than ten")) : vary("seen again", SEEN_AGAIN);
   }
 
   /** Everybody they said they saw. */

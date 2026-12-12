@@ -204,6 +204,7 @@ sentence:s.eh1.n.t.ax.n.s wrap:r.ae1.p idle:ay1.d.ax.l receive:r.ih.s.iy1.v loca
 range:r.ey1.n.j shine:sh.ay1.n collapse:k.ax.l.ae1.p.s peeping:p.iy1.p.ih.ng world:w.er1.l.d direction:d.er.eh1.k.sh.ax.n length:l.eh1.ng.k.th
 aside:ax.s.ay1.d vary:v.eh1.r.iy plain:p.l.ey1.n replace:r.ih.p.l.ey1.s pad:p.ae1.d seat:s.iy1.t shade:sh.ey1.d drive:d.r.ay1.v china:ch.ay1.n.ax clock:k.l.aa1.k
 quarter:k.w.ao1.r.t.er frances:f.r.ae1.n.s.ih.s weekend:w.iy1.k.eh.n.d tracked:t.r.ae1.k.t wipe:w.ay1.p wipers:w.ay1.p.er.z toilet:t.oy1.l.ax.t upstairs:ah.p.s.t.eh1.r.z
+halves:hh.ae1.v.z practised:p.r.ae1.k.t.ih.s.t proof:p.r.uw1.f screen:s.k.r.iy1.n snow:s.n.ow1 staff:s.t.ae1.f steady:s.t.eh1.d.iy track:t.r.ae1.k
 `;
 
 const LEXICON = new Map(

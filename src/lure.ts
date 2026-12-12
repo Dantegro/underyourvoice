@@ -34,7 +34,7 @@ export class Lure {
   private readonly isDispatch: boolean;
   private readonly room: Room;
   private until: number;
-  private readonly from: number;
+  private from: number;
   private obeyed = 0;
   private nextPlan = 0;
 
@@ -53,6 +53,12 @@ export class Lure {
     // Once it's done talking, or nearly.
     this.from = world.clock.time + 3;
     this.until = this.from + PATIENCE[ask];
+  }
+
+  /** Said as dispatch, with whatever it opens with before the ask: it's obeyed from when that's nearly said, not before. */
+  saidFor(seconds: number) {
+    this.from = this.world.clock.time + Math.max(3, seconds - 0.5);
+    this.until = this.from + PATIENCE[this.ask];
   }
 
   /** What would work on them here and now. */

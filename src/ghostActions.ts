@@ -1412,7 +1412,7 @@ export const ACTIONS: Action[] = [
       const options = Lure.options(g);
       g.lure = new Lure(g.world, g, options[Math.floor(Math.random() * options.length)]);
       g.lures++;
-      g.world.walkie.impersonate(g.lure.line);
+      g.lure.saidFor(g.world.walkie.impersonate(g.lure.line));
       return null;
     },
   },

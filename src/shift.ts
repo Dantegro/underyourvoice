@@ -93,7 +93,7 @@ export class Shift {
     if (this.toSay && walkie.isFree && !walkie.isOff && !lost.isOn && !reading.isOn && !claim.isOpen) {
       const { line, heard } = this.toSay;
       this.toSay = null;
-      walkie.say({ line, linger: 2, heard });
+      walkie.say({ line: walkie.unprompted(line), linger: 2, heard });
     }
     const { left } = this;
     if (!this.hasWarned && left <= WARNS_AT) {
