@@ -232,7 +232,7 @@ export class LostTime {
     this.wokeIn = room;
     // A first visit has no way for it to leave as them: the third time under, dispatch comes in for them, and that's the visit.
     this.isCarried = !this.isGuest && !this.world.reading.isDone && (this.isFetched || (isFirstVisit && this.times > 2 && !this.world.child));
-    const to = this.isCarried ? CARRIED_TO : room.randomPoint();
+    const to = this.isCarried ? new Vector3(this.world.frontDoor.center.x, 0, CARRIED_TO.z) : room.randomPoint();
     const { camera } = player;
     camera.checkCollisions = camera.applyGravity = false;
     camera.position.set(to.x, ON_FLOOR, to.z);

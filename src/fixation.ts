@@ -57,6 +57,20 @@ export class Fixation {
     private ghost: Ghost,
   ) {}
 
+  /** Kept with a visit left in the middle (`ghost.keepWays`): the thing by its place in the items (-1 lost, -2 not chosen), and how far it's got. */
+  keep() {
+    const { item } = this;
+    return { item: item === undefined ? -2 : item === null ? -1 : this.world.items.indexOf(item), step: this.step };
+  }
+
+  restore(kept: { item?: number; step?: number }) {
+    const { item = -2, step = 0 } = kept;
+    if (item >= -1) this.item = this.world.items[item] ?? null;
+    this.step = Number.isInteger(step) ? Math.max(0, Math.min(STEPS.length, step)) : 0;
+    // Taken up again, the next step still waits, as it does once the thing is first chosen.
+    if (this.item) this.nextAt = this.world.clock.time + between(APART) / 2;
+  }
+
   private get next() {
     const s = STEPS[this.step];
     return s && this.world.hold.stage >= s.from ? s.step : null;

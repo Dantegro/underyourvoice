@@ -1,7 +1,7 @@
 import { Vector3 } from "./babylon";
 import { rewrite, written, type Written } from "./scrawl";
 import { PLACE } from "./site";
-import { asked, caseNumber, KEPT_VERSION as VERSION, keptCase } from "./caseNumber";
+import { asked, caseNumber, KEPT_VERSION as VERSION, keptCase, progress } from "./caseNumber";
 import { MINUTE } from "./clock";
 import { EndDoor } from "./endRoom";
 import type { UnitDoor } from "./unitDoors";
@@ -11,13 +11,14 @@ import type { Fuses } from "./fuses";
 import type { Pumps } from "./pumps";
 import type { Welfare } from "./welfare";
 import type { Ghost } from "./ghost";
+import type { Pictures } from "./pictures";
+import type { Hints } from "./hints";
 import { Hiding } from "./hide";
 import { keepCounts, restoreCounts } from "./ghostActions";
 import { keepGags, restoreGags } from "./gags";
 import type { RoomName } from "./house";
 import type { Entry } from "./notebook";
 import type { Standing } from "./statement";
-import { record } from "./endings";
 import { forget, recall, remember } from "./storage";
 import { Stethoscope } from "./stethoscope";
 import { imitationNamed } from "./tape";
@@ -135,18 +136,18 @@ export interface KeptVisit {
   latch?: { door: number; room: RoomName; tries: number };
   /** How much more had come up where it happened (`seep.ts`). */
   seep?: number;
+  /** What the ghost had settled on and used up (`ghost.keepWays`), the pictures it had changed, and the flashlight's stutters. */
+  ways?: ReturnType<Ghost["keepWays"]>;
+  pictures?: Pictures["changes"];
+  stutters?: number;
+  /** The hints that had come up or been found out in it. */
+  hints?: string[];
 }
 
 /**
- * What the house was built from besides the case and the statement (which is kept whole, `built`): whether this is the first
- * visit (the welfare check), and whether the last one ended taken (the dropped flashlight). A visit played together in
- * between changes it, and a visit kept from before isn't that house.
+ * What the house was built from besides the case (`progress`), as it was before this visit changed any of it. A visit played
+ * together in between changes it, and a visit kept from before isn't that house.
  */
-function progress() {
-  const cases = record();
-  return `${cases.length > 0}|${cases[cases.length - 1]?.ending ?? ""}`;
-}
-/** As it was when this visit's house was built, before the visit changed any of it. */
 const builtFrom = progress();
 
 /** The visit they left, if it was in this house and this game can take it up. */
@@ -192,6 +193,8 @@ function clearOf(world: World, at: Vector3, room: ReturnType<World["roomNamed"]>
 }
 
 export class Keeping {
+  /** The hints, whose count of visits already has this one in it (`hints.ts`). */
+  hints: Hints | null = null;
   private next = EVERY;
   /** Nothing more is kept: the visit is over, or its end has begun. */
   private isOver = false;
@@ -312,6 +315,10 @@ export class Keeping {
       written: [...written],
       latch: this.latchOf(),
       seep: world.seep.keep(),
+      ways: ghost.keepWays(),
+      pictures: world.pictures.changes,
+      stutters: player.stutters,
+      hints: this.hints?.keepTold(),
     };
     remember(STORED, kept);
     this.owns = true;
@@ -394,6 +401,10 @@ export class Keeping {
     player.flashlightOn = kept.flashlightOn;
     player.collapse.falls = kept.falls ?? 0;
     if (kept.counts) restoreCounts(kept.counts);
+    if (kept.ways) ghost.restoreWays(kept.ways);
+    if (kept.pictures) world.pictures.changes = kept.pictures;
+    player.stutters = kept.stutters ?? 0;
+    if (kept.hints) this.hints?.restoreTold(kept.hints);
     if (kept.gags) restoreGags(kept.gags);
     player.enteredAt = kept.enteredAt - earlier;
     ghost.resumedFrom = player.enteredAt;

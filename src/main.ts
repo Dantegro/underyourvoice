@@ -287,6 +287,7 @@ const hints = new Hints(world, document.getElementById("hint")!);
 // A visit left in the middle, in this house, to be taken up again as they go in.
 const leftVisit = keptVisit();
 const keeping = new Keeping(world, ghost);
+keeping.hints = hints;
 const caseFile = new CaseFile(world, document.getElementById("case")!, String(caseNumber));
 layMotel(world);
 rollFromCase(7);
@@ -325,6 +326,7 @@ const grip = new Grip(scene, player.camera, handset);
 const walkie = isGuest ? new Walkie(world, ghost, document.createElement("div"), document.createElement("div"), handset) : new Walkie(world, ghost, document.getElementById("walkie")!, document.getElementById("comms")!, handset);
 world.walkie = walkie;
 const guestRadio = isGuest ? new GuestRadio(world, handset, document.getElementById("walkie")!, document.getElementById("comms")!) : null;
+world.handheld = guestRadio;
 world.car = new Car(world);
 rollFreely();
 await loading("car", "Making the car", 0.4);
@@ -529,7 +531,7 @@ function updateEyes(dt: number) {
 
 function updateGrade(dt: number) {
   // The picture takes the radio's interference: what gets into the one gets into the other.
-  view.interference = world.walkie.interference;
+  view.interference = (world.handheld ?? world.walkie).interference;
   view.isGentle = Flicker.isGentle;
   view.time = world.clock.time;
   const target = world.hold.stage === 3 ? 1 : 0.8 * world.hold.level;
@@ -556,6 +558,10 @@ const STILL_DRAWS = 1500;
 const TRY_AGAIN = 1400;
 
 let readback: Readback | null = null;
+/** When they came out, for what's put on the record. */
+let closedAt = 0;
+/** Gone (quit, closed) while dispatch read it back: what it came to is put on the record now, or it never would be. */
+const fileIfGone = () => readback && !ended && readback.file(closedAt);
 let hasEntered = false;
 // Using anything while dispatch gives the opening words runs the clock faster, up to the mic check, which can't be hurried.
 // On the dev server it skips all of what's said before going in.
@@ -627,6 +633,8 @@ function simulateRide(dt: number) {
     for (const window of world.windows) window.update(dt);
     for (const lamp of world.switches) lamp.update(dt);
     for (const room of world.rooms) room.updateGlow(dt);
+    // Something left in their name, the house goes on beating in its lamps (`stillInside`).
+    world.hold.update(dt);
   }
   weather.update(dt);
   world.heart.update(dt);
@@ -763,6 +771,7 @@ const menu = new Menu({
   quitWords: () => keeping.quitWords(),
   play: () => (noLock ? setPlaying(true) : void resume()),
   leave: () => {
+    fileIfGone();
     // Walked away from, it isn't waiting for them.
     keeping.end();
     // Before anything goes: the page's own guard would otherwise ask them to stay in a visit that's no longer there.
@@ -937,6 +946,9 @@ world.frontDoor.onUse = () => {
 };
 /** They're out, or something is out in their place. */
 function closeVisit(taken: boolean) {
+  // Once only: carried out, they could walk back in and out again, and it was all read back and filed twice.
+  if (readback) return;
+  world.frontDoor.seal();
   keeping.end();
   player.hiding?.stop();
   player.hiding = null;
@@ -947,6 +959,7 @@ function closeVisit(taken: boolean) {
   caseFile.close();
   notebook.flush();
   const left = clock.time;
+  closedAt = left;
   const report = () => {
     ended = true;
     document.exitPointerLock();
@@ -959,6 +972,8 @@ function closeVisit(taken: boolean) {
   const finish = () => (isDriven ? ride.leave(reading.file(left), report) : report());
   const reading: Readback = new Readback(world, ghost, walkie, finish, taken);
   readback = reading;
+  // Taken, it's on the record as it goes out: nothing they answer changes it, and the statement already says so.
+  if (taken) reading.file(left);
   // The others' visit is over with the host's, whoever walked out.
   if (together.role === "host") {
     pursuit.flush();
@@ -1159,7 +1174,13 @@ window.addEventListener("keydown", (e) => {
   else setPlaying(false);
 });
 // Shut in the middle of a visit, it's kept as it stands (`kept.ts`).
-window.addEventListener("pagehide", () => hasGoneIn && !ended && !isGoing && keeping.keep());
+window.addEventListener("pagehide", () => {
+  fileIfGone();
+  if (!hasGoneIn || ended || isGoing) return;
+  // What was still to be written once it was over goes in now, or it's lost with the page.
+  world.notebook.flush();
+  keeping.keep();
+});
 // With a visit left in the middle, the title offers another call in its place: that one is let go.
 {
   const another = document.getElementById("another") as HTMLButtonElement;

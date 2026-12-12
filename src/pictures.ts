@@ -170,6 +170,15 @@ export class Pictures {
   private hasTakenAll = false;
   private altered = 0;
 
+  /** How many it has changed, kept with a visit left in the middle (`kept.ts`): it isn't a fresh allowance. */
+  get changes() {
+    return { altered: this.altered, all: this.hasTakenAll };
+  }
+  set changes(kept: { altered: number; all: boolean }) {
+    this.altered = Number.isFinite(kept.altered) ? kept.altered : 0;
+    this.hasTakenAll = kept.all === true;
+  }
+
   constructor(
     private world: World,
     private ghost: Ghost,

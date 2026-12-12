@@ -103,6 +103,8 @@ export class Shift {
     // With only the last of it left, the house takes hold, if nothing they did has brought it on.
     if (left <= LAST && hold.stage < 3) hold.bringOn();
     if (left > 0 || lost.isOn || reading.isOn) return;
+    // Out of the house, nothing's called and nothing goes out as them: it waits for them to be back in.
+    if (this.calledAt === null && !this.world.isIndoors(player.position)) return;
     if (this.calledAt === null) {
       this.calledAt = clock.time;
       // It goes as them, if it can pass for them. Once.

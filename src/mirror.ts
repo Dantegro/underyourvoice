@@ -153,6 +153,10 @@ export class Mirror {
   private figureHidden = false;
   /** Guests whose house is built: they're sent all of it again. */
   private fresh = false;
+  /** Called each time all of it is to be sent again: what's sent only as it changes has to be told again too. */
+  readonly whenFresh: (() => void)[] = [];
+  /** A line the ghost said through their set while it was off, still on their screen. */
+  private falseShown = false;
   /**
    * A guest's game: where the host's figure is, which this one is led to each frame. Put there fifteen times a second, it
    * stepped, and its walk read each step as one it took unseen and stood still between them.
@@ -594,7 +598,11 @@ export class Mirror {
     const seat = m.from ?? -1;
     // All of it again, for a house that's only just been built.
     // So too once a guest's line or the host's own is back: what was sent meanwhile never came.
-    if (m.t === "ready" || (m.t === "hosted" && m.again)) return void (this.fresh = true);
+    if (m.t === "ready" || (m.t === "hosted" && m.again)) {
+      this.fresh = true;
+      for (const tell of this.whenFresh) tell();
+      return;
+    }
     if (m.t === "left") {
       const officer = this.officerOf(Number(m.seat));
       if (officer) officer.pose = null;
@@ -661,6 +669,8 @@ export class Mirror {
       const args = unpack(m.a) as unknown[];
       // Switched off, their own set is silent, though not to what the ghost says through it.
       if (this.radio && !this.radio.hears(String(m.n), args)) return;
+      // The ghost near them gets into what comes through their set, however clear it is in the host's.
+      if (this.radio?.drowns(String(m.n), args)) return;
       // A lamp they switched clicked here when they did.
       if (m.n === "click" && args[0] instanceof Vector3 && this.heardAlready(args[0])) return;
       return world.audio.replay(String(m.n), args, Number(m.v ?? 0));
@@ -860,8 +870,17 @@ export class Mirror {
   private showWords(words: string) {
     const comms = document.getElementById("comms");
     const [className, hidden, isFalse, ...html] = words.split("|");
-    // Switched off, only what the ghost says through it, which it hears anyway.
-    if (!comms || (this.radio?.isOff && isFalse !== "1")) return;
+    if (!comms) return;
+    // Switched off, only what the ghost says through it, which it hears anyway; once that's over, it isn't left up.
+    if (this.radio?.isOff && isFalse !== "1") {
+      if (this.falseShown) {
+        this.falseShown = false;
+        comms.classList.remove("show");
+        comms.replaceChildren();
+      }
+      return;
+    }
+    this.falseShown = this.radio?.isOff === true;
     // Its own set saying something of its own, dispatch calling them out when the host has gone quiet: the host's last words
     // ("Copy that") came over it straight after and wiped it before it could be read.
     if (this.radio?.isPuttingThrough) return;

@@ -41,9 +41,9 @@ export const WAVERS_ABOVE = 0.5;
 const WINDOW = 30;
 const GRACE = 25;
 const OPENS_IN = 1.5;
-/** Inside and outside of the front door. */
-const INSIDE = new Vector3(0, 0, 0.7);
-const OUTSIDE = new Vector3(0, 0, -3);
+/** Inside and outside of the front door, by how far in from it: across, it's where the door is (the garage's isn't in the middle). */
+const INSIDE = 0.7;
+const OUTSIDE = -3;
 const WORKED_UP = 0.2;
 
 /**
@@ -54,6 +54,10 @@ export class Claim {
   /** "said": signing off. "open": on its way out. "door": the door is open for it. "taken": it's gone, as them. */
   state: "said" | "open" | "door" | "taken" | null = null;
   onTaken = () => {};
+
+  private byDoor(z: number) {
+    return new Vector3(this.world.frontDoor.center.x, 0, z);
+  }
   private answered = 0;
   private silent = 0;
   private trust = 0;
@@ -105,7 +109,7 @@ export class Claim {
     this.state = "said";
     // Should anything on the radio cut in over the signing off, its end never comes: it's open by then anyway.
     this.until = this.world.clock.time + SAID_FOR;
-    this.ghost.goOut([INSIDE]);
+    this.ghost.goOut([this.byDoor(INSIDE)]);
     // It's leaving as them: whatever comes of it, the house has them now (`hold.ts`).
     this.world.hold.bringOn();
     this.world.walkie.signOffAsThem(() => this.open());
@@ -176,7 +180,7 @@ export class Claim {
       // Open for a while, so that they might still run for it.
       frontDoor.letOut();
       this.until = time + OPENS_IN;
-      this.ghost.goOut([INSIDE, OUTSIDE]);
+      this.ghost.goOut([this.byDoor(INSIDE), this.byDoor(OUTSIDE)]);
     } else if (this.state === "door" && clock.time > this.until && !frontDoor.isOpen && !frontDoor.isMoving) {
       if (!this.world.isIndoors(player.position)) return this.stop();
       this.state = "taken";

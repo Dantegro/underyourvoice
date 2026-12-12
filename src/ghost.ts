@@ -1527,6 +1527,31 @@ export class Ghost {
     for (const door of this.world.doors) door.stopShort();
   }
 
+  /**
+   * What it has settled on and used up this visit, kept with a visit left in the middle (`kept.ts`): taken up again, it isn't a
+   * fresh allowance or another ghost. Its door by its place in the doors (-1 none, -2 not chosen yet).
+   */
+  keepWays() {
+    const door = this.ownDoor === undefined ? -2 : this.ownDoor === null ? -1 : this.world.doors.indexOf(this.ownDoor);
+    const favourites = this.chosenFavourites ? [...this.chosenFavourites] : null;
+    return { impossibles: this.impossibles, refusals: this.refusals, routinesSeen: this.routinesSeen, hasTurned: this.hasTurned, favourites, knock: this.knockGaps, door, answers: this.answers.keep(), fixation: this.fixation.keep(), emboldened: this.world.habits.emboldened };
+  }
+
+  restoreWays(w: Partial<ReturnType<Ghost["keepWays"]>>) {
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    this.impossibles = n(w.impossibles);
+    this.refusals = n(w.refusals);
+    this.routinesSeen = n(w.routinesSeen);
+    this.hasTurned = w.hasTurned === true;
+    const names = new Set(ACTIONS.map((a) => a.name));
+    if (Array.isArray(w.favourites)) this.chosenFavourites = new Set(w.favourites.filter((f) => names.has(f)));
+    if (Array.isArray(w.knock) && w.knock.length > 0 && w.knock.every((g) => typeof g === "number")) this.knockGaps = w.knock;
+    if (typeof w.door === "number" && w.door >= -1) this.ownDoor = this.world.doors[w.door] ?? null;
+    if (w.answers) this.answers.restore(w.answers);
+    if (w.fixation) this.fixation.restore(w.fixation);
+    this.world.habits.emboldened = n(w.emboldened);
+  }
+
   get knockPattern() {
     if (!this.knockGaps) {
       const count = 3 + Math.floor(Math.random() * 3);

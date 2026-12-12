@@ -207,6 +207,8 @@ export class World {
   isUndrawn = false;
   /** Playing together, the ghost calling one officer in the other's voice (`channel.ts`), for `ghostActions.ts`. */
   asOther: { score(): number; run(): boolean } | null = null;
+  /** A guest's own set (`guestRadio.ts`): in their game, what they hold and talk into in place of the walkie. */
+  handheld: { readonly isTalking: boolean; readonly isInHand: boolean; readonly interference: number } | null = null;
   /** Until when this player can tell dispatch a call in their voice wasn't them, playing together. */
   deniableUntil = 0;
 

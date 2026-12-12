@@ -14,6 +14,7 @@ import type { RoomState } from "./motelCase";
 import { CULPRITS } from "./past";
 import { Delivery, speakingTime } from "./nerves";
 import type { LogLine } from "./log";
+import type { Player } from "./player";
 import type { Act } from "./reading";
 import type { Entry } from "./notebook";
 import { answerCaught, HEARD_IMITATION, imitationOf, SECOND_THUMP, sentence, slipsOf, Tape, type Hearts, type Imitation } from "./tape";
@@ -317,6 +318,8 @@ export interface Reply {
   impostor?: boolean;
   /** The lure this line asks for, at its end. */
   lure?: Lure;
+  /** This set broke it off, or won't see it through: what `heard` and `ended` were for may still be wanted elsewhere. */
+  cut?: () => void;
   /** Not over the radio at all, but by the ghost, where it is. */
   inHouse?: boolean;
   /** Somebody small, from there, and whether they're alive. */
@@ -538,6 +541,9 @@ export class Walkie {
   /** They said so last with the radio off, to nobody. */
   private isUnsureUnheard = false;
 
+  /** The host's own officer, who carries this set: `world.player` is someone else's stand-in while the ghost is after them. */
+  private readonly holder: Player;
+
   constructor(
     private world: World,
     private ghost: Ghost,
@@ -546,6 +552,7 @@ export class Walkie {
     private handset: Handset,
   ) {
     const { clock } = world;
+    this.holder = world.player;
     this.dispatch = new Dispatch(world, ghost);
     this.nextContact = clock.time + 90 + Math.random() * 40;
     this.nextChatter = clock.time + between(CHATTER_EVERY);
@@ -816,6 +823,11 @@ export class Walkie {
    */
   get interference() {
     return this.jamming(this.isInUse);
+  }
+
+  /** As `interference`, for a set on the same channel that's in use of its own (a guest's, `pursuit.ts`). */
+  interferenceWith(inUse: boolean) {
+    return this.jamming(inUse || this.isInUse);
   }
 
   /** Something's going out or coming in, or about to. Holding it out isn't using it. */
@@ -1224,7 +1236,8 @@ export class Walkie {
    */
   air(reply: Reply) {
     // What the ghost says comes out of a set that's off, and out of one nobody's at the desk for.
-    if ((this.isOff && !reply.impostor) || !this.isFree || this.listening || (this.isAway && !reply.impostor) || this.now < this.impostorUntil) return false;
+    // Away, nobody's at the desk, but the other officers on the channel still get through.
+    if ((this.isOff && !reply.impostor) || !this.isFree || this.listening || (this.isAway && !reply.impostor && !reply.speaker) || this.now < this.impostorUntil) return false;
     this.receive(reply);
     return true;
   }
@@ -1276,6 +1289,11 @@ export class Walkie {
     }
     if (this.isNeeded) this.awayUntil = Math.min(this.awayUntil, this.now + BACK_WITHIN);
     if (this.now >= this.awayUntil && !this.isBusy && this.now > this.impostorUntil && !this.signedOff) this.comeBack();
+  }
+
+  /** Somebody else on the channel needs them (`channel.ts`): back within seconds, as for a frightened host. */
+  hurryBack() {
+    if (this.isAway) this.awayUntil = Math.min(this.awayUntil, this.now + BACK_WITHIN);
   }
 
   private get isNeeded() {
@@ -2214,7 +2232,8 @@ export class Walkie {
     // What's said in the house, the telephone too, isn't on the radio they've let go of.
     if (this.speech && !this.speech.reply.inHouse) {
       this.forgetLure(this.speech.reply);
-      this.speech.reply.ended = undefined;
+      // A guest's line still ends on their set: `cut` passes what it was for on.
+      if (!this.speech.reply.cut) this.speech.reply.ended = undefined;
       this.cutOff(this.speech);
       // As when it's switched off: a sign-off it was saying as them has been heard, and isn't left waiting.
       this.finishSignOff();
@@ -2377,7 +2396,10 @@ export class Walkie {
     if (this.speech?.reply.impostor) this.cutOff(this.speech);
     if (this.listening) this.stopListening(this.listening);
     // Whatever was to come of what's being said.
-    if (this.speech) this.speech.reply.ended = undefined;
+    if (this.speech) {
+      this.speech.reply.cut?.();
+      this.speech.reply.ended = undefined;
+    }
     if (this.isOff) audio.squelch();
     this.isOff = false;
     this.watching = null;
@@ -2613,7 +2635,7 @@ export class Walkie {
   }
 
   private receiveNow(reply: Reply, cue: string) {
-    const { audio, clock, player } = this.world;
+    const { audio, clock } = this.world;
     const { impostor = false, inHouse = false } = reply;
     if (this.isOff && !impostor) return;
     // Whatever was still being said on the radio is broken off, not left going on under it with nothing to show or end it.
@@ -2657,7 +2679,7 @@ export class Walkie {
     // A real carrier keeps the static down. What the ghost puts on the air has none.
     const noise = inHouse || beside ? () => {} : audio.dispatchNoise(duration, interference, !impostor || as("carrier"), 0.79);
     // Only what comes out of the set in their hand: what's said in the house, or beside them, covers where it's said (`sayAt`).
-    const uncover = !inHouse && !reply.from && !beside ? audio.onLoud(player.position, SPEAKER_COVERS, duration) : undefined;
+    const uncover = !inHouse && !reply.from && !beside ? audio.onLoud(this.holder.position, SPEAKER_COVERS, duration) : undefined;
     const cutStatic = () => {
       noise();
       uncover?.();
@@ -2665,10 +2687,13 @@ export class Walkie {
       placed?.cut();
     };
     // The ghost doesn't come to its own voice.
-    if (!impostor) this.world.makeNoise(player.position, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE);
+    // At the set, not `world.player`: while it's after a guest, that's their stand-in.
+    const held = this.holder.position;
+    if (!impostor) this.world.makeNoise(held, this.ghost.search ? SPEAKER_IN_SILENCE : SPEAKER_NOISE, this.holder);
 
     if (!impostor) this.unclear = interference > CRACKLES && !reply.speaker ? reply : null;
-    if (!impostor && !lost && this.ghost.playerDistance < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
+    const fromSet = Math.hypot(held.x - this.ghost.position.x, held.z - this.ghost.position.z);
+    if (!impostor && !lost && fromSet < HEARS_SPEAKER && !reply.speaker && !this.tape) this.learn(reply.line);
     const text = lost ? "(static)" : garble(reply.line, interference);
     const delivery = Delivery.spoken(text, duration, reply.isLiving ? FALTERS : impostor || reply.speaker ? 0 : this.dispatch.unease);
     const speech: Speech = { reply, text, cue: lost ? "" : cue, lost, began: this.now, delivery, cutStatic };
@@ -2743,6 +2768,7 @@ export class Walkie {
     const said = this.said(speech);
     this.speech = null;
     this.lastCutAt = this.now;
+    speech.reply.cut?.();
     if (speech.reply.inHouse) this.finishSignOff();
     this.receivingUntil = this.seemsBusyUntil = this.now;
     speech.cutStatic();

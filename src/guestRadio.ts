@@ -4,6 +4,7 @@ import { controls } from "./controls";
 import type { Handset } from "./handset";
 import { speakingTime } from "./nerves";
 import { together, type Message } from "./together";
+import type { Desk } from "./relief";
 import type { World } from "./world";
 
 /** Seconds between check-ins, and between asking dispatch to stay on. As the host's game has them (`channel.ts`). */
@@ -15,11 +16,13 @@ const TALK_NOISE = 0.35;
 /** Seconds a line put through to them alone stays on screen once it's said. */
 const LINGERS = 2.5;
 /** What comes out of a set, which is silent switched off. Not what the ghost says: that comes through anyway. */
-const FROM_THE_SET = new Set(["chatter", "chatterReply", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp"]);
+const FROM_THE_SET = new Set(["chatter", "chatterReply", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp", "lineStep", "tapeBeat", "tapeVoice", "callerVoice"]);
 /** How much of the ghost in the set crackles, stops a call going out, and drowns what comes in: as the host's (`walkie.ts`). */
 const CRACKLES = 0.2;
 const CANT_SEND = 0.55;
 const CANT_HEAR = 0.75;
+/** How loud the set is when something comes out of it, as the host's (`SPEAKER_NOISE` in `walkie.ts`). */
+const SPEAKER = 0.2;
 
 /**
  * A guest's walkie-talkie: their own short menu on the one channel (`channel.ts` is the rest, in the host's game). Check in,
@@ -74,6 +77,15 @@ export class GuestRadio {
     return this.open || this.now < this.talkingUntil;
   }
 
+  get isTalking() {
+    return this.now < this.talkingUntil;
+  }
+
+  /** What the ghost puts into it, for the picture as the host's set's is (`updateGrade`). */
+  get interference() {
+    return this.isOff ? 0 : this.jam;
+  }
+
   /** R would do something: as the host's, only in the house. */
   get canSwitchPower() {
     return this.world.isIndoors(this.world.player.position);
@@ -83,7 +95,7 @@ export class GuestRadio {
     this.open = !this.open;
     this.menu.hidden = !this.open;
     if (this.open) {
-      this.audio.replay("squelch", [0.4]);
+      if (!this.isOff) this.audio.replay("squelch", [0.4]);
       this.render();
     }
   }
@@ -161,8 +173,9 @@ export class GuestRadio {
     if (typeof m.asked === "number") this.askedUntil = this.now + m.asked;
     if (typeof m.faked === "number") this.world.deniableUntil = this.now + m.faked;
     if (typeof m.jam === "number") this.jam = Math.min(1, Math.max(0, m.jam));
-    const radio = m.radio as { line: string; by: number | null; fake: boolean } | undefined;
-    if (radio && typeof radio.line === "string") this.putThrough(radio.line.slice(0, 300), radio.by, radio.fake);
+    const radio = m.radio as { line: string; by: number | null; fake: boolean; desk?: unknown } | undefined;
+    // The host's game has already made its noise where they are, as loud as its own set's (`channel.ts`, `toGuestAlone`).
+    if (radio && typeof radio.line === "string") this.putThrough(radio.line.slice(0, 300), radio.by, radio.fake, radio.desk === "county" ? "county" : "marsh", false);
   }
 
   /** Dispatch to this officer alone, from their own game: how long it takes to say. */
@@ -172,7 +185,7 @@ export class GuestRadio {
   }
 
   /** The host's set didn't say it (off, or nobody at the desk for them): this one does. */
-  private putThrough(line: string, by: number | null, fake: boolean) {
+  private putThrough(line: string, by: number | null, fake: boolean, desk: Desk = "marsh", noisy = true) {
     if (this.isOff && !fake) return;
     const takes = speakingTime(line);
     const { audio } = this;
@@ -181,14 +194,48 @@ export class GuestRadio {
     const jam = fake ? 0 : this.jam;
     const lost = jam >= CANT_HEAR;
     if (lost) audio.replay("dispatchNoise", [takes, jam, true, 0.79]);
-    else if (by === null) audio.replay("dispatchVoice", [line, takes, 0.4, jam]);
+    else if (by === null) audio.replay("dispatchVoice", [line, takes, 0.4, jam, desk]);
     else audio.replay("officerVoice", [line, takes, by, fake]);
-    if (!fake) audio.replay("squelch", [1]);
+    if (!fake) {
+      audio.replay("squelch", [1]);
+      // Heard where they are, as the host's set is (`channel.ts`, `speakers`).
+      if (noisy) this.world.makeNoise(this.world.player.position, SPEAKER);
+    }
     const name = document.createElement("b");
     name.textContent = `${by === null ? "Dispatch" : by === together.seat ? "You" : unitOf(by)}:`;
-    this.comms.hidden = false;
-    this.comms.replaceChildren(name, lost ? " (static)" : ` ${line}`);
-    this.world.clock.after(takes + LINGERS, () => this.comms.firstChild === name && this.comms.replaceChildren());
+    const { comms } = this;
+    comms.hidden = false;
+    comms.classList.add("show");
+    comms.replaceChildren(name, lost ? " (static)" : ` ${line}`);
+    this.world.clock.after(takes + LINGERS, () => {
+      if (comms.firstChild !== name) return;
+      comms.classList.remove("show");
+      comms.replaceChildren();
+    });
+  }
+
+  /**
+   * What came through the host's set as the ghost near them has it: worse, never better. True if it's only static here, which
+   * this plays in its place.
+   */
+  drowns(name: string, args: unknown[]) {
+    const { jam } = this;
+    if (this.isOff || jam <= CRACKLES) return false;
+    // The ghost speaking as dispatch, or as someone, isn't on the air.
+    const isAired = (name === "dispatchVoice" && args[2] !== 0) || (name === "officerVoice" && args[3] !== true) || name === "chatter";
+    if (!isAired) return false;
+    // Chatter is unit, faintness, interference and whether it's lost.
+    if (name === "chatter") {
+      if (jam >= CANT_HEAR) args[4] = true;
+      else if (!(Number(args[3]) >= jam)) args[3] = jam;
+      return false;
+    }
+    if (jam >= CANT_HEAR) {
+      this.audio.replay("dispatchNoise", [Number(args[1]) || speakingTime(String(args[0])), jam, true, 0.79]);
+      return true;
+    }
+    if (name === "dispatchVoice" && !(Number(args[3]) >= jam)) args[3] = jam;
+    return false;
   }
 
   /** Whether a sound sent from the host's game comes out of this set. */

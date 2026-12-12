@@ -195,6 +195,11 @@ export class FrontDoor extends Door {
     }
   }
 
+  /** The visit is over (`closeVisit`), however they came out: nobody goes back in. */
+  seal() {
+    this.left = true;
+  }
+
   /** Another officer, outside, asks to come in (`mirror.ts`). It stays open long enough for them to. */
   letIn() {
     if (this.isOpen || this.left || !this.unlocked) return;

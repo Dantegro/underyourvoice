@@ -191,6 +191,16 @@ export class Answers {
   private undosSince = 0;
   /** What it's answered once already this visit. */
   private once = new Set<string>();
+  /** Kept with a visit left in the middle (`ghost.keepWays`): what it's done once already, it doesn't do again. */
+  keep() {
+    return { once: [...this.once], hasAnswered: this.hasAnswered, undosSince: this.undosSince, said: this.said };
+  }
+  restore(kept: { once?: string[]; hasAnswered?: boolean; undosSince?: number; said?: number }) {
+    for (const o of kept.once ?? []) if (typeof o === "string") this.once.add(o);
+    this.hasAnswered = kept.hasAnswered === true;
+    this.undosSince = Number.isFinite(kept.undosSince) ? kept.undosSince! : 0;
+    this.said = Number.isFinite(kept.said) ? kept.said! : 0;
+  }
   private rattles: { door: Door; count: number; last: number } | null = null;
   private gives: { door: Door; until: number } | null = null;
   private saying: Saying | null = null;

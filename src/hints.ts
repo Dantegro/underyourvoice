@@ -131,6 +131,20 @@ export class Hints {
     remember(STORED, { ...this.before, ...Object.fromEntries([...this.told].map((t) => [t, (this.before[t] ?? 0) + 1])) });
   }
 
+  /** What's come up in this visit so far, kept with it if it's left in the middle (`kept.ts`). */
+  keepTold() {
+    return [...this.told];
+  }
+
+  /** Taken up again: what came up then is this visit's, already counted in `before`, not another visit's. */
+  restoreTold(ids: string[]) {
+    for (const id of ids) {
+      if (typeof id !== "string" || this.told.has(id)) continue;
+      this.told.add(id);
+      this.before[id] = Math.max(0, (this.before[id] ?? 0) - 1);
+    }
+  }
+
   /** Shown in enough visits already, or found out in this one. */
   private isKnown(id: string) {
     return this.told.has(id) || (this.before[id] ?? 0) >= VISITS;

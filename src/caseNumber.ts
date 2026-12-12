@@ -23,11 +23,22 @@ export const asked = () => {
   return DEV_ASKS.map((name) => `${name}=${params.get(name) ?? ""}`).join("&") + place;
 };
 
+/**
+ * What a house is built from besides the case and the statement (`kept.ts`): whether there's anything on record (the welfare
+ * check), how much up to two (the county desk, `relief.ts`), and how the last visit ended (the dropped flashlight). `cases` is
+ * the record (`endings.ts`, which can't be asked from here), counted as it counts.
+ */
+export function progress() {
+  const cases = recall<{ ending?: string }[]>("cases", []).filter((v) => (ENDING_NAMES as readonly unknown[]).includes(v?.ending));
+  return `${cases.length > 0}|${cases[cases.length - 1]?.ending ?? ""}|${Math.min(cases.length, 2)}`;
+}
+
 /** The case of the visit left in the middle, if this game can take it up. */
 export function keptCase(): number | null {
-  const kept = recall<{ version?: number; case?: number; asked?: string }>("visit", {});
-  // Kept by an older game: the house may not be the same one any more.
-  if (kept.version !== undefined && kept.version !== KEPT_VERSION) forget("visit");
+  const kept = recall<{ version?: number; case?: number; asked?: string; progress?: string }>("visit", {});
+  // Kept by an older game, or before a visit played together changed the record: the house may not be the same one any more.
+  // Let go, or it would be the case number every load and never taken up.
+  if ((kept.version !== undefined && kept.version !== KEPT_VERSION) || (kept.progress !== undefined && kept.progress !== progress())) forget("visit");
   const { case: left } = kept;
   const isCase = left !== undefined && Number.isInteger(left) && left >= LOWEST && left <= HIGHEST;
   return kept.version === KEPT_VERSION && kept.asked === asked() && isCase ? left : null;

@@ -61,6 +61,8 @@ export class Pursuit {
   /** How badly the ghost is getting into each guest's set, as last sent them, and when it's next worked out. */
   private readonly jamSent = new Map<number, number>();
   private nextJam = 0;
+  /** Whether a guest's own set is in use with something of its own just now (`channel.ts`). */
+  isUsing: (seat: number) => boolean = () => false;
 
   constructor(
     private world: World,
@@ -68,6 +70,10 @@ export class Pursuit {
     private mirror: Mirror,
     seats: number,
   ) {
+    // Sent afresh, whatever was last sent may not have come: each guest's static is sent again, whatever it is.
+    mirror.whenFresh.push(() => {
+      for (let seat = 1; seat <= seats; seat++) this.jamSent.set(seat, -1);
+    });
     // Made with the house, so that nothing about them is new in play. Their flashlight lights nothing: it's only where it points.
     const nothing = new Mesh("stand-in", world.scene);
     for (let seat = 1; seat <= seats; seat++) {
@@ -302,7 +308,7 @@ export class Pursuit {
     this.nextJam = world.clock.time + JAM_EVERY;
     for (const seat of this.standIns.keys()) {
       const pose = this.mirror.poseOf(seat);
-      const jam = pose && !pose.gone ? Math.round(this.as(seat, () => world.walkie.interference) * 20) / 20 : 0;
+      const jam = pose && !pose.gone ? Math.round(this.as(seat, () => world.walkie.interferenceWith(this.isUsing(seat))) * 20) / 20 : 0;
       const was = this.jamSent.get(seat) ?? 0;
       if (jam === was) continue;
       this.jamSent.set(seat, jam);

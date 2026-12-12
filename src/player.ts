@@ -698,7 +698,8 @@ export class Player {
   }
 
   update(dt: number) {
-    const { audio, walkie } = this.world;
+    const { audio } = this.world;
+    const walkie = this.world.handheld ?? this.world.walkie;
     const slowed = walkie.isTalking ? RADIO_TALKING : walkie.isInHand ? RADIO_IN_HAND : 1;
     const steadying = this.isSteadying;
     this.camera.speed = this.gait.speed * slowed * this.collapse.walking * (steadying ? STEADY_WALKS : 1);
@@ -970,8 +971,8 @@ export class Player {
     return point;
   }
 
-  /** Times it has stuttered by itself this visit. */
-  private stutters = 0;
+  /** Times it has stuttered by itself this visit, kept with a visit left in the middle (`kept.ts`). */
+  stutters = 0;
 
   /** Now and then, by itself, and written down in the same words as when it isn't by itself. */
   private stutter(dt: number) {

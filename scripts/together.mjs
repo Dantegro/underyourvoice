@@ -736,6 +736,16 @@ try {
   const off = await host.page.evaluate(() => window.mirror.poseOf(1)?.off);
   await guest.page.keyboard.press("KeyR");
   check(off === true, "a guest can switch their radio off, and the host's game knows it");
+  // Put through to them alone (the host's set off or busy): shown on their screen, not only heard. It was left unseen.
+  await host.page.evaluate(() => window.channel.toGuestAlone(1, { line: "Copy, 14. Alone on this one." }));
+  await guest.page.waitForFunction(() => /Alone on this one/.test(document.getElementById("comms").textContent), null, { timeout: 3000 }).catch(() => {});
+  const alone = await guest.page.evaluate(() => {
+    const comms = document.getElementById("comms");
+    return { text: comms.textContent, shown: comms.classList.contains("show") && !comms.hidden };
+  });
+  check(/Dispatch: Copy, 14/.test(alone.text) && alone.shown, `dispatch put through to the guest alone is shown on their screen (${JSON.stringify(alone)})`);
+  await guest.page.waitForTimeout(500);
+  await heardOn(guest.page);
   // In the guest's voice, to the host: only the guest can say it wasn't them, and saying so calls it off.
   const faked = await host.page.evaluate(async () => {
     for (let i = 0; i < 40 && !window.channel.faked; i++) {
