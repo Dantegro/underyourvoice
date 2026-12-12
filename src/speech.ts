@@ -216,6 +216,30 @@ const ASKING = new Set(["what", "where", "when", "why", "who", "how", "which", "
 /** Where an unstressed vowel goes, the mouth at rest. */
 const SCHWA = [500, 1500, 2500] as const;
 
+/** Where the tongue or the lips make each hiss, on the scale of a stop's locus: the mouth either side of it bends toward there. */
+const HISS_AT: Record<string, number> = { s: 1750, z: 1750, sh: 2100, zh: 2100, f: 1100, v: 1100, th: 1450, dh: 1450 };
+
+/** The shape of the mouth for a sound, as what's beside it sees it. A hiss or an h has none of its own. */
+function shapeOf(name?: string): readonly [number, number, number] | null {
+  if (!name || name === "hh" || name in HISS_AT) return null;
+  const stop = STOPS[name];
+  if (stop) return [300, stop[4], 2500];
+  return PHONES[name]?.f ?? null;
+}
+
+/**
+ * The mouth doesn't stop to hiss. An h is the vowel after it, breathed; the others are made at their own place while the
+ * tongue is already on its way from the sound before to the one after, more toward that one. Held at one shape for all of
+ * them, the second formant leapt to it and back in every s and h, a wobble like a machine's.
+ */
+function hissShape(name: string, before?: string, after?: string): [number, number, number] {
+  const [from, to] = [shapeOf(before), shapeOf(after)];
+  if (name === "hh") return [...(to ?? from ?? REST.f)];
+  const side = from && to ? from.map((f, k) => 0.35 * f + 0.65 * to[k]) : (to ?? from ?? REST.f);
+  // Narrowed to hiss, the first formant is low; with the lips rounded for sh, the third comes down a little.
+  return [280 + 0.3 * (side[0] - 280), 0.5 * HISS_AT[name] + 0.5 * side[1], side[2] * (name === "sh" || name === "zh" ? 0.92 : 1)];
+}
+
 /** A word as it's written in the line, how it's said, and what comes after it. */
 interface Word {
   text: string;
@@ -358,6 +382,7 @@ function plan(line: string, { uneven, fillers = 0, tired: worn = 0, slips = {} }
           if (isVowel && isStressed && vowels) phone = { ...phone, f: [phone.f[0] * (1 + 0.13 * vowels), phone.f[1] * (1 - 0.1 * vowels), phone.f[2]] };
           // Nobody says a vowel the same way twice; what's even says each one exactly as it did before.
           if (isVowel && lively) phone = { ...phone, f: phone.f.map((f) => f * (1 + rand(-0.035, 0.035) * lively)) as [number, number, number] };
+          if (name === "hh" || name in HISS_AT) phone = { ...phone, f: hissShape(name, sounds[j - 1]?.name, next ?? words[i + 1]?.sounds[0]?.name) };
           const nasal = name in HUMMED ? 1 : isVowel && next && next in HUMMED ? 0.35 : 0;
           return push(phone, (phone.ms / 1000) * lasts, bends, loud, nasal, name in HUMMED ? 1 : 0, HUMMED[name] ?? 1000);
         }
@@ -576,6 +601,13 @@ export function speak({ throat, steps, track }: Utterance): Sample {
   let [phase, catches, tilt, lastTilt, lastHiss, soft, dull, beat] = [0, 0, 0, 0, 0, 0, 0, 1];
   let [flutter, wander] = [0, 0];
   const breathy = 1 - voiced;
+  // Voices differ by more than their size. A high one (most women's, a child's) lets more air by in each beat, is softer at
+  // the top and rings more broadly; a rough one is pressed, shut for longer and brighter; a worn-out one goes slack. Alike in
+  // all of that, everybody was the same voice at different sizes.
+  const light = Math.min(1, Math.max(0, (throat.pitch - 110) / 120));
+  const lax = 0.1 * light + 0.06 * (throat.tired ?? 0) - 0.05 * rough;
+  const broad = 1 + 0.3 * light;
+  const top = 1 - 0.12 * light;
   // How much each beat of the voice differs from the last in strength.
   const shimmer = 0.03 + 0.12 * uneven;
   // The upper two stay where they are.
@@ -586,9 +618,9 @@ export function speak({ throat, steps, track }: Utterance): Sample {
     const nasal = track.nasal[i];
     const murmur = track.murmur[i];
     // Shut, the mouth damps what rings in it.
-    mouth[0].tune(track.f1[i] * size * open, 70 + 90 * breathy + 80 * murmur);
-    mouth[1].tune(track.f2[i] * size, 95 + 80 * breathy + 60 * murmur);
-    mouth[2].tune(track.f3[i] * size, 140 + 90 * breathy);
+    mouth[0].tune(track.f1[i] * size * open, (70 + 90 * breathy + 80 * murmur) * broad);
+    mouth[1].tune(track.f2[i] * size, (95 + 80 * breathy + 60 * murmur) * broad);
+    mouth[2].tune(track.f3[i] * size, (140 + 90 * breathy) * broad);
     teeth[0].tune(track.at[i] * Math.sqrt(size), track.wide[i]);
     teeth[1].tune(track.at[i] * 1.25 * Math.sqrt(size), track.wide[i] * 1.3);
     edge.tune(track.at[i] * 0.55 * Math.sqrt(size));
@@ -605,8 +637,8 @@ export function speak({ throat, steps, track }: Utterance): Sample {
     const voice = track.voice[i] * voiced * (1 - 0.5 * catches * rough) * loud;
     const air = (track.breath[i] + track.voice[i] * (0.14 + 0.86 * breathy)) * (0.6 + 0.4 * loud) * (1 - 0.5 * creak);
     // Said softly, the folds stay open longer and the voice is duller; leant on, it's brighter.
-    const opens = Math.min(0.8, Math.max(0.35, OPEN + 0.24 * (1 - loud) + 0.1 * breathy - 0.18 * creak));
-    const keeps = Math.min(1, 0.3 + 0.62 * loud);
+    const opens = Math.min(0.8, Math.max(0.35, OPEN + lax + 0.24 * (1 - loud) + 0.1 * breathy - 0.18 * creak));
+    const keeps = Math.min(1, 0.3 + 0.62 * loud) * top;
     for (let n = 0; n < PER_STEP; n++) {
       phase += f0 / SPOKEN_RATE;
       if (phase >= 1) {

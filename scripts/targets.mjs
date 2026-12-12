@@ -3,8 +3,16 @@
 // judged the same. `who` limits a target to some playstyles; a recorded visit counts as "person".
 /** What a run is held to, in seconds from going in. `who` limits a target to some bots. */
 export const TARGETS = [
-  { name: "something to notice within 90 s", check: (r) => r.firstNoticed !== null && r.firstNoticed <= 90 },
-  { name: "no quiet stretch over 75 s after the first minute", check: (r) => r.longestQuiet <= 75, show: (r) => `${r.longestQuiet.toFixed(0)} s` },
+  // Floors and ceilings both (2026-12-11): held only to "no quiet over 75 s", the house never went quiet long enough to dread,
+  // and 31 to 52 notes in eight minutes passed. Now something comes by two minutes, nothing is quiet past two and a half but the
+  // time it keeps away after letting them be, every visit has at least one long silence in it, and none crowds its two minutes.
+  { name: "something to notice within 120 s", check: (r) => r.firstNoticed !== null && r.firstNoticed <= 120 },
+  { name: "no quiet stretch over 150 s after the first minute, but after it lets them be", check: (r) => (r.longestBesides ?? r.longestQuiet) <= 150, show: (r) => `${(r.longestBesides ?? r.longestQuiet).toFixed(0)} s` },
+  // Of its own: the house settling, the radio and their own calls go on through it, as they would.
+  { name: "a stretch of 60 s or more with nothing of its own noticed, after the first two minutes", check: (r) => !r.timeline || r.length < 300 || quietAfter(r, 120) >= 60, show: (r) => `${quietAfter(r, 120).toFixed(0)} s` },
+  // Of its own, as below: a search, the radio and their own calls crowd a stretch as they would, and the hold doesn't count.
+  { name: "at most 6 things of its own noticed in any two minutes before the last stage", check: (r) => !r.timeline || crowdedBefore(r) <= 6, show: (r) => `${crowdedBefore(r)}` },
+  { name: "no one kind of thing heard more than 4 times in 8 min", check: (r) => !r.kinds || mostAlike(r).n <= Math.max(4, Math.ceil(r.length / 120)), show: (r) => `${mostAlike(r).kind} ${mostAlike(r).n}` },
   { name: "first search 2.5-8 min", who: (b) => b !== "leaver", check: (r) => (r.firstSearch === null ? r.length < 480 : r.firstSearch >= 150 && r.firstSearch <= 480), show: (r) => (r.firstSearch === null ? "none" : `${(r.firstSearch / 60).toFixed(1)} min`) },
   // The last stage is brought on, and it's the end (2026-12-08, `Hold.bringOn`, `shift.ts`): by what they did (every call caught,
   // the reading asked for, it leaving as them) or by the night running out. It was reached at eight or nine minutes of twenty and
@@ -31,6 +39,32 @@ export const TARGETS = [
   { name: "investigator: it doesn't get out as them", who: (b) => b === "investigator", check: (r) => (r.claim?.taken ?? null) === null, show: (r) => `${(r.claim.taken / 60).toFixed(1)} min` },
   { name: "cautious: found at most twice", who: (b) => b === "cautious", check: (r) => r.found <= 2, show: (r) => `${r.found}` },
 ];
+/** The longest stretch with nothing of its own written down after `from` s in, to the end or the last stage. */
+export function quietAfter(r, from) {
+  const end = Math.min(r.length, r.stages?.[3] ?? Infinity);
+  const its = r.timeline.map((e) => e.split(" ")).filter(([, kind]) => !NOT_ITS.has(kind)).map(([t]) => Number(t));
+  const times = [from, ...its.filter((t) => t > from && t < end), end];
+  let most = 0;
+  for (let i = 1; i < times.length; i++) most = Math.max(most, times[i] - times[i - 1]);
+  return most;
+}
+/** The most notes of its own written in any two minutes before the last stage. */
+export function crowdedBefore(r) {
+  const until = r.stages?.[3] ?? Infinity;
+  // An answer is to something they did, calling out or throwing: a rusher who throws seven things in two minutes is owed seven
+  // answers, and that isn't the house crowding them.
+  const times = r.timeline.map((e) => e.split(" ")).filter(([t, kind]) => !NOT_ITS.has(kind) && kind !== "answer" && Number(t) >= 0 && Number(t) < until).map(([t]) => Number(t));
+  return Math.max(0, ...times.map((t) => times.filter((u) => u >= t && u < t + 120).length));
+}
+/** Notes of what isn't its doing: the house, the radio, their own calls, what's found, searches and the hold. */
+const NOT_ITS = new Set(["call", "search", "searched", "hold", "exit", "residual", "settle", "key", "dial", "attic", "stuck", "voice", "listened", "sigh", "hand"]);
+/** And of what's its own but meant to come back, or many things under one name: not held to how alike they are. */
+const MEANT_AGAIN = new Set(["figure", "glimpse", "shadow", "answer", "thread"]);
+/** The kind of its doing noticed most often, and how often. */
+export function mostAlike(r) {
+  const [kind, n] = Object.entries(r.kinds).filter(([k]) => !NOT_ITS.has(k) && !MEANT_AGAIN.has(k)).sort((a, b) => b[1] - a[1])[0] ?? ["-", 0];
+  return { kind, n };
+}
 export const stageAt = (r, n) => (r.stages[n] === undefined ? "never" : `${(r.stages[n] / 60).toFixed(1)} min`);
 
 /**

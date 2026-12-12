@@ -82,6 +82,9 @@ function shaped(scene: Scene, key: string, parts: Part[], over: number, from: Ve
  * (`sculpt.ts`), where it was balls and tubes that read as a sack. Made once, and the same for everybody sat in one.
  */
 export function seatedBody(scene: Scene, isDriving: boolean) {
+  // Gloved, as a deputy on nights often is: bare, the hands were what the terminal lit most, and the least like hands of
+  // anything in the car.
+  const HAND = LEATHER;
   const parts: Part[] = [
     { field: egg([0, 0.66, -0.15], [0.175, 0.1, 0.14]), color: TROUSERS },
     { field: egg([0, 0.725, -0.16], [0.176, 0.026, 0.128]), color: LEATHER },
@@ -102,10 +105,10 @@ export function seatedBody(scene: Scene, isDriving: boolean) {
     parts.push(
       { field: limb([side * 0.205, 1.085, -0.19], elbow, 0.06, 0.047), color: SHIRT },
       { field: limb(elbow, wrist, 0.047, 0.034), color: SHIRT },
-      { field: limb(wrist, hand, 0.03, 0.034), color: SKIN },
+      { field: limb(wrist, hand, 0.03, 0.034), color: HAND },
       // Fingers, closed over the wheel's rim or lying on a knee, and the thumb.
-      { field: limb(add(hand, [side * -0.02, 0.012, 0.02]), add(hand, [side * 0.03, 0.012, 0.022]), 0.021), color: SKIN },
-      { field: limb(hand, add(hand, [side * -0.035, 0.01, -0.012]), 0.014, 0.011), color: SKIN },
+      { field: limb(add(hand, [side * -0.02, 0.012, 0.02]), add(hand, [side * 0.03, 0.012, 0.022]), 0.021), color: HAND },
+      { field: limb(hand, add(hand, [side * -0.035, 0.01, -0.012]), 0.014, 0.011), color: HAND },
       { field: limb([side * 0.095, 0.64, -0.12], [side * 0.11, 0.665, 0.3], 0.084, 0.064), color: TROUSERS },
       { field: limb([side * 0.11, 0.665, 0.3], [side * 0.1, 0.4, 0.55], 0.062, 0.048), color: TROUSERS },
       { field: egg([side * 0.1, 0.37, 0.6], [0.05, 0.045, 0.1]), color: LEATHER },

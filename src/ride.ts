@@ -13,6 +13,7 @@ import type { Ghost } from "./ghost";
 import { isRoadside } from "./site";
 import { ACROSS, clockFace, terminalRows } from "./terminal";
 import type { World } from "./world";
+import { together } from "./together";
 
 type State = "waiting" | "driving" | "arriving" | "parked" | "leaving" | "over" | "boarding" | "sat" | "off";
 
@@ -22,20 +23,22 @@ const AWAY = new Vector3(0, 0, -2600);
 const HEADING = -Math.PI / 2;
 /** Where its cabin's middle is from where `Car` is put. */
 const CABIN_AT = -0.12;
-/** Their eyes in it: beside dispatch in front, or in the back behind their own officer. Across, up, forward. */
-const SEATS: Vec[] = [[-0.36, 1.16, -0.06], [-0.4, 1.13, -1.02]];
-/** How far dispatch's head is turned to the place once they've pulled up, which is out of their own window. */
+/** Their eyes in it: beside dispatch in front, on the right, or in the back behind their own officer. Across, up, forward. */
+const SEATS: Vec[] = [[0.36, 1.16, -0.06], [0.4, 1.13, -1.02]];
+/** How far dispatch's head is turned to the place once they've pulled up: pulled in on the right, it's past whoever's beside them. */
 const LOOKS_AT_IT = 0.8;
 /** How far round they can look from straight ahead, and up and down. */
 const TURNS = 2.5;
 const NODS = [-0.95, 0.8];
 /** Metres a second: a lane to the house, the highway to the motel. */
 const SPEED = isRoadside ? 19 : 12.5;
-/** Where the road's middle is from the car's: they keep to the left of a highway, and to the middle of a lane. */
-const LANE = isRoadside ? 1.7 : 0;
+/** Where the road's middle is from the car's: they keep to the right of a highway, as in America, and to the middle of a lane. */
+const LANE = isRoadside ? -1.7 : 0;
 /** Metres of road to one go of its picture, and of trees to one of theirs. */
 const ROAD_TILE = 12;
 const WOODS_TILE = 75;
+/** How tall the wall of trees either side is. */
+const WOODS_HIGH = 17;
 /** How far the trees stand off the road. */
 const WOODS_OFF = isRoadside ? 13 : 8.5;
 /** Seconds: the opening and the mic check are the drive, and this is only if neither was said. */
@@ -54,18 +57,26 @@ const HEARD_OUT = 20;
 const OUT_DARK = 1.1;
 /** How bright the road is in the headlights, and the terminal's face. */
 const ROAD = 1.05;
+/** How much of the road's light goes, dipped. */
+const DIPS = 0.35;
 const SCREEN = 0.62;
 /** How near the middle of their view the terminal has to be to be read, as a cosine, and how far it's brought up then. */
 const READS = 0.93;
 const READ_ZOOM = 0.6;
 const AMBER = "#ffb040";
+/** Where the wipers lie when they're still, turned from upright: toward the passenger's side, a left-hand drive's. */
+const WIPERS_REST = 1.35;
 /**
- * Going home (`Ride.leave`). Seconds the car waits for them before the night's closed without it, and how near its door
- * they have to be. Then seconds of black getting in, sat there before dispatch says anything, sat at the least and at the
- * most, the starter, and driven for with the last of it going dark. Metres a second each second, and at most.
+ * Going home (`Ride.leave`). Seconds the car waits for them before the night's closed without it, and how near its body
+ * they have to be, half its length and width round where it's parked. Measured from its middle, it was 2.6 m, and at the
+ * house the yard's edge stops them 2.7 m from it: the car waited there with no way in. From its side, the nearest they
+ * can stand is 1.8 m at the house and under a metre at the motel and the garage. Then seconds of black getting in, sat
+ * there before dispatch says anything, sat at the least and at the most, the starter, and driven for with the last of it
+ * going dark. Metres a second each second, and at most.
  */
 const WAITS = 50;
-const REACH = 2.6;
+const REACH = 2.1;
+const BODY = { x: 2.36, z: 0.9 };
 const IN_DARK = 0.7;
 const SAYS_AT = 1.6;
 const SITS = 4;
@@ -77,6 +88,7 @@ const PULLS = 1.5;
 const TOP = 9;
 /** When what the place does behind them is done, from the engine starting, and how far round they're looking as they sit down. */
 const SHOWS_AT = 1.5;
+const SIGNED_DOOR_AT = 0.7;
 /**
  * Seconds into pulling away that the radio, put away, keys once more with them in the car:
  * a call left standing, in their voice, from the house behind them. Only before it can leave as them (visits one and two),
@@ -102,8 +114,30 @@ const SAID: Partial<Record<Ending, string[]>> = {
   closed: ["All on paper. Somebody else's night, next time.", "That's it filed. They'll send somebody out again. They always do."],
   open: ["We'll be back out here. We always are.", "Not much to file. I've had worse come out of there."],
   left: ["Nobody in there. That's what I'm writing. ...I hope I've got that right.", "You're sure about in there. ...All right. All right."],
-  signed: ["Don't look at the door, 12. Eyes front.", "I heard it too. We're going."],
+  signed: ["Don't look at the door, 12. Eyes front.", "Eyes on me, 12. Not the house. We're going."],
 };
+
+/**
+ * Something by the road: lit by their headlights as `shine` of how lit the road is there, put back `gap` past the last of its
+ * `row` ahead as it goes behind them, and given a new shape then by `again`. One that `follows` another is on it, and lit as it is.
+ */
+interface Thing {
+  mesh: Mesh;
+  material: StandardMaterial;
+  color: Color3;
+  x: number;
+  z: number;
+  row: string;
+  gap: () => number;
+  shine: number;
+  again?: (thing: Thing) => void;
+  follows?: Thing;
+}
+/** Firs by the road, both sides together. */
+const FIRS = 40;
+/** Metres ahead where what's by the road is put back, and where the road ends: the fog has all of it by then, in any weather. */
+const HORIZON = 250;
+const ROAD_ENDS = 290;
 
 /** How lit the road is by their own headlights, at a place in the car's own space. */
 function pool(x: number, z: number) {
@@ -117,7 +151,7 @@ function pool(x: number, z: number) {
 /**
  * The drive there (notes/play.md, "The drive"): beside dispatch in their car, at night, while they say what the opening call and
  * the mic check used to say at a locked front door. They can look about, and read the county's terminal (`terminal.ts`). It's
- * as long as what's said, then they're parked at the gate with the house past dispatch's window, and get out when they choose.
+ * as long as what's said, then they're parked at the gate with the house out of their own window, and get out when they choose.
  *
  * None of it is lit by a light: the cabin's own glow is worked out once into its corners, and the road is drawn as its
  * headlights leave it. The road is somewhere else altogether, moved under a car that stays where it is, and pulling up is a
@@ -131,16 +165,25 @@ export class Ride {
   private readonly face: DynamicTexture;
   private readonly head: Mesh;
   private readonly body: Mesh;
+  private readonly resting: Mesh;
   readonly riders: Mesh[];
   /** Whoever's small and in the back as they're driven home. */
   private readonly small: Mesh;
   /** Going home: how the night came out, what's to be done once they're gone, and how far along it is. */
   private away: { ending: Ending; done: () => void; waited: number; isNear: boolean; said: boolean; heard: boolean; shown: boolean; lastWord?: boolean } | null = null;
-  private readonly road: { mesh: Mesh; picture: Texture };
+  private readonly road: { mesh: Mesh; picture: Texture; material: StandardMaterial };
+  /** 0..1, how far their beams are dipped for somebody coming the other way. */
+  private dipped = 0;
   private readonly woods: Mesh[] = [];
-  private readonly things: { mesh: Mesh; material: StandardMaterial; color: Color3; x: number; z: number; every: number }[] = [];
+  private readonly things: Thing[] = [];
+  /** What's by the road and where, from the case and then on and on, never round again. */
+  private readonly scenery = rollOf(seedOf(79));
   private readonly wipers: Mesh[] = [];
   private readonly lamps: { node: TransformNode; material: StandardMaterial; shell: StandardMaterial; z: number; next: number };
+  /** A deer at the verge, its eyes in the headlights: where, when the next is, and how far off it looks away. */
+  private readonly eyes: { node: TransformNode; material: StandardMaterial; x: number; z: number; next: number; turns: number; shown: number };
+  /** What the place does as they pull up, from what's in it (`gateBeat`): when, and whether it's been done. */
+  atGate: { at: number; done: boolean; what: string; window: Vector3; does: () => void } | null = null;
   private readonly dip: HTMLElement;
   private readonly screenAt = new Vector3();
   private readonly marshAt = new Vector3();
@@ -169,7 +212,7 @@ export class Ride {
     private prompt: HTMLElement,
   ) {
     const { scene } = world;
-    // Built at nothing, facing +z with dispatch on the right, and put where it goes once it's all there.
+    // Built at nothing, facing +z with dispatch on the left, and put where it goes once it's all there.
     const root = (this.root = new TransformNode("ride", scene));
     this.outside = new TransformNode("ride-outside", scene);
     this.outside.parent = root;
@@ -180,9 +223,10 @@ export class Ride {
     cabin.root.parent = root;
     this.cabin = cabin.material;
     this.body = cabin.body;
+    this.resting = cabin.resting;
     this.head = cabin.head;
     // Whoever else is riding, playing together: their own officer in front, seen from the back, and the other behind.
-    this.riders = [cabin.rider(-0.36, -0.06), cabin.rider(-0.4, -1.0)];
+    this.riders = [cabin.rider(0.36, -0.06), cabin.rider(0.4, -1.0)];
     this.small = cabin.small(0, -1.0);
     // Sat up enough that their head is against the back window: lower, there was nothing to tell them from the seat.
     this.small.position.y = 0.19;
@@ -209,7 +253,7 @@ export class Ride {
       };
       pane([[-0.76, 0.93, 0.93], [0.76, 0.93, 0.93], [0.66, 1.41, 0.33], [-0.66, 1.41, 0.33]]);
       const black = unlitNamed("ride-wiper");
-      for (const x of [-0.5, 0.2]) {
+      for (const x of [0.5, -0.2]) {
         const wiper = MeshBuilder.CreateTube("ride-wiper", { path: [new Vector3(0, 0, 0), new Vector3(0, 0.5, 0)], radius: 0.008, tessellation: 6 }, scene);
         // Lying in the glass: tipped back as it is, and swept round what it's fixed by.
         const pivot = new TransformNode("ride-wiper", scene);
@@ -232,9 +276,9 @@ export class Ride {
     const picture = drawTexture(scene, "ride-road", 512, 256, lane);
     picture.wrapU = Texture.CLAMP_ADDRESSMODE;
     picture.wrapV = Texture.WRAP_ADDRESSMODE;
-    const [wide, long, from] = [40, 180, -40];
+    const [wide, long, from] = [40, ROAD_ENDS + 40, -40];
     picture.vScale = long / ROAD_TILE;
-    const ground = MeshBuilder.CreateGround("ride-road", { width: wide, height: long, subdivisionsX: 40, subdivisionsY: 120 }, scene);
+    const ground = MeshBuilder.CreateGround("ride-road", { width: wide, height: long, subdivisionsX: 40, subdivisionsY: 200 }, scene);
     ground.position.set(LANE, 0.012, from + long / 2);
     ground.bakeCurrentTransformIntoVertices();
     const at = ground.getVerticesData(VertexBuffer.PositionKind)!;
@@ -250,32 +294,39 @@ export class Ride {
     ground.material = asphalt;
     ground.parent = this.outside;
     ground.isPickable = false;
-    this.road = { mesh: ground, picture };
+    this.road = { mesh: ground, picture, material: asphalt };
 
     // The wood either side, as round the house: the same wall of firs, going by.
     const firs = scene.getMaterialByName("treeline");
     if (firs)
       for (const side of [-1, 1]) {
         const length = WOODS_TILE * 8;
-        const wall = MeshBuilder.CreatePlane("ride-woods", { width: length, height: 11, sideOrientation: Mesh.DOUBLESIDE }, scene);
+        // As tall as firs grow: at 11 m their tips stopped low enough that the side windows were full of pale teeth of sky.
+        const wall = MeshBuilder.CreatePlane("ride-woods", { width: length, height: WOODS_HIGH, sideOrientation: Mesh.DOUBLESIDE }, scene);
         const uvs = wall.getVerticesData(VertexBuffer.UVKind)!;
         for (let i = 0; i < uvs.length; i += 2) uvs[i] *= length / WOODS_TILE / 5;
         wall.setVerticesData(VertexBuffer.UVKind, uvs);
         wall.rotation.y = Math.PI / 2;
-        wall.position.set(LANE + side * WOODS_OFF, 5, 100);
+        wall.position.set(LANE + side * WOODS_OFF, WOODS_HIGH / 2 - 0.5, 100);
         wall.material = firs;
         wall.parent = this.outside;
         wall.isPickable = false;
         this.woods.push(wall);
       }
 
-    // What stands by the road and comes up out of the dark: poles down one side, a fir here and there nearer than the rest.
-    const stands = (mesh: Mesh, albedo: Vec, x: number, z: number, every: number) => {
+    // What stands by the road and comes up out of the dark: poles down their side, firs either side nearer than the wall, and
+    // now and then something by the verge. Each row is put back past the last of it ahead as it goes by behind, a gap of its own
+    // further on and, for a tree, its own size and lean: put back where it was, the same few went by every fifteen seconds, the
+    // same on every visit. Past `HORIZON` the night has it, so nothing comes into being in plain sight.
+    const stands = (mesh: Mesh, albedo: Vec, x: number, row: string, gap: () => number, shine = 0.3, again?: (thing: Thing) => void) => {
       const material = unlitNamed("ride-thing");
       mesh.material = material;
       mesh.parent = this.outside;
       mesh.isPickable = false;
-      this.things.push({ mesh, material, color: new Color3(...albedo), x, z, every });
+      const last = this.things.filter((t) => t.row === row).reduce((most, t) => Math.max(most, t.z), -40 - gap() * this.scenery());
+      const thing: Thing = { mesh, material, color: new Color3(...albedo), x, z: last + gap(), row, gap, shine, again };
+      again?.(thing);
+      this.things.push(thing);
     };
     const pole = (() => {
       const post = MeshBuilder.CreateCylinder("ride-pole", { height: 7.5, diameter: 0.22, tessellation: 8 }, scene);
@@ -284,23 +335,102 @@ export class Ride {
       arm.position.y = 6.9;
       return Mesh.MergeMeshes([post, arm], true)!;
     })();
-    const fir = (() => {
-      const trunk = MeshBuilder.CreateCylinder("ride-fir", { height: 2.4, diameter: 0.3, tessellation: 7 }, scene);
-      trunk.position.y = 1.2;
-      const tiers = [0, 1, 2].map((i) => {
-        const tier = MeshBuilder.CreateCylinder("ride-fir", { height: 3.4, diameterTop: 0, diameterBottom: 3.4 - 0.8 * i, tessellation: 9 }, scene);
-        tier.position.y = 3 + 1.9 * i;
-        return tier;
+    // Two kinds, each a stack of drooping skirts narrowing to a spire: three plain cones was a child's tree, and nine of them
+    // in front of a painted wall was all the wood there was.
+    const firOf = (tiers: number, wide: number, tall: number) => {
+      const trunk = MeshBuilder.CreateCylinder("ride-fir", { height: 2.2, diameter: 0.28, tessellation: 7 }, scene);
+      trunk.position.y = 1.1;
+      const skirts = Array.from({ length: tiers }, (_, i) => {
+        const t = i / (tiers - 1);
+        const skirt = MeshBuilder.CreateCylinder("ride-fir", { height: tall * (1.2 - 0.5 * t), diameterTop: wide * 0.12 * (1 - t), diameterBottom: wide * (1 - 0.82 * t), tessellation: 11 }, scene);
+        skirt.position.y = 1.6 + t * tall * 2.4 + tall * 0.5;
+        return skirt;
       });
-      return Mesh.MergeMeshes([trunk, ...tiers], true)!;
-    })();
-    const polesAt = LANE - (isRoadside ? 6.4 : 3.4);
-    for (let i = 0; i < 5; i++) stands(i === 0 ? pole : pole.clone("ride-pole"), [0.3, 0.26, 0.2], polesAt, -20 + i * 34, 170);
-    for (let i = 0; i < 9; i++) {
-      const tree = i === 0 ? fir : fir.clone("ride-fir");
+      const spire = MeshBuilder.CreateCylinder("ride-fir", { height: tall * 0.9, diameterTop: 0, diameterBottom: wide * 0.12, tessellation: 6 }, scene);
+      spire.position.y = 1.6 + tall * 2.4 + tall * 0.95;
+      return Mesh.MergeMeshes([trunk, ...skirts, spire], true)!;
+    };
+    const firs2 = [firOf(6, 3.6, 2.2), firOf(8, 2.6, 2.8)];
+    const roll = this.scenery;
+    // On their own side, the right, about as far apart as poles are.
+    const polesAt = LANE + (isRoadside ? 6.4 : 3.4);
+    for (let i = 0; i < 10; i++) stands(i === 0 ? pole : pole.clone("ride-pole"), [0.3, 0.26, 0.2], polesAt + 0.6 * roll(), "pole", () => 30 + 12 * roll());
+    // A wood that comes up to the verge in two ragged rows, so the headlights find trunks and skirts going by, not one now and
+    // then: close together for a while, then a stretch with the wall behind showing, never the same twice.
+    const reshape = (side: number) => (thing: Thing) => {
+      const size = 0.75 + 0.65 * roll();
+      thing.mesh.scaling.set(size * (0.85 + 0.3 * roll()), size, size * (0.85 + 0.3 * roll()));
+      thing.mesh.rotation.y = roll() * Math.PI * 2;
+      // Between the verge and the wall, more of them near the wall: taken off the wall's distance as it was, up to 9.3 m on a
+      // lane whose wall is 8.5 m out, one now and then stood in the middle of the road.
+      const verge = isRoadside ? 6.6 : 3.3;
+      thing.x = LANE + side * (verge + (WOODS_OFF - 0.6 - verge) * Math.sqrt(roll()));
+    };
+    const firGap = () => (roll() < 0.06 ? 25 + 30 * roll() : 4 + 18 * roll() ** 1.5);
+    for (let i = 0; i < FIRS; i++) {
       const side = i % 2 ? 1 : -1;
-      tree.scaling.setAll(0.8 + 0.7 * this.roll());
-      stands(tree, [0.1, 0.16, 0.1], LANE + side * (WOODS_OFF - 1.5 - 3 * this.roll() ** 2 * (isRoadside ? 2 : 1)), -30 + i * 21 + 9 * this.roll(), 189);
+      stands(firs2[i % 3 === 0 ? 1 : 0].clone("ride-fir"), [0.085, 0.12, 0.085], 0, `fir${side}`, firGap, 0.3, reshape(side));
+    }
+    for (const kind of firs2) kind.setEnabled(false);
+    // By the verge on their side, far apart: on the highway, posts with a reflector that flares in the headlights from a long way
+    // off; on a lane, somebody's mailbox on its post. And a deer sign now and then, which comes up yellow out of the dark.
+    const verge = LANE + (isRoadside ? 4.6 : 2.6);
+    if (isRoadside)
+      for (let i = 0; i < 8; i++) {
+        const post = MeshBuilder.CreateBox("ride-post", { width: 0.08, height: 1.2, depth: 0.08 }, scene);
+        post.position.y = 0.6;
+        const plate = MeshBuilder.CreateBox("ride-post", { width: 0.1, height: 0.2, depth: 0.02 }, scene);
+        plate.position.set(0, 1.05, -0.05);
+        const marker = Mesh.MergeMeshes([post, plate], true)!;
+        stands(marker, [0.5, 0.48, 0.42], verge + 0.3 * roll(), "posts", () => 38 + 14 * roll(), 4);
+      }
+    else
+      for (let i = 0; i < 3; i++) {
+        const post = MeshBuilder.CreateBox("ride-mailbox", { width: 0.1, height: 1.05, depth: 0.1 }, scene);
+        post.position.y = 0.52;
+        const box = MeshBuilder.CreateCylinder("ride-mailbox", { height: 0.48, diameter: 0.22, tessellation: 12 }, scene);
+        box.rotation.x = Math.PI / 2;
+        box.scaling.set(1, 1, 1.1);
+        box.position.set(0, 1.16, 0);
+        const flag = MeshBuilder.CreateBox("ride-mailbox", { width: 0.02, height: 0.14, depth: 0.05 }, scene);
+        flag.position.set(0.12, 1.26, -0.12);
+        stands(Mesh.MergeMeshes([post, box, flag], true)!, [0.34, 0.33, 0.3], verge + 0.4 * roll(), "mailbox", () => 70 + 160 * roll(), 0.6);
+      }
+    const signFace = drawTexture(scene, "ride-sign", 128, 128, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.save();
+      c.translate(w / 2, h / 2);
+      c.rotate(Math.PI / 4);
+      c.fillStyle = "#151208";
+      c.fillRect(-w * 0.34, -h * 0.34, w * 0.68, h * 0.68);
+      c.fillStyle = "#e8c21c";
+      c.fillRect(-w * 0.32, -h * 0.32, w * 0.64, h * 0.64);
+      c.restore();
+      // A leaping deer, as a black shape.
+      c.fillStyle = "#151208";
+      c.beginPath();
+      c.ellipse(w * 0.5, h * 0.52, w * 0.13, h * 0.05, -0.25, 0, Math.PI * 2);
+      c.fill();
+      c.lineWidth = 3;
+      c.strokeStyle = "#151208";
+      for (const [x1, y1, x2, y2] of [[0.4, 0.55, 0.3, 0.66], [0.43, 0.56, 0.36, 0.68], [0.58, 0.5, 0.68, 0.62], [0.6, 0.52, 0.7, 0.66], [0.62, 0.48, 0.66, 0.38], [0.66, 0.38, 0.7, 0.33], [0.66, 0.38, 0.63, 0.32]])
+        c.beginPath(), c.moveTo(x1 * w, y1 * h), c.lineTo(x2 * w, y2 * h), c.stroke();
+    }, true);
+    signFace.hasAlpha = true;
+    {
+      const post = MeshBuilder.CreateBox("ride-sign", { width: 0.07, height: 2.1, depth: 0.07 }, scene);
+      post.position.y = 1.05;
+      stands(post, [0.3, 0.3, 0.28], verge + 0.5, "sign", () => 160 + 260 * roll());
+      const sign = this.things[this.things.length - 1];
+      const face = MeshBuilder.CreatePlane("ride-sign", { size: 1.1 }, scene);
+      face.position.set(0, 2.25, -0.05);
+      face.parent = sign.mesh;
+      face.isPickable = false;
+      const yellow = unlitNamed("ride-sign");
+      yellow.diffuseTexture = signFace;
+      yellow.useAlphaFromDiffuseTexture = true;
+      face.material = yellow;
+      this.things.push({ mesh: face, material: yellow, color: new Color3(1, 1, 1), x: 0, z: 0, row: "", gap: () => 0, shine: 5, follows: sign });
     }
 
     // Somebody coming the other way, on the highway, now and then: two lamps, and their light through the cabin as they go by.
@@ -340,6 +470,19 @@ export class Ride {
       lamp.parent = oncoming;
       lamp.isPickable = false;
     }
+    // Its tail lamps, red, for the back and side windows once it's by.
+    const red = unlitNamed("ride-tails");
+    red.opacityTexture = halo;
+    red.alphaMode = Constants.ALPHA_ADD;
+    red.emissiveColor.set(0.55, 0.04, 0.02);
+    for (const x of [-0.66, 0.66]) {
+      const tail = MeshBuilder.CreatePlane("ride-tails", { size: 0.45 }, scene);
+      tail.position.set(x, 0.66, 2.32);
+      tail.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      tail.material = red;
+      tail.parent = oncoming;
+      tail.isPickable = false;
+    }
     const thrown = MeshBuilder.CreateGround("ride-lamps", { width: 3.4, height: 9 }, scene);
     thrown.position.set(0, 0.03, -7.2);
     thrown.material = beams;
@@ -347,6 +490,25 @@ export class Ride {
     thrown.isPickable = false;
     oncoming.setEnabled(false);
     this.lamps = { node: oncoming, material: beams, shell, z: 0, next: isRoadside ? 9 + 10 * this.roll() : Infinity };
+
+    // A deer by the road, now and then, on a lane or the highway: two points of light that come up out of the dark as the
+    // headlights reach them, low in the trees, and go out as it turns its head away. The only thing out there that looks back,
+    // and nothing to do with the place: it's what a road through woods at night has.
+    const eyes = new TransformNode("ride-eyes", scene);
+    eyes.parent = this.outside;
+    const shine = unlitNamed("ride-eyes");
+    shine.opacityTexture = halo;
+    shine.alphaMode = Constants.ALPHA_ADD;
+    for (const x of [-0.055, 0.055]) {
+      const eye = MeshBuilder.CreatePlane("ride-eyes", { size: 0.3 }, scene);
+      eye.position.set(x, 0, 0);
+      eye.billboardMode = Mesh.BILLBOARDMODE_ALL;
+      eye.material = shine;
+      eye.parent = eyes;
+      eye.isPickable = false;
+    }
+    eyes.setEnabled(false);
+    this.eyes = { node: eyes, material: shine, x: 0, z: 0, next: 5 + 20 * this.scenery(), turns: 0, shown: 0 };
 
     // To black and back, as they pull up and as they get out.
     this.dip = document.createElement("div");
@@ -378,6 +540,11 @@ export class Ride {
     return this.state !== "waiting" && this.state !== "over";
   }
 
+  /** Pulled up at the place, and still in the car: what the place does is seen (`gateBeat`). */
+  get isAtGate() {
+    return this.state === "parked" || this.state === "leaving";
+  }
+
   /** Every mesh of it, for whatever has to know them all. */
   get meshes() {
     return this.root.getChildMeshes();
@@ -395,6 +562,7 @@ export class Ride {
     this.seat = seat;
     this.state = "driving";
     this.rows = terminalRows(world, this.ghost);
+    this.status("ENRT");
     this.riders[0].setEnabled(seat === 1);
     this.riders[1].setEnabled(seat === 0 && hasCompany);
     player.isSeated = true;
@@ -431,7 +599,11 @@ export class Ride {
     if (this.state === "driving" && this.time < SKIPPED_WITHIN && (frontDoor.unlocked || walkie.wasIntroSkipped)) return this.out();
     if (this.state === "driving") {
       // The mic check is done, and the door's theirs: they're there.
-      if (frontDoor.unlocked || walkie.wasIntroSkipped) this.go("arriving");
+      if (frontDoor.unlocked || walkie.wasIntroSkipped) {
+        this.go("arriving");
+        // Off the road onto the verge, slowing, and the handbrake once it's stopped: the black is time going by, not a blink.
+        audio.unrecorded(() => audio.pullUp(this.front.add(new Vector3(1.4, -0.5, 0)), SLOWS + 0.3, isRoadside));
+      }
     } else if (this.state === "arriving") {
       this.speed = SPEED * Math.max(0.12, 1 - this.since / SLOWS) ** 1.5;
       const black = SLOWS - DIP;
@@ -441,6 +613,11 @@ export class Ride {
     } else if (this.state === "parked") {
       this.dip.style.opacity = String(Math.max(0, 1 - this.since / (2 * DIP)));
       if (this.since > 2 * DIP) walkie.arrived();
+      const beat = this.atGate;
+      if (beat && !beat.done && this.since > beat.at) {
+        beat.done = true;
+        beat.does();
+      }
       this.say(this.canGetOut ? `[${controls.label("use")}] Get out` : "");
     } else if (this.state === "leaving") {
       this.dip.style.opacity = String(Math.min(1, this.since / DIP));
@@ -461,7 +638,9 @@ export class Ride {
 
   private get canGetOut() {
     const heard = this.seat !== 0 || !this.world.walkie.isDispatchTalking || this.since > HEARD_OUT;
-    return this.state === "parked" && this.since > SETTLES && heard;
+    // From when dispatch starts saying why they're here (`arrived`), not from the picture coming back: counted from the black,
+    // the door was offered for a tenth of a second before the first word took it away again.
+    return this.state === "parked" && this.since > 2 * DIP + SETTLES && heard;
   }
 
   private go(state: State) {
@@ -475,11 +654,25 @@ export class Ride {
     this.gone += moved;
     this.road.picture.vOffset = (this.gone / ROAD_TILE) % 1;
     for (const wall of this.woods) wall.position.z = 100 - (this.gone % WOODS_TILE);
+    // Dipped for whoever's coming, as anybody driving does, from 120 m off until they're by: the road ahead goes shorter.
+    const meeting = this.lamps.node.isEnabled(false) && this.lamps.z > 0 && this.lamps.z < 120;
+    this.dipped += ((meeting ? 1 : 0) - this.dipped) * (1 - Math.exp(-dt * 4));
+    const beams = 1 - DIPS * this.dipped;
+    if (Math.abs(this.road.material.emissiveColor.r - beams) > 0.002) this.road.material.emissiveColor.setAll(beams);
     for (const thing of this.things) {
-      thing.z -= moved;
-      if (thing.z < -45) thing.z += thing.every;
-      thing.mesh.position.set(thing.x, 0, thing.z);
-      const light = 0.012 + 0.3 * pool(thing.x * 0.55, thing.z);
+      const { follows } = thing;
+      if (!follows) {
+        thing.z -= moved;
+        if (thing.z < -45) {
+          const last = this.things.reduce((most, t) => (t.row === thing.row ? Math.max(most, t.z) : most), HORIZON);
+          thing.z = last + thing.gap();
+          thing.again?.(thing);
+        }
+        thing.mesh.position.set(thing.x, 0, thing.z);
+      }
+      const { x, z } = follows ?? thing;
+      // Paint and reflectors give back far more of the beams than bark does, from as far off as the beams reach.
+      const light = 0.012 + Math.min(1, beams * thing.shine * pool(x * 0.55, z / (1 - 0.3 * this.dipped)));
       thing.material.emissiveColor.set(thing.color.r * light, thing.color.g * light * 0.95, thing.color.b * light * 0.85);
     }
     // A hole in the lane now and then.
@@ -493,9 +686,9 @@ export class Ride {
     lamps.next -= dt;
     if (lamps.next < 0 && !lamps.node.isEnabled(false) && this.state === "driving") {
       lamps.next = 14 + 16 * this.roll();
-      lamps.z = 190;
+      lamps.z = HORIZON + 10;
       lamps.node.setEnabled(true);
-      this.world.audio.unrecorded(() => this.world.audio.carPass(this.front, 190 / (2 * SPEED)));
+      this.world.audio.unrecorded(() => this.world.audio.carPass(this.front, lamps.z / (2 * SPEED)));
     }
     if (lamps.node.isEnabled(false)) {
       lamps.z -= 2 * SPEED * dt;
@@ -506,12 +699,66 @@ export class Ride {
       lamps.shell.emissiveColor.set(seen * 0.8, seen * 0.82, seen * 0.88);
       if (lamps.z < -30) lamps.node.setEnabled(false);
     }
+    this.watch(dt, moved);
     if (this.wipers.length > 0) {
       const raining = this.world.weather.rain > 0.05;
       const sweep = raining ? 0.5 - 0.5 * Math.cos(this.time * (2.2 + 2 * this.world.weather.rain)) : 0;
-      const angle = 1.35 - 1.75 * sweep;
+      const angle = -(WIPERS_REST - 1.75 * sweep);
       for (const wiper of this.wipers) if (wiper.rotation.z !== angle) wiper.rotation.z = angle;
     }
+  }
+
+  /** The deer's eyes: lit as the verge is where it stands, out once it's looked away, and another a while later. */
+  private watch(dt: number, moved: number) {
+    const { eyes } = this;
+    const roll = this.scenery;
+    eyes.next -= dt;
+    if (eyes.next < 0 && !eyes.node.isEnabled(false) && this.state === "driving") {
+      eyes.next = 25 + 40 * roll();
+      const side = roll() < 0.6 ? 1 : -1;
+      eyes.x = LANE + side * ((isRoadside ? 5.5 : 3.2) + 3 * roll());
+      eyes.z = 95 + 40 * roll();
+      eyes.turns = 14 + 30 * roll();
+      eyes.shown = 1;
+      eyes.node.position.set(eyes.x, 0.8 + 0.25 * roll(), eyes.z);
+      eyes.node.setEnabled(true);
+    }
+    if (!eyes.node.isEnabled(false)) return;
+    eyes.z -= moved;
+    eyes.node.position.z = eyes.z;
+    if (eyes.z < eyes.turns) eyes.shown = Math.max(0, eyes.shown - dt / 0.25);
+    // Eyes give back nearly all the light that reaches them, so they're seen from as far as the beams go.
+    const lit = Math.min(1, 40 * pool(eyes.x * 0.55, eyes.z)) * eyes.shown;
+    eyes.material.emissiveColor.set(0.85 * lit, 0.95 * lit, 0.7 * lit);
+    if (eyes.shown <= 0) eyes.node.setEnabled(false);
+  }
+
+  /**
+   * Something small at the place as they pull up, from what's in it: where the ghost is just now, and what it is. In a room
+   * with a window toward the car, one that goes about its house puts the lamp on, one that grieves moves the curtain to see
+   * them, one with something unfinished puts the lamp on for them, and the one that did it puts it on and off again. Anywhere
+   * else, nothing: most arrivals have nothing, and no two places have it in the same window. Never the ghost itself.
+   */
+  private gateBeat() {
+    // The host's game puts it on and a guest's is sent it: done in theirs as well, it was undone again by what was sent.
+    if (together.role === "guest") return null;
+    const { world, ghost } = this;
+    const room = ghost.room;
+    if (!room || room.dead) return null;
+    const eye = this.root.position;
+    const window = world.windows
+      .filter((w) => w.spec.room === room && Vector3.Distance(w.center, eye) < 40 && Vector3.Dot(w.center.subtract(eye), w.spec.inward) > 0)
+      .sort((a, b) => Vector3.DistanceSquared(a.center, eye) - Vector3.DistanceSquared(b.center, eye))[0];
+    if (!window) return null;
+    const roll = rollOf(seedOf(80));
+    const at = 3 + 5 * roll();
+    const { name } = ghost.haunting;
+    const lamp = (on: boolean) => () => room.lit !== on && room.setLit(on);
+    const what = `${room.name}, ${name}`;
+    const seen = window.center;
+    if (name === "grieving") return { at, done: false, what: `curtain in ${what}`, window: seen, does: () => window.curtain.toggleSilently() };
+    if (name === "spiteful") return { at, done: false, what: `lamp on and off in ${what}`, window: seen, does: () => (lamp(true)(), this.world.clock.after(1.6 + 0.8 * roll(), lamp(false))) };
+    return room.lit ? null : { at, done: false, what: `lamp on in ${what}`, window: seen, does: lamp(true) };
   }
 
   /** In the black: the same car, stopped at the gate where dispatch's always is, and the road they came by gone. */
@@ -523,8 +770,18 @@ export class Ride {
     this.engine?.stop();
     this.engine = null;
     this.speed = 0;
-    for (const wiper of this.wipers) wiper.rotation.z = 1.35;
+    this.handsOff(true);
+    this.atGate = this.gateBeat();
+    this.status("ON SCENE");
+    for (const wiper of this.wipers) wiper.rotation.z = -WIPERS_REST;
     world.audio.click(this.front.add(new Vector3(1.6, 0.2, 0.4)));
+  }
+
+  /** Parked, the engine off, sat back with their hands in their lap; driving, on the wheel. */
+  private handsOff(off: boolean) {
+    if (this.resting.isEnabled(false) === off) return;
+    this.resting.setEnabled(off);
+    this.body.setEnabled(!off);
   }
 
   private getOut() {
@@ -544,7 +801,8 @@ export class Ride {
     world.car.show(true);
     weather.isUnderRoof = false;
     walkie.beside = null;
-    if (!wasRiding) walkie.gotOut();
+    // Until when they're on, over the radio once they're out, whether they got out of the car or were never in it.
+    walkie.gotOut();
     player.isSeated = false;
     const { camera } = player;
     if (camera.fov === this.fov) camera.fov /= this.zoom;
@@ -600,7 +858,8 @@ export class Ride {
     const { player } = this.world;
     const at = player.position;
     // Not over what they're aiming at or holding: the key would do both. Their own prompt is written each frame before this.
-    const isNear = Math.hypot(at.x - PARKED.x, at.z - PARKED.z) < REACH && !player.aimed && !player.holding;
+    const off = Math.hypot(Math.max(0, Math.abs(at.x - PARKED.x) - BODY.x), Math.max(0, Math.abs(at.z - PARKED.z) - BODY.z));
+    const isNear = off < REACH && !player.aimed && !player.holding;
     if (isNear) this.say(`[${controls.label("use")}] Get in`);
     away.isNear = isNear;
   }
@@ -613,7 +872,7 @@ export class Ride {
     this.world.audio.unrecorded(() => this.world.audio.cupboard(this.world.player.position));
   }
 
-  /** In the black: sat beside dispatch in the car at the gate, looking past them at the place. */
+  /** In the black: sat beside dispatch in the car at the gate, looking out of their own window at the place. */
   private getIn(ending: Ending) {
     const { world } = this;
     const { player, weather, walkie, audio } = world;
@@ -622,14 +881,15 @@ export class Ride {
     this.put(PARKED.add(new Vector3(CABIN_AT, 0, 0)));
     world.car.show(false);
     for (const rider of this.riders) rider.setEnabled(false);
+    this.handsOff(true);
     // Between the two seats' backs, where somebody shows against the back window from the front: nearer dispatch's side
     // if they were brought out, and in the middle if they weren't. Behind either seat they couldn't be seen at all.
     const isIn = ending === "brought" || ending === "followed";
     this.small.setEnabled(isIn);
-    if (isIn) this.small.position.x = ending === "brought" ? 0.22 : 0.1;
+    if (isIn) this.small.position.x = ending === "brought" ? -0.22 : -0.1;
     if (this.rows.length === 0) this.rows = terminalRows(world, this.ghost);
     // How the night went down on the sheet, in its last line: the same cold words whether they were right or not.
-    this.rows = [...this.rows.slice(0, 9), `${clockFace(world.clock.minutesAt())}     ${CLEARED[ending]}`.slice(0, 30)];
+    this.rows = [...this.rows.slice(0, 9), `${clockFace(world.clock.minutesAt())}   ${CLEARED[ending]}`.slice(0, 30)];
     this.seat = 0;
     this.speed = 0;
     player.isSeated = true;
@@ -658,6 +918,12 @@ export class Ride {
       if (this.since > DIP + IN_DARK) this.go("sat");
     } else if (this.state === "sat") {
       this.dip.style.opacity = String(Math.max(0, 1 - this.since / (2 * DIP)));
+      // Signed for what they never said, the door comes open as the picture comes back, so that what dispatch says after is
+      // about it: at the engine starting, it was four seconds after "don't look at the door".
+      if (!away.shown && away.ending === "signed" && this.since > SIGNED_DOOR_AT) {
+        away.shown = true;
+        this.lookBack(away.ending);
+      }
       if (!away.said && this.since > SAYS_AT) {
         away.said = true;
         const lines = SAID[away.ending];
@@ -667,6 +933,7 @@ export class Ride {
       if ((away.heard && this.since > SITS) || this.since > SITS_MOST) {
         this.go("off");
         this.engine = world.audio.startEngine(this.front);
+        this.handsOff(false);
       }
     } else if (this.state === "off") {
       if (this.since > STARTER) {
@@ -762,12 +1029,22 @@ export class Ride {
   private marsh(dt: number) {
     const { walkie } = this.world;
     const talking = walkie.isDispatchTalking && this.seat === 0;
-    const across = talking ? -0.5 * Math.max(0, Math.sin(this.time * 0.9 + 1)) ** 3 : 0;
+    const across = talking ? 0.5 * Math.max(0, Math.sin(this.time * 0.9 + 1)) ** 3 : 0;
     const rest = this.outside.isEnabled(false) || this.speed > 0 ? 0 : LOOKS_AT_IT;
     this.turned += ((across || rest) + 0.04 * Math.sin(this.time * 0.37) - this.turned) * (1 - Math.exp(-dt * 3));
     if (Math.abs(this.head.rotation.y - this.turned) > 0.002) this.head.rotation.y = this.turned;
     const breath = 0.004 * Math.sin(this.time * 1.5);
-    if (Math.abs(this.body.position.y - breath) > 0.0005) this.body.position.y = this.head.position.y = breath;
+    if (Math.abs(this.body.position.y - breath) > 0.0005) this.body.position.y = this.resting.position.y = this.head.position.y = breath;
+  }
+
+  /**
+   * The unit's status in the rule under the call, as the county has it: en route as they set off, on scene once they've
+   * stopped. The one thing on the screen that changes on the way, so it isn't a still.
+   */
+  private status(what: string) {
+    if (this.rows.length < 3) return;
+    this.rows[2] = `-- 12 ${what} ${clockFace(this.world.clock.minutesAt())} `.padEnd(ACROSS, "-").slice(0, ACROSS);
+    this.draw();
   }
 
   /** The terminal's face: the county's header and the time, what's on the call, and the cursor after it. */
@@ -820,10 +1097,11 @@ const CLEARED: Record<Ending, string> = {
 function drawLane(c: CanvasRenderingContext2D, w: number, h: number) {
   const across = (metres: number) => (metres / 40) * w;
   const middle = w / 2;
-  c.fillStyle = "#3d4a34";
+  // Late in the year, wet and flattened: brown in it, not a lawn's green, which the headlights made neon.
+  c.fillStyle = "#353a2b";
   c.fillRect(0, 0, w, h);
   for (let i = 0; i < 2600; i++) {
-    c.fillStyle = Math.random() < 0.5 ? "rgba(20,30,16,0.5)" : "rgba(96,110,74,0.35)";
+    c.fillStyle = Math.random() < 0.5 ? "rgba(22,26,16,0.5)" : Math.random() < 0.6 ? "rgba(100,100,74,0.35)" : "rgba(92,78,56,0.35)";
     c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 7);
   }
   c.fillStyle = "#5a5142";
@@ -842,10 +1120,10 @@ function drawLane(c: CanvasRenderingContext2D, w: number, h: number) {
 function drawHighway(c: CanvasRenderingContext2D, w: number, h: number) {
   const across = (metres: number) => (metres / 40) * w;
   const middle = w / 2;
-  c.fillStyle = "#39432f";
+  c.fillStyle = "#33382a";
   c.fillRect(0, 0, w, h);
   for (let i = 0; i < 2600; i++) {
-    c.fillStyle = Math.random() < 0.5 ? "rgba(20,30,16,0.5)" : "rgba(96,110,74,0.35)";
+    c.fillStyle = Math.random() < 0.5 ? "rgba(22,26,16,0.5)" : Math.random() < 0.6 ? "rgba(100,100,74,0.35)" : "rgba(92,78,56,0.35)";
     c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 7);
   }
   c.fillStyle = "#6a655a";

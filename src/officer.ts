@@ -248,6 +248,8 @@ export class Officer {
   private light = 0;
   private walked = 0;
   private toStep = STRIDE;
+  private strideLength = STRIDE;
+  private stridePhase = 0;
   private swing = 0;
   private raised = 0;
   private crouch = 0;
@@ -480,12 +482,24 @@ export class Officer {
     return this.root.position;
   }
 
+  /** Hidden or gone the last frame, so the next pose is taken as it is. */
+  private wasAway = true;
+
   update(dt: number) {
     const pose = this.target;
     this.show(pose !== null && !pose.gone && !pose.h);
-    if (!pose || pose.gone || pose.h) return;
-    const k = 1 - Math.exp(-dt * FOLLOWS);
+    if (!pose || pose.gone || pose.h) {
+      this.wasAway = true;
+      return;
+    }
+    // Back from hiding, or far from where they were last seen (a door gone through while the line stalled): put there at once.
+    // Eased, they glided out of the wardrobe and through the walls between.
+    const far = (pose.p[0] - this.eyes.x) ** 2 + (pose.p[2] - this.eyes.z) ** 2 > 2.5 ** 2;
+    const k = this.wasAway || far ? 1 : 1 - Math.exp(-dt * FOLLOWS);
+    this.wasAway = false;
     this.was.copyFrom(this.eyes);
+    // Put there isn't walked there: no steps heard on the way.
+    if (k === 1) this.was.set(pose.p[0], pose.p[1], pose.p[2]);
     this.eyes.x += (pose.p[0] - this.eyes.x) * k;
     this.eyes.y += (pose.p[1] - this.eyes.y) * k;
     this.eyes.z += (pose.p[2] - this.eyes.z) * k;
@@ -504,11 +518,16 @@ export class Officer {
     const speed = went / Math.max(0.001, dt);
     this.swing += ((speed > 0.3 ? Math.min(1, speed / 1.4) : 0) - this.swing) * (1 - Math.exp(-dt * 8));
     this.walked += went;
-    const stride = (this.walked / STRIDE) * Math.PI;
+    // Longer strides running and short ones crouched, eased between: at one length the legs spun when they ran. The phase is
+    // added up step by step so that a change of length doesn't jump the legs.
+    const length = STRIDE * (pose.run ? 1.6 : 1) * (1 - 0.35 * crouch);
+    this.strideLength += (length - this.strideLength) * (1 - Math.exp(-dt * 4));
+    this.stridePhase += (went / this.strideLength) * Math.PI;
+    const stride = this.stridePhase;
     const phase = Math.sin(stride);
     this.toStep -= went;
     if (this.toStep <= 0 && speed > 0.3 && !this.quiet) {
-      this.toStep = STRIDE;
+      this.toStep = this.strideLength;
       this.world.audio.officerStep(this.feet, Math.min(1.5, speed / 1.4) * (crouch > 0.5 ? 0.45 : 1), pose.run);
     }
 

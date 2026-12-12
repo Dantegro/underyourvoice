@@ -172,7 +172,7 @@ spirit:s.p.ih1.r.ih.t stapler:s.t.ey1.p.l.er yeah:y.ae1
 disturbance:d.ih.s.t.er1.b.ax.n.s elm:eh1.l.m female:f.iy1.m.ey.l garden:g.aa1.r.d.ax.n gnome:n.ow1.m goat:g.ow1.t male:m.ey1.l roof:r.uw1.f
 roughly:r.ah1.f.l.iy store:s.t.ao1.r
 chain:ch.ey1.n files:f.ay1.l.z premises:p.r.eh1.m.ih.s.ih.z records:r.eh1.k.er.d.z registration:r.eh.j.ih.s.t.r.ey1.sh.ax.n
-ruth:r.uw1.th ellen:eh1.l.ax.n walter:w.ao1.l.t.er arthur:aa1.r.th.er tom:t.aa1.m leonard:l.eh1.n.er.d edith:iy1.d.ih.th irene:ay.r.iy1.n boy:b.oy1 funny:f.ah1.n.iy worried:w.er1.iy.d forget:f.er.g.eh1.t mrs:m.ih1.s.ih.z rung:r.ah1.ng payphone:p.ey1.f.ow.n vacant:v.ey1.k.ax.n.t cash:k.ae1.sh issued:ih1.sh.uw.d summer:s.ah1.m.er
+ruth:r.uw1.th ellen:eh1.l.ax.n walter:w.ao1.l.t.er arthur:aa1.r.th.er tom:t.aa1.m leonard:l.eh1.n.er.d edith:iy1.d.ih.th irene:ay.r.iy1.n boy:b.oy1 funny:f.ah1.n.iy worried:w.er1.iy.d forget:f.er.g.eh1.t forgot:f.er.g.aa1.t mrs:m.ih1.s.ih.z rung:r.ah1.ng payphone:p.ey1.f.ow.n vacant:v.ey1.k.ax.n.t cash:k.ae1.sh issued:ih1.sh.uw.d summer:s.ah1.m.er
 ashby:ae1.sh.b.iy dobbs:d.aa1.b.z harlan:hh.aa1.r.l.ax.n keough:k.iy1.ow lindqvist:l.ih1.n.d.k.w.ih.s.t mercer:m.er1.s.er ostrander:aa1.s.t.r.ae.n.d.er
 business:b.ih1.z.n.ax.s dear:d.ih1.r property:p.r.aa1.p.er.t.iy hush:hh.ah1.sh lie:l.ay1 promise:p.r.aa1.m.ih.s sickroom:s.ih1.k.r.uw.m marsh:m.aa1.r.sh marsh's:m.aa1.r.sh.ih.z air:eh1.r neighbour:n.ey1.b.er wireless:w.ay1.er.l.ih.s wheels:w.iy1.l.z squeaking:s.k.w.iy1.k.ih.ng owing:ow1.ih.ng fuse:f.y.uw1.z worth:w.er1.th electrician:ih.l.eh.k.t.r.ih1.sh.ax.n
 pruitt:p.r.uw1.ih.t quarles:k.w.ao1.r.l.z renner:r.eh1.n.er szabo:s.aa1.b.ow tolliver:t.aa1.l.ih.v.er vance:v.ae1.n.s whitlock:w.ih1.t.l.aa.k
@@ -203,6 +203,7 @@ machine:m.ax.sh.iy1.n post:p.ow1.s.t shiny:sh.ay1.n.iy stall:s.t.ao1.l hum:hh.ah
 sentence:s.eh1.n.t.ax.n.s wrap:r.ae1.p idle:ay1.d.ax.l receive:r.ih.s.iy1.v location:l.ow.k.ey1.sh.ax.n pattern:p.ae1.t.er.n prompt:p.r.aa1.m.p.t
 range:r.ey1.n.j shine:sh.ay1.n collapse:k.ax.l.ae1.p.s peeping:p.iy1.p.ih.ng world:w.er1.l.d direction:d.er.eh1.k.sh.ax.n length:l.eh1.ng.k.th
 aside:ax.s.ay1.d vary:v.eh1.r.iy plain:p.l.ey1.n replace:r.ih.p.l.ey1.s pad:p.ae1.d seat:s.iy1.t shade:sh.ey1.d drive:d.r.ay1.v china:ch.ay1.n.ax clock:k.l.aa1.k
+quarter:k.w.ao1.r.t.er frances:f.r.ae1.n.s.ih.s weekend:w.iy1.k.eh.n.d tracked:t.r.ae1.k.t wipe:w.ay1.p wipers:w.ay1.p.er.z toilet:t.oy1.l.ax.t upstairs:ah.p.s.t.eh1.r.z
 `;
 
 const LEXICON = new Map(

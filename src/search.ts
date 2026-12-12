@@ -297,6 +297,8 @@ const TAKES_RIM = 2.2;
  * every sighting with two red points in it.
  */
 const TAKES_FACE = 2.6;
+/** The first time it has them: from 2 up its eyes are wet and its hands pale (`shadowForm.ts`); this is a fainter face round them. */
+const FIRST_FACE = 2.1;
 const CALMS = 0.4;
 const LEARNS = 0.14;
 
@@ -1485,9 +1487,12 @@ export class Caught implements Glimpse {
     this.was = { presence: figure.presence, rim: figure.rim };
     this.hadFace = figure.looks[3];
     figure.presence = TAKES_PRESENCE;
-    // Not the first time it has them in a visit: then it's the outline, near and dark, and the face is kept for the next, or
-    // it was spent minutes in before anything subtler had happened.
-    if (hasTaken) figure.looks = figure.looks.map((v, i) => (i === 3 ? TAKES_FACE : v));
+    // The whole face is kept for after the first time it has them in a visit, or it was spent minutes in before anything subtler
+    // had happened. Counted from what's kept of the visit too: taken up again after a quit, the next catch isn't the first.
+    // The first time is less of a face, but never none (2026-12-11): what it is up close is a person, its eyes wet in the hollows
+    // (`WET` in shadowForm.ts) and its hands as pale as what face there is. An outline with two red points was a film's.
+    const face = hasTaken || this.world.taken.found > 1 ? TAKES_FACE : FIRST_FACE;
+    figure.looks = figure.looks.map((v, i) => (i === 3 ? face : v));
     hasTaken = true;
     figure.rim = this.was.rim * TAKES_RIM;
     player.flicker.start(this.lasts, GONE_DARK);
@@ -1577,7 +1582,6 @@ export class Caught implements Glimpse {
     const { figure } = this;
     this.age += dt;
     this.seenFor = this.age;
-    figure.redEyes = true;
     const t = Math.min(1, this.age / this.lasts);
     const eased = t * t * (3 - 2 * t);
     if (this.follows) this.follow(dt);

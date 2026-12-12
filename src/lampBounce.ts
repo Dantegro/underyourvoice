@@ -1,5 +1,5 @@
 import { Constants, Effect, MaterialPluginBase, PointLight, RawTexture3D, Ray, Texture, Vector3, type AbstractMesh, type MaterialDefines, type Scene, type StandardMaterial, type UniformBuffer } from "./babylon";
-import { landingOn, PLAIN_SURFACE, surfaceColor } from "./bounce";
+import { landingOn, PLAIN_SURFACE, surfaceColor, type Landing } from "./bounce";
 import { BARRIER, HEIGHT, lampAttenuation, type Room } from "./house";
 import { addLightFields } from "./lightFields";
 
@@ -132,7 +132,12 @@ interface Grid {
   n: [number, number, number];
   /** Six colours for each point, in x, then y, then z order. */
   ways: Float32Array;
+  /** Works it out again with each surface's colour as it is now: the pictures are painted after the light is. */
+  recolour: () => void;
 }
+
+/** Once the pictures are painted: every room again in their colours, into the same map. */
+let recolourAll: (() => void) | null = null;
 
 /** Works out every lamp's light going round its room, and has every material take it. */
 export function bakeLampBounce(scene: Scene, rooms: Room[]) {
@@ -144,22 +149,25 @@ export function bakeLampBounce(scene: Scene, rooms: Room[]) {
   const deep = grids.reduce((sum, g) => sum + g.n[2], 0);
   const [w, h, d] = [across * 6, up, deep];
   const data = new Uint16Array(w * h * d * 4);
-  let z0 = 0;
-  for (const grid of grids) {
-    const [nx, ny, nz] = grid.n;
-    for (let k = 0; k < nz; k++)
-      for (let j = 0; j < ny; j++)
-        for (let i = 0; i < nx; i++) {
-          const from = ((k * ny + j) * nx + i) * 18;
-          for (let way = 0; way < 6; way++) {
-            const to = (((z0 + k) * h + j) * w + way * across + i) * 4;
-            for (let c = 0; c < 3; c++) data[to + c] = toHalf(grid.ways[from + way * 3 + c] * STRENGTH);
-            data[to + 3] = toHalf(1);
+  const fill = () => {
+    let z0 = 0;
+    for (const grid of grids) {
+      const [nx, ny, nz] = grid.n;
+      for (let k = 0; k < nz; k++)
+        for (let j = 0; j < ny; j++)
+          for (let i = 0; i < nx; i++) {
+            const from = ((k * ny + j) * nx + i) * 18;
+            for (let way = 0; way < 6; way++) {
+              const to = (((z0 + k) * h + j) * w + way * across + i) * 4;
+              for (let c = 0; c < 3; c++) data[to + c] = toHalf(grid.ways[from + way * 3 + c] * STRENGTH);
+              data[to + 3] = toHalf(1);
+            }
           }
-        }
-    regions.set(grid.room.light, { at: [grid.lo.x, grid.lo.y, grid.lo.z, z0], cell: [grid.cell.x, grid.cell.y, grid.cell.z], count: grid.n });
-    z0 += nz;
-  }
+      regions.set(grid.room.light, { at: [grid.lo.x, grid.lo.y, grid.lo.z, z0], cell: [grid.cell.x, grid.cell.y, grid.cell.z], count: grid.n });
+      z0 += nz;
+    }
+  };
+  fill();
   const map = new RawTexture3D(data, w, h, d, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_HALF_FLOAT);
   map.name = "lamp probes";
   map.wrapU = map.wrapV = map.wrapR = Texture.CLAMP_ADDRESSMODE;
@@ -169,6 +177,21 @@ export function bakeLampBounce(scene: Scene, rooms: Room[]) {
   };
   scene.materials.forEach(give);
   scene.onNewMaterialAddedObservable.add(give);
+  recolourAll = () => {
+    for (const grid of grids) grid.recolour();
+    fill();
+    map.update(data);
+  };
+}
+
+/**
+ * The light round each room again, now that what's painted on its walls and floors has a colour: worked out before, every
+ * papered or textured surface was taken for plain, and no wallpaper's colour got into its room. Only the colours change:
+ * what each line meets is kept from the first time.
+ */
+export function recolourLampBounce() {
+  recolourAll?.();
+  recolourAll = null;
 }
 
 function bakeRoom(room: Room, all: AbstractMesh[]): Grid {
@@ -229,7 +252,9 @@ function bakeRoom(room: Room, all: AbstractMesh[]): Grid {
 
   // What each patch of surface sends out: its colour, times what it gets.
   const patches = new Map<number, number>();
-  const colours = new Map<number, number[]>();
+  const colours = new Map<number, { colour: [number, number, number]; hit: Landing | null }>();
+  /** Which of `colours` each patch is, to colour it again. */
+  const colourOf: { colour: [number, number, number] }[] = [];
   const at: number[] = [];
   const albedo: number[] = [];
   const direct: number[] = [];
@@ -251,13 +276,14 @@ function bakeRoom(room: Room, all: AbstractMesh[]): Grid {
     probe.origin.copyFrom(p).addInPlace(normal.scale(0.3));
     probe.direction.copyFrom(normal).negateInPlace();
     const colourKey = ((Math.floor(p.x / COLOUR) + 4000) * 8000 + Math.floor(p.y / COLOUR) + 4000) * 8000 * 6 + (Math.floor(p.z / COLOUR) + 4000) * 6 + side;
-    let colour = colours.get(colourKey);
-    if (!colour) {
+    let seen = colours.get(colourKey);
+    if (!seen) {
       const hit = landingOn(probe, 0, 0.6, shown, () => true);
-      colour = hit ? surfaceColor(hit) : PLAIN_SURFACE;
-      colours.set(colourKey, colour);
+      seen = { colour: hit ? surfaceColor(hit) : [PLAIN_SURFACE[0], PLAIN_SURFACE[1], PLAIN_SURFACE[2]], hit };
+      colours.set(colourKey, seen);
     }
-    albedo.push(...colour);
+    colourOf.push(seen);
+    albedo.push(...seen.colour);
     // From the lamp, if nothing's in the way.
     lamp.subtractToRef(p, toLamp);
     const far = toLamp.length();
@@ -333,22 +359,40 @@ function bakeRoom(room: Room, all: AbstractMesh[]): Grid {
       }
     for (let index = 0; index < count; index++) if (inside[index] === 2) inside[index] = 1;
   };
-  gather();
-  // Round again: what each patch gets back from the room adds to what it sends.
-  for (let again = 0; again < AGAIN; again++) {
-    for (let patch = 0; patch < facing.length; patch++) {
-      const normal = WAYS[facing[patch]];
-      p.set(at[patch * 3], at[patch * 3 + 1], at[patch * 3 + 2]).addInPlace(normal.scale(0.1));
-      const got = sample({ room, lo, cell, n, ways }, p, normal);
-      for (let c = 0; c < 3; c++) out[patch * 3 + c] = albedo[patch * 3 + c] * (direct[patch] + got[c]);
-    }
+  const solve = () => {
     gather();
-  }
-  return { room, lo, cell, n, ways };
+    // Round again: what each patch gets back from the room adds to what it sends.
+    for (let again = 0; again < AGAIN; again++) {
+      for (let patch = 0; patch < facing.length; patch++) {
+        const normal = WAYS[facing[patch]];
+        p.set(at[patch * 3], at[patch * 3 + 1], at[patch * 3 + 2]).addInPlace(normal.scale(0.1));
+        const got = sample({ lo, cell, n, ways }, p, normal);
+        for (let c = 0; c < 3; c++) out[patch * 3 + c] = albedo[patch * 3 + c] * (direct[patch] + got[c]);
+      }
+      gather();
+    }
+  };
+  solve();
+  const total = () => ways.reduce((sum, v) => sum + v, 0);
+  const recolour = () => {
+    const was = total();
+    for (const known of colours.values()) if (known.hit) known.colour = surfaceColor(known.hit);
+    for (let patch = 0; patch < facing.length; patch++)
+      for (let c = 0; c < 3; c++) {
+        albedo[patch * 3 + c] = colourOf[patch].colour[c];
+        out[patch * 3 + c] = albedo[patch * 3 + c] * direct[patch];
+      }
+    solve();
+    // The pictures give the light its colour, not less of it: how bright each room is was set with every surface taken for
+    // plain, and the darker papers took a quarter off it, the living room down to black.
+    const now = total();
+    if (now > 0 && was > 0) for (let i = 0; i < ways.length; i++) ways[i] *= was / now;
+  };
+  return { room, lo, cell, n, ways, recolour };
 }
 
 /** What a surface at `p` facing `normal` gets, between the points round it, as the shader has it. */
-function sample({ lo, cell, n, ways }: Grid, p: Vector3, normal: Vector3) {
+function sample({ lo, cell, n, ways }: Pick<Grid, "lo" | "cell" | "n" | "ways">, p: Vector3, normal: Vector3) {
   const q = [0, 1, 2].map((a) => Math.min(n[a] - 1, Math.max(0, (p.asArray()[a] - lo.asArray()[a]) / cell.asArray()[a] - 0.5)));
   const base = q.map(Math.floor);
   const f = q.map((v, a) => v - base[a]);

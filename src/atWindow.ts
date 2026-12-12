@@ -52,6 +52,11 @@ const PASS_ROOM = 0.3;
 /** It goes on a little, since they're coming nearer and see further round, and thins away as it does. */
 const PASS_ON = 0.4;
 const THINS = 0.3;
+/**
+ * Where nothing beyond the window hides the end of its way, it goes on as far as it can and thins out over this many metres of
+ * that, most of a second: over the usual 0.3 it was gone in plain view between one step and the next.
+ */
+const THINS_IN_VIEW = 1.2;
 /** Metres per second, and how unevenly. */
 const PASS_SPEED = [1.38, 2.04];
 const HITCH = 0.35;
@@ -70,6 +75,8 @@ export interface PassPlan {
   window: HouseWindow;
   from: Vector3;
   to: Vector3;
+  /** Metres at the end of its way over which it thins out. */
+  thins: number;
 }
 
 /** Windows it opened and nobody has shut, in the room the player's in, that it could get to. */
@@ -217,7 +224,7 @@ export function planPass(world: World, ghost: Vector3): PassPlan | null {
   if (!start) return null;
   const end = ends.find((e) => e !== start)!;
   if (end.most < end.reach) return null;
-  return { window, from: point(start.side * start.reach), to: point(end.side * Math.min(end.most, end.reach + PASS_ON)) };
+  return { window, from: point(start.side * start.reach), to: point(end.side * (end.isHidden ? Math.min(end.most, end.reach + PASS_ON) : end.most)), thins: end.isHidden ? THINS : THINS_IN_VIEW };
 }
 
 /** Walks past the window as if it were on its way somewhere. Now and then its head stays turned to them. */
@@ -269,7 +276,7 @@ export class Pass implements Glimpse {
     }
     direction.scaleToRef(this.gone, figure.root.position).addInPlace(plan.from);
     figure.root.position.y += this.lift;
-    figure.fade(Math.min(1, (this.length - this.gone) / THINS));
+    figure.fade(Math.min(1, (this.length - this.gone) / Math.max(1e-3, Math.min(plan.thins, this.length / 2))));
     if (this.stares) {
       const to = this.world.player.position.subtract(figure.root.position);
       const turn = Math.atan2(Vector3.Dot(to, rightOf(direction)), Vector3.Dot(to, direction));

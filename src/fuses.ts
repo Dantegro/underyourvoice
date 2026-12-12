@@ -234,13 +234,18 @@ export class Fuses {
     return this.circuits.map((c) => ({ out: this.isOut(c), lit: c.wasLit.map((r) => r.name) }));
   }
 
-  restore(kept: ReturnType<Fuses["keep"]>) {
+  /**
+   * `pulls` is how many it had pulled in that visit, put back or not: counted from those still out, a fuse put back was a pull
+   * it had over again. Visits kept before it was kept count those still out.
+   */
+  restore(kept: ReturnType<Fuses["keep"]>, pulls?: number) {
     kept.forEach(({ out, lit }, i) => {
       const circuit = this.circuits[i];
       if (!circuit || !out) return;
       this.takeOut(circuit);
       circuit.wasLit = lit.map((name) => this.world.roomNamed(name)).filter((r): r is Room => !!r);
     });
-    this.pulls = kept.filter((k) => k.out).length;
+    const out = kept.filter((k) => k.out).length;
+    this.pulls = Number.isInteger(pulls) ? Math.max(out, pulls!) : out;
   }
 }

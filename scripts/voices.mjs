@@ -19,19 +19,6 @@ const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 const OUT = arg("out", "out/voices");
 
-/** The game's own throats, as `audio.ts` has them (kept by hand: that module needs Babylon). */
-const THROATS = {
-  dispatch: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.4, rough: 0.1, fillers: 0.3, tired: 0.6 },
-  uneasy: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.8, rough: 0.1, fillers: 0.3, tired: 0.6 },
-  impostor: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0, rough: 0.1, fillers: 0.3, tired: 0.6 },
-  officer: { size: 1, pitch: 100, voiced: 0.66, uneven: 0.5, rough: 0.18, fillers: 0.12 },
-  partner: { size: 1.05, pitch: 91, voiced: 0.7, uneven: 0.45, rough: 0.26, fillers: 0.18 },
-  unit1: { size: 0.95, pitch: 126, voiced: 0.7, uneven: 0.5, rough: 0.1, fillers: 0.2, tired: 0.15 },
-  whisper: { size: 1, pitch: 90, voiced: 0, uneven: 0.12, slow: 1.45 },
-  line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
-  child: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0.85 },
-  asChild: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0 },
-};
 
 /** Dispatch's lines, and some of the cars': what most of the talking is. */
 const LINES = [
@@ -51,12 +38,22 @@ const LINES = [
   "Holding the mic open. Tell me what you pick up.",
 ];
 
+
+const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+const speech = await vite.ssrLoadModule("/src/speech.ts");
+// The game's own throats, and the people of the house alive (as "alive-nurse" and so on), with dispatch frightened and
+// dispatch as the ghost does it beside them.
+const game = await vite.ssrLoadModule("/src/throats.ts");
+const THROATS = {
+  ...game.THROATS,
+  uneasy: { ...game.THROATS.dispatch, uneven: 0.8 },
+  impostor: { ...game.THROATS.dispatch, uneven: 0 },
+  ...Object.fromEntries(Object.entries(game.ALIVE).map(([name, throat]) => [`alive-${name.replace(" ", "-")}`, throat])),
+};
 const who = arg("who", Object.keys(THROATS).join(",")).split(",");
 const count = Number(arg("lines", LINES.length));
 const seed = Number(arg("seed", 7));
 
-const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
-const speech = await vite.ssrLoadModule("/src/speech.ts");
 const RATE = speech.SPOKEN_RATE;
 
 // The same takes every run, so that a change is heard against the one before.

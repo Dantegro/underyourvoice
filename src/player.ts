@@ -6,6 +6,7 @@ import { controls } from "./controls";
 import { firstMet, met } from "./acoustics";
 import { bounceOf, landingOn, PLAIN_SURFACE, surfaceColor, type Bounce } from "./bounce";
 import { Flicker } from "./clock";
+import { BODY } from "./bumps";
 import { Collapse } from "./collapse";
 import { Touch } from "./touch";
 import { Door } from "./door";
@@ -129,6 +130,11 @@ const BEAM_ANGLE = 1.32;
  */
 const STUTTERS_EVERY = 170;
 const JOLTED = 2.5;
+/**
+ * Each time it has this visit, the next is this much further off (2026-12-11): a running player's light stuttered seven to nine
+ * times in eight minutes, the most repeated note in a visit, and a decoy that often stops being one.
+ */
+const STUTTERS_LESS = 0.7;
 const STUTTERS_FOR = [0.3, 1];
 const GOES_OUT = 0.2;
 const OUT_FOR = [0.4, 1.3];
@@ -149,6 +155,8 @@ const TREMBLES = 0.00819;
 const SWINGS = 0.016;
 const DIPS = 0.01;
 const CARRIED_TREMBLES = 0.0153;
+/** Seconds what's put down takes to go from the hand to where it stands: placed at once, it jumped there. */
+const PLACES = 0.22;
 /** Metres from the middle of a light switch that looking still finds it: a little past its plate all round. */
 const SWITCH_SLACK = 0.1;
 /** How far beside the view, in metres, something lying there still counts as aimed at, and how much more for each metre off. */
@@ -160,9 +168,15 @@ const ITEM_SLACK_PER_METRE = 0.03;
  * shadow map a little, and the edges of what's in the beam crawled even with the player standing still.
  */
 const SHADOW_SPARE = 1.12;
-/** How far to the right and down what they have to see past is held. */
-const ASIDE = 0.2;
-const ASIDE_DOWN = 0.1;
+/** Where what's carried is held, in metres from the eyes: ahead along the view, to the right, and down. */
+const HOLD = { ahead: 0.6, right: 0.24, down: 0.2 };
+/** How much further to the right and down what they have to see past is held. */
+const ASIDE = 0.08;
+const ASIDE_DOWN = 0.05;
+/** Seconds after taking something that what can be done with it is shown though they aren't looking at anywhere to do it. */
+const CARRY_HINTS = 4;
+/** How far ahead along the view a throw is aimed at, from the hand low and to the right. */
+const THROWN_AT = 6;
 /** How much of the beam lands near enough to count, for the eyes (`beamLanding`). */
 const BOUNCE = 0.075;
 /**
@@ -241,6 +255,10 @@ export class Player {
   /** Their eye's to something (`Peeping`), and they stand where they are until they step back. */
   peeping: Peeping | null = null;
   private held: Item | null = null;
+  /** When they took what they're carrying, on the clock. */
+  private tookAt = -Infinity;
+  /** Put down, and on its way from the hand to where it's to stand (`PLACES`). */
+  private placing: { item: Item; on: Vector3; yaw: number; left: number } | null = null;
   /** What they're holding is what using anything would be about: there's nothing else there, or only something to pick up. */
   private putsDown = false;
   /** What there is to walk on. */
@@ -299,7 +317,7 @@ export class Player {
     const { scene } = world;
     // The collision ellipsoid hangs below the camera, so 2 * ellipsoid.y is eye height.
     const camera = new UniversalCamera("player", new Vector3(0, 1.75, -6), scene);
-    camera.ellipsoid = new Vector3(0.3, 0.85, 0.3);
+    camera.ellipsoid = new Vector3(BODY.radius, BODY.half, BODY.radius);
     camera.checkCollisions = true;
     camera.applyGravity = true;
     camera.minZ = 0.05;
@@ -576,7 +594,9 @@ export class Player {
   }
 
   take(item: Item) {
+    this.placed();
     this.held = item;
+    this.tookAt = this.world.clock.time;
     item.pickUp();
   }
 
@@ -586,8 +606,10 @@ export class Player {
     this.world.habits.threw(this.held);
     const thrown = this.held;
     this.held = null;
-    thrown.mesh.position.copyFrom(this.holdPoint());
-    thrown.letGo(this.forward.scale(7).add(new Vector3(0, 1, 0)));
+    thrown.mesh.position.copyFrom(this.letGoAt(thrown));
+    // At what's in the middle of the view, from the hand.
+    const toward = this.position.add(this.forward.scale(THROWN_AT)).subtractInPlace(thrown.mesh.position).normalize();
+    thrown.letGo(toward.scaleInPlace(7).addInPlaceFromFloats(0, 1, 0));
     // It goes with them as well, whatever it weighs.
     thrown.velocity.addInPlace(this.pace);
   }
@@ -599,24 +621,49 @@ export class Player {
 
   /** On a surface they're looking at, or else let go of. */
   private putDown() {
+    this.placed();
     if (!this.held) return;
     const on = this.surfaceAimedAt();
-    if (on) this.held.setDown(on, this.camera.rotation.y);
+    if (on) this.placing = { item: this.held, on, yaw: this.camera.rotation.y, left: PLACES };
     else {
-      // It lags behind the hand, and may be in a wall.
-      this.held.mesh.position.copyFrom(this.holdPoint());
+      this.held.mesh.position.copyFrom(this.letGoAt(this.held));
       this.held.letGo(null);
     }
     this.held = null;
   }
 
+  /** What's on its way down onto a surface stood there now. */
+  private placed() {
+    if (!this.placing) return;
+    this.placing.item.setDown(this.placing.on, this.placing.yaw);
+    this.placing = null;
+  }
+
   /** Taken out of their hand. */
   letGoOf() {
+    this.placed();
     if (!this.held) return;
-    // It lags behind the hand, and may be in a wall.
-    this.held.mesh.position.copyFrom(this.holdPoint());
+    this.held.mesh.position.copyFrom(this.letGoAt(this.held));
     this.held.letGo(null);
     this.held = null;
+  }
+
+  /**
+   * Where it's let go of from: where it's seen, lagging behind the hand, so it doesn't jump to the hand as it goes. Unless
+   * that's past or into something solid, as it can be when the view meets a wall, and then where the hand is (`holdPoint`).
+   */
+  private letGoAt(item: Item) {
+    const at = item.mesh.position;
+    const to = at.subtract(this.position);
+    const far = to.length();
+    if (far < 0.05) return this.holdPoint();
+    const ray = new Ray(this.position.clone(), to.scaleInPlace(1 / far), far + item.reach);
+    return firstMet(ray, this.world.solid, (m) => this.stopsHand(m)) ? this.holdPoint() : at.clone();
+  }
+
+  /** What what's in their hand can't go into. Doors too, though they stop blocking while one is pushing into them. */
+  private stopsHand(m: AbstractMesh) {
+    return blocksSight(m) || m.name === "window" || this.world.doors.some((d) => d.mesh === m) || m === this.world.frontDoor.mesh;
   }
 
   /** Where it would be put down: the top of what's solid, of something lying there, or the bottom of an open drawer. */
@@ -701,12 +748,27 @@ export class Player {
     this.putsDown = this.held !== null && (!aimed || aimed instanceof Item || !aimed.label() || (aimed instanceof HideSpot && surface !== null));
     const uses = this.held?.useLabel();
     const throws = this.held ? `   [${controls.label("throw")}] Throw${uses ? `   [${controls.label("tool")}] ${uses}` : ""}` : "";
-    const label = this.putsDown ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : this.aimedAt?.label() && `${this.aimedAt.label()}${throws}`;
     const isEasable = !this.putsDown && this.aimedAt && this.canEase(this.aimedAt) ? this.aimedAt : null;
-    const prompt = this.isOut ? "" : this.collapse.isActive ? this.collapse.prompt : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : this.peeping ? this.peeping.prompt : label && `[${controls.label("use")}] ${label}${isEasable ? `   [Hold] ${isEasable.holdLabel}` : ""}`;
+    // Holding the key goes with the key, and throwing, which is always there while something's carried, last.
+    const eases = isEasable ? `   [Hold ${controls.label("use")}] ${isEasable.holdLabel}` : "";
+    // Dropping and throwing are said for the first seconds and over somewhere to put it: up the whole time, they were a caption
+    // under everything. What it's for, if it's for something, stays.
+    const isNew = this.world.clock.time - this.tookAt < CARRY_HINTS;
+    const using = uses ? `[${controls.label("tool")}] ${uses}` : "";
+    const carrying = isNew ? throws : using && `   ${using}`;
+    const label = this.putsDown ? (surface || isNew ? `${surface ? "Put down" : "Drop"}${this.held?.downNote}${throws}` : null) : this.aimedAt?.label() && `${this.aimedAt.label()}${eases}${carrying}`;
+    const prompt = this.isOut ? "" : this.collapse.isActive ? this.collapse.prompt : this.world.finds.isReading ? `[${controls.label("use")}] Put it back` : this.hiding ? this.hiding.prompt : this.peeping ? this.peeping.prompt : label ? `[${controls.label("use")}] ${label}` : label === null ? using : label;
     if (this.prompt.hidden === Boolean(prompt)) this.prompt.hidden = !prompt;
     if (prompt && this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
 
+    // Nothing goes with them into hiding, to a peephole or down on the floor, whichever way they got there: each of those lets
+    // go of it as it starts, and this is for any way in that doesn't.
+    if (this.held && (this.hiding || this.peeping || this.isOut || this.collapse.isActive)) this.letGoOf();
+    if (this.placing) {
+      const { item, on, yaw } = this.placing;
+      item.carry(on.add(new Vector3(0, item.standsAbove, 0)), yaw, dt);
+      if ((this.placing.left -= dt) <= 0) this.placed();
+    }
     if (this.held) {
       const target = this.holdPoint();
       const { x, y } = this.world.heart.tremor(5);
@@ -892,24 +954,32 @@ export class Player {
 
   /** In front of the player, pulled back so it never ends up inside a wall. */
   private holdPoint() {
-    const ray = this.camera.getForwardRay(0.95);
-    // Doors too, though they stop blocking while one is pushing into them.
-    const hit = firstMet(ray, this.world.solid, (m) => blocksSight(m) || m.name === "window" || this.world.doors.some((d) => d.mesh === m) || m === this.world.frontDoor.mesh);
-    const distance = hit ? Math.max(0, hit.distance - 0.25) : 0.7;
+    // Low and to the right, in the hand, as against in the middle of everything they look at: centred, a jar or a book was
+    // the one thing in the picture.
+    const { y: yaw } = this.camera.rotation;
+    const aim = this.forward.scale(HOLD.ahead).addInPlaceFromFloats(Math.cos(yaw) * HOLD.right, 0, -Math.sin(yaw) * HOLD.right);
+    const far = aim.length();
+    const ray = new Ray(this.position.clone(), aim.scaleInPlace(1 / far), far + 0.25);
+    const hit = firstMet(ray, this.world.solid, (m) => this.stopsHand(m));
+    const distance = hit ? Math.max(0, hit.distance - 0.25) : far;
     const point = this.position.add(ray.direction.scale(distance));
-    // Below the middle of the view, but not down into a table.
-    const down = new Ray(point.clone(), Vector3.Down(), 0.25);
+    // Down, but not into a table.
+    const down = new Ray(point.clone(), Vector3.Down(), HOLD.down + 0.1);
     const under = firstMet(down, this.world.solid, blocksSight);
-    point.y -= under ? Math.max(0, Math.min(0.15, under.distance - 0.1)) : 0.15;
+    point.y -= under ? Math.max(0, Math.min(HOLD.down, under.distance - 0.1)) : HOLD.down;
     return point;
   }
+
+  /** Times it has stuttered by itself this visit. */
+  private stutters = 0;
 
   /** Now and then, by itself, and written down in the same words as when it isn't by itself. */
   private stutter(dt: number) {
     const { heart, notebook } = this.world;
     // Not over anything the house is doing with it, a glare included.
     if (!this.flashlightOn || this.flicker.level !== 1 || this.isOut || this.enteredAt === null || !this.world.isIndoors(this.position) || this.world.reading.isDone) return;
-    if (Math.random() > (dt / STUTTERS_EVERY) * (heart.isRunning ? JOLTED : 1)) return;
+    if (Math.random() > (dt / (STUTTERS_EVERY * (1 + STUTTERS_LESS * this.stutters))) * (heart.isRunning ? JOLTED : 1)) return;
+    this.stutters++;
     const range = ([min, max]: number[]) => min + Math.random() * (max - min);
     const out = Math.random() < GOES_OUT ? range(OUT_FOR) : 0;
     const stutter = range(STUTTERS_FOR);
@@ -1173,7 +1243,8 @@ export class Player {
   }
 
   private applyFlashlight() {
-    this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT_INTENSITY * this.flicker.level : 0;
+    // As it looks, through the bulb's heat: a stutter dims and swells instead of switching.
+    this.flashlight.intensity = this.flashlightOn ? FLASHLIGHT_INTENSITY * this.flicker.shown : 0;
   }
 }
 

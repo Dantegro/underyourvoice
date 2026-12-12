@@ -48,6 +48,19 @@ const DASH_STOOPS = 0.3;
 /** How far its neck turns, looking back, and how fast, per second. */
 const HALT_TURN = 1.35;
 const HALT_TURNS = 22;
+/**
+ * Walking on after it stopped and looked, how fast its head goes back to how it holds it, a second: it snapped back in one frame,
+ * which was a puppet's (2026-12-11). Unhurried, so for a moment it's walking on still looking at them.
+ */
+const HEAD_BACK = 4;
+/**
+ * Round a corner of its way it turns as somebody walking does, beginning before it gets there: toward a point this far on along
+ * its way, and at most this fast a second. It turned all at once at each corner, like a piece moved on a board.
+ */
+const LOOKS_ON = 0.6;
+const TURNS = 9;
+/** Come too near, and seen, it thins to nothing over this long as it hurries on, instead of being there and then not. */
+const THINS_AWAY = 0.35;
 
 const PEEK_LEAN = 0.25;
 const PEEK_CRANE = 0.45;
@@ -187,6 +200,11 @@ export class Peek implements Glimpse {
   private out: number;
   /** As it was shown the first time, since hiding between looks turns them pale. */
   redEyes = false;
+  /**
+   * How it looked the first time, kept for when it looks again: shown afresh, its face, eyes, bulk and the turn of its head were
+   * rolled again, and what came back was somebody else.
+   */
+  private kept: { looks: number[]; bulk: number } | null = null;
 
   constructor(
     private world: World,
@@ -215,6 +233,10 @@ export class Peek implements Glimpse {
     this.tip();
     if (plan.small) figure.stature = 1;
     figure.show({ tail: ALL, small: plan.small });
+    if (this.kept) {
+      figure.looks = this.kept.looks;
+      figure.bulk = this.kept.bulk;
+    } else this.kept = { looks: figure.looks, bulk: figure.bulk };
   }
 
   get head() {
@@ -441,6 +463,10 @@ export class Crossing implements Glimpse {
   private isLookingBack = false;
   private turned = 0;
   private halting = 0;
+  /** Which way it faces as it goes, eased round its corners. */
+  private yaw: number;
+  /** Seconds it has been thinning away for, come too near; below zero, it isn't. */
+  private thinning = -1;
   /** How far they were from its way when it set off, and whether it's been put to flight by them coming at it. */
   private startedAt = Infinity;
   private fled = false;
@@ -467,8 +493,10 @@ export class Crossing implements Glimpse {
     this.length = this.marks[this.marks.length - 1];
     this.direction = this.points[1].subtract(this.points[0]).normalize();
     figure.root.position.copyFrom(plan.from);
+    this.yaw = Math.atan2(this.direction.x, this.direction.z);
     figure.face(this.direction);
     this.upright();
+    this.turned = isDash ? 0 : figure.rest.turn;
     figure.stature = 0.95 + Math.random() * 0.14;
     figure.show({ small: figure.maySmall() });
   }
@@ -513,10 +541,23 @@ export class Crossing implements Glimpse {
   update(dt: number, looking: boolean) {
     if (looking) this.seenFor += dt;
     this.age += dt;
-    if (!this.isDash) {
-      if (this.distance < CROSSING_TOO_NEAR) {
+    if (this.thinning >= 0) {
+      this.thinning += dt;
+      this.figure.fade(Math.max(0, 1 - this.thinning / THINS_AWAY));
+      if (this.thinning >= THINS_AWAY) {
         this.figure.hide();
         return false;
+      }
+    } else if (!this.isDash) {
+      if (this.distance < CROSSING_TOO_NEAR) {
+        // Not watched, there's nothing to see go.
+        if (!this.world.player.canSee(this.head)) {
+          this.figure.hide();
+          return false;
+        }
+        this.thinning = 0;
+        this.halting = 0;
+        this.speed = CROSSING_GONE;
       }
       if (!this.fled && this.toWay < this.startedAt - CROSSING_CLOSED) {
         this.fled = true;
@@ -533,24 +574,37 @@ export class Crossing implements Glimpse {
       const to = world.player.position.subtract(figure.root.position);
       const turn = Math.atan2(Vector3.Dot(to, rightOf(this.direction)), Vector3.Dot(to, this.direction));
       this.turned += (Math.max(-HALT_TURN, Math.min(HALT_TURN, turn)) - this.turned) * (1 - Math.exp(-HALT_TURNS * dt));
-      figure.pose(0, 0, this.turned, 0);
+      figure.pose(0, 0, this.turned, figure.rest.bow);
       this.isLookingBack = true;
       return true;
     }
-    // It may have been left looking back.
+    // It may have been left looking back: its head comes round to the front again as it walks on.
     if (this.isLookingBack) {
-      this.isLookingBack = false;
-      this.upright();
+      const { turn, bow } = this.figure.rest;
+      this.turned += (turn - this.turned) * (1 - Math.exp(-HEAD_BACK * dt));
+      if (Math.abs(turn - this.turned) < 0.02) {
+        this.isLookingBack = false;
+        this.turned = turn;
+        this.upright();
+      } else this.figure.pose(0, 0, this.turned, bow);
     }
     this.gone += this.speed * (this.isDash ? 1 : 1 + HITCH * Math.sin(this.age * HITCHES * Math.PI * 2)) * dt;
     this.figure.root.position.copyFrom(this.along(Math.min(this.gone, this.length)));
-    // Round a corner of its way, it turns to where it's going next.
+    // Round a corner of its way, it turns to where it's going next, starting a little before it.
     let leg = this.leg;
     while (leg < this.marks.length - 2 && this.gone > this.marks[leg + 1]) leg++;
     if (leg !== this.leg) {
       this.leg = leg;
       this.direction = this.points[leg + 1].subtract(this.points[leg]).normalize();
-      this.figure.face(this.direction);
+    }
+    const at = this.figure.root.position;
+    const on = this.along(Math.min(this.gone + LOOKS_ON, this.length)).subtractInPlace(at);
+    const toward = Math.hypot(on.x, on.z) > 0.05 ? Math.atan2(on.x, on.z) : Math.atan2(this.direction.x, this.direction.z);
+    const by = Math.atan2(Math.sin(toward - this.yaw), Math.cos(toward - this.yaw));
+    // Only told when it turns, since a guest's game is told each time (`mirror.ts`).
+    if (Math.abs(by) > 1e-4) {
+      this.yaw += Math.sign(by) * Math.min(Math.abs(by), Math.abs(by) * (1 - Math.exp(-TURNS * dt)) + 0.5 * dt);
+      this.figure.face(new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)));
     }
     if (this.gone < this.length) return true;
     this.figure.hide();

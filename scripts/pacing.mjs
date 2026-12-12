@@ -17,7 +17,7 @@
 //   npm run pacing -- --failed                      only what warned, failed or didn't finish last time, as it was run
 //   npm run pacing -- --finish new --bots investigator --seeds 3   played to the reading (`experienced` with --visit 3)
 //   npm run pacing -- --fresh                        other play seeds than last time (printed), not held to anything kept
-//   npm run pacing -- --quick --count fuse           also how many times each run the ghost did this action
+//   npm run pacing -- --quick --count fuse,pump      also how many times each run the ghost did these actions
 //   npm run pacing -- --bot investigator --minutes 10 --watch out/polish/before
 //                                                    played in real time and drawn, to be watched: a .webm of each visit and a
 //                                                    frame every 10 s (<bot>-<haunting>-<site>-NNNN.jpg) with its notes so far in
@@ -116,7 +116,7 @@ await Promise.all(
       results.push(r);
       const failed = TARGETS.filter((t) => (!t.who || t.who(bot)) && !t.check(r));
       for (const t of failed) warnings.push(`${bot} ${haunting} case ${caseNumber} play ${r.play}: ${t.name}${t.show ? ` (${t.show(r)})` : ""}`);
-      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}; claim peak ${r.claim.peak}, unsure ${r.claim.unsure.map((t) => (t / 60).toFixed(1)).join("/") || "-"}, signed off ${r.claim.began.map((b) => `${(b.t / 60).toFixed(1)} (level ${b.level}, ${b.standing} standing, lost ${b.lost})`).join(" ") || "-"}, contested ${r.claim.contested} (refused ${JSON.stringify(r.claim.refused)}), beaten ${r.claim.beaten.length}, taken ${r.claim.taken === null ? "-" : (r.claim.taken / 60).toFixed(1)}${arg("count") ? `; ${arg("count")} ${r.acts?.[arg("count")] ?? 0}` : ""}`);
+      console.log(`${failed.length ? "WARN" : "PASS"}  ${bot.padEnd(12)} ${haunting.padEnd(10)} case ${caseNumber} play ${r.play}  ${(r.length / 60).toFixed(1)} min  first ${r.firstNoticed?.toFixed(0) ?? "-"} s, quiet ${r.longestQuiet.toFixed(0)} s, search ${r.firstSearch === null ? "-" : (r.firstSearch / 60).toFixed(1) + " min"} (${r.searches}, caused ${r.caused}, silences ${r.silences}/${r.falseSilences} false), stages ${[1, 2, 3].map((n) => (r.stages[n] === undefined ? "-" : (r.stages[n] / 60).toFixed(1))).join("/")}, found ${r.found} (lost ${r.lost}), taken ${r.takings.map((t) => `${t.what}@${(t.at / 60).toFixed(1)}:${t.route}`).join(" ") || "-"}, sightings ${r.sightings}, directed ${r.directed === null ? "-" : Math.round(r.directed * 100) + "%"}, undone answered ${r.firstUndone === null ? "-" : r.firstUndoAnswer === null ? "never" : `${(r.firstUndoAnswer - r.firstUndone).toFixed(0)} s after`} (${r.undoAnswers}), fixation ${r.fixation.item ?? "-"} ${r.fixation.steps}/4; nudges ${r.nudges.done}/${r.nudges.tried}, driest ${JSON.stringify(r.dry)}; bot did ${Object.entries(r.did).map(([k, v]) => `${k} ${v}`).join(", ")}; claim peak ${r.claim.peak}, unsure ${r.claim.unsure.map((t) => (t / 60).toFixed(1)).join("/") || "-"}, signed off ${r.claim.began.map((b) => `${(b.t / 60).toFixed(1)} (level ${b.level}, ${b.standing} standing, lost ${b.lost})`).join(" ") || "-"}, contested ${r.claim.contested} (refused ${JSON.stringify(r.claim.refused)}), beaten ${r.claim.beaten.length}, taken ${r.claim.taken === null ? "-" : (r.claim.taken / 60).toFixed(1)}${arg("count") ? `; ${arg("count").split(",").map((a) => `${a} ${r.acts?.[a] ?? 0}`).join(", ")}` : ""}`);
       if (!matrix) for (const f of r.finds) console.log(`        found at ${((f.t - 0) / 60).toFixed(1)}: ${f.hidden ? "hidden" : "in the open"}, by ${f.by}, ${f.d} m${f.sameRoom ? "" : " (other room)"}, light ${f.light ? "on" : "off"}, lamp ${f.lamp ? "on" : "off"}, heart ${f.heart}, it goes by ${f.sense}${f.hidden ? `, breath ${f.breath}${f.holding ? " held" : ""}${f.lookingIn ? ", looking in" : ""}, known ${f.known}` : ""}${f.taken ? ", has their heart" : ""}`);
     }
   }),
@@ -145,6 +145,8 @@ if (results.length > 1) {
   console.log("\nby playstyle (medians, minutes):");
   for (const bot of bots) {
     const rs = results.filter((r) => r.bot === bot);
+    // `--failed` may run none of a playstyle.
+    if (rs.length === 0) continue;
     const share = (f) => `${rs.filter(f).length}/${rs.length}`;
     console.log(`  ${bot.padEnd(12)} first search ${min(median(rs.filter((r) => r.firstSearch !== null).map((r) => r.firstSearch)))} (had one ${share((r) => r.searches > 0)}), stages ${[1, 2, 3].map((n) => min(median(rs.filter((r) => r.stages[n] !== undefined).map((r) => r.stages[n])))).join("/")} (last reached ${share((r) => r.stages[3] !== undefined)}, every call caught ${share((r) => r.complete)}), searches ${median(rs.map((r) => r.searches))}, found ${median(rs.map((r) => r.found))}, quiet ${median(rs.map((r) => r.longestQuiet)).toFixed(0)} s, sighting ${share((r) => r.sightings > 0)}, taken first ${min(median(rs.filter((r) => r.takings.length).map((r) => r.takings[0].at)))}, voice by talking ${share((r) => r.takings.some((t) => t.what === "voice" && t.route === "talked"))}, hold from ${Object.entries(rs.reduce((o, r) => { for (const [k, v] of Object.entries(r.hold ?? {})) o[k] = (o[k] ?? 0) + v / rs.length; return o; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(" ")}, by sense ${["light", "sound", "heart"].map((x) => `${x} ${rs.filter((r) => r.sense === x).length} found ${median(rs.filter((r) => r.sense === x).map((r) => r.found)) ?? "-"}`).join(", ")}`);
   }
@@ -246,7 +248,7 @@ async function visit(bot, haunting, caseNumber, only = null) {
       log.threads.push({ t: world.clock.time, kind: g.threads.kind, stage: world.hold.stage });
     };
     // When each thing they'd have noticed happened, and the rest of what's reported.
-    Object.assign(log, { noticed: [], silences: 0, falseSilences: 0, searches: [], caused: 0, lost: 0, sightings: 0, takings: [], did: { radio: 0, hid: 0, picked: 0, threw: 0, answered: 0, checked: 0, logs: 0, caught: 0, missed: 0, obeyed: 0, calledOut: 0 }, finds: [] });
+    Object.assign(log, { noticed: [], kinds: {}, timeline: [], silences: 0, falseSilences: 0, searches: [], caused: 0, lost: 0, sightings: 0, takings: [], did: { radio: 0, hid: 0, picked: 0, threw: 0, answered: 0, checked: 0, logs: 0, caught: 0, missed: 0, obeyed: 0, calledOut: 0 }, finds: [] });
     // Leaving as them: how far dispatch came to believe it, when they said so, when it signed off and how that went.
     const { claim } = world;
     log.claim = { peak: 0, unsure: [], began: [], beaten: [], taken: null, contested: 0 };
@@ -320,6 +322,8 @@ async function visit(bot, haunting, caseNumber, only = null) {
     world.notebook.add = (entry, ...a) => {
       log.notes.push(world.clock.time);
       log.noticed.push(world.clock.time);
+      if (entry?.kind) log.kinds[entry.kind] = (log.kinds[entry.kind] ?? 0) + 1;
+      log.timeline.push([world.clock.time, entry?.kind ?? "-"]);
       lastNote = { time: world.clock.time, room: entry?.room };
       // What happened, heard again in the room it happened in: where, as far as anybody can be told.
       if (entry?.kind === "residual" && log.finish) log.finish.heard = true;
@@ -569,7 +573,9 @@ async function visit(bot, haunting, caseNumber, only = null) {
         // What dispatch was waiting on, each step it could have said how it's ended and didn't.
         if (fin && !toldEnd && !world.motel) {
           const wk = world.walkie;
-          const why = world.log.known.length === 0 ? "nothing known" : world.hold.stage < 2 && world.log.known.length < 2 ? "too early" : wk.signedOff ? "signed off" : !wk.isCalm ? `not calm: ${world.notebook.isWriting ? "writing" : wk.now - (world.notebook.noticed.at(-1)?.time ?? -1e9) <= 8 ? "just noticed" : wk.isBusy ? "busy" : wk.isOff ? "radio off" : world.claim.isOpen ? "claim" : world.heart.isScared ? "scared" : wk.isAway ? "away" : "else"}` : !wk.canSend ? "jammed" : wk.isAsked ? "asked" : !world.isIndoors(player.position) ? "outside" : wk.toTell ? "telling something else" : wk.isBusy ? "busy" : "other";
+          // Known as `Walkie.updateTelling` counts it: from calls caught and from what the papers and the place gave away.
+          const known = new Set([...world.log.known, ...world.reading.foundOut]).size;
+          const why = known === 0 ? "nothing known" : world.hold.stage < 2 && known < 2 ? "too early" : wk.now < wk.tellsAt ? "waiting its turn" : wk.signedOff ? "signed off" : !wk.isCalm ? `not calm: ${world.notebook.isWriting ? "writing" : wk.now - (world.notebook.noticed.at(-1)?.time ?? -1e9) <= 8 ? "just noticed" : wk.isBusy ? "busy" : wk.isOff ? "radio off" : world.claim.isOpen ? "claim" : world.heart.isScared ? "scared" : wk.isAway ? "away" : "else"}` : !wk.canSend ? "jammed" : wk.isAsked ? "asked" : !world.isIndoors(player.position) ? "outside" : wk.toTell ? "telling something else" : wk.isBusy ? "busy" : "other";
           (log.untold ??= {})[why] = (log.untold[why] ?? 0) + 1;
         }
         if (fin && fin.told === null && toldEnd) {
@@ -646,6 +652,9 @@ async function visit(bot, haunting, caseNumber, only = null) {
           } else contestAt = now + 1;
         }
         // The longest it thought they'd had nothing, and what it was at then: for when that and the notes disagree.
+        // When it kept away after letting them be (`Rhythm.withdraw`): that quiet is meant, and isn't held to the longest.
+        if (g.rhythm.isWithdrawn && !log.withdrawn) log.withdrawn = { from: now, to: null };
+        if (!g.rhythm.isWithdrawn && log.withdrawn && log.withdrawn.to === null) log.withdrawn.to = now;
         const dry = now - g.rhythm.noticedAt(now);
         if (dry > (log.dry?.s ?? 0)) log.dry = { s: Math.round(dry), phase: g.rhythm.name, hidden: Boolean(player.hiding), quiet: Boolean(g.quiet), rest: g.isAtRest, search: Boolean(g.search), down: isDown };
         if (isDown) {
@@ -885,11 +894,16 @@ async function visit(bot, haunting, caseNumber, only = null) {
   const rel = (t) => t - log.entered;
   const noticed = log.noticed.map(rel).filter((t) => t >= 0).sort((a, b) => a - b);
   let longestQuiet = 0;
+  // The same without the time it kept away after letting them be.
+  let longestBesides = 0;
+  const away = log.withdrawn ? [rel(log.withdrawn.from), rel(log.withdrawn.to ?? log.ended)] : null;
   for (let i = 0, last = 60; i <= noticed.length; i++) {
     // To when it stopped, from going in: the clock was running before they were through the door.
     const t = i < noticed.length ? noticed[i] : rel(log.ended);
     if (t < 60) continue;
     longestQuiet = Math.max(longestQuiet, t - last);
+    const overlap = away ? Math.max(0, Math.min(t, away[1]) - Math.max(last, away[0])) : 0;
+    longestBesides = Math.max(longestBesides, t - last - overlap);
     last = t;
   }
   const result = {
@@ -902,6 +916,12 @@ async function visit(bot, haunting, caseNumber, only = null) {
     over: log.over === undefined ? null : rel(log.over),
     firstNoticed: noticed[0] ?? null,
     longestQuiet,
+    longestBesides,
+    withdrawn: away && away.map((t) => Math.round(t)),
+    // Every time something was noticed, and how many of each kind of note: for how bunched and how alike it was.
+    noticed: noticed.map((t) => Math.round(t)),
+    kinds: log.kinds,
+    timeline: log.timeline.map(([t, kind]) => `${Math.round(rel(t))} ${kind}`),
     firstSearch: log.searches.length ? rel(log.searches[0]) : null,
     searches: log.searches.length,
     caused: log.caused,

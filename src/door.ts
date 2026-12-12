@@ -31,9 +31,12 @@ const SHOVED = [0.6, 3.6];
 /** Slower than this the latch catches it, and this is hard enough to hear it hit. */
 const LATCHES = 1.5;
 const THUDS = 0.7;
-/** How still it is when it has come to hang, in radians and radians a second. */
-const HANGS = 0.012;
-const HANGS_STILL = 0.05;
+/**
+ * How still it is when it has come to hang, in radians and radians a second. It's put exactly where it hangs then, so this is
+ * the last jump it makes: at 0.012 that was a centimetre at the free edge in one frame, seen at the end of every flung door.
+ */
+const HANGS = 0.0002;
+const HANGS_STILL = 0.002;
 /** Seconds of somebody in its way for it to give up and stay there. */
 const GIVES_UP = 0.6;
 /** How far open it's left, mostly, as a share of all the way, and how often it's all the way. */
@@ -47,6 +50,12 @@ const CRACKED = [0.045, 0.085];
 const CRACK_SPEED = 0.11;
 const GAPES = [0.6, 0.86];
 const GAPE_SPEED = 0.2;
+/**
+ * Seconds a door drifting by itself (eased, cracked, gaping, settling) takes to gather its speed and to lose it again. At a
+ * constant speed it started and stopped dead, which showed as a jolt at the end however slow it went.
+ */
+const DRIFT_EASES = 0.6;
+const isDrift = (speed: number) => speed === EASE_SPEED || speed === CRACK_SPEED || speed === GAPE_SPEED;
 /** How far a motel unit's door opens on its chain, as a share of all the way: a hand's width. */
 const CHAIN_GIVES = 0.07;
 /** Radians it's eased toward shut by somebody on the other side, and how much it's left open at least. */
@@ -98,6 +107,8 @@ export class Door implements Interactable {
   private speed = SWING_SPEED;
   /** Radians a second, for what it runs into. */
   private turning = 0;
+  /** Radians a second while it drifts (`isDrift`), which it gathers and loses gradually. */
+  private rate = 0;
   private heldUntil = 0;
   private swungFrom = 0;
   private nextCreak = 0;
@@ -452,8 +463,10 @@ export class Door implements Interactable {
    * else: something swinging free or slammed can't be held back, and a guest's doors go where the host's are.
    */
   stopShort() {
-    if (this.led !== null || this.free !== null || !this.isMoving || (this.speed !== EASE_SPEED && this.speed !== GAPE_SPEED && this.speed !== CRACK_SPEED)) return;
-    this.target = Math.abs(this.hinge.rotation.y - this.spec.shutAngle) < 0.06 ? this.spec.shutAngle : this.hinge.rotation.y;
+    if (this.led !== null || this.free !== null || !this.isMoving || !isDrift(this.speed)) return;
+    // Where it comes to rest losing its speed as it drifts, not where it is: stopped there, it stopped dead.
+    const stops = this.hinge.rotation.y + (this.rate * Math.abs(this.rate) * DRIFT_EASES) / (2 * this.speed);
+    this.target = Math.abs(stops - this.spec.shutAngle) < 0.06 ? this.spec.shutAngle : stops;
   }
 
   /** Let go of where it is. */
@@ -480,7 +493,8 @@ export class Door implements Interactable {
     if (this.led === null) return;
     const left = this.led - this.hinge.rotation.y;
     if (left === 0) return;
-    this.hinge.rotation.y = Math.abs(left) < 2e-3 ? this.led : this.hinge.rotation.y + left * (1 - Math.exp(-dt * LEADS));
+    // Put there only once nearer than the host's angle is rounded to: from 2e-3 it was a step at the end of every swing.
+    this.hinge.rotation.y = Math.abs(left) < 1e-4 ? this.led : this.hinge.rotation.y + left * (1 - Math.exp(-dt * LEADS));
     this.hinge.computeWorldMatrix(true);
     this.mesh.computeWorldMatrix(true);
   }
@@ -599,6 +613,7 @@ export class Door implements Interactable {
   }
 
   private moveTo(dt: number) {
+    if (isDrift(this.speed)) return this.drift(dt);
     // Small steps, so a slam can't jump past the player.
     for (let left = this.pace * dt; left > 0 && this.isMoving; left -= MAX_STEP) {
       const angle = this.hinge.rotation.y;
@@ -611,6 +626,27 @@ export class Door implements Interactable {
       if (this.sticks && !this.isHeld && this.speed === SLAM_SPEED && this.target === this.spec.shutAngle && Math.abs(next - this.target) < STICKS_AT) return this.stick();
       this.hinge.rotation.y = next;
     }
+  }
+
+  /** Gathering speed, and losing it so as to come to rest where it's going: never faster than that allows. */
+  private drift(dt: number) {
+    const angle = this.hinge.rotation.y;
+    const toGo = this.target - angle;
+    const most = this.speed / DRIFT_EASES;
+    const wanted = Math.sign(toGo) * Math.min(this.speed, Math.sqrt(2 * most * Math.abs(toGo)));
+    // Slowing may take a little more than it gathers by, so that it keeps to that curve in whole frames.
+    const slowing = Math.abs(wanted) < Math.abs(this.rate) || wanted * this.rate < 0;
+    const change = (slowing ? 2 : 1) * most * dt;
+    this.rate += Math.max(-change, Math.min(change, wanted - this.rate));
+    let next = angle + this.rate * dt;
+    // There, at a speed of a few thousandths of a radian a second.
+    if ((next - this.target) * Math.sign(toGo) >= 0) next = this.target;
+    if (this.isStopped(next, dt)) {
+      this.rate = 0;
+      return;
+    }
+    this.hinge.rotation.y = next;
+    if (next === this.target) this.rate = 0;
   }
 
   /** It meets the frame short of shut, and comes back off it. */
@@ -674,6 +710,8 @@ export class Door implements Interactable {
     }
     this.target = target;
     this.speed = speed;
+    // Drifting on from however it was moving, so that a new push doesn't jerk it.
+    this.rate = isDrift(speed) ? Math.max(-speed, Math.min(speed, this.turning)) : 0;
     this.swungFrom = this.hinge.rotation.y;
     this.isSilent = false;
     this.free = null;

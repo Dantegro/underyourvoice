@@ -119,17 +119,34 @@ try {
 
       /** Pairs of triangles from `a` and `b` (or within `a`) in the same plane, facing the same way, sharing more than `least` m². */
       const overlaps = (a, b, { gap = 0.003, least = 0.0004 } = {}) => {
-        const key = (t, dd) => `${Math.round(t.n[0] * 40)},${Math.round(t.n[1] * 40)},${Math.round(t.n[2] * 40)},${Math.round(t.d / gap) + dd}`;
+        // By plane, and within a plane by the metre squares each triangle's box covers: by plane alone, the ground's and the
+        // floors' thousands of pieces were each tried against each other, and the garage ran out of memory before it finished.
+        const plane = (t, dd) => `${Math.round(t.n[0] * 40)},${Math.round(t.n[1] * 40)},${Math.round(t.n[2] * 40)},${Math.round(t.d / gap) + dd}`;
+        const cellsOf = (t) => {
+          const lo = [0, 1, 2].map((i) => Math.floor(Math.min(t.a[i], t.b[i], t.c[i])));
+          const hi = [0, 1, 2].map((i) => Math.floor(Math.max(t.a[i], t.b[i], t.c[i])));
+          const out = [];
+          for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) out.push(`${x},${y},${z}`);
+          return out;
+        };
         const buckets = new Map();
         for (const t of b) {
-          const k = key(t, 0);
-          (buckets.get(k) ?? buckets.set(k, []).get(k)).push(t);
+          const k = plane(t, 0);
+          const cells = buckets.get(k) ?? buckets.set(k, new Map()).get(k);
+          for (const c of cellsOf(t)) (cells.get(c) ?? cells.set(c, []).get(c)).push(t);
         }
+        const near = (p, dd) => {
+          const cells = buckets.get(plane(p, dd));
+          if (!cells) return [];
+          const found = new Set();
+          for (const c of cellsOf(p)) for (const q of cells.get(c) ?? []) found.add(q);
+          return found;
+        };
         const pairs = [];
         const self = a === b;
         for (const p of a) {
           for (const dd of [-1, 0, 1]) {
-            for (const q of buckets.get(key(p, dd)) ?? []) {
+            for (const q of near(p, dd)) {
               if (self && q === p) continue;
               if (self && p.mesh === q.mesh && (p.ids.some((i) => q.ids.includes(i)) || q.area > p.area || (q.area === p.area && q.d < p.d))) {
                 // Each pair once, and not the two halves of one face.

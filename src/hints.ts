@@ -12,8 +12,11 @@ const VISITS = 2;
 const GAP = 9;
 /** Seconds it stays readable on screen however soon its key is pressed, since a key is often found by feel before it's read. */
 const READABLE = 4;
-/** Seconds one that isn't acted on stays up before it makes way: left up, it kept the next from ever being shown. */
-const STAYS = 25;
+/**
+ * Seconds one that isn't acted on stays up before it makes way: left up, it kept the next from ever being shown, and at 25 it sat
+ * over everything else on screen long after it had been read.
+ */
+const STAYS = 12;
 
 interface Hint {
   control: Control;
@@ -30,21 +33,37 @@ interface Hint {
   urgent?: boolean;
 }
 
+/** Seconds after a call in their voice before the hint about it, and when the one now deniable began to be. */
+const LATE = 3;
+let deniable = { until: 0, from: 0 };
+function isDeniable({ clock, deniableUntil }: World) {
+  if (deniableUntil !== deniable.until) deniable = { until: deniableUntil, from: clock.time };
+  return clock.time < deniableUntil && clock.time > deniable.from + LATE;
+}
+
 /** Each in the first two visits it would be of use in, and not in a visit where they've already found it out for themselves. */
 // A key and what it's for, never what the house will do or a list of what a menu holds (2026-12-09): the second flashlight hint
 // promised it comes back by itself, which took the fright out of it going, and the radio's read its own menu out.
 const HINTS: Hint[] = [
   // First: it's now or never. Their voice on the radio, saying what they never said (`channel.ts`). Only where to look, as a
   // question: saying what it was explained the best moment of a first visit as it happened.
-  { control: "radio", id: "not me", text: "Your radio. Was that you?", again: "Was that you? Say so, before they go", when: ({ clock, deniableUntil }) => clock.time < deniableUntil, urgent: true },
-  { control: "flashlight", text: "Flashlight, off and on", again: "Flashlight", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 4 },
-  { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. Tell them what you find", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "host" },
-  { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: isRoadside ? "Check in. Everyone on the channel hears you, and so does the place" : "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 14 && notebook.entries.length > 0, only: "guest" },
-  { control: "use", text: "Drawers and cupboards open. Some have something left in them", again: "Open things. Look for what they left behind", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 30 },
-  { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. You're harder to hear", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 60 },
+  // A few seconds late, so the first "was that me?" is theirs before anything on screen asks it.
+  { control: "radio", id: "not me", text: "Your radio. Was that you?", again: "Was that you? Say so, before they go", when: (world) => isDeniable(world), urgent: true },
+  // Each when it would be of use (2026-12-11), not so many seconds after going in: on timers they came in a row over the first
+  // minute, whatever was happening, and told a player who'd not yet needed any of it four keys before anything had happened.
+  // The light: in the dark without it, or hiding with it on.
+  { control: "flashlight", text: "Flashlight, off and on", again: "Flashlight", when: ({ player }) => player.enteredAt !== null && (player.flashlightOn ? player.hiding !== null : !player.room?.lit) },
+  { control: "radio", text: "Walkie-talkie. Dispatch is listening", again: "Dispatch. Tell them what you find", when: ({ player, notebook }) => player.enteredAt !== null && notebook.noticed.length > 0, only: "host" },
+  { control: "radio", id: "guest radio", text: "Walkie-talkie. Report what you find: dispatch and 12 both hear it", again: isRoadside ? "Check in. Everyone on the channel hears you, and so does the place" : "Check in. Everyone on the channel hears you, and so does the house", when: ({ player, notebook }) => player.enteredAt !== null && notebook.noticed.length > 0, only: "guest" },
+  // Looking at a shut drawer or cupboard.
+  { control: "use", text: "Drawers and cupboards open. Some have something left in them", again: "Open things. Look for what they left behind", when: ({ player, openables }) => player.enteredAt !== null && openables.some((o) => o === player.aimed && !o.isOpen) },
+  // Once something has their heart going, and they're still on their feet in the open.
+  { control: "crouch", text: "Crouch. Slower, and quieter", again: "Crouch. You're harder to hear", when: ({ player, heart }) => player.enteredAt !== null && player.hiding === null && !player.isCrouched && heart.isStartled },
   { control: "file", text: "Your case file", again: "Case file. What you've found is kept in it", when: ({ finds }) => finds.found.length > 0 && !finds.isReading },
   { control: "tool", text: "Use what you're holding", again: "What you're holding can be used", when: ({ player }) => Boolean(player.holding?.useLabel()) },
-  { control: "speak", text: "Call out. Something may answer", again: "Call out. Listen to what answers", when: ({ player, clock }) => player.enteredAt !== null && clock.time - player.enteredAt > 240, only: "host" },
+  // Only once they've noticed something, and without saying what's there (2026-12-11): "something may answer" told them the
+  // premise before the house had, and made calling out a request.
+  { control: "speak", text: "Call out", again: "Call out. Listen to what answers", when: ({ player, clock, notebook }) => player.enteredAt !== null && clock.time - player.enteredAt > 120 && notebook.noticed.length > 0, only: "host" },
   { control: "radio", id: "let go", text: "Ask dispatch, here, for what lets it go", again: "Something of theirs, in this room. Call dispatch for the rest", when: ({ reading }) => reading.isOffered, only: "host" },
   { control: "breath", text: "Hold your breath. It listens for it", again: "Hold your breath while you hide", when: ({ player }) => player.hiding !== null && player.hiding.age > 1.5, urgent: true },
   // What there is to do about it, not what it is (2026-12-01): a frightened player kept asking dispatch for answers that never

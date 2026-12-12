@@ -1,6 +1,7 @@
 import { rollOf, seedOf } from "./caseNumber";
 import type { Household } from "./past";
-import { vary } from "./vary";
+import { isStation } from "./site";
+import { garage, vary } from "./vary";
 import type { World } from "./world";
 
 /**
@@ -138,7 +139,7 @@ export class Welfare {
 
   /** Where the call came from, for the report and the file. */
   private get from() {
-    return { house: "The call that sent you came from the house's own line, which was cut years ago.", neighbour: `The call that sent you was Mrs ${this.neighbour}'s, from across the lane. She rings every year.`, payphone: "The call that sent you came from a payphone on the county road. The caller gave no name, and asked for you." }[this.origin];
+    return garage({ house: "The call that sent you came from the house's own line, which was cut years ago.", neighbour: `The call that sent you was Mrs ${this.neighbour}'s, from across the lane. She rings every year.`, payphone: "The call that sent you came from a payphone on the county road. The caller gave no name, and asked for you." }[this.origin]);
   }
 
   /** They report there's nobody by that name. */
@@ -150,7 +151,8 @@ export class Welfare {
   /** For the report, if there's anything to say. */
   report() {
     const { name, year } = this.subject;
-    if (this.foundCall) return `The welfare check on ${name} was closed on your word: found safe, in the attic. The attic hatch was nailed shut, from above.`;
+    // The garage has no attic and no way up on its roof from inside.
+    if (this.foundCall) return isStation ? `The welfare check on ${name} was closed on your word: found safe, up on the roof. There's no way up there from inside.` : `The welfare check on ${name} was closed on your word: found safe, in the attic. The attic hatch was nailed shut, from above.`;
     const from = this.askedCaller ? ` ${this.from}` : "";
     if (this.saidNoSign) return `You reported no sign of ${name}. Nobody by that name has lived at the address since ${year}.${from}`;
     return from ? from.trim() : null;
@@ -160,7 +162,7 @@ export class Welfare {
   onFile() {
     const lines = [`Welfare check: ${this.who}.`];
     if (this.askedCaller) lines.push(this.from);
-    if (this.foundCall) lines.push(`Dispatch has ${this.subject.name} found, in the attic. Closed.`);
+    if (this.foundCall) lines.push(garage(`Dispatch has ${this.subject.name} found, in the attic. Closed.`));
     else if (this.saidNoSign) lines.push(`You reported no sign of ${this.subject.name}.`);
     return lines;
   }

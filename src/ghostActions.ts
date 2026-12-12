@@ -2989,8 +2989,9 @@ export const ACTIONS: Action[] = [
     wantedBy: "drowned",
     cost: 0.2,
     cooldown: 55,
-    // Thin, so it has to be near to be heard.
-    score: (g) => (g.isMoving ? 0 : g.playerDistance < 6 ? 4 : 1),
+    // Thin, so it has to be near to be heard: a little likelier there, no more. At 4 it outdrew everything near them, and a motel
+    // visit dripped five to seven times.
+    score: (g) => (g.isMoving ? 0 : g.playerDistance < 6 ? 1.5 : 0.7),
     run: (g) => {
       const at = g.position.clone();
       const count = Math.floor(between(5, 9));
@@ -3699,9 +3700,10 @@ export const ACTIONS: Action[] = [
     byStage: { 0: 1, 1: 1, 2: 1, 3: 1 },
     opportune: true,
     cost: 0.2,
-    // The first is answered at once; after it, shutting a door that only opens again each time was a rule to learn, not a
-    // presence.
-    cooldown: 50,
+    // Only so that two answers don't come on top of each other. Each kind keeps its own measure (`answers.ts`: undoing by
+    // `LATER_UNDOS`, their light on it by `FLINCH_APART`, the rest once or twice a visit): 50 s shared by all of them threw away
+    // whatever came due inside it, the undoing included.
+    cooldown: 8,
     score: (g) => (g.answers.hasStep ? 1 : 0),
     run: (g) => g.answers.runStep(),
   },

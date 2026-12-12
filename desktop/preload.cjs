@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld("desktop", {
   isFullScreen: () => ipcRenderer.sendSync("is-fullscreen"),
   setFullScreen: (on) => ipcRenderer.send("set-fullscreen", on),
   onFullScreen: (then) => ipcRenderer.on("fullscreen", (_event, on) => then(on)),
+  setQuitWords: (words) => ipcRenderer.send("quit-words", String(words)),
 });

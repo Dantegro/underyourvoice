@@ -5,6 +5,7 @@ import { emboss, paintTexture } from "./drawn";
 import { buildExterior, buildFence } from "./exterior";
 import { decay } from "./decay";
 import { furnish } from "./furnish";
+import { alongWalls } from "./wallBase";
 import { buildFinishes, Kit, mapFlat, type AddSolid, type Finishes, type Vec } from "./kit";
 import { type Recipe } from "./recipes";
 import { buildShutters, buildYard, rollYard, type YardLayout } from "./yard";
@@ -118,6 +119,13 @@ const HEATS = 24;
 const COOLS = 15;
 /** A lamp that's off, with the house's heart going through it. */
 const EMBER = new Color3(1, 0.3, 0.14);
+/**
+ * A tube's: per second, as it strikes and goes dark, near enough at once; the faint flutter of its gas when it's off and the
+ * heart goes through it; and its glass lit, cold where a bulb's is warm.
+ */
+const TUBE_STRIKES = 90;
+const TUBE_GHOST = new Color3(0.5, 0.62, 0.6);
+const TUBE_GLOW = new Color3(0.62, 0.68, 0.62);
 /**
  * How far a beat brightens one that's off and one that's on, and how much that one dims in between. Softer since 2026-12-01: at
  * 1.1 every lamp in the house went from black to full red on each beat, two thumps a beat, for the rest of the visit, which was
@@ -399,6 +407,8 @@ export class Room {
   readonly hangs: boolean;
   /** Hung on a flex, so it can swing: not a batten or a drum fixed to the ceiling. */
   readonly swings: boolean;
+  /** A fluorescent tube: it strikes and goes dark at once, and never glows red as a cooling filament does. */
+  readonly isTube: boolean;
   private readonly bulbColor: Color3;
   private readonly standing: Standing | undefined;
   private shadeMat: StandardMaterial | null = null;
@@ -450,6 +460,7 @@ export class Room {
     const kind: Lamp = made === "working" ? "tube" : made === "builder" ? "drum" : (LAMPS[name] ?? "globe");
     const { glass, metal } = this.standing ? { glass: [], metal: [] } : lampParts(scene, kind);
     this.swings = this.hangs && kind !== "tube" && kind !== "drum";
+    this.isTube = this.hangs && kind === "tube";
     // A batten or a drum's rim is enamelled steel, not brass.
     if (!this.swings && this.hangs) {
       this.brass.diffuseColor = Color3.FromHexString("#8c8a82");
@@ -478,6 +489,7 @@ export class Room {
       this.casters.push(shade);
     }
     this.flicker = new Flicker(clock, () => this.applyLight());
+    this.flicker.isTube = this.isTube;
     this.applyLight();
   }
 
@@ -517,6 +529,11 @@ export class Room {
     this.lit = lit;
     if (lit) this.dead = false;
     this.applyLight();
+  }
+
+  /** How hot its filament is just now, 0..1 and over in a surge: what's seen of a flicker, eased as `shining` isn't. */
+  get heat() {
+    return this.glow;
   }
 
   /** 0..1, how much of its lamp's own light there is. The house's heart in it isn't light to see by. */
@@ -559,7 +576,7 @@ export class Room {
   updateGlow(dt: number) {
     const { steady } = this;
     if (this.glow === steady) return;
-    this.glow += (steady - this.glow) * (1 - Math.exp(-dt * (steady > this.glow ? HEATS : COOLS)));
+    this.glow += (steady - this.glow) * (1 - Math.exp(-dt * (this.isTube ? TUBE_STRIKES : steady > this.glow ? HEATS : COOLS)));
     if (Math.abs(this.glow - steady) < 0.004) this.glow = steady;
     this.applyLight();
   }
@@ -607,15 +624,20 @@ export class Room {
     // Zero intensity rather than setEnabled, which would recompile shaders on every flicker.
     const level = this.glow + this.beat * this.flicker.level * (this.lit ? BEAT_ON : BEAT_OFF);
     const isOn = this.lit || this.glow > this.beat;
-    // Redder while it's cooler.
-    Color3.LerpToRef(WARMING, this.bulbColor, Math.min(1, level), this.light.diffuse);
-    if (!isOn) this.light.diffuse.copyFrom(EMBER);
+    // Redder while it's cooler. A tube has no filament: dimmer it's still its own colour, and off, the heart going through it
+    // is a cold flutter of its gas.
+    if (this.isTube) this.light.diffuse.copyFrom(isOn ? this.bulbColor : TUBE_GHOST);
+    else {
+      Color3.LerpToRef(WARMING, this.bulbColor, Math.min(1, level), this.light.diffuse);
+      if (!isOn) this.light.diffuse.copyFrom(EMBER);
+    }
+    const ember = this.isTube ? TUBE_GHOST : EMBER;
     this.light.intensity = LAMP_INTENSITY * (this.hangs ? 1 : STAND_GAIN) * level;
-    (isOn ? GLOW : EMBER).scaleToRef(level, this.bulb.emissiveColor);
+    (isOn ? (this.isTube ? TUBE_GLOW : GLOW) : ember).scaleToRef(level, this.bulb.emissiveColor);
     // Its own lamp doesn't light it.
-    (isOn ? BRASS_LIT : EMBER).scaleToRef(0.35 * level, this.brass.emissiveColor);
+    (isOn ? BRASS_LIT : ember).scaleToRef(0.35 * level, this.brass.emissiveColor);
     // A shade lit from inside: the light through it is what's seen of it.
-    if (this.shadeMat && this.standing) (isOn ? SHADES[this.standing].glow : EMBER).scaleToRef(isOn ? level : 0.3 * level, this.shadeMat.emissiveColor);
+    if (this.shadeMat && this.standing) (isOn ? SHADES[this.standing].glow : ember).scaleToRef(isOn ? level : 0.3 * level, this.shadeMat.emissiveColor);
     if (this.flashed === 0) return;
     Color3.LerpToRef(this.light.diffuse, FLASHED, this.flashed / (this.flashed + level), this.light.diffuse);
     this.light.intensity += FLASH_LAMP * this.flashed;
@@ -945,7 +967,8 @@ export function buildHouse(scene: Scene, clock: Clock): House {
     const ceiling = visibleBox("ceiling", [r.minX - m, HEIGHT, r.minZ - m], [r.maxX + m, HEIGHT + THICK, r.maxZ + m], ceilingMat, [r]);
     mapFlat(ceiling, 3);
     const { x, z } = r.light.position;
-    if (r.hangs) ceilingRose(kits.get(r)!, x, z, LAMPS[r.name] === "arms");
+    // Only under a lamp hung on a flex: a batten or a drum is screwed to the ceiling, and its rose showed either side of it.
+    if (r.swings) ceilingRose(kits.get(r)!, x, z, LAMPS[r.name] === "arms");
   }
 
   const links: Link[] = [];
@@ -1014,6 +1037,7 @@ export function buildHouse(scene: Scene, clock: Clock): House {
   const fence = new Kit(scene, finishes, hiddenBox);
   plan.dress(shell, fence, windows, frontDoor);
   wear(kits, windows, [...links, frontDoor]);
+  alongWalls(Object.values(rooms), kits, [...links, frontDoor], solids);
   const yard = fence.build([]);
   for (const [room, kit] of kits) {
     const { walls, color } = DECOR[room.name];

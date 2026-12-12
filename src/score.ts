@@ -37,6 +37,21 @@ const BOWED = [12, 19, 24, 25, 30];
 /** Semitones, a note for each word, or near enough: un-der your voice. The last never comes to rest, but once. */
 const MOTIF = [0, 3, 2, -5];
 const NOTE = 1.9;
+type Tune = "glass" | "box" | "bell" | "whistle";
+/**
+ * What the tune can be played on. Levels are by ear, not by number: the music box and the whistle sit where hearing is keenest
+ * and carry over rain at a lower level than the glass, so they're quieter; the bell is an octave down, warm, and needs a little
+ * more to come through the drone it shares a range with.
+ */
+const TUNES: Record<Tune, { partials: [number, number][]; peak: number; attack: number; decay: number; octave: number; vibrato: number }> = {
+  glass: { partials: [[1, 1], [0.5, 0.5], [2.76, 0.16], [5.4, 0.05]], peak: 0.034, attack: 0.12, decay: 1.1, octave: 1, vibrato: 0 },
+  // A comb's tine: bright, struck, gone in a second, with its high partial.
+  box: { partials: [[1, 1], [3.98, 0.22], [8.1, 0.05]], peak: 0.022, attack: 0.008, decay: 0.45, octave: 2, vibrato: 0 },
+  // A small tubular bell, low, its partials out of tune with each other as a bell's are.
+  bell: { partials: [[1, 1], [2.0, 0.42], [2.76, 0.3], [5.4, 0.12], [0.5, 0.25]], peak: 0.032, attack: 0.01, decay: 2.2, octave: 0.5, vibrato: 0 },
+  // Somebody whistling it somewhere, unsteadily: no partials, a slow breath in, a wavering held note.
+  whistle: { partials: [[1, 1], [2, 0.04]], peak: 0.024, attack: 0.28, decay: 0.75, octave: 2, vibrato: 9 },
+};
 /** Seconds between some of the tune coming back while they're in there, and how frightened is too frightened to hear it. */
 const FRAGMENTS = [140, 260];
 const FRAGMENT_FEAR = 0.45;
@@ -196,6 +211,15 @@ export class Score {
   private morningSpace: ConvolverNode;
   /** Semitones from A: the key the reading is in this visit, and the morning after it. */
   private key = pick([-3, -2, -1, 0, 1, 2]);
+  /**
+   * What the tune is played on and what the drone under it is made of, this visit. The same glass over the same saws every
+   * night made the third visit sound like the first: these keep the tune and the chords (they're what it is) and change the
+   * instruments, each place leaning to its own.
+   */
+  private sound = (() => {
+    const tunes: Tune[] = isMotel ? ["box", "box", "glass", "whistle"] : isStation ? ["bell", "bell", "glass", "whistle"] : ["glass", "glass", "box", "bell", "whistle"];
+    return { tune: pick(tunes), drone: pick<OscillatorType>(["sawtooth", "sawtooth", "triangle", "square"]) };
+  })();
   private rite: Rite | null = null;
   /** The reading went wrong, how many times, how long ago, and which note of the tune it was cut off at. */
   private wound: { count: number; since: number; at: number } | null = null;
@@ -231,32 +255,73 @@ export class Score {
    * motel's as if off a worn tape, wavering; the garage's with sheet metal ringing somewhere under it, as if bowed. Fixed
    * numbers, not the stream: this is made while the visit is.
    */
+  private taped: GainNode[] = [];
+  private layer!: GainNode;
+  private throb: { osc: OscillatorNode; beat: OscillatorNode } | null = null;
+  /** The root the drone is gliding from, and since when: the tune follows where the drone is heard to be, not where it's going. */
+  private rootWas = 51.9;
+  private rootSince = 0;
+
+  private heardRoot() {
+    const k = 1 - Math.exp(-(this.ctx.currentTime - this.rootSince) / 4.2);
+    return this.rootWas + (this.root - this.rootWas) * k;
+  }
+
   private placeIt() {
+    this.layer = new GainNode(this.ctx, { gain: 0 });
     const { ctx } = this;
     if (isMotel) {
-      const wow = new OscillatorNode(ctx, { frequency: 0.43 });
-      const flutter = new OscillatorNode(ctx, { frequency: 5.7 });
-      const wowDepth = new GainNode(ctx, { gain: 11 });
-      const flutterDepth = new GainNode(ctx, { gain: 2.5 });
+      // The tape's own speed this visit, as no two machines run alike.
+      const wow = new OscillatorNode(ctx, { frequency: rand(0.33, 0.55) });
+      const flutter = new OscillatorNode(ctx, { frequency: rand(4.8, 6.6) });
+      const wowDepth = new GainNode(ctx, { gain: rand(8, 14) });
+      const flutterDepth = new GainNode(ctx, { gain: rand(1.8, 3.2) });
       wow.connect(wowDepth);
       flutter.connect(flutterDepth);
-      for (const { oscillators } of this.voices) for (const osc of oscillators) {
-        wowDepth.connect(osc.detune);
-        flutterDepth.connect(osc.detune);
-      }
+      // Everything on the tape wavers with it, the tune and the strings as well as the drone: only the drone going, it was a
+      // steady tune over a wobbling chord, not a worn tape.
+      this.taped = [wowDepth, flutterDepth];
+      for (const { oscillators } of this.voices) for (const osc of oscillators) this.onTape(osc);
       wow.start();
       flutter.start();
     } else if (isStation) {
       const metal = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
-      const swell = new OscillatorNode(ctx, { frequency: 0.023 });
+      const swell = new OscillatorNode(ctx, { frequency: rand(0.017, 0.031) });
       const swellDepth = new GainNode(ctx, { gain: 0.5 });
       const ring = new GainNode(ctx, { gain: 0.5 });
       swell.connect(swellDepth).connect(ring.gain);
-      for (const [frequency, q] of [[311, 70], [467, 55], [933, 90]] as const) metal.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency, Q: q })).connect(ring);
-      ring.connect(new GainNode(ctx, { gain: 2.4 })).connect(this.space);
-      metal.start(0, 3.1);
+      // A different sheet each visit: its modes keep a plate's uneven ratios, moved together.
+      const sheet = rand(0.86, 1.16);
+      for (const [frequency, q] of [[311, 70], [467, 55], [933, 90]] as const) metal.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: frequency * sheet, Q: q })).connect(ring);
+      // Under the drone, not over it: at 2.4 the garage's music measured about 20 dB over the house's and well over a footstep,
+      // and sharp with it, since it rings where the ear is keenest and the drone doesn't.
+      ring.connect(new GainNode(ctx, { gain: 0.165 })).connect(this.space);
+      metal.start(0, rand(0, 8));
       swell.start();
+    } else {
+      // The house's own: the chord through an old wooden body, two broad resonances of a room of panelling and a piano case,
+      // faint, so that the house's music has a grain of its own and isn't the bare drone the roadside places colour.
+      const body = new GainNode(ctx, { gain: 0.5 });
+      // Taken after the duck and put back after it, never into the hall, which feeds the duck: that would ring for ever.
+      for (const [frequency, q] of [[rand(170, 210), 6], [rand(380, 450), 9]] as const) this.duck.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency, Q: q })).connect(body);
+      body.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.stilled);
     }
+    // What comes in later in the night: a slow throb under it from the second stage, quicker and swelling at the last.
+    const throb = new OscillatorNode(ctx, { type: "triangle", frequency: this.root * 2 });
+    const beat = new OscillatorNode(ctx, { frequency: 0.5 });
+    const beating = new GainNode(ctx, { gain: 0.5 });
+    const pulse = new GainNode(ctx, { gain: 0.5 });
+    beat.connect(beating).connect(pulse.gain);
+    throb.connect(pulse).connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 260, Q: 0.7 })).connect(this.layer);
+    this.layer.connect(this.duck);
+    throb.start();
+    beat.start();
+    this.throb = { osc: throb, beat };
+  }
+
+  /** On the motel's tape, if this is the motel. */
+  private onTape(osc: OscillatorNode) {
+    for (const depth of this.taped) depth.connect(osc.detune);
   }
 
   /** Player setting, 0 to 1. */
@@ -272,6 +337,9 @@ export class Score {
     // The morning only steps back a little: it's the one time the music is meant to be heard.
     aim(ctx, this.morning.gain, isListening ? MORNING_DUCKED : 1, isListening ? 0.6 : 2.5);
     aim(ctx, this.dread.gain, released ? 0 : 0.02 * fear * fear, released ? 0.5 : fear > 0.5 ? 1.2 : 3);
+    // Felt more than heard, under the chord: a laptop's speaker gives its overtones, headphones its body.
+    aim(ctx, this.layer.gain, released || this.rite ? 0 : stage >= 3 ? 0.05 * (0.6 + 0.4 * Math.sin(t * 0.09)) : stage === 2 ? 0.032 : 0, 6);
+    if (this.throb) aim(ctx, this.throb.beat.frequency, stage >= 3 ? 0.72 : 0.5, 8);
     // Once it's at rest the chord goes, slowly, and leaves the morning.
     // Under the reading it all but goes, so that what's being built over it can be heard.
     const loud = released ? 0 : (indoors ? 0.6 + 0.55 * hold : 0.4) * (this.rite ? RITE_ROOM : 1);
@@ -509,7 +577,7 @@ export class Score {
     const at = this.ctx.currentTime + 0.1;
     // In the key of the chord under it, two octaves up from its root: at a fixed 220 it was off the chord three times in four,
     // and its drifting astray couldn't be told from that.
-    MOTIF.slice(0, notes).forEach((semitones, i) => this.glass(this.root * 4 * octave * up(semitones + astray * rand(-0.6, 0.6)), at + i * NOTE * pace * rand(0.96, 1.06), strength * (i === MOTIF.length - 1 ? 1.15 : 1)));
+    MOTIF.slice(0, notes).forEach((semitones, i) => this.glass(this.heardRoot() * 4 * octave * up(semitones + astray * rand(-0.6, 0.6)), at + i * NOTE * pace * rand(0.96, 1.06), strength * (i === MOTIF.length - 1 ? 1.15 : 1)));
   }
 
   /**
@@ -622,9 +690,11 @@ export class Score {
     const soft = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 250 + 90 * index, Q: 0.4 });
     // A few of them, that don't quite agree, from either side.
     const oscillators = [-1, 0, 1].map((side) => {
-      const osc = new OscillatorNode(ctx, { type: "sawtooth", frequency, detune: side * rand(4, 8) + rand(-1.5, 1.5) });
+      const osc = new OscillatorNode(ctx, { type: this.sound.drone, frequency, detune: side * rand(4, 8) + rand(-1.5, 1.5) });
       this.sag.connect(osc.detune);
-      const part = new GainNode(ctx, { gain: 0.36 });
+      // About as much power as the saws under the same filter (a triangle's is nearly all in its fundamental, a square's odd
+      // partials carry 5 dB more than a saw's), a little under that where the ear finds it brighter.
+      const part = new GainNode(ctx, { gain: { sawtooth: 0.36, triangle: 0.45, square: 0.19 }[this.sound.drone as "sawtooth"] ?? 0.36 });
       osc.connect(part).connect(new StereoPannerNode(ctx, { pan: 0.55 * side })).connect(soft);
       osc.start();
       return osc;
@@ -682,7 +752,10 @@ export class Score {
     const t = this.ctx.currentTime;
     this.nextChange = t + rand(CHANGES.min, CHANGES.max);
     this.stage = stage;
+    this.rootWas = this.heardRoot();
+    this.rootSince = t;
     this.root = pick(ROOTS);
+    this.throb?.osc.frequency.setTargetAtTime(this.root * 2, t, 4.2);
     pick(CHORDS[stage]).forEach((semitones, i) => {
       const { oscillators, bow } = this.voices[i];
       const frequency = this.root * up(semitones);
@@ -727,6 +800,7 @@ export class Score {
     const strings = [...pitched];
     // A string and the box it's on, and a hand that isn't quite steady. A harmonic has hardly anything of the box in it.
     const tone = new OscillatorNode(ctx, { type: airy ? "sine" : "sawtooth", frequency });
+    this.onTape(tone);
     pitched.push([tone.frequency, 1]);
     const sway = new OscillatorNode(ctx, { frequency: rand(4.2, 5.4) });
     sway.connect(new GainNode(ctx, { gain: frequency * (airy ? 0.0012 : 0.0028) })).connect(tone.frequency);
@@ -748,14 +822,25 @@ export class Score {
 
   private glass(frequency: number, at: number, strength: number, into?: Into) {
     const { ctx } = this;
+    const { partials, peak, attack, decay, octave, vibrato } = TUNES[this.sound.tune];
     const level = new GainNode(ctx, { gain: 0 });
     level.gain.setValueAtTime(0, at);
-    level.gain.linearRampToValueAtTime(0.034 * strength, at + 0.12);
-    level.gain.setTargetAtTime(0, at + 0.3, 1.1);
-    const ends = at + 6;
+    level.gain.linearRampToValueAtTime(peak * strength, at + attack);
+    level.gain.setTargetAtTime(0, at + attack + 0.18, decay);
+    // Long enough for the slowest to have died away: cut sooner, the bell's tail stopped with a tick.
+    const ends = at + 2 + decay * 8;
     let last: OscillatorNode | null = null;
-    for (const [ratio, gain] of [[1, 1], [0.5, 0.5], [2.76, 0.16], [5.4, 0.05]]) {
-      const osc = new OscillatorNode(ctx, { frequency: frequency * ratio, detune: rand(-5, 5) });
+    const wobble = vibrato ? new OscillatorNode(ctx, { frequency: rand(4.6, 5.6) }) : null;
+    const wobbled = wobble ? new GainNode(ctx, { gain: vibrato }) : null;
+    if (wobble && wobbled) {
+      wobble.connect(wobbled);
+      wobble.start(at);
+      wobble.stop(ends);
+    }
+    for (const [ratio, gain] of partials) {
+      const osc = new OscillatorNode(ctx, { frequency: frequency * octave * ratio, detune: rand(-5, 5) });
+      this.onTape(osc);
+      if (wobbled) wobbled.connect(osc.detune);
       osc.connect(new GainNode(ctx, { gain })).connect(level);
       osc.start(at);
       osc.stop(ends);

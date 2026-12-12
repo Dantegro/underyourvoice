@@ -48,28 +48,83 @@ const PROVOKE_OPENING = 12;
  * How long its lulls are by stage of the hold, and how much shorter for how much they've provoked it lately (2026-11-29): sparse
  * at first, and denser as it takes hold or as they push it, so that what they do sets the pace. Provoking fades over about a minute.
  */
-const LULL_PACE = [1.45, 1.15, 0.9, 0.75];
+// Flatter than it was (1.45 to 0.75, 2026-12-11): the lulls at the second stage had shrunk to a minute, and with what it lets them
+// notice held to a bank (below) the stages raise how much a lull is worth breaking, not how soon it ends.
+const LULL_PACE = [1.4, 1.2, 1.05, 0.85];
 const PROVOKED_SHORTENS = 0.6;
 const PROVOKED_FADES = 60;
 /**
- * Seconds with nothing to notice, once it's begun, before a lull is cut short (2026-12-05): measured, one who kept to a room went
- * two minutes and more with nothing at all, which isn't dread, it's waiting. Only a lull: what builds is meant to be heard.
+ * Seconds with nothing to notice, once it's begun, before a lull is cut short. 55 until 2026-12-11, when every visit was held to
+ * no quiet over 75 s and so never had a silence long enough to dread: a minute and a half of only the house is what gives the next
+ * thing its weight. Past two minutes and a half it's waiting, not dread, which is what the nudge below is for.
  */
-const DROUGHT = 55;
+const DROUGHT = 100;
 const DROUGHT_NEARS = 2.5;
 /**
  * Seconds with nothing to notice before it does something they'd hear, near them, out of turn, and how long before it would again,
- * and what. Cutting the lull short and drawing it nearer wasn't enough for one who keeps to a room and hides: still two minutes.
- * 65 s, from 80 (2026-12-09): the visit is held to 75 s at most with nothing, and 80 only ever broke a stretch after that. It
- * showed once they walked at 1.6 m/s, not 1.9, and came across less a minute: a third of quick runs went 81 to 95 s.
+ * and what. Cutting the lull short and drawing it nearer wasn't enough for one who keeps to a room and hides. 65 until 2026-12-11
+ * (see `DROUGHT`); longer on somebody's first visit, which is the one that's meant to be slow.
  */
-const DROUGHT_NUDGE = 65;
-const NUDGE_AGAIN = 25;
+const DROUGHT_NUDGE = isFirstVisit ? 135 : 120;
+const NUDGE_AGAIN = 40;
 /**
- * Seconds from going in by which, with nothing yet to notice, it nudges all the same (2026-12-08): 80 s from an opening that ends
- * as late as 65 s in came at nearly two and a half minutes, and some visits went 100 s in with nothing written down.
+ * Seconds from going in by which, with nothing yet to notice, it nudges all the same: with the opening as late as 65 s in, the
+ * first could otherwise come at nearly three minutes. 60 until 2026-12-11, which put something in the first minute of every visit;
+ * a little short of two minutes, since one that fails is tried again 10 s on.
  */
-const FIRST_NUDGE = 60;
+const FIRST_NUDGE = isFirstVisit ? 105 : 95;
+/**
+ * What it lets them notice (2026-12-11), as a bank: refilled by the minute, faster as it takes hold and while they push it, and
+ * drawn on by each thing of its that's noticed. Nothing it would be noticed doing is done with less than one in it; what's done out
+ * of their hearing, to be come across later, goes on regardless. Before, only what it chose for itself was held, to three in 20 s,
+ * and everything it did in answer, along a thread or out of its habits came on top: 31 to 52 notes in ten minutes, stage 2 by five,
+ * and peaks of ten things in fifteen seconds that read as weather. Searches, signing off as them and their own calls aren't drawn
+ * from it: they're what the visit is. The last stage isn't held to it at all.
+ */
+const NOTICE_RATE = [0.75, 1.15, 1.7];
+/** Somebody's first visit comes on slower: the house first, and the rest once it has them wondering. */
+const FIRST_VISIT_RATE = 0.8;
+const NOTICE_BANK = [1.5, 2.2, 3];
+/** As much again while they've been pushing it hardest. */
+const PROVOKED_RATE = 1;
+/** How far into debt a run of things noticed at once can take it, so that the quiet after one is longer. */
+const NOTICE_DEBT = -0.6;
+/**
+ * The same kind of sound again tells them less each time (2026-12-11): heard actions lost 0.15 a repeat and only their own, so a
+ * light that acted up four ways in ten minutes was four fresh things. Now what's heard wears its family by this much each time
+ * it's noticed, and one time of it is forgotten each `FAMILY_FORGETS` seconds, so what hasn't come for a while surprises again.
+ */
+const FAMILY_WEAR = 0.6;
+const FAMILY_FORGETS = 150;
+const FAMILIES: Record<string, ActionName[]> = {
+  knocking: ["knock", "scratch", "bits"],
+  steps: ["footsteps", "echo", "follow"],
+  doors: ["door", "creep", "crack", "gape", "latch", "chain", "unlock", "coldroom", "undo"],
+  windows: ["window", "curtain", "bare", "veil", "brush"],
+  lights: ["lights", "flashlight", "flare", "fuse", "deaden", "sway"],
+  voices: ["whisper", "sob", "taunt", "mimic", "parrot", "contrary", "rehearse"],
+  sets: ["radio", "walkie", "static", "overhear", "phone", "ring", "toll", "horn", "pump"],
+  water: ["water", "drip", "flush"],
+  played: ["play", "reply", "rock", "roll"],
+};
+const FAMILY_OF = new Map<string, string>(Object.entries(FAMILIES).flatMap(([family, names]) => names.map((n) => [n, family] as [string, string])));
+/** Its family, or itself if it has none. */
+export const familyOf = (name: string) => FAMILY_OF.get(name) ?? name;
+/**
+ * After the first time it finds them and lets them be (`Taken.found`), it truly goes (2026-12-11): seconds of nothing but the
+ * house's own noises and what's found later, far off. Only an ordinary lull came after, cut short by `DROUGHT`, so the turn of
+ * the visit ran straight on into more of the same. Brought on by what happened, never by the clock.
+ */
+const WITHDRAWS = [120, 170];
+/** How drawn it is to where they are meanwhile: well away. */
+const WITHDRAWN_NEARS = 0.3;
+/** How loud what it does is taken to be, asking whether they'd hear it: on the loud side, as a radio or a door is. */
+const EARSHOT = 1.5;
+/**
+ * Seconds from going in before it's ever seen at all, on somebody's first visit: the house, then something they can't account
+ * for, and only then something they can't explain away.
+ */
+const FIRST_SEEN_AFTER = isFirstVisit ? 300 : 0;
 const NUDGES: ActionName[] = ["footsteps", "knock", "door", "creep", "whisper"];
 /** How readily one thing it does runs on into the next, by stage: more of it at once, and closer together, as it goes on. */
 const TEMPO = [0.7, 1, 1.15, 1.3];
@@ -110,8 +165,9 @@ const SEARCH_AGAIN = [[0, 0], [0, 0], [140, 230], [22, 45]];
 const PRESSED = 0.5;
 const HUSH = [7, 14];
 /** Seconds from going in before it may look for them at all. */
-// Later on somebody's first visit, so the house has done something quieter first than come looking.
-const FIRST_SEARCH_AFTER = isFirstVisit ? 240 : 150;
+// Later on somebody's first visit, so the house has done something quieter first than come looking: 240 until 2026-12-11, which
+// with nothing seen before five minutes would have had it come for them before they'd seen it at all.
+const FIRST_SEARCH_AFTER = isFirstVisit ? 300 : 150;
 /** How often the silence is short, and how short. */
 const SHORT_HUSH = 0.12;
 const SHORT = [3, 4.5];
@@ -194,6 +250,17 @@ export class Rhythm {
   /** When the last silence began. */
   private lastHush = -Infinity;
   private lastAsked = 0;
+  /** What it may still let them notice (`NOTICE_RATE`). Enough for the first thing once the opening's over. */
+  private bank = 1;
+  /** How worn each family of what's heard is (`FAMILY_WEAR`), and when one time of it was last forgotten. */
+  private readonly worn = new Map<string, number>();
+  private forgotAt = 0;
+  /** It has let them be, and keeps away until then (`WITHDRAWS`). */
+  private withdrawnUntil = -Infinity;
+  /** Times it had found them when the search on now began. */
+  private foundBefore = 0;
+  /** Whether it's where they'd hear it, worked out once a moment. */
+  private earshot = { at: NaN, near: false };
   private readonly times = new Map<ActionName, number>();
   private readonly everShown = new Set(recall<ActionName[]>(SHOWN_EVER, []));
 
@@ -211,6 +278,48 @@ export class Rhythm {
   /** For the overlay. */
   get name() {
     return this.hush ? "hush" : this.phase;
+  }
+
+  /** It has let them be after finding them, and is keeping away. */
+  get isWithdrawn() {
+    return this.world.clock.time < this.withdrawnUntil;
+  }
+
+  /** It could let them notice something just now. Never short in the last stage. */
+  get canBeNoticed() {
+    if (this.world.hold.stage === 3) return true;
+    return !this.isWithdrawn && this.bank >= 1;
+  }
+
+  /** Something of its was noticed: it's drawn from what it may let them notice, and its family wears. */
+  noticedOne(kind: string, amount = 1) {
+    this.bank = Math.max(NOTICE_DEBT, this.bank - amount);
+    const family = familyOf(kind);
+    this.worn.set(family, (this.worn.get(family) ?? 0) + amount);
+  }
+
+  /** 0..1, how fresh what's heard of this family still is to them. */
+  freshness(name: ActionName) {
+    return 1 / (1 + FAMILY_WEAR * (this.worn.get(familyOf(name)) ?? 0));
+  }
+
+  /** Whether it's in their room or where they'd hear it: what it does there isn't only found later. */
+  get isInEarshot() {
+    const { clock, player } = this.world;
+    if (this.earshot.at !== clock.time) this.earshot = { at: clock.time, near: this.ghost.playerInRoom || (this.world.isIndoors(player.position) && this.world.canHear(this.ghost.position, EARSHOT, false)) };
+    return this.earshot.near;
+  }
+
+  private refill(dt: number) {
+    const { stage } = this.world.hold;
+    if (stage === 3) return;
+    const rate = (NOTICE_RATE[stage] * (isFirstVisit ? FIRST_VISIT_RATE : 1) * (1 + PROVOKED_RATE * this.provoked) * this.world.wakefulness) / 60;
+    if (this.bank < NOTICE_BANK[stage]) this.bank = Math.min(NOTICE_BANK[stage], this.bank + rate * dt);
+    if (this.world.clock.time - this.forgotAt >= FAMILY_FORGETS) {
+      this.forgotAt = this.world.clock.time;
+      for (const [family, n] of this.worn) if (n <= 1) this.worn.delete(family);
+      else this.worn.set(family, n - 1);
+    }
   }
 
   /** The house is still only itself: nothing of its own yet. */
@@ -253,7 +362,10 @@ export class Rhythm {
       this.lastNoticed = noticed;
       this.dryFor = Math.max(0, now - noticed);
     } else if (!isAway) this.dryFor += dt;
-    const dry = !this.hush && !this.ghost.search && !isAway ? this.dryFor : 0;
+    if (!isAway) this.refill(dt);
+    // Gone from them after letting them be, the quiet is meant: nothing breaks it, and it isn't counted against it afterwards.
+    if (this.isWithdrawn) this.dryFor = 0;
+    const dry = !this.hush && !this.ghost.search && !isAway && !this.isWithdrawn ? this.dryFor : 0;
     if (this.phase === "lull" && this.until !== null && this.until > now && dry > DROUGHT) this.until = now;
     const isFirst = noticed <= player.enteredAt || noticed === this.openingEnds;
     const nudgeAfter = isFirst ? Math.min(DROUGHT_NUDGE, player.enteredAt + FIRST_NUDGE - this.openingEnds) : DROUGHT_NUDGE;
@@ -261,6 +373,8 @@ export class Rhythm {
     if (dry > Math.max(0, nudgeAfter) && now >= this.nudgeAt) {
       // The first is tried again sooner: what it does near them isn't always heard well enough to write down.
       this.nudgeAt = now + (isFirst ? NUDGE_AGAIN / 2.5 : NUDGE_AGAIN);
+      // Long enough with nothing that it's owed them, whatever a run of things before it drew from what it may let them notice.
+      this.bank = Math.max(this.bank, 1);
       // Along a thread if it can (2026-12-05): a sound on its own was one more thing going nowhere.
       if (!this.ghost.threads.hurry()) for (const name of [...NUDGES].sort(() => Math.random() - 0.5)) if (this.ghost.tryTo(name)) break;
     }
@@ -315,6 +429,7 @@ export class Rhythm {
       // Only as it starts, so that a stage reached during it still brings the next.
       if (this.wasSearching) return;
       this.wasSearching = true;
+      this.foundBefore = world.taken.found;
       // Whatever comes of it, it's quiet afterwards. It's also what was due.
       this.hush = null;
       this.falseHushAt = Infinity;
@@ -334,6 +449,8 @@ export class Rhythm {
       this.searchAt = Math.max(this.searchAt, now + between(HUSH));
       // The whole of the quiet afterwards, from now.
       this.begin("lull");
+      // It found them for the first time and let them be: it goes, and for a while there's only the house.
+      if (this.foundBefore === 0 && world.taken.found > 0 && !world.lost.isOn && world.hold.stage < 3) this.withdraw(now);
     }
     if (!world.isIndoors(world.player.position) || world.lost.isOn || world.reading.isOn || world.claim.isOpen) {
       // Put off until it's the time for it.
@@ -400,6 +517,14 @@ export class Rhythm {
     ghost.tryTo("search");
   }
 
+  /** It has let them be: a long lull it keeps far off in, with nothing of it noticed and nothing to break it. */
+  private withdraw(now: number) {
+    this.withdrawnUntil = now + between(WITHDRAWS);
+    this.until = Math.max(this.until ?? now, this.withdrawnUntil);
+    this.falseHushAt = Infinity;
+    if (this.searchAt !== Infinity) this.searchAt = Math.max(this.searchAt, this.withdrawnUntil + between(HUSH));
+  }
+
   /** The same silence and signs, for nothing. Not while something else is going on, or it would be held. */
   private falseHush(now: number) {
     const { ghost, world } = this;
@@ -432,15 +557,16 @@ export class Rhythm {
 
   /** When they last had something to notice: a note written, a silence, or the opening ending. */
   private noticedAt(now: number) {
-    const { entries } = this.world.notebook;
-    // A guest's, while it's after one: the host's notebook is the host's.
-    const last = !this.world.isHostsTurn ? (this.world.lastNoted() ?? -Infinity) : entries.length ? entries[entries.length - 1].time : -Infinity;
+    // A guest's, while it's after one: the host's notebook is the host's. Only what was noticed of anything going on: the motel's
+    // rooms written down as searched are how a room is, and kept the drought from ever being counted while they were looked through.
+    const last = !this.world.isHostsTurn ? (this.world.lastNoted() ?? -Infinity) : (this.world.notebook.noticed.at(-1)?.time ?? -Infinity);
     return Math.max(last, this.openingEnds ?? now, this.lastHush);
   }
 
   /** How much likelier it is to go near them just now. */
   get nears() {
     // Before it has noticed them it keeps its distance, building or not: the first of it is off somewhere.
+    if (this.isWithdrawn) return WITHDRAWN_NEARS;
     if (this.hush || (this.world.hold.stage === 0 && this.phase === "build")) return 1;
     // Long with nothing they could have noticed, what it does comes where they'd hear it: one keeping to a room went two minutes
     // and more with all of it off at the far end of the house.
@@ -519,6 +645,7 @@ export class Rhythm {
     // find it already worked on. And that only on the way up to it: at the motel every room is reached by way of outside, and
     // it was at the office window 14 s into a visit.
     if (this.isOpening && !(isOutside && visible && player.enteredAt === null)) return 0;
+    if (visible && player.enteredAt !== null && this.world.clock.time - player.enteredAt < FIRST_SEEN_AFTER) return 0;
     if (ANY_TIME.has(name)) return hush && name !== "sign off" ? 0 : 1 / (1 + 0.3 * times);
     if (hush) return name === "search" && this.world.clock.time >= hush.until ? 1 : 0;
     // A search only comes out of a silence, or of being heard while it was near (`tryTo`), never as one more thing to do.
@@ -532,8 +659,10 @@ export class Rhythm {
       if (hold.stage === 0) return this.world.notedCount() < ENOUGH_NOTED ? 0 : EARLY * fresh * shows[this.phase];
       return fresh * (this.phase === "lull" && hold.stage >= 2 ? Math.max(SHOWS_IN_LULL, shows.lull) : shows[this.phase]);
     }
-    const worn = 1 / (1 + 0.15 * times);
-    if (UNSEEN.has(name)) return FOUND[this.phase] * worn;
+    const worn = this.freshness(name) / (1 + 0.15 * times);
+    // Done where they'd hear it, what's meant to be found later is heard happening: a door eased open, the toilet, the smell. In a
+    // lull that's as rare as anything else heard, or the lull isn't quiet.
+    if (UNSEEN.has(name)) return (this.phase === "lull" && this.isInEarshot ? HAPPENS.lull : FOUND[this.phase]) * worn;
     return HAPPENS[this.phase] * worn;
   }
 }

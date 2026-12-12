@@ -5,7 +5,7 @@ import { rollOf, seedOf } from "./caseNumber";
 import type { Clock } from "./clock";
 import { drawTexture } from "./drawn";
 import type { Household, Past } from "./past";
-import { ShadowForm, SMALL, SMALL_SHARE } from "./shadowForm";
+import { HEMS, ShadowForm, SMALL, SMALL_SHARE, type Garment } from "./shadowForm";
 
 export { CROWN, HEAD_FORWARD, HEAD_HEIGHT } from "./bend";
 /** Its head is never quite straight. */
@@ -52,6 +52,14 @@ const DEPTH = 1.32;
  */
 export const PRESENCE = 0.0005;
 export const RIM = 0.0045;
+/**
+ * How much of the light on it comes back where light would catch its shape: the tops of its shoulders and head, its edges, its
+ * folds (2026-12-11). At most about a twentieth of what a pale wall gives back, so it's still a dark figure, but one with a body
+ * rather than a hole. Changed live as `figure.shaping`.
+ */
+export const FORM = 0.005;
+/** How dark the floor is under it, at most: it stands in a darkness of its own, which gives what has no feet a weight. */
+const UNDERFOOT = 0.5;
 // Walking it's a little more than somebody (2026-12-01, was 0.06 and 0.14): crossing a doorway it was thin enough to be a person.
 const WALKING_BROADER = [0.2, 0.75];
 /**
@@ -105,21 +113,25 @@ export interface Frame {
   arms: number;
   step: number;
   cadence: number;
+  /** What it wears, which with its build is what tells one person's outline from another's (`LOWER` in shadowForm.ts). */
+  garment: Garment;
 }
+// Further apart than they were (2026-12-11): at girth 0.82 to 1.2 and a stoop of 0.2, side by side they were one figure, and
+// only the cadence told them apart. Still nothing further from the first than a person is from another.
 export const FRAMES: Record<string, Frame> = {
-  ordinary: { name: "ordinary", stature: 1, girth: 1, depth: 1, bow: 0, lean: 0, askance: 1, arms: 1, step: 0.7, cadence: 10 },
-  // Bent at the neck and slow: its head is lower than its shoulders from the side.
-  stooped: { name: "stooped", stature: 0.95, girth: 1.04, depth: 1.08, bow: 0.2, lean: 0, askance: 0.8, arms: 1.05, step: 0.52, cadence: 7 },
-  // Small and narrow, with short steps, and the same stoop a little less.
-  slight: { name: "slight", stature: 0.9, girth: 0.86, depth: 0.94, bow: 0.12, lean: 0, askance: 1.1, arms: 0.97, step: 0.5, cadence: 8 },
-  // Thin as somebody who was a long time ill, long in the arm, and drawn less often, so it jerks.
-  gaunt: { name: "gaunt", stature: 1.04, girth: 0.82, depth: 0.9, bow: 0.05, lean: 0, askance: 1.2, arms: 1.08, step: 0.72, cadence: 6 },
-  // Broad and deep, a heavy man, its head held up and its step long.
-  heavy: { name: "heavy", stature: 0.97, girth: 1.2, depth: 1.14, bow: -0.03, lean: 0, askance: 0.6, arms: 0.96, step: 0.82, cadence: 10 },
-  // Always a little off upright to one side, as if one leg were shorter.
-  crooked: { name: "crooked", stature: 1, girth: 0.96, depth: 1, bow: 0.07, lean: 0.075, askance: 1.3, arms: 1.02, step: 0.64, cadence: 9 },
-  // Upright and very straight, and looking nearly straight at whoever it looks at.
-  upright: { name: "upright", stature: 1.02, girth: 0.93, depth: 0.96, bow: -0.06, lean: 0, askance: 0.35, arms: 1, step: 0.66, cadence: 12 },
+  ordinary: { name: "ordinary", stature: 1, girth: 1, depth: 1, bow: 0, lean: 0, askance: 1, arms: 1, step: 0.7, cadence: 10, garment: "coat" },
+  // Bent at the neck and slow: its head is lower than its shoulders from the side. An old man's cardigan.
+  stooped: { name: "stooped", stature: 0.93, girth: 1.04, depth: 1.1, bow: 0.32, lean: 0, askance: 0.8, arms: 1.05, step: 0.52, cadence: 7, garment: "jacket" },
+  // Small and narrow, with short steps, and the same stoop a little less: an old woman in her nightdress.
+  slight: { name: "slight", stature: 0.88, girth: 0.8, depth: 0.9, bow: 0.16, lean: 0, askance: 1.1, arms: 0.97, step: 0.5, cadence: 8, garment: "gown" },
+  // Thin as somebody who was a long time ill, long in the arm, and drawn less often, so it jerks. In what they were ill in.
+  gaunt: { name: "gaunt", stature: 1.05, girth: 0.72, depth: 0.82, bow: 0.06, lean: 0, askance: 1.2, arms: 1.1, step: 0.72, cadence: 6, garment: "gown" },
+  // Broad and deep, a heavy man, its head held up and its step long, in a long coat.
+  heavy: { name: "heavy", stature: 0.97, girth: 1.3, depth: 1.22, bow: -0.03, lean: 0, askance: 0.6, arms: 0.96, step: 0.82, cadence: 10, garment: "coat" },
+  // Always a little off upright to one side, as if one leg were shorter. A work jacket.
+  crooked: { name: "crooked", stature: 1, girth: 0.96, depth: 1, bow: 0.07, lean: 0.075, askance: 1.3, arms: 1.02, step: 0.64, cadence: 9, garment: "jacket" },
+  // Upright and very straight, and looking nearly straight at whoever it looks at. A uniform's dress to the knee.
+  upright: { name: "upright", stature: 1.02, girth: 0.9, depth: 0.94, bow: -0.06, lean: 0, askance: 0.35, arms: 1, step: 0.66, cadence: 12, garment: "coat" },
 };
 /** Who it was, if it stayed for what was done to it, and if it stayed for what it did. */
 const VICTIMS: Record<Household, string> = { family: "gaunt", elderly: "stooped", lodger: "crooked", nurse: "gaunt" };
@@ -206,6 +218,13 @@ export class Figure {
   private filledOut = 1;
   presence = PRESENCE;
   rim = RIM;
+  shaping = FORM;
+  /** The darkness on the floor under it. */
+  private underfoot: Mesh;
+  /** What `show` was told of how much of it shows. */
+  private tail: Tail = FROM_GROUND;
+  /** How lumpy its outline is this time, before its hands have less. */
+  private lumpy = 1;
   /** What `fade` was last told. */
   solidity = 1;
   private size = 1;
@@ -226,9 +245,17 @@ export class Figure {
     this.meshes.push(...this.grown.meshes, ...this.smallForm.meshes);
     mat.setFloat("fade", 1);
     mat.setVector2("tail", new Vector2(...FROM_GROUND));
-    const bind = (material: ShaderMaterial) => {
+    const bind = (material: ShaderMaterial, mesh: Mesh) => {
       // Straight to the shader, since by now the material's own values for this frame have already gone.
       const effect = material.getEffect()!;
+      // Per piece of it, since its body, arms and hands are one material.
+      const part = this.form.partOf(mesh);
+      effect.setFloat("part", part);
+      effect.setFloat("hem", part === 0 ? this.form.hem : -1);
+      effect.setFloat("lumpy", this.lumpy * (part === 2 ? 0.2 : 1));
+      effect.setFloat("form", this.shaping);
+      const camera = scene.activeCamera!;
+      effect.setFloat("pixel", (2 * Math.tan(camera.fov / 2)) / scene.getEngine().getRenderHeight());
       effect.setFloat("time", clock.time);
       effect.setFloat("gaze", this.gaze);
       effect.setFloat("firm", this.firm);
@@ -246,7 +273,7 @@ export class Figure {
       effect.setColor3("fogColor", scene.fogColor);
       effect.setFloat("fogDensity", scene.fogEnabled && scene.fogMode === Scene.FOGMODE_EXP2 ? scene.fogDensity : 0);
     };
-    mat.onBindObservable.add(() => bind(mat));
+    mat.onBindObservable.add((mesh) => bind(mat, mesh as Mesh));
 
     scene.onBeforeRenderObservable.add(() => {
       if (!this.root.isEnabled()) {
@@ -257,6 +284,7 @@ export class Figure {
       this.updateGaze(dt);
       this.updateWalk(dt);
       this.updateBelonging();
+      this.updateUnderfoot();
       if (this.goofy) this.form.jiggle(clock.time, this.stride);
     });
 
@@ -287,6 +315,15 @@ export class Figure {
     this.murk.material = murkMat;
 
     this.meshes.push(this.murk);
+
+    // Lying on the floor, drawn by the same soft round as its murk.
+    this.underfoot = MeshBuilder.CreatePlane("figure-underfoot", { width: 1.1, height: 0.95 }, scene);
+    this.underfoot.parent = this.root;
+    this.underfoot.rotation.x = Math.PI / 2;
+    this.underfoot.position.y = 0.012;
+    this.underfoot.isPickable = false;
+    this.underfoot.material = murkMat;
+    this.meshes.push(this.underfoot);
     this.hide();
   }
 
@@ -342,6 +379,19 @@ export class Figure {
     this.belonging = { mesh, mat, kind };
   }
 
+  /**
+   * Only standing, with its body going down toward the floor and its feet on it: not upside down in a doorway, lying, tipped, or
+   * lifted to a window's sill. Fades as it does.
+   */
+  private updateUnderfoot() {
+    const { root } = this;
+    const r = root.rotation;
+    const isStanding = this.tail[0] < 0.6 && Math.abs(r.x) < 0.25 && Math.abs(r.z) < 0.3 && root.scaling.y > 0 && Math.abs(root.position.y) < 0.05;
+    const level = isStanding ? UNDERFOOT * Math.max(0, Math.min(1, this.solidity)) * (1 - 0.5 * this.stride) : 0;
+    if (this.underfoot.isEnabled(false) !== level > 0) this.underfoot.setEnabled(level > 0);
+    if (level > 0 && Math.abs(this.underfoot.visibility - level) > 0.01) this.underfoot.visibility = level;
+  }
+
   private updateBelonging() {
     const { belonging } = this;
     if (!belonging || this.isSmall) return;
@@ -364,6 +414,7 @@ export class Figure {
   /** Its build from now on. While it's hidden. */
   setFrame(frame: Frame) {
     this.frame = frame;
+    this.grown.wear(frame.garment);
     for (const arm of this.grown.arms) arm.scaling.y = frame.arms;
     this.stature = 1;
     this.girth = 1;
@@ -395,10 +446,11 @@ export class Figure {
     this.root.setEnabled(true);
     this.murk.setEnabled(murk);
     this.grown.setGoofy(this.goofy && !small, tail[0] < 0.6);
-    // Up its body, by its own height.
-    const share = small && tail[0] >= 0 ? SMALL_SHARE : 1;
+    // Up its body, by its own height; and a long hem keeps more of it, or what it wears is lost in the smoke.
+    const share = tail[0] < 0 ? 1 : small ? SMALL_SHARE : tail[0] === FROM_GROUND[0] && tail[1] === FROM_GROUND[1] ? HEMS[this.frame.garment].tail : 1;
     this.form.mat.setVector2("tail", new Vector2(tail[0] * share, tail[1] * share));
-    this.form.mat.setFloat("lumpy", small ? 0.7 : 1);
+    this.tail = tail;
+    this.lumpy = small ? 0.7 : 1;
     this.gaze = 0;
     this.fade(1);
     this.open = 1;
@@ -565,6 +617,12 @@ export class Figure {
     if (crane === this.bend.crane && turn === this.bend.turn && bow === this.bend.bow) return;
     this.bend = { crane, turn, bow };
     if (this.root.isEnabled()) this.form.bend(this.bend);
+  }
+
+  /** How its head is turned and hangs when nothing says otherwise, as `pose` gives it: for easing back to that. */
+  get rest() {
+    const frame = this.isSmall ? FRAMES.ordinary : this.frame;
+    return { turn: this.askance * frame.askance, bow: this.hangs + frame.bow };
   }
 
   /** Where its head is. */

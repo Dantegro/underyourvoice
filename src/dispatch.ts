@@ -3,16 +3,17 @@ import { caseNumber, rollOf, seedOf } from "./caseNumber";
 import { WAVERS_ABOVE } from "./claim";
 import type { Ghost } from "./ghost";
 import type { ActionName, Signature } from "./ghostActions";
-import { canBeLeftAs, isFirstVisit, record, type Verdict } from "./endings";
+import { canBeLeftAs, isFirstVisit, record, siteOf, type Verdict } from "./endings";
 import { APART, type Room } from "./house";
 import type { Entry, EntryKind } from "./notebook";
 import { isItsOwn, type Happening } from "./past";
 import type { Sense } from "./search";
 import type { Statement } from "./statement";
 import { recall, remember } from "./storage";
+import { speakingTime } from "./nerves";
 import { sentence } from "./tape";
 import { happened, may } from "./gags";
-import { isMotel, isRoadside, isStation } from "./site";
+import { isMotel, isRoadside, isStation, site } from "./site";
 import { shuffled, vary, The, the } from "./vary";
 import type { World } from "./world";
 
@@ -617,9 +618,9 @@ const HAUNTING_CLUES: Record<Ghost["haunting"]["name"], string[]> = {
 const HABIT_CLUES: Record<Exclude<ActionName, Signature>, string[]> = {
   smell: ["Two callers mentioned a smell in there. They didn't agree on what.", "Somebody's written: you smell it before anything else. Then it's close."],
   habit: ["A neighbour says you could set your watch by it. Same time, every hour.", "Somebody's written: it still does what it did. Like it never stopped."],
-  relive: ["The last owners wouldn't sleep in the house. Said they heard the people before them, talking, in one room.", "Somebody's written: they're still having it out. The same night, over and over."],
+  relive: isMotel ? ["A guest asked for another room. Said the two next door were having it out all night. Nobody was next door.", "Somebody's written: they're still having it out. The same night, over and over."] : ["The last owners wouldn't sleep in the house. Said they heard the people before them, talking, in one room.", "Somebody's written: they're still having it out. The same night, over and over."],
   overhear: ["The landlord had a lodger who kept to himself. Listened to his wireless all night, they say. Through the wall.", "Somebody's written: don't say anything on the radio you don't want said back."],
-  fuse: ["Somebody went in there with an electrician once. Half the house went at once. He said the board was fine.", "Somebody's written: it knows where the fuse board is. Know where it is too, before you need it."],
+  fuse: [isMotel ? "Somebody went in there with an electrician once. Half the building went at once. He said the board was fine." : "Somebody went in there with an electrician once. Half the house went at once. He said the board was fine.", "Somebody's written: it knows where the fuse board is. Know where it is too, before you need it."],
   touch: ["A man who went in for a bet came out holding his neck. Wouldn't say why.", "Somebody's written: don't stand still in the dark in there. Keep moving."],
   toll: ["There was somebody sick in there once. Rang for the nurse at all hours. A neighbour still hears it.", "Somebody's written: if you hear a bell, it isn't for you."],
   den: ["A child who stayed the night said somebody was under the bed. The mother looked. She wouldn't say what she saw.", "Somebody's written: it hides. Like it's the one that's scared. Don't go putting your hand in anywhere."],
@@ -736,6 +737,34 @@ const WANT_CLUES: Record<Happening, string[]> = {
   killed: isMotel ? ["One guest wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."] : ["One tenant wrote down everything it did. Said it liked being written down.", "Every officer who filed this as nothing had to come back."],
   left: isMotel ? ["It's always worse when they go for the door, it says here.", "The owner used to sit still with it, evenings. Said it was company."] : ["It's always worse when they go for the door, it says here.", "One tenant used to sit still with it, evenings. Said it was company."],
 };
+
+/** What only each place has: the motel's rooms and cards, the garage's pit, pumps, cold room and car. */
+const PLACE_HABITS: (keyof typeof HABIT_CLUES)[] = isMotel ? ["static", "housekeeping", "disturb", "outside", "beyond", "unlock", "renumber", "chain", "misread"] : isStation ? ["rim", "pump", "coldroom", "horn"] : [];
+/** What whoever it was does (`person.ts`) and any of them may: no kind of ghost likes these more than another. */
+const PERSON_HABITS: (keyof typeof HABIT_CLUES)[] = ["smell", "habit", "relive", "fuse", "touch"];
+/** How likely each of those is to be the habit on file, against what it likes: a liking of 1.4 is 4. */
+const PLACE_HABIT = 4;
+const PERSON_HABIT = 3;
+
+const NUMBERS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty"];
+/** Minutes past the hour as they'd be said. */
+function pastTheHour(minute: number) {
+  if (minute === 0) return "On the hour";
+  if (minute === 15) return "Quarter past";
+  if (minute === 30) return "Half past";
+  if (minute === 45) return "Quarter to";
+  const words = minute < 20 ? NUMBERS[minute] : `${TENS[Math.floor(minute / 10)]}${minute % 10 ? `-${NUMBERS[minute % 10]}` : ""}`;
+  return `${words[0].toUpperCase()}${words.slice(1)} ${minute === 1 ? "minute" : "minutes"} past`;
+}
+/**
+ * Its hour, to the minute (`Person.hour`): a time on the radio's clock that they can watch come round. Dispatch said only that
+ * it was the same time every hour, and there was nothing to wait for.
+ */
+const HOUR_CLUES = (minute: number) => [`${isRoadside ? "A driver who stops out there" : "A neighbour"} says you could set your watch by it. ${pastTheHour(minute)}, every hour.`, `It's on the hour, near enough, every hour. ${pastTheHour(minute)}. Somebody's written that down four times.`];
+
+/** In the motel nobody tells them it can be let go: a note in the county's file is all there is of it. */
+const MOTEL_REST = ["Somebody's written in the margin: find out who it was, and what was done to them. Then something of theirs, in the room it happened in. And call it in from there.", "There's a note here from the last owners. It let one of them go, once they knew who it had been. Something of theirs, in the room where it happened."];
 
 /** What it goes by when it's looking for somebody. */
 const SENSE_CLUES: Record<Sense, string[]> = {
@@ -898,9 +927,16 @@ const SELF = [
   "I know your boots now. I'd know them on any floor.",
   "When you're out, I'm putting the heater on and saying nothing for ten minutes. You can join me.",
   "Marsh isn't my first name. Nobody's used that in years. Maybe on a quiet night I'll tell you.",
+  // Only on a quiet night, as promised (`self`).
+  "It's Frances. My first name. Don't go putting it on the air. ...I suppose I just did.",
 ];
+/** Told only while the house is still quiet with them. */
+const FIRST_NAME = SELF.length - 1;
 const SELF_TOLD = "dispatchSelf";
 const SELF_CHANCE = 0.45;
+/** Seconds it has to begin in, and how much of its length it has to be talked for, to have been heard. */
+const SELF_STARTS_WITHIN = 15;
+const HEARD_THROUGH = 0.85;
 const WEATHER_CHANCE = 0.2;
 /** Their name, the first time the player ever hears from them. */
 const MET = "dispatchMet";
@@ -977,6 +1013,10 @@ export class Dispatch {
   }
   /** They've said something of themselves this visit. */
   private hasToldSelf = false;
+  /** Where to start in the motel has been said, and isn't remembered until they've gone in. */
+  private isMotelShown = false;
+  /** What they've just said of themselves, until it's known whether it was heard through. */
+  private selfSaid: { line: string; at: number; since: number | null } | null = null;
 
   constructor(
     private world: World,
@@ -986,21 +1026,27 @@ export class Dispatch {
     // Not what it never gets to do in this house: the piano, the ball, the wireless and the bell are only ever its own household's,
     // and a small house has no bell.
     const likes = (Object.entries(haunting.likes) as [keyof typeof HABIT_CLUES, number][]).filter(([name]) => (name !== "reply" || isItsOwn(world.past, "piano")) && (name !== "roll" || isItsOwn(world.past, "ball")) && (name !== "overhear" || isItsOwn(world.past, "radio")) && (name !== "toll" || (isItsOwn(world.past, "bell") && world.items.some((i) => i.mesh.name === "bell"))));
-    // What it likes more than most do, and likelier what it likes best.
-    const habit = pick(likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)));
-    // The motel has nobody's account on file (2026-12-07): it was shut, and the county only ever had the building. Who stayed
-    // there is the cards and the names run, and what it is, whatever they report. Only what the county knows of the place,
-    // and nothing else worded, so no wording is used up unsaid.
-    if (isMotel) this.clues = shuffled(HOUSE_CLUES).slice(0, 3);
-    else {
-      this.clues = shuffled([
-        vary("clue area", AREA_CLUES(this.areaOf(favorite))),
-        vary(`clue ${haunting.name}`, HAUNTING_CLUES[haunting.name]),
-        vary(`clue ${habit}`, HABIT_CLUES[habit]),
-        vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
-        vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
-        vary("clue house", HOUSE_CLUES),
-      ]);
+    // What it likes more than most do, and likelier what it likes best. Then what only this place has, and what whoever it was
+    // does, which nothing likes more than anything else does: only what it liked came up, and the motel's and the garage's own
+    // never did. The board only where there is one.
+    const others = [...PLACE_HABITS.map((name): [keyof typeof HABIT_CLUES, number] => [name, PLACE_HABIT]), ...PERSON_HABITS.filter((name) => name !== "fuse" || world.fuses).map((name): [keyof typeof HABIT_CLUES, number] => [name, PERSON_HABIT])];
+    const habit = pick([...likes.flatMap(([name, liking]) => Array<keyof typeof HABIT_CLUES>(Math.max(0, Math.round((liking - 1) * 10))).fill(name)), ...others.flatMap(([name, n]) => Array<keyof typeof HABIT_CLUES>(n).fill(name))]);
+    const clues = [
+      vary("clue area", AREA_CLUES(this.areaOf(favorite))),
+      vary(`clue ${haunting.name}`, HAUNTING_CLUES[haunting.name]),
+      habit === "habit" ? vary("clue hour", HOUR_CLUES(world.person.hour)) : vary(`clue ${habit}`, HABIT_CLUES[habit]),
+      vary(`clue ${world.past.happening}`, WANT_CLUES[world.past.happening]),
+      vary(`clue ${ghost.sense}`, SENSE_CLUES[ghost.sense]),
+      vary("clue house", HOUSE_CLUES),
+    ];
+    // The motel has nobody's account of who lived there (2026-12-07): it was shut, and the county only ever had the building.
+    // Who stayed is the cards and the names run. What guests and drivers said of it is on file, as in the house, in their words.
+    if (isMotel) {
+      this.clues = shuffled(clues);
+      // Nobody else says it can be let go there: somewhere past the first two, so that it isn't the first thing they hear.
+      this.clues.splice(2 + Math.floor(Math.random() * (this.clues.length - 1)), 0, vary("clue motel rest", MOTEL_REST));
+    } else {
+      this.clues = shuffled(clues);
       // Who lived there comes up first, and what happened somewhere after.
       const { lived, happened } = world.past;
       this.clues.splice(Math.floor(Math.random() * (this.clues.length + 1)), 0, happened);
@@ -1021,6 +1067,11 @@ export class Dispatch {
   }
 
   update(dt: number) {
+    this.watchSelf();
+    if (this.isMotelShown && this.world.player.enteredAt !== null) {
+      this.isMotelShown = false;
+      remember(MOTEL_SHOWN, ["true"]);
+    }
     const room = this.world.player.room;
     this.visited.set(room, (this.visited.get(room) ?? 0) + dt);
   }
@@ -1090,7 +1141,8 @@ export class Dispatch {
    */
   private motelStart() {
     if (!isMotel || recall<string[]>(MOTEL_SHOWN, []).length > 0) return "";
-    remember(MOTEL_SHOWN, ["true"]);
+    // Remembered once they've gone in (`update`): quit on the drive, and it hadn't been heard.
+    this.isMotelShown = true;
     return "You've not been in the Lane before. Start at the desk. There's a hook on the board behind it for every room, and the register's open at the last one to sign in. Then room by room, and tell me each. ";
   }
 
@@ -1100,9 +1152,11 @@ export class Dispatch {
     // Nothing about the log to somebody who has never caught a call: saying so gave the mimic away at the door.
     if (this.world.lesson.isNeeded) return "One thing I need. Is anybody alive in there? If they are, bring them out.";
     // They don't forget it.
-    if (record().at(-1)?.ending === "left") return vary("goal left", isMotel ? ["The last place you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."] : ["The last house you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
-    // What they closed there before is on file, and stays closed: tonight's is somebody else. Not tonight's own case, played again.
-    const laid = record().filter((v) => v.laid && v.number !== caseNumber).at(-1)?.laid;
+    // The last place they were sent may not have been one like this.
+    if (record().at(-1)?.ending === "left") return vary("goal left", ["The last place you called, there was a child in it. So. Who's in this one? Take your time.", "You told me the last one was empty. It wasn't. Look under things, this time."]);
+    // What they closed there before is on file, and stays closed: tonight's is somebody else. Not tonight's own case, played again,
+    // and not what was closed somewhere else.
+    const laid = record().filter((v) => v.laid && v.number !== caseNumber && siteOf(v) === site).at(-1)?.laid;
     // And the name it's under, when one of tonight's three has it too: always said, since it's the county that noticed.
     const { kin, surnames } = this.world.past;
     if (kin) return `One thing, before you go in. County's had a ${surnames[kin]} at that address before. You closed that one yourself. There's a ${surnames[kin]} on tonight's paperwork as well, years off. Could be nothing. If it has a heart, bring it out. If it hasn't, find out whose it was.`;
@@ -1130,10 +1184,11 @@ export class Dispatch {
 
   /** The first call ever caught. What to do about the next, and why they listen: never the rule as a rule. */
   lessonCaught() {
+    // The first visit, what to do and no more: the last 12's story told the moment they'd caught their first one explained it
+    // as it happened. It comes later, when dispatch trusts them with it (`CONFIDES_AFTER`).
+    if (isFirstVisit) return "That's right. That one wasn't you. When your radio keys and it isn't you, tell me right then, and stand still. I'll listen. What gets by you is on the tape.";
     this.toldWhy();
-    // The first visit the heart stays under every line, so there's no one-a-go to explain yet.
-    const tape = isFirstVisit ? "What gets by you is on the tape." : "What gets by you is on the tape, and there I can take the voice off one line a go.";
-    return `${WHY_THEY_LISTEN} So when your radio keys and it isn't you, tell me right then, and stand still. I'll listen. ${tape}`;
+    return `${WHY_THEY_LISTEN} So when your radio keys and it isn't you, tell me right then, and stand still. I'll listen. What gets by you is on the tape, and there I can take the voice off one line a go.`;
   }
 
   /**
@@ -1441,13 +1496,39 @@ export class Dispatch {
     return vary("company", COMPANY);
   }
 
-  /** The next thing about themselves, if there's one left and none has been said this visit. */
+  /**
+   * The next thing about themselves, if there's one left and none has been said this visit. Only counted as told once it's been
+   * heard through (`update`): one cut off by the house was gone for good.
+   */
   private self() {
     const [told] = recall<number[]>(SELF_TOLD, [0]);
     if (this.hasToldSelf || told >= SELF.length || Math.random() > SELF_CHANCE) return null;
+    if (told === FIRST_NAME && this.world.hold.stage > 1) return null;
     this.hasToldSelf = true;
-    remember(SELF_TOLD, [told + 1]);
+    this.selfSaid = { line: SELF[told], at: this.world.clock.time, since: null };
     return SELF[told];
+  }
+
+  /**
+   * Whether what they said of themselves was heard through: talking for nearly as long as the line takes, it was; stopped
+   * sooner, it was cut off, and it's still to tell another night. Never begun, it wasn't said.
+   */
+  private watchSelf() {
+    const said = this.selfSaid;
+    if (!said) return;
+    const now = this.world.clock.time;
+    const isTalking = this.world.walkie.isDispatchTalking;
+    if (said.since === null) {
+      if (isTalking) said.since = now;
+      else if (now - said.at > SELF_STARTS_WITHIN) this.selfSaid = null;
+      return;
+    }
+    if (isTalking) return;
+    this.selfSaid = null;
+    const [told] = recall<number[]>(SELF_TOLD, [0]);
+    // Cut off anywhere in what was said, the line may not have been reached: it can come after other words in the same message.
+    const isCut = this.world.walkie.lastCutAt >= said.since;
+    if (!isCut && now - said.since >= HEARD_THROUGH * speakingTime(said.line) && SELF[told] === said.line) remember(SELF_TOLD, [told + 1]);
   }
 
   flashing() {

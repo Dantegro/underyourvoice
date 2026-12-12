@@ -48,12 +48,13 @@ export class LightSwitch implements Interactable {
       room.light.includedOnlyMeshes.push(mesh);
       return mesh;
     };
-    // Faint glow so switches can be found in the dark.
-    this.mesh = box("switch", 0.085, 0.13, 0.02, "#c9c4b4", "#1c1608");
+    // Aged ivory, a little paler than the walls and no more: it used to glow faintly so it could be found in the dark, and
+    // read as a lit cream card in every dark frame. The beam finds it, and the grey of hands round it.
+    this.mesh = box("switch", 0.085, 0.13, 0.02, "#9a9484");
     this.mesh.position.copyFrom(position);
     this.mesh.position.addInPlaceFromFloats((0.01 - away) * Math.sin(yaw), 0, (0.01 - away) * Math.cos(yaw));
     this.mesh.rotation.y = yaw;
-    this.lever = box("switch-part", 0.012, 0.034, 0.014, "#d8d2be", "#241c0a");
+    this.lever = box("switch-part", 0.012, 0.034, 0.014, "#a59f8f");
     this.lever.setPivotPoint(new Vector3(0, 0, -0.006));
     this.lever.position.z = 0.016;
     this.lever.rotation.x = LEVER;
@@ -576,6 +577,11 @@ export class Item implements Interactable {
     const lean = (v: number) => Math.max(-0.5, Math.min(0.5, v * 0.12));
     const upright = Quaternion.RotationYawPitchRoll(yaw, lean(-this.swung.x * sin - this.swung.z * cos), lean(this.swung.x * cos - this.swung.z * sin));
     Quaternion.SlerpToRef(this.turned, upright, 1 - Math.exp(-9 * dt), this.turned);
+  }
+
+  /** How far over a surface its middle is, stood on it. */
+  get standsAbove() {
+    return this.body.hangs() + 0.006;
   }
 
   /** Stood upright on a surface. */

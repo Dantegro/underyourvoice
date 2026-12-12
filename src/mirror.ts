@@ -33,7 +33,11 @@ const FIGURE_SETTERS = ["bulk", "looks", "redEyes", "eyesOpen", "lit", "stature"
 const SEEN_BY_ALL = ["cross", "pass", "end"];
 /** How much seeing a shared sighting frightens a guest: a crossing far off, a shape at a window, somebody at the end of the hall. */
 const STARTLES = 0.3;
-/** What a guest can use themselves: it's done in the host's house. Items stay the host's for now, and hiding is their own. */
+/**
+ * What a guest can use themselves: it's done in the host's house. Hiding is their own. Loose things are the host's: one in
+ * hand is put at its holder's eyes every frame, and the host's game would put it there from where their game said they were
+ * a round trip ago, so it would swim behind every turn of their head.
+ */
 const SHARED_USE = [Door, HouseWindow, Curtain, LightSwitch, Openable, Tap, Piano, Radio];
 
 /** Metres within which a guest's figure is led to where the host's is, rather than put there: further is a step it took unseen. */
@@ -48,6 +52,15 @@ const FIGURE_BEHIND = 0.15;
 const FIGURE_SLIPS = 0.5;
 /** Metres from a door's middle within which where the ghost stands is sent: its feet show under a door from 0.75 m off. */
 const FEET_SENT_WITHIN = 1.4;
+/**
+ * The most written out in one message: the relay shuts a line that sends more than 256 KB at once (`LARGEST` in
+ * `relay.mjs`), and this leaves room for letters that take more than a byte.
+ */
+const MOST_SENT = 192 * 1024;
+/** Metres another officer's place may jump between two words from their game before they're put there rather than led. */
+const LEAPS = 3;
+/** Milliseconds a lamp a guest has switched is shown as they switched it, waiting for the host's game to say the same. */
+const GUESS_HELD_FOR = 1500;
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
@@ -150,6 +163,12 @@ export class Mirror {
   /** The host's ghost's feet, as last sent, and in a guest's game where they're taken to be. */
   private feetSent = "";
   private ghostFeet: Vector3 | null = null;
+  /** A guest's game: lamps they've switched, by room, shown as they will be until the host's game agrees or it's too long. */
+  private readonly guessed = new Map<number, { lit: boolean; until: number }>();
+  /** And the click of each, already heard here, so the host's isn't heard again. */
+  private clicksHeard: { at: Vector3; until: number }[] = [];
+  /** A guest's game: whether they were reading something when last looked. */
+  private wasReading = false;
 
   constructor(
     private world: World,
@@ -299,6 +318,22 @@ export class Mirror {
         };
         return;
       }
+      // A lamp is on or off: shown at once, not a round trip later, since a wrong guess is put right in one step. A door
+      // swung here as well as led from the host's started, jumped back and started again (notes: Played once, by two).
+      if (thing instanceof LightSwitch) {
+        const lamp = thing;
+        const room = world.rooms.indexOf(lamp.room);
+        lamp.interact = () => {
+          together.send({ t: "use", i: index });
+          if (lamp.room.dead || room < 0) return;
+          const until = performance.now() + GUESS_HELD_FOR;
+          this.guessed.set(room, { lit: !lamp.room.lit, until });
+          this.clicksHeard.push({ at: lamp.mesh.position.clone(), until });
+          lamp.room.setLit(!lamp.room.lit);
+          world.audio.click(lamp.mesh.position);
+        };
+        return;
+      }
       if (thing.shared || SHARED_USE.some((kind) => thing instanceof kind)) {
         thing.interact = () => together.send({ t: "use", i: index });
         return;
@@ -308,6 +343,14 @@ export class Mirror {
         thing.interact = () => {};
       }
     });
+    // What they read is read in the visit: it counts for the reading, the case file and the report, which are the host's.
+    const { finds } = world;
+    const read = finds.read.bind(finds);
+    finds.read = (find) => {
+      const wasAdded = find.added;
+      read(find);
+      if (finds.isReading) together.send({ t: "read", i: finds.all.indexOf(find), on: true, added: !wasAdded && !!find.added, text: find.added });
+    };
     // What they do is heard by the ghost, which is in the host's house.
     const makeNoise = world.makeNoise.bind(world);
     world.makeNoise = (at, loudness) => {
@@ -327,7 +370,13 @@ export class Mirror {
     if (now < this.nextSend) return;
     this.nextSend = now + 1000 / SENDS;
     const pose = this.ownPose();
-    if (this.isGuest) return together.send({ t: "p", p: pose });
+    if (this.isGuest) {
+      // Put down, by walking away from it as much as by putting it back.
+      const { isReading } = this.world.finds;
+      if (this.wasReading && !isReading) together.send({ t: "read", on: false });
+      this.wasReading = isReading;
+      return together.send({ t: "p", p: pose });
+    }
     if (this.isHost) this.sendHouse(pose);
   }
 
@@ -367,6 +416,11 @@ export class Mirror {
       // A car going by on the road, and the police car driving off: from when, so a guest's go smoothly.
       m: world.motel?.passed ?? null,
       l: world.car.leaving,
+      // A door latched on whoever's inside (the garage's cold room), by the room it's latched from: a guest in there is
+      // offered its release, not "Open".
+      lt: world.doors.map((d) => (d.latch && !d.isOpen ? world.rooms.indexOf(d.latch.room) : -1)),
+      // What each pump's dial says once it's stopped, for whether a guest is offered turning it back; nothing while it runs.
+      g: world.pumps?.pumps.map((p) => (world.pumps!.isOn(p) ? 0 : p.shown)) ?? [],
     };
   }
 
@@ -387,6 +441,16 @@ export class Mirror {
     world.telephone.heardRinging = x.t === 1;
     world.motel?.followPass(x.m ?? null);
     world.car.followLeaving(x.l ?? null);
+    x.lt?.forEach((r, i) => {
+      const door = world.doors[i];
+      const room = world.rooms[r];
+      // How many tries it takes is the host's to count: here it only has to be known it's latched, and from where.
+      if (door && door.latch?.room !== room) door.latch = room ? { room, tries: 1 } : null;
+    });
+    x.g?.forEach((shown, i) => {
+      const pump = world.pumps?.pumps[i];
+      if (pump) pump.shown = shown;
+    });
   }
 
   private sendHouse(pose: Pose) {
@@ -421,7 +485,7 @@ export class Mirror {
     const figure = [root.isEnabled(false) ? 1 : 0, root.position.x, root.position.y, root.position.z, root.rotation.y, root.rotation.z, this.figure.presence, this.figure.rim, this.figureFor()].map(round);
     const comms = document.getElementById("comms");
     const words = comms ? `${comms.className}|${comms.hidden ? 1 : 0}|${world.walkie.isSayingFalsely ? 1 : 0}|${comms.innerHTML}` : "";
-    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt(), ts: round(world.clock.time), tp: world.taps.map((t) => (t.isRunning ? 1 : 0)) };
+    const message: Message = { t: "s", fc: this.calls.splice(0), d: doors, u: world.frontDoor.unlocked, w: windows, r: rooms, o: openables, i: items, n: nodes, f: figure, h: [round(world.hold.level), world.hold.stage], p: pose, tn: world.clock.nightAt(), ts: round(world.clock.time), tp: world.taps.map((t) => (t.isRunning ? 1 : 0)), rd: world.radio?.on ? 1 : 0 };
     // What's on a door that its hinge would leave out, and the car's light, which is in its colours: only when changed.
     const extras = this.extras();
     const extrasSent = JSON.stringify(extras);
@@ -460,6 +524,38 @@ export class Mirror {
     const made = this.made.out(this.fresh);
     if (made) Object.assign(message, made);
     this.fresh = false;
+    this.sendWhole(message);
+  }
+
+  /**
+   * The house sent afresh late in a visit, with everything made in it, can be more than the relay passes on at once, and then
+   * it shuts the host's line, which comes back and sends it all afresh again. Too big, what's made, the nodes and the loose
+   * things go first in pieces (`sp`), and the rest after: what's made before where it is, which a guest needs it for.
+   */
+  private sendWhole(message: Message) {
+    const text = JSON.stringify(message);
+    if (text.length <= MOST_SENT) return together.send(message, text);
+    for (const key of ["mk", "n", "i", "ms"]) {
+      const value = message[key];
+      if (!value || typeof value !== "object") continue;
+      delete message[key];
+      const isList = Array.isArray(value);
+      const entries: unknown[] = isList ? value : Object.entries(value);
+      let piece: unknown[] = [];
+      let size = 0;
+      const send = () => {
+        if (piece.length) together.send({ t: "sp", [key]: isList ? piece : Object.fromEntries(piece as [string, unknown][]) });
+        piece = [];
+        size = 0;
+      };
+      for (const entry of entries) {
+        const length = JSON.stringify(entry).length + 1;
+        if (size + length > MOST_SENT) send();
+        piece.push(entry);
+        size += length;
+      }
+      send();
+    }
     together.send(message);
   }
 
@@ -500,10 +596,31 @@ export class Mirror {
     // So too once a guest's line or the host's own is back: what was sent meanwhile never came.
     if (m.t === "ready" || (m.t === "hosted" && m.again)) return void (this.fresh = true);
     if (m.t === "left") {
-      this.officerOf(Number(m.seat))!.pose = null;
+      const officer = this.officerOf(Number(m.seat));
+      if (officer) officer.pose = null;
+      this.pursuit?.read(Number(m.seat), false);
       return;
     }
-    if (m.t === "p") return void (this.officerOf(seat)!.pose = m.p as Pose);
+    if (m.t === "p") {
+      const officer = this.officerOf(seat);
+      if (officer) this.place(officer, m.p as Pose);
+      return;
+    }
+    if (m.t === "read") {
+      this.pursuit?.read(seat, m.on === true);
+      const { finds } = this.world;
+      const find = finds.all[Number(m.i)];
+      if (m.on !== true || !find) return;
+      if (!finds.found.includes(find)) finds.found.push(find);
+      // What's on it now is on it in the host's game too, for the case file, the report and a visit kept.
+      if (typeof m.text === "string" && !find.added) {
+        find.added = m.text;
+        find.redraw();
+      }
+      // More on it than there was, read again in their game: the house getting hold of them, as it would of the host.
+      if (m.added === true) this.world.hold.add("noticed");
+      return;
+    }
     if (m.t === "noise") {
       this.pursuit?.heard(seat, Number(m.h ?? m.l));
       return void this.world.onNoise.notifyObservers({ at: unpack(m.at) as Vector3, loudness: Number(m.l), by: this.pursuit?.standInFor(seat) });
@@ -544,10 +661,16 @@ export class Mirror {
       const args = unpack(m.a) as unknown[];
       // Switched off, their own set is silent, though not to what the ghost says through it.
       if (this.radio && !this.radio.hears(String(m.n), args)) return;
+      // A lamp they switched clicked here when they did.
+      if (m.n === "click" && args[0] instanceof Vector3 && this.heardAlready(args[0])) return;
       return world.audio.replay(String(m.n), args, Number(m.v ?? 0));
     }
     if (m.t === "me") return this.forMe(m);
     if (m.t === "bolt") return world.weather.strike(Number(m.power), m.f as [number, number][]);
+    if (m.t === "sp") {
+      this.followThings(m);
+      return this.made.in(m.mk as [number, Making][] | undefined, m.ms as Record<string, number[]> | undefined);
+    }
     if (m.t !== "s") return;
     for (const call of m.fc as { m: string; a: unknown }[]) this.toldFigure(call.m, unpack(call.a) as unknown[]);
     const doors = m.d as number[];
@@ -559,9 +682,12 @@ export class Mirror {
       w.curtain.follow(windows[3 * i + 1], windows[3 * i + 2]);
     });
     const rooms = m.r as number[];
+    const now = performance.now();
     world.rooms.forEach((room, i) => {
       const [lit, dead, level] = [rooms[3 * i] === 1, rooms[3 * i + 1] === 1, rooms[3 * i + 2]];
-      if (room.lit !== lit) room.setLit(lit);
+      const guess = this.guessed.get(i);
+      if (guess && (guess.lit === lit || now > guess.until)) this.guessed.delete(i);
+      if (room.lit !== lit && !this.guessed.has(i)) room.setLit(lit);
       room.dead = dead;
       room.flicker.follow(level);
     });
@@ -570,13 +696,20 @@ export class Mirror {
     // A tap left running: the water seen and heard in the guest's game too. Neither was sent, and it still offered to be tried.
     const taps = (m.tp as number[] | undefined) ?? [];
     world.taps.forEach((t, i) => t.setRunning(taps[i] === 1, true));
-    for (const [index, s] of Object.entries(m.i as Record<string, number[]>)) {
-      world.items[Number(index)]?.follow(new Vector3(s[0], s[1], s[2]), new Quaternion(s[3], s[4], s[5], s[6]), s[7] === 1);
+    // The radio on the side, switched in the host's house: its static and glow here too, and what it offers to do.
+    const radio = world.radio;
+    if (radio && typeof m.rd === "number" && radio.on !== (m.rd === 1)) {
+      // Its click is the host's, heard already.
+      const { audio } = world;
+      const click = audio.click;
+      audio.click = () => {};
+      try {
+        radio.setOn(m.rd === 1);
+      } finally {
+        audio.click = click;
+      }
     }
-    for (const [index, s] of Object.entries(m.n as Record<string, number[]>)) {
-      const node = this.nodes[Number(index)];
-      if (node) apply(node, s);
-    }
+    this.followThings(m);
     const f = m.f as number[];
     const { root } = this.figure;
     this.figureForMe = f[8] === -1 || f[8] === together.seat;
@@ -628,7 +761,7 @@ export class Mirror {
     world.hold.stage = stage as typeof world.hold.stage;
     if (typeof m.c === "string") this.showWords(m.c);
     this.made.in(m.mk as [number, Making][] | undefined, m.ms as Record<string, number[]> | undefined);
-    this.officerOf(0)!.pose = m.p as Pose;
+    this.place(this.officerOf(0)!, m.p as Pose);
     // One night: a guest whose page loaded again mid-visit starts their clock where the host's is (2026-12-01: 11 minutes behind).
     // Once, and without the host's own lost time, which is only theirs.
     // Again once they've gone in: theirs only runs from then, so whatever the host's night did meanwhile is put right.
@@ -639,6 +772,39 @@ export class Mirror {
       const behind = m.tn - world.clock.nightAt();
       if (behind > 0) world.clock.skip(behind);
     }
+  }
+
+  /** Loose things and whatever else moves, as the host's game has them: in every sending, or in pieces of one too big. */
+  private followThings(m: Message) {
+    const { world } = this;
+    for (const [index, s] of Object.entries((m.i ?? {}) as Record<string, number[]>)) {
+      world.items[Number(index)]?.follow(new Vector3(s[0], s[1], s[2]), new Quaternion(s[3], s[4], s[5], s[6]), s[7] === 1);
+    }
+    for (const [index, s] of Object.entries((m.n ?? {}) as Record<string, number[]>)) {
+      const node = this.nodes[Number(index)];
+      if (node) apply(node, s);
+    }
+  }
+
+  /**
+   * Another officer where their game says. Back from the car, from under or out of hiding, or come round in another room,
+   * they're there at once: led from where they were last seen, they walked there through the walls.
+   */
+  private place(officer: Officer, pose: Pose) {
+    const was = officer.pose;
+    const away = (p: Pose) => p.gone || !!p.h;
+    if (was && ((away(was) && !away(pose)) || Math.hypot(pose.p[0] - was.p[0], pose.p[2] - was.p[2]) > LEAPS)) officer.pose = null;
+    officer.pose = pose;
+  }
+
+  /** Whether a click from the host's game is one already heard here, of a lamp switched here. */
+  private heardAlready(at: Vector3) {
+    const now = performance.now();
+    this.clicksHeard = this.clicksHeard.filter((c) => c.until > now);
+    const i = this.clicksHeard.findIndex((c) => Vector3.DistanceSquared(c.at, at) < 0.01);
+    if (i < 0) return false;
+    this.clicksHeard.splice(i, 1);
+    return true;
   }
 
   /** A guest's game, each frame: the figure where the host's was a moment ago, between the places it was sent at. */
@@ -696,6 +862,9 @@ export class Mirror {
     const [className, hidden, isFalse, ...html] = words.split("|");
     // Switched off, only what the ghost says through it, which it hears anyway.
     if (!comms || (this.radio?.isOff && isFalse !== "1")) return;
+    // Its own set saying something of its own, dispatch calling them out when the host has gone quiet: the host's last words
+    // ("Copy that") came over it straight after and wiped it before it could be read.
+    if (this.radio?.isPuttingThrough) return;
     comms.className = className;
     comms.hidden = hidden === "1";
     comms.replaceChildren(...clean(new DOMParser().parseFromString(html.join("|"), "text/html").body));

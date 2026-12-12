@@ -289,10 +289,28 @@ export class Kit {
     return Vector3.TransformCoordinates(Vector3.FromArray(at), this.base);
   }
 
-  /** The box around the shape, so always square to the world even when placed at an angle. */
+  /**
+   * The box around the shape, so always square to the world even when placed at an angle. Turned well off square, a broad
+   * one is put in as the boxes round cells of it a hand across instead: the one box round all of a turned armchair was a third
+   * as wide again as the chair, and the player caught on the air beside it. Everything that looks solids up by name takes all
+   * of those with the name.
+   */
   solid(name: string, from: Vec, to: Vec) {
     const { min, max } = this.around(from, to);
-    this.addSolid(name, min, max);
+    const [wide, deep] = [Math.abs(to[0] - from[0]), Math.abs(to[2] - from[2])];
+    const over = ((max[0] - min[0]) * (max[2] - min[2])) / Math.max(1e-6, wide * deep);
+    if (over < 1.35 || Math.min(wide, deep) < 0.4) {
+      this.addSolid(name, min, max);
+      return;
+    }
+    const [across, along] = [Math.ceil(wide / 0.3), Math.ceil(deep / 0.3)];
+    const [x0, z0] = [Math.min(from[0], to[0]), Math.min(from[2], to[2])];
+    for (let i = 0; i < across; i++) {
+      for (let j = 0; j < along; j++) {
+        const cell = this.around([x0 + (wide * i) / across, from[1], z0 + (deep * j) / along], [x0 + (wide * (i + 1)) / across, to[1], z0 + (deep * (j + 1)) / along]);
+        this.addSolid(name, cell.min, cell.max);
+      }
+    }
   }
 
   private around(from: Vec, to: Vec) {
@@ -420,13 +438,18 @@ export class Kit {
   drape(rings: [number, number, number, number][], color: string, folds = 11) {
     const shift = Math.random() * 7;
     const around = 56;
-    const row = ([y, rx, rz, fold]: [number, number, number, number]) =>
+    const low = Math.min(...rings.map(([y]) => y));
+    const row = ([y, rx, rz, fold]: [number, number, number, number], ring: number) =>
       Array.from({ length: around + 1 }, (_, i): Vec => {
         const a = ((i % around) / around) * Math.PI * 2;
         // Between an oval and a rectangle.
         const square = (v: number) => Math.sign(v) * Math.abs(v) ** 0.7;
-        const wave = fold * (Math.sin(a * folds + shift) + 0.5 * Math.sin(a * 5 + shift * 2));
-        return [square(Math.cos(a)) * (rx + wave), y, square(Math.sin(a)) * (rz + wave)];
+        // Folds that wander a little as they fall, and a hem that dips where the cloth is heavier and rides up where it caught:
+        // the same at every height and level at the foot, the sheets hung like organ pipes.
+        const turn = shift + ring * 0.35;
+        const wave = fold * (Math.sin(a * folds + turn) + 0.5 * Math.sin(a * 5 + shift * 2));
+        const hem = y === low ? 0.035 * Math.sin(a * 2 + shift * 3) + 0.015 * Math.sin(a * 7 + shift) : 0;
+        return [square(Math.cos(a)) * (rx + wave), Math.max(0.004, y + hem), square(Math.sin(a)) * (rz + wave)];
       });
     this.surface("cloth", rings.map(row), color);
   }
@@ -489,6 +512,30 @@ export class Kit {
     return step * 0.0005;
   }
 
+  /**
+   * Letters and figures in strokes, standing on the local xy plane and facing +z, centred on x, `height` tall and standing
+   * `depth` proud of it: a door's number, a sign's word. Only what `STROKES` has; anything else is a gap.
+   */
+  lettering(finish: Finish, text: string, x: number, y: number, height: number, depth: number, color: string, thick = height * 0.14) {
+    const wide = height * 0.6;
+    const pitch = wide + height * 0.32;
+    // Seen from in front, +x is on the left (`place`): read from there, they run toward -x.
+    const left = x + (text.length * pitch - height * 0.32) / 2;
+    // Where strokes cross, every other one stops short inside the other and stands a hair less proud: level, they flickered.
+    let n = 0;
+    [...text.toUpperCase()].forEach((char, i) => {
+      for (const line of STROKES[char] ?? []) {
+        for (let j = 0; j + 1 < line.length; j++, n++) {
+          const [ax, ay] = [left - i * pitch - line[j][0] * height, y + line[j][1] * height];
+          const [bx, by] = [left - i * pitch - line[j + 1][0] * height, y + line[j + 1][1] * height];
+          const long = Math.hypot(bx - ax, by - ay);
+          const [end, proud] = n % 2 ? [thick * 0.35, depth * 0.85] : [thick / 2, depth];
+          this.place([(ax + bx) / 2, (ay + by) / 2, 0], 0, () => this.box(finish, [-long / 2 - end, -thick / 2, 0], [long / 2 + end, thick / 2, proud], color), 0, Math.atan2(by - ay, bx - ax));
+        }
+      }
+    });
+  }
+
   /** Lies flat, face up, with some of a texture on it. */
   sheet(finish: Finish, [x1, y, z1]: Vec, [x2, , z2]: Vec, [u1, v1]: [number, number], [u2, v2]: [number, number]) {
     const data = new VertexData();
@@ -541,8 +588,46 @@ export class Kit {
     this.place(at, Math.PI, () => this.picture(finish, cell, [0, 0, 0], width, depth, spin, color), -Math.PI / 2);
   }
 
+  /**
+   * Draws at the origin what gives off a little light of its own rather than taking the lamps': a sign that's always lit, a
+   * pilot flame, a machine's front. Its colour is what it gives off, in one mesh of its own for each kit, not a light: nothing
+   * else is lit by it, it costs no light block, and it's seen in the dark.
+   */
+  glow(draw: (glowing: Kit) => void) {
+    this.glowing ??= new Kit(this.scene, this.finishes);
+    this.glowing.base = this.base;
+    draw(this.glowing);
+  }
+
+  private glowing?: Kit;
+
   /** Makes meshes of what's been drawn since last time, lit by the given rooms' lamps. */
   build(rooms: Room[], walls: Partial<Record<"wall" | "siding", StandardMaterial>> = {}) {
+    const glows = this.glowing?.batches.size ? this.glowing.buildGlow(rooms) : [];
+    return [...this.buildLit(rooms, walls), ...glows];
+  }
+
+  /** What `glow` drew, by its vertex colours alone: `Kit.add` gives every point its colour, which here is all there is. */
+  private buildGlow(rooms: Room[]) {
+    const meshes = this.buildLit(rooms, {}, false);
+    let material = glowMaterials.get(this.scene);
+    if (!material) {
+      material = new StandardMaterial("glow", this.scene);
+      material.disableLighting = true;
+      material.diffuseColor = Color3.Black();
+      material.specularColor = Color3.Black();
+      material.emissiveColor = Color3.White();
+      glowMaterials.set(this.scene, material);
+    }
+    for (const mesh of meshes) {
+      mesh.name = "detail-glow";
+      mesh.material = material;
+      mesh.receiveShadows = false;
+    }
+    return meshes;
+  }
+
+  private buildLit(rooms: Room[], walls: Partial<Record<"wall" | "siding", StandardMaterial>>, isTold = true) {
     const batches = [...this.batches];
     this.batches.clear();
     const meshes = batches.map(([finish, batch]) => {
@@ -556,7 +641,7 @@ export class Kit {
       for (const room of rooms) room.light.includedOnlyMeshes.push(mesh);
       return mesh;
     });
-    Kit.onBuilt?.(meshes.map((mesh, i) => ({ mesh, finish: batches[i][0], batch: batches[i][1], rooms })));
+    if (isTold) Kit.onBuilt?.(meshes.map((mesh, i) => ({ mesh, finish: batches[i][0], batch: batches[i][1], rooms })));
     return meshes;
   }
 
@@ -599,6 +684,47 @@ export class Kit {
     else for (let i = 0; i < positions.length / 3; i++) batch.colors.push(tint.r, tint.g, tint.b, 1);
   }
 }
+
+/** Each letter as lines through points, 0.6 wide and 1 high. */
+const O = [[0, 0], [0.6, 0], [0.6, 1], [0, 1], [0, 0]];
+const STROKES: Record<string, number[][][]> = {
+  "0": [O],
+  "1": [[[0.15, 0.82], [0.32, 1], [0.32, 0]], [[0.12, 0], [0.5, 0]]],
+  "2": [[[0, 1], [0.6, 1], [0.6, 0.5], [0, 0.5], [0, 0], [0.6, 0]]],
+  "3": [[[0, 1], [0.6, 1], [0.6, 0], [0, 0]], [[0.15, 0.5], [0.6, 0.5]]],
+  "4": [[[0, 1], [0, 0.45], [0.6, 0.45]], [[0.45, 1], [0.45, 0]]],
+  "5": [[[0.6, 1], [0, 1], [0, 0.55], [0.6, 0.55], [0.6, 0], [0, 0]]],
+  "6": [[[0.6, 1], [0, 1], [0, 0], [0.6, 0], [0.6, 0.5], [0, 0.5]]],
+  "7": [[[0, 1], [0.6, 1], [0.25, 0]]],
+  "8": [O, [[0, 0.5], [0.6, 0.5]]],
+  "9": [[[0.6, 0.5], [0, 0.5], [0, 1], [0.6, 1], [0.6, 0], [0, 0]]],
+  ":": [[[0.27, 0.22], [0.33, 0.22]], [[0.27, 0.72], [0.33, 0.72]]],
+  A: [[[0, 0], [0.3, 1], [0.6, 0]], [[0.12, 0.38], [0.48, 0.38]]],
+  C: [[[0.6, 1], [0, 1], [0, 0], [0.6, 0]]],
+  D: [[[0, 0], [0, 1], [0.4, 1], [0.6, 0.75], [0.6, 0.25], [0.4, 0], [0, 0]]],
+  E: [[[0.6, 1], [0, 1], [0, 0], [0.6, 0]], [[0, 0.5], [0.45, 0.5]]],
+  F: [[[0.6, 1], [0, 1], [0, 0]], [[0, 0.5], [0.45, 0.5]]],
+  G: [[[0.6, 1], [0, 1], [0, 0], [0.6, 0], [0.6, 0.45], [0.32, 0.45]]],
+  H: [[[0, 0], [0, 1]], [[0.6, 0], [0.6, 1]], [[0, 0.5], [0.6, 0.5]]],
+  I: [[[0.3, 0], [0.3, 1]]],
+  K: [[[0, 0], [0, 1]], [[0.6, 1], [0, 0.45], [0.6, 0]]],
+  L: [[[0, 1], [0, 0], [0.6, 0]]],
+  M: [[[0, 0], [0, 1], [0.3, 0.5], [0.6, 1], [0.6, 0]]],
+  N: [[[0, 0], [0, 1], [0.6, 0], [0.6, 1]]],
+  O: [O],
+  P: [[[0, 0], [0, 1], [0.6, 1], [0.6, 0.5], [0, 0.5]]],
+  R: [[[0, 0], [0, 1], [0.6, 1], [0.6, 0.5], [0, 0.5]], [[0.25, 0.5], [0.6, 0]]],
+  S: [[[0.6, 1], [0, 1], [0, 0.5], [0.6, 0.5], [0.6, 0], [0, 0]]],
+  T: [[[0, 1], [0.6, 1]], [[0.3, 1], [0.3, 0]]],
+  U: [[[0, 1], [0, 0], [0.6, 0], [0.6, 1]]],
+  V: [[[0, 1], [0.3, 0], [0.6, 1]]],
+  W: [[[0, 1], [0.15, 0], [0.3, 0.55], [0.45, 0], [0.6, 1]]],
+  X: [[[0, 0], [0.6, 1]], [[0, 1], [0.6, 0]]],
+  Y: [[[0, 1], [0.3, 0.5], [0.6, 1]], [[0.3, 0.5], [0.3, 0]]],
+};
+
+/** One material for everything that glows in a scene: each glows in its own vertex colours. */
+const glowMaterials = new WeakMap<Scene, StandardMaterial>();
 
 /** Stretches a box's texture over it by where it is, `metres` to the tile. For floors and ceilings. */
 export function mapFlat(mesh: Mesh, metres: number) {

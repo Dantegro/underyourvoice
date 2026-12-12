@@ -1,4 +1,6 @@
 import { Vector3 } from "./babylon";
+import { rewrite, written, type Written } from "./scrawl";
+import { PLACE } from "./site";
 import { asked, caseNumber, KEPT_VERSION as VERSION, keptCase } from "./caseNumber";
 import { MINUTE } from "./clock";
 import { EndDoor } from "./endRoom";
@@ -121,6 +123,18 @@ export interface KeptVisit {
   added?: [number, string][];
   /** The stethoscope had been brought out for them (`stethoscope.ts`). */
   stethoscope?: boolean;
+  /** Times it has called them out as dispatch (`lure`), which only so many may in a visit. */
+  lures?: number;
+  /** Shots left in the flash camera. */
+  shots?: number;
+  /** Fuses it had pulled, put back or not. */
+  fusePulls?: number;
+  /** What it had written on the walls, where, and in what hand (`scrawl.ts`). */
+  written?: Written[];
+  /** The garage's cold room door shut on them, by its place in the doors, and the goes the release has still to take. */
+  latch?: { door: number; room: RoomName; tries: number };
+  /** How much more had come up where it happened (`seep.ts`). */
+  seep?: number;
 }
 
 /**
@@ -149,6 +163,34 @@ export function leftAs({ clock, room }: KeptVisit) {
   return ["Unit 12. Still on a call.", `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}. You were in ${the(room)}.`];
 }
 
+/** Metres around them that have to be clear of anything solid (less than their own 0.3, so a wall they stood by isn't in it), and how far to look for that, for coming round. */
+const CLEAR = 0.2;
+const SEEK = 3;
+const SEEK_STEP = 0.25;
+
+/**
+ * Where to come round: where they were, or the nearest floor there that's clear, when something solid is there now. The house a
+ * case number builds can change between one game and the next, and they came round inside a bed and couldn't move.
+ */
+function clearOf(world: World, at: Vector3, room: ReturnType<World["roomNamed"]>) {
+  // Low furniture's barriers too: standing in one is standing in the furniture.
+  const { solids } = world.house;
+  const isClear = (p: Vector3) =>
+    [0.4, 1.2].every((y) =>
+      [[0, 0], [CLEAR, 0], [-CLEAR, 0], [0, CLEAR], [0, -CLEAR]].every(([dx, dz]) => !solids.some((m) => m.getBoundingInfo().boundingBox.intersectsPoint(new Vector3(p.x + dx, y, p.z + dz)))),
+    );
+  if (isClear(at) || !room) return at;
+  const inside = (p: Vector3) => p.x > room.minX + CLEAR && p.x < room.maxX - CLEAR && p.z > room.minZ + CLEAR && p.z < room.maxZ - CLEAR;
+  for (let r = SEEK_STEP; r <= SEEK; r += SEEK_STEP) {
+    const steps = Math.ceil((2 * Math.PI * r) / SEEK_STEP);
+    for (let i = 0; i < steps; i++) {
+      const p = new Vector3(at.x + r * Math.cos((i / steps) * 2 * Math.PI), at.y, at.z + r * Math.sin((i / steps) * 2 * Math.PI));
+      if (inside(p) && isClear(p)) return p;
+    }
+  }
+  return at;
+}
+
 export class Keeping {
   private next = EVERY;
   /** Nothing more is kept: the visit is over, or its end has begun. */
@@ -169,6 +211,24 @@ export class Keeping {
     if (this.next > 0) return;
     this.next = EVERY;
     this.keep();
+  }
+
+  /** Quitting now would leave a visit to take up again. */
+  get isKeeping() {
+    const { claim, child, leading, player, reading, walkie } = this.world;
+    if (this.isOver || this.wasTogether || together.isTogether || player.enteredAt === null) return false;
+    return !(reading.isDone || child?.isOut || leading.hasFollowed || claim.state === "taken" || walkie.isSignedOff);
+  }
+
+  /**
+   * What the quit prompt says of the visit, here and in the desktop app's own (`desktop/main.mjs`): it promised the place was
+   * kept when it wasn't, playing together or once the end had begun.
+   */
+  quitWords() {
+    if (this.isKeeping) return `The ${PLACE} keeps your place. You'll come round where you were.`;
+    if (this.wasTogether || together.isTogether) return `Nothing is kept playing together. The ${PLACE} goes on without you.`;
+    if (this.world.player.enteredAt === null) return "You haven't gone in yet. Nothing of this call is kept.";
+    return "It's nearly over. Quit now and nothing of tonight is kept or filed.";
   }
 
   /** The visit is over, or they've walked away from it. */
@@ -246,9 +306,22 @@ export class Keeping {
       added: world.finds.keepAdded(),
       walkie: walkie.keep(),
       stethoscope: world.items.some((i) => i instanceof Stethoscope && i.isOut),
+      lures: ghost.lures,
+      shots: world.camera.keep(),
+      fusePulls: world.fuses?.pulls,
+      written: [...written],
+      latch: this.latchOf(),
+      seep: world.seep.keep(),
     };
     remember(STORED, kept);
     this.owns = true;
+  }
+
+  /** The door shut on them, if one is, as it can be kept. */
+  private latchOf() {
+    const door = this.world.doors.findIndex((d) => d.latch);
+    const latch = door >= 0 ? this.world.doors[door].latch : null;
+    return latch ? { door, room: latch.room.name, tries: latch.tries } : undefined;
   }
 
   /** Takes the visit up where it was left, as they go in. */
@@ -297,13 +370,21 @@ export class Keeping {
     });
     if (kept.motelCase) world.motelCase?.restore(kept.motelCase, earlier);
     if (kept.records) world.records?.restore(kept.records);
-    if (kept.fuses) world.fuses?.restore(kept.fuses);
+    if (kept.fuses) world.fuses?.restore(kept.fuses, kept.fusePulls);
     if (kept.pumps) world.pumps?.restore(kept.pumps);
     if (kept.drain) world.drain?.restore(kept.drain);
     if (kept.welfare) world.welfare?.restore(kept.welfare);
     if (kept.reading) world.reading.restore(kept.reading, earlier);
     if (kept.endSetOff) for (const set of world.motel?.sets ?? []) if (set.isLeftOn) set.switchOff();
     world.doors.forEach((door, i) => kept.doors[i] !== undefined && door.standAs(kept.doors[i]));
+    // Shut in, they're still shut in: quitting was a way out of the cold room.
+    const latched = kept.latch && world.doors[kept.latch.door];
+    const latchRoom = kept.latch && world.roomNamed(kept.latch.room);
+    if (latched && latchRoom && !latched.isOpen && kept.latch!.tries > 0) latched.latch = { room: latchRoom, tries: kept.latch!.tries };
+    if (kept.written) rewrite(world, kept.written);
+    if (kept.seep) world.seep.restore(kept.seep);
+    ghost.lures = kept.lures ?? 0;
+    if (kept.shots !== undefined) world.camera.restore(kept.shots);
     if (kept.added) world.finds.restoreAdded(kept.added);
     // Not in the room they're put back in (outside, they're at the door, in the hall).
     const theirs = world.isIndoors(new Vector3(...kept.at)) ? (world.roomNamed(kept.room) ?? world.house.rooms.hallway) : world.house.rooms.hallway;
@@ -317,9 +398,10 @@ export class Keeping {
     player.enteredAt = kept.enteredAt - earlier;
     if (kept.walkie) walkie.restore(kept.walkie, earlier);
     if (kept.radioOff) walkie.beOff();
-    const at = new Vector3(...kept.at);
+    const left = new Vector3(...kept.at);
     // Left on the doorstep or in the yard, they're at the door again, with nothing to come round from.
-    if (!world.isIndoors(at)) return;
+    if (!world.isIndoors(left)) return;
+    const at = clearOf(world, left, world.roomNamed(kept.room));
     world.lost.comeBack(at, kept.yaw, kept.found, kept.flashlightOn);
     ghost.goElsewhere(world.roomNamed(kept.room) ?? player.room);
     if (kept.wasLooking) ghost.rhythm.stillLooking(STILL_LOOKING[0] + Math.random() * (STILL_LOOKING[1] - STILL_LOOKING[0]));

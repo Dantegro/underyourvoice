@@ -13,10 +13,12 @@ export const guard = (page, { solids = false } = {}) => page.evaluate(install, {
 /** What broke since it was put on (or last asked), each kind once. */
 export const broken = (page) => page.evaluate(() => (window.__broken ?? []).splice(0));
 
-function install({ solids }) {
+async function install({ solids }) {
   if (window.__guarded) return;
   window.__guarded = true;
   const { world, ghost, scene } = window;
+  // Where things may lie below the floor, from the places' own numbers, so moving either doesn't fail every run there.
+  const [{ POOL }, { PIT }] = await Promise.all([import("/src/motelSpots.ts"), import("/src/stationSpots.ts")]);
   const seen = new Set();
   const list = (window.__broken = []);
   const fail = (kind, what) => {
@@ -41,14 +43,17 @@ function install({ solids }) {
     for (const word of window.spelledOut ?? []) fail(`said by its spelling: ${word}`, "not in the lexicon");
     for (const item of world.items) {
       const p = item.mesh.position;
-      // The motel's drained pool (`POOL` in motelSpots.ts) goes 2.35 m down, and the garage's pit (`PIT` in stationSpots.ts) 1.5.
-      const inPool = world.motel && p.y > -2.6 && p.x > 9 && p.x < 13 && p.z > 0.5 && p.z < 8.5;
-      const inPit = world.pumps && p.y > -1.6 && p.x > -4.05 && p.x < -3.05 && p.z > 1.0 && p.z < 6.25;
+      // The motel's drained pool and the garage's pit, a little past their edges for what lies against a wall.
+      const inPool = world.motel && p.y > -(POOL.deep + 0.4) && p.x > POOL.minX && p.x < POOL.maxX && p.z > POOL.minZ && p.z < POOL.maxZ;
+      const inPit = world.pumps && p.y > -(PIT.deep + 0.1) && p.x > PIT.minX - 0.08 && p.x < PIT.maxX + 0.08 && p.z > PIT.minZ - 0.1 && p.z < PIT.maxZ + 0.1;
       if (!finite(p)) fail(`item ${item.mesh.name}`, "position isn't a number");
       // Through the floor, or lost under the house.
       else if (!item.held && p.y < -0.3 && !inPool && !inPit) fail(`item ${item.mesh.name}`, `fell through the floor to ${at(p)}`);
     }
     for (const door of world.doors) if (!Number.isFinite(door.angle)) fail("door angle", "isn't a number");
+    // Carried into hiding or to a peephole, it hung in the middle of the view there (2026-12-11).
+    const { player } = world;
+    if (player.holding && (player.hiding || player.peeping)) fail("held while hidden", `${player.holding.mesh.name} in hand ${player.hiding ? "in hiding" : "at a peephole"}`);
     if (!Number.isFinite(world.hold.level)) fail("hold", "level isn't a number");
     if (!Number.isFinite(world.heart.intensity)) fail("heart", "intensity isn't a number");
     if (solids && !world.player.hiding && finite(cam)) {

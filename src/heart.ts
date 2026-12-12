@@ -147,6 +147,11 @@ export class Heart {
     return this.intensity >= SCARED;
   }
 
+  /** Something has their heart going, not running about: a fright, and not being winded. */
+  get isStartled() {
+    return this.isPounding && this.felt > 0.15;
+  }
+
   get bpm() {
     return RESTING_BPM + (PEAK_BPM - RESTING_BPM) * this.intensity;
   }

@@ -5,6 +5,8 @@
 //   npm run figures                     every build, and small
 //   npm run figures -- gaunt small      only these
 //   npm run figures -- --dark           lamps off, flashlight on
+//   npm run figures -- --at 1 --caught  1 m off, as it is the first time it takes them (its face, wet eyes, the edge it has then)
+//   npm run figures -- --out out/figures-before   somewhere else, to compare
 //
 // Writes out/figures/<build>.jpg: front, side, walking, with the room as it is.
 import { mkdirSync } from "node:fs";
@@ -12,8 +14,9 @@ import { open } from "./drive.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
-const asked = args.filter((a) => !a.startsWith("--"));
-const out = "out/figures";
+const asked = args.filter((a, i) => !a.startsWith("--") && !["--out", "--at"].includes(args[i - 1]));
+const out = args.includes("--out") ? args[args.indexOf("--out") + 1] : "out/figures";
+const far = args.includes("--at") ? Number(args[args.indexOf("--at") + 1]) : 3.2;
 mkdirSync(out, { recursive: true });
 
 const game = await open({ caseNumber: 12345, query: "rooms=12&weather=clear", lights: "keep" });
@@ -35,7 +38,7 @@ await game.place({ room: "living room", at: [0.5, 0.25], face: [0.5, 1], pitch: 
 
 for (const name of names) {
   for (const view of ["front", "side", "walking"]) {
-    await page.evaluate(async ({ name, view }) => {
+    await page.evaluate(async ({ name, view, far, caught }) => {
       const { figure, world } = window;
       const { FRAMES } = await import("/src/figure.ts");
       const { Vector3 } = await import("/src/babylon.ts");
@@ -45,7 +48,7 @@ for (const name of names) {
       const ahead = cam.getDirection(Vector3.Forward());
       ahead.y = 0;
       ahead.normalize();
-      const at = new Vector3(cam.position.x, 0, cam.position.z).addInPlace(ahead.scale(3.2));
+      const at = new Vector3(cam.position.x, 0, cam.position.z).addInPlace(ahead.scale(far));
       figure.root.position.copyFrom(at);
       const toThem = cam.position.subtract(at);
       toThem.y = 0;
@@ -53,9 +56,16 @@ for (const name of names) {
       figure.face(view === "front" ? toThem : across);
       figure.stature = 1;
       figure.pose();
-      figure.show({ firm: 0.6, small: name === "small" });
+      figure.show({ firm: caught ? 0.62 : 0.6, small: name === "small", eyes: caught, tail: caught ? [-2, -1] : undefined });
       figure.fade(1);
       figure.lit = 0.6;
+      if (caught) {
+        // As `Caught` has it: what it gives back, its edge, its face and red eyes.
+        window.__was ??= { presence: figure.presence, rim: figure.rim };
+        figure.presence = 0.0007;
+        figure.rim = window.__was.rim * 2.2;
+        figure.looks = figure.looks.map((v, i) => (i === 3 ? 2.1 : v));
+      }
       window.__walk = null;
       if (view === "walking") {
         const from = at.subtract(across.normalize().scale(1.2));
@@ -65,7 +75,7 @@ for (const name of names) {
           figure.root.position.copyFrom(from.add(across.normalize().scale(Math.min(2.4, t * 1.2))));
         });
       }
-    }, { name, view });
+    }, { name, view, far, caught: flag("caught") });
     await page.waitForTimeout(view === "walking" ? 1000 : 500);
     await game.shot(`${out}/${name}-${view}.jpg`);
     await page.evaluate(() => {

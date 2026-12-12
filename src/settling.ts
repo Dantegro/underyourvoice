@@ -7,6 +7,12 @@ import type { World } from "./world";
 
 /** Seconds between one and the next. */
 const GAP = [65, 160];
+/**
+ * Seconds in before the first (2026-12-11): the house's own sounds are what carry the opening quiet before the ghost does
+ * anything (`OPENING` in rhythm.ts, 28 to 65 s), and with the first a full gap in, the opening had none. Heard early, a tick or a
+ * scurry also makes the first thing of the ghost's one that could be the house too.
+ */
+const FIRST = [12, 30];
 /** How often one that's heard is noted. */
 const NOTED = 0.6;
 /** How often it's in a room next to theirs. */
@@ -38,7 +44,7 @@ const between = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** What an old house does on its own, so that not every sound is the ghost's. */
 export class Settling {
-  private next = between(GAP);
+  private next = between(FIRST);
   private nextLamp = between(LAMP_GAP);
   private nextDraught = between(DRAUGHT_GAP);
   /** For a check that measures light (`scripts/walk.mjs`): a lamp stuttering by itself read as a jump there, 2026-12-06. */

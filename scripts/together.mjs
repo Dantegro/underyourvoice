@@ -6,6 +6,8 @@
 //   npm run together -- --only night,radio   joining, then only these parts (SECTIONS), each about a minute or two
 //   npm run together -- --failed      only the parts that failed last time (out/together/failed.json), after a fix
 //   npm run together -- --site motel --only motel   the motel's own things, as a guest sees them (skipped in the house)
+//   npm run together -- --site station --only garage   the garage's: the cold room's latch and a pump's dial (skipped elsewhere;
+//                                     the garage is built with all 12 rooms unless --rooms, since only some have the cold room)
 //   npm run together -- --lag 200 --jitter 60 --stall 40,4   the guest far away: each message to or from the relay held
 //                                     200 ms plus up to 60, in order, and the line frozen 4 s about every 40 s
 // It fails on console errors in either window and on each check below. Screenshots of both views go in out/together/.
@@ -23,8 +25,10 @@ const base = `http://localhost:${port}/`;
 const out = "out/together";
 mkdirSync(out, { recursive: true });
 // The parts after joining, in order. Each sets up what it needs, so any of them can run alone.
-const SECTIONS = ["sync", "night", "pursuit", "radio", "uniform", "drop", "motel"];
+const SECTIONS = ["sync", "night", "pursuit", "radio", "uniform", "drop", "motel", "garage", "taken"];
 const site = arg("site", "house");
+// The garage has its cold room only in some layouts: with every extra room, so the garage part has it to check.
+const roomCount = arg("rooms", site === "station" ? "12" : null);
 const lastFailed = existsSync(`${out}/failed.json`) ? JSON.parse(readFileSync(`${out}/failed.json`, "utf8")) : SECTIONS;
 const wanted = args.includes("--failed") ? lastFailed : (arg("only", null)?.split(",") ?? SECTIONS);
 for (const w of wanted) if (w !== "join" && !SECTIONS.includes(w)) {
@@ -162,7 +166,7 @@ const guest = await officer("guest");
 try {
   // `--drive`: both are driven there through dispatch's opening (src/ride.ts), where otherwise they start at the door.
   const driven = process.argv.includes("--drive");
-  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${site}${driven ? "&drive" : ""}`), guest.page.goto(`${base}${driven ? "?drive" : ""}`)]);
+  await Promise.all([host.page.goto(`${base}?case=${caseNumber}&weather=clear&site=${site}${roomCount ? `&rooms=${roomCount}` : ""}${driven ? "&drive" : ""}`), guest.page.goto(`${base}${driven ? "?drive" : ""}`)]);
   await Promise.all([ready(host.page), ready(guest.page)]);
   for (const { page } of [host, guest]) {
     await page.mouse.click(450, 280);
@@ -426,6 +430,91 @@ try {
   await place(guest.page, hall.x, hall.z + 1.5, Math.PI);
   await host.page.waitForTimeout(1500);
   await guest.page.screenshot({ path: `${out}/guest-in-host-light.png` });
+
+  // The radio on the side, switched on in the host's house: on in the guest's, and offered to be switched off there.
+  await host.page.evaluate(() => window.world.radio.setOn(true));
+  await host.page.waitForTimeout(800);
+  const radio = await guest.page.evaluate(() => ({ on: window.world.radio.on, label: window.world.radio.label() }));
+  check(radio.on && radio.label === "Radio off", `a radio switched on in the host's house is on in the guest's (${JSON.stringify(radio)})`);
+  await host.page.evaluate(() => window.world.radio.setOn(false));
+
+  // A tap left running and a window open in the host's house: the water seen and heard in the guest's, and the draft heard
+  // there, since neither the water's sound nor the draft's is sent (`Mirror.follow`, `HouseWindow.update`).
+  await host.page.evaluate(() => {
+    window.world.taps[0].setRunning(true);
+    window.world.windows.find((w) => !w.isOpen)?.open();
+  });
+  await host.page.waitForTimeout(2500);
+  const wet = await guest.page.evaluate(() => {
+    const tap = window.world.taps[0];
+    const open = window.world.windows.filter((w) => w.lift > 0.02);
+    return { running: tap.isRunning, seen: tap.stream.isVisible, label: tap.label(), open: open.length, drafty: open.some((w) => w.isDrafty) };
+  });
+  check(wet.running && wet.seen && wet.label === "Turn off tap", `a tap left running in the host's house runs in the guest's (${JSON.stringify(wet)})`);
+  check(wet.open > 0 && wet.drafty, `a window opened in the host's house is open in the guest's, with its draft (${JSON.stringify(wet)})`);
+  await host.page.evaluate(() => {
+    window.world.taps[0].setRunning(false);
+    for (const w of window.world.windows) if (w.isOpen) w.close();
+  });
+
+  // A lamp the guest switches is shown switched at once, and the host's house agrees.
+  const switched = await guest.page.evaluate(() => {
+    const lamp = window.world.switches.find((s) => !s.room.dead);
+    const was = lamp.room.lit;
+    lamp.interact();
+    return { name: lamp.room.name, was, now: lamp.room.lit };
+  });
+  await host.page.waitForTimeout(1500);
+  const agreed = await Promise.all([host.page, guest.page].map((p) => p.evaluate((name) => window.world.rooms.find((r) => r.name === name).lit, switched.name)));
+  check(switched.now !== switched.was && agreed[0] === switched.now && agreed[1] === switched.now, `a lamp the guest switches is switched at once, and stays so (${JSON.stringify({ ...switched, host: agreed[0], guest: agreed[1] })})`);
+
+  // What the guest reads counts in the visit, which is the host's.
+  const paper = await guest.page.evaluate(() => {
+    const { finds } = window.world;
+    const i = finds.all.findIndex((f) => !f.added);
+    finds.read(finds.all[i]);
+    finds.putDown();
+    return i;
+  });
+  await host.page.waitForTimeout(800);
+  check(await host.page.evaluate((i) => window.world.finds.found.includes(window.world.finds.all[i]), paper), "something the guest reads is read in the host's visit");
+
+  // The house sent afresh with more made in it than the relay takes at once (256 KB): in pieces, and the line stays up.
+  await host.page.evaluate(() => {
+    const room = window.world.house.rooms.hallway;
+    const kit = window.world.house.kits.get(room);
+    window.builtMany = [];
+    for (let i = 0; i < 160; i++) {
+      const x = room.minX + 0.2 + (i % 16) * 0.05;
+      const y = 0.3 + Math.floor(i / 16) * 0.05;
+      kit.box("matte", [x, y, room.minZ + 0.2], [x + 0.03, y + 0.03, room.minZ + 0.23], "#2a2a2a");
+      window.builtMany.push(...kit.build([room]));
+    }
+  });
+  await host.page.waitForTimeout(1000);
+  host.wire.largest = 0;
+  await host.page.evaluate(() => (window.mirror.fresh = true));
+  await host.page.waitForTimeout(2000);
+  const afresh = await host.page.evaluate(() => ({ role: window.together.role, guests: window.together.guests.size, up: window.together.socket?.readyState === 1 }));
+  const copies = await guest.page.evaluate(() => [...window.mirror.made.here.values()].filter((m) => !m.isDisposed()).length);
+  check(host.wire.largest < 256 * 1024 && afresh.up && afresh.guests === 1 && copies >= 160, `the house sent afresh with a lot made in it goes in pieces under the relay's limit (largest ${(host.wire.largest / 1024).toFixed(0)} KB, ${copies} made in the guest's, ${JSON.stringify(afresh)})`);
+  await host.page.evaluate(() => window.builtMany.forEach((m) => m.dispose()));
+
+  // A guest gone from the visit while hidden leaves their hiding place free for the host.
+  const freed = await host.page.evaluate(() => {
+    const spot = window.world.hides[0];
+    const standIn = window.pursuit.standInFor(1);
+    const officer = window.mirror.officers[0];
+    const pose = officer.pose;
+    standIn.hiding = { spot };
+    const taken = spot.isTakenElsewhere();
+    officer.pose = null;
+    const after = spot.isTakenElsewhere();
+    standIn.hiding = null;
+    officer.pose = pose;
+    return { taken, after };
+  });
+  check(freed.taken && !freed.after, `a guest's hiding place is free once they've gone from the visit (${JSON.stringify(freed)})`);
 
   }
 
@@ -935,6 +1024,63 @@ try {
   }));
   const pulls = away.slice(1).map((d, i) => d - away[i]);
   check(away.length > 20 && pulls.every((d) => d > -0.01) && Math.max(...pulls) < 1, `the police car driving off in the host's game pulls away smoothly in the guest's (${away.length} steps, to ${away.at(-1)?.toFixed(1)} m, largest step ${Math.max(...pulls).toFixed(2)}, back ${Math.min(...pulls).toFixed(2)})`);
+  }
+
+  if (runs("garage") && site === "station") {
+  begin("garage");
+  // The garage's own things sent as extras (`Mirror.extras`): the cold room's latch, which a guest inside has to work the
+  // release of rather than open, and a pump's dial stopped, which a guest is offered turning back.
+  const cold = await host.page.evaluate(() => {
+    const { world } = window;
+    const room = world.house.rooms["dining room"];
+    const i = world.doors.findIndex((d) => d.rooms.includes(room));
+    const door = world.doors[i];
+    if (door.isOpen) door.slam();
+    door.latch = { room, tries: 3 };
+    return { i, x: (room.minX + room.maxX) / 2, z: (room.minZ + room.maxZ) / 2 };
+  });
+  await place(guest.page, cold.x, cold.z, 0);
+  await host.page.waitForTimeout(2500);
+  const shut = await guest.page.evaluate((i) => {
+    const door = window.world.doors[i];
+    return { latched: Boolean(door.latch), from: door.latch?.room.name, open: door.isOpen, label: door.label() };
+  }, cold.i);
+  check(shut.latched && !shut.open && shut.label === "Work the release", `the cold room latched in the host's garage is latched on a guest inside it (${JSON.stringify(shut)})`);
+  // Worked from the guest's side, it's the host's latch that gives, one try at a time.
+  const tries = await host.page.evaluate((i) => window.world.doors[i].latch?.tries, cold.i);
+  await guest.page.evaluate((i) => window.world.doors[i].interact(), cold.i);
+  await host.page.waitForTimeout(1500);
+  const after = await host.page.evaluate((i) => window.world.doors[i].latch?.tries ?? 0, cold.i);
+  check(after < tries, `a guest working the release counts on the host's latch (${tries} tries, then ${after})`);
+  await host.page.evaluate((i) => {
+    const door = window.world.doors[i];
+    door.latch = null;
+    door.open();
+  }, cold.i);
+
+  const pumps = await host.page.evaluate(() => {
+    const { pumps } = window.world;
+    pumps.show(pumps.pumps[0], 1958);
+    return pumps.pumps.length;
+  });
+  await host.page.waitForTimeout(2000);
+  const dial = await guest.page.evaluate(() => {
+    const { pumps } = window.world;
+    return { shown: pumps.pumps[0].shown, reads: pumps.dialOf(pumps.pumps[0]) };
+  });
+  check(pumps > 0 && dial.shown === 1958 && dial.reads === 1958, `a pump's dial stopped in the host's garage says the same in the guest's (${JSON.stringify(dial)})`);
+  await guest.page.screenshot({ path: `${out}/guest-garage.png` });
+  }
+
+  // Last, since it ends the guest's visit: the host taken, the guest is told by dispatch and called out.
+  if (runs("taken")) {
+    begin("taken");
+    await guest.page.evaluate(() => window.together.deliver({ t: "over", taken: true }));
+    await guest.page.waitForTimeout(1500);
+    const told = await guest.page.evaluate(() => document.getElementById("comms").textContent);
+    await guest.page.waitForFunction(() => /stopped answering/.test(document.getElementById("trouble").textContent), null, { timeout: 15000 }).catch(() => {});
+    const ended = await guest.page.evaluate(() => document.getElementById("trouble").textContent);
+    check(/isn't answering/.test(told) && /stopped answering/.test(ended), `the host taken, the guest is told on their set and their visit ends with it (${JSON.stringify({ told, ended })})`);
   }
 
   section = "errors";

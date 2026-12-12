@@ -14,7 +14,7 @@ import { together } from "./together";
 /** What's kept of their visits. Settings and keys stay. */
 const KEPT = ["statement", "visit", "cases", BEATEN, CHOSEN, "hinted", "hintedVisits", "taught", "micChecked", "shown", "dispatchMet", "dispatchSelf", "dispatchWarnedOff", "searchTaught", "searched", "vigilNear", "wonder", HEARD_IMITATION];
 /**
- * What they've found out for themselves and will need again, in their own words: the Record says it so that forgetting
+ * What they've found out for themselves and will need again, in their own words: Past calls says it so that forgetting
  * plainly takes it too. Only what they were told or caught, never what's still to find (play.md, "What you know").
  */
 const KNOWN: [has: () => boolean, text: string][] = [
@@ -52,6 +52,8 @@ interface Hooks {
   left(): string[] | null;
   /** Let that visit go, for another case. */
   letGo(): void;
+  /** What quitting now does to the visit: kept, or not and why (`Keeping.quitWords`). */
+  quitWords(): string;
 }
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -85,10 +87,7 @@ export class Menu {
     this.listKeys();
     this.listRecord();
     this.listPlaces();
-    if (isRoadside) {
-      for (const word of this.root.querySelectorAll(".leave-word")) word.textContent = `Leave the ${PLACE}`;
-      byId("quit-keeps").textContent = `The ${PLACE} keeps your place. You'll come round where you were.`;
-    }
+    if (isRoadside) for (const word of this.root.querySelectorAll(".leave-word")) word.textContent = `Leave the ${PLACE}`;
     this.forgetting(byId("forget") as HTMLButtonElement);
     // Another case from the title, with a visit left in the middle, took its place without a word, and the one left was gone
     // when they came back for it. Asked first, as "Take another call" is.
@@ -197,8 +196,9 @@ export class Menu {
   private open(panel: string) {
     controls.stopRebinding();
     const last = this.root.dataset.panel;
-    // What's printed on them may only be known by now.
+    // What's printed on them may only be known by now. Quitting keeps the place only while the visit can be taken up again.
     if (panel === "controls") this.listKeys();
+    if (panel === "quit") byId("quit-keeps").textContent = this.hooks.quitWords();
     this.root.dataset.panel = panel;
     for (const section of this.root.querySelectorAll<HTMLElement>(".panel")) section.hidden = section.id !== `panel-${panel}`;
     const focus = panel ? this.root.querySelector<HTMLElement>(`#panel-${panel} .back`) : last ? this.root.querySelector<HTMLElement>(`#choices [data-open="${last}"]`) : this.go;
@@ -296,14 +296,15 @@ export class Menu {
   }
 
   /**
-   * This week's call, the same for everybody, and a case somebody gave them: from the third
-   * visit, as the first two are to the house.
+   * A case somebody gave them, from the first visit: "Copy the case" gives the number in the app, where there's no link to
+   * follow, and somebody new was handed a case they had no way to take. This week's call from the third visit, as the first two
+   * are to the house.
    */
-  private takeACase() {
+  private takeACase(isWeekly: boolean) {
     const row = document.createElement("div");
     row.className = "row take";
     const week = weeklyCase();
-    const weekly = Object.assign(document.createElement("a"), { href: `?case=${week}`, textContent: `This week's call: case ${week}` });
+    const weekly = isWeekly ? Object.assign(document.createElement("a"), { href: `?case=${week}`, textContent: `This week's call: case ${week}` }) : Object.assign(document.createElement("span"), { textContent: "A case you were given" });
     const number = Object.assign(document.createElement("input"), { type: "text", inputMode: "numeric", maxLength: 5, placeholder: "Case number", ariaLabel: "Case number" });
     const take = Object.assign(document.createElement("button"), { textContent: "Take it" });
     const go = () => {
@@ -331,7 +332,7 @@ export class Menu {
     const list = byId("record");
     const known = KNOWN.filter(([has]) => has()).map(([, text]) => text);
     if (visits.length === 0 && known.length === 0) {
-      list.textContent = "Nothing on file yet.";
+      list.replaceChildren(Object.assign(document.createElement("p"), { textContent: "Nothing on file yet." }), this.takeACase(false));
       return;
     }
     // Forgetting starts all of this over, so it's said here, where the button is.
@@ -345,7 +346,7 @@ export class Menu {
     const note = Object.assign(document.createElement("p"), { className: "note", textContent: "Forgetting starts you over: the record, what you've learned, and what dispatch knows of you." });
     learned.append(note);
     if (visits.length === 0) {
-      list.replaceChildren(learned);
+      list.replaceChildren(learned, this.takeACase(false));
       return;
     }
     // Which ways it can end they've had, best first, and only how many more there are: a reason to go back, never a list to tick.
@@ -357,7 +358,7 @@ export class Menu {
     list.replaceChildren(
       learned,
       endings,
-      ...(visits.length >= 2 ? [this.takeACase()] : []),
+      this.takeACase(visits.length >= 2),
       ...visits.map(({ number, ending, minutes, found, of, laid }) => {
         const row = document.createElement("a");
         row.href = `?case=${number}`;

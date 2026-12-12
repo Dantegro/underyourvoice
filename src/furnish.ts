@@ -1,7 +1,8 @@
 import { BARRIER, type Room, type Rooms } from "./house";
 import { doll } from "./decay";
+import { BACK_DOOR, BACK_DOOR_WIDE } from "./exterior";
 import { birdcage, candelabra, chinaCabinet, crow, cup, dressForm, glass, ironBed, laidTable, piano, plate, range, rolls, sewingMachine, atticStairs, stool, trunk } from "./fittings";
-import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, drawer, framed, leaf, litter, radiator, shelves, sofa, table, turned } from "./furniture";
+import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, drawer, drawnDoor, framed, leaf, litter, radiator, shelves, sofa, table, turned } from "./furniture";
 import type { Kit } from "./kit";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
@@ -616,6 +617,11 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
       k.cylinder("matte", [0, 0.275, 0], 0.01, 0.27, "#1b0e0b");
       k.rod("wood", [0, 0.1, 0], [-0.14, 1.4, -0.22], 0.028, OAK);
     });
+    // A calendar from the coal merchant on a nail, still at the month it stopped being turned.
+    west(12.7, () => {
+      k.rod("shiny", [0, 1.83, 0], [0, 1.83, 0.03], 0.01, "#2a2622");
+      k.place([0, 0, 0.008], 0, () => k.picture("art", ART.typed, [0, 1.6, 0], 0.3, 0.44, 0.03));
+    });
     // Nightgown on the line, over the machines, and the first thing seen from the far end.
     k.rod("matte", [room.minX, 2.02, 14.35], [room.maxX, 2.02, 14.35], 0.008, "#8a8676");
     k.place([1.8, 0, 14.35], Math.PI - 0.08, () => k.likeness("gown", 2.02, (k) => {
@@ -649,6 +655,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
     west(12.04, () => k.picture("mark", MARK.gone, [0, 1.6, 0.003], 0.46, 0.56));
     east(14.15, () => framed(k, landscape(), 0, 1.62, 0.4, 0.3));
     k.place([0.68, 0, 14.4], Math.PI + 0.2, () => coveredTall(k, 1.82, SHEET));
+    // The back door behind it, nailed shut from in here (`exterior.ts`): the shape under the sheet was pushed against it too.
+    k.place([BACK_DOOR, 0, room.maxZ], Math.PI, () => drawnDoor(k, BACK_DOOR_WIDE, "#4a3f33", "#3b2e22", "boards", false, -1));
     north(-0.35, () => k.picture("mark", MARK.drips, [0, 2.45, 0.004], 0.8, 0.4));
     k.flat("mark", MARK.drag, [-0.4, 0.014, 10.6], 2.4, 0.9, 1.5);
     litter(k, -0.4, 13.2, 0.4, 4, [...ART.papers, ART.typed]);
@@ -755,7 +763,8 @@ export function furnish(rooms: Rooms, kits: Map<Room, Kit>) {
         k.ball("shiny", [side * 0.02, 0.004, -0.06], [0.05, 0.012, 0.08], "#17171a");
       });
     });
-    for (const [x, z, yaw, dress] of [[-8.92, 14.28, 2.4, "#17151b"], [-8.88, 10.9, 0.75, null], [-5.62, 12.2, -Math.PI / 2, "#5a4a46"]] as const) k.place([x, 0, z], yaw, () => dressForm(k, dress));
+    // The third by the window, off the way between the two doors, where it stood across it.
+    for (const [x, z, yaw, dress] of [[-8.92, 14.28, 2.4, "#17151b"], [-8.88, 10.9, 0.75, null], [-6.84, 14.5, Math.PI, "#5a4a46"]] as const) k.place([x, 0, z], yaw, () => dressForm(k, dress));
     south(-7.35, () => rolls(k, 5));
     south(-8.15, () => framed(k, ART.mirror, 0, 1.25, 0.5, 1.2, "mirror", DARK));
     north(-6, () =>

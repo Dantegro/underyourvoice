@@ -17,7 +17,9 @@
 // the figure is and how visible it is; and summary.json. Read the sheet with an image viewer (or the Read tool).
 //
 // How visible: before it appears, the frame is kept as a clean plate. Each frame after, `seen` is how much the picture changed
-// where the figure is (mean change in luminance, 0..1, in its box on screen), and `area` the share of the screen it covers.
+// where the figure is (mean change in luminance, 0..1, in its box on screen), `spot` the brightest point it added there (its
+// eyes in the dark, which the mean never shows), and `area` the share of the screen it covers. Notes written, stings and jolts
+// are printed under each, so a sighting that happened but didn't count shows as one.
 // Around 0.01 is hard to make out at all on a dark screen, 0.03 is plain to anyone looking, 0.1 is unmistakable. Lights that
 // fail as it's looked at change the whole picture too, which `frame` (the change over the whole screen) shows.
 //
@@ -82,12 +84,16 @@ for (const name of names.length ? names : SIGHTINGS) {
       await page.waitForTimeout(Math.max(0, 1000 / fps - 60));
     }
     await page.evaluate(() => window.sightingStage.end());
+    // What it wrote down may come a few seconds after: anything said before the stage ends.
+    frames.at(-1)?.said?.push(...(await page.evaluate(() => window.__sightingLog.splice(0))));
+    const said = frames.flatMap((f) => f.said ?? []);
     const peak = frames.reduce((a, f) => Math.max(a, f.seen ?? 0), 0);
+    const spot = frames.reduce((a, f) => Math.max(a, f.spot ?? 0), 0);
     const showing = frames.filter((f) => f.box).length;
     const plain = frames.reduce((a, f) => Math.max(a, f.plain ?? 0), 0);
     await sheet(`${out}/${label}.png`, `${name}  ${staged.detail}`, frames);
-    console.log(`ok    ${name.padEnd(14)} peak seen ${peak.toFixed(3)}, plain ${plain.toFixed(3)}, there in ${showing}/${frames.length} frames  ${staged.detail}`);
-    summary.push({ name, ok: true, detail: staged.detail, peak: +peak.toFixed(4), frames: frames.map(({ jpeg, ...f }) => f) });
+    console.log(`ok    ${name.padEnd(14)} peak seen ${peak.toFixed(3)}, spot ${spot.toFixed(3)}, plain ${plain.toFixed(3)}, there in ${showing}/${frames.length} frames  ${staged.detail}${said.length ? `\n        ${said.join(" | ")}` : ""}`);
+    summary.push({ name, ok: true, detail: staged.detail, peak: +peak.toFixed(4), spot: +spot.toFixed(4), said, frames: frames.map(({ jpeg, ...f }) => f) });
   }
 }
 writeFileSync(`${out}/summary.json`, JSON.stringify(summary, null, 1));
@@ -139,7 +145,7 @@ async function sheet(path, title, frames) {
         c.fillRect(x, y, w, 18);
         c.fillStyle = "#fff";
         c.font = "12px monospace";
-        c.fillText(`${f.t.toFixed(1)}s  seen ${f.seen == null ? "-" : f.seen.toFixed(3)}  plain ${f.plain == null ? "-" : f.plain.toFixed(3)}  frame ${f.frame.toFixed(3)}${f.looking ? "  looking" : ""}`, x + 4, y + 13);
+        c.fillText(`${f.t.toFixed(1)}s  seen ${f.seen == null ? "-" : f.seen.toFixed(3)}  spot ${f.spot == null ? "-" : f.spot.toFixed(2)}  plain ${f.plain == null ? "-" : f.plain.toFixed(3)}  frame ${f.frame.toFixed(3)}${f.looking ? "  looking" : ""}`, x + 4, y + 13);
       }
       return canvas.toDataURL("image/png").split(",")[1];
     },
@@ -439,14 +445,24 @@ async function stage({ name, stage, lit, torch, seed }) {
         const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
         const px = new Uint8Array(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        // Each 4 by 4 block's mean, and its brightest: one pixel of each was taken, and missed its eyes altogether.
         const [gw, gh] = [Math.floor(w / 4), Math.floor(h / 4)];
         const luma = new Float32Array(gw * gh);
+        const top = new Float32Array(gw * gh);
         for (let y = 0; y < gh; y++)
           for (let x = 0; x < gw; x++) {
-            const i = ((h - 1 - y * 4) * w + x * 4) * 4;
-            luma[y * gw + x] = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+            let [sum, most] = [0, 0];
+            for (let dy = 0; dy < 4; dy++)
+              for (let dx = 0; dx < 4; dx++) {
+                const i = ((h - 1 - (y * 4 + dy)) * w + x * 4 + dx) * 4;
+                const l = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+                sum += l;
+                most = Math.max(most, l);
+              }
+            luma[y * gw + x] = sum / 16;
+            top[y * gw + x] = most;
           }
-        done({ luma, gw, gh, box: drawnBox });
+        done({ luma, top, gw, gh, box: drawnBox });
       });
     });
 
@@ -466,6 +482,19 @@ async function stage({ name, stage, lit, torch, seed }) {
     for (const m of hidden) m.setEnabled(true);
     plateView = view();
   };
+  // What the game wrote down or sounded for it, as it happened: whether it counted, which the frames can't say.
+  const log = (window.__sightingLog ??= []);
+  if (!window.__sightingLogged) {
+    window.__sightingLogged = true;
+    const { notebook, audio } = world;
+    const add = notebook.addOnceOver.bind(notebook);
+    notebook.addOnceOver = (event, ...rest) => (log.push(`note: ${event?.text ?? event?.kind ?? "?"}`), add(event, ...rest));
+    const jolt = audio.jolt.bind(audio);
+    audio.jolt = (...a) => (log.push("jolt"), jolt(...a));
+    const sting = audio.sting.bind(audio);
+    audio.sting = (...a) => (log.push("sting"), sting(...a));
+  }
+  log.length = 0;
   window.sightingStage = {
     plate,
     go: () => {
@@ -504,22 +533,27 @@ async function stage({ name, stage, lit, torch, seed }) {
       for (let i = 0; i < picture.luma.length; i++) frame += Math.abs(picture.luma[i] - platePicture.luma[i]);
       frame /= picture.luma.length;
       let seen = null;
+      let spot = null;
       if (b && !unmeasured) {
         const { gw, gh } = picture;
-        let [sum, n] = [0, 0];
-        for (let y = Math.floor(b[1] * gh); y < Math.ceil(b[3] * gh); y++)
-          for (let x = Math.floor(b[0] * gw); x < Math.ceil(b[2] * gw); x++) {
+        let [sum, n, most] = [0, 0, 0];
+        for (let y = Math.max(0, Math.floor(b[1] * gh)); y < Math.min(gh, Math.ceil(b[3] * gh)); y++)
+          for (let x = Math.max(0, Math.floor(b[0] * gw)); x < Math.min(gw, Math.ceil(b[2] * gw)); x++) {
             sum += Math.abs(picture.luma[y * gw + x] - platePicture.luma[y * gw + x]);
+            most = Math.max(most, picture.top[y * gw + x] - platePicture.top[y * gw + x]);
             n++;
           }
         seen = n ? +(sum / n).toFixed(4) : null;
+        // The brightest point it added: its eyes, or an ember, which a mean over its box never shows.
+        spot = n ? +most.toFixed(4) : null;
       }
       const glimpse = g.glimpse;
       // What the game itself reads off the screen there (onScreen.ts), against which it decides whether it was seen.
       const head = glimpse?.head ?? (g.manifested ? g.head : null);
       const read = head ? g.onScreen.plainness(head, "figure", glimpse ?? g) : null;
       const plain = typeof read === "number" ? read : null;
-      return { box: b, seen, plain: plain == null ? null : +plain.toFixed(4), area: b ? +((b[2] - b[0]) * (b[3] - b[1])).toFixed(4) : 0, frame: +frame.toFixed(4), looking: !!glimpse && player.isFacing(glimpse.head, 0.95), showing: !!glimpse || g.manifested || g.shade.isShowing || g.cast.isShowing || g.trail.isShowing };
+      const said = log.splice(0);
+      return { said, box: b, seen, spot, plain: plain == null ? null : +plain.toFixed(4), area: b ? +((b[2] - b[0]) * (b[3] - b[1])).toFixed(4) : 0, frame: +frame.toFixed(4), looking: !!glimpse && player.isFacing(glimpse.head, 0.95), showing: !!glimpse || g.manifested || g.shade.isShowing || g.cast.isShowing || g.trail.isShowing };
     },
     end: () => {
       if (aim) scene.onBeforeAnimationsObservable.remove(aim);

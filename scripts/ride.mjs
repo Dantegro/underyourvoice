@@ -25,10 +25,10 @@ const state = () => game.run(() => ({ state: window.ride.state, on: window.ride.
 await game.page.waitForTimeout(3000);
 // `--look`: only dispatch, as they're seen from the seat and then lit up to judge the model by, and no more of the drive.
 if (process.argv.includes("--look")) {
-  await game.turn(1.1);
+  await game.turn(-1.1);
   await game.shot(name("look-1"));
   await game.run(() => (window.ride.cabin.emissiveColor.setAll(1), (window.ride.update = () => window.ride.sit())));
-  for (const [i, by] of [0, 0.35, -0.75].entries()) {
+  for (const [i, by] of [0, -0.35, 0.75].entries()) {
     await game.turn(by);
     await game.page.waitForTimeout(300);
     await game.shot(name(`look-${i + 2}`));
@@ -46,11 +46,11 @@ for (const key of ["t", "r", "f", "v"]) await game.press(key);
 await game.hold("w", 400);
 const sat = await game.run(() => ({ radio: window.walkie.open, on: window.walkie.isOn, light: window.world.player.flashlightOn, calling: window.world.calling?.isOpen ?? false, state: window.ride.state }));
 expect(!sat.radio && sat.on !== false && !sat.light && !sat.calling && sat.state === "driving", `the keys do nothing in the car: ${JSON.stringify(sat)}`);
-// Across at dispatch, driving.
-await game.turn(1.1);
+// Across at dispatch, driving: on their left, a left-hand drive.
+await game.turn(-1.1);
 await game.shot(name("2-dispatch"));
 // Down at the terminal, which comes up to be read.
-await game.turn(-0.62, { up: -0.42 });
+await game.turn(0.62, { up: -0.42 });
 await game.page.waitForTimeout(1200);
 const reading = await game.sample();
 await game.shot(name("3-terminal"));
@@ -59,9 +59,10 @@ const rows = await game.run(() => window.ride.rows);
 expect(rows.length >= 7 && rows.every((r) => r.length <= 30), `the terminal's rows fit: ${JSON.stringify(rows)}`);
 console.log(rows.join("\n"));
 // Behind, at the bars and the back seat, and back to the road.
-await game.turn(-2.3, { up: 0.35 });
+// Over the left shoulder, past dispatch's seat: from the right, the cage is behind their own headrest.
+await game.turn(-2.0, { up: 0.42 });
 await game.shot(name("4-behind"));
-await game.turn(1.85);
+await game.turn(2.45);
 
 // Pulled up once the mic check's done.
 const began = Date.now();
@@ -69,13 +70,36 @@ while ((s = await state()).state !== "parked" && Date.now() - began < 120_000) a
 expect(s.state === "parked" && s.unlocked && s.seated, `parked with the door theirs once the mic check's done: ${JSON.stringify(s)}`);
 console.log(`drove for ${((Date.now() - began) / 1000 + 12).toFixed(0)} s, at ${ahead.fps} frames a second`);
 await game.page.waitForTimeout(2500);
+// What the place does as they pull up, from where the ghost is and what it is: often nothing.
+console.log(`at the gate: ${await game.run(() => window.ride.atGate?.what ?? "nothing")}`);
 const parked = await game.sample();
 expect(Math.abs(parked.x - 4.6) < 1.5, `parked where dispatch's car is: x ${parked.x}, z ${parked.z}`);
 await game.shot(name("5-parked"));
-// The place, past dispatch.
+// The place, out of their own window: pulled in on the right.
 await game.turn(1.25);
 await game.page.waitForTimeout(400);
 await game.shot(name("6-the-place"));
+// Again once the place has done whatever it does as they pull up, if anything.
+if (await game.run(() => window.ride.atGate !== null)) {
+  // Turned to the window it's in.
+  const by = await game.run(() => {
+    const { camera } = window.world.player;
+    const { x, z } = window.ride.atGate.window;
+    const want = Math.atan2(x - camera.position.x, z - camera.position.z);
+    const turn = want - camera.rotation.y;
+    return Math.atan2(Math.sin(turn), Math.cos(turn));
+  });
+  await game.turn(by);
+  await game.page.waitForFunction(() => window.ride.atGate.done, null, { timeout: 12000 }).catch(() => {});
+  await game.page.waitForTimeout(900);
+  await game.shot(name("6-the-place-after"));
+  await game.turn(-by);
+}
+// And dispatch, sat back now, hands off the wheel, looking past them at it.
+await game.turn(-2.35);
+await game.page.waitForTimeout(400);
+await game.shot(name("6-marsh"));
+await game.turn(1.1);
 // Offered once dispatch has said what they're there for.
 await game.page.waitForFunction(() => /Get out/.test(document.getElementById("prompt").textContent) && !document.getElementById("prompt").hidden, null, { timeout: 40000 }).catch(() => {});
 const prompt = await game.run(() => document.getElementById("prompt").textContent);

@@ -47,6 +47,9 @@ export const SOUNDS: Record<string, { make: () => Float32Array<ArrayBuffer>; vol
   // Weight shifting on boards: at 0.17 it was under the room's own quiet, whoever shifted.
   rock: { make: samples.rock, volume: 0.34 },
   timber: { make: samples.timber, volume: 0.2 },
+  // A board that gives: a little under the boot on it, but up in the middle where the ear is keenest and over the rain's low
+  // hush, it's heard over the step, as a creak underfoot is.
+  board: { make: samples.board, volume: 0.3 },
   paneRattle: { make: samples.paneRattle, volume: 0.32 },
   // A bell on a spring, and the telephone's, which is the same strikes: both were under a dropped book.
   servantBell: { make: samples.servantBell, volume: 0.95 },

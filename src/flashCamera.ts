@@ -85,6 +85,15 @@ export class FlashCamera {
     world.player.knowOf(this.item);
   }
 
+  /** Shots left, kept with a visit left in the middle (`kept.ts`): taken up again, it isn't loaded afresh. */
+  keep() {
+    return this.left;
+  }
+
+  restore(left: number) {
+    if (Number.isInteger(left)) this.left = Math.max(0, Math.min(SHOTS, left));
+  }
+
   /** What it adds to the light there is everywhere. */
   get light() {
     return this.flash;

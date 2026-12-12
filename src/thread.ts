@@ -1,9 +1,9 @@
 import { Vector3 } from "./babylon";
 import type { Ghost, Omen } from "./ghost";
-import { nearestWall, type ActionName } from "./ghostActions";
+import type { ActionName } from "./ghostActions";
 import type { Link, Room } from "./house";
 import { itsRooms } from "./aims";
-import { shuffled, vary, the } from "./vary";
+import { vary, the } from "./vary";
 import type { World } from "./world";
 
 /**
@@ -237,9 +237,19 @@ export class Threads {
     return done;
   }
 
-  /** The first of these it can do now. */
+  /** The first of these it can do now, the freshest to them likeliest first: what they've heard most of lately, last. */
   private tryAny(names: ActionName[]) {
-    return shuffled(names).some((name) => this.ghost.tryTo(name));
+    const { rhythm } = this.ghost;
+    const order = names.map((name) => ({ name, by: Math.random() * rhythm.freshness(name) })).sort((a, b) => b.by - a.by);
+    return order.some(({ name }) => this.ghost.tryTo(name));
+  }
+
+  /**
+   * Its knock, if it hasn't knocked too lately. It used to knock by hand on the nearest wall whenever the knock itself couldn't be
+   * had, which went round knock's wait, twice over, and knocks were the most repeated thing in a visit: now the step is nothing.
+   */
+  private knock() {
+    return this.ghost.tryTo("knock");
   }
 
   update() {
@@ -342,9 +352,9 @@ export class Threads {
       // It comes on through, and the door it meets is tried: held, or not.
       g.walkTo(theirs, true);
     } else if (way === "look") {
-      if (!this.tryAny(["peek", "cast", "dash", "lintel"])) g.tryTo("knock");
+      if (!this.tryAny(["peek", "cast", "dash", "lintel"])) this.knock();
     } else if (way === "behind") {
-      if (!this.tryAny(["echo", "whisper"])) g.tryTo("knock");
+      if (!this.tryAny(["echo", "whisper"])) this.knock();
     } else if (way === "in") {
       // Its steps come in through the doorway and stop short of them.
       const into = this.outside(link, theirs);
@@ -426,8 +436,8 @@ export class Threads {
     ]);
     this.note(`leading arrived: ${way}`);
     const did = way === "seen" ? this.tryAny(["afar", "routine", "cross", "peek", "present"]) || this.tryAny(own[g.haunting.name] ?? ["knock"]) : this.tryAny(own[g.haunting.name] ?? ["knock"]);
-    // Nothing else it could do just then: its own knock, from there.
-    if (!did && !g.tryTo("knock")) this.act(() => this.knockHere());
+    // Nothing else it could do just then: its own knock, from there, if it hasn't knocked too lately.
+    if (!did) this.knock();
   }
 
   /** Something small, and then whether they answered it. */
@@ -446,8 +456,8 @@ export class Threads {
         if (Math.hypot(g.position.x - outside.x, g.position.z - outside.z) > 0.6) return this.go(t, nextDoor, outside, false);
       }
       const small: ActionName[] = t.step === 0 ? ["scratch", "knock"] : ["knock", "creep", "whisper"];
-      // What it has to hand, or its own knock on the wall.
-      if (!this.tryAny(small)) this.act(() => this.knockHere());
+      // What it has to hand, or its own knock on the wall, if it hasn't knocked too lately: otherwise the step is nothing.
+      if (!this.tryAny(small)) this.knock();
       this.note(`testing step ${t.step} from ${g.room.name}`);
       t.sound = g.head;
       t.from = player.position.clone();
@@ -485,7 +495,7 @@ export class Threads {
     const back = new Vector3(player.position.x - f.x * AT_THEIR_BACK, 0, player.position.z - f.z * AT_THEIR_BACK);
     const room = this.world.roomAt(back);
     if (room !== player.room || !room.isClear(back, 0.25)) {
-      g.tryTo("knock");
+      this.knock();
       return;
     }
     g.creepTo(room, back, false);
@@ -499,21 +509,6 @@ export class Threads {
       if (!this.tryAny(["echo", "whisper"])) g.breathe();
     };
     this.world.clock.after(0.3, check);
-  }
-
-  /** Its own knock, on the nearest wall. */
-  private knockHere(): Omen {
-    const g = this.ghost;
-    const at = nearestWall(g.room, g.head);
-    const length = g.knock(at);
-    return {
-      at,
-      heard: () => vary("note thread knock", ["Knocking, next door", "Something knocked. Close", `Knocking, from ${the(g.room.name)}`]),
-      sound: 1.1,
-      jolt: 0.15,
-      sounding: () => true,
-      ending: { after: length + 0.4 },
-    };
   }
 
   private footsteps(room: Room, way: "nearer" | "away"): Omen {

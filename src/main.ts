@@ -1,4 +1,4 @@
-import { Color3, Color4, ColorCurves, Constants, DefaultRenderingPipeline, Engine, AbstractEngine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
+import { Color3, ColorCurves, Constants, DefaultRenderingPipeline, Engine, AbstractEngine, HemisphericLight, ImageProcessingConfiguration, Scene, SSAO2RenderingPipeline, Vector3, type Texture, type AbstractMesh } from "./babylon";
 import { isMotel, isRoadside, isStation, site } from "./site";
 import { FRONT_DOOR, PUMPS } from "./stationSpots";
 import { buildAtticPane } from "./attic";
@@ -16,7 +16,7 @@ import { controls } from "./controls";
 import { DebugOverlay } from "./debug";
 import { desktop, isDemo } from "./desktop";
 import { DevTools } from "./devTools";
-import { drawAgain, drawNow, drawSome } from "./drawn";
+import { drawAgain, drawnShare, drawNow, drawSome } from "./drawn";
 import { buildDust } from "./dust";
 import { Air } from "./air";
 import { Door } from "./door";
@@ -64,7 +64,7 @@ import { Readback } from "./readback";
 import { Reading } from "./reading";
 import { Rehearsal } from "./rehearsal";
 import { prepareLandings } from "./bounce";
-import { bakeLampBounce } from "./lampBounce";
+import { bakeLampBounce, recolourLampBounce } from "./lampBounce";
 import { giveSurfaces, surfacesOn } from "./surface";
 import { isPhysicsRunning, startPhysics, stepPhysics } from "./physics";
 import { Fog } from "./fog";
@@ -113,6 +113,37 @@ import { GuestRadio } from "./guestRadio";
 import { CARRIED, MOST_PLAYERS, together } from "./together";
 import { TITLE_FROM } from "./yard";
 
+/** Where loading has got to, for the scripts that time it (`load.mjs`). */
+const mark = (phase: string) => performance.mark(`load:${phase}`);
+mark("modules");
+// What's being made, said under the opening, and a line for how much of the load is done: it was a word pulsing on black for
+// as long as it took. Each share is how far through a load that phase starts, from timed loads (`load.mjs`, 2026-12-11).
+const loadCue = document.getElementById("cue")!;
+const loadLine = document.createElement("div");
+loadLine.style.cssText = "width: 200px; height: 1px; margin: 16px auto 0; background: #2a2823;";
+const loadDone = document.createElement("div");
+loadDone.style.cssText = "height: 100%; width: 0; background: #8a8274; transition: width 0.5s;";
+loadLine.append(loadDone);
+loadCue.after(loadLine);
+const placeName = isMotel ? "motel" : isStation ? "garage" : "house";
+const showLoad = (words: string, share: number) => {
+  loadCue.textContent = words;
+  loadDone.style.width = `${Math.round(share * 100)}%`;
+};
+/**
+ * The next phase said, and the page let draw it: building is all one stretch otherwise, and nothing shows until it's done.
+ * Only just before the case's chance is set again (`rollFromCase`), so nothing that runs meanwhile can take from it.
+ */
+async function loading(phase: string, words: string, share: number) {
+  mark(phase);
+  showLoad(words, share);
+  // A frame to draw it in. A window out of sight draws none, so not for long.
+  await new Promise<void>((done) => {
+    const late = setTimeout(done, 100);
+    requestAnimationFrame(() => setTimeout(() => (clearTimeout(late), done())));
+  });
+}
+showLoad(`Building the ${placeName}`, 0.05);
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const sensitivity = document.getElementById("sensitivity") as HTMLInputElement;
 /** For testing, and not for players: it gives things away. `?dev` in a build. */
@@ -145,10 +176,13 @@ const audio = new GameAudio();
 // Whose voice is whose on the radio, playing together (`officerVoice`).
 audio.seat = together.seat;
 // The same case number makes the same house, with the same things in it, the same ghost and the same past.
+mark("engine");
 await loadModels();
+await loading("models", `Building the ${placeName}`, 0.2);
 rollFromCase(1);
 const clock = new Clock();
 const house = buildHouse(scene, clock);
+mark("house");
 fogFollowsOutline(house.outline);
 moonFollowsOutline(house.outline);
 const notebook = new Notebook(clock, document.getElementById("note")!);
@@ -170,6 +204,7 @@ world.heart.onFright = (scare, fright, from) => player.collapse.frightened(scare
 notebook.stamp = () => ({ from: player.room.name, pulse: world.heart.pulse });
 notebook.nerves = () => world.heart.nerves;
 
+await loading("furnish", "Furnishing it", 0.27);
 rollFromCase(2);
 const figure = new Figure(scene, clock);
 const ghost = new Ghost(world, figure);
@@ -271,6 +306,7 @@ if (hasChild) world.child = new Child(world, ghost, sheets);
 // Last of the items, and the rolls it takes only after a visit that ended taken are followed by starting again from the case
 // number. Playing together, items are known by their place in the list (`mirror.ts`), and only this one depends on the machine.
 if (record().at(-1)?.ending === "taken") dropFlashlight(world, world.statement.leftIn);
+await loading("contents", "Making the yard", 0.29);
 rollFromCase(5);
 
 const outdoors = scene.meshes.length;
@@ -291,6 +327,7 @@ world.walkie = walkie;
 const guestRadio = isGuest ? new GuestRadio(world, handset, document.getElementById("walkie")!, document.getElementById("comms")!) : null;
 world.car = new Car(world);
 rollFreely();
+await loading("car", "Making the car", 0.4);
 // The drive there, in that car. Made with the rest so that its shaders are worked out with theirs.
 const ride = new Ride(world, ghost, document.getElementById("prompt")!);
 const outdoorMeshes = [...house.yard, ...yard, ...world.car.meshes, ...movers.yard];
@@ -323,6 +360,7 @@ buildDust(scene, world, torch, () => air.sources, moon);
 const glare = buildGlare(scene, torch);
 // Their own body, seen looking down: in the world and lit as the room is, so made with the rest of what's in it.
 const body = new OwnBody(world, player);
+mark("outside");
 
 /** What quality was chosen when the page loaded. Shadows' sizes and contact shadows go by it, and change from the next visit. */
 const startQuality = read("quality") ?? "balanced";
@@ -334,6 +372,13 @@ const isBest = startQuality === "best";
 const cornersChoice = read("corners") ?? "auto";
 const hasCorners = cornersChoice === "auto" ? startQuality !== "fast" : cornersChoice !== "off";
 const CORNERS_STRENGTH = 0.95;
+/** The setting's share of that. */
+let cornersSetting = 1;
+/**
+ * How much less where they meet darkens a dark room seen by the flashlight alone. It's the light that comes from all round
+ * that corners keep out, and the beam's comes straight from their hand: darkened as much, what it lit looked dirty.
+ */
+const TORCH_SPARES = 0.45;
 let corners: SSAO2RenderingPipeline | null = null;
 if (hasCorners) {
   const ratio = cornersChoice === "low" ? 0.35 : 0.5;
@@ -355,14 +400,14 @@ const lens = new DefaultRenderingPipeline("lens", true, scene, [player.camera]);
 lens.samples = hasCorners ? 1 : 2;
 lens.fxaaEnabled = hasCorners;
 lens.grainEnabled = true;
-// Of 255: 9% since 2026-12-10, for the tape the picture is. It was 14.3, 5.6%.
-const GRAIN = 23;
+// Of 255 at its most. 23 while it was laid evenly over the middle tones; the bent lens's (`lens.ts`) is most in the dark,
+// where 23 drowned what little was there.
+const GRAIN = 14;
 lens.grain.intensity = GRAIN;
 lens.grain.animated = true;
 let hasGrain = true;
-lens.imageProcessing.vignetteEnabled = true;
-lens.imageProcessing.vignetteWeight = 1.1;
-lens.imageProcessing.vignetteColor = new Color4(0, 0, 0, 0);
+// No vignette here: the bent lens has the one (`dark`), which the house's hold closes further. Both together darkened the
+// corners twice, in two different curves.
 // Glow around bulbs, lightning and the hot middle of the beam.
 lens.bloomEnabled = true;
 // Only the brightest glow (bulbs, the beam up close), and those a little more than the rest did.
@@ -379,7 +424,7 @@ lens.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_
 lens.imageProcessing.exposure = EXPOSURE;
 lens.imageProcessing.contrast = 1;
 lens.imageProcessing.colorCurvesEnabled = true;
-// The grain is weighted to the middle tones, so it never broke up the steps in the near-black, where most of the night is.
+// Under the grain, so that the steps in the near-black, where most of the night is, are broken up even with it turned off.
 lens.imageProcessing.ditheringEnabled = true;
 // Materials listen to the scene's settings, and every change (exposure follows the eyes every frame) had all of them checked
 // again: a fifth of the processor while walking. The lens does all of it after, so they get settings of their own that
@@ -398,7 +443,9 @@ scene.onNewMaterialAddedObservable.add(() => void Promise.resolve().then(settle)
 const curves = new ColorCurves();
 // Warmer than it was (2026-11-28: saturation -8, blue in the dark 14, middle tones 44 at 11): the user's yellow-green is kept
 // in the light, and the middle has more of a lamp's amber.
-const SATURATION = -2;
+// A little richer than the source since 2026-12-11 (was -2): lit rooms read as one mud colour, olive paper, brown wood and
+// amber light all drained toward each other. The bulbs stay warm; what they light keeps its own colour under them.
+const SATURATION = 5;
 const DARK_BLUE = 5;
 curves.globalSaturation = SATURATION;
 curves.shadowsHue = 215;
@@ -406,9 +453,9 @@ curves.shadowsDensity = DARK_BLUE;
 // Near neutral above the dark (2026-12-11, was 8 and 21): the colour is the lights' own, warm bulbs against a cold moon, not
 // the lens's. A yellow over every highlight read as the tape filter half the genre wears.
 curves.midtonesHue = 38;
-curves.midtonesDensity = 3;
+curves.midtonesDensity = 0;
 curves.highlightsHue = 50;
-curves.highlightsDensity = 5;
+curves.highlightsDensity = 2;
 lens.imageProcessing.colorCurves = curves;
 
 /** The further the house has hold of them, the more colour drains and the dark closes in. Too slow to see it happen. */
@@ -458,7 +505,11 @@ function updateEyes(dt: number) {
   if (!player.flashlightOn) beamSeen = 0;
   beamSeen += (player.beamLanding - beamSeen) * (1 - Math.exp(-dt / BEAM_SEEN));
   const beam = beamSeen;
-  let level = 0.03 + 0.55 * beam + 0.6 * weather.flash + lampLight(at);
+  const lamp = lampLight(at);
+  let level = 0.03 + 0.55 * beam + 0.6 * weather.flash + lamp;
+  // In steps, set only when the step changes, so it's not set again every frame for nothing.
+  const cornersNow = CORNERS_STRENGTH * cornersSetting * (1 - TORCH_SPARES * Math.round(10 * beam * Math.max(0, 1 - 2 * lamp)) / 10);
+  if (corners && corners.totalStrength !== cornersNow) corners.totalStrength = cornersNow;
   if (!world.isIndoors(at)) level += 0.25 * (moon.intensity / 1.4);
   const now = Math.log(level);
   if (Number.isNaN(used)) used = now;
@@ -480,11 +531,12 @@ function updateGrade(dt: number) {
   // The picture takes the radio's interference: what gets into the one gets into the other.
   view.interference = world.walkie.interference;
   view.isGentle = Flicker.isGentle;
+  view.time = world.clock.time;
   const target = world.hold.stage === 3 ? 1 : 0.8 * world.hold.level;
   const before = grade;
   grade += (target - grade) * (1 - Math.exp(-dt / 12));
   if (Math.abs(grade - before) < 1e-6) return;
-  lens.imageProcessing.vignetteWeight = 1.1 + 1.3 * grade;
+  view.closing = grade;
   curves.globalSaturation = SATURATION - 16 * grade;
   curves.shadowsDensity = DARK_BLUE + 20 * grade;
 }
@@ -511,7 +563,8 @@ let hurrying = false;
 controls.onPress.add(({ control, down }) => {
   if (control !== "use" || !down || !playing) return;
   if (import.meta.env.DEV) walkie.skipIntro();
-  else if (walkie.isOpening) hurrying = true;
+  // Not in the car: there it's the door, or nothing, and a curious first press cut the drive to a gabble.
+  else if (walkie.isOpening && !ride.isOn) hurrying = true;
 });
 /**
  * In somebody else's house: only what's theirs, and what's drawn of what the host's game sends. The ghost, the house's own
@@ -541,6 +594,8 @@ function simulateGuest(dt: number) {
   weather.update(dt);
   world.heart.update(dt);
   world.lost.update();
+  // What they're reading is put down when they walk off from it, or get in somewhere, as the host's is.
+  world.finds.update();
   caseFile.update();
   guestRadio?.update(dt);
   // For what's shown of it while hidden.
@@ -566,9 +621,9 @@ function simulateGuest(dt: number) {
  */
 function simulateRide(dt: number) {
   ride.update(dt);
-  // Going home, the place is still there past the glass, and what it does as they go has to be seen to move.
-  if (ride.isAway) {
-    world.frontDoor.update(dt);
+  // Going home, or pulled up at it, the place is still there past the glass, and what it does then has to be seen to move.
+  if (ride.isAway || ride.isAtGate) {
+    if (ride.isAway) world.frontDoor.update(dt);
     for (const window of world.windows) window.update(dt);
     for (const lamp of world.switches) lamp.update(dt);
     for (const room of world.rooms) room.updateGlow(dt);
@@ -705,6 +760,7 @@ const menu = new Menu({
   onThump: (strength) => (titleBeat = Math.max(titleBeat, strength)),
   left: () => (leftVisit && !together.isTogether ? leftAs(leftVisit) : null),
   letGo: forgetVisit,
+  quitWords: () => keeping.quitWords(),
   play: () => (noLock ? setPlaying(true) : void resume()),
   leave: () => {
     // Walked away from, it isn't waiting for them.
@@ -735,8 +791,37 @@ player.flashlightOn = false;
 player.flicker.start(0);
 const leftInside = record().at(-1)?.ending === "taken" ? LeftInside.of(world, TITLE_FROM, world.statement.leftIn) : null;
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+/**
+ * One lamp on in the place on the title, in a window toward the view: the ghost's own room's if one of its windows is, or the
+ * window nearest the middle of the view. All dark, it was a dark shape on dark under the name, with nothing to look at. Only
+ * its pane glows: the room's lamp is left off, since lighting it and putting it out again still changed how the visit went.
+ */
+const titleLamp = (() => {
+  const view = TITLE_AT.subtract(TITLE_FROM).normalize();
+  const seen = world.windows
+    .map((w) => ({ w, to: w.center.subtract(TITLE_FROM) }))
+    .filter(({ w, to }) => Vector3.Dot(to, w.spec.inward) > 0 && Vector3.Dot(to.normalizeToNew(), view) > 0.93 && to.length() < 45 && !w.spec.room.dead)
+    // Not one behind another wing: the first chosen was round the side of the house, lit and never seen.
+    // From inside the yard: the title looks from past its edge, which is solid.
+    .filter(({ w, to }) => player.hasLineOfSight(w.center.subtract(w.spec.inward.scale(0.3)), TITLE_FROM.add(to.normalizeToNew().scale(6))));
+  const middle = (to: Vector3) => -Vector3.Dot(to.normalizeToNew(), view);
+  seen.sort((a, b) => middle(a.to) - middle(b.to));
+  // One whose curtains are drawn back, if any is: behind drawn curtains the glow doesn't show at all.
+  const open = seen.filter(({ w }) => w.curtain.letsIn > 0.3);
+  const ghostRoom = ghost.room;
+  const from = open.length > 0 ? open : seen;
+  return (from.find(({ w }) => w.spec.room === ghostRoom) ?? from[0])?.w ?? null;
+})();
+/** How warm the title's window has come up, as a bulb does. */
+let titleHeat = 0;
+// Brighter than a lit room's window is in play: from the road, through the curtains and the title's dark, that one barely showed.
+const TITLE_BULB = new Color3(2.6, 2.2, 1.7);
 function updateTitle(dt: number) {
   titleTime += dt;
+  if (titleLamp && !leftInside) {
+    titleHeat += (1 - titleHeat) * (1 - Math.exp(-dt * 3));
+    titleLamp.showGlow(titleHeat, TITLE_BULB);
+  }
   const drift = lessMotion.matches ? 0 : titleTime;
   player.camera.position.copyFrom(TITLE_FROM).addInPlaceFromFloats(0.35 * Math.sin(drift * 0.07), 0.05 * Math.sin(drift * 0.11), 0.25 * Math.sin(drift * 0.05));
   player.camera.setTarget(TITLE_AT);
@@ -762,6 +847,8 @@ ride.onOut = atTheDoor;
 let hasGoneIn = false;
 function goIn() {
   hasGoneIn = true;
+  // Out at once, not cooling through the drive: nothing of the place is updated until they're there.
+  titleLamp?.showGlow();
   startPlay();
   // Nobody else joins a visit that's under way.
   together.close();
@@ -781,16 +868,20 @@ function goIn() {
 }
 
 // Chrome on Windows sometimes reports one huge bogus movement while the mouse is captured, which would whip the view
-// around. Drops the first move after capture, and big moves far faster than the ones before them. Never more than two
-// in a row, so a real flick isn't lost. Speeds are pixels per ms, so catching up after a slow frame doesn't look fast.
+// around. Drops the first move after capture. A big move far faster than the ones before it is held back for one event:
+// the bogus one comes alone, where a real flick goes on the same way, and then the held move is turned after all, a frame
+// late. Dropped outright, the start of a quick turn toward a sound was lost. Speeds are pixels per ms, so catching up after
+// a slow frame doesn't look fast.
 let firstMove = true;
 let lastMoveAt = 0;
 let usualSpeed = 0;
-let dropped = 0;
+let heldMove: { x: number; y: number } | null = null;
+let heldInARow = 0;
 document.addEventListener("pointerlockchange", () => {
   firstMove = true;
   usualSpeed = 0;
-  dropped = 0;
+  heldMove = null;
+  heldInARow = 0;
 });
 window.addEventListener(
   "pointermove",
@@ -799,15 +890,29 @@ window.addEventListener(
     const size = Math.hypot(e.movementX, e.movementY);
     const speed = size / Math.min(100, Math.max(8, e.timeStamp - lastMoveAt));
     lastMoveAt = e.timeStamp;
-    const spike = size > 150 && speed > Math.max(8, usualSpeed * 8) && dropped < 2;
+    const held = heldMove;
+    heldMove = null;
+    // Never more than two held back in a row, or a long fast turn would be lost.
+    const isFast = size > 150 && speed > Math.max(8, usualSpeed * 8) && heldInARow < 2;
+    // Going on the same way, not a crawl after it and not another jump: the held one was the start of it. Two jumps in a
+    // row are both bogus, and the held one is dropped.
+    const isFlick = held !== null && !isFast && held.x * e.movementX + held.y * e.movementY > 0 && size > 0.25 * Math.hypot(held.x, held.y);
+    if (held && isFlick) {
+      const { camera } = player;
+      camera.cameraRotation.y += held.x / camera.angularSensibility;
+      camera.cameraRotation.x += ((invertY.checked ? -1 : 1) * held.y) / camera.angularSensibility;
+    }
     // A move that also reports a button change has to get through.
-    if (e.button === -1 && (firstMove || spike)) {
-      if (!firstMove) dropped++;
+    if (e.button === -1 && (firstMove || isFast)) {
+      if (!firstMove) {
+        heldMove = { x: e.movementX, y: e.movementY };
+        heldInARow++;
+      }
       firstMove = false;
       e.stopImmediatePropagation();
       return;
     }
-    dropped = 0;
+    heldInARow = 0;
     usualSpeed += (speed - usualSpeed) / 2;
   },
   true,
@@ -917,7 +1022,12 @@ function partnerGone(text: string) {
     // Mid-visit a refusal is the redial finding the visit gone: it's over, not to be left without a word.
     together.on("refused", () => (menu.isTitle ? backToOwn() : partnerGone("The other officer's visit is over, and so is yours.")));
     together.on("gone", () => (menu.isTitle ? backToOwn() : partnerGone("The other officer's visit is over, and so is yours.")));
-    together.on("over", () => partnerGone("The other officer has signed off. Your visit ends with theirs."));
+    together.on("over", (m) => {
+      if (m.taken !== true) return partnerGone("The other officer has signed off. Your visit ends with theirs.");
+      // Taken, it's the host that's gone quiet: dispatch tells them so on their own set, and calls them out, before it ends.
+      const line = `${signOf(together.seat)}, ${signOf(0)} isn't answering. Get out of the house. Now.`;
+      clock.after((guestRadio?.fromDispatch(line) ?? 0) + 1.5, () => partnerGone(`${signOf(0)} stopped answering, and dispatch called you out. Your visit ends there.`));
+    });
     together.on("lost", () => (menu.isTitle ? backToOwn() : partnerGone("The line to the other officer has gone dead.")));
   } else {
     // The host's line to the relay went: the other officer can't be reached, and the visit is the host's alone.
@@ -1037,7 +1147,7 @@ buildSpills(scene, world, ghost);
 allowEveryLight(scene);
 // After everything has moved, so that shadows aren't a frame behind.
 castBeamShadows(scene, player.flashlight, casters, sight, isBest ? 2048 : 1024, () => player.holding?.mesh ?? null);
-castMoonShadows(scene, moon, moonCasters, sight, () => player.holding?.mesh ?? null, new Set(house.yard));
+castMoonShadows(scene, moon, moonCasters, sight, startQuality === "fast" ? 1024 : 2048, () => player.holding?.mesh ?? null, new Set(house.yard));
 castLampShadows(scene, world.rooms, casters, sight, isBest ? 768 : 512, () => player.holding?.mesh ?? null);
 
 // Dev only: ?nolock plays without capturing the mouse (drag to look), for browsers that refuse pointer lock.
@@ -1060,6 +1170,14 @@ window.addEventListener("pagehide", () => hasGoneIn && !ended && !isGoing && kee
     location.replace(location.pathname);
   });
 }
+// The app asks itself when it's closed some other way than Quit (`desktop/main.mjs`), so it's told what quitting would keep.
+if (desktop) {
+  let told = "";
+  setInterval(() => {
+    const words = keeping.quitWords();
+    if (words !== told) desktop!.setQuitWords((told = words));
+  }, 1000);
+}
 // Ctrl and W close the page, and one of them is how to walk.
 window.addEventListener("beforeunload", (e) => {
   if (!import.meta.env.DEV && !menu.isTitle && !ended && !isGoing) e.preventDefault();
@@ -1067,7 +1185,22 @@ window.addEventListener("beforeunload", (e) => {
 
 // Mouse sensitivity, remembered between visits. 1 is the default speed.
 sensitivity.value = read("sensitivity") ?? "1";
-const applySensitivity = () => (player.camera.angularSensibility = 500 / (Number(sensitivity.value) || 1));
+const invertY = document.getElementById("invert-y") as HTMLInputElement;
+invertY.checked = read("invert-y") === "true";
+/** How far the view turns for the mouse, and which way up it looks for it: Babylon's own rotation, its vertical turned round. */
+const applySensitivity = () => {
+  const { camera } = player;
+  camera.angularSensibility = 500 / (Number(sensitivity.value) || 1);
+  for (const entry of camera.movement.input.getEntries("pointer", "rotate")) {
+    if (entry.source !== "pointer") continue;
+    if (invertY.checked) entry.sensitivityY = -1 / camera.angularSensibility;
+    else delete entry.sensitivityY;
+  }
+};
+invertY.addEventListener("input", () => {
+  applySensitivity();
+  write("invert-y", String(invertY.checked));
+});
 applySensitivity();
 sensitivity.addEventListener("input", () => {
   applySensitivity();
@@ -1155,10 +1288,13 @@ for (const officer of [...mirror.officers, mirror.decoy]) officer.patches = (roo
 ghost.decoy = mirror.decoy;
 mirror.radio = guestRadio;
 const channel = new Channel(world, ghost, walkie, mirror, pursuit, player);
+mark("officers");
 const shown = [...figure.meshes, ghost.trail.mesh, ghost.trail.wall, ...(world.child?.runner.meshes ?? []), ...[...mirror.officers, mirror.decoy].flatMap((o) => o.meshes)];
 for (const item of world.items) item.prepare();
 prepareLandings(scene.meshes);
+await loading("light", "Working out the light", 0.47);
 bakeLampBounce(scene, world.rooms);
+mark("bake");
 giveSurfaces(scene);
 {
   const { solids, moving } = physicsOf(world);
@@ -1175,13 +1311,22 @@ giveSurfaces(scene);
 const rehearsal = new Rehearsal(scene, world, [...shown, ...glare]);
 // Each game's own body is its own.
 mirror.begin([...glare, body.root, ...(debug?.markers ?? [])]);
+mark("built");
 const isLoaded = (m: AbstractMesh) => m.isReady(true);
 let nextCheck = 0;
 /** Since the page opened. Past this, a shader or a picture has most likely failed for good, and nothing else would say so. */
 const LOADS_WITHIN = 90_000;
 let hasToldSlow = false;
-/** Frames drawn before the shaders are asked for. Until then it isn't settled what they have to work out. */
-let settling = 2;
+/** Frames drawn before the shaders are asked for. Until then it isn't settled what they have to work out. One more before
+ * them, to show that it's the shaders: the first frame holds the page for as long as they take, which on a first load is
+ * twenty seconds or more. */
+let settling = 3;
+/** Every picture drawn, for `mark`. */
+let hasDrawn = false;
+/** How far through a load the shaders are worked out, the pictures start to be painted, and what is left is waited for (`showLoad`). */
+const LOAD_SHADERS = 0.53;
+const LOAD_DRAWS = 0.78;
+const LOAD_SHADES = 0.86;
 /** Milliseconds of each frame that go on drawing pictures, while there's nothing to see. */
 const DRAWS_FOR = 60;
 /** Frames of the whole house once its shaders are ready, behind the opening. */
@@ -1192,7 +1337,8 @@ engine.onContextLostObservable.add(() => {
   contextLost = true;
   if (playing && document.pointerLockElement) document.exitPointerLock();
   else if (playing) setPlaying(false);
-  menu.say("The graphics driver stopped. If the picture doesn't come back, reload the page.");
+  // The app has no page to reload.
+  menu.say(desktop ? "The graphics driver stopped. If the picture doesn't come back, quit and start the game again." : "The graphics driver stopped. If the picture doesn't come back, reload the page.");
 });
 engine.onContextRestoredObservable.add(() => {
   contextLost = false;
@@ -1213,24 +1359,46 @@ function frame() {
   }
   if (menu.isTitle) {
     // They're worked out while the pictures are drawn. Asked after in between, each would be waited for.
+    if (settling > 2) {
+      settling--;
+      if (!hasToldSlow) showLoad("Working out the shaders", LOAD_SHADERS);
+      return;
+    }
     if (settling > 0) {
       scene.render();
       if (--settling > 0) return;
       for (const mesh of scene.meshes) if (mesh.isEnabled() && mesh.visibility > 0) isLoaded(mesh);
       void rehearsal.isReady;
+      mark("asked");
       glowPrepared = true;
       prepareGlow();
       for (const light of scene.lights) light.getShadowGenerator()?.getShadowMap()?.isReadyForRendering();
       return;
     }
-    if (!drawSome(DRAWS_FOR)) return;
+    if (!drawSome(DRAWS_FOR)) {
+      if (!hasToldSlow) showLoad("Painting it", LOAD_DRAWS + (LOAD_SHADES - LOAD_DRAWS) * drawnShare());
+      return;
+    }
+    if (!hasDrawn) {
+      mark("drawn");
+      // The light round each room had to be worked out before its pictures were painted: now they have their colours.
+      recolourLampBounce();
+      mark("recoloured");
+    }
+    hasDrawn = true;
     // Asking takes a while.
     if (!menu.isReady && began > nextCheck) {
       nextCheck = began + 150;
-      if (scene.meshes.every((m) => !m.isEnabled() || m.visibility === 0 || isLoaded(m)) && rehearsal.isReady && isPhysicsRunning()) {
+      // All of them, for how many are left to show, where finding the first that isn't would do.
+      const toShow = scene.meshes.filter((m) => m.isEnabled() && m.visibility > 0);
+      const waiting = toShow.filter((m) => !isLoaded(m)).length;
+      if (!hasToldSlow) showLoad("Getting the picture ready", LOAD_SHADES + (1 - LOAD_SHADES) * (1 - waiting / Math.max(1, toShow.length)) * 0.95);
+      if (waiting === 0 && rehearsal.isReady && isPhysicsRunning()) {
         // Before anything can be seen past the opening.
         rehearsal.draw();
+        loadLine.remove();
         menu.ready();
+        mark("ready");
         if (isGuest) warmForCompany();
       }
     }
@@ -1271,21 +1439,35 @@ function step() {
   // A slow frame isn't a missing one.
   lastFrame = performance.now();
 }
-engine.runRenderLoop(step);
+/** Milliseconds between steps for a page the browser isn't giving frames (below). */
+const BEHIND = 1000 / 20;
+/** Whether the browser has gone over to giving it a frame now and then (a second apart, minimised), and when it last gave one. */
+let isStarved = false;
+let lastGiven = 0;
+engine.runRenderLoop(() => {
+  const now = performance.now();
+  isStarved = now - lastGiven > 4 * BEHIND;
+  lastGiven = now;
+  step();
+});
 /**
  * Together, a page out of sight goes on: the browser stops giving it frames, or gives it one a second, and the others would
  * find the house (or this officer) stopped where it was. Minimised, it may still say it's in sight, so it goes by whether
- * frames come. A page that makes sound keeps its timers.
+ * frames come. A page that makes sound keeps its timers. Once frames are that far apart, it's stepped as soon as one is
+ * due: waiting for four to be missed after each frame the browser gave fed the others in fits, a fifth of a second missing
+ * after every one.
  */
-const BEHIND = 1000 / 20;
 setInterval(() => {
-  if (!together.hasCompany || !hasGoneIn || ended || contextLost || performance.now() - lastFrame < 4 * BEHIND) return;
+  const now = performance.now();
+  const starved = isStarved || now - lastGiven > 4 * BEHIND;
+  if (!together.hasCompany || !hasGoneIn || ended || contextLost || (starved ? now - lastGiven < BEHIND / 2 : now - lastFrame < 4 * BEHIND)) return;
   engine.beginFrame();
   step();
   engine.endFrame();
 }, BEHIND);
-/** Text is as big for its window whatever the screen. */
-const fitText = () => document.documentElement.style.setProperty("--text", String(Math.max(0.9, Math.min(1.7, innerHeight / 900))));
+/** Text is as big for its window whatever the screen, and then as much bigger or smaller as they've asked for. */
+const textSize = document.getElementById("text-size") as HTMLSelectElement;
+const fitText = () => document.documentElement.style.setProperty("--text", String(Math.max(0.9, Math.min(1.7, innerHeight / 900)) * (Number(textSize.value) || 1)));
 fitText();
 window.addEventListener("resize", () => {
   engine.resize();
@@ -1349,7 +1531,7 @@ remember("zoom", applyLook);
 remember("quality", applyLook);
 // Put on, taken off and how finely it's done change from the next visit. How strong is at once.
 remember("corners", () => {});
-remember("corners-strength", (input) => corners && (corners.totalStrength = CORNERS_STRENGTH * Number(input.value)));
+remember("corners-strength", (input) => (cornersSetting = Number(input.value)));
 remember("motion", (input) => (motion.amount = Number(input.value)));
 remember("gentle", (input) => (Flicker.isGentle = (input as HTMLInputElement).checked));
 remember("wakefulness", (input) => (world.wakefulness = Number(input.value) || 1));
@@ -1358,6 +1540,18 @@ remember("bright", (input) => (lens.imageProcessing.exposure = EXPOSURE * (brigh
 remember("volume", (input) => (audio.volume = Number(input.value)));
 remember("dispatch-voice", (input) => (audio.hearsDispatch = (input as HTMLInputElement).checked));
 remember("music", (input) => (audio.score.volume = Number(input.value)));
+remember("text-size", fitText);
+remember("backed", (input) => document.body.classList.toggle("backed", (input as HTMLInputElement).checked));
+// Every setting as it came, each told it's changed so that it's put on and remembered. Not full screen, which is the window's,
+// nor what's only for testing.
+document.getElementById("reset-settings")!.addEventListener("click", () => {
+  for (const input of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#panel-settings :is(input, select):not(#dev *, #full-screen)")) {
+    if (input instanceof HTMLSelectElement) input.selectedIndex = Math.max(0, [...input.options].findIndex((o) => o.defaultSelected));
+    else if (input.type === "checkbox") input.checked = input.defaultChecked;
+    else input.value = input.defaultValue;
+    input.dispatchEvent(new Event("input"));
+  }
+});
 
 // Laptops often have a fast graphics card and a slow one, and the browser may pick the slow one whatever it's asked for.
 const { renderer } = engine.getGlInfo();

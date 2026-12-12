@@ -464,3 +464,47 @@ export function litter(k: Kit, x: number, z: number, spread: number, count: numb
     k.flat("art", pick(cells), [px, floorAt(px, pz) + 0.0015 + i * 0.0012, pz], 0.2, 0.28, rand(0, 6), "#c9c4b8");
   }
 }
+
+/**
+ * A door that's only drawn, on the face of a wall that has none through it: its frame, its leaf in panels, the knob. Origin at
+ * the foot of the wall's face in the middle of it, facing local +z. `fast` is how it's kept shut from this side: boards
+ * nailed across it, or a bolt and a chain. A real one would be a way out of the place, which there never is: the way in shuts
+ * behind them. Drawn on both faces of the wall, it's the back door the place would have.
+ */
+export function drawnDoor(k: Kit, width: number, color: string, frame: string, fast: "boards" | "bolts" | "none" = "none", glazed = false, knob: 1 | -1 = 1) {
+  const w = width / 2;
+  const high = 2.05;
+  for (const x of [-w - 0.07, w]) k.box("wood", [x, 0, 0], [x + 0.07, high + 0.07, 0.03], frame);
+  k.box("wood", [-w, high, 0], [w, high + 0.07, 0.03], frame);
+  k.box("wood", [-w, 0, 0.003], [w, high, 0.04], color);
+  // Four panels sunk into it, or the top two glass, painted over from inside.
+  for (const [y1, y2] of [[0.12, 0.9], [1.05, 1.92]]) {
+    for (const s of [-1, 1]) {
+      const [x1, x2] = s < 0 ? [-w + 0.09, -0.04] : [0.04, w - 0.09];
+      if (glazed && y1 > 1) k.box("shiny", [x1, y1, 0.04], [x2, y2, 0.044], "#1b1e1d");
+      else k.box("wood", [x1, y1, 0.04], [x2, y2, 0.05], shade(color, 0.86));
+    }
+  }
+  k.picture("mark", MARK.scratches, [0, 1.0, 0.0505], width - 0.1, 1.2, rand(-0.2, 0.2));
+  // `knob` is which side it's on, so that the two faces of one door agree.
+  k.box("shiny", [knob * (w - 0.11), 0.95, 0.04], [knob * (w - 0.06), 1.1, 0.052], "#3a3226");
+  k.ball("shiny", [knob * (w - 0.085), 1.0, 0.075], [0.06, 0.06, 0.05], BRASS);
+  if (fast === "boards") {
+    // Across it and the frame both, at odd angles, as whoever did it got them.
+    for (const [y, tilt] of [[0.45, rand(-0.25, -0.1)], [1.15, rand(0.08, 0.22)], [1.75, rand(-0.18, 0.05)]]) {
+      k.place([rand(-0.04, 0.04), y, 0.075], 0, () => {
+        k.box("wood", [-w - 0.12, -0.075, 0], [w + 0.12, 0.075, 0.025], shade("#5c5040", rand(0.75, 1.1)));
+        for (const x of [-w - 0.06, w + 0.04]) for (const dy of [-0.035, 0.035]) k.ball("shiny", [x, dy, 0.026], [0.012, 0.012, 0.006], "#2a2622");
+      }, 0, tilt);
+    }
+  } else if (fast === "bolts") {
+    const x = (a: number, b: number): [number, number] => (knob > 0 ? [a, b] : [-b, -a]);
+    const [b1, b2] = x(w - 0.16, w - 0.02);
+    const [s1, s2] = x(w + 0.005, w + 0.05);
+    const [f1, f2] = x(-w + 0.05, -w + 0.09);
+    k.box("shiny", [b1, 1.6, 0.05], [b2, 1.64, 0.062], "#4a4a46");
+    k.box("shiny", [s1, 1.585, 0.03], [s2, 1.655, 0.06], "#4a4a46");
+    k.box("shiny", [f1, 0.2, 0.05], [f2, 0.4, 0.062], "#4a4a46");
+    for (let i = 0; i < 6; i++) k.ball("shiny", [knob * (w + 0.03 - i * 0.025), 1.45 - Math.sin((i / 5) * Math.PI) * 0.06, 0.07], [0.022, 0.014, 0.008], "#5a5a54");
+  }
+}

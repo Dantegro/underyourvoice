@@ -68,6 +68,13 @@ const GIVES_UP = 14;
  * Until it has, the next is the first.
  */
 const FIRST_GIVES_UP = 40;
+/**
+ * After the first, how likely each later undoing is to be done again, the second, third and fourth time, and then never
+ * (2026-12-11). It was answered five to ten times a visit, held back only by one cooldown shared with everything else it answers:
+ * shutting a door that opened again every time became a rule to learn. Now it's the silence of it letting the door be, which is
+ * the more frightening the second time it doesn't answer.
+ */
+const LATER_UNDOS = [0.6, 0.35, 0.2];
 /** Their light on it: seconds of beam, how likely then, and how long before it can be again. */
 const LIT_FOR = 0.3;
 const FLINCHES = 0.55;
@@ -180,6 +187,8 @@ export class Answers {
   private nextTurnTry = 0;
   /** It has done again something they undid, this visit. */
   private hasAnswered = false;
+  /** Times since the first it has done again something they undid (`LATER_UNDOS`). */
+  private undosSince = 0;
   /** What it's answered once already this visit. */
   private once = new Set<string>();
   private rattles: { door: Door; count: number; last: number } | null = null;
@@ -247,6 +256,11 @@ export class Answers {
   private remember(thing: Thing, used: Interactable, state: boolean, time: number) {
     this.doings = this.doings.filter((d) => d.used !== used);
     this.doings.push({ thing, used, state, time });
+  }
+
+  /** Nothing they undid has been done again yet this visit: the next is the one sure answer. */
+  get isFirst() {
+    return !this.hasAnswered;
   }
 
   /** It's on its way to answer something, and wants nothing else meanwhile. */
@@ -350,7 +364,7 @@ export class Answers {
     // Not every time: it isn't theirs to command.
     const isItsDoor = doing.thing.kind === "door" && doing.thing.door === g.itsDoor;
     const willing = (WILLING[g.haunting.name] ?? 0.5) * (0.8 + 0.5 * g.agitation) * (rounds > 0 ? KEEPS_ON : 1) * (isItsDoor ? ITS_DOOR : 1);
-    if (!first && Math.random() >= willing) return;
+    if (!first && (this.undosSince >= LATER_UNDOS.length || Math.random() >= willing * LATER_UNDOS[this.undosSince])) return;
     // The last time, a gentle one may only let it be.
     if (rounds === most - 1 && g.haunting.aggression < 0.5 && g.agitation < 0.6 && Math.random() < 0.5) {
       this.rounds.set(key, { count: most, last: this.world.clock.time });
@@ -396,7 +410,8 @@ export class Answers {
     if (isDoorBusy && !this.hasAnswered) return;
     this.due = null;
     if (isDoorBusy) return;
-    if (!this.act({ kind: "undone", due }) && !this.hasAnswered) this.due = due;
+    // Not now (something else of its going on, or what it may let them notice spent): still due, until it gives up.
+    if (!this.act({ kind: "undone", due })) this.due = due;
   }
 
   /** It does it again, from the far side. */
@@ -407,6 +422,7 @@ export class Answers {
     const { audio, clock, player } = this.world;
     const key = this.keyOf(thing);
     this.rounds.set(key, { count: round, last: clock.time });
+    if (this.hasAnswered) this.undosSince++;
     this.hasAnswered = true;
     const isNasty = g.haunting.aggression >= 0.5 || g.agitation > 0.6;
     const again = round > 1;

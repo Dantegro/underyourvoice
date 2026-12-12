@@ -4,6 +4,8 @@ interface Desktop {
   isFullScreen(): boolean;
   setFullScreen(on: boolean): void;
   onFullScreen(then: (on: boolean) => void): void;
+  /** What its own Quit question says, when the window is closed some other way during a visit. */
+  setQuitWords(words: string): void;
 }
 
 export const desktop = (window as Window & { desktop?: Desktop }).desktop;

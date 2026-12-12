@@ -1,7 +1,8 @@
 import { LEADS } from "./door";
 import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type Texture } from "./babylon";
 import { sharpness } from "./surface";
-import { paintTexture } from "./drawn";
+import { isStation } from "./site";
+import { drawTexture, paintTexture } from "./drawn";
 import type { WindowSpec } from "./house";
 import type { Interactable, World } from "./world";
 
@@ -38,19 +39,44 @@ const FLUTTER_RISES = 0.35;
 const FLUTTER_SETTLES = 1.8;
 /** How much the cloth ripples as it swings, per radian a second. */
 const SWING_RIPPLES = 0.12;
-/** What a lit room's window shows from outside: lamplight through old curtains, dimmer than the lamp. */
-const GLOWS = new Color3(0.17, 0.125, 0.08);
-const glows = new WeakMap<Scene, StandardMaterial>();
-function glowOf(scene: Scene) {
-  let m = glows.get(scene);
+/**
+ * How bright a lit room's window is from outside at its middle. A flat dim card of lamplight, as it was, came out a muddy
+ * brown-olive the same all over, which read as a green tint (more so to colour-blind eyes) and hid the room: this is lamplight
+ * clear enough to read as yellow-orange, strongest a little above the middle where a lamp's light falls and fading to the frame.
+ */
+const GLOWS = 0.55;
+const SHADED = new Color3(1, 0.8, 0.52);
+const lights = new WeakMap<Scene, Texture>();
+/**
+ * One for each room, shared by its windows: its colour is the lamp's as it is, a tube's green-white or a bulb's amber going
+ * red as it dims, and as bright as the filament is hot, so a flicker inside is seen outside too.
+ */
+const glows = new WeakMap<WindowSpec["room"], StandardMaterial>();
+function glowOf(scene: Scene, room: WindowSpec["room"]) {
+  let m = glows.get(room);
   if (!m) {
     m = new StandardMaterial("window-glow", scene);
+    // With no lights, what's drawn is the colour times the picture's: the lamp's colour falling off from the middle.
     m.disableLighting = true;
     m.diffuseColor = Color3.Black();
     m.specularColor = Color3.Black();
-    m.emissiveColor = GLOWS;
-    m.alpha = 0.8;
-    glows.set(scene, m);
+    m.emissiveColor = Color3.Black();
+    let light = lights.get(scene);
+    if (!light) {
+      light = drawTexture(scene, "window-glow", 64, 64, (c, w, h) => {
+        const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.45, w * 0.62);
+        g.addColorStop(0, "rgba(255,255,255,0.95)");
+        g.addColorStop(0.5, "rgba(255,255,255,0.6)");
+        g.addColorStop(1, "rgba(255,255,255,0.18)");
+        c.fillStyle = g;
+        c.fillRect(0, 0, w, h);
+      }, true);
+      lights.set(scene, light);
+    }
+    // Its colour given off, faded to the frame by the picture's alpha. Drawn as diffuse with lighting off, it came out black
+    // through the light functions `surface.ts` rewrites, and the window was dark from the yard.
+    m.opacityTexture = light;
+    glows.set(room, m);
   }
   return m;
 }
@@ -75,6 +101,7 @@ export class HouseWindow implements Interactable {
   openedByGhost = false;
   private lower: Mesh;
   private readonly glow: Mesh;
+  private readonly through: Mesh;
   private travel = 0;
   private restY: number;
   private openHeight: number;
@@ -155,16 +182,26 @@ export class HouseWindow implements Interactable {
     this.mesh.computeWorldMatrix(true);
 
     this.curtain = new Curtain(world, spec, root);
+    // A shop's front glass has no curtains: a bedroom's hung there.
+    if (isStation && spec.room.name === "shop") this.curtain.mesh.setEnabled(false);
 
     // Its room's lamp on, seen from outside: a warm square behind the bars, a glowing surface rather than a light. From the yard
     // through glass with nothing lit near it, a lit room's window was as dark as an empty one's, and the house dead from outside.
     // A plane faces away from the room, so from inside it isn't there.
     this.glow = MeshBuilder.CreatePlane("window-glow", { width: width - 0.04, height: height - 0.04 }, scene);
-    this.glow.material = glowOf(scene);
+    this.glow.material = glowOf(scene, spec.room);
     this.glow.parent = root;
-    this.glow.position.z = 0.07;
+    // Behind the curtains, so that they hang dark against it as cloth does against a lit room.
+    this.glow.position.z = 0.3;
     this.glow.isPickable = false;
     this.glow.setEnabled(false);
+    // And what comes through the cloth when they're drawn across it, in front of them: behind them alone, drawn curtains hid
+    // the lamp entirely and a lit room's window was dark from the yard.
+    this.through = this.glow.clone("window-glow");
+    this.through.parent = root;
+    this.through.position.z = 0.12;
+    this.through.isPickable = false;
+    this.through.setEnabled(false);
   }
 
   get isOpen() {
@@ -246,9 +283,28 @@ export class HouseWindow implements Interactable {
     this.slide(0, SLAM_SPEED);
   }
 
-  update(dt: number) {
-    const lit = this.spec.room.lit;
+  /**
+   * Its pane glowing as warm as its room's lamp is, and nothing else of it. Or as warm as asked, in the colour asked, with the
+   * room left as it is: the title's lit window is only seen, so that nothing of the visit is changed by it.
+   */
+  showGlow(heat = this.spec.room.heat, colour = this.spec.room.light.diffuse) {
+    const lit = heat > 0.01;
     if (this.glow.isEnabled(false) !== lit) this.glow.setEnabled(lit);
+    // Cloth lets about half through, more where it's thin at the pleats' backs: set only when it changes (moving a mesh's
+    // look every frame redraws the shadows it's in).
+    const through = lit ? Math.round(0.55 * this.curtain.drawn * 50) / 50 : 0;
+    if (this.through.isEnabled(false) !== through > 0) this.through.setEnabled(through > 0);
+    if (through > 0 && this.through.visibility !== through) this.through.visibility = through;
+    if (lit) {
+      // Through old curtains and yellowed shades a bulb's light comes out deeper than the bulb: a tube's stays as it is.
+      const out = (this.glow.material as StandardMaterial).emissiveColor;
+      colour.scaleToRef(GLOWS * Math.min(1, heat), out);
+      if (!this.spec.room.isTube) out.multiplyInPlace(SHADED);
+    }
+  }
+
+  update(dt: number) {
+    this.showGlow();
     this.curtain.update(dt, this.travel / this.openHeight);
     // A guest's game: led to where the host's has it (see `Door.lead`), with none of its own sliding or sounds.
     if (this.led !== null) {

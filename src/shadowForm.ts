@@ -1,4 +1,4 @@
-import { Color3, Effect, Mesh, MeshBuilder, ShaderMaterial, StandardMaterial, TransformNode, Vector3, Vector4, type Scene } from "./babylon";
+import { Color3, Effect, Matrix, Mesh, MeshBuilder, ShaderMaterial, StandardMaterial, TransformNode, Vector3, Vector4, type Scene } from "./babylon";
 import { bendBody, bent, buildBody, buildJoint, buildLimb, CRANE_FROM, HEAD_FORWARD, MODEL_HEAD, UNEVEN, type Bend, type Build, type Light, type Ring } from "./bend";
 
 /**
@@ -10,34 +10,77 @@ import { bendBody, bent, buildBody, buildJoint, buildLimb, CRANE_FROM, HEAD_FORW
  * Below the hem it's one column, not two legs (2026-12-06): two thin legs with daylight between them, side on, were a stalk on two
  * pins, and what made it most a man. The column narrows a little toward the floor and is lost over the shins (`FROM_GROUND`).
  */
-const RINGS: Ring[] = [
-  [0.02, 0.112, 0.098, 0.004],
-  [0.12, 0.116, 0.1, 0.002],
-  [0.24, 0.122, 0.102, 0],
-  [0.37, 0.129, 0.104, 0],
-  [0.5, 0.135, 0.105, 0],
-  [0.6, 0.145, 0.112, 0],
-  [0.74, 0.152, 0.116, 0],
-  [0.88, 0.155, 0.116, 0],
-  [1.02, 0.152, 0.11, 0.002],
+/**
+ * From the waist up, the same whatever it wears. A neck a good deal narrower than the head on it, and a jaw and the breadth of
+ * the ears above that (2026-12-11): with the neck as broad as the head, the head ran down into the shoulders as under a hood,
+ * and from the front it was a monk's cowl in every lit doorway.
+ */
+const UPPER: Ring[] = [
   [1.16, 0.158, 0.112, 0.012],
   [1.28, 0.172, 0.116, 0.026],
-  [1.37, 0.182, 0.116, 0.038],
-  [1.435, 0.184, 0.11, 0.048],
-  [1.47, 0.172, 0.102, 0.058],
-  [1.495, 0.138, 0.094, 0.068],
-  [1.52, 0.098, 0.084, 0.08],
-  [1.545, 0.078, 0.076, 0.092],
-  [1.575, 0.08, 0.078, 0.102],
-  [1.61, 0.084, 0.082, 0.11],
-  [1.65, 0.083, 0.083, 0.112],
-  [1.69, 0.078, 0.081, 0.11],
+  [1.37, 0.184, 0.116, 0.038],
+  [1.43, 0.188, 0.11, 0.046],
+  [1.465, 0.17, 0.1, 0.056],
+  [1.49, 0.128, 0.09, 0.064],
+  [1.512, 0.082, 0.074, 0.074],
+  [1.535, 0.06, 0.062, 0.086],
+  [1.565, 0.062, 0.07, 0.1],
+  [1.6, 0.077, 0.082, 0.11],
+  [1.64, 0.082, 0.085, 0.113],
+  [1.68, 0.079, 0.083, 0.111],
   // A crown as round as a head's: narrowing to a point over its last 4 cm, from the front it was a cowl, and a reaper.
-  [1.715, 0.068, 0.072, 0.108],
-  [1.735, 0.052, 0.056, 0.106],
+  [1.712, 0.069, 0.074, 0.108],
+  [1.735, 0.052, 0.057, 0.106],
   [1.749, 0.03, 0.034, 0.105],
   [1.755, 0.008, 0.01, 0.104],
 ];
+/**
+ * What it wears, from its build and so from who it was (`Frame.garment`), below the waist: always nine rings, so one body can
+ * change into another. Each has a hem a little wider than what's under it, and the hem is ragged (`hem` in the shader): a
+ * straight edge round the bottom of it was a cutout's. Under the hem, one column, never two legs (2026-12-06).
+ */
+export type Garment = "coat" | "gown" | "jacket";
+const LOWER: Record<Garment, Ring[]> = {
+  // Something that hangs to the knee: what it always wore until each case's had its own.
+  coat: [
+    [0.02, 0.108, 0.096, 0.004],
+    [0.14, 0.11, 0.098, 0.002],
+    [0.28, 0.114, 0.1, 0],
+    [0.42, 0.118, 0.1, 0],
+    [0.535, 0.122, 0.1, 0],
+    [0.58, 0.156, 0.12, 0],
+    [0.74, 0.153, 0.117, 0],
+    [0.88, 0.155, 0.116, 0],
+    [1.02, 0.152, 0.11, 0.002],
+  ],
+  // A nightdress, or a long one: narrow at the chest and full at the hem, down to the shins.
+  gown: [
+    [0.02, 0.09, 0.08, 0.004],
+    [0.14, 0.094, 0.084, 0.004],
+    [0.295, 0.1, 0.088, 0.004],
+    [0.34, 0.158, 0.13, 0.006],
+    [0.5, 0.15, 0.122, 0.004],
+    [0.62, 0.145, 0.115, 0.002],
+    [0.76, 0.142, 0.11, 0],
+    [0.9, 0.141, 0.108, 0],
+    [1.02, 0.143, 0.106, 0.002],
+  ],
+  // A work jacket or a cardigan to the hip, and trousers under it.
+  jacket: [
+    [0.02, 0.1, 0.09, 0.006],
+    [0.14, 0.102, 0.092, 0.004],
+    [0.3, 0.106, 0.094, 0.002],
+    [0.46, 0.11, 0.096, 0],
+    [0.62, 0.116, 0.098, 0],
+    [0.78, 0.124, 0.1, 0],
+    [0.9, 0.132, 0.104, 0],
+    [0.95, 0.165, 0.122, 0.002],
+    [1.04, 0.16, 0.116, 0.004],
+  ],
+};
+/** Where each hem is, up its body, and how much of the usual tail it keeps (`FROM_GROUND`), so a long hem isn't smoke. */
+export const HEMS: Record<Garment, { at: number; tail: number }> = { coat: { at: 0.58, tail: 1 }, gown: { at: 0.34, tail: 0.6 }, jacket: { at: 0.95, tail: 1 } };
+const RINGS: Ring[] = [...LOWER.coat, ...UPPER];
 /**
  * Read in half a second as somebody, and as wrong (2026-12-08). The hood made the front a monk and the side a slug: its shoulders
  * now hold their line higher and turn in quickly, to a neck a little narrower than a smaller head, and the head and shoulders come
@@ -48,7 +91,34 @@ const SHADOW: Build = { rings: RINGS, neck: [1.48, 1.58], neckForward: 0.07, sho
 const HIP = [0.082, 0.88];
 /** Arms and legs, as points along them from the joint down: across, up, forward, thickness. */
 type Path = [number, number, number, number][];
-const ARM: Path = [[0.13, 1.42, 0.05, 0.05], [0.17, 1.38, 0.046, 0.057], [0.187, 1.29, 0.036, 0.053], [0.189, 1.13, 0.026, 0.046], [0.187, 0.97, 0.042, 0.039], [0.184, 0.83, 0.07, 0.031], [0.181, 0.745, 0.082, 0.024], [0.178, 0.655, 0.086, 0.012], [0.175, 0.6, 0.086, 0.004]];
+// To the wrist: the hand is its own (`HAND`).
+const ARM: Path = [[0.13, 1.42, 0.05, 0.05], [0.17, 1.38, 0.046, 0.057], [0.187, 1.29, 0.036, 0.053], [0.189, 1.13, 0.026, 0.046], [0.187, 0.97, 0.042, 0.039], [0.184, 0.83, 0.07, 0.031], [0.181, 0.745, 0.082, 0.024], [0.179, 0.7, 0.084, 0.02], [0.178, 0.684, 0.085, 0.017]];
+/**
+ * Hands (2026-12-11). Its arms thinned to points where hands would be, and that, more than anything, made it a reaper: nothing
+ * about it could be a person's. These are long, about a fifth longer than a hand should be, flat, and hang still against its
+ * legs with the palm turned a little back, as nobody's hangs. The fingers are run together into two, and a thumb: drawn apart,
+ * five of them were a model's, and a cartoon's at a distance.
+ *
+ * Each piece along it from the wrist, flat across the palm: down, forward, thickness at each point; then how flat the hand is,
+ * how far it's turned back, and where its wrist is on the body.
+ */
+interface Hand {
+  pieces: { path: [number, number, number][]; thick: number[] }[];
+  flat: number;
+  turned: number;
+  wrist: [number, number, number];
+  scale: number;
+}
+const HAND_PIECES: Hand["pieces"] = [
+  // Palm.
+  { path: [[0, 0.01, 0], [0, -0.05, 0.004], [0, -0.095, 0.006]], thick: [0.024, 0.036, 0.033] },
+  // The first two fingers, and the last two, each run into one.
+  { path: [[0, -0.085, 0.014], [0, -0.15, 0.019], [0, -0.2, 0.013], [0, -0.228, 0.004]], thick: [0.017, 0.014, 0.0095, 0.004] },
+  { path: [[0, -0.085, -0.015], [0, -0.14, -0.017], [0, -0.182, -0.012], [0, -0.203, -0.007]], thick: [0.015, 0.012, 0.008, 0.003] },
+  // Thumb, down and forward.
+  { path: [[0.004, -0.025, 0.028], [0.006, -0.065, 0.044], [0.006, -0.098, 0.045]], thick: [0.013, 0.01, 0.004] },
+];
+const HAND: Hand = { pieces: HAND_PIECES, flat: 0.42, turned: 0.4, wrist: [0.178, 0.69, 0.085], scale: 1 };
 const LEG: Path = [[0.06, 0.96, 0, 0.06], [0.058, 0.82, 0.002, 0.064], [0.056, 0.6, 0.006, 0.055], [0.054, 0.46, 0.004, 0.048], [0.052, 0.3, -0.004, 0.045], [0.05, 0.1, -0.002, 0.04], [0.05, 0.02, 0.006, 0.04]];
 
 /**
@@ -89,7 +159,9 @@ const CHILD_EYES = 1.1;
 const CHILD: Build = { rings: CHILD_RINGS, neck: [0.945, 0.99], neckForward: 0.026, shoulder: [0.124, 0.89, 0.016], head: CHILD_EYES, headForward: 0.038, craneFrom: 0.78, uvLift: 1.646 - CHILD_EYES };
 const CHILD_HIP = [0.04, 0.5];
 // To mid-thigh, thin: a child's arms, hanging straight.
-const CHILD_ARM: Path = [[0.09, 0.89, 0.018, 0.034], [0.116, 0.865, 0.016, 0.036], [0.127, 0.8, 0.012, 0.033], [0.129, 0.69, 0.01, 0.029], [0.128, 0.59, 0.018, 0.025], [0.126, 0.51, 0.028, 0.019], [0.124, 0.46, 0.032, 0.01], [0.123, 0.435, 0.032, 0.003]];
+const CHILD_ARM: Path = [[0.09, 0.89, 0.018, 0.034], [0.116, 0.865, 0.016, 0.036], [0.127, 0.8, 0.012, 0.033], [0.129, 0.69, 0.01, 0.029], [0.128, 0.59, 0.018, 0.025], [0.126, 0.51, 0.028, 0.019], [0.124, 0.478, 0.031, 0.014], [0.1235, 0.466, 0.032, 0.012]];
+// The same hands, smaller, and as long for a child as the grown one's are for it.
+const CHILD_HAND: Hand = { ...HAND, wrist: [0.1235, 0.472, 0.032], scale: 0.6 };
 // Two thin legs under the hem, the one thing about it that's most a child's: a grown one's made it a man, a child's make it small.
 const CHILD_LEG: Path = [[0.04, 0.5, 0, 0.034], [0.04, 0.4, 0.002, 0.03], [0.039, 0.3, 0.004, 0.026], [0.038, 0.16, 0, 0.024], [0.038, 0.03, 0.01, 0.024]];
 
@@ -99,13 +171,14 @@ export interface Kind {
   hip: number[];
   arm: Path;
   leg: Path;
+  hand: Hand;
   /** How often its eyes catch the light, and how bright they are then. */
   shines: number;
   shine: Color3;
 }
-export const GROWN: Kind = { build: SHADOW, hip: HIP, arm: ARM, leg: LEG, shines: 0.22, shine: new Color3(0.2, 0.2, 0.185) };
+export const GROWN: Kind = { build: SHADOW, hip: HIP, arm: ARM, leg: LEG, hand: HAND, shines: 0.22, shine: new Color3(0.2, 0.2, 0.185) };
 // The small one's eyes are pale and catch the light far more often: what's remembered of it is two white points low in a doorway.
-export const SMALL: Kind = { build: CHILD, hip: CHILD_HIP, arm: CHILD_ARM, leg: CHILD_LEG, shines: 0.7, shine: new Color3(0.27, 0.27, 0.26) };
+export const SMALL: Kind = { build: CHILD, hip: CHILD_HIP, arm: CHILD_ARM, leg: CHILD_LEG, hand: CHILD_HAND, shines: 0.7, shine: new Color3(0.27, 0.27, 0.26) };
 /** For what's measured up its body (`Figure.show`'s `tail`): less than its height to the grown one's, so its legs show. */
 export const SMALL_SHARE = 0.4;
 
@@ -114,6 +187,12 @@ const FACES = 0.44;
 const FACE = [0.35, 1];
 /** Their shine, in linear light, is the kind's: dull, and red when it's far gone. */
 const RED = new Color3(0.26, 0.03, 0.02);
+/**
+ * As it takes them, its eyes are wet, and what's in them is their own flashlight: two small hard points of it in dark hollows,
+ * as somebody's eyes are in a torch beam at arm's length (2026-12-11). Red points there were a film's, and the one image every
+ * catch shared.
+ */
+const WET = new Color3(0.62, 0.58, 0.5);
 /** Less light on it than this is dark, when they're all there is to make out. */
 const DARK = 0.12;
 /** How far apart they are, how high, and how big, in metres. */
@@ -149,7 +228,7 @@ Effect.ShadersStore.shadowFormVertexShader = `
   void main() {
     vec4 p = world * vec4(position, 1.0);
     vec3 side = normalize(mat3(world) * vec3(1.0, 0.0, 0.0));
-    // Clothes, or hair, or neither: only that nothing about its outline is smooth.
+    // Clothes, or hair, or neither: only that nothing about its outline is smooth. Less on its hands, or they're lumps.
     float around = uv.x * 6.2832;
     float lumps = sin(around * 3.0 + odd + position.y * 9.0) + sin(around * 5.0 - odd * 2.0 + position.y * 17.0) + sin(position.y * 31.0 + odd * 3.0 + around);
     p.xyz += normalize(mat3(world) * normal) * lumps * lumpy * mix(0.0055, 0.0038, smoothstep(1.5, 1.6, position.y));
@@ -192,6 +271,16 @@ Effect.ShadersStore.shadowFormFragmentShader = `
   // Pixels of the picture to each of its own.
   uniform float grain;
   uniform vec3 shine;
+  // Where it's uneven, this time.
+  uniform float odd;
+  // Which piece of it this is: 0 its body, 1 an arm or leg, 2 a hand.
+  uniform float part;
+  // Up its body, where its hem is; below zero, none.
+  uniform float hem;
+  // How much of the light on it comes back where it catches its shape, in linear light.
+  uniform float form;
+  // Metres across a pixel of the picture, a metre away.
+  uniform float pixel;
   // Height, how far from the middle, how big, and how much of a face there is.
   uniform vec4 features;
   uniform vec2 tail;
@@ -240,6 +329,12 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     float edge = smoothstep(0.03 * (1.0 - firm), mix(0.62 + 0.06 * gaze, 0.16, firm), facing + (rough * (1.0 + 0.8 * drift + 0.6 * glide) + wisp * 0.3) * (1.0 - 0.6 * firm));
     vec2 lost = tail + vec2(0.35, 0.3) * glide * step(0.0, tail.x);
     float low = smoothstep(lost.x, lost.y, vHeight + (churn + 0.5 * speck) * 0.4 * (lost.y - lost.x));
+    float hand = step(1.5, part);
+    float around = vUv.x * 6.2832;
+    // Its hem is ragged (2026-12-11): torn up into it here and hanging there, so what's under it shows through, and the outline
+    // round the bottom of it is broken. Only its body has one.
+    float rag = noise(vec3(cos(around) * 4.0, sin(around) * 4.0, odd)) * 0.075 + noise(vec3(cos(around) * 11.0, sin(around) * 11.0, odd + 5.0)) * 0.04 - 0.05;
+    low *= 1.0 - step(part, 0.5) * step(hem - 0.045, vHeight) * step(vHeight, hem + rag);
     float solid = edge * low * fade * mix(0.985 - 0.07 * gaze, 1.0, smoothstep(0.25, 0.6, firm)) * (1.0 - 0.45 * drift * (1.0 - firm));
 
     // Lifted a little off black, and blotched, as bad film does.
@@ -253,6 +348,14 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     tone += speck * 0.0003 * (0.3 + 0.7 * lit);
     // Where it was cut out there's a pale line, not all the way round.
     tone += vec3(0.0013, 0.0012, 0.0011) * lit * smoothstep(0.5, 0.2, facing) * smoothstep(0.35, 0.65, noise(vPosition * 5.0 + 3.0)) * (1.0 - firm);
+    // Where the light catches its shape (2026-12-11): the tops of its shoulders and head take what comes from above, what faces
+    // the beam a little, and its edges a dull sheen as worn wool has, broken by folds that hang from the shoulders. Never enough to
+    // make it grey: the most of it is a twentieth of a pale wall's. With one flat value it was a void cut out of the room.
+    vec3 n = normalize(vNormal);
+    float catches = 0.25 * facing * facing + 0.75 * pow(max(n.y, 0.0), 2.0) + 0.6 * pow(1.0 - facing, 3.0);
+    float fold = noise(vec3(cos(around) * 3.4, sin(around) * 3.4, vHeight * 2.2 + odd));
+    fold = mix(1.0, 0.25 + 1.5 * fold, smoothstep(1.45, 1.25, vHeight) * (1.0 - hand) * step(part, 0.5));
+    tone += vec3(1.0, 0.95, 0.88) * form * lit * catches * fold * (0.6 + 0.8 * blotch);
 
     // Across and up the front of its head, in metres, and no finer than it would have been filmed.
     vec2 p = vec2((vUv.x - 0.75) * 0.58, vUv.y);
@@ -268,11 +371,16 @@ Effect.ShadersStore.shadowFormFragmentShader = `
     // out as it comes, and the face is what's left to see.
     float taken = clamp(features.w - 1.0, 0.0, 1.0);
     tone += vec3(0.0078, 0.0071, 0.006) * face * max(0.03 + 0.97 * lit, 0.5 * taken) * (1.0 + 5.0 * taken) * (1.0 + 0.5 * speck);
+    // Its hands are paler than the rest of it, as anybody's are against dark clothes: the one thing about it plainly a person's.
+    // As it takes them, as pale as its face.
+    tone += vec3(0.0034, 0.0031, 0.0028) * hand * (0.15 + 0.85 * max(lit, 0.5 * taken)) * (0.55 + 0.45 * facing) * (1.0 + 4.0 * taken) * (0.6 + 0.8 * blotch);
 
-    // Far off they're kept big enough to be seen at all.
-    float size = max(features.z, 0.0011 * distance(eye, vPosition));
+    // Far off they're kept big enough to be seen at all: four pixels across at the least, whatever the picture's sharpness
+    // (2026-12-11). Kept to a share of the distance, they were a pixel, and flickered as it swayed, and were gone when Pace
+    // lowered the sharpness. Wet, as it takes them, they're smaller and harder, points of light rather than glows.
+    float size = max(features.z * (1.0 - 0.45 * taken), 1.7 * pixel * distance(eye, vPosition));
     float shines = blob(p, vec2(features.y, features.x), vec2(size)) + 0.8 * blob(p, vec2(-features.y, features.x - 0.005), vec2(size));
-    shines = smoothstep(0.25, 0.9, shines) * front * low * fade * (1.0 - 0.4 * gaze);
+    shines = smoothstep(0.25, mix(0.9, 0.5, taken), shines) * front * low * fade * (1.0 - 0.4 * gaze) * (1.0 - hand);
     // Goofy, only its colour changes: the same outline, coming apart and thinning out just as it would.
     if (goofy > 0.5) {
       shines = 0.0;
@@ -290,7 +398,13 @@ const roll = ([min, max]: number[]) => min + Math.random() * (max - min);
 
 /** How it nearly always looks: like somebody, and like nothing that could be sworn to. */
 export class ShadowForm {
+  /** Its own, since what it wears below the waist can change (`wear`). */
   readonly build: Build;
+  /** Its hands, and its arms and legs, by the meshes they are, for what's drawn differently on each (`part` in the shader). */
+  readonly hands = new Set<Mesh>();
+  readonly limbs = new Set<Mesh>();
+  /** Up its body, where its hem is; none on somebody small, whose smock was never ragged. */
+  hem = -1;
   readonly node: TransformNode;
   readonly mat: ShaderMaterial;
   readonly meshes: Mesh[] = [];
@@ -317,18 +431,21 @@ export class ShadowForm {
     /** Another body's, so both are the one material and only one shader is ever worked out. */
     mat?: ShaderMaterial,
   ) {
-    this.build = kind.build;
+    this.build = { ...kind.build, rings: [...kind.build.rings] };
     this.node = buildJoint(scene, Vector3.Zero(), parent);
     this.mat =
       mat ??
       new ShaderMaterial("shadowForm", scene, "shadowForm", {
         attributes: ["position", "normal", "uv"],
-        uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "centre", "upright", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity"],
+        uniforms: ["world", "viewProjection", "eye", "time", "odd", "lumpy", "fade", "tail", "gaze", "firm", "drift", "glide", "presence", "rim", "centre", "upright", "alive", "lit", "grain", "shine", "features", "goofy", "fogColor", "fogDensity", "part", "hem", "form", "pixel"],
         needAlphaBlending: true,
       });
     this.body = buildBody(scene, this.build, this.node, this.mat);
-    const limb = (joint: Vector3, at: TransformNode, side: number, path: Path) =>
-      this.meshes.push(buildLimb(scene, joint, at, this.mat, path.map(([x, y, z]) => new Vector3(side * x, y, z)), path.map((p) => p[3])));
+    const limb = (joint: Vector3, at: TransformNode, side: number, path: Path) => {
+      const mesh = buildLimb(scene, joint, at, this.mat, path.map(([x, y, z]) => new Vector3(side * x, y, z)), path.map((p) => p[3]));
+      this.limbs.add(mesh);
+      this.meshes.push(mesh);
+    };
     const [shoulderX, shoulderY, shoulderZ] = this.build.shoulder;
     const [hipX, hipY] = kind.hip;
     for (const side of [-1, 1]) {
@@ -342,6 +459,9 @@ export class ShadowForm {
       // much of what made it a man.
       // Longer since 2026-12-08, with its height, and a fifth thicker: ending a hand above the knee they were spindly, insect's arms.
       limb(joint, arm, side, kind.arm);
+      const hand = buildHand(scene, kind.hand, side, joint, arm, this.mat);
+      this.hands.add(hand);
+      this.meshes.push(hand);
       const hip = new Vector3(side * hipX, hipY, 0);
       const leg = buildJoint(scene, hip, this.node);
       this.legs.push(leg);
@@ -354,6 +474,19 @@ export class ShadowForm {
       this.mat.setFloat("lumpy", 1);
     }
     this.roll();
+  }
+
+  /** What it wears below the waist, from now on. Only the grown one changes. */
+  wear(garment: Garment) {
+    if (this.kind !== GROWN) return;
+    this.build.rings.splice(0, LOWER[garment].length, ...LOWER[garment]);
+    this.hem = HEMS[garment].at;
+    bendBody(this.body, this.build, this.bendNow);
+  }
+
+  /** Which piece of it a mesh is, for the shader: 0 its body, 1 an arm or leg, 2 a hand. */
+  partOf(mesh: Mesh) {
+    return this.hands.has(mesh) ? 2 : this.limbs.has(mesh) ? 1 : 0;
   }
 
   bend(bend: Bend) {
@@ -463,6 +596,28 @@ export class ShadowForm {
 
   light({ open, isRed, lit }: Light) {
     const shows = this.hasEyes || this.shines || isRed || lit < DARK;
-    this.mat.setColor3("shine", (isRed ? RED : this.kind.shine).scaleToRef(shows ? this.brightness * open * (0.45 + 0.55 * lit) : 0, this.shine));
+    // More of a face than it ever has otherwise is its having them (`TAKES_FACE` in search.ts), which a guest's game is told too.
+    const isTaking = (this.rolled[3] ?? 0) > 1;
+    const color = isRed ? RED : isTaking ? WET : this.kind.shine;
+    this.mat.setColor3("shine", color.scaleToRef(shows ? (isTaking ? 1 : this.brightness) * open * (0.45 + 0.55 * lit) : 0, this.shine));
   }
+}
+
+/** One hand, from its pieces, put where the wrist is on the body and hung from the arm, as its arm's own tube is. */
+function buildHand(scene: Scene, hand: Hand, side: number, joint: Vector3, arm: TransformNode, mat: ShaderMaterial) {
+  const pieces = hand.pieces.map(({ path, thick }) =>
+    MeshBuilder.CreateTube("figure-hand", { path: path.map(([x, y, z]) => new Vector3(side * x, y, z)), radiusFunction: (i) => thick[i], tessellation: 10, cap: Mesh.CAP_ALL }, scene),
+  );
+  const mesh = Mesh.MergeMeshes(pieces, true, true)!;
+  mesh.name = "figure-hand";
+  // Flat across the palm, turned a little back, and as big as its body: in the body's own heights, as its arms are, so what's
+  // drawn by height up its body (its tail, its hem) is right on it.
+  const [x, y, z] = hand.wrist;
+  mesh.bakeTransformIntoVertices(Matrix.Scaling(hand.flat * hand.scale, hand.scale, hand.scale).multiply(Matrix.RotationY(side * hand.turned)).multiply(Matrix.Translation(side * x, y, z)));
+  mesh.parent = arm;
+  mesh.material = mat;
+  mesh.isPickable = false;
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.position.copyFrom(joint).scaleInPlace(-1);
+  return mesh;
 }

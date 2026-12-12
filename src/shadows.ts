@@ -4,8 +4,11 @@ import type { Sight } from "./sight";
 
 /** Flat against something or under everything, so the flashlight gets no shadow from them that could be told. */
 const FLAT = ["floor", "ceiling", "detail-rug", "detail-art", "detail-mirror"];
-/** How small something may look from the flashlight, in radians, before its shadow is left out. */
-const TINY = 0.012;
+/**
+ * How small something may look from the flashlight, in radians, before its shadow is left out. At 0.012 a cup's came on
+ * three metres off as they walked up, where it could be seen to; at half that it's six, where it's a soft smudge.
+ */
+const TINY = 0.006;
 /** Walls, floors and ceilings surround a lamp, so they've nothing to cast a shadow on. */
 const SHELL = ["detail-wall", "floor", "ceiling"];
 /**
@@ -14,15 +17,26 @@ const SHELL = ["detail-wall", "floor", "ceiling"];
  */
 const SMALL = 0.1;
 const isSmall = (m: AbstractMesh) => m.getBoundingInfo().boundingSphere.radiusWorld < SMALL;
-/** The moon's covers the whole house, where a finer one hardly shows. The flashlight's is finer only on best. */
-const MOON_SIZE = 1024;
+
+/**
+ * How wide the flashlight's bulb and reflector are, as a share of what its shadow map covers. Filtered evenly, the shadow of a
+ * door frame on the passage ceiling was a hard black cut-out, sharper than anything else in the picture.
+ */
+const BEAM_SOURCE = 0.06;
 
 /** Changes whenever any of them has moved. */
 const stateOf = (meshes: AbstractMesh[], from: number) => meshes.reduce((sum, m) => (sum * 31 + m.uniqueId + m.getWorldMatrix().updateFlag) | 0, from);
 
-function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[], size: number) {
+/**
+ * `source` is how wide the light is, as a share of what its map covers, for a shadow sharp where a thing meets what it
+ * falls on and softer further off; without, it's filtered evenly.
+ */
+function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[], size: number, source = 0) {
   const shadows = new ShadowGenerator(size, light);
-  shadows.usePercentageCloserFiltering = true;
+  if (source > 0) {
+    shadows.useContactHardeningShadow = true;
+    shadows.contactHardeningLightSizeUVRatio = source;
+  } else shadows.usePercentageCloserFiltering = true;
   shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
   shadows.bias = 0.0005;
   shadows.normalBias = 0.01;
@@ -35,7 +49,7 @@ function sharp(light: SpotLight | DirectionalLight, casters: AbstractMesh[], siz
  * in their other hand, which is right in front of it and would throw its shadow over everything.
  */
 export function castBeamShadows(scene: Scene, light: SpotLight, casters: AbstractMesh[], sight: Sight, size: number, held: () => AbstractMesh | null) {
-  const map = sharp(light, casters.filter((m) => !FLAT.includes(m.name)), size);
+  const map = sharp(light, casters.filter((m) => !FLAT.includes(m.name)), size, BEAM_SOURCE);
   const reached: AbstractMesh[] = [];
   const toward = new Vector3();
   map.getCustomRenderList = (_, list) => {
@@ -81,8 +95,12 @@ const NEAR_SLACK = 1.5;
 const GROUND_PAST = 6;
 
 /** The moon doesn't move, so its shadows are only drawn again when something they're of does. */
-export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight, held: () => AbstractMesh | null, shell: Set<AbstractMesh>) {
-  const map = sharp(light, casters.filter((m) => !isSmall(m)), MOON_SIZE);
+/**
+ * `size` covers the whole place, yard and all: at 1024 that was four centimetres a texel, and the shafts through a window
+ * came in stairs. It's drawn again only when something near moves, so a finer one costs little.
+ */
+export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: AbstractMesh[], sight: Sight, size: number, held: () => AbstractMesh | null, shell: Set<AbstractMesh>) {
+  const map = sharp(light, casters.filter((m) => !isSmall(m)), size);
   map.refreshRate = 0;
   // Only what's in a space that can be seen: the rest is behind walls, which are in their own rooms, and was most of the
   // cost of every redraw, the whole house each time something moved nearby (2026-11-28). What's in their hand moves every
@@ -171,6 +189,11 @@ export function castMoonShadows(scene: Scene, light: DirectionalLight, casters: 
 
 /** The same for a lamp's, which are smaller. */
 const LAMP_EVERY = 22;
+/**
+ * As for the moon's: something moving this near the eye, a door being opened, has them drawn again every frame. Every other
+ * frame, the door fell in a shadow of itself a frame old, a band across it that came and went as it swung.
+ */
+const LAMP_NEAR = 4;
 
 /**
  * Shadows of what each lamp lights. They're drawn again only when something in the room has moved, or the lamp has, since
@@ -234,6 +257,19 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
     let drawn = NaN;
     let next = 0;
     scene.getEngine().onContextRestoredObservable.add(() => void (drawn = NaN));
+    /** Where each thing that can move was when last looked at. */
+    const lookedAt = new Map<AbstractMesh, number>();
+    // Nearness first, as for the moon's: asking whether it has moved works out where it is.
+    const nearMoved = () => {
+      const eye = scene.activeCamera?.globalPosition;
+      if (!eye) return false;
+      const hand = held();
+      for (const m of moving) {
+        if (m === hand || Vector3.DistanceSquared(eye, m.getBoundingInfo().boundingSphere.centerWorld) > LAMP_NEAR * LAMP_NEAR) continue;
+        if (lookedAt.get(m) !== m.getWorldMatrix().updateFlag) return true;
+      }
+      return false;
+    };
     const look = () => {
       const now = performance.now();
       const meshes = inRoom();
@@ -243,6 +279,7 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
       // Picking it up or putting it down draws it once, without it or with it.
       const seed = (((keptFor[0] * 31 + keptFor[1]) * 31 + Math.round(light.position.x * 5000)) * 31 + Math.round(light.position.z * 5000)) * 31 + (hand?.uniqueId ?? 0);
       const state = stateOf(hand ? moving.filter((m) => m !== hand) : moving, seed);
+      for (const m of moving) lookedAt.set(m, m.getWorldMatrix().updateFlag);
       if (state === drawn) return;
       map.renderList = meshes;
       if (!map.isReadyForRendering()) return;
@@ -250,7 +287,7 @@ export function castLampShadows(scene: Scene, rooms: Room[], casters: AbstractMe
       map.resetRefreshCounter();
     };
     scene.onBeforeRenderObservable.add(() => {
-      if (light.intensity === 0 || !sight.seen.has(room) || performance.now() < next) return;
+      if (light.intensity === 0 || !sight.seen.has(room) || (performance.now() < next && !nearMoved())) return;
       look();
     });
     // A room just come into view is known only once what's to be drawn has been worked out, still before the shadows are

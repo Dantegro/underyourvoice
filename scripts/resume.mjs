@@ -5,12 +5,16 @@
 // logs an error. Needs the dev server. About a minute.
 //
 //   npm run resume
+//   npm run resume -- --site motel     at the motel or the garage (station): rooms are taken by the house's parts, as kept.ts does
 import { mkdirSync, writeFileSync } from "node:fs";
 import { open } from "./drive.mjs";
 
 const caseNumber = 12345;
+const at = process.argv.indexOf("--site");
+const site = at < 0 ? "house" : process.argv[at + 1];
+const query = `weather=clear&site=${site}`;
 const problems = [];
-const first = await open({ caseNumber, play: 3, frozen: true, query: "weather=clear", lights: "keep" });
+const first = await open({ caseNumber, play: 3, frozen: true, query, lights: "keep" });
 const before = await first.run(async () => {
   const { world, ghost, keeping } = window;
   const { player } = world;
@@ -18,15 +22,15 @@ const before = await first.run(async () => {
     for (let t = 0; t < seconds; t += 0.05) window.simulate(0.05);
   };
   // Into the kitchen, and a while of the night going by.
-  const kitchen = world.rooms.find((r) => r.name === "kitchen");
+  const kitchen = world.house.rooms.kitchen;
   player.camera.position.set((kitchen.minX + kitchen.maxX) / 2, player.camera.position.y, (kitchen.minZ + kitchen.maxZ) / 2);
   run(90);
   // What a visit establishes: notes, a call in their name and its being caught, the hold, something taken, lamps and doors.
-  world.notebook.addOnceOver({ text: "A door shut upstairs. There is no upstairs", kind: "creep", room: "kitchen", weight: 2 }, { after: 0 });
+  world.notebook.addOnceOver({ text: "A door shut upstairs. There is no upstairs", kind: "creep", room: kitchen.name, weight: 2 }, { after: 0 });
   run(20);
   const call = world.testimony.call(ghost);
   run(5);
-  world.notebook.addOnceOver({ text: "Somebody walked past the window", kind: "figure", room: "kitchen", weight: Infinity }, { after: 0 });
+  world.notebook.addOnceOver({ text: "Somebody walked past the window", kind: "figure", room: kitchen.name, weight: Infinity }, { after: 0 });
   run(1);
   world.log.lineFor(call).struck = true;
   // Played with a heart that isn't one, which is made of functions: they have to come back as the real thing.
@@ -37,7 +41,7 @@ const before = await first.run(async () => {
   world.taken.add("voice", 1);
   kitchen.setLit(true);
   // A lamp it had killed isn't dead for good once taken up: what brings it back isn't kept.
-  const hall = world.rooms.find((r) => r.name === "hallway");
+  const hall = world.house.rooms.hallway;
   hall.setLit(false);
   hall.dead = true;
   const door = world.doors[0];
@@ -51,7 +55,7 @@ const before = await first.run(async () => {
   // The statement saved changing under the visit (a line struck on the tape): it's still the house it was built from.
   const { recall, remember } = await import("/src/storage.ts");
   const saved = recall("statement", {});
-  remember("statement", { ...saved, standing: [...(saved.standing ?? []), { text: "Nothing here. I'm coming out", from: "hallway", at: "2:10" }] });
+  remember("statement", { ...saved, standing: [...(saved.standing ?? []), { text: "Nothing here. I'm coming out", from: hall.name, at: "2:10" }] });
   run(10);
   keeping.keep();
   const state = () => ({
@@ -76,7 +80,7 @@ else {
   // For looking at it in a drawn window: `open({ kept: { visit } })` with this.
   mkdirSync("out/resume", { recursive: true });
   writeFileSync("out/resume/kept.json", JSON.stringify(before.kept));
-  const again = await open({ caseNumber, play: 4, frozen: true, query: "weather=clear", lights: "keep", kept: { visit: before.kept } });
+  const again = await open({ caseNumber, play: 4, frozen: true, query, lights: "keep", kept: { visit: before.kept } });
   const after = await again.run((state_) => {
     const { world } = window;
     const title = document.getElementById("file").textContent;
@@ -107,5 +111,5 @@ else {
   if (gone) problems.push("a visit that's over was still kept");
   await again.close();
 }
-console.log(problems.length ? `FAIL\n  ${problems.join("\n  ")}` : "ok    a visit left in the middle is taken up as it was");
+console.log(problems.length ? `FAIL\n  ${problems.join("\n  ")}` : `ok    a visit left in the middle is taken up as it was (${site})`);
 process.exit(problems.length ? 1 : 0);

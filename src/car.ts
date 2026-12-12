@@ -106,6 +106,9 @@ export class Car {
   private engine: ReturnType<World["audio"]["startEngine"]> | null = null;
   /** Their shape against the window, and whoever's in the back as it drives off. */
   private driver: TransformNode;
+  /** Dispatch with their hands on the wheel, and sat back with them in their lap, which is how they wait. */
+  private driving: TransformNode;
+  private resting: TransformNode;
   private passenger: TransformNode;
   private sway = 0;
   private flashFrom = -Infinity;
@@ -259,7 +262,13 @@ export class Car {
       for (const mesh of meshes) mesh.parent = node;
       return node;
     };
-    this.driver = seated("car-driver", [cabin.body, cabin.head]);
+    this.driver = seated("car-driver", [cabin.head]);
+    // Each in a node of its own too, which is what's switched, for the same reason.
+    cabin.resting.setEnabled(true);
+    this.driving = seated("car-driving", [cabin.body]);
+    this.resting = seated("car-resting", [cabin.resting]);
+    this.driving.parent = this.resting.parent = this.driver;
+    this.driving.setEnabled(false);
     // Behind the bars, on the side toward the house.
     this.passenger = seated("car-passenger", [cabin.rider(0.36, -1.0)]);
     this.passenger.setEnabled(false);
@@ -294,6 +303,8 @@ export class Car {
   driveOff() {
     if (this.leavesAt !== null) return;
     this.passenger.setEnabled(true);
+    this.driving.setEnabled(true);
+    this.resting.setEnabled(false);
     this.leavesAt = this.world.clock.time + STARTS_IN;
     this.engine = this.world.audio.startEngine(this.root.position);
   }

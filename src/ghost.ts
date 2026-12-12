@@ -30,7 +30,7 @@ import { HideSpot } from "./hide";
 import { Hand } from "./leading";
 import { Longing } from "./longing";
 import type { Lure } from "./lure";
-import { Rhythm, SHOWN_EVER } from "./rhythm";
+import { familyOf, Rhythm, SHOWN_EVER } from "./rhythm";
 import { recall, remember } from "./storage";
 import { isFromCase } from "./caseNumber";
 import { chooseRoutinePlace, planRoutine, Routine, type RoutinePlace, type RoutinePlan } from "./routine";
@@ -173,14 +173,38 @@ const PROVOKED_IN_ITS_ROOMS = 0.012;
  */
 const EPISODE: Record<string, number> = { lull: 0, build: 0.5, peak: 0.65, hush: 0 };
 const EPISODE_GAP = [2, 5];
-/** At most so many things of its own choosing in so many seconds, before the last stage. */
-const BUDGET = 3;
-const BUDGET_FOR = 20;
 const EPISODE_FOR = 25;
-const EPISODE_REST = [10, 24];
+// Twice what it was (10 to 24, 2026-12-11): after a run of things the quiet has to be long enough to be listened into.
+const EPISODE_REST = [20, 45];
 const SINGLE_REST = [7, 16];
-/** How much less it idles in the middle of one. */
-const EPISODE_IDLE = 0.35;
+/**
+ * A run of things is one thing rising (2026-12-11): what follows the first leans to its family (the knock, nearer; then the door)
+ * and away from the rest. Peaks fired ten unrelated things in fifteen seconds, and nothing could be pinned on anything.
+ */
+const EPISODE_FAMILY = 3;
+const EPISODE_OTHER = 0.35;
+/**
+ * How likely each decision is to come to anything, by phase (2026-12-11), so that idling is a share of what it could do rather
+ * than a fixed weight against all of it: with 2.5 against the summed scores, how busy the first minutes were went by how many
+ * things the house had to do, and stage 1, opening forty-odd, idled one time in five. More worked up, more of it; mid-run, nearly
+ * always.
+ */
+const ACTS: Record<string, number> = { lull: 0.3, build: 0.5, peak: 0.65, hush: 0.3 };
+const ACTS_EPISODE = 0.85;
+/** Decisions come this much further apart in a lull: it's off somewhere, and not looking for something to do. */
+const LULL_SLOWER = 1.5;
+/** What's drawn from what it may let them notice (`Rhythm.canBeNoticed`) by nothing: it's what the visit is. */
+const FREE_TO_NOTICE = new Set<ActionName>(["search", "sign off", "call"]);
+/** Out of turn, something heard that's worn (`Rhythm.freshness`) is let go by at most this often: a step may come to nothing. */
+const MOST_WORN = 0.3;
+/** Of a whole sighting, how much it counts toward the hold half seen: something, perhaps, isn't the same as it. */
+const HALF_SEEN_HOLDS = 0.5;
+/**
+ * Nearer as the night goes (2026-12-11): metres off, at least, it's seen whole at each stage of the hold. Before it has noticed
+ * them it's only ever across the house; then through a doorway; then in the next room; then anywhere. How it's placed once it
+ * shows is each kind's own; this only says how near any of them may be yet, so the visit can be read from the figure alone.
+ */
+const NEAREST_SEEN = [8, 5.5, 3.5, 0];
 /** Times a visit, at most, that two things happen at once in places it can't both be (`both`). */
 const MAX_IMPOSSIBLE = 2;
 /**
@@ -592,6 +616,8 @@ export class Ghost {
   private wasWhole = false;
   private worseAfter = 0;
   private wasShowing = false;
+  /** What it's showing just now has been seen, and counted as shown. */
+  private shownSeen = false;
   private seenFor = 0;
   private glimpsedFor = 0;
   /** How plain it is in the picture on screen. */
@@ -727,9 +753,8 @@ export class Ghost {
   /** The one thing it keeps coming back to (`fixation.ts`). */
   readonly fixation: Fixation;
   /** A few things done close together, as one, and then a while of nothing. */
-  private episode: { left: number; until: number } | null = null;
-  /** When it last chose to do something, within `BUDGET_FOR`. */
-  private acted: number[] = [];
+  /** A run of things it's in the middle of, and the family of the first, which the rest rise from (`EPISODE_FAMILY`). */
+  private episode: { left: number; until: number; family: string } | null = null;
   /** Its own knock, and its own door, chosen the first time they're wanted, in play. */
   private knockGaps: number[] | null = null;
   /** How many times it has broken off what it was doing (`breakOff`): what was queued before is dropped. */
@@ -947,6 +972,7 @@ export class Ghost {
         notebook.addOnceOver({ text, kind: "sit", room, weight: 2.5 }, { after: 0.8 });
         heart.frighten(0.5);
         hold.add("noticed");
+        this.rhythm.noticedOne("sit");
       }
     }
     if (clock.time < sitting.until && far > GETS_UP && !this.isCalledAway) return;
@@ -1017,6 +1043,7 @@ export class Ghost {
         notebook.addOnceOver({ text, kind: "sill", room: player.room.name, weight: 2.5 }, { after: 0.8 });
         heart.frighten(0.55);
         hold.add("noticed");
+        this.rhythm.noticedOne("sill");
       }
     }
     const lit = door.rooms.find((r) => r !== player.room);
@@ -1187,8 +1214,13 @@ export class Ghost {
     // However it was shown, even if no action says so, it's then a while until the next.
     if (showing && !this.wasShowing) {
       this.rollShowsAgain();
-      this.rhythm.shown();
+      this.shownSeen = false;
       this.onlyShadow = true;
+    }
+    // What was building came to it only once it's seen: shown to nobody, the peak was ended by a present nobody had, and then quiet.
+    if (showing && !this.shownSeen && this.isSeenShowing(isNerves)) {
+      this.shownSeen = true;
+      this.rhythm.shown();
     }
     // Their own nerves' shadows aren't counted in showing, so this is only ever its own.
     if (this.manifested || (this.glimpse !== null && !isNerves)) this.onlyShadow = false;
@@ -1367,7 +1399,7 @@ export class Ghost {
 
   /** To one spot, silently unless it doesn't care. */
   creepTo(room: Room, at: Vector3, audible = false) {
-    this.path = [...this.route(room).slice(0, -1), at.clone()];
+    this.path = this.route(room, at);
     this.audible = audible;
     this.stepsLeft = Infinity;
     this.stepped = 0;
@@ -1389,7 +1421,7 @@ export class Ghost {
     this.lure = this.hand = this.waiting = null;
     this.search?.stopNow();
     this.search = null;
-    this.path = [...this.route(this.world.house.rooms.hallway).slice(0, -1), ...by.map((p) => p.clone())];
+    this.path = by.length ? [...this.route(this.world.house.rooms.hallway, by[0]), ...by.slice(1).map((p) => p.clone())] : this.route(this.world.house.rooms.hallway);
     this.audible = true;
     // Every step of it is heard, whatever walk it was on before.
     this.stepsLeft = Infinity;
@@ -1625,12 +1657,12 @@ export class Ghost {
     if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
     if (!outside && this.watchForWaiting()) return;
     this.nextChance = now + (this.world.heart.isRunning ? CHANCE_EVERY_RUNNING : CHANCE_EVERY);
-    const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a));
+    const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a) && !this.isHeldBack(a));
     const usual = shuffled(ready.filter((a) => !a.fleeting));
     for (const action of [...ready.filter((a) => a.fleeting), ...usual.slice(0, CHANCES_AT_ONCE)]) {
       // Working out whether it could takes a while, so whether it would is settled first. No score here is above 1.
       const roll = Math.random() / (TAKE_CHANCE * this.taste(action));
-      if (!(roll < 1) || roll >= action.score(this) * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name))) continue;
+      if (!(roll < 1) || roll >= action.score(this) * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name)) || this.isNearerThanYet(action.name)) continue;
       this.perform(action);
       return;
     }
@@ -1776,12 +1808,9 @@ export class Ghost {
     const plan = this.hangPlan;
     if (!plan) return;
     this.position.copyFrom(plan.stands);
-    const hang = new Hang(this.world, this.figure, plan, this.hangFaced(plan) ? "drop" : "sway", () => {
-      // The one that always has its sound, and frightens as it falls, not once it's written.
-      this.joltFor = hang;
-      this.world.audio.jolt(0.9, true);
-      this.world.heart.frighten(0.7);
-    });
+    // Its sound and the fright come of it being made out as it falls (`updateGlimpse`), not of it falling: lit by the lamp's
+    // reckoning wasn't always light enough on screen to see it by, and the loudest sting played at nothing.
+    const hang = new Hang(this.world, this.figure, plan, this.hangFaced(plan) ? "drop" : "sway", () => {});
     this.startGlimpse(hang);
   }
 
@@ -1940,6 +1969,7 @@ export class Ghost {
     this.world.notebook.addOnceOver({ text, kind: "den", room: this.world.player.room.name, weight }, { after: 0.6 });
     this.world.heart.frighten(fright);
     this.world.hold.add("noticed");
+    this.rhythm.noticedOne("den");
     this.see(this.position);
     this.pressure += fright / 2;
   }
@@ -2063,6 +2093,7 @@ export class Ghost {
       notebook.addOnceOver({ text: vary("note bait breath", ["Something breathed behind me, at the switch", "I put the light on, and something breathed. Right behind me", "Something was behind me at the switch. I heard it breathe"]), kind: "unsettle", room: player.room.name, weight: 2 }, { after: 0.8 });
       heart.frighten(0.7);
       hold.add("noticed");
+      this.rhythm.noticedOne("bait");
     }
   }
 
@@ -2206,13 +2237,47 @@ export class Ghost {
     if (this.isOpeningQuiet) return false;
     // Nor the lull after a scare, but for what ends it.
     if (this.quiet && name !== "search" && name !== "sign off") return false;
-    if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || action.score(this) === 0) return false;
+    if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || this.isHeldBack(action) || action.score(this) === 0 || this.isNearerThanYet(name)) return false;
+    // Something heard that they've had enough of lately is let go by, now and then: threads and nudges try another way.
+    if (!action.visible && !FREE_TO_NOTICE.has(name) && name !== "answer" && name !== "thread" && Math.random() > Math.max(MOST_WORN, this.rhythm.freshness(name))) return false;
     this.waiting = null;
     this.perform(action);
     // Out of turn isn't twice in a row: what it would have decided next waits as it would after any other.
     const { time } = this.world.clock;
     this.nextDecision = Math.max(this.nextDecision, time + MIN_PAUSE + Math.random() * (MAX_PAUSE - MIN_PAUSE));
     return true;
+  }
+
+  /**
+   * It would be noticed, and it may not let them notice anything just now (`Rhythm.canBeNoticed`). What the visit is (a search,
+   * signing off as them, their own calls) never waits, nor the first thing it answers, which is the one sure cause and effect of a
+   * visit. What nobody would notice (not seen, not done to them, out of their room and their hearing) goes on regardless.
+   */
+  private isHeldBack(action: Action) {
+    const { name } = action;
+    if (this.rhythm.canBeNoticed || FREE_TO_NOTICE.has(name)) return false;
+    if (name === "answer" && this.answers.isFirst && !this.rhythm.isWithdrawn) return false;
+    return !!action.visible || DONE_TO_PLAYER.has(name) || this.rhythm.isInEarshot;
+  }
+
+  /** Where the frame can't say: lit by the room's lamp or their beam, or against the sky. */
+  private couldMakeOut(head: Vector3, room: Room) {
+    return !this.world.isIndoors(head) || room.lit || this.world.player.isLighting(head);
+  }
+
+  /** Whatever it's showing itself as has been looked at. */
+  private isSeenShowing(isNerves: boolean) {
+    if (this.manifested) return this.seenFor > 0;
+    if (this.glimpse && !isNerves) return this.glimpse.seenFor > 0;
+    return (this.shade.isShowing && !this.isMistaken && this.shade.seenFor > 0) || (this.cast.isShowing && this.cast.seenFor > 0) || (this.trail.isShowing && this.trail.seenFor > 0);
+  }
+
+  /** Planned nearer them than it's seen whole yet (`NEAREST_SEEN`). */
+  private isNearerThanYet(name: ActionName) {
+    const { player, hold } = this.world;
+    if (name === "usurp" || !this.world.isIndoors(player.position)) return false;
+    const head = this.plannedHead(name);
+    return head !== null && Math.hypot(head.x - player.position.x, head.z - player.position.z) < NEAREST_SEEN[hold.stage];
   }
 
   /** It's something it would do by now, and it's long enough since it last did. */
@@ -2437,7 +2502,11 @@ export class Ghost {
     const plain = needsLight || glimpse.kind === "caught" ? null : this.onScreen.plainness(head, "figure", glimpse);
     const shows = needsLight ? this.onScreen.shows(head, "figure", glimpse) : plain === null || (typeof plain === "number" && plain >= PLAIN * HALF_SEEN);
     const looking = isLookedAt(this.world, head, false, inView) && shows;
-    this.seenPlain ||= looking && (typeof plain !== "number" || plain >= PLAIN);
+    // Where the frame can't say (none drawn lately, or no way to read it), plain is what the lamp, their beam or the sky behind
+    // would make it: counted plain regardless, the loudest stings could still play at a black corner.
+    const unread = plain === null && !needsLight && glimpse.kind !== "caught";
+    const isPlain = typeof plain === "number" ? plain >= PLAIN : unread ? this.couldMakeOut(head, glimpse.room) : true;
+    this.seenPlain ||= looking && isPlain;
     this.ranPast ||= looking && this.world.heart.isRunning;
     this.seenSmall ||= looking && this.figure.small;
     // Behind a curtain nobody pulled, or hidden with nothing showing, it wasn't there to be ignored.
@@ -2446,10 +2515,17 @@ export class Ghost {
     // Only what's made out plainly has a sound with it: what's half seen is left to be doubted.
     if (looking && this.seenPlain && this.joltFor !== glimpse && !waiting) {
       this.joltFor = glimpse;
-      // Swinging in a doorway is looked at for longer than anything, so it nearly always has it.
-      const chance = glimpse instanceof Hang ? 0.8 : (JOLTS[glimpse.kind] ?? 0);
-      const { x, z } = this.world.player.position;
-      if (Math.random() < chance) this.world.audio.jolt(0.85 - 0.35 * Math.min(1, Math.hypot(head.x - x, head.z - z) / 12));
+      if (glimpse instanceof Hang && glimpse.way === "drop") {
+        // Falling into the doorway in front of them always has its sound, the loudest there is, as it's made out: the frame
+        // says so within a frame or two of it coming down, so it still frightens as it falls, not once it's written.
+        this.world.audio.jolt(0.9);
+        this.world.heart.frighten(0.7);
+      } else {
+        // Swinging in a doorway is looked at for longer than anything, so it nearly always has it.
+        const chance = glimpse instanceof Hang ? 0.8 : (JOLTS[glimpse.kind] ?? 0);
+        const { x, z } = this.world.player.position;
+        if (Math.random() < chance) this.world.audio.jolt(0.85 - 0.35 * Math.min(1, Math.hypot(head.x - x, head.z - z) / 12));
+      }
     }
     if (glimpse.update(dt, looking)) return;
     this.glimpse = null;
@@ -2476,7 +2552,7 @@ export class Ghost {
         `There might have been somebody in ${the(name)}. Or a shape in the dark`,
         `${The(name)}. Something there, or nothing. I couldn't tell`,
       ]);
-      return this.noteSight(text, "glimpse", 1.5, 0.3);
+      return this.noteSight(text, "glimpse", 1.5, 0.3, undefined, false, this.room.name, HALF_SEEN_HOLDS);
     }
     if (ranPast) {
       // Going past at a run, nobody's sure what they saw, and doesn't go back to look.
@@ -2938,13 +3014,14 @@ export class Ghost {
     return this.noteSight(vary("note small standing", [`There was a child standing in ${the(name)}. Just standing`, `Somebody small in ${the(name)}, facing me. Its eyes caught the light`, `Something the size of a kid was in ${the(name)}. It didn't move`, `A kid, in ${the(name)}, by the wall. Then nobody`]), "figure", 3, 0.8);
   }
 
-  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name) {
+  noteSight(text: string, kind: "glimpse" | "figure" | "shadow" | "lure" | "shut in" | "search" | "alone", weight: number, fright: number, done?: () => boolean, moving = false, room = this.room.name, holds = 1) {
     // Seeing somebody is always written.
     const event = { text, kind, room, weight: kind === "figure" ? Infinity : weight, moving };
     // What was seen is written a while after, not as it goes: words on screen at once explained it as it happened.
     this.world.notebook.addOnceOver(event, { done, after: kind === "glimpse" || kind === "figure" ? 2.5 : 0.6 });
     this.world.heart.frighten(fright);
-    if (kind !== "lure") this.world.hold.add("noticed");
+    if (kind !== "lure") this.world.hold.add("noticed", holds);
+    if (kind !== "search") this.rhythm.noticedOne(kind);
     // Where it was seen, which a glimpse or a shadow may have put a way off from where it is.
     if (kind === "glimpse" || kind === "figure" || kind === "shadow") this.see(this.seenThere ?? this.position);
     this.seenThere = null;
@@ -3093,31 +3170,33 @@ export class Ghost {
   private decide() {
     const now = this.world.clock.time;
     const interval = 9 - 4.5 * this.agitation;
-    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8)) / (this.haunting.activity * this.world.wakefulness);
+    const { name: phase } = this.rhythm;
+    this.nextDecision = now + (interval * (0.6 + Math.random() * 0.8) * (phase === "lull" ? LULL_SLOWER : 1)) / (this.haunting.activity * this.world.wakefulness);
     if (this.quiet) return;
-    // One thing at a time, then room to hear it: no more than a few of its own choosing in any stretch, until the last stage.
-    // Runs of unrelated things, ten in fifteen seconds at a peak, played as weather, not as being studied.
-    this.acted = this.acted.filter((t) => now - t < BUDGET_FOR);
-    if (this.world.hold.stage < 3 && this.acted.length >= BUDGET) {
-      this.nextDecision = Math.max(this.nextDecision, this.acted[0] + BUDGET_FOR);
-      return;
-    }
+    // One thing at a time, then room to hear it: what it may let them notice is a bank shared with everything it does out of turn
+    // (`Rhythm.canBeNoticed`), so with it spent only what nobody would notice is left to choose from.
 
+    if (this.episode && now > this.episode.until) this.episode = null;
     const temptation = this.temptationIn(this.room);
     const leans = this.want.leans(this);
     const { actions } = this;
+    const family = this.episode?.family ?? null;
     const scores = actions.map((action) => {
-      if (action.opportune || !this.isReady(action)) return 0;
+      if (action.opportune || !this.isReady(action) || this.isHeldBack(action)) return 0;
       // From the yard only what's meant to be seen from outside: the rest is through glass from in the house.
       if (action.visible && !action.fromOutside && !this.world.isIndoors(this.world.player.position)) return 0;
       const tempted = action.name === temptation ? TEMPTED_TO_ACT : 1;
+      const rising = family === null ? 1 : familyOf(action.name) === family ? EPISODE_FAMILY : EPISODE_OTHER;
       // Scoring plans where it would be, which takes a while, so not for what it isn't ready for at all just now.
       const taste = this.taste(action, leans);
-      return taste > 0 ? action.score(this) * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name)) * taste * this.boldness * tempted : 0;
+      if (taste <= 0) return 0;
+      const score = action.score(this);
+      return score > 0 && !this.isNearerThanYet(action.name) ? score * this.standsOutFor(action) * this.answers.staredAt(this.plannedHead(action.name)) * taste * this.boldness * tempted * rising : 0;
     });
-    // Sometimes it just waits, less so when agitated, and hardly in the middle of something.
-    if (this.episode && now > this.episode.until) this.episode = null;
-    const idle = 2.5 * (1 - 0.6 * this.agitation) * (this.episode ? EPISODE_IDLE : 1);
+    // Sometimes it just waits, less so when agitated, and hardly in the middle of something: a share of what it could do, so
+    // that how much it could do doesn't make it busier.
+    const acts = this.episode ? ACTS_EPISODE : Math.min(0.9, (ACTS[phase] ?? 0.3) * (1 + 0.6 * this.agitation));
+    const idle = (scores.reduce((a, b) => a + b, 0) * (1 - acts)) / acts;
     this.lastScores = actions.map((a, i) => ({ name: a.name, score: scores[i] }));
     const choice = weighted<Action | null>([...actions, null], [...scores, idle]);
     if (!choice) {
@@ -3130,7 +3209,6 @@ export class Ghost {
   private act(action: Action) {
     const now = this.world.clock.time;
     this.perform(action);
-    this.acted.push(now);
     const { tempo, name: phase } = this.rhythm;
     const { episode } = this;
     if (episode) {
@@ -3144,7 +3222,7 @@ export class Ghost {
     }
     if (Math.random() < (EPISODE[phase] ?? 0) * tempo) {
       // This one runs on: one to three more, more of them as it goes on.
-      this.episode = { left: 1 + Math.floor(Math.random() * (tempo > 1.1 ? 3 : 2)), until: now + EPISODE_FOR };
+      this.episode = { left: 1 + Math.floor(Math.random() * (tempo > 1.1 ? 3 : 2)), until: now + EPISODE_FOR, family: familyOf(action.name) };
       this.nextDecision = now + between(EPISODE_GAP) / tempo;
       return;
     }
@@ -3217,6 +3295,7 @@ export class Ghost {
     const text = seen ? omen.seen!() : omen.heard!();
     // Written however sudden it was: what's noticed is written, and only what's half noticed isn't (2026-12-10).
     this.world.notebook.addOnceOver({ text, kind, room: room.name, weight: seen ? sight : sound }, omen.ending);
+    if (!FREE_TO_NOTICE.has(kind)) this.rhythm.noticedOne(kind);
     this.pressure += cost * (1 - MISSED);
     this.world.heart.startle(cost, omen.at, jolt, !!seen, kind);
     this.world.hold.add("noticed");
@@ -3535,8 +3614,12 @@ export class Ghost {
     return false;
   }
 
-  /** Waypoints through doorways to a random spot in the room. */
-  private route(target: Room) {
+  /**
+   * Waypoints through doorways to a spot in the room (`end`, or somewhere clear it can walk straight to from the doorway), and round
+   * whatever's in the way of each straight leg. It walked straight lines, so it went through beds and tables, and over the garage's
+   * open pit, wherever a doorway and the spot it chose had them between.
+   */
+  private route(target: Room, end?: Vector3) {
     const { links } = this.world.house;
     const cameFrom = new Map<Room, { room: Room; via: Vector3 } | null>([[this.room, null]]);
     const queue = [this.room];
@@ -3549,8 +3632,29 @@ export class Ghost {
         queue.push(next);
       }
     }
-    const path = [target.randomPoint()];
-    for (let step = cameFrom.get(target); step; step = cameFrom.get(step.room)) path.unshift(step.via);
+    // Each leg's room: the one it's walking through before each doorway, and the one it ends in.
+    const vias: Vector3[] = [];
+    const rooms: Room[] = [target];
+    for (let step = cameFrom.get(target); step; step = cameFrom.get(step.room)) {
+      vias.unshift(step.via);
+      rooms.unshift(step.room);
+    }
+    const last = vias.at(-1) ?? this.position;
+    let to = end?.clone() ?? null;
+    for (let i = 0; i < 24 && !to; i++) {
+      const at = target.randomPoint();
+      if (target.isClear(at, CLEAR_OF) && isClearWalk(target, last, at)) to = at;
+    }
+    const points = [...vias, to ?? target.randomPoint()];
+    const path: Vector3[] = [];
+    let from = this.position;
+    points.forEach((point, i) => {
+      const room = rooms[i] ?? target;
+      const by = isClearLeg(room, from, point) ? null : detour(room, from, point);
+      if (by) path.push(by);
+      path.push(point);
+      from = point;
+    });
     return path;
   }
 }
@@ -3569,6 +3673,36 @@ function intoRoom(door: Door, room: Room) {
   const byZ = Math.min(Math.abs(z - room.minZ), Math.abs(z - room.maxZ));
   if (byX < byZ) return new Vector3(Math.abs(x - room.minX) < Math.abs(x - room.maxX) ? 1 : -1, 0, 0);
   return new Vector3(0, 0, Math.abs(z - room.minZ) < Math.abs(z - room.maxZ) ? 1 : -1);
+}
+
+/** Metres it keeps from furniture and the walls, walking. */
+const CLEAR_OF = 0.25;
+/** Metres at either end of a leg not looked at: a doorway, or where it stands up out of a hiding place. */
+const LEG_ENDS = 0.5;
+
+/** Nothing in the way of walking straight from one to the other, but at its ends. */
+function isClearLeg(room: Room, from: Vector3, to: Vector3) {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  for (let d = LEG_ENDS; d < length - LEG_ENDS; d += 0.2) {
+    const t = d / length;
+    if (!room.isClear(new Vector3(from.x + (to.x - from.x) * t, 0, from.z + (to.z - from.z) * t), CLEAR_OF)) return false;
+  }
+  return true;
+}
+
+/** Somewhere in the room to go by on the way from one to the other, with nothing between: the shortest way round of a few tried. */
+function detour(room: Room, from: Vector3, to: Vector3) {
+  let best: Vector3 | null = null;
+  let shortest = Infinity;
+  for (let i = 0; i < 32; i++) {
+    const at = new Vector3(room.minX + Math.random() * (room.maxX - room.minX), 0, room.minZ + Math.random() * (room.maxZ - room.minZ));
+    if (!room.isClear(at, CLEAR_OF + 0.1)) continue;
+    const length = Math.hypot(at.x - from.x, at.z - from.z) + Math.hypot(to.x - at.x, to.z - at.z);
+    if (length >= shortest || !isClearLeg(room, from, at) || !isClearLeg(room, at, to)) continue;
+    best = at;
+    shortest = length;
+  }
+  return best;
 }
 
 /** Nothing in the way of walking straight from one to the other, once it's through the doorway. */

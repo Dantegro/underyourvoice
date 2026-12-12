@@ -1,7 +1,7 @@
 // Every room of a place photographed the same way, for a pass over how things look: from one corner with its lamp lit, from
 // the opposite one by flashlight alone, and the ceiling from the middle; then the outside from each side. Frames in out/tour/,
 // and sheets of six (sheet-N.jpg) to look through. Needs the dev server.
-//   node scripts/tour.mjs [--site motel] [--weather clear] [--case 12345] [--rooms 12] [--only study,bedroom] [--overlaps] [--title]
+//   node scripts/tour.mjs [--port 5174] [--site motel] [--weather clear] [--case 12345] [--rooms 12] [--only study,bedroom] [--overlaps] [--title]
 // `--only` photographs only those rooms, and not the outside, into out/tour/<site>-only/.
 // `--moon`: each room with a window by the moon alone, no lamp and no flashlight, from across the room looking at its
 // window and the floor under it, and how bright each frame is, into out/tour/<site>-moon/.
@@ -44,7 +44,7 @@ if (process.argv.includes("--title")) {
   await (browser.close ?? browser.browser?.close)?.call(browser.browser ?? browser);
   process.exit(0);
 }
-const game = await open({ query: `site=${site}&weather=${arg("weather", "clear")}&rooms=${arg("rooms", "12")}`, caseNumber: Number(arg("case", 12345)), width: 960, height: 540 });
+const game = await open({ port: Number(arg("port", 5173)), query: `site=${site}&weather=${arg("weather", "clear")}&rooms=${arg("rooms", "12")}`, caseNumber: Number(arg("case", 12345)), width: 960, height: 540 });
 // `--overlaps`: no frames. Flat faces of drawn things that lie in one another, the same way up at the same height, which
 // flicker as the eye moves: where, how much, and which meshes.
 if (process.argv.includes("--overlaps")) {
@@ -97,7 +97,17 @@ mkdirSync(out, { recursive: true });
 const only = arg("only", null)?.split(",");
 const rooms = (await game.run(() => window.world.rooms.map((r) => r.name))).filter((r) => !only || only.includes(r));
 let n = 0;
-const shot = async (what) => game.shot(`${out}/${String(++n).padStart(2, "0")}-${what.replace(/\W+/g, "-")}.jpg`);
+// A frame that comes out all black was taken before the picture had settled (a lamp still warming, the exposure still
+// opening): it's taken again once, after a wait, and named if it's still black.
+const BLACK = 0.002;
+const shot = async (what) => {
+  const path = `${out}/${String(++n).padStart(2, "0")}-${what.replace(/\W+/g, "-")}.jpg`;
+  if ((await game.sample()).brightness < BLACK) {
+    await game.page.waitForTimeout(3000);
+    if ((await game.sample()).brightness < BLACK) console.log(`black: ${what}`);
+  }
+  await game.shot(path);
+};
 const lamp = (room, on) => game.run(({ room, on }) => window.world.rooms.find((r) => r.name === room).setLit(on), { room, on });
 // By the key, as a player does: the light itself follows the switch only through that.
 const torch = async (on) => {
@@ -160,7 +170,24 @@ const box = await game.run(() => {
 });
 const [cx, cz] = [(box.x1 + box.x2) / 2, (box.z1 + box.z2) / 2];
 await torch(false);
-for (const [name, x, z] of only || process.argv.includes("--moon") ? [] : [["front", cx, box.z1 - 9], ["back", cx, box.z2 + 9], ["west", box.x1 - 9, cz], ["east", box.x2 + 9, cz], ["front-near", cx - 3, box.z1 - 3.5]]) {
+// Each outside spot moved further out, away from the middle, until nothing solid is within a body's width of the lens: a fixed
+// spot 9 m out can fall in whatever stands in the yard.
+const outFrom = (x, z) =>
+  game.run(({ x, z, cx, cz }) => {
+    const solids = window.world.house.solids;
+    const [dx, dz] = [x - cx, z - cz].map((v) => v / Math.hypot(x - cx, z - cz));
+    for (let d = 0; d <= 8; d += 0.5) {
+      const [px, pz] = [x + dx * d, z + dz * d];
+      const near = solids.some((m) => {
+        const { minimumWorld: lo, maximumWorld: hi } = m.getBoundingInfo().boundingBox;
+        return hi.y > 0.3 && lo.y < 1.9 && px > lo.x - 0.6 && px < hi.x + 0.6 && pz > lo.z - 0.6 && pz < hi.z + 0.6;
+      });
+      if (!near) return [px, pz];
+    }
+    return [x, z];
+  }, { x, z, cx, cz });
+for (const [name, x0, z0] of only || process.argv.includes("--moon") ? [] : [["front", cx, box.z1 - 9], ["back", cx, box.z2 + 9], ["west", box.x1 - 9, cz], ["east", box.x2 + 9, cz], ["front-near", cx - 3, box.z1 - 3.5]]) {
+  const [x, z] = await outFrom(x0, z0);
   await game.place({ x, z, yaw: Math.atan2(cx - x, cz - z), pitch: -0.08 });
   await game.page.waitForTimeout(2500);
   await shot(`outside-${name}`);

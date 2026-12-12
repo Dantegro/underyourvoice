@@ -5,7 +5,7 @@ import type { Ghost } from "./ghost";
 import { speakingTime } from "./nerves";
 import { sentence, slipsOf, Tape, UNEVEN } from "./tape";
 import { endingOf, ENDINGS, isFirstVisit, keep, laidAs, lastWords, outcome, VERDICTS, type Ending } from "./endings";
-import { isMotel, PLACE } from "./site";
+import { isMotel, PLACE, site } from "./site";
 import { CULPRITS } from "./past";
 import { the, vary } from "./vary";
 import { CALL_SIGN, NOT_RIGHT, type Walkie } from "./walkie";
@@ -187,7 +187,7 @@ export class Readback {
     if (this.filed) return this.filed;
     const { player, past, testimony, log, finds } = this.world;
     const ending: Ending = endingOf(this.world, this.taken);
-    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length, ...(this.world.reading.isDone && { laid: laidAs(this.world), surname: past.surnames[past.household] }) });
+    keep({ number: caseNumber, ending, minutes: Math.max(1, Math.round(this.world.clock.minutesIn(left - (player.enteredAt ?? left)))), calls: testimony.calls.length, caught: log.caught.length, found: finds.found.length, of: finds.all.length, site, ...(this.world.reading.isDone && { laid: laidAs(this.world), surname: past.surnames[past.household] }) });
     this.filed = ending;
     return ending;
   }
@@ -235,11 +235,12 @@ export class Readback {
     for (const text of lastWords(ending, this.world)) add(page, "p", text).className = "last";
     // One after another.
     [...page.children].forEach((child, i) => (child as HTMLElement).style.setProperty("--n", String(i)));
-    // Reloading is the simplest clean slate: new ghost, house put back as it was.
+    // Reloading is the simplest clean slate: new ghost, house put back as it was. Another call, not this one again: that's
+    // the next button, and "Go back in" is what the title says for a visit left in the middle.
     const buttons = add(page, "nav", "");
-    add(buttons, "button", this.taken ? "Send in another" : "Go back in").addEventListener("click", () => location.assign(location.pathname));
+    add(buttons, "button", this.taken ? "Send in another" : "Take another call").addEventListener("click", () => location.assign(location.pathname));
     add(buttons, "button", `The same ${PLACE} again`).addEventListener("click", () => location.assign(`${location.pathname}?case=${caseNumber}`));
-    // To give somebody the same house, ghost and past: a link on the web, the number in the app, which takes one in its Record.
+    // To give somebody the same house, ghost and past: a link on the web, the number in the app, which takes one in Past calls.
     const share = add(buttons, "button", "Copy the case");
     share.addEventListener("click", () => {
       const text = desktop ? `Under Your Voice, case ${caseNumber}` : `${location.origin}${location.pathname}?case=${caseNumber}`;

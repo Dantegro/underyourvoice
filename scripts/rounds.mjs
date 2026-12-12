@@ -226,7 +226,9 @@ if (runs("use")) {
 }
 
 if (runs("moves")) {
-  // Picked up and thrown with a click: it flies, and lands or breaks (the invariants watch the floor).
+  // Picked up and thrown with a click: it flies, and lands or breaks (the invariants watch the floor). Out of any hiding place
+  // the last use left them getting out of first: nothing is held in one (`Player.update`).
+  await page.waitForFunction(() => !window.world.player.hiding, null, { timeout: 5000 }).catch(() => {});
   const item = await game.run(() => {
     const { world } = window;
     const item = world.items.find((i) => i.isResting && i.room === world.player.room) ?? world.items.find((i) => i.isResting);

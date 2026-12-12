@@ -1,12 +1,13 @@
 import { BARRIER, type Room, type Rooms } from "./house";
 import { basin, telephone, toilet } from "./furnish";
 import { ironBed, piano, range } from "./fittings";
-import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
-import type { Kit } from "./kit";
+import { bed, books, carcass, chair, chest, clutter, coat, coveredChair, coveredTall, drawnDoor, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
+import type { Kit, Vec } from "./kit";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
-import { BACK, BED_X, BENCH_EAST, CAR, COUNTER, CORRIDOR, FLAT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PARTS_EDGE, PIANO, PIT, SAFE_X, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
+import { STATION_BACK_DOOR } from "./stationOutside";
+import { BACK, BED_X, BENCH_EAST, CAR, COUNTER, CORRIDOR, FLAT, FRONT_DOOR, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_PLACE, PARTS_EDGE, PIANO, PIT, SAFE_X, SHOP, SPARE_BED_X, STOCK, WORKSHOP } from "./stationSpots";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const deal = <T>(options: T[]) => {
@@ -51,7 +52,24 @@ function cartons(k: Kit, from: number, to: number, y: number, depth: number, roo
   for (let x = from; x < to - 0.15; ) {
     const w = rand(0.22, 0.4);
     if (x + w > to) break;
-    if (Math.random() < 0.8) k.box("matte", [x, y, 0.04], [x + w, y + Math.min(room - 0.04, rand(0.15, 0.32)), Math.min(depth, rand(0.25, depth))], shade("#7a6646", rand(0.7, 1.05)));
+    // Some turned as they were shoved in, some pulled forward, one lying on its side, its flaps open: in a row square to the
+    // shelf, all of a height, they were the same box copied.
+    const color = shade("#7a6646", rand(0.7, 1.05));
+    const deep = Math.min(depth, rand(0.25, depth)) - 0.04;
+    const fits = room - 0.04;
+    const roll = Math.random();
+    if (roll < 0.62) {
+      const high = Math.min(fits, rand(0.15, 0.32));
+      k.place([x + w / 2, y, 0.04 + deep / 2 + rand(0, Math.max(0, depth - deep - 0.06))], rand(-0.14, 0.14), () => {
+        k.box("matte", [-w / 2, 0, -deep / 2], [w / 2, high, deep / 2], color);
+        // Its flaps, open, one of the four bent back over the side.
+        if (Math.random() < 0.3 && high < fits - 0.08) for (const s of [-1, 1]) k.place([s * w / 2, high, 0], 0, () => k.box("matte", [0, 0, -deep / 2], [s * 0.004, 0.08, deep / 2], shade(color, 0.9)), 0, -s * 0.5);
+      });
+    } else if (roll < 0.74 && w > 0.28) {
+      // On its side, the short way up.
+      const high = Math.min(fits, 0.16);
+      k.place([x + w / 2, y, 0.04 + deep / 2], rand(-0.3, 0.3), () => k.box("matte", [-w / 2, 0, -deep / 2], [w / 2, high, deep / 2], shade(color, 0.92)));
+    }
     x += w + rand(0.01, 0.08);
   }
 }
@@ -59,17 +77,20 @@ function cartons(k: Kit, from: number, to: number, y: number, depth: number, roo
 /**
  * A car over the pit, waiting for a part that never came: a big saloon of the fifties, its bonnet to the roller door, one front
  * wheel off and the hub on a stand. Local z runs from its nose.
+ * Its body is lofted through sections along it, as a panel beater's bucks are, so that it has shoulders, wings that rise to the
+ * headlamps, arches round the wheels and small fins at the tail: in boxes and rods it read as a crate on another from the door.
  */
 function car(k: Kit) {
   const { wide } = CAR;
   const long = CAR.maxZ - CAR.minZ;
   const w = wide / 2;
   const PAINT = "#7d3b31";
-  // The roof a shade darker than the body, as two-tone was done: in cream over the red, from the door it read as one crate on
-  // another.
+  // The roof a shade darker than the body, as two-tone was done.
   const ROOF = "#5a2a23";
   const CHROME = "#9a9c98";
-  const GLASS = "#222c31";
+  const GLASS = "#1e272b";
+  const INSIDE = "#17130f";
+  const SEAM = "#2c1510";
   // What's in the way is the body, from the sills up, either side of the pit (`PIT`): over it nothing is, since whoever's down
   // there walks under it, and the pit's own rims keep anybody up on the floor from walking in.
   const gap = (PIT.maxX - PIT.minX) / 2;
@@ -77,9 +98,9 @@ function car(k: Kit) {
     k.solid("car", [a, 0.36, 0], [b, 0.98, long]);
     k.solid("car", [Math.max(a, -w + 0.16), 0.98, 1.45], [Math.min(b, w - 0.16), 1.42, long - 1.35]);
   }
-  // Its underside, seen from the pit: the sump, the gearbox, the prop shaft back to the axle, the exhaust, the springs.
+  // Its underside, seen from the pit: the floor pan, the sump, the gearbox, the prop shaft back to the axle, the exhaust, the springs.
   const UNDER = "#1c1b19";
-  k.box("matte", [-w + 0.08, 0.4, 0.3], [w - 0.08, 0.42, long - 0.3], UNDER);
+  k.box("matte", [-w + 0.05, 0.4, 0.2], [w - 0.05, 0.42, long - 0.15], UNDER);
   k.box("matte", [-0.22, 0.24, 0.55], [0.22, 0.4, 1.15], "#262420");
   k.box("matte", [-0.16, 0.26, 1.15], [0.16, 0.4, 1.7], "#2a2824");
   k.rod("matte", [0, 0.3, 1.7], [0, 0.3, long - 1.0], 0.07, "#2a2a26");
@@ -87,60 +108,218 @@ function car(k: Kit) {
   k.rod("matte", [0.3, 0.28, 0.9], [0.3, 0.28, long - 0.2], 0.05, "#3a2c22");
   k.place([0.3, 0.27, 2.6], 0, () => k.rod("matte", [0, 0, -0.35], [0, 0, 0.35], 0.16, "#352a20"));
   for (const x of [-w + 0.22, w - 0.22]) k.box("matte", [x - 0.03, 0.3, long - 1.6], [x + 0.03, 0.36, long - 0.4], "#222");
-  // The body: a deep tub, its shoulders rounded, wings swelling over the wheels, the bonnet and the boot sloping off it.
-  k.box("shiny", [-w, 0.42, 0.25], [w, 0.78, long - 0.25], PAINT);
-  for (const side of [-1, 1]) {
-    k.rod("shiny", [side * (w - 0.07), 0.78, 0.3], [side * (w - 0.07), 0.78, long - 0.3], 0.14, PAINT);
-    k.rod("shiny", [side * (w - 0.17), 0.7, 0.16], [side * (w - 0.17), 0.7, 1.6], 0.34, PAINT);
-    k.rod("shiny", [side * (w - 0.17), 0.7, long - 1.45], [side * (w - 0.17), 0.7, long - 0.12], 0.32, PAINT);
-    // Headlamps in the ends of the front wings, and the tail lamps in the back ones.
-    k.rod("shiny", [side * (w - 0.17), 0.7, 0.16], [side * (w - 0.17), 0.7, 0.12], 0.22, CHROME);
-    k.rod("shiny", [side * (w - 0.17), 0.7, 0.12], [side * (w - 0.17), 0.7, 0.115], 0.17, "#c8c2ae");
-    k.rod("shiny", [side * (w - 0.17), 0.7, long - 0.12], [side * (w - 0.17), 0.7, long - 0.1], 0.14, "#5a1410");
-    // A strip of chrome down the side, at the waist.
-    k.box("shiny", [side > 0 ? w : -w - 0.008, 0.6, 0.5], [side > 0 ? w + 0.008 : -w, 0.62, long - 0.5], CHROME);
-  }
-  k.place([0, 0.85, 0.2], 0, () => k.box("shiny", [-w + 0.24, -0.1, 0], [w - 0.24, 0, 1.4], PAINT), -0.06);
-  k.place([0, 0.84, long - 0.15], 0, () => k.box("shiny", [-w + 0.24, -0.1, -1.1], [w - 0.24, 0, 0], PAINT), 0.08);
-  // The grille, its bars, the bumpers round at the ends.
-  k.box("shiny", [-0.42, 0.46, 0.14], [0.42, 0.7, 0.2], "#1a1c1a");
-  for (let x = -0.38; x < 0.4; x += 0.076) k.box("shiny", [x, 0.47, 0.135], [x + 0.03, 0.69, 0.145], CHROME);
-  for (const z of [0.06, long - 0.06]) k.rod("shiny", [-w - 0.02, 0.42, z], [w + 0.02, 0.42, z], 0.13, CHROME);
-  // The glasshouse, set in from the shoulders: the screen leaning back, the back light, the side glass and the posts, and the
-  // roof over it in cream, as they did them.
-  const glassFrom = 1.65;
-  const glassTo = long - 1.5;
-  k.place([0, 0.85, glassFrom], 0, () => k.box("shiny", [-w + 0.2, 0, -0.03], [w - 0.2, 0.5, 0.01], GLASS), 0.55);
-  k.place([0, 0.85, glassTo], 0, () => k.box("shiny", [-w + 0.2, 0, -0.01], [w - 0.2, 0.48, 0.03], GLASS), -0.6);
-  k.box("shiny", [-w + 0.19, 0.85, glassFrom + 0.24], [w - 0.19, 1.29, glassTo - 0.24], GLASS);
-  for (const side of [-1, 1]) {
-    for (const z of [glassFrom + 0.24, (glassFrom + glassTo) / 2, glassTo - 0.27]) k.box("shiny", [side * (w - 0.19) - 0.03, 0.85, z], [side * (w - 0.19) + 0.03, 1.3, z + 0.05], ROOF);
-    k.rod("shiny", [side * (w - 0.22), 1.32, glassFrom + 0.2], [side * (w - 0.22), 1.32, glassTo - 0.2], 0.07, ROOF);
-  }
-  k.box("shiny", [-w + 0.22, 1.29, glassFrom + 0.2], [w - 0.22, 1.36, glassTo - 0.2], ROOF);
-  // The oil run down the wing from under the bonnet.
-  k.place([w + 0.01, 0.6, 1.0], -Math.PI / 2, () => k.picture("mark", MARK.stain, [0, 0, 0], 0.5, 0.35));
-  // Wheels under the arches, the arches dark, and the off front one gone, its hub on a stand.
-  for (const [x, z] of [[-w + 0.11, 0.85], [-w + 0.11, long - 0.85], [w - 0.11, long - 0.85]]) {
-    k.box("matte", [x - 0.13, 0.36, z - 0.4], [x + 0.13, 0.66, z + 0.4], "#0c0c0c");
-    k.place([x, 0.33, z], 0, () => {
-      k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20);
-      k.rod("shiny", [-0.115, 0, 0], [0.115, 0, 0], 0.32, "#8a8a84", 0.32, 16);
+
+  // Where everything is along it: the nose and tail panels, the wheels, the foot of the screen and of the back light.
+  const NOSE = 0.12;
+  const TAIL = long - 0.1;
+  const WHEELS = [0.85, long - 0.85];
+  const HUB = 0.33;
+  const ARCH = 0.41;
+  const SILL = 0.4;
+  const FROM = 1.55;
+  const TO = 3.0;
+  const LAMP_X = w - 0.17;
+  const smooth = (a: number, b: number, v: number) => {
+    const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  /** Half its width, rounded off at the ends seen from above. */
+  const halfWide = (z: number) => {
+    const end = Math.max(0, 1 - Math.min(z - NOSE, TAIL - z) / 0.4);
+    return w * (1 - 0.05 * end * end);
+  };
+  /** The height of its top down the middle: low at the nose, the bonnet rising to the screen, the boot falling to the tail. */
+  const deck = (z: number) => 0.74 + 0.14 * smooth(NOSE, FROM - 0.05, z) - 0.06 * smooth(TO + 0.1, TAIL, z);
+  /** The front wings rising to the headlamps over a lower bonnet, and the fins at the back. */
+  const wing = (z: number) => 0.12 * (1 - smooth(NOSE + 0.2, FROM - 0.15, z));
+  const fin = (z: number) => 0.07 * smooth(TO + 0.25, TAIL, z);
+  const ROUND = 0.05;
+  /** Where its skin comes down to: the sill, or the arch over a wheel. */
+  const bottom = (z: number) => WHEELS.reduce((y, c) => (Math.abs(z - c) < ARCH ? Math.max(y, HUB + Math.sqrt(ARCH * ARCH - (z - c) ** 2)) : y), SILL);
+  /** How far out its side is at a height: fullest at the waist, tucked in under, as the panels were rolled. */
+  const sideX = (z: number, y: number) => halfWide(z) * (0.95 + 0.05 * Math.sin(Math.max(0, Math.min(1, (y - 0.38) / 0.5)) * Math.PI));
+  const shoulderX = (z: number) => sideX(z, deck(z) - ROUND);
+  const top = (z: number, x: number) => {
+    const u = 1 - Math.min(1, Math.abs(x) / shoulderX(z));
+    const lamp = Math.exp(-(((Math.abs(x) - LAMP_X) / 0.13) ** 2));
+    const ridge = Math.exp(-(((Math.abs(x) - (w - 0.12)) / 0.06) ** 2));
+    return deck(z) - ROUND + ROUND * Math.sqrt(1 - (1 - u) ** 2) + 0.015 * u * u + wing(z) * lamp + fin(z) * ridge;
+  };
+  /** Up its right side, from the foot of the skin to the shoulder, as [x, y]. */
+  const side = (z: number) => {
+    const b = bottom(z);
+    const xs = shoulderX(z);
+    const ys = top(z, xs);
+    return Array.from({ length: 7 }, (_, i): [number, number] => {
+      const y = b + ((ys - b) * i) / 6;
+      return [i === 6 ? xs : sideX(z, y), y];
     });
+  };
+  const U = [0.05, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85, 1];
+  /** Across its top from the right shoulder, as far in as `to` (1 is the middle). */
+  const over = (z: number, to = 1) => (to === 1 ? U : [0.25, 0.5, 0.75, 1].map((f) => f * to)).map((u): [number, number] => {
+    const x = shoulderX(z) * (1 - u);
+    return [x, top(z, x)];
+  });
+  /** All the way round, right to left over the top: the way `surface` wants its points to face out. */
+  const section = (z: number) => {
+    const right = [...side(z), ...over(z)];
+    const left = right.slice(0, -1).reverse().map(([x, y]): [number, number] => [-x, y]);
+    return [...right, ...left];
+  };
+  const loft = (from: number, to: number, shape: (z: number) => [number, number][], color: string, finish: "shiny" | "matte" = "shiny") => {
+    const count = Math.max(2, Math.ceil((to - from) / 0.04) + 1);
+    const rows = Array.from({ length: count }, (_, i) => {
+      const z = from + ((to - from) * i) / (count - 1);
+      return shape(z).map(([x, y]): Vec => [x, y, z]);
+    });
+    k.surface(finish, rows, color);
+  };
+  const cap = (z: number, color = PAINT) => k.place([0, 0, z], 0, () => k.polygon("shiny", section(z), color));
+  // The bonnet and wings, the boot, and between them only its sides: the cabin is open over the top, under the glass.
+  loft(NOSE, FROM, section, PAINT);
+  loft(TO, TAIL, section, PAINT);
+  const inner = 0.72;
+  const strip = (z: number) => [...side(z), ...over(z, 1 - inner / shoulderX(z))];
+  loft(FROM, TO, strip, PAINT);
+  loft(FROM, TO, (z) => strip(z).reverse().map(([x, y]): [number, number] => [-x, y]), PAINT);
+  for (const z of [NOSE, FROM, TO, TAIL]) cap(z);
+
+  // The glasshouse on top: the screen raked back, the back light raked forward, the side glass leaning in to the roof.
+  const yBase = top(2.2, 0.74) - 0.012;
+  const yTop = 1.3;
+  const CROWN = 1.385;
+  const up = (y: number) => (y - yBase) / (yTop - yBase);
+  const zA = (y: number) => FROM + up(y) * 0.43;
+  const zB = (y: number) => TO - up(y) * 0.42;
+  const gx = (y: number) => 0.74 - up(y) * 0.1;
+  const zAt = (y: number, t: number) => zA(y) + t * (zB(y) - zA(y));
+  const glassSide = [yBase, (yBase + yTop) / 2, yTop].map((y): [number, number] => [gx(y), y]);
+  const roofLine = [0, 0.1, 0.25, 0.45, 0.7, 1].map((u): [number, number] => [gx(yTop) * (1 - u), yTop + (CROWN - yTop) * Math.sqrt(1 - (1 - u) ** 2)]);
+  const roofAll = [...roofLine, ...roofLine.slice(0, -1).reverse().map(([x, y]): [number, number] => [-x, y])];
+  /** A band of it from t0 to t1 along the cabin (0 the screen, 1 the back light), drawn outside and, dark, from inside. */
+  const band = (points: [number, number][], t0: number, t1: number, color: string, lined = true) => {
+    const rows = [t0, t1].map((t) => points.map(([x, y]): Vec => [x, y, zAt(y, t)]));
+    k.surface("shiny", rows, color);
+    if (lined) k.surface("matte", rows.map((row) => row.slice().reverse()), INSIDE);
+  };
+  const right = glassSide;
+  const left = glassSide.slice().reverse().map(([x, y]): [number, number] => [-x, y]);
+  // Pillars and glass along each side: a thin post at the screen, one between the doors, a broad one at the back. The driver's
+  // window on the open side is wound down (`garageCar.ts`), the top of its glass just showing out of the door.
+  const panes: [number, number, boolean][] = [[0, 0.04, false], [0.04, 0.47, true], [0.47, 0.52, false], [0.52, 0.8, true], [0.8, 1, false]];
+  for (const [points, isOpenSide] of [[right, true], [left, false]] as const) {
+    for (const [t0, t1, isGlass] of panes) {
+      if (isGlass && isOpenSide && t0 === 0.04) {
+        band(points.map(([x, y]): [number, number] => [x, y]).slice(0, 1).concat([[gx(yBase + 0.035), yBase + 0.035]]), t0 + 0.01, t1 - 0.01, GLASS, false);
+        continue;
+      }
+      band(points, t0, t1, isGlass ? GLASS : ROOF);
+    }
   }
-  k.box("matte", [w - 0.24, 0.36, 0.45], [w + 0.001, 0.66, 1.25], "#0c0c0c");
-  k.place([w - 0.12, 0.33, 0.85], 0, () => {
-    k.rod("shiny", [-0.05, 0, 0], [0.05, 0, 0], 0.22, "#5a5a54", 0.22, 12);
-    k.solid("stand", [-0.12, -0.33, -0.12], [0.12, 0.0, 0.12]);
-    k.box("shiny", [-0.1, -0.33, -0.1], [0.1, -0.12, 0.1], "#7a3020");
+  band(roofAll, 0, 1, ROOF);
+  // The screen and the back light, each flat, and the ends of the roof over them.
+  const pane = (z0: number, rake: number, color: string, points: [number, number][]) => {
+    const pitch = Math.atan2(rake, yTop - yBase);
+    k.place([0, yBase, z0], 0, () => k.polygon("shiny", points.map(([x, y]): [number, number] => [x, (y - yBase) / Math.cos(pitch)]), color), pitch);
+  };
+  const glassOutline: [number, number][] = [...right, ...left];
+    pane(zA(yBase), 0.43, GLASS, glassOutline);
+  pane(zA(yBase), 0.43, ROOF, roofAll);
+  pane(zB(yBase), -0.42, GLASS, glassOutline);
+  pane(zB(yBase), -0.42, ROOF, roofAll);
+  // Chrome round the screen and the back light, along the foot of the side glass, and the gutter over the doors.
+  for (const t of [0, 1]) {
+    const at = (x: number, y: number): Vec => [x, y, zAt(y, t)];
+    const ring = [at(gx(yBase), yBase), at(gx(yTop), yTop), at(-gx(yTop), yTop), at(-gx(yBase), yBase)];
+    for (let i = 0; i < 4; i++) k.rod("shiny", ring[i], ring[(i + 1) % 4], 0.022, CHROME, 0.022, 6);
+  }
+  for (const s of [-1, 1]) {
+    k.rod("shiny", [s * (gx(yBase) + 0.006), yBase + 0.012, zA(yBase)], [s * (gx(yBase) + 0.006), yBase + 0.012, zB(yBase)], 0.016, CHROME, 0.016, 6);
+    k.rod("shiny", [s * (gx(yTop) + 0.008), yTop + 0.004, zA(yTop)], [s * (gx(yTop) + 0.008), yTop + 0.004, zB(yTop)], 0.022, ROOF, 0.022, 6);
+    // The wipers, parked at the foot of the screen.
+    k.rod("matte", [s * 0.05, yBase + 0.03, zA(yBase + 0.03) - 0.012], [s * 0.45, yBase + 0.05, zA(yBase + 0.05) - 0.012], 0.012, "#111", 0.012, 5);
+  }
+
+  // Inside, seen through the open window: the door linings, the dash and its wheel, the bench seats, a mirror.
+  for (const s of [-1, 1]) k.box("matte", [s > 0 ? 0.69 : -0.75, 0.42, FROM + 0.02], [s > 0 ? 0.75 : -0.69, yBase - 0.005, TO - 0.02], INSIDE);
+  k.box("matte", [-0.69, 0.7, zA(0.86) + 0.02], [0.69, 0.86, zA(0.86) + 0.24], "#221d17");
+  k.box("matte", [-0.69, 0.42, FROM + 0.02], [0.69, 0.7, FROM + 0.3], "#120f0c");
+  k.place([0.36, 0.97, 1.92], 0, () => {
+    k.lathe("shiny", [0, -0.012, 0], [[0, 0.38], [0.012, 0.405], [0.024, 0.38]], "#2a2622", 24);
+    for (const a of [0, 2.1, -2.1]) k.rod("shiny", [0, 0, 0], [Math.sin(a) * 0.19, 0, Math.cos(a) * 0.19], 0.018, "#3a3530", 0.018, 5);
+    k.rod("shiny", [0, -0.02, 0], [0, -0.32, 0], 0.04, "#2a2622", 0.04, 8);
+  }, 1.05);
+  for (const [z0, z1, y, back] of [[2.02, 2.5, 0.7, 0.52], [2.62, 2.84, 0.66, 0.22]]) {
+    k.box("cloth", [-0.68, 0.42, z0], [0.68, y, z1], "#3b2c22");
+    k.place([0, y - 0.02, z1], 0, () => k.box("cloth", [-0.68, 0, -0.12], [0.68, back, 0], "#36281f"), back > 0.3 ? 0.18 : 0);
+  }
+  k.box("shiny", [-0.09, yTop - 0.09, zA(yTop - 0.06) + 0.04], [0.09, yTop - 0.03, zA(yTop - 0.06) + 0.06], "#3a3d3c");
+
+  // The nose: a grille between the headlamps, sidelights under them, a bumper with overriders wrapping round the corners.
+  k.box("matte", [-0.44, 0.46, NOSE - 0.008], [0.44, 0.66, NOSE + 0.01], "#111211");
+  for (const y of [0.49, 0.535, 0.58, 0.625]) k.rod("shiny", [-0.42, y, NOSE - 0.016], [0.42, y, NOSE - 0.016], 0.016, CHROME, 0.016, 6);
+  k.rod("shiny", [0, 0.46, NOSE - 0.02], [0, 0.66, NOSE - 0.02], 0.02, CHROME, 0.02, 6);
+  const grille: Vec[] = [[-0.45, 0.45, NOSE - 0.012], [0.45, 0.45, NOSE - 0.012], [0.45, 0.67, NOSE - 0.012], [-0.45, 0.67, NOSE - 0.012]];
+  for (let i = 0; i < 4; i++) k.rod("shiny", grille[i], grille[(i + 1) % 4], 0.024, CHROME, 0.024, 6);
+  for (const s of [-1, 1]) {
+    const x = s * LAMP_X;
+    // The glass a few millimetres behind where `GarageCar` lights it, and the chrome hood round it standing out past both.
+    k.rod("shiny", [x, 0.7, NOSE + 0.01], [x, 0.7, 0.108], 0.18, "#c8c2ae", 0.18, 20);
+    k.place([x, 0.7, 0.116], 0, () => k.lathe("shiny", [0, 0, 0], [[0, 0.215], [0.012, 0.222], [0.02, 0.2], [0.023, 0.176]], CHROME, 24), -Math.PI / 2);
+    k.rod("shiny", [x, 0.55, NOSE + 0.005], [x, 0.55, NOSE - 0.012], 0.07, "#8a6a30", 0.07, 12);
+    k.rod("shiny", [x * 0.4, 0.36, 0.06], [x * 0.4, 0.57, 0.06], 0.07, CHROME, 0.07, 10);
+    k.ball("shiny", [x * 0.4, 0.57, 0.06], 0.075, CHROME);
+    for (const z of [0.065, long - 0.065]) {
+      const back = z < 1 ? 0.27 : long - 0.27;
+      k.rod("shiny", [s * 0.78, 0.44, z], [s * 0.85, 0.44, back], 0.11, CHROME, 0.1, 12);
+      k.ball("shiny", [s * 0.78, 0.44, z], 0.118, CHROME);
+    }
+    // The tail lamps up the backs of the fins, and the chrome round them.
+    k.box("shiny", [x - 0.06, 0.6, TAIL - 0.01], [x + 0.06, 0.82, TAIL + 0.004], CHROME);
+    k.ball("shiny", [x, 0.71, TAIL + 0.006], [0.09, 0.19, 0.03], "#5a1410");
+  }
+  for (const z of [0.065, long - 0.065]) k.rod("shiny", [-0.78, 0.44, z], [0.78, 0.44, z], 0.12, CHROME, 0.12, 14);
+  k.box("matte", [-0.17, 0.5, TAIL - 0.004], [0.17, 0.6, TAIL + 0.008], "#a39b7c");
+  // The strip of chrome down the middle of the bonnet, and the mascot on the end of it.
+  for (let z = 0.2; z < FROM - 0.12; z += 0.1) k.rod("shiny", [0, top(z, 0) + 0.004, z], [0, top(Math.min(FROM - 0.12, z + 0.1), 0) + 0.004, Math.min(FROM - 0.12, z + 0.1)], 0.02, CHROME, 0.02, 6);
+  k.ball("shiny", [0, top(0.2, 0) + 0.03, 0.2], [0.04, 0.05, 0.12], CHROME);
+
+  // Down each side: the chrome at the waist, stopping at the arches, the seams of the doors, their handles.
+  for (const s of [-1, 1]) {
+    for (let z = 0.3; z < TAIL - 0.2; z += 0.1) {
+      const to = Math.min(TAIL - 0.2, z + 0.1);
+      if (bottom(z) > 0.6 || bottom(to) > 0.6) continue;
+      k.rod("shiny", [s * (sideX(z, 0.62) + 0.004), 0.62, z], [s * (sideX(to, 0.62) + 0.004), 0.62, to], 0.014, CHROME, 0.014, 6);
+    }
+    for (const z of [FROM + 0.05, zAt(yBase, 0.495), TO + 0.1]) {
+      const points = side(z);
+      for (let i = 0; i < points.length - 1; i++) k.rod("matte", [s * (points[i][0] + 0.003), points[i][1], z], [s * (points[i + 1][0] + 0.003), points[i + 1][1], z], 0.007, SEAM, 0.007, 4);
+    }
+    for (const z of [zAt(yBase, 0.43), TO + 0.02]) k.box("shiny", [s > 0 ? sideX(z, 0.8) - 0.004 : -sideX(z, 0.8) - 0.014, 0.79, z - 0.07], [s > 0 ? sideX(z, 0.8) + 0.014 : -sideX(z, 0.8) + 0.004, 0.81, z + 0.02], CHROME);
+  }
+  // The oil run down the wing from under the bonnet.
+  k.place([sideX(1.45, 0.62) + 0.006, 0.6, 1.45], Math.PI / 2, () => k.picture("mark", MARK.stain, [0, 0, 0], 0.4, 0.3));
+
+  // Wheels under the arches with whitewalls and painted rims, the wells dark over them, and the off front one gone, its hub
+  // on a stand.
+  const wheel = () => {
+    k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 24);
+    k.rod("matte", [0.105, 0, 0], [0.113, 0, 0], 0.5, "#7e7a6e", 0.5, 24);
+    k.rod("shiny", [0.108, 0, 0], [0.116, 0, 0], 0.36, PAINT, 0.36, 20);
+    k.place([0.116, 0, 0], 0, () => k.lathe("shiny", [0, 0, 0], [[0, 0.27], [0.012, 0.26], [0.028, 0.21], [0.042, 0.1], [0.048, 0.001]], CHROME, 20), 0, -Math.PI / 2);
+  };
+  for (const s of [-1, 1]) for (const z of WHEELS) k.box("matte", [s > 0 ? w - 0.3 : -w + 0.03, 0.36, z - 0.42], [s > 0 ? w - 0.03 : -w + 0.3, 0.77, z + 0.42], "#0b0b0b");
+  for (const [x, z] of [[-w + 0.11, WHEELS[0]], [-w + 0.11, WHEELS[1]], [w - 0.11, WHEELS[1]]]) k.place([x, HUB, z], x > 0 ? 0 : Math.PI, wheel);
+  k.place([w - 0.12, HUB, WHEELS[0]], 0, () => {
+    k.rod("shiny", [-0.05, 0, 0], [0.05, 0, 0], 0.26, "#4a4a44", 0.26, 16);
+    k.rod("shiny", [0.05, 0, 0], [0.08, 0, 0], 0.12, "#5a5a54", 0.12, 10);
+    for (let i = 0; i < 5; i++) k.rod("shiny", [0.05, Math.sin(i * 1.257) * 0.08, Math.cos(i * 1.257) * 0.08], [0.09, Math.sin(i * 1.257) * 0.08, Math.cos(i * 1.257) * 0.08], 0.014, "#8a8a80", 0.014, 5);
+    k.solid("stand", [-0.12, -HUB, -0.12], [0.12, 0.0, 0.12]);
+    k.box("shiny", [-0.1, -HUB, -0.1], [0.1, -0.13, 0.1], "#7a3020");
   });
   // The wheel that came off, leaning on the car's flank just behind the bare hub, out of the way past its nose.
-  // With its rim and hub: the tyre alone, face on, was a flat black disc.
-  k.place([w + 0.15, 0.33, 1.33], 0, () => {
-    k.rod("matte", [-0.11, 0, 0], [0.11, 0, 0], 0.66, "#151515", 0.66, 20);
-    k.rod("shiny", [-0.115, 0, 0], [0.115, 0, 0], 0.32, "#8a8a84", 0.32, 16);
-    k.rod("shiny", [-0.125, 0, 0], [0.125, 0, 0], 0.1, "#6a6a64", 0.1, 10);
-  }, 0, -0.15);
+  k.place([w + 0.15, HUB, 1.33], 0, wheel, 0, -0.15);
   k.solid("wheel", [w + 0.01, 0, 1.0], [w + 0.3, 0.62, 1.66]);
 }
 
@@ -267,6 +446,12 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
       k.box("shiny", [-0.5, 0, -0.2], [0.5, 0.5, 0.2], STEEL);
       for (let i = 0; i < 5; i++) k.flat("art", ART.papers[i % 2], [-0.4 + i * 0.2, 0.505, rand(-0.1, 0.1)], 0.2, 0.28, rand(-0.3, 0.3));
     });
+    // Over the door, the exit sign that needs no power, its letters still faintly green in the dark (`Kit.glow`).
+    k.place([(FRONT_DOOR.from + FRONT_DOOR.to) / 2, 0, room.minZ], 0, () => {
+      k.box("shiny", [-0.22, 2.3, 0], [0.22, 2.48, 0.05], "#d8d6c8");
+      k.box("matte", [-0.2, 2.315, 0.05], [0.2, 2.465, 0.052], "#141814");
+      k.glow((g) => g.place([0, 2.35, 0.052], 0, () => g.lettering("matte", "EXIT", 0, 0, 0.08, 0.002, "#1c6a30", 0.014)));
+    });
     // The calendar on the back wall stopped at the month it shut, and the sign about credit.
     north(1.65, () => framed(k, ART.typed, 0, 1.75, 0.4, 0.3));
     north(4.25, () => framed(k, print(), 0, 1.7, 0.3, 0.42));
@@ -339,6 +524,16 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
     for (const side of [-1, 1]) k.flat("mark", MARK.stain, [CAR.x + side * 0.72, 0.004, 3.0], 0.55, 3.4, 0.02 * side);
     k.flat("mark", MARK.puddle, [-1.9, 0.004, 1.6], 0.9, 0.7);
     k.flat("mark", MARK.drag, [-2.2, 0.004, 5.4], 1.2, 0.5, 1.2);
+    // A creeper half under the car on the side away from the pit's steps, as it was rolled out of the way. Low enough to walk
+    // over, so it has no solid.
+    k.place([CAR.x - CAR.wide / 2 - 0.08, 0, 3.05], 0.06, () => {
+      k.box("wood", [-0.22, 0.07, -0.46], [0.22, 0.1, 0.46], "#3a2a1c");
+      k.box("cloth", [-0.17, 0.1, 0.18], [0.17, 0.13, 0.42], "#2a2622");
+      for (const x of [-0.22, 0.2]) k.box("shiny", [x, 0.06, -0.46], [x + 0.02, 0.1, 0.46], RED);
+      for (const x of [-0.17, 0.17]) for (const z of [-0.38, 0.38]) k.ball("shiny", [x, 0.035, z], 0.035, "#1a1a1a");
+    });
+    // Joists across under the roof, bare, as nobody finishes a workshop's ceiling: the roof's slab was the house's plaster.
+    for (let x = room.minX + 0.45; x < room.maxX - 0.2; x += 0.6) k.box("wood", [x - 0.025, HEIGHT - 0.16, room.minZ + 0.002], [x + 0.025, HEIGHT - 0.001, room.maxZ - 0.002], shade("#4a3c2c", rand(0.85, 1.1)));
     pit(k, room);
     overhead(room, MARK.stain, CAR.x + 0.5, 3.4, 1.8);
     web(room, "maxX", "minZ");
@@ -389,7 +584,9 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
       table(k, "desk", 1.4, 0.7, 0.76, VENEER);
       k.place([0.3, 0.76, 0.0], -0.2, () => k.box("matte", [-0.15, 0, -0.1], [0.15, 0.06, 0.1], "#2c2a26"));
       for (let i = 0; i < 5; i++) k.flat("art", ART.papers[i % 2], [-0.4 + rand(-0.1, 0.1), 0.762 + i * 0.002, rand(-0.12, 0.08)], 0.21, 0.29, rand(-0.4, 0.4));
-      k.place([0, 0, 0.75], Math.PI, () => chair(k, VENEER));
+      // The chair pushed back against the wall at its end, square, so that it's off the way between the office's two doors:
+      // pulled out from the desk, it stood on it.
+      k.place([0.98, 0, 0.02], Math.PI / 2, () => chair(k, VENEER));
     });
     k.place([OFFICE_SHEET[0], 0, OFFICE_SHEET[2]], Math.PI * 0.15, () => coveredChair(k, 0.8, 0.8, SHEET));
     east(1.5, () => chest(k, "filing cabinet", 0.5, 0.6, 1.3, METAL, 1, 4, "shiny"));
@@ -440,7 +637,7 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
   }
 
   if (rooms["dining room"]) {
-    // The cold room: the walk-in behind the drinks cabinet, steel to the ceiling, its racks bare, a crate on the floor. It's been
+    // The cold room: the walk-in behind the drinks cabinet, its racks bare, a crate on the floor. It's been
     // off for years and is still the coldest room in the place.
     const room = rooms["dining room"];
     const { k, north, east, west } = inside(room, kits);
@@ -502,6 +699,22 @@ export function furnishStation(rooms: Rooms, kits: Map<Room, Kit>) {
       k.rod("shiny", [-0.6, 1.15, 0.125], [-0.6, 1.12, 0.305], 0.025, METAL);
     });
     west(8.4, () => range(k));
+    // The water heater on the wall by the door, its pilot still burning blue behind the little window (`Kit.glow`): the gas
+    // was never cut off.
+    west(7.2, () => {
+      k.solid("geyser", [-0.2, 1.3, 0], [0.2, 2.0, 0.28]);
+      k.box("shiny", [-0.2, 1.35, 0], [0.2, 1.95, 0.26], "#b4b0a0");
+      k.box("shiny", [-0.19, 1.95, 0.01], [0.19, 1.99, 0.25], "#8a8678");
+      k.box("matte", [-0.05, 1.47, 0.26], [0.05, 1.55, 0.264], "#0a0a0c");
+      k.glow((g) => g.ball("matte", [0, 1.495, 0.262], [0.012, 0.02, 0.002], "#2a4aa0"));
+      k.cylinder("shiny", [0.1, 1.42, 0.26], 0.025, 0.035, "#2a2a28");
+      k.rod("shiny", [-0.12, 1.35, 0.12], [-0.12, 0.9, 0.12], 0.025, "#7a5a32");
+      k.rod("shiny", [0.12, 1.35, 0.12], [0.12, 1.0, 0.12], 0.03, METAL);
+      k.rod("shiny", [0, 1.99, 0.13], [0, HEIGHT, 0.13], 0.11, METAL);
+      k.picture("mark", MARK.soot, [0, 2.2, 0.002], 0.35, 0.5);
+    });
+    // The back door, bolted and chained from in here (`stationOutside.ts`).
+    k.place([STATION_BACK_DOOR, 0, room.maxZ], Math.PI, () => drawnDoor(k, 0.75, "#5a5c50", "#3a3830", "bolts", true, -1));
     west(9.9, () => {
       k.solid("fridge", [-0.35, 0, 0], [0.35, 1.7, 0.65]);
       carcass(k, "shiny", [-0.35, 0.04, 0.02], [0.35, 1.2, 0.6], "#9a9688", [0.42, 0.8], "#8f8c7f");

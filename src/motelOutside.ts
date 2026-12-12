@@ -4,6 +4,7 @@ import type { Kit } from "./kit";
 import { MARK, shade } from "./textures";
 import { BARRIER } from "./house";
 import { HIGHWAY, POOL, poolFloor, WALKWAY } from "./motelSpots";
+import { drawnDoor } from "./furniture";
 import { HIGHWAY_RUNS, line, telephonePoles } from "./yard";
 
 const THICK = 0.2;
@@ -11,10 +12,17 @@ const THICK = 0.2;
 const HEIGHT = 2.7;
 const GROUND = -0.15;
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
+/** The middle of the kitchen's back door along the back wall, drawn on both faces of it. */
+export const MOTEL_BACK_DOOR = 4.7;
+/** The outside face of the washroom's and the laundry's back wall (`motel.ts`). */
+const SHORT_BACK = 9.8;
 /** How high the roof is over the walkway (`WALKWAY` is how far it comes out). */
 const EAVE = HEIGHT + 0.12;
 const TRIM = "#3d3a33";
 const PLYWOOD = "#7a6a4e";
+const GUTTER = "#4c4d4a";
+const BRASS = "#7a6a40";
 
 /** What's left of from..to once each of `taken` is cut out of it. */
 function left(from: number, to: number, taken: [number, number][]) {
@@ -67,7 +75,19 @@ export function flatRoof(k: Kit, outline: Outline, open?: [number, number]) {
       const inside: [number, number][] = others.filter((o) => o.z1 < z - 0.001 && o.z2 > z + 0.001).map((o) => [o.x1, o.x2]);
       if (open && z === r.z1 && Math.abs(z + THICK + 0.25) < 0.01) inside.push([open[0] - 0.1, open[1]]);
       const [z1, z2] = z === r.z1 ? [z - 0.02, z] : [z, z + 0.02];
-      for (const [x1, x2] of once(`z${z1}`, r.x1 - 0.02, r.x2 + 0.02, inside)) k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
+      for (const [x1, x2] of once(`z${z1}`, r.x1 - 0.02, r.x2 + 0.02, inside)) {
+        k.box("wood", [x1, low, z1], [x2, high, z2], TRIM);
+        // Along the back, a gutter, and a pipe down its east end to the ground: at the west end of the motel's, the wall is
+        // further in than the roof's edge, and a pipe there stood off it in the air.
+        if (z !== r.z2 || x2 - x1 < 1) continue;
+        k.rod("shiny", [x1 + 0.05, low + 0.05, z2 + 0.06], [x2 - 0.05, low + 0.05, z2 + 0.06], 0.1, GUTTER, 0.1, 10);
+        for (const x of [x2 - 0.25]) {
+          const wall = z - 0.25 + 0.08;
+          k.rod("shiny", [x, low + 0.03, z2 + 0.06], [x, low - 0.25, wall], 0.07, GUTTER, 0.07, 8);
+          k.rod("shiny", [x, low - 0.25, wall], [x, GROUND + 0.1, wall], 0.07, GUTTER, 0.07, 8);
+          k.rod("shiny", [x, GROUND + 0.1, wall], [x, GROUND + 0.02, wall + 0.18], 0.075, GUTTER, 0.075, 8);
+        }
+      }
     }
     for (const x of [r.x1, r.x2]) {
       const inside: [number, number][] = others.filter((o) => o.x1 < x - 0.001 && o.x2 > x + 0.001).map((o) => [o.z1, o.z2]);
@@ -80,8 +100,31 @@ export function flatRoof(k: Kit, outline: Outline, open?: [number, number]) {
 function walkway(k: Kit, from: number, to: number) {
   // Over the walkway, the length of the units and reception: thin, on steel posts.
   // Its top is the underside of the roof it comes out from: 2 cm higher, the two ran through each other.
-  k.box("matte", [from - 0.1, EAVE, -WALKWAY - 0.1], [to, HEIGHT + THICK, -THICK], "#4c4943");
+  k.box("matte", [from - 0.1, EAVE, -WALKWAY - 0.1], [to, HEIGHT + THICK, -THICK], "#6a655a");
   k.box("wood", [from - 0.12, EAVE - 0.18, -WALKWAY - 0.12], [to, EAVE + 0.14, -WALKWAY - 0.1], TRIM);
+  // Its underside in boards on joists, water-stained, and a light in a dish between each pair of posts, all of them dead.
+  for (let x = from + 0.3; x < to - 0.1; x += 0.6) k.box("wood", [x - 0.025, EAVE - 0.07, -WALKWAY - 0.1], [x + 0.025, EAVE, -THICK], shade("#5a5246", rand(0.85, 1.1)));
+  for (let i = 0; i < 9; i++) k.place([rand(from + 1, to - 1), EAVE - 0.002, rand(-WALKWAY + 0.4, -0.6)], 0, () => k.picture("mark", Math.random() < 0.5 ? MARK.stain : MARK.mold, [0, 0, 0], rand(0.6, 1.4), rand(0.5, 1)), Math.PI / 2);
+  for (let x = from + 1.9; x < to - 0.5; x += 3.6) {
+    k.cylinder("shiny", [x, EAVE - 0.11, -WALKWAY / 2 - 0.1], 0.11, 0.3, "#3a3934", 0.26, 18);
+    k.lathe("shiny", [x, EAVE - 0.17, -WALKWAY / 2 - 0.1], [[0, 0.001], [0.02, 0.12], [0.05, 0.2], [0.06, 0.24]], "#7d7a6e", 18);
+  }
+  // A mansard of shingles along the front, hiding the flat roof from the lot as they did: square slabs, it was a shed from there.
+  const [y0, z0] = [EAVE + 0.14, -WALKWAY - 0.12];
+  const [rise, back] = [0.78, 0.42];
+  const pitch = -Math.atan2(rise, back);
+  const run = Math.hypot(rise, back);
+  k.place([0, y0, z0], 0, () => k.box("shingle", [from - 0.14, 0, 0], [to + 0.02, 0.06, run], "#ffffff"), pitch);
+  k.box("wood", [from - 0.16, y0 + rise - 0.01, z0 + back - 0.02], [to + 0.04, y0 + rise + 0.05, z0 + back + 0.14], TRIM);
+  for (const x of [from - 0.14, to + 0.02]) k.place([x, 0, 0], Math.PI / 2, () => k.polygon("wood", [[-z0, y0], [-z0 - back, y0 + rise], [-z0 - back - 0.12, y0 + rise], [-z0 - back - 0.12, y0]], TRIM));
+  // The gutter along its foot, and a pipe down every other post, to the lot.
+  k.rod("shiny", [from - 0.14, EAVE + 0.12, z0 - 0.06], [to + 0.02, EAVE + 0.12, z0 - 0.06], 0.1, GUTTER, 0.1, 10);
+  for (let x = from + 0.1; x < to; x += 7.2) {
+    const px = x + 0.12;
+    k.rod("shiny", [px, EAVE + 0.1, z0 - 0.06], [px, GROUND + 0.12, z0 - 0.06], 0.07, GUTTER, 0.07, 8);
+    k.rod("shiny", [px, GROUND + 0.12, z0 - 0.06], [px, GROUND + 0.02, z0 - 0.26], 0.075, GUTTER, 0.075, 8);
+    k.solid("pipe", [px - 0.04, GROUND, z0 - 0.1], [px + 0.04, EAVE, z0 - 0.02]);
+  }
   for (let x = from + 0.1; x < to; x += 3.6) {
     k.solid("post", [x - 0.04, GROUND, -WALKWAY + 0.06], [x + 0.04, EAVE, -WALKWAY + 0.14]);
     // Painted once, a brown that was meant to go with the sign (2026-12-10): bare grey steel, each the same, read as sticks.
@@ -339,6 +382,98 @@ function roadside(k: Kit) {
   });
 }
 
+/** A machine's box on the ground for the air, its fan behind a grille on top, the pipes into the wall. Its back on z = 0. */
+function condenser(k: Kit) {
+  k.solid("condenser", [-0.45, GROUND, 0.1], [0.45, 0.55, 0.85]);
+  k.box("matte", [-0.5, GROUND, 0.06], [0.5, GROUND + 0.08, 0.9], "#4a4844");
+  k.box("shiny", [-0.42, GROUND + 0.08, 0.12], [0.42, 0.55, 0.82], "#6b6a60");
+  for (let y = GROUND + 0.16; y < 0.5; y += 0.05) k.box("matte", [-0.43, y, 0.83], [0.43, y + 0.02, 0.835], "#3a3a36");
+  k.cylinder("matte", [0, 0.55, 0.47], 0.008, 0.56, "#1a1a18", 0.56, 22);
+  for (let i = 0; i < 6; i++) k.rod("shiny", [-0.26, 0.565, 0.21 + i * 0.105], [0.26, 0.565, 0.21 + i * 0.105], 0.01, "#4a4a46", 0.01, 4);
+  for (const x of [-0.3, -0.22]) k.rod("shiny", [x, 0.3, 0.12], [x, 0.3, 0.0], 0.03, x < -0.25 ? "#5a4a32" : "#2a2a28");
+  k.picture("mark", MARK.drips, [0.1, 0.25, 0.826], 0.6, 0.4);
+}
+
+/**
+ * A soda machine against the office front, out of the walkway's roof, still plugged in: the one thing at the motel that's lit
+ * all night. Its front glows (`Kit.glow`), with the bottles behind its window and the buttons. Its back on z = 0.
+ */
+function sodaMachine(k: Kit) {
+  const RED = "#6a2420";
+  k.solid("soda machine", [-0.45, GROUND, 0], [0.45, GROUND + 1.85, 0.75]);
+  k.box("shiny", [-0.45, GROUND, 0], [0.45, GROUND + 1.85, 0.72], RED);
+  k.box("shiny", [-0.45, GROUND, 0.72], [-0.36, GROUND + 1.85, 0.75], shade(RED, 0.8));
+  k.box("shiny", [0.12, GROUND, 0.72], [0.45, GROUND + 1.85, 0.75], shade(RED, 0.8));
+  k.box("shiny", [-0.36, GROUND, 0.72], [0.12, GROUND + 0.55, 0.75], shade(RED, 0.8));
+  k.box("shiny", [-0.36, GROUND + 1.72, 0.72], [0.12, GROUND + 1.85, 0.75], shade(RED, 0.8));
+  k.box("matte", [-0.32, GROUND + 0.12, 0.751], [0.08, GROUND + 0.3, 0.756], "#141414");
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 5; c++) {
+      if (Math.random() < 0.3) continue;
+      k.lathe("shiny", [-0.31 + c * 0.095, GROUND + 0.6 + r * 0.29, 0.66], [[0, 0.055], [0.12, 0.055], [0.17, 0.03], [0.2, 0.024]], pick(["#3a2214", "#2a3a2a", "#4a2a1a", "#5a4a2a"]), 10);
+    }
+  }
+  k.glow((g) => {
+    // Behind the bottles, a cold light through dirty plastic, and the button for each row; the one for the empty row red.
+    g.box("matte", [-0.36, GROUND + 0.55, 0.62], [0.12, GROUND + 1.72, 0.625], "#3a4644");
+    for (let r = 0; r < 4; r++) g.box("matte", [0.24, GROUND + 0.75 + r * 0.22, 0.75], [0.34, GROUND + 0.81 + r * 0.22, 0.756], r === 2 ? "#5a1a12" : "#2e3a34");
+    g.box("matte", [0.22, GROUND + 1.6, 0.75], [0.36, GROUND + 1.66, 0.756], "#3a3424");
+  });
+  // Its own coin slot and return, and the cable to the wall.
+  k.box("shiny", [0.26, GROUND + 0.5, 0.75], [0.32, GROUND + 0.6, 0.76], "#8a8a84");
+  k.rod("matte", [0.38, GROUND + 0.1, 0.0], [0.38, GROUND + 0.02, -0.0], 0.02, "#111");
+}
+
+/** The back of the motel: the air through the wall, the dryer's vent, the meter, the kitchen's back door, a mattress put out. */
+function back(k: Kit, outline: Outline) {
+  const z = outline.rear.maxZ;
+  // The washroom and the laundry stop short of the lounge and the kitchen: their back wall's face.
+  const short = SHORT_BACK;
+  // The kitchen's door to the back, shut, bolted from inside (`motelFurnish.ts`), its step down.
+  k.place([MOTEL_BACK_DOOR, 0, z], 0, () => {
+    drawnDoor(k, 0.8, "#4a4c48", TRIM, "none", true);
+    k.box("matte", [-0.6, GROUND, 0], [0.6, -0.02, 0.4], "#55534d");
+  });
+  // The lounge's air, through the wall over the window.
+  k.place([1.7, 0, z], 0, () => {
+    k.box("shiny", [-0.33, 1.25, 0], [0.33, 1.65, 0.22], "#7a786c");
+    for (let y = 1.3; y < 1.6; y += 0.04) k.box("matte", [-0.3, y, 0.22], [0.3, y + 0.018, 0.225], "#2c2c28");
+    k.box("shiny", [-0.38, 1.22, 0], [0.38, 1.25, 0.26], "#5a5a54");
+  });
+  // The laundry's dryer vent, its flap hanging.
+  k.place([-5.6, 0, short], 0, () => {
+    k.box("shiny", [-0.14, 0.42, 0], [0.14, 0.7, 0.1], "#8a887c");
+    k.place([0, 0.7, 0.1], 0, () => k.box("shiny", [-0.13, -0.26, 0], [0.13, 0, 0.01], "#7a786c"), 0.25);
+  });
+  // The meter, its glass broken, and the conduit up to the roof.
+  k.place([-1.75, 0, short], 0, () => {
+    k.box("shiny", [-0.15, 1.2, 0], [0.15, 1.65, 0.12], "#5a5c58");
+    k.cylinder("shiny", [0, 1.42, 0.12], 0.06, 0.2, "#2a2c2a");
+    k.rod("shiny", [0.08, 1.65, 0.05], [0.08, HEIGHT + 0.4, 0.05], 0.04, "#4a4c48", 0.04, 8);
+  });
+  // A mattress and its springs, put out against the wall and left.
+  k.place([3.3, 0, z], 0, () => {
+    k.solid("mattress", [-0.72, GROUND, 0], [0.72, 1.55, 0.55]);
+    k.place([0, GROUND, 0.45], 0, () => {
+      k.box("cloth", [-0.7, 0, 0], [0.7, 1.85, 0.18], "#7a7262");
+      k.picture("mark", MARK.stain, [0.1, 1.0, 0.185], 0.8, 0.9);
+    }, -0.24);
+    k.place([0.06, GROUND, 0.3], 0, () => k.box("wood", [-0.68, 0, 0], [0.68, 1.75, 0.14], "#5a4a36"), -0.12);
+  });
+  // Air for the office and the end, on the ground at either end of the building, and a hose on its reel.
+  k.place([outline.main.maxX, 0, 4.4], Math.PI / 2, () => condenser(k));
+  k.place([outline.main.minX, 0, 1.0], -Math.PI / 2, () => {
+    k.box("shiny", [-0.2, 0.4, 0], [0.2, 0.44, 0.12], "#3a3a36");
+    k.place([0, 0.55, 0.16], 0, () => {
+      k.rod("shiny", [-0.14, 0, 0], [0.14, 0, 0], 0.32, "#2a3a2a", 0.32, 16);
+      for (const x of [-0.15, 0.15]) k.rod("shiny", [x, 0, 0], [x + Math.sign(x) * 0.01, 0, 0], 0.4, "#3a3a36", 0.4, 16);
+    });
+    k.rod("cloth", [0.1, 0.4, 0.2], [0.3, GROUND + 0.02, 0.5], 0.025, "#2a3a2a");
+  });
+  // Vents through the roof, over the washroom and the kitchen, seen from the lot over the edge.
+  for (const [x, zz] of [[-3, 8.4], [4.6, 9.4], [-6.5, 8.6]]) k.cylinder("shiny", [x, HEIGHT + THICK + 0.12, zz], 0.5, 0.1, "#3a3a36");
+}
+
 /** What's outside the motel: its roof and walkway, the units' doors boarded over, the lot and the sign. */
 export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, windows: WindowSpec[], frontDoor: DoorSpec, units: Room[]) {
   const { outdoors: k, visibleBox, porch } = shell;
@@ -356,7 +491,16 @@ export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, wi
       k.box("wood", [-1.0, 0.05, 0.045], [0.05, 2.12, 0.065], PLYWOOD);
       for (const y of [0.2, 1.1, 1.95]) for (const x of [-0.9, -0.05]) k.ball("shiny", [x, y, 0.067], 0.018, "#3a3530");
       k.picture("mark", MARK.tally, [-0.45, 1.3, 0.067], 0.5, 0.5);
-      k.box("shiny", [-0.62, 1.68, 0.067], [-0.28, 1.86, 0.073], "#8a7a4a");
+      // Its number sprayed on the board by whoever boarded it, and the brass one on the wall by the frame, as it was.
+      k.place([0, 0, 0.066], 0, () => k.lettering("matte", u.name.slice(5), -0.45, 1.62, 0.26, 0.002, "#8d897c", 0.03));
+      k.box("wood", [0.13, 1.5, 0], [0.33, 1.78, 0.02], TRIM);
+      k.place([0, 0, 0.02], 0, () => k.lettering("shiny", u.name.slice(5), 0.23, 1.56, 0.16, 0.008, BRASS, 0.022));
+      // A lamp over it, its glass gone brown and a moth's worth of dark in the bottom of it.
+      k.box("shiny", [-0.55, 2.24, 0], [-0.35, 2.4, 0.03], "#2c2a26");
+      k.place([-0.45, 2.32, 0.1], 0, () => {
+        k.box("shiny", [-0.03, -0.03, -0.07], [0.03, 0.03, 0], "#2c2a26");
+        k.lathe("shiny", [0, -0.12, 0.05], [[0, 0.001], [0.03, 0.08], [0.1, 0.13], [0.15, 0.12], [0.16, 0.1]], "#5a4a2e", 14);
+      });
     });
   }
   // Boarded windows on some of the units, from the outside.
@@ -369,6 +513,8 @@ export function buildMotelOutside(shell: Shell, fence: Kit, outline: Outline, wi
   fence.box("matte", [west - 4, GROUND, -9], [11, GROUND + 0.012, -WALKWAY - 0.3], "#2a2a29");
   for (let x = west + 1.5; x < 2; x += 3.6) fence.box("matte", [x, GROUND + 0.012, -7.5], [x + 0.1, GROUND + 0.016, -WALKWAY - 1], "#6a6758");
   for (let i = 0; i < 14; i++) fence.flat("mark", MARK.crack, [rand(west - 2, 10), GROUND + 0.014, rand(-8.8, -3)], rand(1, 2.5), rand(1, 2.5), rand(0, 6));
+  back(k, outline);
+  k.place([5.75, 0, -THICK], Math.PI, () => sodaMachine(k));
   sign(fence, 8.5, -7.6);
   highway(fence, west);
   lotLamp(fence);

@@ -1,6 +1,7 @@
 import type { Outline } from "./house";
 import type { Kit, Vec } from "./kit";
 import type { YardLayout } from "./yard";
+import { drawnDoor } from "./furniture";
 import { MARK, shade } from "./textures";
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -16,9 +17,15 @@ const OVERHANG = 0.35;
 /** Painted along with the siding, so set for each house by `buildExterior`. */
 let TRIM = "#8c897c";
 const BARK = "#2a251f";
+/** Galvanised, long gone dull. */
+const GUTTER = "#4c4d4a";
 
 /** Just past where the player can walk, so the fence is why they can't go further. */
 export const FENCE = { minX: -18.15, maxX: 15.15, minZ: -8.65, maxZ: 22.65 };
+
+/** The back door at the end of the passage, drawn on both faces of its wall: the middle of it along the back, and how wide. */
+export const BACK_DOOR = 0.575;
+export const BACK_DOOR_WIDE = 0.72;
 
 /** The middle of the foot of the attic window, in the gable over the front door. */
 export const ATTIC = { x: 0, y: 3.32, z: -0.345, width: 0.86, height: 1.05 };
@@ -36,7 +43,7 @@ export function buildExterior(
    * Gabled roof over a middle point, its ridge along local x. `gables` are the ends that show, as 1 and -1, and `eaves` the sides
    * that hang over, with +z first. One that meets another roof mustn't, or it would come through the ceiling there.
    */
-  const roof = (x: number, z: number, yaw: number, length: number, half: number, eave: number, rise: number, gables: number[], eaves = [true, true], over = OVERHANG, dressed = { ridge: false, lace: false }) => {
+  const roof = (x: number, z: number, yaw: number, length: number, half: number, eave: number, rise: number, gables: number[], eaves = [true, true], over = OVERHANG, dressed = { ridge: false, lace: false }, under?: [number, number]) => {
     const slope = Math.atan2(rise, half);
     const end = (side: number) => side * (length / 2 + (gables.includes(side) ? over : 0));
     k.place([x, eave, z], yaw, () => {
@@ -52,6 +59,32 @@ export function buildExterior(
         }, slope);
       }
       for (const side of gables) k.place([side * (length / 2 - 0.005), 0, 0], Math.PI / 2, () => k.polygon("siding", [[-half, 0], [half, 0], [0, rise]], "#ffffff"));
+      // Under each eave that hangs, boarded in level back to the wall, and a gutter along its edge with a pipe down at each
+      // open end. As 8 cm slabs with a board on the edge, the roofs were cut from card: the first thing seen from the car.
+      for (const side of [0, Math.PI]) {
+        if (!eaves[side ? 1 : 0]) continue;
+        const s = side ? -1 : 1;
+        const [edgeY, edgeZ] = [-OVERHANG * Math.sin(slope), half + OVERHANG * Math.cos(slope)];
+        // Not where the porch roof comes out under it (`under`, along it).
+        const runs: [number, number][] = under ? [[end(-1) + 0.02, under[0]], [under[1], end(1) - 0.02]] : [[end(-1) + 0.02, end(1) - 0.02]];
+        const gz = s * (edgeZ + 0.05);
+        for (const [x1, x2] of runs) {
+          k.box("wood", [x1, edgeY - 0.1, Math.min(s * half, s * (edgeZ - 0.03))], [x2, edgeY - 0.08, Math.max(s * half, s * (edgeZ - 0.03))], shade(TRIM, 0.85));
+          k.rod("shiny", [x1, edgeY - 0.1, gz], [x2, edgeY - 0.1, gz], 0.11, GUTTER, 0.11, 10);
+          for (const x of [x1, x2]) k.ball("shiny", [x, edgeY - 0.1, gz], [0.012, 0.1, 0.1], shade(GUTTER, 0.8));
+        }
+        for (const e of [-1, 1]) {
+          if (!gables.includes(e) || length < 2) continue;
+          const x = e * (length / 2 - 0.12);
+          const wallZ = s * (half + 0.08);
+          k.rod("shiny", [x, edgeY - 0.12, gz], [x, edgeY - 0.35, wallZ], 0.07, GUTTER, 0.07, 8);
+          k.rod("shiny", [x, edgeY - 0.35, wallZ], [x, GROUND - eave + 0.1, wallZ], 0.07, GUTTER, 0.07, 8);
+          k.rod("shiny", [x, GROUND - eave + 0.1, wallZ], [x, GROUND - eave + 0.02, wallZ + s * 0.18], 0.075, GUTTER, 0.075, 8);
+          for (let y = edgeY - 0.6; y > GROUND - eave + 0.3; y -= 1.1) k.box("shiny", [x - 0.05, y - 0.02, wallZ - 0.045], [x + 0.05, y + 0.02, wallZ + 0.045], shade(GUTTER, 0.75));
+        }
+      }
+      // Capped along the ridge where two slopes meet.
+      k.place([0, rise + 0.05, 0], 0, () => k.box("shingle", [end(-1) - 0.01, 0, -0.09], [end(1) + 0.01, 0.05, 0.09], "#5a5650"));
       // Lace on the front gable and spikes on the main ridge alone: on every roof, with the graves and the scarecrow, the house
       // was a cartoon's haunted house.
       for (const side of gables) if (half > 1 && dressed.lace) bargeboards(k, end(side) - side * 0.02, side, half + 0.1, rise, slope);
@@ -66,7 +99,7 @@ export function buildExterior(
       k.rod("shiny", [end(-1) + 0.05, rise + 0.1, 0], [end(1) - 0.05, rise + 0.1, 0], 0.022, "#17171a", 0.022, 5);
     });
   };
-  roof(0.75, 5.1, 0, main.maxX - main.minX, HALF, EAVE, RISE, [1, -1], [false, true], OVERHANG, { ridge: true, lace: false });
+  roof(0.75, 5.1, 0, main.maxX - main.minX, HALF, EAVE, RISE, [1, -1], [false, true], OVERHANG, { ridge: true, lace: false }, [-1.65 - 0.75, 1.65 - 0.75]);
   // Its back edge hangs over where there's yard behind it.
   const hang = (x1: number, x2: number) => {
     if (x2 - x1 < 0.5) return;
@@ -181,6 +214,45 @@ export function buildExterior(
   k.rod("shiny", [0.78, 1.95, -0.2], [0.78, 1.95, -0.34], 0.025, "#1c1b1a");
   k.box("shiny", [0.71, 1.68, -0.41], [0.85, 1.9, -0.27], "#23221f");
   k.cylinder("shiny", [0.78, 1.9, -0.34], 0.08, 0.22, "#1c1b1a", 0.04, 8);
+
+  // The back door, at the end of the passage beside its window: shut, and from inside nailed shut (`furnish.ts`). The way in
+  // is the front, and it shuts behind them. A step down to the yard, a lamp over it, a scraper for boots.
+  k.place([BACK_DOOR, 0, rear.maxZ], 0, () => {
+    drawnDoor(k, BACK_DOOR_WIDE, shade(TRIM, 0.72), TRIM);
+    k.box("matte", [-0.62, GROUND, 0], [0.62, -0.02, 0.42], "#5c5a54");
+    k.box("matte", [-0.6, -0.02, 0.0], [0.6, -0.012, 0.03], "#4a4842");
+    k.flat("mark", MARK.crack, [0.15, -0.0175, 0.22], 0.9, 0.35, 0.2);
+    k.box("shiny", [-0.07, 2.25, 0], [0.07, 2.4, 0.04], "#23221f");
+    k.cylinder("shiny", [0, 2.12, 0.12], 0.16, 0.13, "#3a3a34", 0.1, 12);
+    k.rod("shiny", [0, 2.31, 0.02], [0, 2.3, 0.12], 0.02, "#1c1b1a");
+    k.place([-0.85, GROUND, 0.32], 0.1, () => {
+      for (const x of [-0.15, 0.15]) k.box("shiny", [x - 0.01, 0, -0.01], [x + 0.01, 0.2, 0.01], "#22211f");
+      k.box("shiny", [-0.15, 0.17, -0.004], [0.15, 0.2, 0.004], "#22211f");
+    });
+  });
+  // An oil tank for the stove on its piers along the side of the back, and the bins by it.
+  k.place([rear.maxX, 0, 14.05], Math.PI / 2, () => {
+    k.solid("tank", [-0.7, GROUND, 0.05], [0.7, 1.15, 0.95]);
+    for (const x of [-0.45, 0.45]) k.box("brick", [x - 0.14, GROUND, 0.2], [x + 0.14, 0.32, 0.8], "#7d7268");
+    k.place([0, 0.72, 0.5], 0, () => {
+      k.rod("shiny", [-0.68, 0, 0], [0.68, 0, 0], 0.8, "#3c4234", 0.8, 24);
+      for (const x of [-0.69, 0.69]) k.rod("shiny", [x, 0, 0], [x + Math.sign(x) * 0.01, 0, 0], 0.7, "#353b2e", 0.7, 20);
+    });
+    k.picture("mark", MARK.drips, [0.2, 0.75, 0.905], 0.7, 0.5);
+    k.cylinder("shiny", [0.3, 1.11, 0.5], 0.06, 0.1, "#2a2a26");
+    k.rod("shiny", [-0.55, 0.45, 0.5], [-0.55, 0.45, 0.02], 0.03, "#2a2a26");
+  });
+  k.place([rear.maxX, 0, 12.85], Math.PI / 2, () => {
+    k.solid("bins", [-0.55, GROUND, 0.04], [0.55, 0.6, 0.6]);
+    for (const [x, lid] of [[-0.27, 0], [0.28, 1]] as const) {
+      k.place([x + rand(-0.03, 0.03), GROUND, 0.32], rand(0, 6), () => {
+        k.cylinder("shiny", [0, 0, 0], 0.68, 0.46, "#4a4c48", 0.5, 18);
+        for (const y of [0.18, 0.46]) k.cylinder("shiny", [0, y, 0], 0.03, 0.495, "#424440", 0.498, 18);
+        if (lid) k.place([0.32, 0.02, 0.08], 0.4, () => k.lathe("shiny", [0, 0, 0], [[0, 0.52], [0.04, 0.5], [0.07, 0.15], [0.09, 0.001]], "#4a4c48", 18), Math.PI / 2 - 0.15);
+        else k.lathe("shiny", [0, 0.68, 0], [[0, 0.52], [0.04, 0.5], [0.07, 0.15], [0.09, 0.001]], "#4a4c48", 18);
+      });
+    }
+  });
 
   // Dead tree. It stands between the moon and a window, the study's or the living room's.
   const root = layout.tree;

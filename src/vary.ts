@@ -60,15 +60,24 @@ export function vary<T>(key: string, options: T[]) {
 const GARAGE_WORDS: [RegExp, string][] = [
   [/\b[Tt]he Lane house\b/g, "Lane's Garage"],
   [/\bin the attic\b/g, "on the roof"],
+  [/\bIn the attic\b/g, "On the roof"],
   [/\battic\b/g, "roof"],
+  // Said of somebody living there, which "keeps garage" isn't.
+  [/\bkeeps house\b/g, "lives"],
   [/\bhouse\b/g, "garage"],
   [/\bHouse\b/g, "Garage"],
   [/\bhallway\b/g, "shop"],
   [/\bHallway\b/g, "Shop"],
   [/\bthe passage\b/g, "the corridor"],
+  // The flat's rooms open off the back corridor: there's no hall, and the shop is the front room.
+  [/\bhall\b/g, "corridor"],
+  // On the highway, not a lane.
+  [/\bacross the lane\b/g, "across the road"],
+  [/\bporch light\b/g, "light over the door"],
   [/\bporch\b/g, "step"],
 ];
-function garage<T>(option: T): T {
+/** A line written for the house, in the garage's words: for what's said or filed without going through `vary`. */
+export function garage<T>(option: T): T {
   if (!isStation || typeof option !== "string") return option;
   return GARAGE_WORDS.reduce((text, [word, said]) => text.replace(word, said), option as string) as T;
 }

@@ -70,6 +70,9 @@ interface HandsetState {
   light: number;
 }
 
+/** Seconds between measuring where the subtitles are. */
+const MEASURE_EVERY = 0.5;
+
 /** The walkie-talkie and the left hand holding it, seen left of the subtitles. */
 export class Handset {
   private root: TransformNode;
@@ -78,6 +81,9 @@ export class Handset {
   private led: StandardMaterial;
   private noise = [0.5, 0.5, 0.5, 0.5];
   private nextNoise = 0;
+  /** Half the subtitles' width in pixels, and when to measure it again. */
+  private subtitlesFrom = 0;
+  private nextMeasure = 0;
   private screen: StandardMaterial;
   private button: Mesh;
   private palm: Mesh;
@@ -165,9 +171,14 @@ export class Handset {
     const fullHeight = Math.tan(this.camera.fov / 2) * DISTANCE;
     const halfHeight = fullHeight * this.visible.y;
     const halfWidth = fullHeight * this.visible.x * this.scene.getEngine().getAspectRatio(this.camera);
-    // Half the width of the subtitles, as #comms in index.html sets it: they grow with the text, on a big screen over the hand.
-    const text = Number(document.documentElement.style.getPropertyValue("--text")) || 1;
-    const subtitles = Math.min(320 * text, window.innerWidth * 0.32) * (halfHeight / (window.innerHeight / 2));
+    // Half the width of the subtitles, as they're laid out: they grow with the text and the window, and a width worked out
+    // here from the stylesheet went stale when it changed, and the hand sat over the words. Measured now and then, since asking
+    // the page where something is costs a layout.
+    if (this.time >= this.nextMeasure) {
+      this.nextMeasure = this.time + MEASURE_EVERY;
+      this.subtitlesFrom = (document.getElementById("comms")?.getBoundingClientRect().width ?? 0) / 2;
+    }
+    const subtitles = this.subtitlesFrom * (halfHeight / (window.innerHeight / 2));
     // As fast however many frames are drawn.
     if (this.time >= this.nextNoise) {
       this.nextNoise = this.time + NOISE_EVERY;

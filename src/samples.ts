@@ -636,11 +636,12 @@ export function bodyFall() {
 
 /** What each floor does with a step: how hollow it is, how hard, and how much it scuffs. */
 const FLOORS: Record<Floor, { modes: () => Mode[]; contact: number; scuff: [number, number, number]; creaks: number }> = {
-  planks: { modes: () => panel(rand(92, 138), 0.13), contact: 0.0032, scuff: [350, 2200, 0.28], creaks: 0.15 },
+  // Seldom, since the boards that give always give where they are (`board`): a creak anywhere at all was nothing to learn.
+  planks: { modes: () => panel(rand(92, 138), 0.13), contact: 0.0032, scuff: [350, 2200, 0.28], creaks: 0.07 },
   lino: { modes: () => panel(rand(125, 165), 0.06), contact: 0.0042, scuff: [500, 3600, 0.4], creaks: 0 },
   tiles: { modes: () => [...panel(rand(170, 220), 0.05), ...glass(rand(1300, 1900), 0.03).map(([hz, fade, s]): Mode => [hz, fade, 2.2 * s])], contact: 0.0009, scuff: [900, 4200, 0.2], creaks: 0 },
   concrete: { modes: () => panel(rand(140, 185), 0.04), contact: 0.0018, scuff: [700, 4200, 0.5], creaks: 0 },
-  porch: { modes: () => panel(rand(72, 104), 0.2), contact: 0.0036, scuff: [300, 1900, 0.35], creaks: 0.3 },
+  porch: { modes: () => panel(rand(72, 104), 0.2), contact: 0.0036, scuff: [300, 1900, 0.35], creaks: 0.14 },
   grass: { modes: () => [[rand(60, 80), 0.06, 1]], contact: 0.012, scuff: [1300, 6000, 1], creaks: 0 },
   // The motel's: a thud with the pile over it, a brush of the boot, and now and then the board under.
   carpet: { modes: () => panel(rand(84, 112), 0.035), contact: 0.009, scuff: [600, 2800, 0.7], creaks: 0.06 },
@@ -652,6 +653,22 @@ function boardCreak(out: Sample, from: number, gain: number) {
   const pitch = rand(55, 130);
   stickSlip(by, 0, length, wander(pitch, pitch * rand(0.7, 1.5), pitch * 0.8), swell());
   add(out, level(ring(by, HINGE.slice(0, 4).map(([f, fade, s]): Mode => [about(f * 0.8, 0.1), fade, s]))), from, gain);
+}
+
+/**
+ * A board that gives under whoever steps on it, every time, where it always has: longer than the creak in a step, rising as
+ * the weight comes onto it and falling as it's taken off, with the board itself sounding under it. Its pitch is where it is,
+ * so it's played at that (`boardAt` in `audio.ts`), and made near one pitch here.
+ */
+export function board() {
+  const out = blank(0.65);
+  const length = rand(0.24, 0.42);
+  const by = blank(length + 0.1);
+  const pitch = rand(66, 82);
+  stickSlip(by, 0, length, wander(pitch * 0.8, pitch * 1.3, pitch * 1.1, pitch * 0.7), swell(0.6));
+  add(out, level(ring(by, HINGE.slice(0, 4).map(([f, fade, s]): Mode => [about(f * 0.75, 0.06), fade * 1.2, about(s, 0.25)]))), 0.01);
+  add(out, ring(by, panel(rand(100, 125), 0.12)), 0.01, 0.3);
+  return level(out);
 }
 
 /** A boot: the heel, then the rest of it. */
@@ -992,12 +1009,12 @@ export function sheet() {
 }
 
 /** Water falling into a basin: a little hiss, and all the bubbles it makes. Loops. */
-export function stream() {
-  const [seconds, over] = [4, 0.4];
+export function stream(seconds = 4) {
+  const over = 0.4;
   const long = blank(seconds + over);
   add(long, noise(seconds + over, 900, 5200, () => 1), 0, 0.16);
   add(long, noise(seconds + over, 180, 600, (t) => 0.8 + 0.2 * Math.sin(t * 130)), 0, 0.2);
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < 141 * (seconds + over); i++) {
     const start = at(rand(0, seconds + over - 0.05));
     const length = at(rand(0.007, 0.026));
     const [pitch, rises, loud] = [rand(380, 1700), rand(1.05, 1.5), 0.5 * Math.random() ** 1.6];
@@ -1021,9 +1038,9 @@ const RAIN = {
  * Rain: so many drops that hardly one is heard, and on the roof and the windows a patter. None has a pitch, or it's
  * running water. Loops.
  */
-export function rainfall(on: keyof typeof RAIN) {
+export function rainfall(on: keyof typeof RAIN, seconds = 7) {
   const { hush, drops, long: [least, most], bright: [dull, sharp], loud: volume } = RAIN[on];
-  const [seconds, over] = [7, 0.6];
+  const over = 0.6;
   const long = blank(seconds + over);
   for (const [low, high, strength] of hush) add(long, noise(seconds + over, low, high, () => 1), 0, strength);
   for (let i = 0; i < drops * (seconds + over); i++) {

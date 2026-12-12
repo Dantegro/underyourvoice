@@ -1,6 +1,6 @@
-import { BEATEN, caseNumber, ENDING_NAMES, seedOf } from "./caseNumber";
+import { BEATEN, caseNumber, ENDING_NAMES, placeOf, seedOf } from "./caseNumber";
 import { established } from "./past";
-import { isMotel, isStation, site } from "./site";
+import { isMotel, isStation, site, type Site } from "./site";
 import { recall, remember } from "./storage";
 import { vary, the } from "./vary";
 import type { World } from "./world";
@@ -48,7 +48,12 @@ export interface Kept {
   laid?: string;
   /** And the name it's filed under, which may turn up there again (`Past.kin`). */
   surname?: string;
+  /** Where it was. Not in visits filed before 2026-12-11, whose place is their case number's (`placeOf`). */
+  site?: Site;
 }
+
+/** The place a visit on record was in. */
+export const siteOf = (v: Kept): Site => v.site ?? placeOf(v.number);
 
 export const record = () => recall<Kept[]>(STORED, []).filter((v) => v?.ending in ENDINGS);
 
@@ -66,8 +71,11 @@ export const isFirstVisit = record().length === 0;
  */
 export const canBeLeftAs = record().length >= 2;
 
-/** The name the county last filed something under at this address, on another night than this one's. */
-export const filedName = () => record().filter((v) => v.surname && v.number !== caseNumber).at(-1)?.surname ?? null;
+/**
+ * The name the county last filed something under at this address, on another night than this one's. Only the same place's:
+ * a name laid to rest at the motel isn't "at that address" when the call is to the house.
+ */
+export const filedName = () => record().filter((v) => v.surname && v.number !== caseNumber && siteOf(v) === site).at(-1)?.surname ?? null;
 
 export function keep(visit: Kept) {
   remember(STORED, [...record(), visit].slice(-MOST));

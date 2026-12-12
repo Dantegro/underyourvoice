@@ -1,5 +1,6 @@
 // The packaged app, after `npm run build:desktop`: does it start, load, go in, play half a minute without console errors,
 // keep what it's told across a restart, and quit from the title. It has no dev tools or dev globals, so that's all it can see.
+// Each start prints how long it took to the title, the built game's load as a player of the app gets it.
 //   npm run packaged
 import { existsSync } from "node:fs";
 import { _electron } from "playwright-core";
@@ -35,8 +36,11 @@ async function start() {
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e)));
+  const from = Date.now();
   await page.reload();
   await page.waitForFunction(() => document.getElementById("menu")?.classList.contains("ready"), null, { timeout: 180000 });
+  // The built game's load, which the dev server's (`load.mjs`) isn't: bundled, minified and from app:, as a player gets it.
+  step(`at the title in ${((Date.now() - from) / 1000).toFixed(1)} s`);
   return { app, page, errors };
 }
 

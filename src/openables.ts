@@ -1,3 +1,4 @@
+import { BODY } from "./bumps";
 import { LEADS } from "./door";
 import { isMotel, isStation } from "./site";
 import * as station from "./stationSpots";
@@ -29,10 +30,8 @@ const OVERHEAD = 1.4;
 const BACK = -0.03;
 const FACE = 0.02;
 /** The player's radius, with a little slack, and how fast it nudges them along (what it was before `Player.push` stopped doubling it). */
-const CLEARANCE = 0.32;
+const CLEARANCE = BODY.radius + 0.02;
 const NUDGES = 2.4;
-/** The player's body is an ellipsoid this wide and half this tall, centred this high, so it's narrower near the top. */
-const BODY = { radius: 0.3, half: 0.85, centre: 0.9 };
 
 /** Further than this from its hinge, the player can't be in it, so there's no measuring how near. */
 const FAR = 3;

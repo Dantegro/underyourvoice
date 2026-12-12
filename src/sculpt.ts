@@ -1,5 +1,9 @@
 import { Mesh, Vector3, VertexData, type Scene } from "./babylon";
 
+/** Points a side of each block the grid is looked at in first (`sculpt`), and how much steeper than a distance a field may be. */
+const BLOCK = 4;
+const FAR = 1.6;
+
 /** How far a point is from something's surface, in metres. Less than nothing inside it. */
 export type Field = (p: Vector3) => number;
 
@@ -27,7 +31,22 @@ export function sculpt(scene: Scene, name: string, field: Field, from: Vector3, 
   const index = (x: number, y: number, z: number) => x + nx * (y + ny * z);
   const values = new Float32Array(nx * ny * nz);
   const p = new Vector3();
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) values[index(x, y, z)] = field(p.set(from.x + x * cell, from.y + y * cell, from.z + z * cell));
+  // Only which side of the surface a point is on matters away from it, so a block of points whose middle is further from the
+  // surface than any of them is from it all takes the middle's value. A field is never steeper than one metre a metre (each
+  // part a distance, blended), and `FAR` is slack for the lumps on some. The same skin, made in far less time: sculpting
+  // was two seconds of loading.
+  const half = ((BLOCK - 1) / 2) * cell;
+  const reach = half * Math.sqrt(3) * FAR + 2 * cell;
+  for (let bz = 0; bz < nz; bz += BLOCK) {
+    for (let by = 0; by < ny; by += BLOCK) {
+      for (let bx = 0; bx < nx; bx += BLOCK) {
+        const [ex, ey, ez] = [Math.min(nx, bx + BLOCK), Math.min(ny, by + BLOCK), Math.min(nz, bz + BLOCK)];
+        const middle = field(p.set(from.x + (bx + (ex - bx - 1) / 2) * cell, from.y + (by + (ey - by - 1) / 2) * cell, from.z + (bz + (ez - bz - 1) / 2) * cell));
+        const isFar = Math.abs(middle) > reach;
+        for (let z = bz; z < ez; z++) for (let y = by; y < ey; y++) for (let x = bx; x < ex; x++) values[index(x, y, z)] = isFar ? middle : field(p.set(from.x + x * cell, from.y + y * cell, from.z + z * cell));
+      }
+    }
+  }
 
   // A vertex in each cell the surface goes through, in the middle of where it does.
   const vertexAt = new Int32Array(nx * ny * nz).fill(-1);

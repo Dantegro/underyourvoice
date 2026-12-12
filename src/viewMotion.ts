@@ -117,8 +117,8 @@ export class ViewMotion {
     const { camera } = this;
     let [x, z] = [camera.position.x - this.last.x, camera.position.z - this.last.z];
     this.last.copyFrom(camera.position);
-    // Put somewhere else, or slid into a place to hide: neither is walked.
-    if (Math.hypot(x, z) > 1 || this.world.player.hiding) x = z = 0;
+    // Put somewhere else, slid into a place to hide or leant in to a peephole: none of it is walked.
+    if (Math.hypot(x, z) > 1 || this.world.player.hiding || this.world.player.peeping) x = z = 0;
     const yaw = camera.rotation.y;
     let turned = yaw - this.lastYaw;
     this.lastYaw = yaw;

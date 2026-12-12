@@ -1071,6 +1071,9 @@ export class Walkie {
     return this.signedOff;
   }
 
+  /** When dispatch, or whoever had the channel, was last cut off before the end: what they were saying wasn't heard through. */
+  lastCutAt = -Infinity;
+
   /** It's really them talking. */
   get isDispatchTalking() {
     return this.speech !== null && !this.speech.reply.impostor && !this.speech.reply.speaker;
@@ -2688,6 +2691,7 @@ export class Walkie {
   private cutOff(speech: Speech) {
     const said = this.said(speech);
     this.speech = null;
+    this.lastCutAt = this.now;
     if (speech.reply.inHouse) this.finishSignOff();
     this.receivingUntil = this.seemsBusyUntil = this.now;
     speech.cutStatic();

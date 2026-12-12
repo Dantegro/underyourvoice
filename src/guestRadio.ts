@@ -16,6 +16,10 @@ const TALK_NOISE = 0.35;
 const LINGERS = 2.5;
 /** What comes out of a set, which is silent switched off. Not what the ghost says: that comes through anyway. */
 const FROM_THE_SET = new Set(["chatter", "chatterReply", "dispatchNoise", "dispatchLife", "squelch", "carrierDrop", "keyDown", "keyUp"]);
+/** How much of the ghost in the set crackles, stops a call going out, and drowns what comes in: as the host's (`walkie.ts`). */
+const CRACKLES = 0.2;
+const CANT_SEND = 0.55;
+const CANT_HEAR = 0.75;
 
 /**
  * A guest's walkie-talkie: their own short menu on the one channel (`channel.ts` is the rest, in the host's game). Check in,
@@ -33,6 +37,10 @@ export class GuestRadio {
   /** The last note they've told dispatch, so the same isn't told twice. */
   private toldUpTo = 0;
   private wasHiding = false;
+  /** How badly the ghost is getting into this set, as the host's game works it out from where they are. */
+  private jam = 0;
+  private receivingUntil = 0;
+  private nextHiss = 0;
 
   constructor(
     private world: World,
@@ -47,6 +55,11 @@ export class GuestRadio {
       if (control === "power") this.switchPower();
       if (control === "choose" && this.open) this.choose(index);
     });
+  }
+
+  /** A line of its own going through it now, which the host's words mustn't write over. */
+  get isPuttingThrough() {
+    return this.now < this.receivingUntil;
   }
 
   private get now() {
@@ -110,7 +123,8 @@ export class GuestRadio {
       : (() => {
           const choices = this.choices();
           const list = choices.map((c, i) => `${i + 1}  ${c.label}`).join("\n");
-          return `${unitOf(together.seat)}\n\n${choices.length ? "Call dispatch:" : "Nothing to call about just now"}\n${list}\n\n${key}  Put away`;
+          const signal = this.jam > CANT_SEND ? "no signal" : this.jam > CRACKLES ? "weak signal" : "good signal";
+          return `${unitOf(together.seat)}, ${signal}\n\n${choices.length ? "Call dispatch:" : "Nothing to call about just now"}\n${list}\n\n${key}  Put away`;
         })();
     if (this.menu.textContent !== text) this.menu.textContent = text;
   }
@@ -119,8 +133,10 @@ export class GuestRadio {
     if (this.isOff) return;
     const choice = this.choices()[index];
     if (!choice) return;
-    this.toggle();
     const { audio, player } = this.world;
+    // Nothing gets out through it: only the static answers.
+    if (this.jam > CANT_SEND) return void audio.replay("dispatchNoise", [0.6, this.jam, false, 0.56]);
+    this.toggle();
     this.talkingUntil = this.now + TALKS_FOR;
     audio.replay("keyDown", [true]);
     this.world.clock.after(TALKS_FOR, () => audio.replay("keyUp", [true]));
@@ -144,8 +160,15 @@ export class GuestRadio {
     if (typeof m.steady === "number" && !this.isOff) this.steadiedUntil = this.now + m.steady;
     if (typeof m.asked === "number") this.askedUntil = this.now + m.asked;
     if (typeof m.faked === "number") this.world.deniableUntil = this.now + m.faked;
+    if (typeof m.jam === "number") this.jam = Math.min(1, Math.max(0, m.jam));
     const radio = m.radio as { line: string; by: number | null; fake: boolean } | undefined;
     if (radio && typeof radio.line === "string") this.putThrough(radio.line.slice(0, 300), radio.by, radio.fake);
+  }
+
+  /** Dispatch to this officer alone, from their own game: how long it takes to say. */
+  fromDispatch(line: string) {
+    this.putThrough(line, null, false);
+    return speakingTime(line);
   }
 
   /** The host's set didn't say it (off, or nobody at the desk for them): this one does. */
@@ -153,13 +176,18 @@ export class GuestRadio {
     if (this.isOff && !fake) return;
     const takes = speakingTime(line);
     const { audio } = this;
-    if (by === null) audio.replay("dispatchVoice", [line, takes, 0.4]);
+    this.receivingUntil = this.now + takes;
+    // What the ghost puts into the set comes with whatever's said through it; drowned, it's only static.
+    const jam = fake ? 0 : this.jam;
+    const lost = jam >= CANT_HEAR;
+    if (lost) audio.replay("dispatchNoise", [takes, jam, true, 0.79]);
+    else if (by === null) audio.replay("dispatchVoice", [line, takes, 0.4, jam]);
     else audio.replay("officerVoice", [line, takes, by, fake]);
     if (!fake) audio.replay("squelch", [1]);
     const name = document.createElement("b");
     name.textContent = `${by === null ? "Dispatch" : by === together.seat ? "You" : unitOf(by)}:`;
     this.comms.hidden = false;
-    this.comms.replaceChildren(name, ` ${line}`);
+    this.comms.replaceChildren(name, lost ? " (static)" : ` ${line}`);
     this.world.clock.after(takes + LINGERS, () => this.comms.firstChild === name && this.comms.replaceChildren());
   }
 
@@ -187,13 +215,18 @@ export class GuestRadio {
     this.wasHiding = isHiding;
     heart.steadied = !this.isOff && this.now < this.steadiedUntil;
     if (this.open) this.render();
+    // Static while it's held out, so a bad signal is heard as well as read.
+    if (this.open && !this.isOff && this.jam > CRACKLES && this.now >= this.nextHiss) {
+      this.audio.replay("dispatchNoise", [1.2, this.jam, false, 0.56]);
+      this.nextHiss = this.now + 1;
+    }
     const flashlight = player.flashlightOn ? 0.4 * player.flicker.level : 0;
     this.handset.update(dt, {
       up: this.isInHand,
       off: this.isOff,
       sending: this.now < this.talkingUntil,
-      receiving: false,
-      interference: 0,
+      receiving: this.now < this.receivingUntil,
+      interference: this.isOff ? 0 : this.jam,
       beat: null,
       clock: world.clock.timeOfNight(),
       tremor: heart.tremor(3),

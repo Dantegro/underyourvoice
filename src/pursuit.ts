@@ -25,6 +25,8 @@ const STARVED = 1.4;
 const STARVES = 120;
 /** Seconds for a guest's own noise to stop covering other sounds, as the host's does (`DIN_FADES` in `world.ts`). */
 const NOISE_FADES = 1.2;
+/** Seconds between working out how badly the ghost is getting into each guest's set. */
+const JAM_EVERY = 1 / 15;
 
 /**
  * Who the ghost is after, when there's more than one officer (notes/multiplayer.md): one at a time, chosen from who's on their
@@ -54,6 +56,11 @@ export class Pursuit {
   private readonly notedAt = new Map<number, number>();
   /** How many things each guest has noted, as `notebook.noticed` counts the host's. */
   private readonly notedCount = new Map<number, number>();
+  /** Guests reading something just now, by seat. */
+  private readonly reading = new Set<number>();
+  /** How badly the ghost is getting into each guest's set, as last sent them, and when it's next worked out. */
+  private readonly jamSent = new Map<number, number>();
+  private nextJam = 0;
 
   constructor(
     private world: World,
@@ -100,8 +107,20 @@ export class Pursuit {
       this.seat = 0;
       this.until = 0;
     };
-    // A guest hidden in it in their game: the host can't get in with them.
-    for (const spot of world.hides) spot.isTakenElsewhere = () => [...this.standIns.values()].some((s) => s.player.hiding?.spot === spot);
+    // A guest hidden in it in their game: the host can't get in with them. Only while they're in the visit: gone from it
+    // while hidden, their stand-in is never updated again once nobody's left (`update` runs only with guests), and the
+    // place stayed taken for the rest of the night.
+    for (const spot of world.hides) spot.isTakenElsewhere = () => [...this.standIns].some(([seat, s]) => this.mirror.poseOf(seat) !== null && s.player.hiding?.spot === spot);
+    // Reading something in their game, they're reading as far as the ghost is concerned while it's after them.
+    const { finds } = world;
+    const ownReading = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(finds), "isReading")!.get!;
+    Object.defineProperty(finds, "isReading", { get: () => (this.running === 0 ? ownReading.call(finds) : this.reading.has(this.running)), configurable: true });
+  }
+
+  /** A guest's game says they've picked something up to read, or put it down. */
+  read(seat: number, on: boolean) {
+    if (on) this.reading.add(seat);
+    else this.reading.delete(seat);
   }
 
   /** The host's game's stand-in for a guest, the one their noises are put down to. */
@@ -137,6 +156,7 @@ export class Pursuit {
       // Where they keep to is theirs, for when it's after them.
       world.habits.keepTo(player, heart.isStill, dt);
     }
+    this.sendJamming();
     world.company = Math.max(1, inside);
     this.sendNotes();
     // Not in the middle of something: a sighting, a search, a lure or its hand is for whoever it began for, to its end.
@@ -268,6 +288,24 @@ export class Pursuit {
     player.hiding = null;
     if (was.age < COUNTS_AFTER) return;
     this.as(seat, () => this.world.habits.hid(was.spot, was.noticed || this.world.habits.notices(was.spot, player.position)));
+  }
+
+  /**
+   * The ghost in each guest's set as in the host's: one channel, so it's in use for all of them at once, but how near the
+   * ghost is is measured from where they are. Sent when it's changed enough to show, at most as often as the house is.
+   */
+  private sendJamming() {
+    const { world } = this;
+    if (world.clock.time < this.nextJam) return;
+    this.nextJam = world.clock.time + JAM_EVERY;
+    for (const seat of this.standIns.keys()) {
+      const pose = this.mirror.poseOf(seat);
+      const jam = pose && !pose.gone ? Math.round(this.as(seat, () => world.walkie.interference) * 20) / 20 : 0;
+      const was = this.jamSent.get(seat) ?? 0;
+      if (jam === was) continue;
+      this.jamSent.set(seat, jam);
+      together.send({ t: "me", to: seat, jam });
+    }
   }
 
   /** A guest's game says they made a noise: kept as their own, as loud as it was where they are. */

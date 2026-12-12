@@ -7,6 +7,7 @@
 //   npm run perf -- --desktop          in the desktop app, whose screen is the real one (--screen is left out)
 //   npm run perf -- --baseline         keep this run as what later runs on this graphics card are held to
 //   npm run perf -- --weather storm    a weather (rain and lightning cost most)
+//   npm run perf -- --full             drawn at the whole --screen, as played full screen, not in a 1600x900 window
 // `p99` is the slowest frame in a hundred, start to start, which is what's felt as a stutter: the medians hide it. Each room's
 // has to be under 11.1 ms, 90 a second, the least the game is held to; the line after the rooms says which aren't.
 // It fails on console errors, and on the mean over the rooms costing much more than the kept run on the same graphics card
@@ -35,8 +36,10 @@ try {
   process.exit(1);
 }
 
-const runner = await launch({ desktop: has("desktop"), headless: has("headless"), igpu: has("igpu"), width: 1600, height: 900 });
-const page = await runner.open({ viewport: { width: 1600, height: 900 }, screen: { width: screenWidth, height: screenHeight } });
+// A 1600x900 window unless --full: full screen at 2560x1440 is 2.56 times the pixels, which is what a player's stutter is felt at.
+const [width, height] = has("full") ? [screenWidth, screenHeight] : [1600, 900];
+const runner = await launch({ desktop: has("desktop"), headless: has("headless"), igpu: has("igpu"), width, height });
+const page = await runner.open({ viewport: { width, height }, screen: { width: screenWidth, height: screenHeight } });
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -238,7 +241,7 @@ await runner.close();
 // Held to the last kept run on this graphics card, the rooms' mean: draws are near exact, times wander a little.
 const BUDGET = { draws: [1.15, 10], cpu: [1.35, 0.4], gpu: [1.35, 0.4] };
 // An odd screen or house is a setup of its own, never held to (or kept as) the default run's.
-const odd = [!has("desktop") && arg("screen", "2560x1440") !== "2560x1440" && `screen ${arg("screen")}`, arg("case", "12345") !== "12345" && `case ${arg("case")}`].filter(Boolean).join(" ");
+const odd = [!has("desktop") && arg("screen", "2560x1440") !== "2560x1440" && `screen ${arg("screen")}`, arg("case", "12345") !== "12345" && `case ${arg("case")}`, has("full") && "full"].filter(Boolean).join(" ");
 const card = `${setup.renderer}${has("desktop") ? " app" : ""} ${quality}${odd ? ` ${odd}` : ""}`;
 const kept = `out/perf/${card.replace(/[^\w]+/g, "-").slice(0, 120)}.json`;
 const now = { cpu: mean("cpu"), gpu: mean("gpu"), draws: mean("draws"), at: new Date().toISOString() };

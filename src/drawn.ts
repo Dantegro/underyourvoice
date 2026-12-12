@@ -273,6 +273,11 @@ export function drawSome(milliseconds: number) {
 }
 let left: Job[] | null = null;
 
+/** How much of what there is to draw is drawn, 0 to 1: how far that part of loading has got. */
+export function drawnShare() {
+  return jobs.length === 0 ? 1 : jobs.filter((job) => job.isDone).length / jobs.length;
+}
+
 /** Before any shader is worked out, for what's drawn on one decides which shaders there are. */
 export function drawNow(texture: Texture) {
   const job = jobs.find((j) => j.texture === texture);

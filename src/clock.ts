@@ -83,32 +83,88 @@ export class Clock {
 }
 
 const GENTLY = 0.35;
+/**
+ * How fast what's shown follows the level, per second, lighting up and going dark: a filament's heat, which is why a lamp
+ * that fails dims and swells instead of switching. A tube strikes at once and goes dark nearly as fast.
+ */
+const HEATS = 34;
+const COOLS = 19;
+const TUBE_RATE = 160;
+/** Seconds between steps of what's shown while it's easing. */
+const TICK = 1 / 60;
+/** Seconds a surge takes to fall back from its brightest. */
+const SURGE_FALLS = 0.35;
+
+/**
+ * The shape of a flicker is its own chance, not the seeded stream play draws on: it's only seen, and a stutter's dozens of
+ * draws moved every pacing run.
+ */
+let shape = 0x9e3779b9;
+const chance = () => {
+  shape ^= shape << 13;
+  shape ^= shape >>> 17;
+  shape ^= shape << 5;
+  return (shape >>> 0) / 4294967296;
+};
 
 /** Brightness multiplier for a lamp that can stutter and cut out. */
 export class Flicker {
   /** Player setting: dims instead of flashing. */
   static isGentle = false;
+  /**
+   * What the game goes by: 1 steady, 0 out, between while it stutters. Exact, as other things ask whether it's 1 or 0, so it
+   * steps; `shown` is that as the eye sees it.
+   */
   level = 1;
+  /** How bright it looks: `level` through a filament's heat, or a tube's strike. */
+  shown = 1;
+  /** A fluorescent tube's: it blinks at full or goes dark, where a bulb sags and swells. */
+  isTube = false;
   private run = 0;
+  private easing = false;
+  private easedAt = 0;
 
   constructor(
     private clock: Clock,
     private onChange: () => void,
   ) {}
 
-  /** Stutters for `seconds`, stays dark for `blackout` seconds, then recovers. Replaces any flicker in progress. */
+  /**
+   * Stutters for `seconds`, stays dark for `blackout` seconds, then recovers. Replaces any flicker in progress. A bulb's
+   * supply failing: it sags and catches, now and then drops out, and once dark comes back with a catch or two, never in a
+   * step. A tube's starter trying: blinks of full light between dark, and after the dark one more before it holds.
+   */
   start(seconds: number, blackout = 0) {
     const id = ++this.run;
     const end = this.clock.time + seconds;
     const step = () => {
       if (id !== this.run) return;
       if (this.clock.time < end) {
-        this.set(Flicker.isGentle ? GENTLY : Math.random() < 0.5 ? 0 : 0.2 + Math.random() * 0.5);
-        this.clock.after(0.04 + Math.random() * 0.1, step);
+        if (Flicker.isGentle) this.set(GENTLY);
+        else if (this.isTube) this.set(this.level > 0 ? 0 : 0.85 + 0.15 * chance());
+        else {
+          const roll = chance();
+          this.set(roll < 0.3 ? 0 : roll < 0.85 ? 0.25 + 0.5 * chance() : 0.85 + 0.1 * chance());
+        }
+        const lit = this.level > 0;
+        this.clock.after(this.isTube ? (lit ? 0.03 + 0.05 * chance() : 0.06 + 0.22 * chance()) : 0.05 + 0.11 * chance(), step);
         return;
       }
       this.set(0);
-      this.clock.after(blackout, () => id === this.run && this.set(1));
+      this.clock.after(blackout, () => {
+        if (id !== this.run) return;
+        if (blackout <= 0 || Flicker.isGentle) return this.set(1);
+        // Back the way it went: a catch, a moment out again, then up.
+        const catches = this.isTube ? [0.95, 0, 1] : [0.45 + 0.2 * chance(), 0.1, 1];
+        const gaps = this.isTube ? [0.05, 0.12] : [0.07 + 0.05 * chance(), 0.09 + 0.06 * chance()];
+        let i = 0;
+        const next = () => {
+          if (id !== this.run) return;
+          this.set(catches[i]);
+          if (i < gaps.length) this.clock.after(gaps[i++], next);
+        };
+        next();
+      });
     };
     step();
   }
@@ -119,9 +175,11 @@ export class Flicker {
     const began = this.clock.time;
     const step = () => {
       if (id !== this.run) return;
-      const t = Math.min(1, (this.clock.time - began) / seconds);
-      this.set(t < 1 ? 1 + (level - 1) * t * t : 1);
-      if (t < 1) this.clock.after(0.03, step);
+      const t = (this.clock.time - began) / seconds;
+      // And at the top falls back over a fraction of a second, as a filament overrun cools, not in one frame.
+      const after = (t - 1) * seconds;
+      this.set(t < 1 ? 1 + (level - 1) * t * t : after < SURGE_FALLS ? 1 + (level - 1) * (1 - after / SURGE_FALLS) ** 2 : 1);
+      if (after < SURGE_FALLS) this.clock.after(0.03, step);
     };
     step();
   }
@@ -165,6 +223,24 @@ export class Flicker {
 
   private set(level: number) {
     this.level = level;
+    // Gentle has no flashing: what's shown follows at once, as it only ever dims.
+    if (Flicker.isGentle) this.shown = level;
+    else if (!this.easing) {
+      this.easing = true;
+      this.easedAt = this.clock.time;
+      this.clock.after(TICK, () => this.ease());
+    }
+    this.onChange();
+  }
+
+  private ease() {
+    const dt = this.clock.time - this.easedAt;
+    this.easedAt = this.clock.time;
+    const rate = this.isTube ? TUBE_RATE : this.level > this.shown ? HEATS : COOLS;
+    this.shown += (this.level - this.shown) * (1 - Math.exp(-dt * rate));
+    if (Math.abs(this.level - this.shown) < 0.004) this.shown = this.level;
+    this.easing = this.shown !== this.level;
+    if (this.easing) this.clock.after(TICK, () => this.ease());
     this.onChange();
   }
 }

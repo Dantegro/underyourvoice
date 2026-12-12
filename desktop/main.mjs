@@ -5,6 +5,7 @@
 // instead of fullscreen, GHOST_MUTE silences it, GHOST_IGPU leaves it on the integrated graphics,
 // and GHOST_SCRIPTED sets navigator.webdriver, as Playwright's Chromium has, so the game skips the drive there.
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -23,6 +24,26 @@ if (!GHOST_IGPU && !app.commandLine.hasSwitch("use-angle")) app.commandLine.appe
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 /** Asked through the game's own Quit, which has already asked. */
 let isQuitting = false;
+/** What quitting would keep of the visit, as the game last said (`setQuitWords`): it isn't always kept. */
+let quitWords = "Your place is kept. You'll come round where you were.";
+/** Whether the window was full screen when last closed: a player who'd turned it off had it back on at every start. */
+const WINDOW_FILE = join(app.getPath("userData"), "window.json");
+const wasFullScreen = (() => {
+  try {
+    return JSON.parse(readFileSync(WINDOW_FILE, "utf8")).fullscreen !== false;
+  } catch {
+    return true;
+  }
+})();
+const rememberFullScreen = (on) => {
+  try {
+    writeFileSync(WINDOW_FILE, JSON.stringify({ fullscreen: on }));
+  } catch {
+    // Not remembered is only the default next time.
+  }
+};
+/** Times the page has been loaded again after its process went, lately: past a few, it's not going to come back. */
+let crashes = [];
 // One game at a time: a second start brings the first to the front, and opens no window of its own while it quits. Only
 // when packaged, or smoke and perf can't run while the dev app is open.
 const isFirst = !app.isPackaged || app.requestSingleInstanceLock();
@@ -34,7 +55,7 @@ function open() {
     width,
     height,
     useContentSize: true,
-    fullscreen: !GHOST_SIZE,
+    fullscreen: !GHOST_SIZE && wasFullScreen,
     title: "Under Your Voice",
     icon: join(here, "icon.png"),
     backgroundColor: "#000000",
@@ -57,12 +78,28 @@ function open() {
   // During a visit the page holds on to being closed, which Electron takes as no without asking. Closed some other way than
   // the game's Quit (Alt and F4), it's asked here, as the game's Quit would.
   window.webContents.on("will-prevent-unload", (event) => {
-    const options = { type: "question", buttons: ["Quit", "Stay"], defaultId: 1, cancelId: 1, title: "Under Your Voice", message: "Quit?", detail: "The house keeps your place. You'll come round where you were." };
+    const options = { type: "question", buttons: ["Quit", "Stay"], defaultId: 1, cancelId: 1, title: "Under Your Voice", message: "Quit?", detail: quitWords };
     if (isQuitting || dialog.showMessageBoxSync(window, options) === 0) event.preventDefault();
     isQuitting = false;
   });
-  window.on("enter-full-screen", () => window.webContents.send("fullscreen", true));
-  window.on("leave-full-screen", () => window.webContents.send("fullscreen", false));
+  window.on("enter-full-screen", () => {
+    window.webContents.send("fullscreen", true);
+    if (!GHOST_SIZE) rememberFullScreen(true);
+  });
+  window.on("leave-full-screen", () => {
+    window.webContents.send("fullscreen", false);
+    if (!GHOST_SIZE) rememberFullScreen(false);
+  });
+  // The page's process gone (a crash, the graphics driver, out of memory) left a black window that did nothing. It's loaded
+  // again, from the title, where a visit kept every few seconds is offered; if it keeps going, it's said, and the game closes.
+  window.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit" || isQuitting) return;
+    const now = Date.now();
+    crashes = [...crashes.filter((t) => now - t < 60000), now];
+    if (crashes.length <= 2) return void window.webContents.reload();
+    dialog.showMessageBoxSync(window, { type: "error", buttons: ["Quit"], title: "Under Your Voice", message: "The game stopped.", detail: "It stopped three times in a minute. Your visit is kept as it was a few seconds before. Try a lower quality in Settings, or update the graphics driver." });
+    app.quit();
+  });
   const dev = app.isPackaged ? null : (GHOST_URL ?? (process.argv.includes("--dev") ? "http://localhost:5173/" : null));
   if (dev && process.argv.includes("--dev")) window.webContents.openDevTools({ mode: "detach" });
   window.loadURL(dev ?? "app://game/index.html");
@@ -75,6 +112,7 @@ ipcMain.on("quit", () => {
   app.quit();
 });
 ipcMain.on("set-fullscreen", (event, on) => BrowserWindow.fromWebContents(event.sender)?.setFullScreen(Boolean(on)));
+ipcMain.on("quit-words", (_event, words) => (quitWords = String(words)));
 ipcMain.on("is-fullscreen", (event) => (event.returnValue = BrowserWindow.fromWebContents(event.sender)?.isFullScreen() ?? false));
 app.on("second-instance", () => {
   const [window] = BrowserWindow.getAllWindows();

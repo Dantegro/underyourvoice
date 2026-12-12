@@ -92,8 +92,8 @@ class Together {
     return () => set.delete(listener);
   }
 
-  send(message: Message) {
-    const text = JSON.stringify(message);
+  /** `text` is the message already written out, by a sender that had to measure it. */
+  send(message: Message, text = JSON.stringify(message)) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(text);
     // Only for a line that's still opening: with none, there's nobody it could ever reach. Not while it's being tried
     // again, either: a minute of the house sent at once would be a minute late, and it's all sent afresh once it's back.
@@ -171,11 +171,20 @@ class Together {
 
   leave() {
     if (this.role === "host") this.send({ t: "end" });
+    this.sayGoodbye();
     this.stopRedial();
     this.droppedAt = 0;
     this.socket?.close();
     this.socket = null;
     write(SEAT, "null", "sessionStorage");
+  }
+
+  /**
+   * A guest's page going for good says so, or the relay keeps their place for a reload and the host, waiting for a house
+   * that's never built, couldn't go in for a minute and a half.
+   */
+  sayGoodbye() {
+    if (this.role === "guest") this.send({ t: "bye" });
   }
 
   private open(then: () => void) {
@@ -197,6 +206,8 @@ class Together {
       } catch {
         return;
       }
+      // A guest gone for good: as if their place were no longer kept.
+      if (message.t === "bye" && this.role === "host") message = { t: "left", seat: message.from };
       this.deliver(message);
     });
     socket.addEventListener("close", () => {
@@ -273,4 +284,4 @@ class Together {
 
 export const together = new Together();
 // The host's page going takes the house with it: the others are told now, not after the relay's minute of waiting.
-addEventListener("pagehide", () => together.role === "host" && together.send({ t: "end" }));
+addEventListener("pagehide", () => (together.role === "host" ? together.send({ t: "end" }) : together.sayGoodbye()));

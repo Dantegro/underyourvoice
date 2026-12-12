@@ -17,8 +17,11 @@ const MOST = 6;
 /** Seconds before trying again if they're there to see it. */
 const WAITS = 6;
 
+/** Grown back as a visit is taken up again, where they may be standing: it's there before they come round, so seen or not. */
+let isRegrowing = false;
+
 const wall = (s: Scene, room: Room, marks: number[], size: number, y: number) =>
-  s.onWall(room, size, size, y, (k) => k.picture("mark", pick(marks), [0, y, 0.0045], size, size, rand(-0.4, 0.4)), { unless: (at) => s.world.player.canSee(at) });
+  s.onWall(room, size, size, y, (k) => k.picture("mark", pick(marks), [0, y, 0.0045], size, size, rand(-0.4, 0.4)), { unless: (at) => !isRegrowing && s.world.player.canSee(at) });
 
 const floor = (s: Scene, room: Room, mark: number, size: number) =>
   s.onFloor(room, 0.25, (k, found) => {
@@ -27,7 +30,7 @@ const floor = (s: Scene, room: Room, mark: number, size: number) =>
   }, (found) => {
     const { x, y, z } = keepIn(room, found, size);
     const r = size / 2;
-    return ![[0, 0], [-r, 0], [r, 0], [0, -r], [0, r]].some(([a, b]) => s.world.player.canSee(new Vector3(x + a, y + 0.03, z + b)));
+    return isRegrowing || ![[0, 0], [-r, 0], [r, 0], [0, -r], [0, r]].some(([a, b]) => s.world.player.canSee(new Vector3(x + a, y + 0.03, z + b)));
   });
 
 /** What there's more of. `n` is how many times it has been. */
@@ -54,6 +57,20 @@ export class Seep {
 
   constructor(private world: World) {
     this.rising = Rising.for(world, world.past.happening);
+  }
+
+  /** How much it had grown in a visit left in the middle (`kept.ts`): quit and taken up again, it started over. */
+  keep() {
+    return this.grown;
+  }
+
+  restore(grown: number) {
+    const { past, house } = this.world;
+    const n = Math.min(MOST, Math.max(0, Math.floor(grown) || 0));
+    isRegrowing = true;
+    for (let i = this.grown; i < n; i++) if (MORE[past.happening](new Scene(this.world), past.place, i)) this.grown++;
+    isRegrowing = false;
+    if (this.grown > 0) house.kits.get(past.place)!.build([past.place]);
   }
 
   update(dt: number) {

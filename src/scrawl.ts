@@ -1,6 +1,6 @@
-import { Color3, MeshBuilder, StandardMaterial, type Mesh, type Texture, type Vector3 } from "./babylon";
+import { Color3, MeshBuilder, Quaternion, StandardMaterial, Vector3, type Mesh, type Texture } from "./babylon";
 import { drawTexture } from "./drawn";
-import type { Room } from "./house";
+import type { Room, RoomName } from "./house";
 import { wrap } from "./papers";
 import { Scene } from "./signs";
 import { MOST_LIGHTS } from "./spill";
@@ -8,6 +8,17 @@ import type { World } from "./world";
 
 /** Playing together, in the host's game: told of each, with what's written, to be written the same in a guest's (`mirror.ts`). */
 export const scrawled: { told: ((mesh: Mesh, room: Room, lines: string[], width: number, seed: number) => void) | null } = { told: null };
+
+/** What's on the walls this visit, kept with a visit left in the middle (`kept.ts`) and written again where it was. */
+export interface Written {
+  room: RoomName;
+  lines: string[];
+  width: number;
+  seed: number;
+  at: [number, number, number];
+  turn: [number, number, number, number];
+}
+export const written: Written[] = [];
 
 /** How wide it is where there's room, and where there isn't so much. */
 const WIDTHS = [1.5, 0.95, 0.65];
@@ -46,6 +57,8 @@ function write(world: World, room: Room, lines: string[], width: number) {
         const { minimumWorld: min, maximumWorld: max } = mesh.getBoundingInfo().boundingBox;
         k.shapes.push({ min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] });
         at = mesh.position.clone();
+        const { x, y, z, w } = mesh.rotationQuaternion!;
+        written.push({ room: room.name, lines, width, seed, at: [at.x, at.y, at.z], turn: [x, y, z, w] });
         scrawled.told?.(mesh, room, lines, width, seed);
       }),
     { unless: (p) => world.player.canSee(p) },
@@ -74,6 +87,21 @@ function plane({ light }: Room, width: number, height: number, texture: Texture)
 export function writing(room: Room, lines: string[], width: number, seed: number) {
   const scene = room.light.getScene();
   return plane(room, width, width * SHAPE, drawTexture(scene, "scrawl", PIXELS, Math.round(PIXELS * SHAPE), (c, w, h) => draw(c as CanvasRenderingContext2D, lines, w, h, seed), true));
+}
+
+/** What was on the walls of a visit taken up again, written again where it was, in the same hand. */
+export function rewrite(world: World, kept: readonly Written[]) {
+  for (const w of kept) {
+    const room = world.roomNamed(w.room);
+    if (!room || !Array.isArray(w.lines) || w.at?.length !== 3 || w.turn?.length !== 4) continue;
+    const mesh = writing(room, w.lines, w.width, w.seed);
+    mesh.position = new Vector3(...w.at);
+    mesh.rotationQuaternion = new Quaternion(...w.turn);
+    mesh.computeWorldMatrix(true);
+    mesh.isReady(true);
+    written.push(w);
+    scrawled.told?.(mesh, room, w.lines, w.width, w.seed);
+  }
 }
 
 /** One with nothing on it, for its shaders. */

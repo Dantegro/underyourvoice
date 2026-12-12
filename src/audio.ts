@@ -6,6 +6,7 @@ import { aim, Score } from "./score";
 import type { MadeSound, SoundOrder } from "./soundMaker";
 import type { Carried, Gait, Who } from "./person";
 import type { Desk } from "./relief";
+import { ALIVE, THROATS } from "./throats";
 import { PIANO_KEYS, SOUNDS } from "./sounds";
 import { slipsFor, speak, SPOKEN_RATE, takes, utter, type Slips, type Throat, type Utterance } from "./speech";
 
@@ -32,6 +33,14 @@ const ANSWERS = 0.5;
 const MADE_UP = 1.217;
 /** Seconds a sound is followed for after it's over. */
 const LINGERS = 0.3;
+/** A heartbeat driven into overtones (`beat`): nearly square, so its third and fifth are strong. */
+const THUMPED = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(4 * (i / 512 - 1)) / Math.tanh(4));
+/**
+ * How much of them. Worked out with a laptop's speakers taken as a steep cut under 200 Hz: at this, the first beat comes 6 dB
+ * further out of them and the second 15, and on headphones the peak is where it was, the overtones about as loud to the ear
+ * as the beat they come from (which is that much less sensitive down there).
+ */
+const OVERTONES = 0.5;
 /** A small speaker pushed hard: as it was below, flattening above. */
 const DRIVEN = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(2 * (i / 512 - 1)) / 2);
 /** About 3.5 dB over what matched the plain filter it had before: through it, everything on the radio sat under the house. */
@@ -78,64 +87,20 @@ const COMES_IN = 0.2;
 /** How much less of the echo is left a metre further away. */
 const WET_FADES = 0.3;
 
-/** Who talks, and how. The ghost says everything evenly, whoever it's being. */
-const THROATS = {
-  whisper: { size: 1, pitch: 90, voiced: 0, uneven: 0.12, slow: 1.45 },
-  under: { size: 0.94, pitch: 80, voiced: 0, uneven: 0.3, slow: 1.7 },
-  /** The player's, on a tape: three and a half semitones under dispatch, breathier and rougher, so the two are never mixed up. A shorter or longer mouth told them apart more but was harder to make out. */
-  officer: { size: 1, pitch: 100, voiced: 0.66, uneven: 0.5, rough: 0.18, fillers: 0.12 },
-  /**
-   * At the desk all night: higher and clearer, more voice than breath, an "uh" now and then, and worn out: dry lips before they
-   * key up, the ends of lines sinking into a creak, the breath let go after. What the ghost does of them is never tired.
-   */
-  dispatch: { size: 0.97, pitch: 122, voiced: 0.82, uneven: 0.4, rough: 0.1, fillers: 0.3, tired: 0.6 },
-  /**
-   * The county desk, when it takes the channel from Marsh (`relief.ts`): a woman, a shorter mouth and nearly an octave up, brisk
-   * and clear, hardly an "uh", and not worn out, since her night's just started. Never mistaken for Marsh.
-   */
-  county: { size: 1.16, pitch: 196, voiced: 0.88, uneven: 0.25, rough: 0.04, fillers: 0.06, tired: 0.1 },
-  /** Over the air. */
-  line: { size: 0.97, pitch: 92, voiced: 0.55, uneven: 0, rough: 0.5 },
-  radio: { size: 1.02, pitch: 112, voiced: 0.8, uneven: 0.3 },
-  /**
-   * The other officer, playing together: lower than the player's own and rougher, so that "is that them or me" is never a
-   * question of the voice, only of who said it.
-   */
-  partner: { size: 0.96, pitch: 91, voiced: 0.7, uneven: 0.45, rough: 0.26, fillers: 0.18 },
-  /** The other cars on the channel, each with a voice of its own. */
-  unit0: { size: 1.04, pitch: 98, voiced: 0.75, uneven: 0.45, rough: 0.25, fillers: 0.3, tired: 0.4 },
-  unit1: { size: 0.95, pitch: 126, voiced: 0.7, uneven: 0.5, rough: 0.1, fillers: 0.2, tired: 0.15 },
-  unit2: { size: 1.0, pitch: 108, voiced: 0.8, uneven: 0.35, rough: 0.3, fillers: 0.35, tired: 0.3 },
-  unit3: { size: 0.94, pitch: 92, voiced: 0.7, uneven: 0.4, rough: 0.2, fillers: 0.25, tired: 0.5 },
-  child: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0.85 },
-  asChild: { size: 1.24, pitch: 258, voiced: 0.2, uneven: 0 },
-  /** The ghost as somebody grown, answering to a name: as even as the child it does. */
-  asGrown: { size: 1.02, pitch: 132, voiced: 0.35, uneven: 0 },
-} satisfies Record<string, Throat>;
 /**
  * The ghost in the player's voice: close, with some of their unevenness, but never all of it, and something always
  * wrong (`slipsFor`). `tell` 0..1 is how much: mostly slight, now and then plain.
  */
-/**
- * The people of the house as they were, alive, for that night kept in its room (`thatNight.ts`): each a voice of its own,
- * fuller than anything the ghost does now, since this is them and not it.
- */
-const ALIVE: Record<Who, Throat> = {
-  child: { size: 1.24, pitch: 262, voiced: 0.6, uneven: 0.6 },
-  "old man": { size: 0.95, pitch: 96, voiced: 0.55, uneven: 0.5, rough: 0.45, slow: 1.2 },
-  lodger: { size: 1, pitch: 108, voiced: 0.7, uneven: 0.4, rough: 0.2 },
-  patient: { size: 1.02, pitch: 104, voiced: 0.35, uneven: 0.6, rough: 0.4, slow: 1.3 },
-  father: { size: 0.94, pitch: 94, voiced: 0.85, uneven: 0.25, rough: 0.3 },
-  "old woman": { size: 1.12, pitch: 176, voiced: 0.6, uneven: 0.45, rough: 0.3, slow: 1.15 },
-  landlord: { size: 0.95, pitch: 98, voiced: 0.85, uneven: 0.2, rough: 0.35 },
-  nurse: { size: 1.17, pitch: 196, voiced: 0.8, uneven: 0.15, rough: 0.05 },
-};
 function mimicked(officer: Throat, tell = Math.min(1, rand01(0.15, 0.55) + (Math.random() < 0.25 ? rand01(0.25, 0.5) : 0))): Throat {
   return { ...officer, uneven: rand01(0.12, 0.3), rough: 0.24, fillers: 0.05, slips: slipsFor(tell) };
 }
 const rand01 = (min: number, max: number) => min + Math.random() * (max - min);
-/** Heard, if they're heard at all, as words. None of them says anything about whose house it was. */
-const WHISPERED = ["come here", "don't turn around", "I can hear your heart", "stay with me", "over here", "behind you", "you came back", "don't leave", "say it again", "let me in", "I know you're there", "put out the light", "who is that with you", "not yet", "I'm right here", "listen", "you said you would stay", "it isn't locked", "that isn't your voice", "so warm"];
+/**
+ * Heard, if they're heard at all, as words. None of them says anything about whose house it was. Fifty, so that the few of a
+ * visit are hardly ever the last visit's few.
+ */
+const WHISPERED = ["come here", "don't turn around", "I can hear your heart", "stay with me", "over here", "behind you", "you came back", "don't leave", "say it again", "let me in", "I know you're there", "put out the light", "who is that with you", "not yet", "I'm right here", "listen", "you said you would stay", "it isn't locked", "that isn't your voice", "so warm",
+  "closer", "don't look at it", "I saw you come in", "you can't stay", "turn it off", "you've been here before", "I waited for you", "it's so cold", "why did you come", "hold still", "nobody came", "you left the door open", "can you hear me", "don't go up there", "somebody's coming", "it's late", "you know me", "breathe", "not that way", "I'm still here", "keep walking", "you forgot something", "wake up", "I followed you", "we're alone now", "shh", "where are you going", "look at me", "you heard that", "are you alone"];
 const MUMBLED = ["and in the early hours, rain, and after that nothing at all", "if you are listening, stay where you are and do not answer", "she was last seen going in, and she was last seen coming out", "and now the names again, and now the names again", "this is a message for the officer, this is a message", "it is the same time as it was"];
 /** How a place to hide shuts out the rest: what gets in, in hertz, and how much of it. */
 /** And an ear pressed to something, listening through a stethoscope. */
@@ -156,6 +121,18 @@ const STINGS = [[0, 1, 7, 8, 25, 26], [0, 1, 6, 13, 24, 25], [0, 6, 11, 12, 23, 
 const VARIANTS = 7;
 /** How many are made as they're wanted where there are no workers. A door takes long enough to drop a frame. */
 const ENOUGH = 3;
+/** What a looped take (rain, a tap) is made at: everything in them is under half of it. */
+const TAKES_RATE = 24000;
+/** Every so many times a sound is played, one of its versions is made again (`renew`). */
+const RENEWS = 4;
+/** A sound's versions, which was played last, how often it's been played, and which to make again next. */
+interface Kept {
+  buffers: AudioBuffer[];
+  last: number;
+  plays: number;
+  oldest: number;
+  isRenewing: boolean;
+}
 
 /** What a recorder picks up. All of them are made at a place, which comes first. */
 /**
@@ -169,6 +146,10 @@ const GAITS: Record<Gait, { base: number; spread: number; pitch: number; drag: n
   light: { base: 0.48, spread: 0.35, pitch: 1.12, drag: 0 },
   even: { base: 0.74, spread: 0.08, pitch: 0.96, drag: 0 },
 };
+
+/** Floors whose boards give (`boardAt`), what share of them, and how wide a board's stretch of floor is, in metres. */
+const GIVES: Partial<Record<Floor, number>> = { planks: 1 / 6, porch: 1 / 4 };
+const BOARD = 0.55;
 
 /** How many of its steps the keys it carries are heard on. */
 const KEYS_JINGLE = 0.55;
@@ -261,6 +242,8 @@ export class GameAudio {
   private following = new WeakMap<AudioNode, Voice>();
   private left = false;
   private lastWhispered = -1;
+  /** What hasn't been whispered yet, since they were all last said. */
+  private unwhispered: number[] = [];
   private weather!: { rain: GainNode; rainTone: BiquadFilterNode; roof: GainNode; glass: GainNode; wind: GainNode; howl: GainNode };
   /** What's underfoot somewhere, and how the room there answers. Null outside. */
   floorAt: (at: Vector3) => Floor = () => "planks";
@@ -295,8 +278,9 @@ export class GameAudio {
   private speaker: AudioNode | null = null;
   /** What's being made now is only their nerves (`unrecorded`), and no tape takes it down. */
   private isUnrecorded = false;
-  private stream: AudioBuffer;
-  private bank = new Map<string, { buffers: AudioBuffer[]; last: number }>();
+  /** Two takes of a tap running, of lengths that never line up. */
+  private streams: AudioBuffer[];
+  private bank = new Map<string, Kept>();
   private ear = new Vector3();
   /** How the room they're in answers, as of the last `updateListener`. */
   private earSpace: Space | null = null;
@@ -357,7 +341,9 @@ export class GameAudio {
     ) as Record<Space, ConvolverNode>;
     this.startAmbience();
     this.crickets = this.startCrickets();
-    this.stream = this.bufferOf([samples.stream()]);
+    samples.setRate(TAKES_RATE);
+    this.streams = [4.1, 5.3].map((seconds) => this.bufferOf([samples.stream(seconds)], TAKES_RATE));
+    samples.setRate(this.ctx.sampleRate);
     this.score = new Score(this.ctx, space({ make: [3.2, 2400, 0.09, 24], wet: 1 }));
     this.score.output.connect(this.bed);
     // Around the hush, so the reading's music can be let go of in the quiet after it.
@@ -439,7 +425,7 @@ export class GameAudio {
     hum.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 700 })).connect(new GainNode(this.ctx, { gain: 0.006 * room })).connect(limiter);
     const air = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
     air.connect(new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 650, Q: 0.6 })).connect(new GainNode(this.ctx, { gain: 0.012 * room })).connect(limiter);
-    for (const source of [flutter, hum, air]) source.start(t, source instanceof AudioBufferSourceNode ? Math.random() * 2 : 0);
+    for (const source of [flutter, hum, air]) source.start(t, source instanceof AudioBufferSourceNode ? Math.random() * this.noise.duration : 0);
     return {
       input,
       /** Seconds from now. Interference, it drops out now and then meanwhile. */
@@ -464,7 +450,7 @@ export class GameAudio {
       this.maker = null;
       const left = [...this.orders.values()];
       this.orders.clear();
-      for (const { then, here } of left) then(here());
+      for (const { then, here } of left) then(this.offStream(here));
     };
     try {
       this.maker = new Worker(new URL("./soundMaker.ts", import.meta.url), { type: "module" });
@@ -481,7 +467,7 @@ export class GameAudio {
 
   /** Has it made there, or `here` if it can't be. From there it's a moment late. */
   private order(what: { name: string; rate: number } | { said: Utterance }, here: () => Float32Array<ArrayBuffer>, then: (data: Float32Array<ArrayBuffer>) => void) {
-    if (!this.maker) return then(here());
+    if (!this.maker) return then(this.offStream(here));
     const id = ++this.lastOrder;
     this.orders.set(id, { then, here });
     this.maker.postMessage({ id, ...what } satisfies SoundOrder);
@@ -509,12 +495,43 @@ export class GameAudio {
 
   private kept(name: string) {
     let kept = this.bank.get(name);
-    if (!kept) this.bank.set(name, (kept = { buffers: [], last: -1 }));
+    if (!kept) this.bank.set(name, (kept = { buffers: [], last: -1, plays: 0, oldest: 0, isRenewing: false }));
     return kept;
   }
 
   private keep({ buffers }: { buffers: AudioBuffer[] }, data: Float32Array<ArrayBuffer>, rate?: number) {
     buffers.push(this.bufferOf([data], rate));
+  }
+
+  /**
+   * One of a sound's versions made afresh, in place of the oldest that isn't the one just played. Kept all visit, seven of each
+   * came round again: the same creak in a step every seven or so, anywhere in the house. Only once they're all made, and only
+   * when nothing else is waiting on the worker, so that nothing said is held up behind it; the worker draws on its own chance.
+   */
+  private renew(name: string, kept: Kept) {
+    const { make, rate } = SOUNDS[name];
+    kept.isRenewing = true;
+    this.order({ name, rate: this.ctx.sampleRate }, make, (data) => {
+      kept.isRenewing = false;
+      let i = kept.oldest % kept.buffers.length;
+      if (i === kept.last) i = (i + 1) % kept.buffers.length;
+      kept.buffers[i] = this.bufferOf([data], rate);
+      kept.oldest = i + 1;
+    });
+  }
+
+  /**
+   * Made here, where there's no worker: by a chance of its own. On the seeded stream play shares, a sound's thousands of draws
+   * moved everything after them, by how soon it was wanted.
+   */
+  private offStream<T>(make: () => T): T {
+    const played = Math.random;
+    Math.random = this.loose;
+    try {
+      return make();
+    } finally {
+      Math.random = played;
+    }
   }
 
   private bufferOf(sides: Float32Array<ArrayBuffer>[], rate = this.ctx.sampleRate) {
@@ -530,7 +547,7 @@ export class GameAudio {
     const { make, volume, rate: made } = SOUNDS[name];
     const kept = this.kept(name);
     if (kept.buffers.length < (this.maker ? 1 : ENOUGH)) {
-      this.keep(kept, make(), made);
+      this.keep(kept, this.offStream(make), made);
       kept.last = kept.buffers.length - 1;
     } else if (kept.buffers.length === 1) kept.last = 0;
     else {
@@ -538,6 +555,7 @@ export class GameAudio {
       kept.last = others[Math.floor(chance() * others.length)];
     }
     const buffer = kept.buffers[kept.last];
+    if (++kept.plays % RENEWS === 0 && this.maker && !kept.isRenewing && kept.buffers.length >= VARIANTS && !this.orders.size) this.renew(name, kept);
     const rate = pitch * (steady ? 1 : 0.96 + 0.08 * chance());
     const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate });
     const gain = new GainNode(this.ctx, { gain: volume * strength * (0.88 + 0.2 * chance()) });
@@ -629,7 +647,12 @@ export class GameAudio {
         // What's being played back isn't taken down again, nor what only their nerves hear.
         if (!this.speaker && !this.isUnrecorded) {
           // It says the same thing however often it's played.
-          if (name === "whisper") rest[0] ??= this.whispered();
+          // Every part of it, or a tape played back says the same words over another voice, a moment off.
+          if (name === "whisper") {
+            rest[0] ??= this.whispered();
+            rest[1] ??= this.whispered();
+            rest[2] ??= 0.5 + 0.2 * Math.random();
+          }
           const where = at.clone();
           heard(name, where, () => make(where, ...rest));
         }
@@ -703,7 +726,9 @@ export class GameAudio {
 
   /** Another officer's step, heavier than the ghost's and never soft: boots, where they really are. */
   officerStep(at: Vector3, strength: number, isRunning: boolean) {
-    this.play(`boot ${this.floorAt(at)}`, this.at(at), { strength: 0.8 * strength, pitch: isRunning ? 1.04 : 0.97 });
+    const out = this.at(at);
+    this.play(`boot ${this.floorAt(at)}`, out, { strength: 0.8 * strength, pitch: isRunning ? 1.04 : 0.97 });
+    this.creak(at, out, 0.85 * strength);
   }
 
   /** Makes it again, through a small speaker in the player's hand. Returns how to cut it off. */
@@ -778,6 +803,33 @@ export class GameAudio {
     const space = this.spaceAt(this.ear);
     if (space) out.connect(new GainNode(this.ctx, { gain: 1.4 * ECHOES[space].wet })).connect(this.spaces[space]);
     this.play(this.ownStep(isCreeping), out, { strength: strength * (space ? STEPS_INSIDE : STEPS_OUTSIDE), pitch: strength > 1 ? 1.06 : 1 });
+    // Creeping, it's quieter and lower, the weight let down slowly, but it gives all the same.
+    this.creak(this.ear, out, isCreeping ? 0.55 : 0.85 * Math.min(1.2, strength), isCreeping ? 1.08 : 1);
+  }
+
+  /**
+   * Whether the floor gives here, and at what pitch: about one board in six where it's boards, one in four on the porch, the
+   * same ones for as long as the house stands, as with a door's voice. Learnt, a board is somewhere to step round, and heard
+   * creak with nobody on it, somewhere to be afraid of.
+   */
+  private boardAt(at: Vector3) {
+    const share = GIVES[this.floorAt(at)];
+    const { x, z } = at;
+    if (!share) return null;
+    // Boards run long one way: a stretch of one is narrow across and longer along.
+    let h = Math.imul(Math.floor(x / BOARD), 0x27d4eb2d) ^ Math.imul(Math.floor(z / (2.5 * BOARD)), 0x165667b1);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    const u = ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+    return u < share ? 0.8 + 0.45 * (u / share) : null;
+  }
+
+  /** Somebody's weight on a board that gives, if there's one where they step. By a chance of its own, not the seeded stream. */
+  private creak(at: Vector3, out: AudioNode, strength: number, slow = 1) {
+    const pitch = this.boardAt(at);
+    if (pitch === null) return;
+    const chance = this.loose;
+    this.play("board", out, { strength, pitch: pitch / slow, wait: (0.04 + 0.08 * chance()) * slow, chance });
   }
 
   /** Slower and heavier than the player's, and softer: some of them hardly there at all. */
@@ -790,6 +842,8 @@ export class GameAudio {
     this.play(name, out, { strength: 3 * (base + spread * Math.random() ** 0.6) * loudness, pitch });
     // A foot not quite lifted, scuffed along after the step.
     if (drag) this.play(name, out, { strength: 3 * drag * loudness, pitch: 0.7 * pitch, wait: 0.07 + 0.05 * Math.random() });
+    // As heavy as anyone on a board that gives, however softly it treads: heard with nothing there, this is what it gives away.
+    this.creak(at, out, 1.4 * Math.max(0.6, loudness), 1.12);
     // What it has with it, heard as it goes: keys at the hip on most steps, a castor turning on every one. Varied by a stream of
     // their own, not the seeded one play shares: these mustn't change what else it rolls.
     const { loose: chance } = this;
@@ -824,12 +878,17 @@ export class GameAudio {
    * officer's and isn't sent to guests: this is the host's ghost, and everyone hears it.
    */
   searcherStep(at: Vector3) {
-    this.play(`boot ${this.floorAt(at)}`, this.at(at), { strength: 0.9 + 0.15 * Math.random(), pitch: 0.99 });
+    const out = this.at(at);
+    this.play(`boot ${this.floorAt(at)}`, out, { strength: 0.9 + 0.15 * Math.random(), pitch: 0.99 });
+    this.creak(at, out, 0.85);
   }
 
   /** A child's, hurrying. */
   smallStep(at: Vector3) {
-    this.play(`bare ${this.floorAt(at)}`, this.at(at), { strength: 0.55, pitch: 1.32 });
+    const out = this.at(at);
+    this.play(`bare ${this.floorAt(at)}`, out, { strength: 0.55, pitch: 1.32 });
+    // Somebody small is light: hardly a creak.
+    this.creak(at, out, 0.35, 0.95);
   }
 
   /** Somebody small saying something, hardly out loud. The same voice whoever it is: only somebody alive says it unevenly. */
@@ -1076,25 +1135,39 @@ export class GameAudio {
     this.onLoud(at, 0.8 * strength, 1);
   }
 
-  /** Water running from a tap. Returns how to stop it. */
+  /**
+   * Water running from a tap. Returns how to stop it. Both takes at once, each coming up as the other goes down, slower than
+   * either goes round: one take on its own came round every four seconds, the same bubbles in the same order.
+   */
   startWater(at: Vector3) {
     const { input, voice } = this.voiceAt(at, Infinity);
-    const water = new AudioBufferSourceNode(this.ctx, { buffer: this.stream, loop: true });
+    const t = this.ctx.currentTime;
     const level = new GainNode(this.ctx, { gain: 0 });
-    level.gain.setTargetAtTime(0.5, this.ctx.currentTime + 0.25, 0.2);
-    water.connect(level).connect(input);
-    water.start(0, 4 * Math.random());
+    level.gain.setTargetAtTime(0.5, t + 0.25, 0.2);
+    level.connect(input);
+    // One draw on the seeded stream, as it always was; the rest of it by a chance of its own.
+    const from = Math.random();
+    const running = this.streams.flatMap((buffer, i) => {
+      const water = new AudioBufferSourceNode(this.ctx, { buffer, loop: true });
+      const share = new GainNode(this.ctx, { gain: 0.72 });
+      const turn = new OscillatorNode(this.ctx, { frequency: 1 / (11 + 6 * this.loose()), type: "sine" });
+      turn.connect(new GainNode(this.ctx, { gain: i ? -0.28 : 0.28 })).connect(share.gain);
+      water.connect(share).connect(level);
+      water.start(t, (i ? this.loose() : from) * buffer.duration);
+      turn.start(t);
+      return [water, turn];
+    });
     // Taped along with it.
     this.play("pipes", input);
-    if (this.speaker) {
-      level.gain.setTargetAtTime(0, this.ctx.currentTime + REPLAYED, 0.06);
-      water.stop(this.ctx.currentTime + REPLAYED + 0.6);
-    }
+    const stop = (after: number) => {
+      const end = this.ctx.currentTime + after;
+      level.gain.setTargetAtTime(0, end, 0.06);
+      for (const source of running) source.stop(end + 0.6);
+      return end;
+    };
+    if (this.speaker) stop(REPLAYED);
     return () => {
-      const t = this.ctx.currentTime;
-      level.gain.setTargetAtTime(0, t, 0.06);
-      water.stop(t + 0.6);
-      voice.expires = t + 1;
+      voice.expires = stop(0) + 1;
     };
   }
 
@@ -1134,7 +1207,7 @@ export class GameAudio {
     const volume = new GainNode(this.ctx, { gain: 0 });
     volume.gain.setTargetAtTime(0.225, this.ctx.currentTime, 0.03);
     hiss.connect(new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: 1800 })).connect(volume).connect(input);
-    hiss.start(0, Math.random());
+    hiss.start(0, Math.random() * this.noise.duration);
     const stop = (after = 0) => {
       const t = this.ctx.currentTime + after;
       volume.gain.setTargetAtTime(0, t, 0.03);
@@ -1281,7 +1354,7 @@ export class GameAudio {
     const level = this.ctx.createGain();
     level.gain.setValueAtTime(0, t);
     hiss.connect(soften).connect(level).connect(out);
-    hiss.start(t, Math.random());
+    hiss.start(t, Math.random() * this.noise.duration);
     return { hiss, level: level.gain };
   }
 
@@ -1450,27 +1523,52 @@ export class GameAudio {
     return { seconds, cut: () => void level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015) };
   }
 
+  /**
+   * Each said once before any comes again, and never the same twice running, as from a bag. Still one draw on the seeded stream
+   * each, as it always was: which it is decides how long it takes, and that's part of play.
+   */
   private whispered() {
-    const i = (this.lastWhispered + 1 + Math.floor(Math.random() * (WHISPERED.length - 1))) % WHISPERED.length;
+    const pick = Math.random();
+    if (!this.unwhispered.length) this.unwhispered = WHISPERED.map((_, i) => i).filter((i) => i !== this.lastWhispered);
+    const [i] = this.unwhispered.splice(Math.floor(pick * this.unwhispered.length), 1);
     this.lastWhispered = i;
     return WHISPERED[i];
   }
 
-  /** `strength` 0..1. */
+  /** `strength` 0..1. Lub, and dub: the second shorter, a little higher and tighter, as a valve shutting is. */
   heartbeat(strength: number) {
-    this.drop(this.master, 85, 45, 0.16, 0.5 * strength);
+    const t = this.ctx.currentTime;
+    this.beat(t, 85, 45, 0.16, 0.5 * strength);
     // What of it there is on small speakers.
     this.burst(this.master, 0.1, 190, 0.5 * strength, 0.014);
-    const second = this.ctx.currentTime + 0.22;
-    const osc = this.ctx.createOscillator();
-    osc.frequency.value = 60;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0, second);
-    g.gain.linearRampToValueAtTime(0.35 * strength, second + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, second + 0.16);
-    osc.connect(g).connect(this.master);
-    osc.start(second);
-    osc.stop(second + 0.16);
+    this.beat(t + 0.22, 72, 52, 0.13, 0.36 * strength);
+  }
+
+  /**
+   * One beat, felt more than heard: a sine falling as it fades, and with it the same sine driven into overtones. A laptop's
+   * speakers play nothing at 40 to 85 Hz, and the second beat, a bare sine, wasn't there at all on them; they do play the
+   * overtones, and the ear hears the low note they belong to though it isn't there. Kept under 600 Hz, so it's still a thump
+   * in the chest and not a knock at the door.
+   */
+  private beat(at: number, from: number, to: number, seconds: number, volume: number) {
+    const osc = new OscillatorNode(this.ctx, { frequency: from });
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + seconds);
+    const shape = new GainNode(this.ctx, { gain: 0 });
+    shape.gain.setValueAtTime(0, at);
+    shape.gain.linearRampToValueAtTime(1, at + 0.008);
+    shape.gain.setTargetAtTime(0, at + 0.025, seconds / 4.5);
+    osc.connect(shape);
+    shape.connect(new GainNode(this.ctx, { gain: volume })).connect(this.master);
+    const overtones = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 600, Q: 0.6 });
+    shape
+      .connect(new WaveShaperNode(this.ctx, { curve: THUMPED }))
+      .connect(new BiquadFilterNode(this.ctx, { type: "highpass", frequency: 120, Q: 0.6 }))
+      .connect(overtones)
+      .connect(new GainNode(this.ctx, { gain: OVERTONES * volume }))
+      .connect(this.master);
+    osc.start(at);
+    osc.stop(at + seconds + 0.25);
   }
 
   /** Something trying a handle that's held. */
@@ -1502,8 +1600,9 @@ export class GameAudio {
     this.burst(out, 0.05, 900, 0.5, 0.002);
   }
 
+  /** Each door or stretch of wall has its own, as a door's hinges do: knocked on in one place, the whole house was one panel. */
   knock(at: Vector3) {
-    this.play("knock", this.at(at), { strength: 0.8 + 0.4 * Math.random() });
+    this.play("knock", this.at(at), { strength: 0.8 + 0.4 * Math.random(), pitch: this.voiceOf(at) });
   }
 
   doorOpen(at: Vector3) {
@@ -1669,7 +1768,7 @@ export class GameAudio {
     const level = new GainNode(this.ctx, { gain: 0 });
     level.gain.setTargetAtTime(0.3, this.ctx.currentTime, 0.4);
     wind.connect(filter).connect(level).connect(input);
-    wind.start(0, Math.random());
+    wind.start(0, Math.random() * this.noise.duration);
     drift.start();
     const stop = (after = 0) => {
       const t = this.ctx.currentTime + after;
@@ -1707,7 +1806,7 @@ export class GameAudio {
       through(mains, "lowpass", 400, 0.2);
     }
     level.gain.setTargetAtTime({ static: 0.2, hum: 0.26, buzz: 0.3 }[kind], ctx.currentTime, 0.08);
-    noise.start(0, Math.random());
+    noise.start(0, Math.random() * this.noise.duration);
     mains.start();
     const stop = (after = 0) => {
       const t = ctx.currentTime + after;
@@ -1736,10 +1835,41 @@ export class GameAudio {
     level.gain.setTargetAtTime(0, t + seconds * 0.5, seconds * 0.16);
     tyres.connect(road).connect(level).connect(input);
     engine.connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 210 })).connect(new GainNode(ctx, { gain: 0.35 })).connect(level);
-    tyres.start(0, Math.random());
+    tyres.start(0, Math.random() * this.noise.duration);
     engine.start();
     tyres.stop(t + seconds + 0.5);
     engine.stop(t + seconds + 0.5);
+  }
+
+  /**
+   * Pulling up (`ride.ts`): `seconds` of tyres rolling slower over grit, crackles thinning out to nothing, then the handbrake's
+   * ratchet. On the highway the indicator's relay too, ticking under the dash as they pull over. By chances of its own.
+   */
+  pullUp(at: Vector3, seconds: number, hasIndicator: boolean) {
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    const { input } = this.voiceAt(at, seconds + 1.5);
+    const grit = new BiquadFilterNode(ctx, { type: "bandpass", frequency: 1300, Q: 0.6 });
+    grit.connect(input);
+    const tap = (when: number, peak: number, long: number, into: AudioNode) => {
+      const src = new AudioBufferSourceNode(ctx, { buffer: this.noise });
+      const level = new GainNode(ctx, { gain: 0.0001 });
+      level.gain.setValueAtTime(0.0001, when);
+      level.gain.exponentialRampToValueAtTime(peak, when + 0.002);
+      level.gain.exponentialRampToValueAtTime(0.0001, when + long);
+      src.connect(level).connect(into);
+      src.start(when, this.loose() * (this.noise.duration - 0.1));
+      src.stop(when + long + 0.01);
+    };
+    for (let s = 0; s < seconds; ) {
+      const left = 1 - s / seconds;
+      tap(t + s, 0.03 + 0.12 * left * this.loose(), 0.025, grit);
+      s += 0.015 + (0.05 * this.loose()) / (0.25 + left);
+    }
+    const click = new BiquadFilterNode(ctx, { type: "highpass", frequency: 1800 });
+    click.connect(input);
+    for (let i = 0; i < 7; i++) tap(t + seconds + 0.15 + i * (0.045 + 0.01 * i), 0.22, 0.012, click);
+    if (hasIndicator) for (let s = 0; s < seconds; s += 0.36) tap(t + s, s % 0.72 < 0.36 ? 0.3 : 0.2, 0.015, click);
   }
 
   /** Ice let go into the machine's bin: a handful of cubes, one after another. */
@@ -1755,7 +1885,7 @@ export class GameAudio {
       level.gain.setValueAtTime(0.25 + Math.random() * 0.3, t);
       level.gain.setTargetAtTime(0, t, 0.012 + Math.random() * 0.02);
       cube.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: 1400 + Math.random() * 2600, Q: 2.5 })).connect(level).connect(input);
-      cube.start(t, Math.random());
+      cube.start(t, Math.random() * (this.noise.duration - 0.5));
       cube.stop(t + 0.25);
     }
     this.onLoud(at, 0.7, 1);
@@ -1853,7 +1983,7 @@ export class GameAudio {
       drawn.gain.setTargetAtTime(0, t + lasts, 0.012);
       breath.connect(tone).connect(drawn).connect(this.master);
       drawn.connect(hall);
-      breath.start(t, Math.random());
+      breath.start(t, Math.random() * this.noise.duration);
       breath.stop(t + lasts + 0.2);
       const low = new OscillatorNode(this.ctx, { type: "triangle", frequency: 62 + 14 * Math.random() });
       const struck = new GainNode(this.ctx, { gain: 0 });
@@ -1926,7 +2056,7 @@ export class GameAudio {
     const tone = new BiquadFilterNode(this.ctx, { type: "bandpass", frequency: from, Q: 2.5 });
     tone.frequency.setValueAtTime(from, t).linearRampToValueAtTime(to, t + 0.7 * s);
     scrape.connect(tone).connect(this.fade(0.7 * volume, 0.9 * s, 0.006)).connect(this.master);
-    scrape.start(t, Math.random());
+    scrape.start(t, Math.random() * this.noise.duration);
     scrape.stop(t + 0.9 * s);
     // Made at full length, so let go of sooner, ending where the rest does.
     const strings = new GainNode(this.ctx, { gain: 1 });
@@ -1955,11 +2085,23 @@ export class GameAudio {
     set(this.weather.howl.gain, 0.2 * wind ** 2 * (0.45 + 0.55 * exposure), 1.2);
   }
 
-  /** `power` 0..1: a distant roll up to a crack overhead. `exposure` as for the weather. */
+  /**
+   * `power` 0..1: a distant roll up to a crack overhead. `exposure` as for the weather. The seeded stream is drawn on as it
+   * always was (a storm is part of play); all that's been added to it is by a chance of its own.
+   */
   thunder(power: number, exposure: number) {
     const muffle = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 90 + 1510 * exposure });
     muffle.connect(this.storm);
-    if (power > 0.6) this.burst(muffle, 0.5, 3500, 0.9 * power, 0.01);
+    const { loose: chance } = this;
+    let crack: BiquadFilterNode | null = null;
+    if (power > 0.6) {
+      // Overhead, it cracks: so much of a crack is high that walls leave more of it than of a far roll, and through the same
+      // filter as the roll it was only ever a thud.
+      crack = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 700 + 6300 * exposure, Q: 0.5 });
+      crack.connect(this.storm);
+      this.burst(crack, 0.5, 3500, 0.9 * power, 0.01);
+      this.rip(crack, (power - 0.6) / 0.4, power);
+    }
     this.drop(muffle, 80, 28, 1.4, 0.5 * power);
     const t = this.ctx.currentTime;
     const roll = this.ctx.createBufferSource();
@@ -1973,18 +2115,71 @@ export class GameAudio {
     }
     level.gain.setTargetAtTime(0, t + length - 0.6, 0.3);
     roll.connect(low).connect(level).connect(muffle);
-    roll.start(t, Math.random());
+    roll.start(t, Math.random() * this.noise.duration);
     roll.stop(t + length + 1.5);
-    roll.onended = () => muffle.disconnect();
+    // And the rest of the bolt, heard from further along it: rolls one after another, each lower or higher, from its own side,
+    // fewer the further off it is and coming later. One roll, it was the same far grumble every time.
+    let ends = { at: t + length + 1.5, source: roll };
+    let from = 0.6 + 1.4 * chance() + 1.5 * (1 - power);
+    for (let n = Math.floor((1 + 2.5 * power) * chance()); n >= 0; n--) {
+      const lasts = 2 + 3.5 * chance();
+      const source = this.rumble(muffle, t + from, lasts, power * (0.45 + 0.45 * chance()), 70 + 160 * chance() * (0.5 + power), 0.7 * (2 * chance() - 1));
+      if (t + from + lasts + 1.5 > ends.at) ends = { at: t + from + lasts + 1.5, source };
+      from += 1 + 2.5 * chance();
+    }
+    ends.source.onended = () => {
+      muffle.disconnect();
+      crack?.disconnect();
+    };
   }
 
-  /** Looped, through a filter, silent until it's turned up. */
-  private loop(buffer: AudioBuffer, frequency: number) {
-    const source = new AudioBufferSourceNode(this.ctx, { buffer, loop: true });
+  /** A run of snaps tearing through the air, `near` 0..1, the first and hardest of a crack overhead. */
+  private rip(out: AudioNode, near: number, power: number) {
+    const { loose: chance } = this;
+    const t = this.ctx.currentTime;
+    const rip = new AudioBufferSourceNode(this.ctx, { buffer: this.noise });
+    const snaps = new GainNode(this.ctx, { gain: 0 });
+    rip.connect(new BiquadFilterNode(this.ctx, { type: "highpass", frequency: 900, Q: 0.5 })).connect(snaps).connect(out);
+    let s = 0;
+    const count = 5 + Math.floor(9 * near * chance());
+    for (let n = 0; n < count; n++) {
+      s += 0.008 + 0.045 * chance() * (1 + (2 * n) / count);
+      snaps.gain.setValueAtTime(0.8 * power * (1 - (0.6 * n) / count) * (0.5 + 0.5 * chance()), t + s);
+      snaps.gain.setTargetAtTime(0, t + s + 0.002, 0.005 + 0.012 * chance());
+    }
+    rip.start(t, chance() * (this.noise.duration - 1));
+    rip.stop(t + s + 0.2);
+  }
+
+  /** One roll of thunder: swelling, uneven, and dying away. Returns what to wait on for its end. */
+  private rumble(out: AudioNode, at: number, seconds: number, strength: number, top: number, pan: number) {
+    const { loose: chance } = this;
+    const roll = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
+    const level = new GainNode(this.ctx, { gain: 0 });
+    level.gain.setTargetAtTime(strength * (0.6 + 0.4 * chance()), at, 0.25 + 0.4 * chance());
+    for (let s = 0.4; s < seconds - 0.6; s += 0.15 + 0.5 * chance()) level.gain.setTargetAtTime(1.3 * strength * (0.25 + 0.75 * chance()) * (1 - s / seconds), at + s, 0.12);
+    level.gain.setTargetAtTime(0, at + seconds - 0.6, 0.4);
+    roll.connect(new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: top, Q: 0.7 })).connect(level).connect(new StereoPannerNode(this.ctx, { pan })).connect(out);
+    roll.start(at, chance() * this.noise.duration);
+    roll.stop(at + seconds + 1.5);
+    return roll;
+  }
+
+  /**
+   * Looped, through a filter, silent until it's turned up. Every take at once, each its own share coming and going, slower
+   * than any of them goes round and none in step: what one take does again comes back over a different mix every time.
+   */
+  private loop(takes: AudioBuffer[], frequency: number, ...cycles: number[]) {
     const tone = new BiquadFilterNode(this.ctx, { type: "lowpass", frequency, Q: 0.4 });
     const level = new GainNode(this.ctx, { gain: 0 });
-    source.connect(tone).connect(level).connect(this.outside);
-    source.start(0, Math.random());
+    tone.connect(level).connect(this.outside);
+    takes.forEach((buffer, i) => {
+      const source = new AudioBufferSourceNode(this.ctx, { buffer, loop: true });
+      const share = new GainNode(this.ctx, { gain: 0.72 });
+      this.wanders(share.gain, 0.28, cycles[i], cycles[i] * 1.618);
+      source.connect(share).connect(tone);
+      source.start(0, this.loose() * buffer.duration);
+    });
     return { tone, level };
   }
 
@@ -2014,18 +2209,25 @@ export class GameAudio {
     }
     howl.connect(this.windGate);
     wind.start();
-    // The other side is the same a few seconds on, which nobody could tell from another rain.
-    const sides = (on: Parameters<typeof samples.rainfall>[0]) => {
-      const fall = samples.rainfall(on);
-      const half = fall.length >> 1;
-      const other = fall.slice();
-      other.set(fall.subarray(half), 0);
-      other.set(fall.subarray(0, half), fall.length - half);
-      return this.bufferOf([fall, other]);
+    // The other side of each take is the same half a turn on, which nobody could tell from another rain. Two takes of each, of
+    // lengths that never line up (`loop`): one take, with that, was the same seven seconds in both ears, a loop anybody waiting
+    // in the dark would catch. Made at a lower rate, which is all there is under the filters they go through.
+    const takes = (on: Parameters<typeof samples.rainfall>[0], rate: number, lengths: number[]) => {
+      samples.setRate(rate);
+      const made = lengths.map((seconds) => {
+        const fall = samples.rainfall(on, seconds);
+        const half = fall.length >> 1;
+        const other = fall.slice();
+        other.set(fall.subarray(half), 0);
+        other.set(fall.subarray(0, half), fall.length - half);
+        return this.bufferOf([fall, other], rate);
+      });
+      samples.setRate(this.ctx.sampleRate);
+      return made;
     };
-    const rain = this.loop(sides("ground"), 3000);
-    const roof = this.loop(sides("roof"), 2400);
-    const glass = this.loop(sides("glass"), 4200);
+    const rain = this.loop(takes("ground", 32000, [7.3, 9.7]), 3000, 19.3, 27.1);
+    const roof = this.loop(takes("roof", TAKES_RATE, [8.1, 6.7]), 2400, 23.9, 15.7);
+    const glass = this.loop(takes("glass", TAKES_RATE, [5.9, 8.9]), 4200, 13.3, 21.7);
     this.weather = { rain: rain.level, rainTone: rain.tone, roof: roof.level, glass: glass.level, wind: level, howl };
   }
 
@@ -2213,14 +2415,17 @@ export class GameAudio {
     return g;
   }
 
-  /** `from` is where in the noise it starts: chance by default, given for what mustn't draw on the seeded stream. */
+  /**
+   * `from` is how far into the noise it starts, 0 to 1: chance by default, given for what mustn't draw on the seeded stream.
+   * Spread over all of it, so that no two bursts open on the same stretch.
+   */
   private burst(out: AudioNode, duration: number, cutoff: number, volume: number, attack = 0.005, from = Math.random()) {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const filter = this.ctx.createBiquadFilter();
     filter.frequency.value = cutoff;
     src.connect(filter).connect(this.fade(volume, duration, attack)).connect(out);
-    src.start(0, from);
+    src.start(0, from * Math.max(0, this.noise.duration - duration - 0.05));
     src.stop(this.ctx.currentTime + duration);
   }
 

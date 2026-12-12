@@ -1,8 +1,8 @@
 import { caseNumber, placeOf, type Site } from "./caseNumber";
 
 /**
- * Which place this visit is in: the house, or the closed motel (notes/maps.md). The case number decides, half and half, so the
- * same number is the same place, joined or taken up again. `?site=house|motel` asks on the dev server. Everything that's placed
+ * Which place this visit is in: the house, the closed motel or the garage. The case number decides, a third each, so the same
+ * number is the same place, joined or taken up again. `?site=house|motel|station` asks on the dev server. Everything that's placed
  * by hand asks this, and the house's own places stay as they were. Once a place has been beaten, the title can ask for it
  * (`chosenPlace`), and the case is picked from those that are there.
  */

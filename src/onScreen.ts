@@ -202,26 +202,54 @@ interface Row {
   h: number;
 }
 
-/** How plain it is: the light on it, or the difference between it and what's beside it, whichever is more. */
+/**
+ * How plain it is: the light on it, the difference between it and what's beside it, or the brightest small point in it against
+ * what's either side of that point, whichever is more. The last is for its eyes, or a cigarette's end, in the dark (2026-12-11):
+ * as a mean over its head they were a few pixels among hundreds and never counted, so a pair of eyes plainly there in a dark
+ * corner was a sighting nobody saw.
+ */
 export function measure(px: Uint8Array, rows: Row[]) {
   let inside = 0;
   let nIn = 0;
   let beside = 0;
   let nBeside = 0;
   let offset = 0;
+  let point = 0;
   for (const r of rows) {
+    const l = new Float32Array(r.x1 - r.x0 + 1);
     for (let x = r.x0; x <= r.x1; x++, offset += 4) {
-      const l = (0.2126 * px[offset] + 0.7152 * px[offset + 1] + 0.0722 * px[offset + 2]) / 255;
+      const v = (0.2126 * px[offset] + 0.7152 * px[offset + 1] + 0.0722 * px[offset + 2]) / 255;
+      l[x - r.x0] = v;
       const off = Math.abs(x - r.centre);
-      if (off <= r.core) [inside, nIn] = [inside + l, nIn + 1];
-      else if (off >= r.ring) [beside, nBeside] = [beside + l, nBeside + 1];
+      if (off <= r.core) [inside, nIn] = [inside + v, nIn + 1];
+      else if (off >= r.ring) [beside, nBeside] = [beside + v, nBeside + 1];
     }
+    point = Math.max(point, brightestPoint(l, Math.max(0, Math.round(r.centre - r.core) - r.x0), Math.min(l.length - 1, Math.round(r.centre + r.core) - r.x0)));
   }
   if (nIn === 0) return 0;
   inside /= nIn;
-  if (nBeside === 0) return inside * ON_IT;
+  const spot = POINT * Math.max(0, point - GRAIN);
+  if (nBeside === 0) return Math.max(inside * ON_IT, spot);
   beside /= nBeside;
-  return Math.max(Math.abs(beside - inside), inside * ON_IT);
+  return Math.max(Math.abs(beside - inside), inside * ON_IT, spot);
+}
+
+/**
+ * Across one row, from `a` to `b`: how much brighter a pixel is than the brighter of what's a little way either side of it. A point stands out from both sides; the edge of something lit behind it, only from one, and doesn't count.
+ */
+function brightestPoint(l: Float32Array, a: number, b: number) {
+  const mean = (from: number, to: number) => {
+    let sum = 0;
+    for (let i = from; i <= to; i++) sum += l[i];
+    return sum / (to - from + 1);
+  };
+  let best = 0;
+  for (let x = Math.max(a, AROUND_POINT[1]); x <= Math.min(b, l.length - 1 - AROUND_POINT[1]); x++) {
+    const left = mean(x - AROUND_POINT[1], x - AROUND_POINT[0]);
+    const right = mean(x + AROUND_POINT[0], x + AROUND_POINT[1]);
+    best = Math.max(best, l[x] - Math.max(left, right));
+  }
+  return best;
 }
 
 /** Seconds a read stays good for, and how far the figure may have moved from where it was read. */
@@ -235,10 +263,20 @@ const STALE_FRAMES = 4;
  * starts, and how far out that's read.
  */
 const SHAPES: Record<Shape, { drops: number[]; core: number; ring: number; sides: number }> = {
-  figure: { drops: [-0.08, 0, 0.06, 0.12, 0.2], core: 0.08, ring: 0.3, sides: 0.9 },
+  // Rows 1.5 cm apart round its eyes (8 to 9 cm above where its head is taken to be), so that a point a few pixels across is
+  // crossed whatever way its head hangs.
+  figure: { drops: [-0.12, -0.105, -0.09, -0.075, -0.06, 0, 0.06, 0.12, 0.2], core: 0.08, ring: 0.3, sides: 0.9 },
   thing: { drops: [-0.25, -0.1, 0.05, 0.2], core: 0.25, ring: 0.5, sides: 1 },
 };
 /** How much the light on it counts against the difference it makes, both as shown on screen (0..1). */
 const ON_IT = 0.5;
+/**
+ * How much a bright point in it counts, past what the picture's grain gives by itself: two dull eyes in the dark, a few pixels
+ * each at 0.2 to 0.35 above what's round them, are plain; grain alone stays under the half-seen line. Pixels either side of a
+ * point that are taken as round it.
+ */
+const POINT = 0.45;
+const GRAIN = 0.08;
+const AROUND_POINT = [3, 6];
 /** Plain enough to be sure of (2026-12-07, `npm run sightings`): a figure the flashlight only grazes in a dark passage reads 0.035 and is hardly there; one by torchlight in a doorway, 0.06 to 0.1; under a lamp, 0.15 and up; in the dark, under 0.005. */
 export const PLAIN = 0.05;

@@ -47,7 +47,13 @@ const BOLT = new Color3(0.85, 0.9, 1);
 const HORIZON = new Color3(0.0075, 0.0105, 0.0165);
 const FLASHED = new Color3(0.05, 0.055, 0.07);
 const MORNING = new Color3(0.16, 0.135, 0.115);
-const WHITE = Color3.White();
+/**
+ * The fill that's left in a dark room, the night's own light come in and gone round: from above, a touch cold, and only about
+ * a third of it from below. The same from every side, the dark had no top or bottom, and one dark room read as any other.
+ * Now floors and the tops of things hold a little of it, walls less, ceilings and undersides least.
+ */
+const FILL_ABOVE = new Color3(1.04, 1.07, 1.14);
+const FILL_BELOW = new Color3(0.38, 0.36, 0.34);
 /**
  * The night sky's own light, on what's outdoors only (2026-11-28): with the moon the only light out there, everything in its
  * shadow went pure black. A moonlit night's shadows are a deep blue, lit by the whole sky. `SKY_FILL` is about a quarter of
@@ -551,6 +557,8 @@ export class Weather {
     readonly kind: Sky = roll(),
   ) {
     const { scene } = world;
+    ambient.diffuse.copyFrom(FILL_ABOVE);
+    ambient.groundColor.copyFrom(FILL_BELOW);
     scene.fogMode = Scene.FOGMODE_EXP2;
     this.nextBolt = 6 + Math.random() * 14;
 
@@ -674,8 +682,6 @@ export class Weather {
     // nowhere else. It was here, one amount for the whole house, set by where they stood: crossing a doorway put it out.
     // The flashlight's that comes back is its own too (`bounce.ts`), from where it lands. It was here, all over the house.
     this.ambient.intensity = 0.04 + 0.09 * bolt + 0.1 * (this.world.camera?.light ?? 0) + (indoors ? 0.09 : 0.24) * day;
-    this.ambient.diffuse.copyFrom(WHITE);
-    this.ambient.groundColor.copyFrom(this.ambient.diffuse);
     if (this.skyFill) {
       this.skyFill.intensity = SKY_FILL * (1 - 0.55 * sky.cloud) * (1 - day) + 0.25 * bolt;
       this.skyFill.diffuse.copyFrom(SKY);

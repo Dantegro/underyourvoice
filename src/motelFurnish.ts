@@ -2,18 +2,20 @@ import type { Vector3 } from "./babylon";
 import type { Room, Rooms } from "./house";
 import { basin, telephone, toilet } from "./furnish";
 import { piano } from "./fittings";
-import { bed, books, carcass, chair, chest, coat, coveredChair, coveredTall, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
+import { bed, books, carcass, chair, chest, coat, coveredChair, coveredTall, drawnDoor, framed, leaf, litter, radiator, shelves, sofa, table } from "./furniture";
 import type { Kit } from "./kit";
 import { rollOf, seedOf } from "./caseNumber";
 import { rug } from "./rugs";
 import { ART, MARK, shade } from "./textures";
 import { shuffled } from "./vary";
+import { MOTEL_BACK_DOOR } from "./motelOutside";
 import { BASINS, BED_AT, END_BED, END_TV, LOUNGE_TV, NIGHTSTAND_AT, OFFICE_DESK, OFFICE_DESK_OUT, OFFICE_SHEET, PHONE_UP, ROCKER } from "./motelSpots";
 
 /** The part of the case number that says how the room with no number has been left. */
 const END_LEFT = 43;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+const pick = <T>(options: T[]) => options[Math.floor(Math.random() * options.length)];
 const deal = <T>(options: T[]) => {
   let left: T[] = [];
   return () => {
@@ -241,6 +243,8 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
       k.rod("shiny", [0, 0.9, 0.125], [0, 1.15, 0.125], 0.03, METAL);
       k.rod("shiny", [0, 1.15, 0.125], [0, 1.12, 0.305], 0.025, METAL);
     });
+    // The door out the back, bolted and chained from in here (`motelOutside.ts`).
+    k.place([MOTEL_BACK_DOOR, 0, room.maxZ], Math.PI, () => drawnDoor(k, 0.8, "#5a5c56", "#3d3a33", "bolts", true, -1));
     // The fridge, humming once.
     north(3.4, () => {
       k.solid("fridge", [-0.35, 0, 0], [0.35, 1.7, 0.65]);
@@ -321,7 +325,20 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     const { k, west, east } = inside(room, kits);
     for (const [z, isDryer] of [[7.4, false], [8.1, false], [8.8, true]] as const) west(z, () => machine(k, isDryer));
     east(8.6, () => shelves(k, "linen", 1.5, 0.45, 2.1, "#5e5a50", 5, (y) => {
-      for (let i = 0; i < 4; i++) k.box("cloth", [-0.68 + i * 0.34, y, 0.05], [-0.38 + i * 0.34, y + rand(0.12, 0.25), 0.4], shade("#a49f90", rand(0.85, 1.05)));
+      // Stacks of towels and sheets as they were left, of no one width, some pulled out, some gone, one fallen over.
+      for (let x = -0.7; x < 0.66; ) {
+        const wide = rand(0.22, 0.36);
+        if (x + wide > 0.72) break;
+        if (Math.random() < 0.8) {
+          const [high, out, turn] = [rand(0.08, 0.26), rand(0.02, 0.12), rand(-0.12, 0.12)];
+          k.place([x + wide / 2, y, 0.05 + out + 0.17], turn, () => {
+            const color = shade(pick(["#a49f90", "#9a9a90", "#a8a090", "#8e9a98"]), rand(0.85, 1.05));
+            const folds = Math.max(1, Math.round(high / 0.04));
+            for (let f = 0; f < folds; f++) k.box("cloth", [-wide / 2 + rand(0, 0.015), f * (high / folds), -0.17 + rand(0, 0.02)], [wide / 2 - rand(0, 0.015), (f + 1) * (high / folds), 0.17 - rand(0, 0.02)], shade(color, rand(0.92, 1.06)));
+          });
+        } else if (Math.random() < 0.4 && y > 0.5) k.place([x + wide / 2, y + 0.05, 0.25], rand(-0.3, 0.3), () => k.box("cloth", [-0.17, -0.05, -0.12], [0.17, 0.05, 0.12], "#a49f90"), 0, Math.PI / 2 - 0.25);
+        x += wide + rand(0.02, 0.07);
+      }
     }));
     // The cart, with a sheet off it, pushed back under the window out of the way.
     k.place([-6.6, 0, 9.18], 0.08, () => {
@@ -353,8 +370,12 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
       north(room.minX + 1.0, () => {
         k.solid("vending", [-0.45, 0, 0], [0.45, 1.85, 0.7]);
         k.box("shiny", [-0.45, 0, 0], [0.45, 1.85, 0.7], "#3f2622");
-        k.box("shiny", [-0.38, 0.6, 0.7], [0.2, 1.7, 0.71], "#101213");
-        for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) k.box("matte", [-0.34 + c * 0.13, 0.7 + r * 0.25, 0.68], [-0.26 + c * 0.13, 0.84 + r * 0.25, 0.705], shade("#7a5a3a", rand(0.6, 1.3)));
+        // Still lit behind what's left in it, the glow its own (`Kit.glow`): nobody unplugged it.
+        k.glow((g) => g.box("matte", [-0.38, 0.6, 0.7], [0.2, 1.7, 0.704], "#3a4442"));
+        for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (Math.random() < 0.7) k.box("matte", [-0.34 + c * 0.13, 0.7 + r * 0.25, 0.704], [-0.26 + c * 0.13, 0.84 + r * 0.25, 0.73], shade(pick(["#7a5a3a", "#8a3a2a", "#3a5a3a", "#a89a6a"]), rand(0.6, 1.1)));
+        for (const x of [-0.39, 0.21]) k.box("shiny", [x - 0.02, 0.58, 0.7], [x + 0.01, 1.72, 0.735], "#2c1a18");
+        k.box("shiny", [-0.41, 1.7, 0.7], [0.23, 1.73, 0.735], "#2c1a18");
+        k.box("shiny", [-0.41, 0.56, 0.7], [0.23, 0.6, 0.735], "#2c1a18");
         k.box("shiny", [0.25, 1.1, 0.7], [0.4, 1.5, 0.72], METAL);
       });
     }
@@ -364,6 +385,7 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     web(room, "minX", "maxZ");
   }
 
+  const lit = Math.floor(Math.random() * units.length);
   units.forEach((room, i) => {
     // Bed head to the east wall, the television on the dresser facing it, a chair by the window.
     const { k, east, west, south, north } = inside(room, kits);
@@ -372,6 +394,14 @@ export function furnishMotel(rooms: Rooms, kits: Map<Room, Kit>, units: Room[], 
     // Its lamp is loose (`clutter.ts`). Narrow, and clear of the casing of the door through to the next unit (z 3.1 to 4.0).
     east(NIGHTSTAND_AT, () => chest(k, "nightstand", 0.42, 0.45, 0.55, VENEER, 1, 1));
     east(NIGHTSTAND_AT, () => wallPhone(k));
+    // A clock radio at the back of the nightstand facing the bed, and in one unit still plugged in, blinking nothing but the
+    // time the power last came back on (`Kit.glow`).
+    k.place([room.maxX - 0.13, 0.55, NIGHTSTAND_AT - 0.15], Math.PI, () => {
+      k.box("shiny", [-0.1, 0, -0.045], [0.1, 0.075, 0.045], "#1d1b19");
+      k.box("matte", [-0.09, 0.012, 0.045], [0.02, 0.064, 0.047], "#0c0b0a");
+      for (let i = 0; i < 4; i++) k.box("matte", [0.035, 0.015 + i * 0.012, 0.045], [0.09, 0.02 + i * 0.012, 0.047], "#2c2a27");
+      if (i === lit) k.glow((g) => g.place([-0.035, 0.022, 0.047], 0, () => g.lettering("matte", "12:00", 0, 0, 0.024, 0.001, "#a3180c", 0.004)));
+    });
     west(1.6, () => {
       chest(k, "dresser", 1.2, 0.52, 0.75, VENEER, 2, 3);
       k.place([0, 0.75 - TV_LEGS, 0.01], 0, () => television(k, room, false));

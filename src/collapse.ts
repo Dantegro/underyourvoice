@@ -137,7 +137,8 @@ export class Collapse {
   private side = 1;
   /** This try at getting up will fail. */
   private willFail = false;
-  private wentBack = false;
+  /** Where they were looking as the head began to come forward, going down on their back, or null before then. */
+  private backFrom: number | null = null;
   /** The light thrown off where it's aimed in the hand: quick jerks, and a fumble, each aside and down. */
   private readonly jerk = [new Spring(JERK), new Spring(JERK)];
   private readonly fumbled = [new Spring(FUMBLE), new Spring(FUMBLE)];
@@ -415,7 +416,7 @@ export class Collapse {
     this.lastFell = clock.time;
     this.heading = player.camera.rotation.y;
     this.side = Math.random() < 0.5 ? -1 : 1;
-    this.wentBack = false;
+    this.backFrom = null;
     player.fellDown();
   }
 
@@ -543,11 +544,12 @@ export class Collapse {
       this.roll = side * 0.12 * Math.sin(t * Math.PI);
       this.pitch = 0.22 * t * t;
     }
-    // Looking down their body once they're there.
-    if (kind === "back" && t > 0.85 && !this.wentBack) {
-      this.wentBack = true;
+    // Looking down their body once they're there, the head brought forward over the last of the fall: set at once, it was a cut.
+    if (kind === "back" && t > 0.7) {
       const { camera } = this.player;
-      camera.rotation.x = Math.max(camera.rotation.x, 0.28);
+      this.backFrom ??= camera.rotation.x;
+      const to = Math.max(this.backFrom, 0.28);
+      camera.rotation.x = Math.max(camera.rotation.x, this.backFrom + (to - this.backFrom) * smooth((t - 0.7) / 0.3));
     }
   }
 

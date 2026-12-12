@@ -1,4 +1,5 @@
 import { Color3, Constants, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "./babylon";
+import { Flicker } from "./clock";
 import { drawTexture } from "./drawn";
 import type { Ghost } from "./ghost";
 import type { Room } from "./house";
@@ -524,11 +525,11 @@ export class MotelLife {
     this.lastStage = world.player.enteredAt === null ? null : stage;
     const wanted = !isOver && stage >= 2 && (now < this.signUntil || ghost.search !== null || ghost.agitation > SIGN_STIRRED);
     if (now >= this.nextFlicker) {
-      // Tubes that old don't stay lit: they drop out and catch again.
+      // Tubes that old don't stay lit: they drop out and catch again. With less flashing asked for, they come on and stay.
       this.nextFlicker = now + 0.07 + Math.random() * 0.25;
-      const lit = wanted && Math.random() > 0.14;
+      const lit = wanted && (Flicker.isGentle || Math.random() > 0.14);
       for (const word of this.vacancy) if (word.isEnabled() !== lit) word.setEnabled(lit);
-      const full = lit && stage >= 3 && Math.random() > 0.2;
+      const full = lit && stage >= 3 && (Flicker.isGentle || Math.random() > 0.2);
       for (const word of this.no) if (word.isEnabled() !== full) word.setEnabled(full);
     }
 

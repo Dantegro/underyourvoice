@@ -1,5 +1,6 @@
 import type { DoorSpec, Outline, Room, Shell, WindowSpec } from "./house";
 import { BARRIER } from "./house";
+import { drawnDoor } from "./furniture";
 import type { Kit } from "./kit";
 import { flatRoof, highway } from "./motelOutside";
 import { CANOPY, PUMPS, SHOP, WORKSHOP } from "./stationSpots";
@@ -14,6 +15,8 @@ const RED = "#6e2a22";
 const CREAM = "#a89f84";
 const STEEL = "#3a3d40";
 const CONCRETE = "#4a4842";
+/** Along the back, over the kitchen: the heating's flue out through the roof. */
+const FLAT_STACK = 9.2;
 
 /** The workshop's roller door, down and padlocked, from the outside: slats, a bottom rail, the lock at the foot. */
 function rollerDoor(k: Kit, from: number, to: number) {
@@ -62,6 +65,70 @@ function pump(k: Kit, nozzleDown: boolean) {
  * What's outside the garage: its roof, the roller door, the forecourt with the canopy and the pumps on their island, the
  * sign by the road with no prices left on it, and the highway the motel has, from the same county.
  */
+/** The middle of the flat's back door along the back, drawn on both faces of its wall. */
+export const STATION_BACK_DOOR = 12.075;
+
+/** Behind it: the flat's back door, the old tyres, drums and the scrap a garage keeps behind it, the tank for the heating. */
+function back(k: Kit, outline: Outline) {
+  const z = outline.wing.maxZ;
+  k.place([STATION_BACK_DOOR, 0, z], 0, () => {
+    drawnDoor(k, 0.75, "#3e4a44", "#2c2a26", "none", true);
+    k.box("matte", [-0.6, GROUND, 0], [0.6, -0.02, 0.38], CONCRETE);
+    k.box("shiny", [-0.07, 2.2, 0], [0.07, 2.32, 0.03], "#22211f");
+    k.place([0, 2.26, 0.03], 0, () => k.lathe("shiny", [0, 0, 0.05], [[0, 0.001], [0.03, 0.06], [0.08, 0.09], [0.1, 0.08]], "#4a4a40", 12), -Math.PI / 2);
+    // A crate of empties by the step.
+    k.place([0.85, GROUND, 0.3], rand(-0.2, 0.2), () => {
+      k.box("wood", [-0.22, 0, -0.16], [0.22, 0.26, 0.16], "#5a4a32");
+      for (let i = 0; i < 6; i++) k.cylinder("shiny", [-0.14 + (i % 3) * 0.14, 0.04, -0.07 + Math.floor(i / 3) * 0.14], 0.3, 0.032, "#22301e", 0.012);
+    });
+  });
+  // Tyres stacked against the workshop's back, a pile of others fallen beside them.
+  const [tx, tz] = [WORKSHOP.minX + 1.2, outline.main.maxZ];
+  k.solid("tyres", [tx - 0.6, GROUND, tz], [tx + 1.3, 1.2, tz + 0.8]);
+  const tyre = (at: [number, number, number], pitch: number, roll: number, yaw = 0) =>
+    k.place(at, yaw, () => {
+      k.rod("matte", [0, -0.1, 0], [0, 0.1, 0], 0.64, "#151515", 0.64, 16);
+      for (const y of [-0.1, 0.1]) k.rod("matte", [0, y, 0], [0, y + Math.sign(y) * 0.004, 0], 0.36, "#050505", 0.36, 14);
+    }, pitch, roll);
+  for (let i = 0; i < 5; i++) tyre([tx + rand(-0.03, 0.03), GROUND + 0.1 + i * 0.2, tz + 0.38], 0, 0, rand(0, 6));
+  tyre([tx + 0.75, GROUND + 0.32, tz + 0.25], 0.15, 0.1, 0.3);
+  tyre([tx + 1.0, GROUND + 0.1, tz + 0.5], 0, 0.08, 1.2);
+  // Two drums, one on its side, and a car's door gone to rust leant on the wall.
+  k.solid("drums", [tx + 1.5, GROUND, tz], [tx + 3.0, 0.75, tz + 0.75]);
+  k.cylinder("shiny", [tx + 1.85, GROUND, tz + 0.38], 0.88, 0.29, shade("#2a3a4a", 0.9));
+  k.place([tx + 2.6, GROUND + 0.29, tz + 0.4], 0.2, () => k.cylinder("shiny", [0, -0.44, 0], 0.88, 0.29, shade(RED, 0.75)), 0, Math.PI / 2);
+  k.place([tx + 3.5, GROUND, tz + 0.04], 0, () => {
+    k.solid("panel", [-0.55, 0, 0], [0.55, 1.0, 0.25]);
+    k.place([0, 0, 0.18], 0, () => {
+      k.box("shiny", [-0.52, 0, 0], [0.52, 0.95, 0.06], "#5a3a28");
+      k.box("shiny", [-0.45, 0.6, 0.061], [0.35, 0.9, 0.065], "#1a1c1c");
+      k.picture("mark", MARK.soot, [0, 0.35, 0.068], 0.9, 0.5);
+    }, -0.18);
+  });
+  // The heating oil's tank on its legs along the back of the flat, and its pipe in through the wall.
+  k.place([outline.wing.maxX - 1.3, 0, z], 0, () => {
+    k.solid("tank", [-0.75, GROUND, 0.05], [0.75, 1.3, 0.95]);
+    for (const x of [-0.5, 0.5]) for (const zz of [0.25, 0.75]) k.box("shiny", [x - 0.02, GROUND, zz - 0.02], [x + 0.02, 0.5, zz + 0.02], STEEL);
+    k.place([0, 0.9, 0.5], 0, () => k.rod("shiny", [-0.72, 0, 0], [0.72, 0, 0], 0.8, "#4a4c3c", 0.8, 24));
+    for (const x of [-0.73, 0.73]) k.rod("shiny", [x, 0.9, 0.5], [x + Math.sign(x) * 0.01, 0.9, 0.5], 0.7, "#3c3e30", 0.7, 20);
+    k.rod("shiny", [-0.6, 0.55, 0.5], [-0.6, 0.55, 0.02], 0.03, "#2a2a26");
+    k.picture("mark", MARK.drips, [0.2, 0.9, 0.905], 0.7, 0.5);
+  });
+  // The flat roof's vents, and the stack from the heating.
+  k.rod("shiny", [FLAT_STACK, HEIGHT, 9.8], [FLAT_STACK, HEIGHT + 1.1, 9.8], 0.14, "#3a3a36", 0.14, 10);
+  k.cylinder("shiny", [FLAT_STACK, HEIGHT + 1.1, 9.8], 0.08, 0.22, "#2c2c28");
+}
+
+/** Under each of the shop's windows outside, an enamel sign for what it sold, its edges gone to rust. */
+function enamel(k: Kit, x: number, word: string, color: string) {
+  k.place([x, 0, -THICK], Math.PI, () => {
+    k.box("shiny", [-0.55, 0.06, 0], [0.55, 0.46, 0.012], color);
+    k.box("shiny", [-0.52, 0.09, 0.012], [0.52, 0.43, 0.014], shade(color, 1.12));
+    k.lettering("shiny", word, 0, 0.16, 0.2, 0.004, CREAM, 0.032);
+    k.picture("mark", MARK.drips, [0.1, 0.25, 0.0185], 1.0, 0.36);
+  });
+}
+
 export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, windows: WindowSpec[], frontDoor: DoorSpec, workshop: Room) {
   const { outdoors: k, visibleBox, porch } = shell;
   flatRoof(k, outline);
@@ -158,12 +225,20 @@ export function buildStationOutside(shell: Shell, fence: Kit, outline: Outline, 
   });
   fence.place([workshop.maxX - 0.2, GROUND, -0.55], 0, () => {
     fence.solid("tyre", [-0.32, 0, -0.12], [0.32, 0.64, 0.12]);
-    // The hole through the middle, dark on both faces: without it, face on, it was a flat black disc.
+    // Still on its wheel: a grey steel rim set into it with the hub dark in the middle, and the rubber a worn charcoal rather
+    // than black. A black tyre with a black hole painted on it, face on, was still a flat black disc.
     fence.place([0, 0.32, 0], 0, () => {
-      fence.rod("matte", [0, 0, -0.1], [0, 0, 0.1], 0.64, "#141414", 0.64, 18);
-      for (const z of [-0.1, 0.1]) fence.rod("matte", [0, 0, z], [0, 0, z + Math.sign(z) * 0.004], 0.36, "#040404", 0.36, 16);
+      fence.rod("matte", [0, 0, -0.1], [0, 0, 0.1], 0.64, "#242322", 0.64, 18);
+      for (const z of [-0.1, 0.1]) {
+        const out = Math.sign(z);
+        fence.rod("shiny", [0, 0, z], [0, 0, z + out * 0.004], 0.4, "#6a6b69", 0.4, 16);
+        fence.rod("matte", [0, 0, z + out * 0.004], [0, 0, z + out * 0.012], 0.14, "#1c1c1b", 0.14, 10);
+      }
     }, 0, 0.12);
   });
+  back(k, outline);
+  enamel(k, 0.15, "OIL", "#2a3a5a");
+  enamel(k, 3.45, "TYRES", "#5a2420");
   highway(fence, west, east, [SHOP.maxX + 3.9, HEIGHT + 0.6, -THICK - 0.1]);
   void windows;
   void frontDoor;

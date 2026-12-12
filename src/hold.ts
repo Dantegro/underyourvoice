@@ -14,7 +14,9 @@ export type Stage = 0 | 1 | 2 | 3;
  * The first sooner and the last later (2026-12-05, `npm run pacing -- --matrix`): a five-minute visit hardly ever got as far as it
  * noticing them, and a player working the case reached the last stage at 6 to 10 minutes, the rest of the visit all climax.
  */
-const REACHED_AT = [0, 0.13, 0.52, 0.97];
+// The first 0.13 until 2026-12-11: with what it lets them notice held to a bank (`rhythm.ts`), a careful first visit had too little
+// noticed in eight minutes to have it notice them at all. The second stays where it was, so it's now about eight minutes off, not five.
+const REACHED_AT = [0, 0.11, 0.52, 0.97];
 /**
  * Lulls that have to have passed since the last stage before the next is taken, and then only as something builds. However fast
  * it's earned, each stage gets room to be felt. Two before the last held it back four or five minutes past being earned, and on a
