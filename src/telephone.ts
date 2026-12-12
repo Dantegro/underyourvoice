@@ -241,6 +241,6 @@ export class Telephone implements Interactable {
     const { promise } = this;
     if (!promise || clock.time < promise.from) return;
     // They may have lost the time it was to be at.
-    if (clock.time > promise.until || clock.timeOfNight(promise.from) !== promise.said || this.ghost.tryTo(promise.action)) this.promise = null;
+    if (clock.time > promise.until || clock.timeOfNight(promise.from) !== promise.said || this.ghost.tryTo(promise.action, true)) this.promise = null;
   }
 }

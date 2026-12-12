@@ -206,7 +206,7 @@ export class Person {
   private cameDown() {
     const { world, ghost } = this;
     const { player, clock } = world;
-    if (ghost.search || ghost.hand || ghost.lure || ghost.isShowing || ghost.quiet || ghost.rhythm.isHushed || ghost.isOpeningQuiet) return;
+    if (ghost.isSeated || ghost.search || ghost.hand || ghost.lure || ghost.isShowing || ghost.quiet || ghost.rhythm.isHushed || ghost.isOpeningQuiet) return;
     const from = Vector3.Distance(ghost.position, player.position);
     if (from > COMES_FROM || !world.isIndoors(player.position)) return;
     const room = player.room;

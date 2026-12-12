@@ -238,7 +238,7 @@ export class Trail {
     else this.head.set(this.at.x + dir.x * reach * 0.85, 0.05, this.at.z + dir.z * reach * 0.85);
     const turn = Math.atan2(dir.x, dir.z);
     const wide = WIDE * (1 + 0.08 * length);
-    const fade = Math.max(0, Math.min(1, this.age / COMES, 1 - this.goes / GOES)) * DARKNESS * room.flicker.level;
+    const fade = Math.max(0, Math.min(1, this.age / COMES, 1 - this.goes / GOES)) * DARKNESS * room.flicker.shown;
     const { mesh, wall } = this;
     moveTo(mesh, this.mid.x, 0.012, this.mid.z, turn, wide, reach);
     // The feet's end of the picture on the floor, the head's up the wall.

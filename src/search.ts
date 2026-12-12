@@ -396,6 +396,8 @@ export class Search {
   private readonly swept = new Set<Room>();
   /** A door was held against it, and the room behind it it'll come back for. */
   private wasHeld = false;
+  /** That hold came while it feigned going (`comeBack`). */
+  private heldInFeint = false;
   private backFor: Room | null = null;
   /** Called out to, and that ended it. */
   private calledOff = false;
@@ -574,15 +576,15 @@ export class Search {
     this.ghost.walkTo(room, true);
   }
 
-  /** Stands there, breathing. */
-  private stop(seconds: number) {
+  /** Stands there, breathing; `exactly` for a time that mustn't be stretched (a sit capped to their breath). */
+  private stop(seconds: number, exactly = false) {
     const { world, ghost } = this;
     const { clock } = world;
     if (this.mayTakeCall()) return this.takeCall();
     ghost.halt();
     // Its own thing, lying there, is something to stop for. Not yet warmed to it, it stands longer.
     const { own } = world.keepsakes;
-    this.until = clock.time + seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1) * (1 + COLD_STOPS * (1 - this.warmth));
+    this.until = clock.time + (exactly ? seconds : seconds * (!own.held && own.isFound && own.isAt(ghost.room) ? LINGERS : 1) * (1 + COLD_STOPS * (1 - this.warmth)));
     if (!this.looked.has(ghost.room) && !this.checking) this.cameInto(ghost.room);
     this.looked.add(ghost.room);
     if (ghost.room.lit) ghost.room.flicker.start(0.6);
@@ -937,7 +939,7 @@ export class Search {
     // so they gasped right under it whatever they did (2026-12-08).
     const isUnder = this.world.player.hiding?.spot === spot;
     const sitsFor = isUnder ? Math.min(between(SITS_FOR), Math.max(SITS_LEAST, breathLasts(this.world.heart.nerves) - SITS_SPARE)) : between(SITS_FOR);
-    this.stop(sits ? sitsFor : between(AT_IT));
+    this.stop(sits ? sitsFor : between(AT_IT), sits && isUnder);
     if (sits) {
       audio.groan(spot.eye);
       clock.after(0.5, () => audio.rock(spot.eye, 1));
@@ -978,6 +980,7 @@ export class Search {
     // On its way to the phone, it goes through; pretending it's gone, it doesn't give itself away.
     if (this.wasHeld || this.arrivesAt !== null || this.call) return false;
     this.wasHeld = true;
+    this.heldInFeint = this.feint !== null;
     const { world, ghost } = this;
     const behind = door.rooms[0] === ghost.room ? door.rooms[1] : door.rooms[0];
     this.notice = Math.max(this.notice, HELD_TELLS);
@@ -1301,7 +1304,8 @@ export class Search {
     const { clock, audio } = world;
     const from = this.feint?.from ?? world.player.room;
     this.feint = null;
-    this.notice = 0;
+    // A door held against it while it feigned going is still what it knows: it comes back surer.
+    this.notice = this.heldInFeint ? HELD_TELLS : 0;
     this.hasTold = false;
     this.endsAt = clock.time + between(BACK_FOR);
     this.roomsLeft = BACK_ROOMS;
@@ -1532,7 +1536,7 @@ export class Caught implements Glimpse {
   /** On its side on the floor, its head at `head`, its body going off along the gap and its face turned to them. */
   private lie(head: Vector3, along?: Vector3) {
     const { figure } = this;
-    const { player } = this.world;
+    const player = this.officer;
     if (!along) {
       // Across their view, whichever way there's floor for it.
       const across = new Vector3(-this.toward.z, 0, this.toward.x);
@@ -1555,7 +1559,7 @@ export class Caught implements Glimpse {
 
   /** In front of them by its bearing, turned to them, or away. */
   private place(off = this.off) {
-    const { player } = this.world;
+    const player = this.officer;
     const x = player.position.x + Math.sin(this.bearing) * off;
     const z = player.position.z + Math.cos(this.bearing) * off;
     this.figure.root.position.set(x, 0, z);
@@ -1565,7 +1569,7 @@ export class Caught implements Glimpse {
 
   /** Round to where they're looking, as they turn and run, as long as it can be seen there. */
   private follow(dt: number) {
-    const { player } = this.world;
+    const player = this.officer;
     const look = Math.atan2(player.forward.x, player.forward.z);
     const by = Math.atan2(Math.sin(look - this.bearing), Math.cos(look - this.bearing));
     const bearing = this.bearing + by * (1 - Math.exp(-dt * KEEPS_UP));

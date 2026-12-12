@@ -167,6 +167,11 @@ export class Habits {
     private ghost: Ghost,
   ) {}
 
+  /** Only while it's after the host: these are the host's doing, and a guest's search isn't brought on by them. */
+  private lostThem() {
+    if (this.world.isAfterHost()) this.ghost.rhythm.lostThem();
+  }
+
   update(dt: number) {
     const { player, clock, doors, heart } = this.world;
     this.keepTo(player, heart.isStill, dt);
@@ -175,7 +180,7 @@ export class Habits {
     // their lamp out (their own lamp switch is in `used`).
     const isGone = Boolean(player.hiding) || (!player.flashlightOn && !player.room.lit);
     const isTheirs = (Boolean(player.hiding) && !this.wasGone) || player.flashlightOn !== this.wasLightOn || player.room !== this.wasIn;
-    if (isGone && !this.wasGone && isTheirs && !player.isOut && !this.world.lost.isOn && this.world.isIndoors(player.position)) this.ghost.rhythm.lostThem();
+    if (isGone && !this.wasGone && isTheirs && !player.isOut && !this.world.lost.isOn && this.world.isIndoors(player.position)) this.lostThem();
     this.wasGone = isGone;
     this.wasLightOn = player.flashlightOn;
     this.wasIn = player.room;
@@ -234,12 +239,12 @@ export class Habits {
     // Trying the handle of one that's held shut changes nothing.
     if (door && !door.isHeld) this.leftAs.set(door, { open: door.isOpen, time: this.world.clock.time });
     // A door shut between them and it, with it near: it's lost them.
-    if (door && !door.isHeld && !door.wasOpening && !this.ghost.playerInRoom && this.ghost.playerDistance < SHUT_ON_IT) this.ghost.rhythm.lostThem();
+    if (door && !door.isHeld && !door.wasOpening && !this.ghost.playerInRoom && this.ghost.playerDistance < SHUT_ON_IT) this.lostThem();
     this.lastDone = this.doneWith(thing);
     const lamp = switches.find((s) => s === thing);
     // Their own lamp out over them, their flashlight off: gone dark.
     const { player } = this.world;
-    if (lamp && !lamp.room.lit && lamp.room === player.room && !player.flashlightOn && !player.hiding) this.ghost.rhythm.lostThem();
+    if (lamp && !lamp.room.lit && lamp.room === player.room && !player.flashlightOn && !player.hiding) this.lostThem();
     if (lamp?.room.lit && this.isNoticed) {
       this.lit.set(lamp.room, (this.lit.get(lamp.room) ?? 0) + 1);
       // The same one again is a way of theirs.

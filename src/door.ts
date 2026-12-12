@@ -97,7 +97,7 @@ export const LEADS = 22;
 export class Door implements Interactable {
   readonly mesh;
   /** From the hinge to the free edge. */
-  private readonly long: number;
+  readonly long: number;
   readonly center: Vector3;
   readonly rooms: [Room, Room];
   private hinge;

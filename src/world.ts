@@ -232,6 +232,8 @@ export class World {
    * now, or what began for them is carried on against whichever guest it was after (`pursuit.ts`).
    */
   forHost: () => void = () => {};
+  /** The ghost is after the host, not a guest (`pursuit.ts`): what the host alone does loses it only then. */
+  isAfterHost: () => boolean = () => true;
   /** Every officer in the visit, the host first, indoors or out (`pursuit.ts`). */
   officers: () => Player[] = () => [this.player];
   /** The player opened a door that was shut. */

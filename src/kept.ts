@@ -396,6 +396,7 @@ export class Keeping {
     if (kept.counts) restoreCounts(kept.counts);
     if (kept.gags) restoreGags(kept.gags);
     player.enteredAt = kept.enteredAt - earlier;
+    ghost.resumedFrom = player.enteredAt;
     if (kept.walkie) walkie.restore(kept.walkie, earlier);
     if (kept.radioOff) walkie.beOff();
     const left = new Vector3(...kept.at);

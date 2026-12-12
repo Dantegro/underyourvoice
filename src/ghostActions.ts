@@ -1,6 +1,6 @@
 import { Vector3 } from "./babylon";
 import { DECOR } from "./clutter";
-import type { Ghost, Omen } from "./ghost";
+import { WAITS_WITHIN, type Ghost, type Omen } from "./ghost";
 import { farOff } from "./glimpse";
 import type { Stage } from "./hold";
 import type { Spot } from "./habits";
@@ -516,7 +516,7 @@ function contrariable(g: Ghost) {
 function pocketable(g: Ghost) {
   const { past, keepsakes, player } = g.world;
   const to = past.place;
-  if (g.room === to || pocketed >= MOST_POCKETED || g.playerInRoom || player.room === to) return null;
+  if (g.room === to || pocketed >= MOST_POCKETED || g.playerHere || player.room === to) return null;
   const item = itemsHere(g).find((i) => !keepsakes.all.some((k) => k === i) && !player.canSee(i.mesh.position));
   if (!item) return null;
   for (let i = 0; i < 20; i++) {
@@ -956,7 +956,7 @@ const CREEPS_FOR = 9;
 /** Whether it'll touch them just now: from behind, kept still in the dark or with only their light, or leaning on where they hide. */
 function touchable(g: Ghost): "behind" | "lean" | null {
   const { player, heart, clock, hold } = g.world;
-  if (!onHostsSet(g) || g.felt >= MAX_TOUCHES || hold.stage < 2 || g.isShowing || g.lure || player.peeping || player.collapse.isActive || player.touch.kind) return null;
+  if (!onHostsSet(g) || isFinished(g) || g.felt >= MAX_TOUCHES || hold.stage < 2 || g.isShowing || g.lure || player.peeping || player.collapse.isActive || player.touch.kind) return null;
   const near = (x: number, z: number) => Math.hypot(g.position.x - x, g.position.z - z);
   if (player.hiding) return near(player.hiding.spot.front.x, player.hiding.spot.front.z) < TOUCH_NEAR ? "lean" : null;
   if (!g.world.isIndoors(player.position) || player.room.lit || !heart.isStill || clock.time - heart.stoppedAt < STILL_FOR) return null;
@@ -1022,7 +1022,7 @@ const openablesHere = (g: Ghost) => g.world.openables.filter((o) => o.room === g
 
 /** Everything that's shut in its room, with the player neither there nor able to see any of it. */
 function ransackable(g: Ghost) {
-  if (g.playerInRoom || ransacked >= MAX_RANSACKED) return [];
+  if (g.playerHere || ransacked >= MAX_RANSACKED) return [];
   const here = openablesHere(g);
   const shut = here.filter((o) => !o.isOpen);
   return shut.length >= ENOUGH_TO_OPEN && !here.some((o) => g.world.player.canSee(o.center)) ? shut : [];
@@ -1043,7 +1043,9 @@ const WAITS_AFTER = 2;
 function waitable({ world, room, playerInRoom }: Ghost) {
   const { player } = world;
   if (playerInRoom || player.hiding) return undefined;
-  return world.hides.find((s) => s.room === room && s.known >= WAITS_AFTER && !player.canSee(s.eye) && !world.child?.isIn(s));
+  // Only one near enough them that it keeps waiting there once it's put (`Ghost.update`).
+  const near = (s: (typeof world.hides)[number]) => Math.hypot(s.front.x - player.position.x, s.front.z - player.position.z) < WAITS_WITHIN;
+  return world.hides.find((s) => s.room === room && s.known >= WAITS_AFTER && near(s) && !player.canSee(s.eye) && !world.child?.isIn(s));
 }
 
 /** And one more for each of these many seconds they stay, or a long visit would have nothing left to fear. */
@@ -1120,10 +1122,10 @@ export const spokeAsThem = () => parroted++;
 
 /**
  * The per-visit caps that pace it, kept with a visit left in the middle (`kept.ts`): taken up again, it hasn't a fresh
- * allowance. What it marks the house with (scrawls, prints) isn't kept, and nor are its caps.
+ * allowance. What it wrote on the walls is kept (`kept.ts`), and so its cap; the prints it leaves aren't, and nor is theirs.
  */
 export function keepCounts(): Record<string, number> {
-  return { searches, parroted, phoned, presents, uniforms, pocketed, ransacked, treads, stands };
+  return { searches, parroted, phoned, presents, uniforms, pocketed, ransacked, treads, stands, scrawls, practised: +practised, playedRight: +playedRight };
 }
 export function restoreCounts(c: Record<string, number>) {
   const n = (v: number | undefined) => (Number.isFinite(v) ? (v as number) : 0);
@@ -1136,6 +1138,10 @@ export function restoreCounts(c: Record<string, number>) {
   ransacked = n(c.ransacked);
   treads = n(c.treads);
   stands = n(c.stands);
+  scrawls = n(c.scrawls);
+  // The tune's sour try is had once (`gags.ts`), and kept so; without this, its right one could never follow.
+  practised = n(c.practised) > 0;
+  playedRight = n(c.playedRight) > 0;
 }
 
 const NUMBERS = ["Zero", "One", "Two", "Three", "Four", "Five"];
@@ -2007,16 +2013,19 @@ export const ACTIONS: Action[] = [
     run: (g) => {
       const how = touchable(g);
       if (!how) return null;
-      g.felt++;
       const { clock, player, heart } = g.world;
       const since = clock.time;
       let done: TouchKind | null = null;
       const goal = how === "lean" ? player.hiding!.spot.front.clone() : behindOf(g.world, TOUCH_FROM);
-      g.creepTo(how === "lean" ? player.hiding!.spot.room : player.room, goal);
+      const onIt = g.creepTo(how === "lean" ? player.hiding!.spot.room : player.room, goal);
+      // A walk it wasn't given isn't one of its two.
+      if (!onIt()) return null;
+      g.felt++;
       const watch = () => {
-        if (done) return;
+        // Put on another walk since (a search, a lure), it isn't this one's to stop.
+        if (done || !onIt()) return;
         const moved = how === "lean" ? !player.hiding : !heart.isStill;
-        if (moved || clock.time - since > CREEPS_FOR || g.isShowing) return void g.halt();
+        if (moved || clock.time - since > CREEPS_FOR || g.isShowing || isFinished(g)) return void g.halt();
         if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) > TOUCH_THERE) return void clock.after(0.25, watch);
         done = how === "lean" ? "lean" : player.flashlightOn ? "light" : g.world.hold.stage === 3 && Math.random() < 0.5 ? "shoulder" : "breath";
         g.halt();
@@ -2392,7 +2401,7 @@ export const ACTIONS: Action[] = [
     byStage: NOTICING,
     cost: 0.05,
     cooldown: 60,
-    score: (g) => (prints >= MAX_PRINTS || g.playerInRoom || g.agitation < 0.1 ? 0 : 0.6 + 0.5 * g.agitation),
+    score: (g) => (prints >= MAX_PRINTS || g.playerHere || g.agitation < 0.1 ? 0 : 0.6 + 0.5 * g.agitation),
     run: (g) => {
       const mark = [MARK.hand, MARK.hand, MARK.smear, MARK.scratches][Math.floor(between(0, 4))];
       const y = between(1, 1.6);
@@ -2682,8 +2691,10 @@ export const ACTIONS: Action[] = [
       const since = clock.time;
       let lit: Room[] = [];
       let pulled: Circuit | null = null;
-      g.creepTo(fuses.room, fuses.at);
+      const onIt = g.creepTo(fuses.room, fuses.at);
       const watch = () => {
+        // Put on another walk since (a search, a lure), it isn't this one's to stop.
+        if (!onIt()) return;
         const circuit = fusable(g);
         if (!circuit || clock.time - since > FUSE_WITHIN || g.isShowing) return void g.halt();
         if (Math.hypot(g.position.x - fuses.at.x, g.position.z - fuses.at.z) > FUSE_THERE) return void clock.after(0.25, watch);
@@ -2785,7 +2796,7 @@ export const ACTIONS: Action[] = [
     byStage: { 0: 0, 1: 0, 2: 1, 3: 1.6 },
     cost: 0.2,
     cooldown: 110,
-    score: (g) => (scrawls < MAX_SCRAWLS && !g.playerInRoom && g.world.notebook.noticed.length > 2 ? 0.9 : 0),
+    score: (g) => (scrawls < MAX_SCRAWLS && !g.playerHere && g.world.notebook.noticed.length > 2 ? 0.9 : 0),
     run: (g) => {
       const { notebook, clock, testimony } = g.world;
       const said = [...notebook.noticed.slice(-8), ...testimony.calls.slice(-1)];
@@ -3717,7 +3728,7 @@ export const ACTIONS: Action[] = [
     cooldown: 200,
     score: (g) => {
       both = null;
-      if (!g.canBeTwoPlaces || g.rhythm.name === "lull" || g.playerInRoom) return 0;
+      if (!g.canBeTwoPlaces || g.rhythm.name === "lull" || g.playerHere) return 0;
       both = planBoth(g);
       return both ? 1 : 0;
     },
@@ -3728,8 +3739,9 @@ export const ACTIONS: Action[] = [
       const { world } = g;
       const { clock } = world;
       g.wasTwoPlaces();
-      const a = world.roomAt(plan.near).name;
-      const b = world.roomAt(plan.far).name;
+      // A point on a wall is in the room either side of it (`roomAt`): the plan says whose wall it was.
+      const a = plan.nearRoom.name;
+      const b = plan.farRoom.name;
       if (plan.doors) {
         const [near, far] = plan.doors;
         near.shove(0.85);
@@ -3763,7 +3775,8 @@ export const ACTIONS: Action[] = [
     cooldown: 150,
     score: (g) => {
       const set = g.world.motel?.setIn(g.room);
-      if (!set || set.isOn || !g.world.isIndoors(g.world.player.position)) return 0;
+      // With its fuse out, a set can't come on (`MotelSet.turn`).
+      if (!set || set.isOn || g.world.fuses?.isDark(g.room) || !g.world.isIndoors(g.world.player.position)) return 0;
       return g.playerInRoom ? 0.6 : 0.9;
     },
     run: (g) => {
@@ -3771,6 +3784,7 @@ export const ACTIONS: Action[] = [
       if (!set) return null;
       // It goes off again by itself, unless somebody switches it off first.
       set.comeOn(between(40, 90));
+      if (!set.isOn) return null;
       const { name } = set.room;
       const where = name.startsWith("room ") ? name : `${the(name)}`;
       return {
@@ -4253,7 +4267,7 @@ const BOTH_APART = 7;
 /** How loud each counts as, to be heard from where they are: doors shoved shut hard, its knock done hard. */
 const BOTH_DOORS_LOUD = 1.8;
 const BOTH_KNOCKS_LOUD = 1.5;
-let both: { near: Vector3; far: Vector3; doors: [Door, Door] | null } | null = null;
+let both: { near: Vector3; far: Vector3; nearRoom: Room; farRoom: Room; doors: [Door, Door] | null } | null = null;
 
 /** Somewhere near it, and somewhere it couldn't also be, both heard from where they are. */
 function planBoth(g: Ghost) {
@@ -4263,14 +4277,16 @@ function planBoth(g: Ghost) {
   const near = nearestDoor(g);
   if (near?.isOpen && Math.random() < 0.6 && heard(near.center, BOTH_DOORS_LOUD)) {
     const other = world.doors.find((d) => d !== near && d.isOpen && !d.isMoving && !d.isHeld && far(d.center, near.center) && far(d.center, g.position) && heard(d.center, BOTH_DOORS_LOUD));
-    if (other) return { near: near.center.clone(), far: other.center.clone(), doors: [near, other] as [Door, Door] };
+    // Named by the rooms the doors are of, not by where their middles fall: a doorway is in both its rooms (`roomAt`).
+    const of = (d: Door) => d.rooms.find((r) => r !== world.player.room) ?? d.rooms[0];
+    if (other) return { near: near.center.clone(), far: other.center.clone(), nearRoom: near.rooms.includes(g.room) ? g.room : of(near), farRoom: of(other), doors: [near, other] as [Door, Door] };
   }
   const here = nearestWall(g.room, g.head);
   if (!heard(here, BOTH_KNOCKS_LOUD)) return null;
   const rooms = world.rooms.filter((r) => r !== g.room && r !== world.player.room);
   for (const room of shuffled(rooms)) {
     const there = nearestWall(room, new Vector3((room.minX + room.maxX) / 2, 1.4, (room.minZ + room.maxZ) / 2));
-    if (far(there, here) && far(there, g.position) && heard(there, BOTH_KNOCKS_LOUD)) return { near: here, far: there, doors: null };
+    if (far(there, here) && far(there, g.position) && heard(there, BOTH_KNOCKS_LOUD)) return { near: here, far: there, nearRoom: g.room, farRoom: room, doors: null };
   }
   return null;
 }

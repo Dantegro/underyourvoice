@@ -107,8 +107,10 @@ export function planGap(world: World, from: Room, ghost: Vector3, eased: Door | 
 function place(world: World, door: Door, room: Room, ghost: Vector3, isClose: boolean) {
   const { player } = world;
   const { x, z, shutAngle } = door.spec;
-  const jamb = new Vector3(x + Math.sin(shutAngle), 0, z + Math.cos(shutAngle));
-  const edge = new Vector3(x + Math.sin(door.angle), 0, z + Math.cos(door.angle));
+  // As long as the leaf is: a doorway may be narrower than a metre.
+  const { long } = door;
+  const jamb = new Vector3(x + long * Math.sin(shutAngle), 0, z + long * Math.cos(shutAngle));
+  const edge = new Vector3(x + long * Math.sin(door.angle), 0, z + long * Math.cos(door.angle));
   const gap = Vector3.Center(jamb, edge);
   const through = gap.subtract(new Vector3(player.position.x, 0, player.position.z));
   through.y = 0;

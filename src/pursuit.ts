@@ -102,6 +102,7 @@ export class Pursuit {
     // Every officer in the visit, wherever they are, for what they leave behind them (`tracks.ts`).
     world.officers = () => [host, ...[...this.standIns].filter(([seat]) => this.mirror.poseOf(seat) && !this.mirror.poseOf(seat)!.gone).map(([, s]) => s.player)];
     // Begun by the host's own doing, outside any guest's turn: it's the host's to its end.
+    world.isAfterHost = () => this.seat === 0;
     world.forHost = () => {
       if (this.running !== 0 || this.seat === 0) return;
       this.seat = 0;
@@ -162,7 +163,8 @@ export class Pursuit {
     // Not in the middle of something: a sighting, a search, a lure or its hand is for whoever it began for, to its end.
     const { ghost } = this;
     // Nor in the silence before a search: its signs were for them, and the search is to be in their room.
-    if (ghost.sighting !== null || ghost.search || ghost.lure || ghost.hand || ghost.rhythm.isHushed || this.world.clock.time < this.until) return;
+    // The trail and the cast shadow ride on the ghost's own position, aimed at whoever it's after, so they count too.
+    if (ghost.sighting !== null || ghost.search || ghost.trail.isShowing || ghost.cast.isShowing || ghost.lure || ghost.hand || ghost.rhythm.isHushed || this.world.clock.time < this.until) return;
     this.choose();
   }
 

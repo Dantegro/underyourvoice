@@ -250,7 +250,7 @@ const LIES_IN_WAIT = 30;
 const TOUCHES_MOST = 1;
 const TOUCHES_NASTY = 2;
 const TOUCHES_APART = 240;
-const WAITS_WITHIN = 10;
+export const WAITS_WITHIN = 10;
 /** How far in from the side of a bed it lies. */
 const BED_EDGE = 0.32;
 /** How loud something has to be to it, 0..1, for it to know it isn't alone. */
@@ -449,6 +449,11 @@ const STEP_HEARD = 1.2;
  */
 const FOLLOW_AFTER = [0.5, 1.4];
 const INTENT_FOR = 7;
+/**
+ * Seconds something let go by for being worn stays let go by. What's tried again each frame (a follow, its hour) would otherwise
+ * roll again each frame and never be let go by at all. A game minute, so its hour's one try is one roll.
+ */
+const LET_BY_FOR = 30;
 const FOLLOW_SWINGS = 2;
 /** How far into their room its steps come, and how near them they stop. */
 const STEPS_IN = [1.2, 2.6];
@@ -594,6 +599,12 @@ export class Ghost {
   lastScores: { name: string; score: number }[] = [];
 
   private started = 0;
+  /** When a visit taken up again began, on this clock (`kept.ts`): its length still pushes it on, though the grace starts afresh. */
+  resumedFrom: number | null = null;
+  /** Until when each thing let go by for being worn stays so (`tryTo`). */
+  private readonly letBy = new Map<ActionName, number>();
+  /** When the drive handed over and it began to be asked for chances: the drive there runs the clock, so it's from then. */
+  private arrivedAt: number | null = null;
   private path: Vector3[] = [];
   private audible = false;
   private stepped = 0;
@@ -602,6 +613,8 @@ export class Ghost {
   /** How many more of its steps are heard on this walk, before they just stop and it goes on unheard. */
   stepsLeft = Infinity;
   private dwell = 5;
+  /** A stay given on the current walk, kept on arrival (`move`); a new walk drops it. */
+  private stayFor = 0;
   private nextDecision = 0;
   /** What it's about to do, once the player has had their warning. */
   private readyAt = new Map<ActionName, number>();
@@ -720,6 +733,10 @@ export class Ghost {
   private atSill: { door: Door; foot: Vector3; until: number; seenFor: number; noted: boolean } | null = null;
   /** Walking out of their sight, in place of the lights failing. */
   private walkingOff: { to: Vector3; since: number } | null = null;
+  /** Sat down or stood at a door, with nothing to call it away: it stays, whatever it hears (`update`), and walks nowhere. */
+  get isSeated() {
+    return (this.sitting !== null || this.atSill !== null) && !this.isCalledAway;
+  }
   /** Something else has it, which a sit or a stand at a door gives way to. */
   private get isCalledAway() {
     return !!(this.search || this.goingOut || this.hand || this.lure || this.waiting || this.settled);
@@ -1050,7 +1067,10 @@ export class Ghost {
     if (clock.time < sill.until && far > STEPS_ASIDE && !door.isOpen && !this.isCalledAway && (lit?.shining ?? 0) > 0.1) return;
     // It steps out of the doorway's line, along the wall: the light under the door is whole again, and opened, nobody's there.
     this.atSill = null;
-    if (this.isCalledAway) return;
+    if (this.isCalledAway) {
+      if (!this.search) this.nextDecision = clock.time + 1.5;
+      return;
+    }
     for (const sign of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
       const to = this.position.add(this.sillAside.scale(sign * 1.1));
       if (!this.room.contains(to) || !this.room.isClear(to, 0.2)) continue;
@@ -1129,6 +1149,12 @@ export class Ghost {
   }
 
   get playerInRoom() {
+    // Out in the yard is no room: `roomAt` would call it the hallway.
+    return !this.isAtRest && !this.hasGoneOut && this.world.player.room === this.room && this.world.isIndoors(this.world.player.position);
+  }
+
+  /** In its room or just outside it in the yard, looking in: for what mustn't be done where they are, not only whom it's with. */
+  get playerHere() {
     return !this.isAtRest && !this.hasGoneOut && this.world.player.room === this.room;
   }
 
@@ -1195,6 +1221,7 @@ export class Ghost {
       // The visit starts when they come in.
       this.started = clock.time;
       this.nextDecision = this.started + GRACE;
+      this.arrivedAt ??= clock.time;
     }
     this.updateMood(dt);
     this.updateStoodAt();
@@ -1258,7 +1285,7 @@ export class Ghost {
       return;
     }
     // Sat down, or stood at a door: it stays there, whatever it hears, until it gets up.
-    if ((this.sitting || this.atSill) && !this.isCalledAway) {
+    if (this.isSeated) {
       this.isStepping = false;
       return;
     }
@@ -1323,6 +1350,7 @@ export class Ghost {
 
   /** Whatever it's in the middle of, it isn't any more. */
   leaveOff() {
+    this.hand?.letGo();
     this.lure = this.hand = null;
     this.waiting = null;
     this.intent = null;
@@ -1382,6 +1410,8 @@ export class Ghost {
     this.settled = true;
     this.unnoticed = [];
     const { hand } = this;
+    // Taken off first: `leaveOff` lets go, which is noted, and here it either keeps hold or is dropped unnoted.
+    this.hand = null;
     this.leaveOff();
     // Whoever it has followed out, it keeps hold of.
     if (this.world.leading.hasFollowed) this.hand = hand;
@@ -1390,19 +1420,23 @@ export class Ghost {
 
   walkTo(room: Room, audible = false) {
     // It's on its way to the front door, and nowhere else.
-    if (this.goingOut) return;
+    if (this.goingOut || this.isSeated) return;
     this.path = this.route(room);
+    this.stayFor = 0;
     this.audible = audible;
     this.stepsLeft = Infinity;
     this.stepped = 0;
   }
 
-  /** To one spot, silently unless it doesn't care. */
+  /** To one spot, silently unless it doesn't care. Says, after, whether it's still on that walk and not on another since. */
   creepTo(room: Room, at: Vector3, audible = false) {
-    this.path = this.route(room, at);
+    if (this.goingOut || this.isSeated) return () => false;
+    const path = (this.path = this.route(room, at));
+    this.stayFor = 0;
     this.audible = audible;
     this.stepsLeft = Infinity;
     this.stepped = 0;
+    return () => this.path === path;
   }
 
   /** The doors it's going through. */
@@ -1440,7 +1474,8 @@ export class Ghost {
 
   /** Time has passed, and it's in some other room. */
   goElsewhere(than: Room) {
-    const rooms = this.world.rooms.filter((r) => r !== than);
+    // Never where whoever it was wouldn't go, nor behind a door kept shut (`APART`).
+    const rooms = this.world.rooms.filter((r) => r !== than && r !== this.world.person?.shuns && !APART.includes(r.name));
     this.halt();
     this.position.copyFrom(rooms[Math.floor(Math.random() * rooms.length)].randomPoint());
     this.nextDecision = this.world.clock.time + MAX_PAUSE + 4;
@@ -1455,6 +1490,7 @@ export class Ghost {
   /** Stays where it is a while, rather than wandering off. */
   holdStill(seconds: number) {
     this.dwell = Math.max(this.dwell, seconds);
+    if (this.isMoving) this.stayFor = Math.max(this.stayFor, seconds);
   }
 
   /**
@@ -1654,7 +1690,7 @@ export class Ghost {
     const now = this.world.clock.time;
     if (now < this.nextChance) return;
     const outside = !this.world.isIndoors(this.world.player.position);
-    if (outside ? now < OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
+    if (outside ? now < (this.arrivedAt ?? -Infinity) + OUTSIDE_FROM : this.quiet || this.settled || now < this.started + GRACE) return;
     if (!outside && this.watchForWaiting()) return;
     this.nextChance = now + (this.world.heart.isRunning ? CHANCE_EVERY_RUNNING : CHANCE_EVERY);
     const ready = this.actions.filter((a) => a.opportune && (!outside || a.fromOutside) && this.isReady(a) && !this.isHeldBack(a));
@@ -1988,7 +2024,8 @@ export class Ghost {
   planOutside() {
     const { peeping } = this.world.player;
     if (!(peeping instanceof Peep) || !peeping.isIn || this.room === peeping.at.unit) return (this.outsidePlan = null);
-    return (this.outsidePlan = Vector3.Distance(peeping.at.standsAt(OUTSIDE_STANDS), this.position) < OUTSIDE_REACH ? peeping.at : null);
+    const at = peeping.at.standsAt(OUTSIDE_STANDS);
+    return (this.outsidePlan = Vector3.Distance(at, this.position) < OUTSIDE_REACH && this.couldBeAt(at) ? peeping.at : null);
   }
 
   standOutside() {
@@ -2005,7 +2042,7 @@ export class Ghost {
     const bed = player.aimed;
     if (!motelCase || !player.isCrouched || player.hiding || !(bed instanceof HideSpot) || bed.kind !== "bed" || bed.room !== player.room) return (this.beyondPlan = null);
     const feet = Beyond.feetFor(this.world, bed);
-    return (this.beyondPlan = feet && Vector3.Distance(feet, this.position) < OUTSIDE_REACH ? { bed, feet } : null);
+    return (this.beyondPlan = feet && Vector3.Distance(feet, this.position) < OUTSIDE_REACH && this.couldBeAt(feet) ? { bed, feet } : null);
   }
 
   standBeyond() {
@@ -2020,7 +2057,7 @@ export class Ghost {
     const { player } = this.world;
     if (!isInPit(this.world) || player.hiding || player.isCrouched) return (this.rimPlan = null);
     const feet = Rim.feetFor(this.world, player.room);
-    return (this.rimPlan = feet && Vector3.Distance(feet, this.position) < OUTSIDE_REACH ? feet : null);
+    return (this.rimPlan = feet && Vector3.Distance(feet, this.position) < OUTSIDE_REACH && this.couldBeAt(feet) ? feet : null);
   }
 
   standRim() {
@@ -2228,8 +2265,9 @@ export class Ghost {
     return this.rhythm.isOpening && this.world.player.enteredAt !== null && this.world.isIndoors(this.world.player.position);
   }
 
-  /** Does it now if it can, out of turn. */
-  tryTo(name: ActionName) {
+  /** Does it now if it can, out of turn. `promised` is never let go by for being worn: it said it would. Not while it sits or
+   * stands at a door, which would refuse the walk and count it done all the same: a promise is tried again till it's due. */
+  tryTo(name: ActionName, promised = false) {
     const action = this.actions.find((a) => a.name === name);
     // Nothing breaks the silence before a search but the search, or signing off as them.
     if (this.rhythm.isHushed && name !== "search" && name !== "sign off") return false;
@@ -2237,9 +2275,16 @@ export class Ghost {
     if (this.isOpeningQuiet) return false;
     // Nor the lull after a scare, but for what ends it.
     if (this.quiet && name !== "search" && name !== "sign off") return false;
-    if (!action || this.isAtRest || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || this.isHeldBack(action) || action.score(this) === 0 || this.isNearerThanYet(name)) return false;
+    if (!action || this.isAtRest || this.isSeated || this.hand || this.lure || this.isShowing || this.goingOut || this.settled || this.world.reading.isOn || this.world.reading.isDone || !this.isReady(action) || this.isHeldBack(action) || action.score(this) === 0 || this.isNearerThanYet(name)) return false;
     // Something heard that they've had enough of lately is let go by, now and then: threads and nudges try another way.
-    if (!action.visible && !FREE_TO_NOTICE.has(name) && name !== "answer" && name !== "thread" && Math.random() > Math.max(MOST_WORN, this.rhythm.freshness(name))) return false;
+    if (!promised && !action.visible && !FREE_TO_NOTICE.has(name) && name !== "answer" && name !== "thread") {
+      const now = this.world.clock.time;
+      if ((this.letBy.get(name) ?? -Infinity) > now) return false;
+      if (Math.random() > Math.max(MOST_WORN, this.rhythm.freshness(name))) {
+        this.letBy.set(name, now + LET_BY_FOR);
+        return false;
+      }
+    }
     this.waiting = null;
     this.perform(action);
     // Out of turn isn't twice in a row: what it would have decided next waits as it would after any other.
@@ -2389,7 +2434,7 @@ export class Ghost {
     if (!best) return false;
     this.creepTo(room, best.at, true);
     this.stepsLeft = Math.round(between([3, 6]));
-    this.dwell = between([6, 12]);
+    this.dwell = this.stayFor = between([6, 12]);
     return true;
   }
 
@@ -3077,7 +3122,7 @@ export class Ghost {
       if (!this.settled) change += DEFIED_ANGERS * Math.max(0, this.purpose.defied) * (0.5 + this.purpose.insistence);
     }
     // The more hold it has, the less it settles, unless it's given what it wants.
-    const floor = (NEVER_BELOW[this.world.hold.stage] + Math.min(LENGTH_ADDS, (this.world.clock.time - this.started) / 3000)) * (1 + this.longing);
+    const floor = (NEVER_BELOW[this.world.hold.stage] + Math.min(LENGTH_ADDS, (this.world.clock.time - (this.resumedFrom ?? this.started)) / 3000)) * (1 + this.longing);
     this.agitation = Math.min(1, Math.max(floor, this.agitation + change * dt));
 
     this.pressure = Math.max(0, this.pressure - PRESSURE_DECAY * dt);
@@ -3163,7 +3208,9 @@ export class Ghost {
     }
     if (!this.isMoving) {
       this.audible = false;
-      this.dwell = (8 + Math.random() * 12) / (1 + this.agitation);
+      // A stay it was given on the way (`stepIn`, `holdStill`) isn't cut short by arriving.
+      this.dwell = Math.max(this.stayFor, (8 + Math.random() * 12) / (1 + this.agitation));
+      this.stayFor = 0;
     }
   }
 
@@ -3524,7 +3571,8 @@ export class Ghost {
       // Whoever it was knocked before going into a room (`person.ts`): twice, softly, and then the handle.
       const { audio, clock } = world;
       audio.knock(door.center);
-      clock.after(KNOCKS_FIRST / 2, () => audio.knock(door.center));
+      const { breaks } = this;
+      clock.after(KNOCKS_FIRST / 2, () => breaks === this.breaks && audio.knock(door.center));
       const until = now + KNOCKS_FIRST + between(DOOR_TRIES);
       clock.after(KNOCKS_FIRST, () => this.atDoor?.door === door && door.tryHandle(until - world.clock.time + 0.6));
       this.heardAt(door.center);
